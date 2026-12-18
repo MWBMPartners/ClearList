@@ -524,7 +524,7 @@ class ListRepositoryTest {
         }
 
     @Test
-    fun `Clear Collected sends a deletion for each collected item, and the list is no longer complete`() =
+    fun `Clear Collected sends a deletion for each collected item and one cleared row, and the list is no longer complete`() =
         runTest {
             val done = milk.copy(isChecked = true, checkedAt = T0)
             val alsoDone = eggs.copy(isChecked = true, checkedAt = T0)
@@ -535,7 +535,8 @@ class ListRepositoryTest {
             runCurrent()
 
             assertEquals(listOf("delete", "delete"), backend.requests())
-            assertEquals(setOf("Milk", "Eggs"), backend.activity.map { it.itemName }.toSet())
+            // One feed row for the whole clear ("Sam cleared 2 ticked items", docs/groups/DESIGN.md D28), not one per item.
+            assertEquals(listOf(Logged(ActivityAction.CLEARED, null, null, 2)), backend.activity)
             assertEquals(listOf("Bread"), app.items(shared).map { it.name })
             assertNull(app.list(shared)?.completedAt)
         }

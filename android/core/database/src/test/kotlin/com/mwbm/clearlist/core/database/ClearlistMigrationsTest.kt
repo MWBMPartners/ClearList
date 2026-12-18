@@ -16,11 +16,13 @@ import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.SettlementPlan
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
+import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.TripLayout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -581,6 +583,65 @@ class ClearlistMigrationsTest {
                 assertEquals("427696a74965f92b", priced.linkPriceKey)
                 assertEquals(baseline, priced.toDomain().linkPrice)
                 assertTrue(priced.toDomain().linkPrice!!.appliesTo(kettle))
+            } finally {
+                db.close()
+            }
+        }
+
+    /**
+     * List groups and item rules (docs/groups/DESIGN.md §5.1): version 10 adds the group id and the List Rules to `lists` and
+     * who added and ticked an item, and its pending tick, to `list_items`. Every list that was there has no group and the Everyday
+     * rules, every item no known author; the new columns then hold a group, Chores rules and a pending tick, read back whole.
+     */
+    @Test
+    fun `a version 9 database migrates to version 10 with no group and the Everyday rules`() =
+        runTest {
+            helper.createDatabase(9).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
+                        "reminderEnabled, reminderHour, reminderMinute) VALUES ('${id(1)}', '', 'Chores', '🧹', 'general', " +
+                        "'#34C759', 0, 0, 0, 0, '2026-12-18T09:15:30.000000000Z', '2026-12-18T09:15:30.000000000Z', 0, 0, 20, 0, 0, 17, 0)",
+                )
+                execSQL(
+                    "INSERT INTO list_items (id, accountScope, listId, name, emoji, quantity, unit, category, isChecked, isRecurring, " +
+                        "sortOrder, createdAt) VALUES ('${id(10)}', '', '${id(1)}', 'Bins', '', 1.0, 'each', 'other', 0, 0, 0, " +
+                        "'2026-12-18T09:15:30.000000000Z')",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(10, listOf(ClearlistMigrations.MIGRATION_9_10)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val list = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain()
+                assertNull(list.groupId)
+                assertEquals(ListRules.EVERYDAY, list.rules)
+                assertTrue(list.rulesFollowGroup)
+                assertEquals(0, list.rulesRev)
+                val bins = db.listItemDao().item(PERSONAL_SCOPE, id(10))!!.toDomain()
+                assertNull(bins.addedByUserId)
+                assertFalse(bins.isTickPending)
+                // The new columns hold what the server wrote.
+                val group = id(2)
+                db.clearListDao().upsert(
+                    list.copy(groupId = group, rules = ListRules.CHORES, rulesFollowGroup = false, rulesRev = 3).toEntity(),
+                )
+                val stored = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain()
+                assertEquals(group, stored.groupId)
+                assertEquals(ListRules.CHORES, stored.rules)
+                assertFalse(stored.rulesFollowGroup)
+                assertEquals(3, stored.rulesRev)
+                val pending =
+                    bins.copy(
+                        addedByUserId = "u-1",
+                        tickPendingBy = "u-2",
+                        tickPendingAt = Instant.parse("2026-12-18T10:00:00Z"),
+                        tickPendingName = "Sam",
+                    )
+                db.listItemDao().upsert(pending.toEntity(id(1), PERSONAL_SCOPE))
+                assertEquals(pending, db.listItemDao().item(PERSONAL_SCOPE, id(10))!!.toDomain())
             } finally {
                 db.close()
             }
