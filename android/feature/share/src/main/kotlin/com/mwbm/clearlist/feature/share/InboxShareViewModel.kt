@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxShareCapture
 import com.mwbm.clearlist.core.data.inbox.InboxShareInput
 import com.mwbm.clearlist.core.data.inbox.InboxShareReport
+import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.network.AuthClient
@@ -57,6 +58,7 @@ public class InboxShareViewModel
         private val settings: AppSettings,
         private val auth: AuthClient,
         private val upload: InboxUploadTrigger,
+        private val sidecars: InboxSidecarReader,
     ) : ViewModel() {
         private val mutable = MutableStateFlow(InboxShareState())
         public val state: StateFlow<InboxShareState> = mutable.asStateFlow()
@@ -84,7 +86,7 @@ public class InboxShareViewModel
             viewModelScope.launch {
                 val report =
                     try {
-                        InboxShareCapture(outbox, scope, io = io).capture(inputs)
+                        InboxShareCapture(outbox, scope, io = io, sidecars = sidecars).capture(inputs)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {

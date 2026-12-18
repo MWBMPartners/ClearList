@@ -4,6 +4,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxShareInput
+import com.mwbm.clearlist.core.data.inbox.InboxSidecar
+import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.network.AuthClient
@@ -79,7 +81,20 @@ class InboxShareViewModelTest {
         runBlocking { InboxSmartFiling.setEnabled(settings, smartFiling) }
         val kicks = IntArray(1)
         val auth = auth(signedIn)
-        val model = InboxShareViewModel(outbox, settings, auth, InboxUploadTrigger { kicks[0]++ })
+        val model =
+            InboxShareViewModel(
+                outbox,
+                settings,
+                auth,
+                InboxUploadTrigger { kicks[0]++ },
+                InboxSidecarReader {
+                    _,
+                    _,
+                    _,
+                    ->
+                    InboxSidecar()
+                },
+            )
         model.confirmationTime = 20.milliseconds
         return Rig(outbox, settings, kicks, model, auth.accountScope)
     }
