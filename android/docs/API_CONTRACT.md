@@ -2521,7 +2521,7 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 
 ### 8.1 Personal backup prune (`clearlist_backup_prune`, migration `20261218150300`; for the apps to add)
 
-Status: the RPC is written and tested (`supabase/tests/gdpr-backup-prune.test.mjs`) and not yet applied to any database. Neither app calls it yet. This is the client change for the lead to hand to an iOS and an Android agent; until it ships, nothing changes.
+Status: the RPC is written and tested (`supabase/tests/gdpr-backup-prune.test.mjs`) and not yet applied to any database. Both apps now call it after each backup run (E-01: iOS `SupabaseSyncService.prune`, Android `PersonalBackup.prune`). Beyond §8.1's rules, a list whose prune failed stays in a per-account set `clearlist.backup.<scope>.prune` and is pruned to its current snapshot on the next run, as long as the ledger holds its fingerprint; a list over 10,000 items is not pruned.
 
 `POST /rest/v1/rpc/clearlist_backup_prune` with the JWT, `authenticated` only:
 
@@ -2733,7 +2733,7 @@ Restaurant bills, invoices and shopping lists now produce three more Actions v1 
 
 ## 12. Account export (GDPR access and portability; migration `20261218150200`; for the apps to add)
 
-Status: the RPC is written and tested (`supabase/tests/gdpr-account-export.test.mjs`, and `gdpr-erasure.test.mjs` for completeness) and not yet applied to any database. Neither app calls it yet. It complements the inbox export (§11.4), which stays the way to export Smart Inbox data; a full "Download my data" calls both.
+Status: the RPC is written and tested (`supabase/tests/gdpr-account-export.test.mjs`, and `gdpr-erasure.test.mjs` for completeness) and not yet applied to any database. Both apps call it (E-01): Settings ▸ Smart Inbox ▸ "Download My Data" pages it (500 rows a page) into `clearlist-account-export.json` (`{v, generated_at, user_id, account, sections}`, each section's rows joined across pages, unknown sections kept), adds the inbox export's files when the account has the Smart Inbox (`account.betas.smart_inbox` set, or `account.inbox.imports` above 0), and a README, all in one zip. On `404 PGRST202` the download is the inbox-only zip and its README says the account data isn't there yet. It complements the inbox export (§11.4).
 
 `POST /rest/v1/rpc/clearlist_account_export` with the JWT, `authenticated` only: `{"p_cursor": null, "p_limit": 500}` (`p_limit` 1 to 1,000 rows a page). It answers one page:
 
