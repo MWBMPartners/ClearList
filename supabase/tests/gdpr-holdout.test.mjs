@@ -58,7 +58,6 @@ export const KNOWN_LEAKS = {
     "h-lowercase-trip-note::fern/name",
     "h-nl-registration::fern/bsn",
     "h-nl-registration::fern/name",
-    "h-order-ebay::marieclaire/name",
     "h-order-ebay::marieclaire/postcode",
     "h-parcel-sms::third/gate_code",
     "h-photoshoot-booking::fern/name",
@@ -162,7 +161,6 @@ export const KNOWN_LEAKS = {
     "h-lowercase-trip-note::fern/name",
     "h-nl-registration::fern/bsn",
     "h-nl-registration::fern/name",
-    "h-order-ebay::marieclaire/name",
     "h-order-ebay::marieclaire/postcode",
     "h-parcel-sms::third/gate_code",
     "h-photoshoot-booking::fern/name",
@@ -268,7 +266,6 @@ export const KNOWN_LEAKS = {
     "h-lowercase-trip-note::fern/name",
     "h-nl-registration::fern/bsn",
     "h-nl-registration::fern/name",
-    "h-order-ebay::marieclaire/name",
     "h-order-ebay::marieclaire/postcode",
     "h-parcel-sms::third/gate_code",
     "h-photoshoot-booking::fern/name",
@@ -357,7 +354,6 @@ export const KNOWN_LEAKS = {
     "h-jp-address::haruto/address",
     "h-jp-address::haruto/name",
     "h-jp-address::haruto/postcode",
-    "h-order-ebay::marieclaire/name",
     "h-order-ebay::marieclaire/postcode",
     "h-parcel-sms::third/gate_code",
     "h-photoshoot-booking::fern/name",
@@ -430,7 +426,6 @@ export const KNOWN_LEAKS = {
     "h-lowercase-trip-note::fern/name",
     "h-nl-registration::fern/bsn",
     "h-nl-registration::fern/name",
-    "h-order-ebay::marieclaire/name",
     "h-order-ebay::marieclaire/postcode",
     "h-parcel-sms::third/gate_code",
     "h-photoshoot-booking::fern/name",
@@ -536,7 +531,6 @@ export const KNOWN_LEAKS = {
     "h-lowercase-trip-note::fern/name",
     "h-nl-registration::fern/bsn",
     "h-nl-registration::fern/name",
-    "h-order-ebay::marieclaire/name",
     "h-order-ebay::marieclaire/postcode",
     "h-parcel-sms::third/gate_code",
     "h-photoshoot-booking::fern/name",
@@ -619,7 +613,6 @@ export const KNOWN_LEAKS = {
     "h-jp-address::haruto/address",
     "h-jp-address::haruto/name",
     "h-jp-address::haruto/postcode",
-    "h-order-ebay::marieclaire/name",
     "h-order-ebay::marieclaire/postcode",
     "h-rent-receipt::dariusz/address",
     "h-rent-receipt::dariusz/name",
@@ -640,7 +633,6 @@ export const KNOWN_LEAKS = {
     "h-jp-address::haruto/address",
     "h-jp-address::haruto/name",
     "h-jp-address::haruto/postcode",
-    "h-order-ebay::marieclaire/name",
     "h-order-ebay::marieclaire/postcode",
     "h-rent-receipt::dariusz/address",
     "h-rent-receipt::dariusz/name",
@@ -712,8 +704,6 @@ export const KNOWN_LEAKS = {
     "hb-first-names-notes::third/partner_name",
   ],
 };
-
-/** A needed value the feature doesn't get: path -> "documentId::field=value". Measured; see docs/gdpr/REDTEAM_1.md. */
 export const KNOWN_LOSSES = {
   "inbox.classify": [
     "h-airbnb-host::address=Rua das Flores 88",
