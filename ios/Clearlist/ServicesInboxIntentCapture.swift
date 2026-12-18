@@ -96,8 +96,11 @@ nonisolated struct InboxIntentCapture {
                     }
                 case .file(let url, let name, let type):
                     if let match = Self.fileTypes.first(where: { type?.conforms(to: $0.type) == true }) {
+                        // DV-03: the same rule as the share extension. The app (this process) reads a held file before it sends it.
+                        let sidecar = InboxShareSidecar.plan(for: url, mime: match.mime)
                         result.saved.append(try outbox.enqueueFile(copying: url, name: name ?? url.lastPathComponent, mimeType: match.mime,
-                                                                   scope: scope, captureID: captureID, channel: Self.channel).id)
+                                                                   scope: scope, captureID: captureID, channel: Self.channel,
+                                                                   sidecar: sidecar.text, pages: sidecar.pages, holdForText: sidecar.hold).id)
                     } else if type?.conforms(to: .plainText) == true {
                         result.saved.append(try outbox.enqueueFile(copying: url, name: name ?? url.lastPathComponent, mimeType: "text/plain",
                                                                    scope: scope, captureID: captureID, channel: Self.channel).id)

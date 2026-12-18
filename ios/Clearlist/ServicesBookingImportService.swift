@@ -95,6 +95,8 @@ struct BookingBackend {
     var resolvePlace: @MainActor (String) async -> Place?
     /// A PDF's first page as a JPEG, nil when it can't be rendered.
     var firstPageJPEG: @MainActor (Data) async -> Data?
+    /// A PDF's text, page by page (at most `BookingPDF.maxPages` pages), read on the phone (DV-03). Empty when it has none.
+    var pdfPageTexts: @MainActor (Data) -> [String]
     var now: @MainActor () -> Date
     /// Paints a photo over on the phone and hands the upload to the scan (GDPR sweep DV-02). Nil sends the photo as
     /// it is: only for tests and the UI-test seed, whose parse is a fixture. The app's `live` always sets it.
@@ -104,12 +106,14 @@ struct BookingBackend {
          parse: @escaping @MainActor ([String: Any]) async throws -> SupabaseBookingResponse,
          resolvePlace: @escaping @MainActor (String) async -> Place? = { _ in nil },
          firstPageJPEG: @escaping @MainActor (Data) async -> Data? = { _ in nil },
+         pdfPageTexts: @escaping @MainActor (Data) -> [String] = { _ in [] },
          now: @escaping @MainActor () -> Date = { Date() },
          redactPhoto: (@MainActor (Data, @MainActor (RedactedUpload) async throws -> SupabaseBookingResponse) async throws -> SupabaseBookingResponse)? = nil) {
         self.isSignedIn = isSignedIn
         self.parse = parse
         self.resolvePlace = resolvePlace
         self.firstPageJPEG = firstPageJPEG
+        self.pdfPageTexts = pdfPageTexts
         self.now = now
         self.redactPhoto = redactPhoto
     }
@@ -129,6 +133,7 @@ extension BookingBackend {
                              refresh: { Task { await ScanAllowance.shared.refresh() } }),
             resolvePlace: { await PlanPlaceResolver.resolve($0, near: nil) },
             firstPageJPEG: { data in await ReceiptPDF.firstPage(data: data)?.receiptUploadJPEG() },
+            pdfPageTexts: { BookingPDFText.pageTexts(of: $0, maxPages: BookingPDF.maxPages) },
             redactPhoto: { jpeg, send in try await PhotoRedaction.scan(jpeg: jpeg, send: send) })
     }
 
@@ -185,7 +190,6 @@ enum BookingImportService {
         var firstPageOnly = false
         var scan: BookingScanSource
         var photoJPEG: Data?
-        var pdfData: Data?
         switch source {
         case .text(let raw):
             let prepared = BookingInbox.prepare(raw)
@@ -196,13 +200,16 @@ enum BookingImportService {
             photoJPEG = jpeg
             scan = .imageBase64(jpeg.base64EncodedString())
         case .pdf(let data):
-            switch BookingPDF.inspect(data) {
-            case .unreadable:
-                return .failed(message: lockedPDFMessage, refunded: false)
-            case .sendWhole:
-                scan = .pdfBase64(data.base64EncodedString())
-                pdfData = data
-            case .firstPageOnly:
+            // DV-03: the PDF's bytes never leave the phone. Its text layer goes as booking text (the server placeholders
+            // it); a PDF with no usable text goes as a painted photo of page 1.
+            if BookingPDF.inspect(data) == .unreadable { return .failed(message: lockedPDFMessage, refunded: false) }
+            switch BookingPDFText.route(pageTexts: backend.pdfPageTexts(data)) {
+            case .text(let text):
+                let prepared = BookingInbox.prepare(text)
+                guard prepared.text.utf16.count >= 20 else { return .failed(message: tooShortMessage, refunded: false) }
+                wasCut = prepared.wasCut
+                scan = .text(prepared.text)
+            case .firstPagePhoto:
                 guard let jpeg = await backend.firstPageJPEG(data) else { return .failed(message: lockedPDFMessage, refunded: false) }
                 firstPageOnly = true
                 photoJPEG = jpeg
@@ -223,17 +230,7 @@ enum BookingImportService {
             }
         }
         do {
-            let response: SupabaseBookingResponse
-            do {
-                response = try await send(scan, photo: photoJPEG)
-            } catch SupabaseError.httpError(let status, let message) where status == 413 && message == pdfTooLongMessage && pdfData != nil {
-                // The server's token preflight refused the whole PDF (refunded): read page 1 instead.
-                guard let data = pdfData, let jpeg = await backend.firstPageJPEG(data) else {
-                    return .failed(message: message, refunded: true)
-                }
-                firstPageOnly = true
-                response = try await send(.imageBase64(jpeg.base64EncodedString()), photo: jpeg)
-            }
+            let response = try await send(scan, photo: photoJPEG)
             guard let booking = response.booking else { return .failed(message: BookingImportError.unavailableMessage, refunded: false) }
             let entries = booking.entries.map(BookingSanitizer.entry).compactMap { $0.bounded() }
             guard !entries.isEmpty else { return .failed(message: noBookingMessage, refunded: false) }

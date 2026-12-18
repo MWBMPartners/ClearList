@@ -289,3 +289,66 @@ private final class ReadLog: @unchecked Sendable {
     func add(_ url: URL) { lock.lock(); seen.append(url); lock.unlock() }
     var urls: [URL] { lock.lock(); defer { lock.unlock() }; return seen }
 }
+
+// DV-03: files saved by the share extension and the intents.
+struct InboxShareSidecarTests {
+    private func temp(_ ext: String) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("shs-\(UUID().uuidString).\(ext)")
+    }
+
+    private func outbox() -> InboxOutbox {
+        InboxOutbox(directory: FileManager.default.temporaryDirectory.appendingPathComponent("shs-outbox-\(UUID().uuidString)"))
+    }
+
+    private let longText = "Booking confirmation for Hotel Alba Madrid. Check in 14 March 2027, check out 16 March 2027. Reference ABC123XYZ."
+
+    @Test func planRoutesPDFsAndImages() {
+        let layer = InboxPDFTextLayer.Reading(text: longText, pages: 2)
+        #expect(InboxShareSidecar.plan(mime: "application/pdf", layer: layer) == .init(text: longText, pages: 2, hold: false))
+        // A scan: held for the app's OCR, pages kept.
+        #expect(InboxShareSidecar.plan(mime: "application/pdf", layer: .init(text: nil, pages: 3)) == .init(text: nil, pages: 3, hold: true))
+        #expect(InboxShareSidecar.plan(mime: "image/jpeg", layer: nil) == .init(text: nil, pages: nil, hold: true))
+        #expect(InboxShareSidecar.plan(mime: "text/plain", layer: nil) == .init(text: nil, pages: nil, hold: false))
+    }
+
+    @Test func aPDFWithATextLayerGetsASidecarFromThePlanAndTheEnvelopeCarriesIt() throws {
+        let url = temp("pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).writePDF(to: url) { context in
+            context.beginPage()
+            (longText as NSString).draw(in: CGRect(x: 40, y: 40, width: 532, height: 700), withAttributes: [.font: UIFont.systemFont(ofSize: 20)])
+        }
+        defer { try? FileManager.default.removeItem(at: url) }
+        let plan = InboxShareSidecar.plan(for: url, mime: "application/pdf")
+        #expect(!plan.hold && plan.pages == 1)
+        let text = try #require(plan.text)
+        #expect(text.contains("ABC123XYZ") && InboxTextSidecar.fits(text))
+        let box = outbox()
+        let saved = try box.enqueueFile(copying: url, mimeType: "application/pdf", scope: "alice", captureID: UUID(),
+                                        channel: "ios_share", sidecar: plan.text, pages: plan.pages, holdForText: plan.hold)
+        let plans = InboxEnvelopeBuilder.plans(for: try box.pendingUpload(scope: "alice"), outbox: box, deviceID: UUID())
+        #expect(plans.flatMap(\.itemIDs) == [saved.id])
+        let item = try #require(plans.first?.envelope.items.first)
+        #expect(item.text?.contains("ABC123XYZ") == true && item.pages == 1)
+    }
+
+    @Test func aHeldFileIsNotSentUntilTheAppAttachesItsText() throws {
+        let url = temp("png")
+        try Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let box = outbox()
+        let saved = try box.enqueueFile(copying: url, mimeType: "application/octet-stream", scope: "alice", captureID: UUID(),
+                                        channel: "ios_share", holdForText: true)
+        #expect(box.isHeld(saved.id))
+        #expect(try box.pendingUpload(scope: "alice").isEmpty)
+        #expect(try box.heldItems(scope: "alice").map(\.id) == [saved.id])
+        try box.attachSidecar(longText, pages: nil, to: saved.id, scope: "alice")
+        #expect(!box.isHeld(saved.id))
+        #expect(try box.pendingUpload(scope: "alice").map(\.id) == [saved.id])
+        #expect(box.sidecarText(for: saved) == longText)
+        // Nothing readable: released with no text, so the file goes as it is.
+        let other = try box.enqueueFile(copying: url, mimeType: "application/octet-stream", scope: "alice", captureID: UUID(), holdForText: true)
+        try box.attachSidecar(nil, pages: nil, to: other.id, scope: "alice")
+        #expect(box.sidecarText(for: other) == nil && !box.isHeld(other.id))
+        #expect(try box.pendingUpload(scope: "alice").count == 2)
+    }
+}

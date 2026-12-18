@@ -13,6 +13,7 @@
 //
 
 import Foundation
+import PDFKit
 import UniformTypeIdentifiers
 
 /// What one `NSExtensionItem` offers, as plain values.
@@ -32,6 +33,59 @@ nonisolated struct InboxShareReport: Equatable, Sendable {
 
     var savedCount: Int { saved.count }
     var hasProblems: Bool { unsupported + tooLarge + skipped + failed > 0 }
+}
+
+/// The text layer of a PDF, read by PDFKit (cheap: no rendering, one page at a time). Shared by the app's reader and the
+/// share extension, which has no room for Vision (DV-03). The text counts only when it is enough and mostly letters and
+/// digits (`BookingPDFText.isUsable`): a scan, a stamp or a garbled layer gives nil and goes to OCR instead.
+nonisolated enum InboxPDFTextLayer {
+    /// PDF pages read for text, one at a time.
+    static let maxPages = 40
+
+    struct Reading: Equatable, Sendable {
+        var text: String?
+        /// Pages in the PDF, when it could be opened.
+        var pages: Int?
+    }
+
+    static func read(_ url: URL) -> Reading {
+        guard let document = PDFDocument(url: url), !document.isLocked else { return Reading() }
+        let pages = document.pageCount
+        var collected = ""
+        var scalars = 0
+        for index in 0..<min(pages, maxPages) {
+            if Task.isCancelled { return Reading(pages: pages) }
+            let chunk: String? = autoreleasepool { document.page(at: index)?.string }
+            if let chunk, !chunk.isEmpty {
+                collected += chunk + "\n"
+                scalars += chunk.unicodeScalars.count
+            }
+            if scalars > InboxTextSidecar.maxCharacters { break }
+        }
+        let usable = BookingPDFText.isUsable(collected)
+        return Reading(text: usable ? InboxTextSidecar.bounded(collected) : nil, pages: pages > 0 ? pages : nil)
+    }
+}
+
+/// What the share extension does with a file it saves, since it can't run Vision inside its memory limit (DV-03).
+/// A PDF with a usable text layer gets its text as the sidecar, as an `ios_app` capture does. An image, or a PDF with no
+/// usable layer, is held: the app reads it with Vision before it sends it (`InboxSidecarBackfill`).
+nonisolated enum InboxShareSidecar {
+    struct Plan: Equatable, Sendable {
+        var text: String?
+        var pages: Int?
+        var hold: Bool
+    }
+
+    /// `layer` is nil for an image.
+    static func plan(mime: String, layer: InboxPDFTextLayer.Reading?) -> Plan {
+        guard mime == "application/pdf", let layer else { return Plan(text: nil, pages: nil, hold: mime.hasPrefix("image/")) }
+        return Plan(text: layer.text, pages: layer.pages, hold: layer.text == nil)
+    }
+
+    static func plan(for url: URL, mime: String) -> Plan {
+        plan(mime: mime, layer: mime == "application/pdf" ? InboxPDFTextLayer.read(url) : nil)
+    }
 }
 
 nonisolated struct InboxShareCapture: Sendable {
@@ -169,8 +223,10 @@ nonisolated struct InboxShareCapture: Sendable {
                 guard let url else { finish(.failed); return }
                 let fileName = Self.fileName(suggested: name, source: url, type: type)
                 do {
+                    let sidecar = InboxShareSidecar.plan(for: url, mime: mime)
                     let item = try outbox.enqueueFile(copying: url, name: fileName, mimeType: mime, scope: scope,
-                                                      captureID: captureID, channel: channel)
+                                                      captureID: captureID, channel: channel, sidecar: sidecar.text,
+                                                      pages: sidecar.pages, holdForText: sidecar.hold)
                     finish(.saved(item.id))
                 } catch { finish(Self.outcome(for: error)) }
             }

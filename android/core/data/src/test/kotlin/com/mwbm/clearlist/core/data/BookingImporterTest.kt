@@ -60,6 +60,9 @@ class BookingImporterTest {
         var pages: Int? = 1
         var firstPage: ByteArray? = byteArrayOf(1, 2, 3)
 
+        /** The text the device read from the PDF (DV-03); null is a scan with no text. */
+        var pdfText: String? = null
+
         /** Whether photos are painted (a plan that finds nothing to paint); off, the backend is as built with no redaction at all. */
         var redacts = true
         val painted = mutableListOf<ByteArray>()
@@ -76,6 +79,7 @@ class BookingImporterTest {
                 },
                 pdfPages = { pages },
                 firstPageJpeg = { firstPage },
+                pdfText = { pdfText },
                 now = { now },
             )
 
@@ -93,6 +97,7 @@ class BookingImporterTest {
                 },
                 pdfPages = { pages },
                 firstPageJpeg = { firstPage },
+                pdfText = { pdfText },
                 now = { now },
                 redaction = PhotoRedaction { RedactPlan(1, emptyList(), "0758d3e6bad84d88a95f4c36403d7d44") },
                 redactable = { jpeg ->
@@ -196,20 +201,44 @@ class BookingImporterTest {
         }
 
     @Test
-    fun `a pdf over ten pages or 4,500,000 bytes is read from its first page`() =
+    fun `a pdf with usable text goes as booking text and one without goes as a painted page 1, never as bytes`() =
         runTest {
-            assertEquals(BookingPdf.Inspection.SEND_WHOLE, BookingPdf.inspect(10, 100))
-            assertEquals(BookingPdf.Inspection.FIRST_PAGE_ONLY, BookingPdf.inspect(11, 100))
-            assertEquals(BookingPdf.Inspection.SEND_WHOLE, BookingPdf.decide(1, 4_500_000))
             assertEquals(BookingPdf.Inspection.FIRST_PAGE_ONLY, BookingPdf.decide(1, 4_500_001))
-            val long = Stub(mutableListOf(reply(hotelAndDinner()))).apply { pages = 11 }
-            val outcome = read(long, BookingSource.Pdf(ByteArray(10)))
-            assertTrue((outcome as BookingReadOutcome.Read).read.firstPageOnly)
-            assertTrue("imageBase64" in long.bodies[0] && "pdfBase64" !in long.bodies[0])
-            val whole = Stub(mutableListOf(reply(hotelAndDinner()))).apply { pages = 3 }
-            read(whole, BookingSource.Pdf(ByteArray(10)))
-            assertTrue("pdfBase64" in whole.bodies[0] && "imageBase64" !in whole.bodies[0])
+            val layer = "Booking confirmation for The Zetter Townhouse. Check-in 2 June 2026, check-out 4 June 2026. Reference K8DPQ2."
+            for (pages in listOf(3, 11)) {
+                val withText =
+                    Stub(mutableListOf(reply(hotelAndDinner()))).apply {
+                        this.pages = pages
+                        pdfText = layer
+                    }
+                val outcome = read(withText, BookingSource.Pdf(ByteArray(10)))
+                assertFalse((outcome as BookingReadOutcome.Read).read.firstPageOnly)
+                assertEquals(layer, withText.bodies[0]["text"]?.jsonPrimitive?.content)
+                assertTrue("pdfBase64" !in withText.bodies[0] && "imageBase64" !in withText.bodies[0])
+            }
+            for (text in listOf(null, "12", "* # - ".repeat(60))) {
+                val scan =
+                    Stub(mutableListOf(reply(hotelAndDinner()))).apply {
+                        pages = 3
+                        pdfText = text
+                    }
+                val outcome = read(scan, BookingSource.Pdf(ByteArray(10)))
+                assertTrue((outcome as BookingReadOutcome.Read).read.firstPageOnly)
+                assertTrue("imageBase64" in scan.bodies[0] && "pdfBase64" !in scan.bodies[0] && "text" !in scan.bodies[0])
+                assertTrue("ocrText" in scan.bodies[0] && "redaction" in scan.bodies[0])
+            }
         }
+
+    @Test
+    fun `the text-layer threshold needs enough characters that are mostly letters and digits`() {
+        val ok = "Booking confirmation for The Zetter Townhouse. Check-in 2 June 2026, check-out 4 June 2026. Reference K8DPQ2."
+        assertTrue(BookingPdfText.isUsable(ok))
+        assertFalse(BookingPdfText.isUsable("Page 1 of 2"))
+        assertFalse(BookingPdfText.isUsable(null))
+        assertFalse(BookingPdfText.isUsable("* # - ".repeat(60)))
+        assertFalse(BookingPdfText.isUsable(" \n".repeat(200)))
+        assertEquals(60, BookingPdfText.MIN_CHARACTERS)
+    }
 
     @Test
     fun `a locked or damaged pdf never reaches the server`() =
@@ -236,30 +265,14 @@ class BookingImporterTest {
         }
 
     @Test
-    fun `a pdf the server calls too long is read again from its first page`() =
+    fun `an image's 413 is refunded and shown, not retried`() =
         runTest {
-            val tooLong = SupabaseError.Http(413, "This PDF is too long to read in one scan.")
-            val stub = Stub(mutableListOf(failing(tooLong), reply(hotelAndDinner()))).apply { pages = 2 }
-            val outcome = read(stub, BookingSource.Pdf(ByteArray(10)))
-            assertTrue((outcome as BookingReadOutcome.Read).read.firstPageOnly)
-            assertEquals(2, stub.bodies.size)
-            assertTrue("pdfBase64" in stub.bodies[0] && "imageBase64" in stub.bodies[1] && "pdfBase64" !in stub.bodies[1])
-            // Another 413 isn't retried, and an image's 413 isn't either: it is refunded and shown.
             val photoTooLarge = Stub(mutableListOf(failing(SupabaseError.Http(413, "Booking photo is too large."))))
             assertEquals(
                 BookingReadOutcome.Failed("Booking photo is too large.", true),
                 read(photoTooLarge, BookingSource.Image(byteArrayOf(1))),
             )
             assertEquals(1, photoTooLarge.bodies.size)
-            val noPage =
-                Stub(mutableListOf(failing(tooLong))).apply {
-                    pages = 2
-                    firstPage = null
-                }
-            assertEquals(
-                BookingReadOutcome.Failed("This PDF is too long to read in one scan.", true),
-                read(noPage, BookingSource.Pdf(ByteArray(10))),
-            )
         }
 
     @Test
@@ -317,7 +330,7 @@ class BookingImporterTest {
     }
 
     @Test
-    fun `a photo goes painted with its OCR text and the plan's digest, and a pdf read whole goes as it was`() =
+    fun `a photo goes painted with its OCR text and the plan's digest, and a pdf with a text layer goes as text`() =
         runTest {
             val photo = Stub(mutableListOf(reply(hotelAndDinner())))
             assertTrue(read(photo, BookingSource.Image(byteArrayOf(1, 2, 3))) is BookingReadOutcome.Read)
@@ -346,11 +359,14 @@ class BookingImporterTest {
                     ?.int,
             )
 
-            val pdf = Stub(mutableListOf(reply(hotelAndDinner())))
+            val pdf =
+                Stub(mutableListOf(reply(hotelAndDinner()))).apply {
+                    pdfText = "Booking confirmation for The Zetter Townhouse. Check-in 2 June 2026. Reference K8DPQ2 and more words."
+                }
             assertTrue(read(pdf, BookingSource.Pdf(ByteArray(10))) is BookingReadOutcome.Read)
-            assertTrue("pdfBase64" in pdf.bodies.single() && "ocrText" !in pdf.bodies.single() && "redaction" !in pdf.bodies.single())
+            assertTrue("text" in pdf.bodies.single() && "ocrText" !in pdf.bodies.single() && "pdfBase64" !in pdf.bodies.single())
 
-            // A long PDF's first page is a photo: painted.
+            // A PDF with no text: page 1 is a photo, painted.
             val long = Stub(mutableListOf(reply(hotelAndDinner()))).apply { pages = 11 }
             assertTrue(read(long, BookingSource.Pdf(ByteArray(10))) is BookingReadOutcome.Read)
             assertTrue("ocrText" in long.bodies.single() && "redaction" in long.bodies.single())
