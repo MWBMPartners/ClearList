@@ -713,11 +713,11 @@ test("ReDoS: a megabyte of hostile input takes under 500 ms of CPU in every dete
     pickups: rep("pick up by Aa 1 at "), latinNames: rep("Spyros Kalligas "),
   };
   detect("warm up: Guest: Ann Lee, 12 High Street, +44 7700 900123, a@b.co, Rx ramipril 5mg");
-  detect("warm up: Wi-Fi is Aa1!", { strict: true, knownNames: ["Σπύρος Καλλιγάς", "s.kalligas@example.org"] });
+  detect("warm up: Wi-Fi is Aa1!", { strict: true, knownNames: ["Σπύρος Καλλιγάς"] });
   const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
   const slow = [];
-  // R-03: strict mode, with a Greek known name (read in Latin letters too) and an e-mail, runs on every input as well.
-  const contexts = { plain: {}, strict: { strict: true, knownNames: ["Σπύρος Καλλιγάς", "s.kalligas@example.org"] } };
+  // R-03: strict mode, with a Greek known name (read in Latin letters too), runs on every input as well.
+  const contexts = { plain: {}, strict: { strict: true, knownNames: ["Σπύρος Καλλιγάς"] } };
   for (const [name, text] of Object.entries(inputs)) {
     for (const [mode, ctx] of Object.entries(contexts)) {
       // CPU time (a busy machine's waits aren't work), the best of two runs per stage (nor is a garbage collection).

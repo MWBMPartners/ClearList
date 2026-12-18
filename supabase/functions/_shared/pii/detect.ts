@@ -1090,7 +1090,11 @@ function addName(c: Ctx, start: number, end: number) {
 function names(c: Ctx) {
   const text = c.text;
   // Labelled fields: "Guest: …", "Passenger: …"; with no colon only when the label starts the line and the name ends it.
+  // At most 20,000 labelled fields (the Inbox takes 100,000 characters, so no real text reaches it): a megabyte of
+  // labels in a script that needs folding stays well inside the stage's time.
+  let labels = 0;
   for (const m of matches(NAME_LABEL, text)) {
+    if (++labels > 20_000) break;
     let end = m.index + m[0].length;
     const colon = m.groups?.colon !== undefined;
     const label = m.groups!.label.toLowerCase().replace(/\s+/g, " ");
