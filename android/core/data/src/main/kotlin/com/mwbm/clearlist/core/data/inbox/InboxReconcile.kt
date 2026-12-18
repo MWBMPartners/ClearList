@@ -703,19 +703,44 @@ public class InboxReconcileWriter(
 
     private fun minor(receipt: com.mwbm.clearlist.core.featureslogic.Receipt): Long = Math.round(receipt.total * scale(receipt.currency))
 
+    /**
+     * Whether [found] is on a personal trip of [account]'s own: not shared, and not another account's backup. A trip that was
+     * shared since the original filing is never changed without a person's decision (P1-L1; iOS `isPersonal`).
+     */
+    private fun isPersonal(
+        found: Found,
+        account: String,
+    ): Boolean {
+        val list = found.list
+        if (list.isSharedRemotely) return false
+        val root = found.lists.firstOrNull { it.id == list.treeRootId } ?: list
+        return !root.isSharedRemotely &&
+            (root.backupAccountScope == null || root.backupAccountScope == ClearList.UNASSIGNED_SCOPE || root.backupAccountScope == account)
+    }
+
+    /**
+     * [allowed] are the ids the target action's own apply recorded on this device ([allowedIds]); null when it never did. A
+     * change naming any other id, or a plan on a trip that isn't personal, goes to review (P1-L1).
+     */
     public suspend fun readiness(
         payload: InboxReconcilePayload,
         targetApplied: Boolean,
+        allowed: Set<String>?,
         account: String,
     ): Readiness {
         if (!targetApplied) return Readiness.Waiting
+        if (allowed == null) return Readiness.Review(NOT_THEIRS)
         return when (val detail = payload.detail) {
             is InboxReconcilePayload.Detail.Update, is InboxReconcilePayload.Detail.Cancel -> {
+                if (!payload.planIds.all { it.toString().lowercase() in allowed }) return Readiness.Review(NOT_THEIRS)
                 val (all, items) = snapshot(account)
-                if (payload.planIds.any { find(it, all, items) != null }) Readiness.Ready else Readiness.Review(PLANS_GONE)
+                val present = payload.planIds.mapNotNull { find(it, all, items) }
+                if (present.isEmpty()) return Readiness.Review(PLANS_GONE)
+                if (present.all { isPersonal(it, account) }) Readiness.Ready else Readiness.Review(NOT_PERSONAL)
             }
             is InboxReconcilePayload.Detail.RefundDetail -> {
                 val refund = detail.refund
+                if (refund.receipt.toString().lowercase() !in allowed) return Readiness.Review(NOT_THEIRS)
                 val target = receipts.receipt(refund.receipt) ?: return Readiness.Review(RECEIPT_GONE)
                 if (target.currency != refund.currency) {
                     Readiness.Review(
@@ -731,6 +756,7 @@ public class InboxReconcileWriter(
     /** Writes the change (the caller adds the marker). Idempotent: a plan or line that already shows the result is counted as done. */
     public suspend fun write(
         payload: InboxReconcilePayload,
+        allowed: Set<String>,
         account: String,
     ): InboxReconcileOutcome {
         val outcome = InboxReconcileOutcome()
@@ -740,7 +766,8 @@ public class InboxReconcileWriter(
                 for (plan in detail.plans) {
                     val key = plan.id.toString().lowercase()
                     val (all, items) = snapshot(account)
-                    val found = find(plan.id, all, items)
+                    // A plan outside [allowed] (the ids the target made), or on a trip that isn't personal, is never touched (P1-L1).
+                    val found = find(plan.id, all, items)?.takeIf { key in allowed && isPersonal(it, account) }
                     if (found == null) {
                         report = report.copy(missing = report.missing + key)
                         continue
@@ -757,7 +784,8 @@ public class InboxReconcileWriter(
                 for (plan in detail.plans) {
                     val key = plan.id.toString().lowercase()
                     val (all, items) = snapshot(account)
-                    val found = find(plan.id, all, items)
+                    // A plan outside [allowed] (the ids the target made), or on a trip that isn't personal, is never touched (P1-L1).
+                    val found = find(plan.id, all, items)?.takeIf { key in allowed && isPersonal(it, account) }
                     if (found == null) {
                         report = report.copy(missing = report.missing + key)
                         continue
@@ -778,7 +806,7 @@ public class InboxReconcileWriter(
             }
             is InboxReconcilePayload.Detail.RefundDetail -> {
                 val refund = detail.refund
-                val target = receipts.receipt(refund.receipt)
+                val target = receipts.receipt(refund.receipt)?.takeIf { refund.receipt.toString().lowercase() in allowed }
                 if (target == null) {
                     report = report.copy(missing = report.missing + refund.receipt.toString().lowercase())
                 } else if (target.items.any { it.id == refund.line }) {
@@ -916,6 +944,22 @@ public class InboxReconcileWriter(
     }
 
     public companion object {
+        public const val NOT_THEIRS: String =
+            "This change names records the original filing didn't make here, so nothing was changed."
+        public const val NOT_PERSONAL: String =
+            "These plans are on a trip that is shared or isn't yours alone, so they weren't changed automatically."
+
+        /** The ids the target action's own apply recorded on this device (lower case); null when this device never recorded it. */
+        public fun allowedIds(
+            payload: InboxReconcilePayload,
+            ledger: InboxAppliedLedger,
+        ): Set<String>? =
+            ledger
+                .recorded(payload.targetAction)
+                ?.keys
+                ?.map { it.lowercase() }
+                ?.toSet()
+
         public const val PLANS_GONE: String = "These plans aren't on this device any more, so nothing was changed."
         public const val RECEIPT_GONE: String = "This receipt isn't on this device any more, so nothing was changed."
     }

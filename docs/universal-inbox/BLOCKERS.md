@@ -1,6 +1,19 @@
 # Smart Inbox Part 1: owner actions
 
-Every action that needs the owner, in one list. None of them stops the Stage 1 slice from being built: the slice uses recorded model replies, the defaults below, and compile-only iOS verification. Agents never ask for secrets in chat and never commit them.
+Every action that needs the owner, in one list. None of them stopped Part 1 from being built: it uses recorded model replies, the defaults below, and compile-only iOS verification. Agents never ask for secrets in chat and never commit them.
+
+**Status at the Part 1 gate (S2-19, 18 December 2026).** Every blocker is still open, and each is waiting on the owner. The full ordered list, with what each unblocks, is `OWNER_CHECKLIST.md`; the effect on each criterion is in `ACCEPTANCE.md`.
+
+| # | Status | Waiting on |
+| --- | --- | --- |
+| B1 | open | `sudo xcodebuild -runFirstLaunch` at the Mac (checklist 1). 14 groups of iOS tests are written and have never run, and so are the S2-19 corrections (the 3.13 expectation) |
+| B2 | open | ten device checks on an iPhone (checklist 4); nothing has run on a device |
+| B3 | open, optional | a staging project (checklist 2) |
+| B4 | open | the $20 benchmark budget and the key in the shell (checklist 3); `BENCHMARK.md` is simulated |
+| B5 | open | Keychain sharing check, the Safari App ID, APNs production (checklist 5 to 7) |
+| B6 | open | seven separate production approvals (checklist 19 to 27); nothing is deployed |
+| B7 | open | privacy wording and labels (checklist 8); review material is `PRIVACY_REVIEW.md` |
+| B8 | open | D1 to D8 (checklist 9 to 16); defaults apply meanwhile. The three security decisions P1-M3, P1-L14 and P1-L8 are in checklist E2 |
 
 | # | Action needed | What it unblocks |
 | --- | --- | --- |
@@ -27,13 +40,13 @@ Every action that needs the owner, in one list. None of them stops the Stage 1 s
 
 **B5 portal items:**
 1. Keychain sharing should need no new entitlement: the capture key uses the existing App Group `group.com.mwbm.Clearlist` as its access group. If signing rejects that, add Keychain Sharing (`$(AppIdentifierPrefix)com.mwbm.Clearlist.shared`) to the app and to ClearlistShare.
-2. For the Safari Web Extension (S2-08), register the App ID `com.mwbm.Clearlist.SafariExtension` with that App Group, or sign into Xcode once with automatic signing so it creates the ID.
+2. For the Safari Web Extension (S2-08), register the App ID `com.mwbm.Clearlist.SafariExtension` with that App Group, or sign into Xcode once with automatic signing so it creates the ID. The target builds in the Part 1 gate with `CODE_SIGNING_ALLOWED=NO`.
 3. Before release, use APNs production (`aps-environment` is `development` today).
 
 **B6 deploys, each approved separately:**
-1. Migrations `20261218100000` to `20261218100500`, through `supabase/ROLLOUT.md`.
-2. Creating the `inbox-private` bucket.
-3. The Edge functions `inbox-ingest`, `inbox-api` and `inbox-worker`, and their secrets.
+1. The fourteen inbox migrations, `20261218100000_inbox_core` through `20261218130100_inbox_p1_lows`, through `supabase/ROLLOUT.md` (corrected at S2-19; the earlier range ended at `100500`, which was never the whole list).
+2. The `inbox-private` bucket: no separate step, the core migration creates it; confirm it afterwards.
+3. The Edge functions `inbox-ingest`, `inbox-api` and `inbox-worker`, and their secrets (including `INBOX_CRON_SECRET`, and the FCM secrets for Android pushes).
 4. Enabling pg_net, a Vault secret and the worker cron schedules.
 5. The ops caps values (`usd_per_gbp`, the daily and monthly global spend caps).
 6. Tester grants.

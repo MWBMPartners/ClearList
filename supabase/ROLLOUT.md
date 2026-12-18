@@ -1844,10 +1844,13 @@ It changes no existing row, policy or grant. Every replaced function keeps its s
 with the old one in the gap only delays work.
 
 1. Make a new secret: `openssl rand -hex 32`.
-2. Set it on the three functions at once: `supabase secrets set INBOX_WORKER_SECRET=<new>` (the project's secrets are
-   shared by `inbox-worker`, `inbox-ingest` and `inbox-api`).
-3. Update Vault in the same minute: `SELECT vault.update_secret((SELECT id FROM vault.secrets WHERE name =
-   'inbox_worker_secret'), '<new>');`.
+2. Set it on the three functions at once (the project's secrets are shared by `inbox-worker`, `inbox-ingest` and
+   `inbox-api`), with the value on stdin and never in an argument: `printf 'INBOX_WORKER_SECRET=%s\n' "$S" | supabase
+   secrets set --env-file /dev/stdin --project-ref <ref>` (`supabase/scripts/inbox-rollout.md`, "The recipe for the two
+   shared secrets").
+3. Update Vault in the same minute with the same `\bind` form, so the value is a parameter and not part of the
+   statement: `select vault.update_secret((select id from vault.secrets where name = 'inbox_worker_secret'), $1) \bind :s \g`
+   in `psql`. Rotate `INBOX_CRON_SECRET` and `inbox_cron_secret` the same way, with a value that differs.
 4. Check: the next minute's `inbox-worker-instant` cron call answers 202 (`net._http_response`), and a capture's kick
    logs `inbox-kick` `sent`.
 

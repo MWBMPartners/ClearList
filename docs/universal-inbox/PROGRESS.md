@@ -137,3 +137,52 @@ The simulator is still unusable (B1: CoreSimulator 1174.21 against the 1215.3 th
 1. **PGlite is the only database that ever ran the migrations.** The `SECURITY DEFINER` RPCs, the RLS matrix, the Storage bucket policy and the lease and reservation races have no real-Postgres or multi-connection run. Check search paths, grants and each definer's use of `auth.uid()` by reading, not by the tests.
 2. **The worker's only door is one shared secret.** `inbox-worker` is a public Edge URL guarded by `INBOX_WORKER_SECRET` (constant-time compare), kicked from `inbox-ingest` and from pg_cron through pg_net with a Vault secret. Check its logs, rotation, what a leaked secret can do (run passes, spend within the caps), and that the `submitTrusted` entry, which takes any owner id, is reachable from no route.
 3. **Untrusted content becomes device writes.** Model output and fetched pages produce action payloads that the device applies under server-allocated ids. Check the SQL twin of the payload rules against `contract.ts` (CONTRACT §11.7), the injection handling, the safe-fetch path (live DNS and redirects are not exercised) and the signed URL for originals.
+
+## Part 1 gate (S2-19)
+
+Run on `local/inbox-gate-p1` (from `claude/smart-inbox` at `a64abde3`, every Part 1 batch merged), 18 December 2026. No production access, no deploy, no secrets, no real model call, no simulator touched. Two fixes first (commit `ce0a4ff8`), then the docs, then every suite.
+
+### The two fixes
+
+| Fix | Outcome |
+| --- | --- |
+| **Android P1-L1** (A-05's reconcile writer) | `InboxReconcileWriter.readiness` and `write` now take the ids the target action's own apply recorded (`InboxAppliedLedger` through `allowedIds`), as iOS and the server do (S2-22). Any other id, a target this device never recorded, or a plan on a shared trip goes to review (`NOT_THEIRS`, `NOT_PERSONAL`) and the writer skips it. Five new cases in `InboxReconcileApplyTest` (a foreign plan, a never-recorded target, a shared trip, the writer itself, another receipt's refund), the same five as iOS. |
+| **iOS 3.13** (`theFirstSwitchOnRecordsConsent…`) | **The code was right; the test's expectation was wrong.** The brief asks only that consent is recorded before smart filing turns on, which the test's call order (`inbox_get_settings`, `inbox_grant_consent`, `inbox_set_settings`) proves. The device flag follows the server's `smart_filing`, which is still false after the consent answer, so `[false, false, true]` is correct, and A-04's Android port asserts the same. Setting the flag after the consent alone would start filing before the switch is on. The expectation is corrected (`InboxSheetModelTests`); 3.13 is marked resolved in `IOS_RECOMMENDED_CHANGES.md`. The test is written and compiled but, like every iOS test, unrun (B1). |
+
+### Full regressions
+
+| Proof | Result |
+| --- | --- |
+| **BE** | `npm ci --prefix supabase/tests --ignore-scripts` (0 vulnerabilities) then `node --test --test-concurrency=1 supabase/tests/*.test.mjs`: **1549 pass, 0 fail, 0 skipped, 0 cancelled** (344 s). After the last doc edits (`ROLLOUT.md` rotation text) the files that read it were rerun: `edge-secrets`, `inbox-p1-lows`, `inbox-delete-my-data`, `full-schema` 44/44, `inbox-deploy-scripts` 19/19. |
+| **DENO** | `deno check --frozen --config supabase/functions/deno.json supabase/functions/*/index.ts`: **14 entry points checked, exit 0** |
+| **iOS build-for-testing** | `xcodebuild -jobs 2 … -scheme Clearlist -destination 'generic/platform=iOS Simulator' build-for-testing CODE_SIGNING_ALLOWED=NO`, under the lock: **TEST BUILD SUCCEEDED**. `ClearlistShare.appex` and `ClearlistSafari.appex` both built. Nothing is run (B1). |
+| **iOS Release** | the `ios-release` step of `ios/scripts/check.sh` (`-configuration Release -destination 'generic/platform=iOS' … build CODE_SIGNING_ALLOWED=NO`): **BUILD SUCCEEDED**. `Release-iphoneos` holds `ClearlistShare.appex`, `ClearlistSafari.appex` and `ClearlistWidgetExtension.appex`. |
+| **AND `check`** | `./gradlew check --continue --console=plain` (JDK 21), under the lock. The first run FAILED, for three reasons that were mine or S2-22's: ktlint on the new writer code (2 tasks) and `IosSettingsSourcesTest`, because S2-22 added the iOS keys `clearlist.listAlerts.tokenLeftBehind` and `unregisteredToken` (P1-L7) and the parity list didn't know them (the same bookkeeping as at S1-13). Fixed with `ktlintFormat` and two entries in the test's iOS-only list, with reasons; no test was weakened (commit `1a620b3a`). The rerun: **BUILD SUCCESSFUL** (9 m 52 s); **8,706 test cases in the result files, 0 failures, 0 errors, 0 skipped**. |
+| **AND `--rerun-tasks`** | `./gradlew :feature:inbox:check :core:network:check :core:data:check --rerun-tasks --continue`: **BUILD SUCCESSFUL, 231 of 231 tasks executed** (none cached). Cases: `:feature:inbox` 74, `:core:network` 308, `:core:data` 991, all pass, 0 failures. |
+| **AND port map** | `python3 tools/test_port_map.py --check`: first **exit 1** (the committed map was stale after S2-22's iOS tests); regenerated (`python3 android/tools/test_port_map.py`), then **exit 0**. 2,226 iOS cases: **1,724 ported by name, 26 by a normalised name, 264 renamed, 169 n/a, 43 real gaps.** The gaps are all Smart Inbox: OCR, the Safari handler and the Shortcut intent (no Android equivalent), and 8 S2-22 iOS fixes with no Android counterpart yet (P1-L3 upload cancel on forget and delete, P1-L6 capture cleanup, P1-L7 token re-key, P1-L16 guest capture). The five P1-L1 cases are ported (same name). |
+| **Website** | `npm ci --prefix web && npm test --prefix web && npm run build --prefix web`: **6 files, 58/58 tests pass**; build OK |
+
+### Acceptance and docs
+
+- **`ACCEPTANCE.md`:** all 156 rows set honestly, with evidence. **done 69, built (tests await B1) 46, blocked 40, n/a 1.** No row is `todo` or `partial`. Nothing needing a device, the simulator, the live benchmark (B4), a staging project (B3) or production is `done`.
+- **Doc markers:** every "(check …)" in `RUNBOOKS.md`, `OWNER_CHECKLIST.md` and `PRIVACY_REVIEW.md` was resolved by reading the code, or turned into an explicit **Owner question** (provider terms, Apple's label categories, legal roles and bases, the DPIA and transfer mechanism, breach procedure, support wording, operator access, restore behaviour, StoreKit grants). Stale statements were corrected: the cron and kick secrets are split (`INBOX_CRON_SECRET`), `trip-ai` v2 is deployed, the capture key lives 365 days and stops after 90 idle days, the inbox migrations are fourteen files, the final review is done, the Privacy Policy already states 18+, and the project's region is `eu-west-1` per `config.toml`.
+- **`OWNER_CHECKLIST.md`:** now includes the three open security decisions (new section E2: P1-M3, P1-L14, P1-L8), the FCM secrets for Android pushes (item 21), the Safari App ID (item 6) and `INBOX_CRON_SECRET` (item 18).
+- **`BLOCKERS.md`:** a status table (all eight blockers open, each waiting on the owner), and B6 items 1 and 2 corrected.
+
+### Found by this gate
+
+- Android's P1-L1 half was still open (fixed above).
+- Four Android follow-ups from `SECURITY_REVIEW_P1.md` are not done and are not in this batch: P1-L3, P1-L6, P1-L7 and P1-L16 have iOS fixes only (the port-map gaps above). P1-L4 and P1-L5 were listed for A-04; the lead should confirm they are closed.
+- A test-port-map regeneration was needed (committed in the gate).
+
+### What a person must do next
+
+Everything is in `OWNER_CHECKLIST.md`, in this order:
+
+1. **Unblock the simulator (checklist 1, B1).** `sudo xcodebuild -runFirstLaunch`, then `ios/scripts/check.sh` on the two simulators. It runs the 14 groups of iOS tests written since S1-04, including the corrected 3.13 test.
+2. **Run the ten device checks on an iPhone (checklist 4, B2)** and record each result here.
+3. **Approve the benchmark budget and put the key in your shell (checklist 3, B4).** That produces the measured cost and quality and the auto-filing thresholds.
+4. **Review and approve the privacy wording (checklist 8, B7)**, and answer the owner questions in `PRIVACY_REVIEW.md`, then decide P1-M3, P1-L14 and P1-L8 (checklist E2).
+5. **Apple portal (checklist 5 to 7, B5):** the Safari App ID, the Keychain access group, APNs production.
+6. **Decisions D1 to D8 (checklist 9 to 16, B8).** Defaults apply meanwhile; D4 (`usd_per_gbp`) has none and blocks every model call until set.
+7. **Production, one approval at a time (checklist 19 to 27, B6)**, then the flags stage by stage (26, 27). Create the FCM and cron secrets first (items 18 and 21). Optionally make a staging project first (checklist 2, B3).

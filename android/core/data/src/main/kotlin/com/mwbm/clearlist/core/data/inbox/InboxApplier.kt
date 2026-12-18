@@ -578,7 +578,15 @@ public class InboxApplier(
                 val payload = InboxReconcilePayloads.parse(kind, row.payload)
                 if (row.state == "approved") {
                     val applied = hasMarker(payload.targetAction, account)
-                    when (val readiness = reconcile.readiness(payload, applied, account)) {
+                    when (
+                        val readiness =
+                            reconcile.readiness(
+                                payload,
+                                applied,
+                                InboxReconcileWriter.allowedIds(payload, InboxAppliedLedger(prefs, account)),
+                                account,
+                            )
+                    ) {
                         InboxReconcileWriter.Readiness.Ready -> Unit
                         InboxReconcileWriter.Readiness.Waiting -> return done(
                             InboxApplyOutcome.Ignored(InboxIgnoreReason.TARGET_NOT_APPLIED),
@@ -735,7 +743,10 @@ public class InboxApplier(
                 InboxActionKind.BILL_DRAFT_SPLIT -> writeDraftSplit(InboxPayloads.draftSplit(payload))
                 InboxActionKind.LIST_ADD_ITEMS -> writeItems(InboxPayloads.items(payload), actionId, account)
                 InboxActionKind.TRIP_UPDATE_PLANS, InboxActionKind.TRIP_CANCEL_PLANS, InboxActionKind.RECEIPT_REFUND -> {
-                    val outcome = reconcile.write(InboxReconcilePayloads.parse(kind, payload), account)
+                    val parsed = InboxReconcilePayloads.parse(kind, payload)
+                    // Only ids the target action's own apply recorded here (P1-L1); without a record, nothing is touched.
+                    val allowed = InboxReconcileWriter.allowedIds(parsed, InboxAppliedLedger(prefs, account)) ?: emptySet()
+                    val outcome = reconcile.write(parsed, allowed, account)
                     Written().also {
                         it.fingerprints.putAll(outcome.fingerprints)
                         it.created = outcome.created

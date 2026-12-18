@@ -1,6 +1,6 @@
 # Smart Inbox privacy review pack (DRAFT)
 
-**Not legal advice.** This is draft review material for the owner, prepared by S2-17 from the repository's own documents. It is not legal certification (`BLOCKERS.md` B7; `BRIEF.md` §5). Every "(check)" needs a decision or a source before the wording is used.
+**Not legal advice.** This is draft review material for the owner, prepared by S2-17 from the repository's own documents. It is not legal certification (`BLOCKERS.md` B7; `BRIEF.md` §5). S2-19 resolved every earlier check marker that the code or the repository could answer. What is left is worded as an **Owner question** (the owner, Apple, Anthropic, Supabase or a lawyer must answer it) and needs a decision or a source before the wording is used.
 
 Sources: `CONTRACT.md` (cited as CONTRACT §), `PLAN.md`, `SECURITY_REVIEW_S1.md`, `PROGRESS.md`, `BENCHMARK.md`, `supabase/ROLLOUT.md` (cited by its section heading) and `supabase/scripts/inbox-rollout.md`.
 
@@ -46,7 +46,7 @@ Default retention is 30 days (D7). The owner may choose 0, 30 or 90.
 | Extracted fields after body purge | `inbox_extractions`, `inbox_actions`, `inbox_typed_drafts`, `inbox_entity_versions` | Kept (checked in the code, S2-18). The body step blanks only the import's text, URL and source names and links. The extraction's `draft` and `evidence` (a verbatim quote of each field's printed line), the action payloads and `match` (a link's URL, a receipt's lines, a trip's plans and places), typed drafts and entity snapshots stay until "Delete Smart Inbox Data" (`inbox_delete_my_data`) or account deletion (SECURITY_REVIEW_P1, P1-M3; open question 8 is now a decision on what to keep). |
 | On the device | App Group files and the Keychain | Undo markers are kept under `inbox:<scope>`; `forget` clears the outbox, cache and key on sign-out and on deletion (PROGRESS, S1-15b row). The Keychain item is `AfterFirstUnlockThisDeviceOnly` and not synchronised (SECURITY_REVIEW_S1, "Checked and sound"). |
 | Account deletion | All inbox tables | Every table cascades from `auth.users`. The account's `inbox-private` prefix is removed by `clearlist_deletion_storage` (PLAN §2; ROLLOUT "Smart Inbox core"). |
-| Backups | Supabase backups | Not covered in these files (check; open question 7). |
+| Backups | Supabase backups | Not covered by the repository. **Owner question:** how long do Supabase's backups keep deleted data on this project's plan, and does a restore bring purged rows or originals back (open question 7)? |
 
 ---
 
@@ -69,9 +69,9 @@ Default retention is 30 days (D7). The owner may choose 0, 30 or 90.
   - no global model is trained on personal content (BRIEF §4, "Learning");
   - logs never carry text, names, URLs, ids, headers or model replies (CONTRACT §13, "Logs").
 - **Identifiers (checked in the code, S2-18).** No owner id, device id, capture key, import id or account detail is in a model request. The headers carry the API key and the API version only, and no `metadata` field is sent. The one identifier is the overnight lane's `custom_id`, the job's random server UUID, which names nothing outside the database (`model.ts`, `batch.ts`). The content itself can still identify the person: whatever the shared document prints, and the share's title and URL.
-- **Known leak in the trip-ai path.** `trip-ai`'s `outgoing()` leaves a UUID's first 8 characters unblanked. This is live in production and needs a redeploy (PROGRESS, S1-05 row). It is not in the inbox path, but it is a disclosure to the same provider (open question 3).
+- **The trip-ai path (fixed).** `trip-ai` v1's `outgoing()` left part of a UUID unblanked. v2 was deployed on 17 December 2026 with every id blanked whole (`supabase/ROLLOUT.md`, header note; commit `13b96e6b`). It was never in the inbox path, but it was a disclosure to the same provider (open question 3, now closed).
 
-**Supabase** hosts the database, Storage, the Edge functions and the cron jobs (ROLLOUT; `inbox-rollout.md`). Its processor terms and hosting region are not in these files (check).
+**Supabase** hosts the database, Storage, the Edge functions and the cron jobs (ROLLOUT; `inbox-rollout.md`). `supabase/config.toml` records the project's region as `eu-west-1` (Ireland, inside the EEA). **Owner question:** confirm the region in the Supabase dashboard, and put Supabase's processor terms (data processing addendum) in place; they are not in the repository.
 
 **Apple.** APNs carries a content-free push. The body is only a count, and `importID` is sent only for one urgent alert (CONTRACT §16.6).
 
@@ -97,7 +97,7 @@ Default retention is 30 days (D7). The owner may choose 0, 30 or 90.
 - `inbox_export` (authenticated), or `inbox-api` `{"op":"export"}` with the JWT. One page at a time, 1 to 100 items, default 25 (CONTRACT §16.5).
 - The export holds the account settings, the notification preferences, capture keys (without their hashes), plan grants, rules and evidence, entities and their versions, events, and each import with its attachments, extractions, actions, events, task, calls and drafts. Originals come as 600-second signed URLs.
 - Left out: secrets and the keyed reference hashes (CONTRACT §16.5).
-- The file format of an exported bundle is not settled in these files (check).
+- The file format (read from `ServicesInboxExport.swift` and Android A-04's `InboxExportFiles`): one zip, "ClearList Smart Inbox export.zip", holding `clearlist-smart-inbox-export.json` (every page joined), a `README.txt` and an `originals/` folder of the retained originals. An original that can't be downloaded is listed in the README by its ids and the rest carries on; the signed links never reach the file.
 
 **Deletion (erasure)**
 - Account deletion: the existing `delete-account` flow cascades every inbox table and removes the account's prefix in `inbox-private` (PLAN §2; ROLLOUT "Smart Inbox core").
@@ -114,7 +114,7 @@ Default retention is 30 days (D7). The owner may choose 0, 30 or 90.
 - **Access.** Row-level security on every inbox table, with a restrictive active-account policy. Service-only tables have no client privilege (CONTRACT §16; ROLLOUT "Smart Inbox core"). The owner comes only from the credential; an envelope that names an owner is refused (CONTRACT §3).
 - **Storage.** Private bucket. The restrictive policy `inbox-private: no client access`. Object paths come from UUIDs. The signed URL lives 60 seconds on the device route (PROGRESS, S1-07 row) and 600 seconds in an export.
 - **Capture keys.** 256-bit secrets, stored hashed and compared by hash. Unknown, revoked, expired and deleting-account keys all get the same 401 (SECURITY_REVIEW_S1, "Checked and sound"). A key unused for 90 days is refused. Its daily allowance is 20 tasks (ROLLOUT "Smart Inbox review follow-ups").
-- **Worker.** One shared secret, checked in constant time. Passes are bounded and single-flight (CONTRACT §13).
+- **Worker.** Two secrets, checked in constant time: `INBOX_WORKER_SECRET` (the kick secret of `inbox-ingest` and `inbox-api`, which may start `instant` passes only once `INBOX_CRON_SECRET` is set) and `INBOX_CRON_SECRET` (pg_cron's lanes); the worker refuses the batch lanes if the two are equal (S1-M2 (3), P1-L12; `inbox-worker/handler.ts`). Passes are bounded and single-flight (CONTRACT §13).
 - **SSRF.** Every private and reserved range is refused, including the mapped and NAT64 forms. DNS is pinned to the checked address. Redirects are limited to 3 for the worker, and only https on 443 is allowed (SECURITY_REVIEW_S1, "Checked and sound").
 - **Ingest.** The sniffed type is what is stored. SVG and HTML are refused. The SHA-256 is checked, and the size is limited in transit and after decoding (SECURITY_REVIEW_S1, "Checked and sound").
 - **Prompt injection and untrusted output.** Model output and fetched pages produce action payloads. The device applies them only under server-allocated ids. The SQL payload check mirrors `contract.ts` (SECURITY_REVIEW_S1, risk 3; CONTRACT §11.7).
@@ -122,43 +122,42 @@ Default retention is 30 days (D7). The owner may choose 0, 30 or 90.
 - **Logs.** Codes, counts and ids only. A sentinel test scans a full capture-to-undo run (PROGRESS, S1-13 row).
 - **Device.** Outbox files are protected and mode 0600. The Keychain item is not synchronised. Originals open in-app, pinned to the host (SECURITY_REVIEW_S1, "Checked and sound"; S1-L8).
 - **Open security items:**
-  - separate cron and kick secrets are NOT DONE (PROGRESS, S1-15a row; S1-M2 (3));
   - pg_net holds the bearer secret while a request is queued; `net` must stay out of exposed schemas (S1-I1);
   - the storage policy on a hosted project is to be confirmed on staging (S1-I4);
-  - the final security review, S2-18, is not yet done (PLAN §9).
+  - the final security review, S2-18, is done (`SECURITY_REVIEW_P1.md`); its open items are the owner decisions P1-M3, P1-L14 and P1-L8 (`OWNER_CHECKLIST.md`, section E2).
 - **Not verified here.** Only PGlite has run the migrations. Real concurrency, real Storage policies, pg_cron and pg_net are untested (SECURITY_REVIEW_S1, "Not verifiable here"; PROGRESS, "Risks").
 
 ---
 
-## 6. What the App Store privacy labels likely need to declare (check with Apple's current guidance)
+## 6. What the App Store privacy labels likely need to declare
 
-These are candidates drawn from the data in section 1, not answers. Check every line against Apple's current guidance.
+These are candidates drawn from the data in section 1 and from the app's own privacy manifest (`ios/Clearlist/PrivacyInfo.xcprivacy`), not answers. **Owner question (Apple):** the final category and "linked to you" answers are Apple's to define in App Store Connect; confirm each against Apple's current guidance when the labels are filled in.
 
-- **User content** (photos, files, texts, links): collected, linked to the user. Tracking: none is documented (check).
-- **Financial information** (receipts, invoices, budget amounts): the receipt and invoice domains (CONTRACT §17.1) (check the category).
-- **Location**: not documented. Bookings and places may contain addresses (check whether any location is collected).
-- **Identifiers**: the device id in the capture envelope, and the capture key (CONTRACT §2) (check which category applies).
-- **Diagnostics**: server logs are redacted (CONTRACT §13). Whether any crash or analytics SDK is in the app is not stated (check).
-- **Push notifications**: the APNs token and the content-free alerts (CONTRACT §16.6) (check the token's handling).
-- **Privacy manifests** (B7): required-reason APIs used by the inbox code are not listed in these files (check).
+- **User content** (photos, files, texts, links): collected, linked to the user. The manifest already declares `OtherUserContent` and `PhotosorVideos`, both linked. Tracking: none (`NSPrivacyTracking` is false, with no tracking domains, in the app, Share and Safari manifests; the code has no App Tracking Transparency use).
+- **Financial information** (receipts, invoices, budget amounts): the receipt and invoice domains (CONTRACT §17.1). The manifest already declares `OtherFinancialInfo` and `PurchaseHistory`, linked; the inbox adds no new category.
+- **Location**: the inbox collects none. The envelope carries the device's time zone and locale only (section 3), and no coordinates are read. Places printed in a shared document are user content. The app's manifest already declares precise and coarse location for the weather and places features.
+- **Identifiers**: the capture envelope's `device_id` is a random UUID the app makes for itself, and the capture key is a credential for the account. The manifest already declares `DeviceID` and `UserID`, linked, which cover both; the inbox adds no new category.
+- **Diagnostics**: server logs are redacted (CONTRACT §13). Searched the iOS project and the Android build for a crash or analytics SDK (Firebase Analytics or Crashlytics, Sentry, Mixpanel, Amplitude, PostHog, MetricKit): there is none. Android's only Firebase dependency is `firebase-messaging` (push), and the manifest declares no diagnostics data.
+- **Push notifications**: the token is stored in `clearlist_push_devices` (`token`, `user_id`, `environment`, `platform`; `20261018120000`, `20261027120000`), removed when the person turns alerts off or signs out (`forgetDevice`, and the P1-L7 re-keying in S2-22), and covered by account deletion. Alerts are content-free (CONTRACT §16.6). Android's token is an FCM token, so Google's FCM service also handles it.
+- **Privacy manifests** (B7): the inbox code uses `UserDefaults` (the App Group store) and reads only a file's size (`fileSizeKey`). The app, Share and Safari manifests each declare `NSPrivacyAccessedAPICategoryUserDefaults` (`CA92.1` and `1C8F.1`). The inbox code reads no file dates, disk space or boot time, so it needs no other required-reason entry. **Owner question (Apple):** App Store Connect's upload checks are the authority on whether the manifests are complete; the first TestFlight upload will report any gap.
 - **Safari extension**: reads only the URL, title and selection (PROGRESS, S2-08 row). This should match the labels.
 
 ---
 
 ## 7. UK GDPR points for the owner to confirm
 
-- **Roles.** ClearList is the controller for the user's content (check). Supabase, Anthropic and Apple act as processors or sub-processors for their parts (check each role).
-- **Processor agreements.** Put a written processor agreement in place with each provider. Check Anthropic's data handling for the API and for Message Batches, including retention and any training use. These terms are not in the files.
-- **Lawful basis (Article 6).** Consent is the gate for AI processing. The basis for the other processing (storing captures, logs, security, the ledger) is the owner's choice (check).
-- **Special category data (Article 9).** Bookings, receipts, recipes and invoices can contain health, religious or other sensitive information. The brief requires approval before sensitive information is handled (BRIEF §4). Decide whether an Article 9 condition is needed (check).
-- **Consent standard.** Consent must be specific, informed, freely given and as easy to withdraw as to give (UK GDPR Article 7). The consent text should say what is sent, to whom, and how to withdraw (check the wording against the standard).
-- **DPIA.** A DPIA is advisable. The processing is new, uses AI on personal content, and may involve a transfer to a US provider (check the transfer mechanism and location).
+- **Roles.** **Owner question (legal):** confirm that ClearList is the controller for the user's content, and that Supabase, Anthropic and Apple are processors or sub-processors for their parts. The repository can't decide roles.
+- **Processor agreements.** Put a written processor agreement in place with each provider. **Owner question (Anthropic):** what do Anthropic's current terms say about retention, abuse logging and any training use for the API and for Message Batches? They are not in the repository.
+- **Lawful basis (Article 6).** Consent is the gate for AI processing. **Owner question (legal):** what is the basis for the other processing (storing captures, logs, security, the ledger)? It is the owner's choice.
+- **Special category data (Article 9).** Bookings, receipts, recipes and invoices can contain health, religious or other sensitive information. The brief requires approval before sensitive information is handled (BRIEF §4). **Owner question (legal):** is an Article 9 condition needed, and does the sensitive-content gate (a sensitive item always goes to review, never filed automatically; `policy.ts`) suffice?
+- **Consent standard.** Consent must be specific, informed, freely given and as easy to withdraw as to give (UK GDPR Article 7). The consent sheet today reads: "To file a booking, receipt, recipe or link you send, ClearList reads it with an AI service. It keeps the original for 30 days, and nothing is filed until you confirm it, unless you turn on automatic filing. You can withdraw this at any time." (`ViewsInboxSettingsSection.swift`, `consentMessage`). Withdrawal is in the same section ("Withdraw Consent", with one confirmation), so it is as easy as giving it. Against the standard the text does not yet: name the provider (it says "an AI service"), say that a shared link's address is requested by our server, say that a batch already sent can't be recalled (open question 4), or say that extracted fields outlive the original (P1-M3). **Owner question:** approve the wording, or the changes above, before AI processing is turned on for anyone.
+- **DPIA.** A DPIA is advisable. The processing is new, uses AI on personal content, and may involve a transfer to a US provider (**Owner question (legal):** which transfer mechanism covers the US provider, and is the DPIA done?).
 - **Records of processing (Article 30).** Add entries for the inbox processing, its recipients and its retention periods.
 - **Transparency (Articles 13 and 14).** Update the Privacy Policy (B7).
-- **Rights.** Access and portability are the export (section 4). Erasure is account deletion and retention (section 4). Rectification is the review sheet (section 4). Objection and restriction are not documented (check).
-- **Breach notification.** No procedure is in the files (check).
+- **Rights.** Access and portability are the export (section 4). Erasure is account deletion and retention (section 4). Rectification is the review sheet (section 4). Objection and restriction have no dedicated control. The nearest are withdrawing consent (stops any new model call), the smart-filing switch, "Delete Smart Inbox Data" and the per-rule disable in Learned Rules. **Owner question (legal):** are those enough to answer an objection or restriction request?
+- **Breach notification.** **Owner question:** who decides and who reports to the ICO within 72 hours? No procedure exists in the repository; `RUNBOOKS.md` covers only the technical response.
 - **Minimisation.** The documents minimise data: sidecar text instead of images, at most 10 pages, no whole-history context (PLAN §5), deterministic parsing first (CONTRACT §13).
-- **Children.** No age gate is documented (check).
+- **Children.** The Privacy Policy page says ClearList is for people aged 18 and over and not directed at children (`web/src/pages/Legal.tsx`), and Play's target audience is 18+. The apps have no age gate. **Owner question:** is the statement alone enough, and what age rating will the App Store listing use?
 
 ---
 
@@ -166,7 +165,7 @@ These are candidates drawn from the data in section 1, not answers. Check every 
 
 1. **Anthropic terms.** What do the API and Message Batches terms say about retention, abuse logging and training? Is a data processing agreement in place?
 2. **Model request contents.** Answered (S2-18): none of them. See section 3, "What is sent" and "Identifiers".
-3. **trip-ai UUID leak.** Approve the `trip-ai` redeploy that fixes `outgoing()` (PROGRESS, S1-05; `OWNER_CHECKLIST.md` item 17).
+3. **trip-ai UUID leak.** Closed: `trip-ai` v2 is deployed (17 December 2026) and blanks every id whole.
 4. **Withdrawal.** Answered (S2-18): `inbox_revoke_consent()`. A batch already sent can't be recalled, but its result is held, not filed (section 4). Is that acceptable, and should the consent text say so?
 5. **Operator access.** May an operator read an import's content for support or an incident? By what rule, and who is logged?
 6. **Operator-run deletion.** There is no operator procedure for a deletion request from a user without app access (RUNBOOKS 10). Is one needed?
@@ -176,8 +175,8 @@ These are candidates drawn from the data in section 1, not answers. Check every 
 10. **Retention wording.** Confirm that a retention of 0 means the original goes at the next hourly pass after the import ends, and say so in the consent text (D7; CONTRACT §16.4).
 11. **Held imports.** Is 45 days (D8) right for held content the user has not chosen to organise (CONTRACT §11.8)?
 12. **Shared links.** The server fetches shared URLs. Is the disclosure to the target site acceptable, and does the consent text say so?
-13. **Hosting.** Which Supabase region holds the data, and is any data processed outside the UK or EEA (check)?
-14. **Log retention.** How long do Edge function logs and Supabase logs keep request metadata (check)?
-15. **Shared secret.** Accept, for beta, that the cron and kick paths share one worker secret (PROGRESS, S1-15a; `OWNER_CHECKLIST.md` item 18)?
-16. **Capture key lifetime.** The S1-L15 finding said a key lived a year whatever its use; the fix is server side (PROGRESS, S1-15a). What is the lifetime now (check)?
+13. **Hosting.** `config.toml` records `eu-west-1` (Ireland). Confirm it in the dashboard. Anthropic's processing is outside the UK and EEA: which transfer mechanism covers it?
+14. **Log retention.** **Owner question (Supabase):** how long do Edge function logs and Supabase logs keep request metadata on this plan? The code logs codes, counts and ids only (CONTRACT §13).
+15. **Shared secret.** Closed in code: the cron lanes have their own secret (`INBOX_CRON_SECRET`). The owner only has to set it (`OWNER_CHECKLIST.md` item 18); until then the one secret starts every mode.
+16. **Capture key lifetime.** The S1-L15 finding said a key lived a year whatever its use; the fix is server side (PROGRESS, S1-15a). Answered by the code: a key expires 365 days after it is made (`inbox_capture_keys.expires_at`), and stops working after 90 days unused (`key_idle_days`, 90 by default, counted from its last use; `inbox_resolve_capture_key`, `20261218120000`). Is 90 days right?
 17. **Beta testers.** What do testers see about processing before they are granted access (`clearlist_inbox_beta_users`, ROLLOUT)? Is it the same consent text?

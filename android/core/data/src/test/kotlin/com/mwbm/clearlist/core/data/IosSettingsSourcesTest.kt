@@ -86,6 +86,10 @@ class IosSettingsSourcesTest {
             // ServicesInboxNotify.swift:119-120: the tap handoff through UserDefaults; Android routes the push's extras to the shell (A-05).
             "clearlist.openInbox" to "inbox push tap handoff (ShellViewModel request)",
             "clearlist.openInboxImportID" to "inbox push tap handoff (ShellViewModel request)",
+            // ServicesListAlerts.swift:135-137 (P1-L7, S2-22): the APNs token a forced sign-out left with the old account, kept to
+            // be re-keyed. Android's FCM token is re-registered by the push service on every sign-in, so it keeps no such note.
+            "clearlist.listAlerts.tokenLeftBehind" to "APNs token left behind by a forced sign-out",
+            "clearlist.listAlerts.unregisteredToken" to "APNs token an unregister already removed (so the sign-out does not mark it again)",
             // ServicesAccountLifecycle.swift:76-121: moving data from before account scopes, which Android never had.
             "clearlist.accountOwnershipMigrationComplete" to "pre-scope migration",
             "clearlist.legacyPersonalBackupOwner" to "pre-scope migration",

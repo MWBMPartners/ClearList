@@ -222,7 +222,8 @@ import Testing
         await model.agreeAndEnable()
         #expect(calls == ["inbox_get_settings", "inbox_grant_consent", "inbox_set_settings"])
         #expect(model.settings.smartFiling && model.settings.consentGiven)
-        #expect(device == [false, true, true])
+        // The device flag follows each server answer: still off after the consent (smart_filing is false there), on only once filing is on.
+        #expect(device == [false, false, true])
         #expect(model.message == nil)
     }
 

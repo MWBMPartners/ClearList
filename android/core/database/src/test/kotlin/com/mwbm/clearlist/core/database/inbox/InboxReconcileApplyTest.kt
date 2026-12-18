@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.database.inbox
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
+import com.mwbm.clearlist.core.data.inbox.InboxAppliedLedger
 import com.mwbm.clearlist.core.data.inbox.InboxApplyOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxGuard
 import com.mwbm.clearlist.core.data.inbox.InboxIgnoreReason
@@ -421,6 +422,115 @@ class InboxReconcileApplyTest {
             assertTrue(kept.removed.isEmpty() && kept.kept.size == 2 && after.uniqueItems.size == 2 && after.total == 40.0)
         }
 
+    // Only what the target action made (P1-L1; iOS InboxReconcileApplyTests)
+
+    @Test
+    fun `an update naming a plan the target never made goes to review and touches nothing`() =
+        runTest {
+            val phone = phone()
+            val trip = filedTrip(phone)
+            val mine = phone.makeTrip("Mine", null, "2026-12-20", "2026-12-22", "BA 501 to Lisbon" to "OWN123")
+            val foreign = phone.itemsOf(mine).first()
+            val payload =
+                obj(
+                    "new_ids" to obj(),
+                    "target" to obj("action" to id(trip.actionId)),
+                    "plans" to
+                        array(
+                            obj("id" to id(foreign.id), "changes" to array(change("title", s("BA 501 to Lisbon"), s("Hijacked")))),
+                        ),
+                )
+            val action = phone.server.addAction("trip.update_plans", payload)
+            assertEquals(InboxApplyOutcome.SentToReview, phone.applier.apply(phone.row(action)).outcome)
+            assertEquals("BA 501 to Lisbon", plan(phone, foreign.id).name)
+            assertEquals(InboxReconcileWriter.NOT_THEIRS, InboxReconcileReports(phone.prefs, ALICE).report(action)?.review)
+            assertFalse(phone.applier.hasMarker(action, ALICE))
+            // A cancellation of it is held the same way.
+            val cancel =
+                phone.server.addAction(
+                    "trip.cancel_plans",
+                    obj("new_ids" to obj(), "target" to obj("action" to id(trip.actionId)), "plans" to array(obj("id" to id(foreign.id)))),
+                )
+            assertEquals(InboxApplyOutcome.SentToReview, phone.applier.apply(phone.row(cancel)).outcome)
+            assertNull(plan(phone, foreign.id).crossedOutAt)
+        }
+
+    @Test
+    fun `a target this device never recorded goes to review`() =
+        runTest {
+            val phone = phone()
+            val trip = filedTrip(phone, listOf(flight))
+            InboxAppliedLedger(phone.prefs, ALICE).clear(trip.actionId)
+            val action = update(phone, trip, 0, listOf(change("title", s("BA 501 to Lisbon"), s("BA 502"))))
+            assertEquals(InboxApplyOutcome.SentToReview, phone.applier.apply(phone.row(action)).outcome)
+            assertEquals("BA 501 to Lisbon", plan(phone, trip.planIds[0]).name)
+        }
+
+    @Test
+    fun `a trip shared since the filing is never changed by itself`() =
+        runTest {
+            val phone = phone()
+            val trip = filedTrip(phone, listOf(flight))
+            for (list in phone.allLists()) phone.lists.edit(list.key) { saveList(it.copy(isSharedRemotely = true)) }
+            val action = update(phone, trip, 0, listOf(change("title", s("BA 501 to Lisbon"), s("BA 502"))))
+            assertEquals(InboxApplyOutcome.SentToReview, phone.applier.apply(phone.row(action)).outcome)
+            // The shared copy is either hidden from this account's view (plans gone) or seen and refused (not personal): held either way.
+            val note = InboxReconcileReports(phone.prefs, ALICE).report(action)?.review
+            assertTrue(note == InboxReconcileWriter.NOT_PERSONAL || note == InboxReconcileWriter.PLANS_GONE)
+            assertFalse(phone.applier.hasMarker(action, ALICE))
+            assertEquals(
+                "BA 501 to Lisbon",
+                phone
+                    .allLists()
+                    .flatMap { phone.itemsOf(it) }
+                    .first { it.id == trip.planIds[0] }
+                    .name,
+            )
+        }
+
+    @Test
+    fun `the writer itself skips what the target did not make whatever the payload says`() =
+        runTest {
+            val phone = phone()
+            val trip = filedTrip(phone)
+            val action = update(phone, trip, 1, listOf(change("title", s("Hotel Avenida"), s("Elsewhere"))))
+            val parsed = InboxReconcilePayloads.parse(InboxActionKind.TRIP_UPDATE_PLANS, phone.row(action).payload)
+            val writer = InboxReconcileWriter(phone.lists, phone.repository, phone.receipts, { phone.zone }, { phone.now })
+            // Only the flight is allowed: the hotel's change is counted as missing and not written.
+            val outcome = writer.write(parsed, setOf(key(trip.planIds[0])), ALICE)
+            assertEquals(listOf(key(trip.planIds[1])), outcome.report.missing)
+            assertTrue(outcome.report.applied.isEmpty())
+            assertEquals("Hotel Avenida", plan(phone, trip.planIds[1]).name)
+            // And with nothing allowed, nothing changes at all.
+            assertTrue(
+                writer
+                    .write(parsed, emptySet(), ALICE)
+                    .report.applied
+                    .isEmpty(),
+            )
+            assertEquals("Hotel Avenida", plan(phone, trip.planIds[1]).name)
+        }
+
+    @Test
+    fun `a refund naming another receipt goes to review`() =
+        runTest {
+            val phone = phone()
+            val filed = filedReceipt(phone)
+            val other = UUID.randomUUID()
+            phone.receipts.save(Receipt(id = other, storeName = "Elsewhere", total = 10.0))
+            val payload =
+                obj(
+                    "new_ids" to obj("line" to id()),
+                    "target" to obj("action" to id(filed.action), "receipt" to id(other)),
+                    "currency" to s("GBP"),
+                    "amount_minor" to number(100),
+                )
+            val action = phone.server.addAction("receipt.refund", payload)
+            assertEquals(InboxApplyOutcome.SentToReview, phone.applier.apply(phone.row(action)).outcome)
+            val untouched = receipt(phone, other)
+            assertTrue(untouched.items.isEmpty() && untouched.total == 10.0)
+        }
+
     @Test
     fun `a missing target goes to review and nothing is recreated`() =
         runTest {
@@ -486,7 +596,9 @@ class InboxReconcileApplyTest {
 
             // Even a replay that reaches the writer (the marker lost) changes nothing: the line and the new value are done.
             val writer = InboxReconcileWriter(phone.lists, phone.repository, phone.receipts, { phone.zone }, { phone.now })
-            val outcome = writer.write(InboxReconcilePayloads.parse(InboxActionKind.RECEIPT_REFUND, refundRow.payload), ALICE)
+            val parsed = InboxReconcilePayloads.parse(InboxActionKind.RECEIPT_REFUND, refundRow.payload)
+            val allowed = checkNotNull(InboxReconcileWriter.allowedIds(parsed, InboxAppliedLedger(phone.prefs, ALICE)))
+            val outcome = writer.write(parsed, allowed, ALICE)
             assertTrue(outcome.created == 0 && outcome.already == 1)
             assertEquals(
                 2,

@@ -1,6 +1,6 @@
 # Smart Inbox owner checklist
 
-Status: draft, S2-17. Built from `BLOCKERS.md` (B1 to B8, the owner's list) and `PROGRESS.md` (device checks, OWNER REVIEW strings, follow-ups). Order: unblock verification, device and portal checks, privacy, decisions, deploy approvals, flags, later work. Each item gives the action, why it matters, and what it unblocks. Agents never ask for secrets in chat and never commit them (`BLOCKERS.md`, preamble).
+Status: updated by the Part 1 gate (S2-19; first draft S2-17). Built from `BLOCKERS.md` (B1 to B8, the owner's list) and `PROGRESS.md` (device checks, OWNER REVIEW strings, follow-ups). Order: unblock verification, device and portal checks, privacy, decisions, deploy approvals, flags, later work. Each item gives the action, why it matters, and what it unblocks. Agents never ask for secrets in chat and never commit them (`BLOCKERS.md`, preamble).
 
 ## A. Verification
 
@@ -34,10 +34,10 @@ Status: draft, S2-17. Built from `BLOCKERS.md` (B1 to B8, the owner's list) and 
 
 ## C. Apple Developer portal (B5)
 
-5. **Keychain sharing.** First check whether signing accepts the App Group `group.com.mwbm.Clearlist` as the capture key's access group. No new entitlement should be needed. Only if signing rejects it, add Keychain Sharing `$(AppIdentifierPrefix)com.mwbm.Clearlist.shared` to the app and to ClearlistShare.
+5. **Keychain sharing.** First see whether signing accepts the App Group `group.com.mwbm.Clearlist` as the capture key's access group. No new entitlement should be needed. Only if signing rejects it, add Keychain Sharing `$(AppIdentifierPrefix)com.mwbm.Clearlist.shared` to the app and to ClearlistShare.
    - *Unblocks:* the capture key on a device (Keychain sharing between the app and the share extension).
 
-6. **Safari extension App ID.** Register the App ID `com.mwbm.Clearlist.SafariExtension` with the App Group, or sign into Xcode once with automatic signing so it creates the ID. Sign the extension, then enable it in Safari settings on the device.
+6. **Safari extension App ID.** Register the App ID `com.mwbm.Clearlist.SafariExtension` (the bundle id in the Xcode project) with the App Group `group.com.mwbm.Clearlist`, or sign into Xcode once with automatic signing so it creates the ID. Sign the extension, then enable it in Safari settings on the device.
    - *Unblocks:* the Safari capture (S2-08) on a device, and device check 7.
 
 7. **APNs production before release.** `aps-environment` is `development` today (B5 item 3). Switch to production before release.
@@ -76,24 +76,34 @@ Each has a default, so the build does not wait. The defaults change no existing 
 16. **D8, holding imports.** Default: 45 days, released at the month reset (CONTRACT §11.8, `retain_until`).
     - *Unblocks:* shipping the ledger to users (B8 groups D8 with D1 to D4).
 
-17. **Trip-ai redeploy (PROGRESS, S1-05 follow-up).** `trip-ai`'s `outgoing()` leaves the first 8 characters of a UUID unblanked, and this is live in production. The fix needs a `trip-ai` redeploy, which is a production deploy.
-    - *Unblocks:* closing a data-minimisation gap in what the AI provider receives.
+17. **Trip-ai redeploy (done).** `trip-ai` v2 was deployed on 17 December 2026 (commit `13b96e6b`, with your go-ahead); every id is blanked whole before text goes to the model (`supabase/ROLLOUT.md`, header). Nothing to do.
+    - *Closed:* the data-minimisation gap in what the AI provider receives from trip planning.
 
-18. **Accept or reject the shared worker secret (PROGRESS, S1-15a row).** The separate cron and kick secrets (SECURITY_REVIEW S1-M2 (3)) are NOT DONE. Decide whether the shared secret is acceptable for beta, or ask for the split first.
-    - *Unblocks:* the production step for the cron jobs (item 22).
+18. **Set the separate cron secret (S1-M2 (3), built).** The split exists now: `INBOX_CRON_SECRET` (function secret on `inbox-worker`) and the Vault secret `inbox_cron_secret` belong to the pg_cron lanes, and the kick secret `INBOX_WORKER_SECRET` then starts `instant` passes only. Until both are set the one worker secret starts every mode, which still works. Set both with the recipe in `inbox-rollout.md`, with a value different from the worker secret (the worker refuses the batch lanes if they are equal, and `inbox-preflight.sh` blocks on it). Recommended before beta.
+    - *Unblocks:* the production step for the cron jobs (item 22), with a leaked ingest secret unable to start the batch lanes.
+
+## E2. Open owner decisions from the final security review (`SECURITY_REVIEW_P1.md`)
+
+These three were left to you on purpose. None changes what is built today; each has a recommended answer.
+
+- **P1-M3, derived data kept after the body purge.** The retention pass blanks an import's text, URL and source names, but keeps the extracted fields and their verbatim quotes (`inbox_extractions.draft` and `evidence`), the action payloads and `match`, the typed drafts and the entity snapshots until "Delete Smart Inbox Data" or account deletion. Some of it has a use later (matching reads earlier drafts, reconciliation reads snapshots months on, undo needs the payload). Decide what to keep and for how long. Recommended: blank `evidence` and `validation` at the body step (nothing reads them after the import ends), then a separate clock for drafts, payloads and snapshots (for example the entity's last version plus a year). Until you decide, the consent text and `PRIVACY_REVIEW.md` say what is kept (open question 8).
+  - *Unblocks:* honest retention wording, and AI processing for non-testers (item 8).
+- **P1-L14, unkeyed reference hashes.** The "keyed" hashes of booking references and receipts are plain SHA-256 of a label, the owner id and the value. A six-character reference has about 31 bits, so anyone holding a database copy can recover it from the hash. They are service-role only and never exported. The fix is an HMAC with a server secret (`INBOX_REF_KEY`), and it changes every hash, so it must ship before the inbox does or come with a re-key. Decide: key them before launch (recommended), or accept the weaker hashes for beta.
+  - *Unblocks:* the first production push of the inbox migrations (item 19) without a later re-key.
+- **P1-L8, Save to ClearList from the Lock Screen.** `SaveToClearListIntent` sets no `authenticationPolicy`, so anyone holding a locked phone can add an item to your inbox by Siri or the Action Button. The item goes to review and nothing is read back. Setting `.requiresAuthentication` costs a Face ID prompt on a locked phone and loses the capture-while-locked check (item 4, check 3). Decide which you want.
+  - *Unblocks:* the Lock Screen device check, and the final intent behaviour.
 
 ## F. Production deploy approvals (B6, each a separate yes)
 
 Nothing is deployed until each yes is given. Run `inbox-deploy.sh` dry-run first and approve the plan it shows (`inbox-rollout.md`, Order).
 
-19. **Inbox migrations (B6 item 1).** Approve the list that the dry run shows.
-    - *Check:* B6 item 1 gives `20261218100000` to `20261218100500`, but ROLLOUT lists the inbox migrations through `20261218120100` (its Step A list has the inbox files up to `20261218120100_inbox_notify`). Approve the list the dry run actually shows, and correct BLOCKERS B6 item 1.
+19. **Inbox migrations (B6 item 1).** Approve the list that the dry run shows. It is fourteen files, `20261218100000_inbox_core` through `20261218130100_inbox_p1_lows` (the thirty-second to the forty-fifth Step A files in `supabase/ROLLOUT.md`: core, queue_ledger, device_rpcs, worker, rules, reconcile, ops, domains, domains_more, s1_fixes, notify, loose_ends, delete_my_data, p1_lows). `BLOCKERS.md` B6 item 1 is corrected to match.
     - *Unblocks:* the Smart Inbox tables, RPCs, workers' SQL and the rest of production.
 
-20. **`inbox-private` bucket (B6 item 2).** ROLLOUT says the core migration inserts this bucket. Confirm whether a separate step is still needed.
+20. **`inbox-private` bucket (B6 item 2).** No separate step: `20261218100000_inbox_core` inserts the private bucket (10,000,000 bytes; PDF, JPEG, PNG, HEIC, HEIF and plain text) and its restrictive policy, so approving item 19 creates it. Confirm in the dashboard after the push that the bucket is private and the policy is present (SECURITY_REVIEW S1-I4).
     - *Unblocks:* original file storage.
 
-21. **Edge functions and secrets (B6 item 3).** Deploy `inbox-ingest`, `inbox-api` and `inbox-worker` from the same commit. Set `INBOX_WORKER_SECRET` on all three. Set `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY` and `APNS_BUNDLE_ID` on `inbox-worker` before any notification flag is on. Redeploy `list-notify` with the next release. Set `ANTHROPIC_API_KEY` and `INBOX_MODEL_MODE=live` only at flag stage 2.
+21. **Edge functions and secrets (B6 item 3).** Deploy `inbox-ingest`, `inbox-api` and `inbox-worker` from the same commit. Set `INBOX_WORKER_SECRET` on all three (and `INBOX_CRON_SECRET`, item 18). Set `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY` and `APNS_BUNDLE_ID` on `inbox-worker` before any notification flag is on. **For Android pushes, also set the FCM secrets `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` and `FCM_PRIVATE_KEY` on `inbox-worker`** (from the Firebase project for `com.mwbm.clearlist`: Project settings, Service accounts, Generate new private key; `ROLLOUT.md`, "Push"). Without them Android devices are skipped and iPhones still get their alerts. The Android app also needs its own `google-services.json` for push (`android/docs/PUSH_SETUP.md`). Redeploy `list-notify` with the next release. Set `ANTHROPIC_API_KEY` and `INBOX_MODEL_MODE=live` only at flag stage 2.
     - *Unblocks:* ingest, the worker, the AI stage and notifications (ROLLOUT, "Smart Inbox digest and urgent alerts").
 
 22. **pg_net, Vault and cron (B6 item 4).** Enable pg_net. Create the Vault secrets `inbox_worker_url` and `inbox_worker_secret` (same value as item 21). Run `supabase/scripts/inbox-cron.sql`, and run `SELECT public.clearlist_inbox_schedule();` after enabling pg_net later (ROLLOUT, "Smart Inbox queue and ledger").
@@ -120,6 +130,6 @@ Each stage is its own approval. Keep the wait before the next stage (inbox-rollo
 
 ## H. Later
 
-28. **StoreKit subscription.** The server needs only to know who is Pro. Today that is a `clearlist_plan_grants` row (service-only writes; the owner reads their own), and `clearlist_profiles.tier` is ignored (PLAN §0 #9). When StoreKit ships, grants will need to come from it. The design is not in these files (check).
+28. **StoreKit subscription.** The server needs only to know who is Pro. Today that is a `clearlist_plan_grants` row (service-only writes; the owner reads their own), and `clearlist_profiles.tier` is ignored (PLAN §0 #9). When StoreKit ships, grants will need to come from it. **Owner question:** how should a StoreKit purchase become a grant (App Store Server Notifications into an Edge function, or another route)? No design exists in the repository.
     - *Also:* BRIEF §4 records the proposed current policy of £0.99 a month for Pro with 40 AI tasks. Do not change commercial rules without approval.
     - *Unblocks:* paid Pro without manual grants.
