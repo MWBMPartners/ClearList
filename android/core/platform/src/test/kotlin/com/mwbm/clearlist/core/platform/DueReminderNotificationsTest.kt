@@ -74,7 +74,17 @@ class DueReminderNotificationsTest {
         ClearlistNotifications.createChannels(context)
         val channels = notifications.notificationChannels.associateBy { it.id }
         assertEquals(
-            setOf("reminders", "due_items", "shared_lists", "store_arrival", "shopping", "event_countdown", "trip_now_next", "trip_leave"),
+            setOf(
+                "reminders",
+                "due_items",
+                "shared_lists",
+                "store_arrival",
+                "shopping",
+                "event_countdown",
+                "trip_now_next",
+                "trip_leave",
+                "smart_inbox",
+            ),
             channels.keys,
         )
         assertEquals("Reminders", channels.getValue("reminders").name)

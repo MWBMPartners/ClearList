@@ -20,8 +20,8 @@ import kotlin.math.roundToLong
  * ServicesInboxApplier.swift; the server's twin is `validateActionPayload` in `_shared/inbox/contract.ts`).
  *
  * - [InboxPayloads.validate] is exactly as strict as contract.ts for the kinds this build applies (S1-L6): the shared action vectors
- *   (`supabase/tests/inbox-contract-vectors.json`) decide, and `InboxContractVectorTest` runs every one. The reconciling kinds and
- *   the S2-09 kinds are refused with [InboxPayloadError.unsupported] set until A-05 adds them.
+ *   (`supabase/tests/inbox-contract-vectors.json`) decide, and `InboxContractVectorTest` runs every one, the reconciling kinds
+ *   (`InboxReconcilePayloads`, InboxReconcile.kt) and S2-09's `expense.create`, `bill.draft_split` and `list.add_items` included (A-05).
  * - The readers ([InboxPayloads.trip] and the rest) are what the applier writes from. They keep iOS's tolerance in one place: a
  *   receipt line's count is read as any positive number and cut to a whole number from 1 to 99,999 when it is written, where
  *   `validate` holds it to contract.ts's 1 to 999. The server never approves a payload past that; the device never traps on one.
@@ -30,8 +30,6 @@ import kotlin.math.roundToLong
 /** Why a payload isn't valid (iOS `InboxPayloadError`). */
 public data class InboxPayloadError(
     val reason: String,
-    /** The kind is in CONTRACT section 8 but this build doesn't read it yet (A-05). */
-    val unsupported: Boolean = false,
 )
 
 /** What CONTRACT section 8 names (contract.ts `ACTION_KINDS`) and this build applies (iOS `InboxActionKind`). */
@@ -42,17 +40,29 @@ public enum class InboxActionKind(
     RECEIPT_CREATE("receipt.create"),
     RECIPE_CREATE("recipe.create"),
     LIST_ADD_LINK("list.add_link"),
+    TRIP_UPDATE_PLANS("trip.update_plans"),
+    TRIP_CANCEL_PLANS("trip.cancel_plans"),
+    RECEIPT_REFUND("receipt.refund"),
+
+    // The remaining domains (S2-09, S2-11).
+    EXPENSE_CREATE("expense.create"),
+    BILL_DRAFT_SPLIT("bill.draft_split"),
+    LIST_ADD_ITEMS("list.add_items"),
     ;
+
+    /** The kinds that change what an earlier action made (CONTRACT section 8; InboxReconcile.kt). */
+    public val isReconciling: Boolean get() = this == TRIP_UPDATE_PLANS || this == TRIP_CANCEL_PLANS || this == RECEIPT_REFUND
+
+    /** An expense and a draft split of one receipt: two ways to record one payment (CONTRACT section 8). */
+    public val isBillAlternative: Boolean get() = this == EXPENSE_CREATE || this == BILL_DRAFT_SPLIT
 
     public companion object {
         public fun fromRaw(raw: String): InboxActionKind? = entries.firstOrNull { it.raw == raw }
 
-        /**
-         * The kinds contract.ts has and this build doesn't read yet: the reconciling kinds (`trip.update_plans`, `trip.cancel_plans`,
-         * `receipt.refund`) and S2-09's (`expense.create`, `bill.draft_split`, `list.add_items`). A-05 ports them.
-         */
-        public val unsupportedUntilA05: Set<String> =
-            setOf("trip.update_plans", "trip.cancel_plans", "receipt.refund", "expense.create", "bill.draft_split", "list.add_items")
+        /** What the server stores for later and never writes as an action (CONTRACT section 17.3). */
+        public val typedDraftKinds: Set<String> = setOf("budget.expense", "place.save", "reminder.suggest")
+
+        public fun isTypedDraft(raw: String): Boolean = raw in typedDraftKinds
     }
 }
 
@@ -68,6 +78,11 @@ public data class InboxTripPlan(
     val endDate: String?,
     val place: String?,
     val reference: String?,
+    /**
+     * The UTC offset the booking prints for its start, in seconds (`starts_at`'s `+hh:mm` or `Z`), so the plan keeps the printed
+     * local day when the trip's own zone differs (S2-11).
+     */
+    val startOffset: Int? = null,
 )
 
 public data class InboxTripPayload(
@@ -116,6 +131,47 @@ public data class InboxLinkPayload(
     val title: String?,
     val listHint: String?,
 )
+
+public data class InboxExpensePayload(
+    val billId: UUID,
+    val lineId: UUID,
+    val title: String,
+    val spentOn: String,
+    val currency: String,
+    val amountMinor: Long,
+)
+
+public data class InboxDraftSplitPayload(
+    val billId: UUID,
+    val lineIds: List<UUID>,
+    val merchant: String,
+    val billedOn: String?,
+    val currency: String,
+    val lines: List<Line>,
+    val serviceMinor: Long?,
+    val tipMinor: Long?,
+    val taxMinor: Long?,
+    val discountMinor: Long?,
+    val totalMinor: Long?,
+) {
+    public data class Line(
+        val name: String,
+        val quantity: Long?,
+        val totalMinor: Long,
+    )
+}
+
+public data class InboxItemsPayload(
+    val itemIds: List<UUID>,
+    val items: List<Item>,
+    val listHint: String?,
+) {
+    public data class Item(
+        val name: String,
+        val quantity: Double?,
+        val unit: String?,
+    )
+}
 
 public object InboxPayloads {
     private val PLAN_KINDS = setOf("flight", "hotel", "train", "event", "other")
@@ -204,20 +260,20 @@ public object InboxPayloads {
 
     // MARK: Reading JSON like contract.ts
 
-    private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
+    internal fun JsonElement?.obj(): JsonObject? = this as? JsonObject
 
-    private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+    internal fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    private fun JsonElement?.number(): Double? {
+    internal fun JsonElement?.number(): Double? {
         val primitive = this as? JsonPrimitive ?: return null
         if (primitive.isString || primitive is JsonNull) return null
         return primitive.content.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
     /** A whole number `Number.isSafeInteger` accepts. */
-    private fun JsonElement?.safeInteger(): Long? = number()?.takeIf { it == floor(it) && abs(it) <= SAFE_INTEGER }?.roundToLong()
+    internal fun JsonElement?.safeInteger(): Long? = number()?.takeIf { it == floor(it) && abs(it) <= SAFE_INTEGER }?.roundToLong()
 
-    private fun uuid(json: JsonElement?): UUID? = json.text()?.let(Ids::parse)
+    internal fun uuid(json: JsonElement?): UUID? = json.text()?.let(Ids::parse)
 
     /** [json] as a list of at most [max] distinct UUIDs, else null. */
     private fun uuids(
@@ -263,18 +319,30 @@ public object InboxPayloads {
     private fun optionalStamp(
         object_: JsonObject,
         key: String,
-    ): Pair<Instant, String>? {
+    ): Triple<Instant, String, Int>? {
         if (key !in object_) return null
         val value = object_[key].text()
         val instant = value?.let(::payloadTimestamp) ?: fail("a time needs an offset")
-        return instant to value.take(10)
+        return Triple(instant, value.take(10), printedOffset(value))
     }
 
-    private fun fail(reason: String): Nothing = throw InboxPayloadException(InboxPayloadError(reason))
+    /** The offset a payload timestamp prints, in seconds: `Z` is 0, `+09:00` is 32,400, `-03:30` is -12,600 (iOS `printedOffset`). */
+    public fun printedOffset(value: String): Int {
+        if (value.endsWith("Z") || value.length < 6) return 0
+        val tail = value.takeLast(6)
+        val sign = if (tail[0] == '-') -1 else 1
+        val parts = tail.drop(1).split(':')
+        if (parts.size != 2) return 0
+        val hours = parts[0].toIntOrNull() ?: return 0
+        val minutes = parts[1].toIntOrNull() ?: return 0
+        return sign * (hours * 3600 + minutes * 60)
+    }
+
+    internal fun fail(reason: String): Nothing = throw InboxPayloadException(InboxPayloadError(reason))
 
     // MARK: Strict shape (the device's twin of `validateActionPayload`, S1-L6)
 
-    private fun hasOwnerField(
+    internal fun hasOwnerField(
         json: JsonElement,
         depth: Int = 0,
     ): Boolean {
@@ -289,7 +357,7 @@ public object InboxPayloads {
         }
     }
 
-    private fun only(
+    internal fun only(
         json: JsonElement?,
         allowed: Set<String>,
     ): Boolean = json.obj()?.keys?.all { it in allowed } ?: false
@@ -298,7 +366,7 @@ public object InboxPayloads {
      * Objects, owner fields and unknown keys: what the server refuses before it looks at a value. Run first by every reader, so a
      * payload with a field this build ignores is refused, not applied with the field dropped.
      */
-    private fun checkShape(
+    internal fun checkShape(
         kind: InboxActionKind,
         payload: JsonElement,
     ): JsonObject {
@@ -354,19 +422,40 @@ public object InboxPayloads {
                 ) {
                     fail(unknown)
                 }
+            // InboxReconcilePayloads.parse checks its own shape.
+            InboxActionKind.TRIP_UPDATE_PLANS, InboxActionKind.TRIP_CANCEL_PLANS, InboxActionKind.RECEIPT_REFUND -> Unit
+            InboxActionKind.EXPENSE_CREATE ->
+                if (!only(body, setOf("new_ids", "title", "spent_on", "currency", "amount_minor")) || !only(ids, setOf("bill", "line"))) {
+                    fail(unknown)
+                }
+            InboxActionKind.BILL_DRAFT_SPLIT -> {
+                if (!only(body, setOf("new_ids", "merchant", "billed_on", "currency", "lines") + BILL_EXTRA_KEYS) ||
+                    !only(ids, setOf("bill", "lines"))
+                ) {
+                    fail(unknown)
+                }
+                for (row in (body["lines"] as? JsonArray).orEmpty()) {
+                    if (!only(row, setOf("name", "quantity", "total_minor"))) fail("a bill line is not valid")
+                }
+            }
+            InboxActionKind.LIST_ADD_ITEMS -> {
+                if (!only(body, setOf("new_ids", "items", "list_hint")) || !only(ids, setOf("items"))) fail(unknown)
+                for (row in (body["items"] as? JsonArray).orEmpty()) {
+                    if (!only(row, setOf("name", "quantity", "unit"))) fail("an item is not valid")
+                }
+            }
         }
         return body
     }
 
     /**
-     * The whole of CONTRACT section 8 for a kind this build reads, as the server's `validateActionPayload`: the error, or null. A
-     * kind outside Actions v1 is an error; one of the six A-05 kinds is an error with [InboxPayloadError.unsupported] set.
+     * The whole of CONTRACT section 8 for any kind a payload names, as the server's `validateActionPayload`: the error, or null. A
+     * kind outside Actions v1 is an error.
      */
     public fun validate(
         kind: String,
         payload: JsonElement,
     ): InboxPayloadError? {
-        if (kind in InboxActionKind.unsupportedUntilA05) return InboxPayloadError("$kind is not read by this build yet", unsupported = true)
         val known = InboxActionKind.fromRaw(kind) ?: return InboxPayloadError("unknown action kind")
         return try {
             when (known) {
@@ -382,6 +471,11 @@ public object InboxPayloads {
                 }
                 InboxActionKind.RECIPE_CREATE -> recipe(payload)
                 InboxActionKind.LIST_ADD_LINK -> link(payload)
+                InboxActionKind.TRIP_UPDATE_PLANS, InboxActionKind.TRIP_CANCEL_PLANS, InboxActionKind.RECEIPT_REFUND ->
+                    InboxReconcilePayloads.parse(known, payload)
+                InboxActionKind.EXPENSE_CREATE -> expense(payload)
+                InboxActionKind.BILL_DRAFT_SPLIT -> draftSplit(payload)
+                InboxActionKind.LIST_ADD_ITEMS -> items(payload)
             }
             null
         } catch (e: InboxPayloadException) {
@@ -452,6 +546,7 @@ public object InboxPayloads {
                         endDate,
                         optionalText(plan, "place", 300),
                         optionalText(plan, "reference", 100),
+                        starts?.third,
                     )
                 }
             InboxTripPayload(tripId, planIds, newTrip, plans)
@@ -546,6 +641,108 @@ public object InboxPayloads {
             val url = body["url"].text()
             if (id == null || url == null || !validUrl(url)) fail("list.add_link is not valid")
             InboxLinkPayload(id, url, optionalText(body, "title", 500), optionalText(body, "list_hint", 200))
+        }
+
+    // MARK: The remaining domains (S2-11; CONTRACT section 8)
+
+    private val BILL_EXTRA_KEYS = setOf("service_minor", "tip_minor", "tax_minor", "discount_minor", "total_minor")
+    private const val MAX_BILL_MINOR: Long = 1_000_000_000
+
+    private fun currencyCode(json: JsonElement?): String? {
+        val value = json.text() ?: return null
+        return value.takeIf { it.length == 3 && it.all { c -> c in 'A'..'Z' } }
+    }
+
+    /** An optional amount of 0 to 1,000,000,000 minor units: absent is null, anything else that isn't one is an error. */
+    private fun optionalBillMinor(
+        body: JsonObject,
+        key: String,
+    ): Long? {
+        if (key !in body) return null
+        val value = body[key].safeInteger()
+        if (value == null || value !in 0..MAX_BILL_MINOR) fail("$key must be 0 to 1,000,000,000 minor units")
+        return value
+    }
+
+    public fun expense(payload: JsonElement): InboxExpensePayload =
+        run {
+            val body = checkShape(InboxActionKind.EXPENSE_CREATE, payload)
+            val ids = body["new_ids"] as JsonObject
+            val bill = uuid(ids["bill"])
+            val line = uuid(ids["line"])
+            if (bill == null || line == null || bill == line) fail("new_ids.bill and new_ids.line must be two different UUIDs")
+            val title = text(body["title"], 200) ?: fail("title is required")
+            val day = body["spent_on"].text()
+            if (day == null || !isValidDay(day)) fail("spent_on must be YYYY-MM-DD")
+            val currency = currencyCode(body["currency"]) ?: fail("currency must be an ISO 4217 code")
+            val amount = body["amount_minor"].safeInteger()
+            if (amount == null || amount !in 1..MAX_BILL_MINOR) fail("amount_minor must be 1 to 1,000,000,000 minor units")
+            InboxExpensePayload(bill, line, title, day, currency, amount)
+        }
+
+    public fun draftSplit(payload: JsonElement): InboxDraftSplitPayload =
+        run {
+            val body = checkShape(InboxActionKind.BILL_DRAFT_SPLIT, payload)
+            val ids = body["new_ids"] as JsonObject
+            val bill = uuid(ids["bill"]) ?: fail("new_ids.bill must be a UUID")
+            val rows = body["lines"] as? JsonArray
+            val lineIds = uuids(ids["lines"], 200)
+            if (rows == null || rows.size !in 1..200 || lineIds == null || lineIds.size != rows.size || bill in lineIds) {
+                fail("new_ids.lines must be one distinct UUID per line")
+            }
+            val merchant = text(body["merchant"], 200) ?: fail("merchant is required")
+            val currency = currencyCode(body["currency"]) ?: fail("currency must be an ISO 4217 code")
+            val lines =
+                rows.map { element ->
+                    val row = element as JsonObject
+                    val name = text(row["name"], 200)
+                    val minor = row["total_minor"].safeInteger()
+                    if (name == null || minor == null || minor !in 0..MAX_BILL_MINOR) fail("a bill line is not valid")
+                    var quantity: Long? = null
+                    if ("quantity" in row) {
+                        val whole = row["quantity"].safeInteger()
+                        if (whole == null || whole !in 1..999) fail("quantity must be a whole number from 1 to 999")
+                        quantity = whole
+                    }
+                    InboxDraftSplitPayload.Line(name, quantity, minor)
+                }
+            InboxDraftSplitPayload(
+                bill,
+                lineIds,
+                merchant,
+                optionalDay(body, "billed_on"),
+                currency,
+                lines,
+                optionalBillMinor(body, "service_minor"),
+                optionalBillMinor(body, "tip_minor"),
+                optionalBillMinor(body, "tax_minor"),
+                optionalBillMinor(body, "discount_minor"),
+                optionalBillMinor(body, "total_minor"),
+            )
+        }
+
+    public fun items(payload: JsonElement): InboxItemsPayload =
+        run {
+            val body = checkShape(InboxActionKind.LIST_ADD_ITEMS, payload)
+            val ids = body["new_ids"] as JsonObject
+            val rows = body["items"] as? JsonArray
+            val itemIds = uuids(ids["items"], 100)
+            if (rows == null || rows.size !in 1..100 || itemIds == null || itemIds.size != rows.size) {
+                fail("new_ids.items must be one distinct UUID per item")
+            }
+            val items =
+                rows.map { element ->
+                    val row = element as JsonObject
+                    val name = text(row["name"], 200) ?: fail("an item is not valid")
+                    var quantity: Double? = null
+                    if ("quantity" in row) {
+                        val value = row["quantity"].number()
+                        if (value == null || value <= 0 || value > 9999) fail("quantity must be more than 0 and at most 9999")
+                        quantity = value
+                    }
+                    InboxItemsPayload.Item(name, quantity, optionalText(row, "unit", 20))
+                }
+            InboxItemsPayload(itemIds, items, optionalText(body, "list_hint", 200))
         }
 
     private val TIMESTAMP =

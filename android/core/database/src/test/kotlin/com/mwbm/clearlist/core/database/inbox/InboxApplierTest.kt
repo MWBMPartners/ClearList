@@ -434,7 +434,7 @@ class InboxApplierTest {
     fun `typed drafts are never applied`() =
         runTest {
             val phone = phone()
-            for (kind in listOf("budget.expense", "place.save", "expense.create")) {
+            for (kind in listOf("budget.expense", "place.save", "reminder.suggest")) {
                 val id = phone.server.addAction(kind, obj("anything" to JsonPrimitive(true)))
                 val result = phone.applier.apply(phone.row(id))
                 assertEquals(InboxApplyOutcome.Ignored(InboxIgnoreReason.NOT_APPLICABLE), result.outcome)

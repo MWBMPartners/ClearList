@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomBillStore
 import com.mwbm.clearlist.core.database.RoomInboxMarkers
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomReceiptStore
@@ -67,6 +68,7 @@ class InboxPhone(
     val receipts = RoomReceiptStore(db)
     val recipes = RoomRecipeStore(db)
     val markers = RoomInboxMarkers(db)
+    val bills = RoomBillStore(db)
     val auth =
         AuthClient(
             SupabaseConfig("https://example.invalid", "anon"),
@@ -88,6 +90,7 @@ class InboxPhone(
             recipes,
             markers,
             prefs,
+            bills,
             zone = { zone },
             clock = { now },
         )

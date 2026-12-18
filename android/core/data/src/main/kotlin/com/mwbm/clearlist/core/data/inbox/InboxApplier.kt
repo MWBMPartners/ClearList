@@ -8,7 +8,17 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.ReceiptStore
+import com.mwbm.clearlist.core.featureslogic.BillDraft
+import com.mwbm.clearlist.core.featureslogic.BillMath
+import com.mwbm.clearlist.core.featureslogic.BillMode
+import com.mwbm.clearlist.core.featureslogic.BillPerson
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.BillSource
+import com.mwbm.clearlist.core.featureslogic.BillSplit
+import com.mwbm.clearlist.core.featureslogic.ExpenseForm
+import com.mwbm.clearlist.core.featureslogic.QuickExpense
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
@@ -30,6 +40,8 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.time.Instant
@@ -53,8 +65,10 @@ import kotlin.coroutines.cancellation.CancellationException
  *      and acknowledges (`{}` when it has no map).
  * A second [apply] of the same action is a no-op: no new records, no second claim for the data.
  *
- * Kinds this build applies (CONTRACT section 8): `trip.add_plans`, `receipt.create`, `recipe.create`, `list.add_link`. The
- * reconciling kinds and S2-09's are A-05's; typed drafts (`budget.expense`, `place.save`, ...) are never applied.
+ * Kinds this build applies (CONTRACT section 8): `trip.add_plans`, `receipt.create`, `recipe.create`, `list.add_link`, the reconciling
+ * `trip.update_plans`, `trip.cancel_plans` and `receipt.refund` (InboxReconcile.kt: guarded field changes, cancelled is crossed out,
+ * a refund line), and the remaining domains `expense.create`, `bill.draft_split` and `list.add_items` (the bills module and the
+ * lists; A-05). Typed drafts (`budget.expense`, `place.save`, ...) are never applied.
  *
  * Personal targets (PLAN decision 5, deterministic, nothing guessed):
  *   - An exact booking reference that is already on a personal trip's plan is a duplicate: no new record.
@@ -130,6 +144,47 @@ public object InboxFingerprint {
         )
 
     public fun link(item: ListItem): String = make(listOf("link", item.name, opt(item.link), opt(item.notes)))
+
+    /** A bill's editable fields, its lines, people and claims: any edit since insert changes it, so Undo keeps the bill. */
+    public fun bill(bill: BillSnapshot): String {
+        val parts =
+            arrayListOf(
+                "bill",
+                opt(bill.merchant),
+                opt(bill.billDate),
+                bill.currency,
+                bill.source.raw,
+                bill.mode.raw,
+                bill.status.raw,
+                bill.service.amountMinor.toString(),
+                bill.service.split.raw,
+                bill.tip.amountMinor.toString(),
+                bill.tip.split.raw,
+                bill.tax.amountMinor.toString(),
+                bill.tax.split.raw,
+                bill.discount.amountMinor.toString(),
+                bill.discount.split.raw,
+                bill.receiptTotalMinor?.toString() ?: "-",
+                bill.payerParticipantId?.toString()?.lowercase() ?: "-",
+            )
+        for (line in bill.lines.sortedBy { it.id.toString() }) {
+            parts +=
+                "L${line.id.toString().lowercase()}=${line.name}|${line.quantity}|${line.unitPriceMinor?.toString() ?: "-"}|${line.totalMinor}"
+        }
+        for (person in bill.participants.sortedBy { it.id.toString() }) {
+            parts +=
+                "P${person.id.toString().lowercase()}=${if (person.kind == BillSnapshot.Participant.Kind.Me) "me" else "guest"}|${opt(
+                    person.name,
+                )}"
+        }
+        for (claim in bill.claims.sortedWith(compareBy({ it.lineId.toString() }, { it.participantId.toString() }))) {
+            val none = BillMath.LinePerson(claim.lineId, claim.participantId) in bill.hadNone
+            parts += "C${claim.lineId.toString().lowercase()}|${claim.participantId.toString().lowercase()}|${claim.parts}|$none"
+        }
+        return make(parts)
+    }
+
+    public fun shoppingItem(item: ListItem): String = make(listOf("item", item.name, item.quantity.toString(), item.unit, opt(item.notes)))
 }
 
 // MARK: - Results
@@ -155,6 +210,9 @@ public enum class InboxIgnoreReason {
 
     /** Not approved (still a proposal, or already finished). */
     NOT_APPROVED,
+
+    /** A reconciling action whose target action isn't applied on this device: left unclaimed until it is. */
+    TARGET_NOT_APPLIED,
 }
 
 public sealed interface InboxApplyOutcome {
@@ -171,6 +229,12 @@ public sealed interface InboxApplyOutcome {
 
     /** Several local trips fit: `needs_review` was sent and nothing was written. */
     public data object SentToReview : InboxApplyOutcome
+
+    /**
+     * The other way to record the same payment was applied here first (an expense or a draft split of one receipt): this action was
+     * dismissed, nothing was written and it was never acknowledged as applied.
+     */
+    public data object DismissedAlternative : InboxApplyOutcome
 
     public data class Ignored(
         val reason: InboxIgnoreReason,
@@ -372,10 +436,12 @@ public class InboxApplier(
     private val recipes: RecipeStore,
     private val markers: InboxMarkers,
     private val prefs: PreferenceStore,
+    private val bills: PersonalBillStore,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val clock: () -> Instant = Instant::now,
 ) {
     private val undone = LinkedHashMap<UUID, InboxUndoReport>()
+    private val reconcile = InboxReconcileWriter(lists, repository, receipts, { zone() }, { clock() })
 
     /** What each compensation removed and kept, by action id (this process). */
     public val undoReports: Map<UUID, InboxUndoReport> get() = undone
@@ -401,7 +467,9 @@ public class InboxApplier(
     public suspend fun process(actions: List<InboxActionRow>): List<InboxApplyResult> {
         val current = scope()
         val results = ArrayList<InboxApplyResult>()
-        for (row in actions.sortedWith(compareBy({ it.ordinal ?: 0 }, { it.createdAt.orEmpty() }))) {
+        val dismissedHere = HashSet<UUID>()
+        val ordered = actions.sortedWith(compareBy({ it.ordinal ?: 0 }, { it.createdAt.orEmpty() }))
+        for (row in ordered) {
             if (row.accountScope != current || current == ClearList.GUEST_SCOPE) {
                 if (row.state == "approved" || row.state == "applying") {
                     results += InboxApplyResult(row.uuid, InboxApplyOutcome.Ignored(InboxIgnoreReason.OTHER_ACCOUNT))
@@ -409,7 +477,17 @@ public class InboxApplier(
                 continue
             }
             when (row.state) {
-                "approved", "applying" -> results += apply(row)
+                "approved", "applying" -> {
+                    if (row.uuid in dismissedHere) continue
+                    val result = apply(row)
+                    results += result
+                    if (result.outcome is InboxApplyOutcome.Applied && InboxActionKind.fromRaw(row.kind)?.isBillAlternative == true) {
+                        for (other in dismissAlternatives(row, ordered)) {
+                            dismissedHere += other.actionId
+                            results += other
+                        }
+                    }
+                }
                 "undone" -> if (row.undoId != null) compensate(row)
                 "applied" -> InboxPendingAcks(prefs, current).clear(row.uuid)
             }
@@ -483,6 +561,34 @@ public class InboxApplier(
             } else if (kind == InboxActionKind.LIST_ADD_LINK && row.state == "approved") {
                 val payload = InboxPayloads.link(row.payload)
                 if (chooseList(payload, allLists(account)) is ListChoice.Ambiguous) return sendToReview(row, ::done)
+            } else if (kind == InboxActionKind.LIST_ADD_ITEMS) {
+                val payload = InboxPayloads.items(row.payload)
+                // No list is named and none was picked: the person is asked (the row's question), nothing is written.
+                if (row.state == "approved" &&
+                    InboxListMatcher.resolve(payload, allLists(account), account, InboxListChoices(prefs).choice(row.uuid)) is
+                        InboxListMatcher.Resolution.NeedsAnswer
+                ) {
+                    return sendToReview(row, ::done)
+                }
+            } else if (kind.isBillAlternative) {
+                validate(kind, row.payload)
+                // The other way to record this payment made the bill first: this one is dismissed, never applied.
+                if (alternativeExists(kind, row.payload)) return dismissAlternative(row.uuid, row.version, ::done)
+            } else if (kind.isReconciling) {
+                val payload = InboxReconcilePayloads.parse(kind, row.payload)
+                if (row.state == "approved") {
+                    val applied = hasMarker(payload.targetAction, account)
+                    when (val readiness = reconcile.readiness(payload, applied, account)) {
+                        InboxReconcileWriter.Readiness.Ready -> Unit
+                        InboxReconcileWriter.Readiness.Waiting -> return done(
+                            InboxApplyOutcome.Ignored(InboxIgnoreReason.TARGET_NOT_APPLIED),
+                        )
+                        is InboxReconcileWriter.Readiness.Review -> {
+                            InboxReconcileReports(prefs, account).set(InboxReconcileReport(review = readiness.note), row.uuid)
+                            return sendToReview(row, ::done)
+                        }
+                    }
+                }
             } else {
                 validate(kind, row.payload)
             }
@@ -519,6 +625,8 @@ public class InboxApplier(
                 throw e
             } catch (e: Ambiguous) {
                 return done(InboxApplyOutcome.Failed(InboxApiError.Refused(InboxApiError.Hint.INVALID_STATE)), claimed)
+            } catch (e: AlternativeExists) {
+                return dismissAlternative(row.uuid, claimed.action.version, ::done)
             } catch (e: Exception) {
                 return done(InboxApplyOutcome.Failed(InboxApiError.Offline), claimed)
             }
@@ -562,6 +670,11 @@ public class InboxApplier(
             InboxActionKind.RECEIPT_CREATE -> InboxPayloads.receipt(payload)
             InboxActionKind.RECIPE_CREATE -> InboxPayloads.recipe(payload)
             InboxActionKind.LIST_ADD_LINK -> InboxPayloads.link(payload)
+            InboxActionKind.TRIP_UPDATE_PLANS, InboxActionKind.TRIP_CANCEL_PLANS, InboxActionKind.RECEIPT_REFUND ->
+                InboxReconcilePayloads.parse(kind, payload)
+            InboxActionKind.EXPENSE_CREATE -> InboxPayloads.expense(payload)
+            InboxActionKind.BILL_DRAFT_SPLIT -> InboxPayloads.draftSplit(payload)
+            InboxActionKind.LIST_ADD_ITEMS -> InboxPayloads.items(payload)
         }
     }
 
@@ -587,10 +700,14 @@ public class InboxApplier(
         var created = 0
         var duplicates = 0
         var suggestions: List<InboxSuggestedItem> = emptyList()
+        var report: InboxReconcileReport? = null
     }
 
     /** Several lists or trips fit, with the apply under way: the claim stays and the action is not acknowledged. */
     private class Ambiguous : Exception()
+
+    /** The other way to record this payment made the bill first (an expense or a draft split of one receipt). */
+    private class AlternativeExists : Exception()
 
     /** The records, then the ledger and the marker. */
     private suspend fun write(
@@ -605,7 +722,20 @@ public class InboxApplier(
                 InboxActionKind.RECEIPT_CREATE -> writeReceipt(InboxPayloads.receipt(payload))
                 InboxActionKind.RECIPE_CREATE -> writeRecipe(InboxPayloads.recipe(payload), account)
                 InboxActionKind.LIST_ADD_LINK -> writeLink(InboxPayloads.link(payload), account)
+                InboxActionKind.EXPENSE_CREATE -> writeExpense(InboxPayloads.expense(payload))
+                InboxActionKind.BILL_DRAFT_SPLIT -> writeDraftSplit(InboxPayloads.draftSplit(payload))
+                InboxActionKind.LIST_ADD_ITEMS -> writeItems(InboxPayloads.items(payload), actionId, account)
+                InboxActionKind.TRIP_UPDATE_PLANS, InboxActionKind.TRIP_CANCEL_PLANS, InboxActionKind.RECEIPT_REFUND -> {
+                    val outcome = reconcile.write(InboxReconcilePayloads.parse(kind, payload), account)
+                    Written().also {
+                        it.fingerprints.putAll(outcome.fingerprints)
+                        it.created = outcome.created
+                        it.duplicates = outcome.already
+                        it.report = outcome.report
+                    }
+                }
             }
+        written.report?.let { InboxReconcileReports(prefs, account).set(it, actionId) }
         val ledger = InboxAppliedLedger(prefs, account)
         // A retry after a crash between the records and the marker finds them (a duplicate): what the first try recorded stands.
         ledger.set(written.fingerprints.ifEmpty { ledger.recorded(actionId) ?: emptyMap() }, actionId)
@@ -754,6 +884,12 @@ public class InboxApplier(
             start = times.first?.let(Instant::ofEpochSecond)
             end = times.second?.let(Instant::ofEpochSecond)
             day = start?.let { ServerBounds.dayDate(TripTime.localDate(it, tripZone)) } ?: ServerBounds.dayDate(plan.startsOn)
+            // A booking in another zone than the trip's: the plan keeps the day it prints (its `starts_at` carries the offset), not the
+            // day the same instant falls on in the trip's zone (S2-11).
+            val printed = plan.startOffset
+            if (printed != null && start != null && printed.toLong() != TripTime.offset(tripZone, start.epochSecond)) {
+                ServerBounds.dayDate(plan.startsOn)?.let { day = it }
+            }
         } else {
             day = ServerBounds.dayDate(plan.startDate ?: plan.endDate)
             val last = plan.endDate
@@ -942,6 +1078,193 @@ public class InboxApplier(
         return written
     }
 
+    // expense.create
+
+    /** A bill under this action's `new_ids.bill` that this action didn't make (its marker is checked before this). */
+    private suspend fun alternativeExists(
+        kind: InboxActionKind,
+        payload: JsonElement,
+    ): Boolean {
+        val id =
+            when (kind) {
+                InboxActionKind.EXPENSE_CREATE -> runCatching { InboxPayloads.expense(payload) }.getOrNull()?.billId
+                InboxActionKind.BILL_DRAFT_SPLIT -> runCatching { InboxPayloads.draftSplit(payload) }.getOrNull()?.billId
+                else -> null
+            }
+        return id != null && bills.bill(id) != null
+    }
+
+    /** A personal expense, as Add Expense saves one: a closed bill with one line and only "You". */
+    private suspend fun writeExpense(payload: InboxExpensePayload): Written {
+        val written = Written()
+        if (bills.bill(payload.billId) != null) throw AlternativeExists()
+        val expense =
+            QuickExpense(
+                name = payload.title,
+                amountMinor = payload.amountMinor,
+                currency = payload.currency,
+                date = payload.spentOn,
+                payer = BillPerson.Me,
+                people = listOf(BillPerson.Me),
+                weights = null,
+                lineId = payload.lineId,
+                billId = payload.billId,
+            )
+        if (expense.validate().isNotEmpty()) throw InboxPayloadException(InboxPayloadError("the expense is not valid"))
+        val record =
+            try {
+                bills.createExpense(expense, null)
+            } catch (e: com.mwbm.clearlist.core.data.BillStoreError) {
+                throw InboxPayloadException(InboxPayloadError("the expense is not valid"))
+            }
+        written.created = 1
+        written.fingerprints[record.id.toString().lowercase()] = InboxFingerprint.bill(record)
+        return written
+    }
+
+    // bill.draft_split
+
+    /** An open personal bill, as Receipts > Split a Bill makes one from a scan. No list, no guests, nothing sent: it is private. */
+    private suspend fun writeDraftSplit(payload: InboxDraftSplitPayload): Written {
+        val written = Written()
+        if (bills.bill(payload.billId) != null) throw AlternativeExists()
+        val draft =
+            BillDraft(
+                currency = payload.currency,
+                source = BillSource.SCAN,
+                currencyFromReceipt = true,
+                merchant = payload.merchant,
+                billDate = payload.billedOn,
+                lines =
+                    payload.lineIds.zip(payload.lines).map { (id, line) ->
+                        BillDraft.Line(
+                            id = id,
+                            name = line.name,
+                            quantity = line.quantity ?: 1,
+                            unitPriceMinor = null,
+                            totalMinor = line.totalMinor,
+                        )
+                    },
+                service = BillMath.Extra(payload.serviceMinor ?: 0, BillSplit.PRO_RATA),
+                tip = BillMath.Extra(payload.tipMinor ?: 0, BillSplit.PRO_RATA),
+                tax = BillMath.Extra(payload.taxMinor ?: 0, BillSplit.PRO_RATA),
+                discount = BillMath.Extra(payload.discountMinor ?: 0, BillSplit.PRO_RATA),
+                receiptTotalMinor = payload.totalMinor,
+            )
+        val record =
+            try {
+                // No list and no guests: a private, open bill with only "You", under the ids the server allocated.
+                bills.createUnder(draft, payload.billId, ExpenseForm.placeId(payload.billId, BillPerson.Me), BillMode.ONE_PAID)
+            } catch (e: com.mwbm.clearlist.core.data.BillStoreError) {
+                throw InboxPayloadException(InboxPayloadError("the bill is not valid"))
+            }
+        written.created = 1
+        written.fingerprints[record.id.toString().lowercase()] = InboxFingerprint.bill(record)
+        return written
+    }
+
+    /** Dismisses this action because its alternative was applied: nothing written, never acknowledged as applied. */
+    private suspend fun dismissAlternative(
+        id: UUID,
+        version: Int,
+        done: (InboxApplyOutcome, InboxActionReply?) -> InboxApplyResult,
+    ): InboxApplyResult =
+        try {
+            done(InboxApplyOutcome.DismissedAlternative, api.decide(id, InboxApi.Decision.DISMISS, version = version))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            done(InboxApplyOutcome.Failed(InboxApiError.from(e)), null)
+        }
+
+    /** After one way to record a payment was applied, dismisses the other where it still waits (proposed, or approved and not claimed). */
+    private suspend fun dismissAlternatives(
+        row: InboxActionRow,
+        among: List<InboxActionRow>,
+    ): List<InboxApplyResult> {
+        val bill = billId(row) ?: return emptyList()
+        val out = ArrayList<InboxApplyResult>()
+        for (other in among) {
+            if (other.id == row.id || other.accountScope != row.accountScope) continue
+            if (InboxActionKind.fromRaw(other.kind)?.isBillAlternative != true || billId(other) != bill) continue
+            if (other.state != "proposed" && other.state != "approved") continue
+            out +=
+                try {
+                    InboxApplyResult(
+                        other.uuid,
+                        InboxApplyOutcome.DismissedAlternative,
+                        api.decide(other.uuid, InboxApi.Decision.DISMISS, version = other.version),
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    InboxApplyResult(other.uuid, InboxApplyOutcome.Failed(InboxApiError.from(e)))
+                }
+        }
+        return out
+    }
+
+    // list.add_items
+
+    private suspend fun writeItems(
+        payload: InboxItemsPayload,
+        actionId: UUID,
+        account: String,
+    ): Written {
+        val written = Written()
+        val all = allLists(account)
+        val items = allItems(account)
+        val here = existingIds(payload.itemIds, items)
+        if (here.size == payload.itemIds.size) {
+            written.duplicates = here.size
+            return written
+        }
+        val target =
+            (
+                InboxListMatcher.resolve(
+                    payload,
+                    all,
+                    account,
+                    InboxListChoices(prefs).choice(actionId),
+                ) as? InboxListMatcher.Resolution.Chosen
+            )?.list ?: throw Ambiguous()
+        val seen = items[target.key].orEmpty().mapTo(HashSet()) { InboxListMatcher.folded(it.name) }
+        val inserted = ArrayList<ListItem>()
+        repository.addItems(target) { _, existing ->
+            val sort = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val made = ArrayList<ListItem>()
+            for ((index, item) in payload.items.withIndex()) {
+                val id = payload.itemIds[index]
+                val name = SwiftText.trimmed(ServerBounds.text(SwiftText.trimmed(item.name), ServerBounds.NAME_LENGTH))
+                val key = InboxListMatcher.folded(name)
+                // Already here (a replay), or a name already on the list (case and accents aside): skipped, not acknowledged.
+                if (name.isEmpty() || id in here || key in seen) {
+                    written.duplicates += 1
+                    continue
+                }
+                seen += key
+                val unit = item.unit?.let { ServerBounds.text(SwiftText.trimmed(it), 20) }
+                made +=
+                    ListItem(
+                        id = id,
+                        name = name,
+                        emoji = "",
+                        quantity = item.quantity ?: 1.0,
+                        unit = if (unit.isNullOrEmpty()) ItemUnit.EACH.raw else unit,
+                        sortOrder = sort + made.size,
+                        createdAt = clock(),
+                    )
+            }
+            inserted += made
+            made
+        }
+        for (item in inserted) {
+            written.fingerprints[item.id.toString().lowercase()] = InboxFingerprint.shoppingItem(item)
+            written.created += 1
+        }
+        return written
+    }
+
     private fun newSavedLinks(): ClearList {
         val now = clock()
         return ClearList(name = SAVED_LINKS_NAME, emoji = "🔗", createdAt = now, updatedAt = now)
@@ -1014,6 +1337,26 @@ public class InboxApplier(
                 // A recipe the inbox makes belongs to no list, so there is nowhere to open.
                 InboxActionKind.RECIPE_CREATE -> null
                 InboxActionKind.LIST_ADD_LINK -> listOf(InboxPayloads.link(row.payload).itemId)?.let { Destination.ListOrTrip(it.id) }
+                InboxActionKind.LIST_ADD_ITEMS ->
+                    InboxPayloads
+                        .items(row.payload)
+                        .itemIds
+                        .firstNotNullOfOrNull { listOf(it) }
+                        ?.let { Destination.ListOrTrip(it.id) }
+                InboxActionKind.TRIP_UPDATE_PLANS, InboxActionKind.TRIP_CANCEL_PLANS ->
+                    InboxReconcilePayloads
+                        .parse(kind, row.payload)
+                        .planIds
+                        .firstNotNullOfOrNull { listOf(it) }
+                        ?.let { Destination.ListOrTrip(it.treeRootId) }
+                InboxActionKind.RECEIPT_REFUND ->
+                    (InboxReconcilePayloads.parse(kind, row.payload).detail as? InboxReconcilePayload.Detail.RefundDetail)
+                        ?.refund
+                        ?.receipt
+                        ?.takeIf { receipts.contains(it) }
+                        ?.let { Destination.ReceiptDetail(it) }
+                // A bill is private and lives in Bills; the sheet has no screen to open for it.
+                InboxActionKind.EXPENSE_CREATE, InboxActionKind.BILL_DRAFT_SPLIT -> null
             }
         } catch (_: InboxPayloadException) {
             null
@@ -1033,6 +1376,18 @@ public class InboxApplier(
                 InboxActionKind.RECEIPT_CREATE -> InboxPayloads.receipt(payload).let { (listOf(it.receiptId) + it.lineIds).toSet() }
                 InboxActionKind.RECIPE_CREATE -> setOf(InboxPayloads.recipe(payload).recipeId)
                 InboxActionKind.LIST_ADD_LINK -> setOf(InboxPayloads.link(payload).itemId)
+                InboxActionKind.EXPENSE_CREATE -> InboxPayloads.expense(payload).let { setOf(it.billId, it.lineId) }
+                InboxActionKind.BILL_DRAFT_SPLIT -> InboxPayloads.draftSplit(payload).let { (listOf(it.billId) + it.lineIds).toSet() }
+                InboxActionKind.LIST_ADD_ITEMS -> InboxPayloads.items(payload).itemIds.toSet()
+                InboxActionKind.TRIP_UPDATE_PLANS, InboxActionKind.TRIP_CANCEL_PLANS -> emptySet()
+                InboxActionKind.RECEIPT_REFUND ->
+                    (
+                        InboxReconcilePayloads
+                            .parse(
+                                InboxActionKind.RECEIPT_REFUND,
+                                payload,
+                            ).detail as? InboxReconcilePayload.Detail.RefundDetail
+                    )?.let { setOf(it.refund.line) }
             }
         } catch (_: InboxPayloadException) {
             null
@@ -1069,6 +1424,15 @@ public class InboxApplier(
                     id to mine
                 }.sortedBy { it.first.toString() }
 
+        // A reconciling action changed existing records: put back only what its apply wrote, under the guards.
+        if (kind != null && kind.isReconciling) {
+            val payload = runCatching { InboxReconcilePayloads.parse(kind, row.payload) }.getOrNull() ?: return null
+            val fingerprints = recorded.associate { (id, value) -> id.toString().lowercase() to value }
+            val report = reconcile.compensate(payload, InboxReconcileReports(prefs, account).report(row.uuid), fingerprints, account)
+            addMarker(undoId, account)
+            undone[row.uuid] = report
+            return report
+        }
         val removed = ArrayList<UUID>()
         val kept = ArrayList<UUID>()
         // Plans, links, receipts and recipes first; a trip last, and only if nothing else is left in it. Each kind removes only the
@@ -1078,17 +1442,15 @@ public class InboxApplier(
         val trips = ArrayList<Pair<UUID, String>>()
         for ((id, fingerprint) in recorded) {
             when (kind) {
-                InboxActionKind.TRIP_ADD_PLANS, InboxActionKind.LIST_ADD_LINK -> {
+                InboxActionKind.TRIP_ADD_PLANS, InboxActionKind.LIST_ADD_LINK, InboxActionKind.LIST_ADD_ITEMS -> {
                     val located = items.entries.firstNotNullOfOrNull { (key, rows) -> rows.firstOrNull { it.id == id }?.let { key to it } }
                     if (located != null) {
                         val (key, item) = located
                         val current =
-                            if (kind ==
-                                InboxActionKind.LIST_ADD_LINK
-                            ) {
-                                InboxFingerprint.link(item)
-                            } else {
-                                InboxFingerprint.plan(item)
+                            when (kind) {
+                                InboxActionKind.LIST_ADD_ITEMS -> InboxFingerprint.shoppingItem(item)
+                                InboxActionKind.LIST_ADD_LINK -> InboxFingerprint.link(item)
+                                else -> InboxFingerprint.plan(item)
                             }
                         val list = all.firstOrNull { it.key == key }
                         if (current == fingerprint && list != null && repository.deleteItem(list, id)) removed += id else kept += id
@@ -1114,7 +1476,16 @@ public class InboxApplier(
                             kept += id
                         }
                     }
-                null -> Unit
+                InboxActionKind.EXPENSE_CREATE, InboxActionKind.BILL_DRAFT_SPLIT ->
+                    bills.bill(id)?.let { bill ->
+                        if (InboxFingerprint.bill(bill) == fingerprint && !hasSettlements(id)) {
+                            bills.delete(id)
+                            removed += id
+                        } else {
+                            kept += id
+                        }
+                    }
+                else -> Unit
             }
         }
         if (trips.isNotEmpty()) {
@@ -1137,7 +1508,15 @@ public class InboxApplier(
         return report
     }
 
+    private suspend fun hasSettlements(bill: UUID): Boolean = bills.observeSettlements().first().any { it.billId == bill }
+
     public companion object {
+        /** The bill id both ways of recording a payment carry in `new_ids.bill` (an expense and a draft split of one receipt). */
+        public fun billId(row: InboxActionRow): UUID? {
+            val ids = (row.payload as? JsonObject)?.get("new_ids") as? JsonObject
+            return Ids.parse((ids?.get("bill") as? JsonPrimitive)?.takeIf { it.isString }?.content)
+        }
+
         /**
          * Smart Inbox markers live under their own scope key, so the companion queue's launch prune (which compares scopes exactly)
          * never reaches them: an Undo still works after a relaunch (S1-M3). They go with the account.

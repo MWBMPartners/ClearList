@@ -127,7 +127,7 @@ class InboxSheetModelTest {
                 ),
             ),
         )
-        assertEquals("Held for review", InboxSheetModel.destination(action("expense.create", obj())))
+        assertEquals("Held for review", InboxSheetModel.destination(action("budget.expense", obj())))
     }
 
     @Test

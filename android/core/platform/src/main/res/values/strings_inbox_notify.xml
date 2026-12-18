@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The Smart Inbox's push (CONTRACT 16.6, inbox-worker/notify.ts): a title and a count, never a document's text. -->
+    <string name="channel_smart_inbox">Smart Inbox</string>
+    <string name="channel_smart_inbox_description">A count when items in your Smart Inbox need a look: a daily digest and urgent changes to a booking.</string>
+    <string name="inbox_notify_title">Smart Inbox</string>
+    <plurals name="inbox_notify_body">
+        <item quantity="one">%1$d item needs a look</item>
+        <item quantity="other">%1$d items need a look</item>
+    </plurals>
+    <string name="inbox_notify_body_generic">Items need a look</string>
+</resources>

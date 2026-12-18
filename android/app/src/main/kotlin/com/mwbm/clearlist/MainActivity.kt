@@ -20,6 +20,7 @@ import com.mwbm.clearlist.core.data.AppIntent
 import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.NotificationPrompt
 import com.mwbm.clearlist.core.data.SharedListPush
+import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.network.DeepLink
 import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
@@ -103,6 +104,8 @@ class MainActivity : ComponentActivity() {
 
     private fun openLink(intent: Intent?) {
         pushedList(intent)?.let(shell::openLink)
+        // A Smart Inbox digest or urgent alert opens the inbox sheet (it names no list).
+        pushedInbox(intent)?.let(shell::openInbox)
         // The share target started the app with a shared booking's id: its Import Booking screen opens (M9b design §1.12).
         intent?.getStringExtra(BookingInboxStore.EXTRA_ID)?.let(shell::openSharedBooking)
         if (intent?.action != Intent.ACTION_VIEW) return
@@ -125,6 +128,12 @@ class MainActivity : ComponentActivity() {
         // Only the alert's own keys: other apps' extras (a browser's, a launcher's) needn't be text, and Android logs a
         // warning for each one read as text.
         return SharedListPush.openLink(PUSH_TAP_KEYS.associateWith { extras.getString(it) })
+    }
+
+    /** A Smart Inbox alert's tap (FCM's data, or the extras [com.mwbm.clearlist.core.platform.ClearlistNotifications.postSmartInbox] sets). */
+    private fun pushedInbox(intent: Intent?): InboxNotifyRoute? {
+        val extras = intent?.extras ?: return null
+        return InboxNotifyRoute.of(listOf(InboxNotifyRoute.KIND_KEY, InboxNotifyRoute.IMPORT_ID_KEY).associateWith { extras.getString(it) })
     }
 
     private companion object {

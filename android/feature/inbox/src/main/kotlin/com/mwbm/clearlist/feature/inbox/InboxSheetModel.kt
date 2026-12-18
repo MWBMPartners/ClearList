@@ -1,8 +1,11 @@
 package com.mwbm.clearlist.feature.inbox
 
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.data.inbox.InboxActionKind
+import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxPayloads
+import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.InboxStatus
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
@@ -14,6 +17,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.floor
 import kotlin.math.roundToLong
 
@@ -26,7 +30,7 @@ import kotlin.math.roundToLong
  * - Statuses are honest: "Saved on Device" is not "Received" is not "Organised".
  * - An edit is checked the way the server checks a correction, so a refusal is rare and never a surprise.
  *
- * The words are copied from the iOS file and pinned to it by InboxSourcesTest. The reconciling kinds' questions and fields are A-05.
+ * The words are copied from the iOS file and pinned to it by InboxSourcesTest. The reconciling kinds' words are InboxReconcileText.
  */
 
 /** One line of a proposed action: a label, its value and (when the person can change it) the key an edit uses. */
@@ -167,7 +171,9 @@ public object InboxSheetModel {
         when (row.serverStatus) {
             "dismissed", "undone", "duplicate" -> return null
         }
-        if (row.actions.any { it.state == "proposed" && question(it) != null }) return InboxRowGroup.QUESTIONS
+        if (row.actions.any { it.state == "proposed" && (question(it) != null || InboxReconcileText.question(it) != null) }) {
+            return InboxRowGroup.QUESTIONS
+        }
         if (row.hasProposal || row.isUnresolved) return InboxRowGroup.NEEDS_YOU
         if (row.status == InboxStatus.FILED || row.actions.any { it.state == "applied" }) return InboxRowGroup.ORGANISED
         return InboxRowGroup.ON_ITS_WAY
@@ -237,6 +243,9 @@ public object InboxSheetModel {
             "list.add_link" -> "List"
             "trip.update_plans", "trip.cancel_plans" -> "Trip"
             "receipt.refund" -> "Receipt"
+            "expense.create" -> "Expense"
+            "bill.draft_split" -> "Bill"
+            "list.add_items" -> "List"
             else -> "Other"
         }
 
@@ -265,6 +274,14 @@ public object InboxSheetModel {
                 if (count == 1) "Marks 1 plan on your trip as cancelled" else "Marks $count plans on your trip as cancelled"
             }
             "receipt.refund" -> "Adds a refund to a receipt"
+            "expense.create" -> "An expense just for you, in Bills"
+            "bill.draft_split" -> "A draft split in Bills, private until you share it"
+            "list.add_items" -> {
+                val count = (payload["items"] as? JsonArray)?.size ?: 0
+                val items = if (count == 1) "1 item" else "$count items"
+                val hint = payload.text("list_hint")
+                if (!hint.isNullOrEmpty()) "$items for the list “$hint”" else "$items for a list you pick"
+            }
             else -> "Held for review"
         }
     }
@@ -280,7 +297,7 @@ public object InboxSheetModel {
             else -> "Plan"
         }
 
-    private fun money(
+    internal fun money(
         minor: Long,
         currency: String,
         locale: Locale,
@@ -314,12 +331,13 @@ public object InboxSheetModel {
         }
 
     /**
-     * The lines to show, in order. Those with `isEditable` can be changed; the rest are for reading. The reconciling kinds' lines are
-     * A-05's.
+     * The lines to show, in order. Those with `isEditable` can be changed; the rest are for reading. [names] maps a plan's id (lower
+     * case) to the name it has on this device, for the reconciling kinds.
      */
     public fun fields(
         action: InboxActionRow,
         locale: Locale = Locale.getDefault(),
+        names: Map<String, String> = emptyMap(),
     ): List<InboxField> {
         val payload = action.payload as? JsonObject ?: return emptyList()
         val out = ArrayList<InboxField>()
@@ -397,6 +415,54 @@ public object InboxSheetModel {
                 add("url", "Link", payload.text("url"))
                 add("list_hint", "List", payload.text("list_hint"))
             }
+            "trip.update_plans", "trip.cancel_plans", "receipt.refund" -> return InboxReconcileText.fields(action, names, locale)
+            "expense.create" -> {
+                add("title", "Expense", payload.text("title"), editable = true)
+                add("spent_on", "Date", payload.text("spent_on"), editable = true)
+                val minor = payload["amount_minor"].int()
+                val currency = payload.text("currency")
+                if (minor != null && currency != null && currency.length == 3) add("amount", "Amount", money(minor, currency, locale))
+            }
+            "bill.draft_split" -> {
+                add("merchant", "Restaurant", payload.text("merchant"), editable = true)
+                add("billed_on", "Date", payload.text("billed_on"), editable = true)
+                val currency = payload.text("currency").orEmpty()
+
+                fun amount(
+                    id: String,
+                    label: String,
+                    key: String,
+                ) {
+                    val minor = payload[key].int()
+                    if (minor != null && minor > 0 && currency.length == 3) add(id, label, money(minor, currency, locale))
+                }
+                for ((index, line) in ((payload["lines"] as? JsonArray).orEmpty()).withIndex()) {
+                    val row = line.obj() ?: continue
+                    val name = row.text("name") ?: continue
+                    var text = name
+                    row["quantity"].int()?.let { if (it > 1) text += " × $it" }
+                    val minor = row["total_minor"].int()
+                    if (minor != null && currency.length == 3) text += ", " + money(minor, currency, locale)
+                    add("lines.$index", "Item ${index + 1}", text)
+                }
+                amount("service", "Service", "service_minor")
+                amount("tip", "Tip", "tip_minor")
+                amount("tax", "Tax", "tax_minor")
+                amount("discount", "Discount", "discount_minor")
+                val total = payload["total_minor"].int()
+                if (total != null && currency.length == 3) add("total", "Printed total", money(total, currency, locale))
+            }
+            "list.add_items" -> {
+                for ((index, element) in ((payload["items"] as? JsonArray).orEmpty()).withIndex()) {
+                    val item = element.obj() ?: continue
+                    val name = item.text("name") ?: continue
+                    var detail = ""
+                    item["quantity"].double()?.let { detail += whole(it) }
+                    item.text("unit")?.let { detail += (if (detail.isEmpty()) "" else " ") + it }
+                    add("items.$index.name", "Item ${index + 1}", if (detail.isEmpty()) name else "$name, $detail", editable = false)
+                }
+                add("list_hint", "List", payload.text("list_hint"))
+            }
         }
         return out
     }
@@ -422,7 +488,7 @@ public object InboxSheetModel {
                 }
             val value: JsonElement? =
                 when (leaf) {
-                    "purchased_on" -> {
+                    "purchased_on", "spent_on", "billed_on" -> {
                         if (!InboxPayloads.isValidDay(text)) throw InboxEditError.BadDate
                         JsonPrimitive(text)
                     }
@@ -481,4 +547,79 @@ public object InboxSheetModel {
             else -> json
         }
     }
+
+    // MARK: The remaining domains (S2-11)
+
+    /** An expense and a draft split of one receipt, both still waiting: shown as one choice ("Just Me" or "Split It"). */
+    public data class AlternativePair(
+        val expense: InboxActionRow,
+        val split: InboxActionRow,
+        /** The bill id both carry in `new_ids.bill`. */
+        val bill: UUID,
+    )
+
+    public fun alternatives(actions: List<InboxActionRow>): List<AlternativePair> {
+        val waiting = actions.filter { it.state == "proposed" }
+        val pairs = ArrayList<AlternativePair>()
+        for (expense in waiting) {
+            if (expense.kind != "expense.create") continue
+            val bill = InboxApplier.billId(expense) ?: continue
+            val split = waiting.firstOrNull { it.kind == "bill.draft_split" && InboxApplier.billId(it) == bill } ?: continue
+            pairs += AlternativePair(expense, split, bill)
+        }
+        return pairs
+    }
+
+    /** A dismissed way to record a payment whose alternative was chosen has nothing left to show. */
+    public fun isHiddenAlternative(action: InboxActionRow): Boolean =
+        InboxActionKind.fromRaw(action.kind)?.isBillAlternative == true && action.state == "dismissed"
+
+    public const val ALTERNATIVE_PROMPT: String = "How do you want to record this bill?"
+    public const val JUST_ME_LABEL: String = "Just Me"
+    public const val SPLIT_IT_LABEL: String = "Split It"
+
+    // MARK: Which list
+
+    public const val LIST_QUESTION_PROMPT: String = "Which list should these go on?"
+    public const val NO_LIST_NOTE: String = "You don't have a list to add these to yet. Make a list first."
+
+    // MARK: Typed drafts
+
+    /** A typed draft the server holds for a module the app doesn't have yet: never applied, never asked about. */
+    public fun isSavedForLater(action: InboxActionRow): Boolean = InboxActionKind.isTypedDraft(action.kind)
+
+    public const val SAVED_FOR_LATER_NOTE: String = "Saved for later"
+
+    // MARK: Flags that keep an item in review
+
+    private val REVIEW_FLAG_NOTES: List<Pair<String, String>> =
+        listOf(
+            "zone_assumed" to "No time zone was printed, so the times use the zone you saved this in. Check them.",
+            "recurrence_ignored" to "Only the first date was added.",
+            "not_booked" to "This lists an event but doesn't show a booking.",
+            "truncated" to "This was long, so only the first part was read.",
+        )
+
+    /**
+     * One line for each of `zone_assumed`, `recurrence_ignored`, `not_booked` and `truncated` the server recorded for a proposal (in
+     * `match.policy_reasons` or `match.flags`). They keep it waiting for the person.
+     */
+    public fun reviewFlagNotes(action: InboxActionRow): List<String> {
+        if (action.state != "proposed") return emptyList()
+        val match = action.match as? JsonObject ?: return emptyList()
+        val present = HashSet<String>()
+        for (key in listOf("policy_reasons", "flags")) {
+            for (value in (match[key] as? JsonArray).orEmpty()) value.string()?.let { present += it }
+        }
+        return REVIEW_FLAG_NOTES.filter { it.first in present }.map { it.second }
+    }
+
+    // MARK: Reconciling actions (UtilitiesInboxReconcileText.swift)
+
+    public fun reconcileQuestion(action: InboxActionRow): String? = InboxReconcileText.question(action)
+
+    public fun reconcileNotes(
+        report: InboxReconcileReport?,
+        names: Map<String, String>,
+    ): List<String> = InboxReconcileText.notes(report, names)
 }

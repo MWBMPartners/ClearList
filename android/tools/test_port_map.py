@@ -286,6 +286,10 @@ plannerRestartsWhenTheFixedAttributesDiffer = N activity
 * = N fold
 ## InboxContractVector
 everySharedActionVectorGetsTheServersAnswerFromTheSwiftValidator = P InboxContractVectorTest › every shared action vector gets the servers answer from the Kotlin validator
+## InboxChecks
+vector = P InboxChecksTest › shared vector
+## InboxReconcileApply
+theSwiftGuardEqualsApplyGuardedOnSharedCases = P InboxReconcileApplyTest › the Kotlin guard equals applyGuarded on shared cases
 ## InboxOutbox
 captureKeyRoundTripsInTheKeychain = P EncryptedInboxCaptureKeyStoreTest › capture key round trips in the Keystore
 ## IntentPerform
@@ -450,7 +454,7 @@ aSharedPdfSavedLongAgoSurvivesTheLaunchSweep = P BookingInboxStoreTest › the s
 oversizePdfIsRefused = P BookingInboxStoreTest › a pdf over ten megabytes is refused and leaves nothing behind
 importBookingEnqueuesPreparedText = P ShareViewModelTest › text of at least twenty characters can be imported as a booking and is kept prepared for the app
 theActivationRuleParsesAndTakesAPdfTextAndAWebLink = P SharedIntentTest › a text share offers its text, and no pdf
-theActivationRuleLeavesPhotosAndFileLinksAlone = G sharing | the share target ignores photos and file links
+theActivationRuleOffersImagesAndLeavesFileLinksAndOtherFilesAlone = G sharing | the share target now offers images and leaves file links and other files alone
 ## ShareSeed
 titleSplitsAndCaps = P ShareImportTest › long shares are capped, never splitting a character
 seedTextIsTheTitleElseTheLastPathComponentWithSpaces = P ShareImportTest › a shared link list takes its first web link

@@ -3,6 +3,7 @@ package com.mwbm.clearlist.di
 import android.content.Context
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
@@ -128,8 +129,20 @@ object InboxModule {
         receipts: ReceiptStore,
         recipes: RecipeStore,
         markers: InboxMarkers,
+        bills: PersonalBillStore,
     ): InboxApplier =
-        InboxApplier(api, { auth.accountScope }, { InboxDeviceId.current(prefs) }, lists, repository, receipts, recipes, markers, prefs)
+        InboxApplier(
+            api,
+            { auth.accountScope },
+            { InboxDeviceId.current(prefs) },
+            lists,
+            repository,
+            receipts,
+            recipes,
+            markers,
+            prefs,
+            bills,
+        )
 
     /** The inbox's rows and count; its cache is in the app's cache folder (a relaunch resumes from it, the system may clear it). */
     @Provides

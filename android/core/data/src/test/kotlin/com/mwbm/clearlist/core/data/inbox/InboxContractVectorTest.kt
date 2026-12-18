@@ -285,20 +285,13 @@ class InboxContractVectorTest {
 
     /**
      * S1-L6: the device's payload check gives the server's answer on every shared action vector (iOS
-     * `everySharedActionVectorGetsTheServersAnswerFromTheSwiftValidator`).
-     *
-     * Not every kind is read yet: the three reconciling kinds and S2-09's three are A-05's. Their vectors are listed in
-     * [expectedUnsupported] and must be REFUSED here as unsupported (never accepted, never passed off as matching the server);
-     * once A-05 reads a kind, its entry goes and its vectors have to match like the rest.
+     * `everySharedActionVectorGetsTheServersAnswerFromTheSwiftValidator`). All ten kinds are read since A-05 (the reconciling kinds
+     * and S2-09's), so every vector must match.
      */
     @Test
     fun `every shared action vector gets the servers answer from the Kotlin validator`() {
-        // TODO(A-05): drop each kind from here as it is ported (trip.update_plans, trip.cancel_plans, receipt.refund, expense.create,
-        // bill.draft_split, list.add_items).
-        val expectedUnsupported = InboxActionKind.unsupportedUntilA05
         val actions = vectors.getValue("actions").jsonObject
         var checked = 0
-        var unsupported = 0
         for ((group, expectValid) in listOf("valid" to true, "invalid" to false)) {
             val rows = actions.getValue(group).jsonArray
             assertTrue(rows.isNotEmpty())
@@ -312,22 +305,11 @@ class InboxContractVectorTest {
                         .getValue("kind")
                         .jsonPrimitive.content
                 val error = InboxPayloads.validate(kind, row.jsonObject.getValue("payload"))
-                if (kind in expectedUnsupported) {
-                    assertTrue(
-                        error?.unsupported == true,
-                        "$group: $name must be refused as unsupported until A-05, was ${error?.reason ?: "accepted"}",
-                    )
-                    unsupported++
-                } else {
-                    assertEquals(expectValid, error == null, "$group: $name ${error?.reason ?: "accepted"}")
-                    assertFalse(error?.unsupported == true, "$group: $name")
-                    checked++
-                }
+                assertEquals(expectValid, error == null, "$group: $name ${error?.reason ?: "accepted"}")
+                checked++
             }
         }
-        // Both halves are real: the five kinds this build applies are checked, and what waits for A-05 is counted, not skipped.
-        assertTrue(checked >= 25, "checked $checked")
-        assertTrue(unsupported >= 40, "unsupported $unsupported")
+        assertTrue(checked >= 80, "checked $checked")
         val kindsSeen =
             actions.values
                 .flatMap { it.jsonArray }
@@ -336,7 +318,7 @@ class InboxContractVectorTest {
                         .getValue("kind")
                         .jsonPrimitive.content
                 }.toSet()
-        assertTrue(expectedUnsupported.all { it in kindsSeen }, "every A-05 kind has a vector")
+        assertTrue(InboxActionKind.entries.all { it.raw in kindsSeen }, "every kind has a vector")
     }
 
     // MARK: The vectors file, and reading a multipart body back

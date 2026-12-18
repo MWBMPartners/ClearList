@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyFlag
 import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
+import com.mwbm.clearlist.core.data.inbox.InboxListChoices
 import com.mwbm.clearlist.core.data.inbox.InboxRetrySchedule
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.featureslogic.LeaveNotices
@@ -47,6 +48,8 @@ class IosSettingsSourcesTest {
             ListAlerts.PENDING_KEY to "ListAlerts",
             ListAlerts.TOKEN_KEY to "ListAlerts",
             PendingItemDelete.KEY to "PendingItemDelete",
+            // The list the person picked for a `list.add_items` action (A-05).
+            InboxListChoices.KEY to "InboxListChoices",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
@@ -80,6 +83,9 @@ class IosSettingsSourcesTest {
     /** iOS keys with no Android counterpart, and why. */
     private val iosOnly: Map<String, String> =
         mapOf(
+            // ServicesInboxNotify.swift:119-120: the tap handoff through UserDefaults; Android routes the push's extras to the shell (A-05).
+            "clearlist.openInbox" to "inbox push tap handoff (ShellViewModel request)",
+            "clearlist.openInboxImportID" to "inbox push tap handoff (ShellViewModel request)",
             // ServicesAccountLifecycle.swift:76-121: moving data from before account scopes, which Android never had.
             "clearlist.accountOwnershipMigrationComplete" to "pre-scope migration",
             "clearlist.legacyPersonalBackupOwner" to "pre-scope migration",

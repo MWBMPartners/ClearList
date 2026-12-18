@@ -22,5 +22,8 @@ iosSourceInputs(
     "Clearlist/UtilitiesInboxSheetModel.swift",
     "Clearlist/ViewsInboxSheet.swift",
     "Clearlist/ViewsInboxRow.swift",
+    "Clearlist/ViewsInboxHeadsUp.swift",
+    "Clearlist/ViewsInboxReconcile.swift",
+    "Clearlist/UtilitiesInboxReconcileText.swift",
     "Clearlist/ViewsHomeView.swift",
 )

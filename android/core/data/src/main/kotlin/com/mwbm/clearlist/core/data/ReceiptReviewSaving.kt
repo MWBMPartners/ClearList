@@ -25,6 +25,9 @@ public interface ReceiptStore {
     /** The receipt [id] with its lines, null once it has gone (the Smart Inbox's applier reads what it wrote; A-03). */
     public suspend fun receipt(id: UUID): Receipt?
 
+    /** Every receipt with its lines (the Smart Inbox's proactive checks read them; they never leave the device). */
+    public suspend fun all(): List<Receipt>
+
     /** Removes the receipt [id] and its lines (the Smart Inbox's undo). */
     public suspend fun delete(id: UUID)
 

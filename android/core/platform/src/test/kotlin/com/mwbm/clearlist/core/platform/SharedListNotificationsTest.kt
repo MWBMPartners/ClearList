@@ -72,4 +72,29 @@ class SharedListNotificationsTest {
         assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, settings.action)
         assertEquals(context.packageName, settings.getStringExtra(Settings.EXTRA_APP_PACKAGE))
     }
+
+    @Test
+    fun `an inbox alert shows only a count on Smart Inbox, and a tap carries its route`() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val route =
+            com.mwbm.clearlist.core.data.inbox
+                .InboxNotifyRoute("urgent", list.toString())
+        ClearlistNotifications.postSmartInbox(context, route, 3, "0:9")
+        val notification = notifications.activeNotifications.single().notification
+        assertEquals("smart_inbox", notification.channelId)
+        assertEquals("Smart Inbox", notification.extras.getString(NotificationCompat.EXTRA_TITLE))
+        assertEquals("3 items need a look", notification.extras.getString(NotificationCompat.EXTRA_TEXT))
+        val opens = shadowOf(notification.contentIntent).savedIntent
+        assertEquals("urgent", opens.getStringExtra("inbox"))
+        assertEquals(list.toString(), opens.getStringExtra("importID"))
+        notifications.cancelAll()
+        ClearlistNotifications.postSmartInbox(context, route.copy(importId = null), null, "0:10")
+        assertEquals(
+            "Items need a look",
+            notifications.activeNotifications
+                .single()
+                .notification.extras
+                .getString(NotificationCompat.EXTRA_TEXT),
+        )
+    }
 }

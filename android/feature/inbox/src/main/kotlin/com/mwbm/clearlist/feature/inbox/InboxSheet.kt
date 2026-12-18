@@ -49,9 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxDecision
 import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
+import com.mwbm.clearlist.core.data.inbox.InboxFinding
+import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
@@ -115,6 +119,27 @@ public fun inboxOriginalTag(id: String): String = "inbox-original-$id"
 
 public fun inboxNoteTag(id: String): String = "inbox-note-$id"
 
+public fun inboxSavedLaterTag(id: String): String = "inbox-saved-later-$id"
+
+public fun inboxFlagTag(id: String): String = "inbox-flag-$id"
+
+public fun inboxReconcileNoteTag(
+    id: String,
+    index: Int,
+): String = "inbox-reconcile-note-$id-$index"
+
+public fun inboxAlternativesTag(bill: String): String = "inbox-alternatives-$bill"
+
+public fun inboxAlternativeJustMeTag(bill: String): String = "inbox-alternative-just-me-$bill"
+
+public fun inboxAlternativeSplitTag(bill: String): String = "inbox-alternative-split-$bill"
+
+public fun inboxAlternativeDismissTag(bill: String): String = "inbox-alternative-dismiss-$bill"
+
+public fun inboxListQuestionTag(id: String): String = "inbox-list-question-$id"
+
+public fun inboxListOptionTag(list: String): String = "inbox-list-option-$list"
+
 public fun inboxFieldTag(
     action: String,
     field: String,
@@ -151,7 +176,36 @@ public interface InboxHost {
 
     /** How long ago a time was, in the system's words ("5 minutes ago"). */
     public fun relative(time: Instant): String
+
+    /** A reconciling action's plans by id (lower case), as they are named on this device. */
+    public suspend fun planNames(action: InboxActionRow): Map<String, String> = emptyMap()
+
+    /** What this device did for a reconciling action (what was kept, why it went back to review); null when there is nothing. */
+    public suspend fun reconcileReport(action: InboxActionRow): InboxReconcileReport? = null
+
+    /** The lists a `list.add_items` question offers while no list is named or picked; null when there is nothing to ask. */
+    public suspend fun listOptions(action: InboxActionRow): List<InboxListOption>? = null
+
+    /** The list the person picked for shopping items: kept against the action, then the proposal is confirmed. */
+    public suspend fun chooseList(
+        action: InboxActionRow,
+        list: UUID,
+    ): InboxDecisionOutcome = decide(action, InboxDecision.Confirm)
+
+    /** The proactive checks' suggestions, recomputed on this device's own data. */
+    public suspend fun headsUp(): List<InboxFinding> = emptyList()
+
+    public fun dismissHeadsUp(finding: InboxFinding) {}
+
+    /** False for a suggestion with nowhere to go (a recipe that isn't in a list). */
+    public fun canOpenHeadsUp(finding: InboxFinding): Boolean = true
 }
+
+/** A list the which-list question offers (iOS `(id, name)`). */
+public data class InboxListOption(
+    val id: UUID,
+    val name: String,
+)
 
 /** What the sheet opens elsewhere: a list or trip on Home (the sheet closes first), or a receipt. */
 public class InboxOpeners(
@@ -211,6 +265,9 @@ public fun InboxSheetContent(
     val groups = InboxSheetModel.grouped(state.rows)
     val title = stringResource(R.string.inbox_title)
     val scope = rememberCoroutineScope()
+    // Suggestions from the proactive checks on this device's own data, recomputed when the sheet opens and when the rows change.
+    var headsUp by remember { mutableStateOf<List<InboxFinding>>(emptyList()) }
+    LaunchedEffect(host, state.rows) { headsUp = host.headsUp() }
     Column(Modifier.fillMaxSize().testTag(INBOX_SHEET_TAG).semantics { paneTitle = title }) {
         SheetBar(
             title = title,
@@ -224,7 +281,7 @@ public fun InboxSheetContent(
                 )
             },
         )
-        if (groups.isEmpty()) {
+        if (groups.isEmpty() && headsUp.isEmpty()) {
             InboxEmptyState(Modifier.weight(1f))
         } else {
             PullToRefreshBox(
@@ -242,6 +299,24 @@ public fun InboxSheetContent(
                             )
                         }
                     }
+                    inboxHeadsUpItems(
+                        headsUp,
+                        canOpen = host::canOpenHeadsUp,
+                        onOpen = { finding ->
+                            val target = Ids.parse(finding.link.id)
+                            if (target != null) {
+                                when (finding.link.kind) {
+                                    "receipt" -> openers.openReceipt(target)
+                                    "recipe" -> Unit
+                                    else -> openers.openList(target)
+                                }
+                            }
+                        },
+                        onDismiss = { finding ->
+                            host.dismissHeadsUp(finding)
+                            scope.launch { headsUp = host.headsUp() }
+                        },
+                    )
                     for ((group, rows) in groups) {
                         item(key = "header-${group.name}") { SectionHeader(group.title) }
                         items(rows, key = { it.id }) { row ->
@@ -330,6 +405,7 @@ internal fun InboxRowView(
     val colors = ClearlistTheme.colors
     val candidates = remember(row.id) { mutableStateMapOf<String, List<InboxApplier.TripCandidate>>() }
     val destinations = remember(row.id) { mutableStateMapOf<String, InboxApplier.Destination>() }
+    val extras = remember(row.id) { mutableStateMapOf<String, ActionExtras>() }
     // The trips an ambiguous booking could belong to, worked out the way the applier will; where an applied one went.
     val versions = row.actions.map { "${it.id}${it.version}" }
     LaunchedEffect(versions) {
@@ -338,6 +414,12 @@ internal fun InboxRowView(
             if (found.isEmpty()) candidates.remove(action.id) else candidates[action.id] = found
             val destination = host.destination(action)
             if (destination == null) destinations.remove(action.id) else destinations[action.id] = destination
+            extras[action.id] =
+                ActionExtras(
+                    names = host.planNames(action),
+                    report = host.reconcileReport(action),
+                    lists = if (action.state == "proposed") host.listOptions(action) else null,
+                )
         }
     }
     val announce: (Int) -> Unit = { id -> ui.announcement = view.context.getString(id) }
@@ -352,14 +434,48 @@ internal fun InboxRowView(
     ) {
         RowHeader(row, host)
         InboxSheetModel.holdNote(row)?.let { hold -> BasicText(hold, style = appText(13f, WarningText.color())) }
-        for (action in row.actions) {
+        val pairs = InboxSheetModel.alternatives(row.actions)
+        val paired = pairs.flatMap { listOf(it.expense.id, it.split.id) }.toSet()
+        for (pair in pairs) {
+            AlternativeCard(
+                pair,
+                ui,
+                onDecide = { target, decision ->
+                    scope.launch {
+                        ui.working = true
+                        finish(
+                            host.decide(target, decision),
+                            if (decision is InboxDecision.Confirm) R.string.inbox_announce_confirmed else R.string.inbox_announce_dismissed,
+                        )
+                        ui.working = false
+                    }
+                },
+                onDismissBoth = {
+                    scope.launch {
+                        ui.working = true
+                        host.decide(pair.expense, InboxDecision.Dismiss)
+                        finish(host.decide(pair.split, InboxDecision.Dismiss), R.string.inbox_announce_dismissed)
+                        ui.working = false
+                    }
+                },
+            )
+        }
+        for (action in row.actions.filter { it.id !in paired && !InboxSheetModel.isHiddenAlternative(it) }) {
             ActionCard(
                 action,
                 ui,
-                candidates[action.id].orEmpty(),
-                destinations[action.id],
-                keptByUndo[action.id]?.size ?: 0,
-                openers,
+                extras[action.id] ?: ActionExtras(),
+                onChooseList = { list ->
+                    scope.launch {
+                        ui.working = true
+                        finish(host.chooseList(action, list), R.string.inbox_announce_answered)
+                        ui.working = false
+                    }
+                },
+                trips = candidates[action.id].orEmpty(),
+                destination = destinations[action.id],
+                kept = keptByUndo[action.id]?.size ?: 0,
+                openers = openers,
                 onConfirm = {
                     scope.launch {
                         ui.working = true
@@ -487,6 +603,10 @@ private fun symbolFor(kind: String): String =
         "receipt.create" -> "doc.text"
         "recipe.create" -> "fork.knife"
         "list.add_link" -> "link"
+        "trip.update_plans", "trip.cancel_plans" -> "airplane"
+        "receipt.refund" -> "doc.text"
+        "expense.create", "bill.draft_split" -> "doc.text"
+        "list.add_items" -> "link"
         else -> "tray"
     }
 
@@ -494,6 +614,8 @@ private fun symbolFor(kind: String): String =
 private fun ActionCard(
     action: InboxActionRow,
     ui: RowUi,
+    extras: ActionExtras,
+    onChooseList: (UUID) -> Unit,
     trips: List<InboxApplier.TripCandidate>,
     destination: InboxApplier.Destination?,
     kept: Int,
@@ -507,6 +629,15 @@ private fun ActionCard(
     val colors = ClearlistTheme.colors
     val id = action.id.lowercase()
     val shape = RoundedCornerShape(12.dp)
+    if (InboxSheetModel.isSavedForLater(action)) {
+        // A typed draft the server keeps for a module the app doesn't have yet: a quiet note, nothing to confirm.
+        BasicText(
+            InboxSheetModel.SAVED_FOR_LATER_NOTE,
+            Modifier.testTag(inboxSavedLaterTag(id)),
+            style = appText(13f, colors.textSecondary),
+        )
+        return
+    }
     Column(
         Modifier.fillMaxWidth().background(colors.surface, shape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -515,9 +646,31 @@ private fun ActionCard(
             Symbol(symbolFor(action.kind), 15f, colors.text)
             BasicText(InboxSheetModel.destination(action), style = appText(15f, colors.text))
         }
-        FieldList(action, id, ui)
+        FieldList(action, id, ui, extras.names)
+        FlagNotes(action, id)
+        if (action.state == "proposed" && InboxActionKind.fromRaw(action.kind)?.isReconciling == true) {
+            InboxReconcileText.question(action)?.let { question ->
+                BasicText(question, Modifier.testTag(inboxQuestionTag(id)), style = appText(15f, colors.text, FontWeight.SemiBold))
+            }
+        }
+        for ((index, note) in InboxSheetModel.reconcileNotes(extras.report, extras.names).withIndex()) {
+            BasicText(note, Modifier.testTag(inboxReconcileNoteTag(id, index)), style = appText(13f, WarningText.color()))
+        }
         when (action.state) {
-            "proposed" -> ProposalControls(action, id, ui, trips, onConfirm, onDismiss, onSave, onAnswer)
+            "proposed" ->
+                ProposalControls(
+                    action,
+                    id,
+                    ui,
+                    trips,
+                    extras.lists,
+                    holdsForReview = extras.report?.review != null,
+                    onConfirm,
+                    onDismiss,
+                    onSave,
+                    onAnswer,
+                    onChooseList,
+                )
             "approved", "applying" -> BasicText(stringResource(R.string.inbox_adding), style = appText(13f, colors.textSecondary))
             "applied" -> AppliedControls(action, id, ui, destination, kept, openers, onUndo)
         }
@@ -529,10 +682,11 @@ private fun FieldList(
     action: InboxActionRow,
     id: String,
     ui: RowUi,
+    names: Map<String, String> = emptyMap(),
 ) {
     val colors = ClearlistTheme.colors
     val editing = ui.editing == action.id
-    val fields = InboxSheetModel.fields(action)
+    val fields = InboxSheetModel.fields(action, names = names)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (field in fields) {
             if (editing && field.isEditable) {
@@ -570,10 +724,13 @@ private fun ProposalControls(
     id: String,
     ui: RowUi,
     trips: List<InboxApplier.TripCandidate>,
+    lists: List<InboxListOption>?,
+    holdsForReview: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
     onAnswer: (InboxTripChoice) -> Unit,
+    onChooseList: (UUID) -> Unit,
 ) {
     val question = InboxSheetModel.question(action)
     if (ui.editing == action.id) {
@@ -601,8 +758,9 @@ private fun ProposalControls(
     if (question != null || trips.isNotEmpty()) {
         QuestionControls(id, question, trips, ui, onAnswer)
     }
+    if (lists != null) ListQuestionControls(id, lists, ui, onChooseList)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
-        if (trips.isEmpty()) {
+        if (trips.isEmpty() && lists == null && !holdsForReview) {
             PillButton(
                 stringResource(R.string.inbox_confirm),
                 prominent = true,
@@ -630,6 +788,103 @@ private fun ProposalControls(
             tag = inboxDismissTag(id),
             onClick = onDismiss,
         )
+    }
+}
+
+/** What a row loads about an action: plan names, what an apply kept, the lists a shopping question offers. */
+internal data class ActionExtras(
+    val names: Map<String, String> = emptyMap(),
+    val report: InboxReconcileReport? = null,
+    val lists: List<InboxListOption>? = null,
+)
+
+/** One line each for the flags that keep a proposal in review (`zone_assumed`, `recurrence_ignored`, `not_booked`, `truncated`). */
+@Composable
+private fun FlagNotes(
+    action: InboxActionRow,
+    id: String,
+) {
+    for (note in InboxSheetModel.reviewFlagNotes(action)) {
+        BasicText(note, Modifier.testTag(inboxFlagTag(id)), style = appText(13f, WarningText.color()))
+    }
+}
+
+/** An expense and a draft split of one receipt, shown as one choice: "Just Me" or "Split It" (CONTRACT section 8). */
+@Composable
+private fun AlternativeCard(
+    pair: InboxSheetModel.AlternativePair,
+    ui: RowUi,
+    onDecide: (InboxActionRow, InboxDecision) -> Unit,
+    onDismissBoth: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val bill = pair.bill.toString().lowercase()
+    Column(
+        Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BasicText(
+            InboxSheetModel.ALTERNATIVE_PROMPT,
+            Modifier.testTag(inboxAlternativesTag(bill)),
+            style = appText(15f, colors.text, FontWeight.SemiBold),
+        )
+        for (action in listOf(pair.expense, pair.split)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Symbol(symbolFor(action.kind), 15f, colors.text)
+                BasicText(InboxSheetModel.destination(action), style = appText(15f, colors.text))
+            }
+            FieldList(action, action.id.lowercase(), ui)
+            FlagNotes(action, action.id.lowercase())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+            PillButton(
+                InboxSheetModel.JUST_ME_LABEL,
+                prominent = true,
+                enabled = !ui.working,
+                tag = inboxAlternativeJustMeTag(bill),
+                onClick = { onDecide(pair.expense, InboxDecision.Confirm) },
+            )
+            PillButton(
+                InboxSheetModel.SPLIT_IT_LABEL,
+                prominent = true,
+                enabled = !ui.working,
+                tag = inboxAlternativeSplitTag(bill),
+                onClick = { onDecide(pair.split, InboxDecision.Confirm) },
+            )
+            PillButton(
+                stringResource(R.string.inbox_dismiss),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxAlternativeDismissTag(bill),
+                onClick = onDismissBoth,
+            )
+        }
+    }
+}
+
+/** Shopping items with no list to go to: pick one of the person's lists. Nothing is added until they answer. */
+@Composable
+private fun ListQuestionControls(
+    id: String,
+    lists: List<InboxListOption>,
+    ui: RowUi,
+    onChoose: (UUID) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(
+            if (lists.isEmpty()) InboxSheetModel.NO_LIST_NOTE else InboxSheetModel.LIST_QUESTION_PROMPT,
+            Modifier.testTag(inboxListQuestionTag(id)),
+            style = appText(15f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+        )
+        for (list in lists) {
+            PillButton(
+                list.name,
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxListOptionTag(list.id.toString().lowercase()),
+                onClick = { onChoose(list.id) },
+            )
+        }
     }
 }
 

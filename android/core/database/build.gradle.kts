@@ -40,3 +40,9 @@ val iosTripAiVectors = rootProject.layout.projectDirectory.file("../ios/Clearlis
 tasks.withType<Test>().configureEach {
     inputs.file(iosTripAiVectors).withPropertyName("tripAiSnapshotVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// InboxReconcileApplyTest reads the shared guard cases from the backend's tests folder (never a copy), so an edit there reruns it.
+val inboxGuardCases = rootProject.layout.projectDirectory.file("../supabase/tests/inbox-reconcile-guard-cases.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(inboxGuardCases).withPropertyName("inboxReconcileGuardCases").withPathSensitivity(PathSensitivity.RELATIVE)
+}

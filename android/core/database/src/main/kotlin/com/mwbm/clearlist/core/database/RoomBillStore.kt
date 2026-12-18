@@ -83,10 +83,27 @@ public class RoomBillStore(
         people: List<BillPerson>,
         payer: BillPerson?,
         mode: BillMode,
+    ): BillSnapshot = create(draft, listId, people, payer, mode, UUID.randomUUID(), UUID.randomUUID())
+
+    override suspend fun createUnder(
+        draft: BillDraft,
+        billId: UUID,
+        meId: UUID,
+        mode: BillMode,
+    ): BillSnapshot = create(draft, null, emptyList(), BillPerson.Me, mode, billId, meId)
+
+    private suspend fun create(
+        draft: BillDraft,
+        listId: UUID?,
+        people: List<BillPerson>,
+        payer: BillPerson?,
+        mode: BillMode,
+        billId: UUID,
+        meId: UUID,
     ): BillSnapshot {
         val bounded = draft.bounded()
         // "You" first and exactly once; then each guest once by name, as typed.
-        val me = BillSnapshot.Participant(UUID.randomUUID(), BillSnapshot.Participant.Kind.Me, null, 0)
+        val me = BillSnapshot.Participant(meId, BillSnapshot.Participant.Kind.Me, null, 0)
         val participants = mutableListOf(me)
         val guests = HashMap<String, UUID>()
         for (person in people) {
@@ -112,7 +129,7 @@ public class RoomBillStore(
         val created = now()
         val bill =
             BillSnapshot(
-                id = UUID.randomUUID(),
+                id = billId,
                 listId = listId,
                 source = bounded.source,
                 mode = mode,
