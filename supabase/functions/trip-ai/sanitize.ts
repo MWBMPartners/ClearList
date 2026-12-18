@@ -69,6 +69,16 @@ export function withoutLinks(raw: string, max: number): string {
   return cutCodePoints(clean(cutCodePoints(raw, max * 2 + 64)).replace(LINK, BLANK), max).trim();
 }
 
+// Links that carry no host worth reading: script-like and contact schemes (an address or number in one is already a placeholder).
+const OPAQUE_LINK = /\b(?:javascript|vbscript|data|tel|sms|mailto|file):\S*/giu;
+
+/** [raw] cleaned (as `plain`) and cut to at most [max] code points, for text whose personal values are already
+ *  placeholders: a link keeps its scheme, host and path (the query and fragment are `⟦QUERY_n⟧` by then), so a merchant's
+ *  domain stays readable, as on the extract path. Only script-like and contact schemes are blanked. */
+export function withHosts(raw: string, max: number): string {
+  return cutCodePoints(clean(cutCodePoints(raw, max * 2 + 64)).replace(OPAQUE_LINK, BLANK), max).trim();
+}
+
 /** Whether model text holds anything that isn't plain display text: a link, an e-mail address, a phone or card
  *  number, an id, or markup. Folded with NFKC first, so fullwidth or compatibility forms can't hide one. */
 export function unsafe(text: string): boolean {

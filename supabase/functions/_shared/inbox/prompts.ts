@@ -7,7 +7,7 @@
 
 import { INBOX_LIMITS } from "./contract.ts";
 import type { ExtractDomain, ExtractionInput } from "./adapter.ts";
-import { plain, withoutLinks } from "../../trip-ai/sanitize.ts";
+import { plain, withHosts } from "../../trip-ai/sanitize.ts";
 import { tokenise, type Tokenised } from "../pii/tokenise.ts";
 
 /** v3 (S2-09): receipt adjustments and kind, place categories, shopping lists and invoices, and one-pass reading of text.
@@ -251,10 +251,10 @@ export function placeholdered(source: PreparedSource, knownNames?: readonly stri
 }
 
 /** The classifier's excerpt: the placeholdered source (`pii`, else built here) without its suspect lines, its links
- *  blanked out, at most 2,000 characters. Ids, contact details and every other personal value are already
+ *  kept as scheme, host and path (queries are already placeholders), at most 2,000 characters. Ids, contact details and every other personal value are already
  *  placeholders; dates beside a phone stay whole. The rule-based sensitive scan reads the whole text locally. */
 export function minimalText(source: PreparedSource, pii: Tokenised = placeholdered(source)): string {
-  return withoutLinks(pii.text.split("\n").filter((l) => !suspectLine(l)).join("\n"), 2000);
+  return withHosts(pii.text.split("\n").filter((l) => !suspectLine(l)).join("\n"), 2000);
 }
 
 // ---------------------------------------------------------------- the user turn

@@ -92,6 +92,21 @@ export const GREETINGS = alt([
   "gentile", "ciao", "salve", "buongiorno", "buonasera",
 ]);
 
+/**
+ * Known names (a member's display name) that are also ordinary words or brands. Such a name is placeholdered only in a
+ * person context (`detect.ts` `knownNames`: after a name label, a greeting or "with / from / for / ask / remind / call /
+ * text / ring", before a capitalised surname, or alone on a line), so "Rose wine" and "Bill total" are read as they are.
+ * Every other known name is found wherever it is capitalised. Bounded (about 60), lower case, matched on the folded word;
+ * a word under four letters is never a known-name part, and a month name is also in NOT_NAMES.
+ */
+export const COMMON_WORD_NAMES = new Set([
+  "mark", "rose", "olive", "may", "will", "grace", "amber", "jack", "bill", "art", "summer", "apple", "april", "june",
+  "august", "joy", "hope", "faith", "ivy", "hazel", "holly", "daisy", "lily", "violet", "pearl", "ruby", "jade", "sky",
+  "dawn", "penny", "sandy", "autumn", "crystal", "honey", "iris", "robin", "wren", "page", "grant", "drew", "rich",
+  "frank", "dean", "miles", "mason", "river", "ginger", "basil", "sage", "chip", "bob", "pat", "rob", "sue", "mint",
+  "cherry", "peach", "berry", "bell", "rowan", "willow", "pepper", "lark", "storm", "rusty", "chance", "major", "guy",
+]);
+
 /** Honorifics that start a name. Matched with their case as written (Mr, MR), so "dr" in running text is not one. */
 export const HONORIFICS = alt([
   "Mr", "MR", "Mrs", "MRS", "Ms", "MS", "Miss", "MISS", "Mx", "Dr", "DR", "Prof", "Sir", "Dame", "Lady", "Lord", "Sr", "Sra", "Srta",
