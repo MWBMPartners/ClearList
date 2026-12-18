@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data.inbox
 
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 
 /**
  * Removes the hidden data from an image before it is queued for the Smart Inbox (iOS `InboxImageMetadata`,
@@ -166,20 +167,46 @@ public object InboxImageMetadata {
     }
 
     /** An EXIF block holding the orientation and nothing else (big-endian, one IFD entry). */
-    private fun orientationOnlyExif(orientation: Int): ByteArray =
-        byteArrayOf(
-            0xFF.toByte(), 0xE1.toByte(), 0x00, 0x22,
-            'E'.code.toByte(), 'x'.code.toByte(), 'i'.code.toByte(), 'f'.code.toByte(), 0, 0,
-            'M'.code.toByte(), 'M'.code.toByte(), 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08,
-            0x00, 0x01,
-            0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, orientation.toByte(), 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00,
-        )
+    private fun orientationOnlyExif(orientation: Int): ByteArray {
+        val block = ByteBuffer.allocate(36)
+        block.put(0xFF.toByte()).put(0xE1.toByte()).putShort(34)
+        block.put("Exif".toByteArray(Charsets.ISO_8859_1)).putShort(0)
+        block.put("MM".toByteArray(Charsets.ISO_8859_1)).putShort(0x2A).putInt(8)
+        block
+            .putShort(1)
+            .putShort(0x0112)
+            .putShort(3)
+            .putInt(1)
+            .putShort(orientation.toShort())
+            .putShort(0)
+        block.putInt(0)
+        return block.array()
+    }
 
     // MARK: PNG
 
     private val PNG_KEEP =
-        setOf("IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "sBIT", "bKGD", "hIST", "pHYs", "acTL", "fcTL", "fdAT", "cICP", "mDCV", "cLLI")
+        setOf(
+            "IHDR",
+            "PLTE",
+            "IDAT",
+            "IEND",
+            "tRNS",
+            "gAMA",
+            "cHRM",
+            "sRGB",
+            "iCCP",
+            "sBIT",
+            "bKGD",
+            "hIST",
+            "pHYs",
+            "acTL",
+            "fcTL",
+            "fdAT",
+            "cICP",
+            "mDCV",
+            "cLLI",
+        )
 
     private fun stripPng(b: ByteArray): ByteArray? {
         val out = ByteArrayOutputStream(b.size)
@@ -193,7 +220,7 @@ public object InboxImageMetadata {
             if (end > b.size) return null
             val type = String(b, pos + 4, 4, Charsets.ISO_8859_1)
             // A critical chunk (upper-case first letter) is always kept; an ancillary one only when it is picture data.
-            if (type in PNG_KEEP || type[0].isUpperCase()) out.write(b, pos, end - pos)
+            if (type in PNG_KEEP || type[0] in 'A'..'Z') out.write(b, pos, end - pos)
             pos = end
         }
         return out.toByteArray()

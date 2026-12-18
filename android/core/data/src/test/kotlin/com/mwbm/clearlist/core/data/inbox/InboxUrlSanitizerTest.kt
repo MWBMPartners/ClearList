@@ -16,18 +16,28 @@ class InboxUrlSanitizerTest {
     fun everySharedVectorGetsTheSameAnswer() {
         assertTrue(cases.size >= 20)
         for (case in cases) {
-            val input = case.jsonObject.getValue("input").jsonPrimitive.content
+            val input =
+                case.jsonObject
+                    .getValue("input")
+                    .jsonPrimitive.content
             assertEquals(
-                case.jsonObject.getValue("expected").jsonPrimitive.content,
+                case.jsonObject
+                    .getValue("expected")
+                    .jsonPrimitive.content,
                 InboxUrlSanitizer.clean(input),
-                case.jsonObject.getValue("name").jsonPrimitive.content,
+                case.jsonObject
+                    .getValue("name")
+                    .jsonPrimitive.content,
             )
         }
     }
 
     @Test
     fun theOutboxQueuesTheCleanedLink() {
-        val dir = kotlin.io.path.createTempDirectory("inbox-url").toFile()
+        val dir =
+            kotlin.io.path
+                .createTempDirectory("inbox-url")
+                .toFile()
         try {
             val box = InboxOutbox(dir)
             val item = box.enqueueUrl("https://shop.example/p/1?utm_source=a&color=red&token=zz#top", "alice", java.util.UUID.randomUUID())
@@ -46,7 +56,11 @@ class InboxUrlSanitizerTest {
                     .map { File(it, "supabase/tests/url-sanitize-vectors.json") }
                     .firstOrNull { it.isFile }
                     ?: error("supabase/tests/url-sanitize-vectors.json not found above $start")
-            Json.parseToJsonElement(file.readText()).jsonObject.getValue("cases").jsonArray
+            Json
+                .parseToJsonElement(file.readText())
+                .jsonObject
+                .getValue("cases")
+                .jsonArray
         }
     }
 }

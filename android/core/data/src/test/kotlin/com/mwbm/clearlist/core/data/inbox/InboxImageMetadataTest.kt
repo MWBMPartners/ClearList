@@ -33,14 +33,35 @@ class InboxImageMetadataTest {
         val b = ByteBuffer.allocate(96)
         b.put("MM".toByteArray()).putShort(0x2A).putInt(8)
         b.putShort(3)
-        b.putShort(0x010F).putShort(2).putInt(12).putInt(50)
-        b.putShort(0x0112).putShort(3).putInt(1).putShort(orientation.toShort()).putShort(0)
-        b.putShort(0x8825.toShort()).putShort(4).putInt(1).putInt(64)
+        b
+            .putShort(0x010F)
+            .putShort(2)
+            .putInt(12)
+            .putInt(50)
+        b
+            .putShort(0x0112)
+            .putShort(3)
+            .putInt(1)
+            .putShort(orientation.toShort())
+            .putShort(0)
+        b
+            .putShort(0x8825.toShort())
+            .putShort(4)
+            .putInt(1)
+            .putInt(64)
         b.putInt(0)
         b.position(50)
         b.put("CanaryPhone\u0000".toByteArray())
         b.position(64)
-        b.putShort(1).putShort(1).putShort(2).putInt(2).put("N".toByteArray()).put(0).put(0).put(0)
+        b
+            .putShort(1)
+            .putShort(1)
+            .putShort(2)
+            .putInt(2)
+            .put("N".toByteArray())
+            .put(0)
+            .put(0)
+            .put(0)
         b.putInt(0)
         return b.array().copyOf(b.position())
     }
@@ -48,7 +69,8 @@ class InboxImageMetadataTest {
     private fun segment(
         marker: Int,
         payload: ByteArray,
-    ): ByteArray = byteArrayOf(0xFF.toByte(), marker.toByte()) + ByteBuffer.allocate(2).putShort((payload.size + 2).toShort()).array() + payload
+    ): ByteArray =
+        byteArrayOf(0xFF.toByte(), marker.toByte()) + ByteBuffer.allocate(2).putShort((payload.size + 2).toShort()).array() + payload
 
     /** [jpeg] with GPS-carrying EXIF, XMP, IPTC and a comment after the SOI, and a trailer after the end marker. */
     private fun withMetadata(
@@ -63,11 +85,12 @@ class InboxImageMetadataTest {
         return jpeg.copyOfRange(0, 2) + extra + jpeg.copyOfRange(2, jpeg.size) + "CanaryTrailer".toByteArray()
     }
 
-    private fun size(bytes: ByteArray): Pair<Int, Int> =
-        ImageIO.read(ByteArrayInputStream(bytes)).let { it.width to it.height }
+    private fun size(bytes: ByteArray): Pair<Int, Int> = ImageIO.read(ByteArrayInputStream(bytes)).let { it.width to it.height }
 
     private fun pixels(bytes: ByteArray): List<Int> =
-        ImageIO.read(ByteArrayInputStream(bytes)).let { i -> (0 until i.height).flatMap { y -> (0 until i.width).map { x -> i.getRGB(x, y) } } }
+        ImageIO.read(ByteArrayInputStream(bytes)).let { i ->
+            (0 until i.height).flatMap { y -> (0 until i.width).map { x -> i.getRGB(x, y) } }
+        }
 
     private fun has(
         bytes: ByteArray,
@@ -116,8 +139,19 @@ class InboxImageMetadataTest {
         type: String,
         data: ByteArray,
     ): ByteArray {
-        val crc = CRC32().also { it.update(type.toByteArray()); it.update(data) }.value
-        return ByteBuffer.allocate(12 + data.size).putInt(data.size).put(type.toByteArray()).put(data).putInt(crc.toInt()).array()
+        val crc =
+            CRC32()
+                .also {
+                    it.update(type.toByteArray())
+                    it.update(data)
+                }.value
+        return ByteBuffer
+            .allocate(12 + data.size)
+            .putInt(data.size)
+            .put(type.toByteArray())
+            .put(data)
+            .putInt(crc.toInt())
+            .array()
     }
 
     @Test
@@ -131,7 +165,17 @@ class InboxImageMetadataTest {
                 chunk("iTXt", "XML:com.adobe.xmp\u0000CanaryXmp".toByteArray())
         val tagged = plain.copyOfRange(0, 33) + extra + plain.copyOfRange(33, plain.size)
         val out = InboxImageMetadata.strip(tagged)
-        for (canary in listOf("CanaryText", "CanaryExif", "CanaryXmp", "tEXt", "eXIf", "tIME", "iTXt")) assertFalse(has(out, canary), canary)
+        for (canary in listOf(
+            "CanaryText",
+            "CanaryExif",
+            "CanaryXmp",
+            "tEXt",
+            "eXIf",
+            "tIME",
+            "iTXt",
+        )) {
+            assertFalse(has(out, canary), canary)
+        }
         assertEquals(40 to 30, size(out))
         assertContentEquals(pixels(plain), pixels(out))
     }
@@ -139,7 +183,13 @@ class InboxImageMetadataTest {
     private fun box(
         type: String,
         payload: ByteArray,
-    ): ByteArray = ByteBuffer.allocate(8 + payload.size).putInt(8 + payload.size).put(type.toByteArray()).put(payload).array()
+    ): ByteArray =
+        ByteBuffer
+            .allocate(8 + payload.size)
+            .putInt(8 + payload.size)
+            .put(type.toByteArray())
+            .put(payload)
+            .array()
 
     @Test
     fun `a heic loses its exif and xmp items and keeps its length and image bytes`() {
@@ -147,19 +197,37 @@ class InboxImageMetadataTest {
         val exif = "\u0000\u0000\u0000\u0006Exif\u0000\u0000MM\u0000*CanaryHeicGps".toByteArray(Charsets.ISO_8859_1)
         val xmp = "<x:xmpmeta>CanaryHeicXmp</x:xmpmeta>".toByteArray()
         val ftyp = box("ftyp", "heic".toByteArray() + ByteArray(4) + "mif1".toByteArray())
-        val infe = { id: Int, type: String, extra: ByteArray -> box("infe", byteArrayOf(2, 0, 0, 0, 0, id.toByte(), 0, 0) + type.toByteArray() + byteArrayOf(0) + extra) }
+        val infe = { id: Int, type: String, extra: ByteArray ->
+            box(
+                "infe",
+                byteArrayOf(2, 0, 0, 0, 0, id.toByte(), 0, 0) + type.toByteArray() + byteArrayOf(0) + extra,
+            )
+        }
         val iinf =
             box(
                 "iinf",
                 byteArrayOf(0, 0, 0, 0, 0, 3) +
-                    infe(1, "hvc1", ByteArray(0)) + infe(2, "Exif", ByteArray(0)) + infe(3, "mime", "application/rdf+xml\u0000".toByteArray()),
+                    infe(1, "hvc1", ByteArray(0)) + infe(2, "Exif", ByteArray(0)) +
+                    infe(3, "mime", "application/rdf+xml\u0000".toByteArray()),
             )
+
         // iloc v0, offset size 4, length size 4, base 0: three items, one extent each. The offsets are filled in below.
         fun iloc(offsets: IntArray): ByteArray {
             val b = ByteBuffer.allocate(4 + 2 + 2 + 3 * (2 + 2 + 2 + 4 + 4))
-            b.putInt(0).put(0x44.toByte()).put(0).putShort(3)
+            b
+                .putInt(0)
+                .put(0x44.toByte())
+                .put(0)
+                .putShort(3)
             val lengths = intArrayOf(image.size, exif.size, xmp.size)
-            for (i in 0..2) b.putShort((i + 1).toShort()).putShort(0).putShort(1).putInt(offsets[i]).putInt(lengths[i])
+            for (i in 0..2) {
+                b
+                    .putShort((i + 1).toShort())
+                    .putShort(0)
+                    .putShort(1)
+                    .putInt(offsets[i])
+                    .putInt(lengths[i])
+            }
             return box("iloc", b.array())
         }
         val metaSize = 8 + 4 + iinf.size + iloc(IntArray(3)).size
