@@ -8,6 +8,7 @@ Before a model call the outgoing text goes through `tokenise(text, ctx)`. Each p
 
 - `detect(text, ctx?, timings?, clock?) -> Span[]` returns `{start, end, kind, value}` in order, never overlapping. Indices are UTF-16 code units of the input.
 - `tokenise(text, ctx) -> {text, map}`. It is deterministic: the same text and context give the same placeholders.
+- `placeholders(text, ctx) -> {text, map, spans}` is tokenise's result with each span's label (its placeholder, or a card's mask). The photo redaction plan uses it, so a label drawn on a photo is the placeholder the scan's text gets (`IMAGE_REDACTION.md`).
 - `restore(value, map)` returns a new value. `restoreJson(text, map)` does the same for a reply that is still JSON text.
 - `blank(text, ctx, "…")` replaces every span with the mark and keeps no map (trip-ai).
 - `ctx.knownNames` takes names or e-mail addresses of people known to be involved. Each is found however it is spaced, cased or accented, including "ü" written as "ue".
@@ -22,9 +23,10 @@ Before a model call the outgoing text goes through `tokenise(text, ctx)`. Each p
 | inbox overnight batch | the same body in Message Batches | `resumeOvernight` rebuilds the map from the stored item (nothing is kept). The state carries `pii`, a 64-bit digest of what was sent. If the rebuilt text differs (a deploy changed a detector), nothing is restored: the import goes to review, uncharged. |
 | inbox `count_tokens` | the same body as the call it prices | n/a |
 | parse-receipt (grocery, bill, booking) | `ocrText` or `text`, placeholdered (`mode-scan.ts` `placeholderBody`). The caller's Auth e-mail and display name are known names. | `scanWithMode`, before the mode's parser |
+| parse-receipt, a photo the device redacted | the photo with the plan's runs painted on the device, and its `ocrText` placeholdered as above (`IMAGE_REDACTION.md`) | as above; a label the model copies off the photo is restored too |
 | trip-ai | trip, stop, place and plan names, every span blanked as "…" before the old rules (`sanitize.ts` `outgoing`) | nothing: the reply proposes new places and needs no value from the trip. Restoring could only put a name into a reason every member reads. The `PERSONAL` filter on reasons stays. |
 
-Images and PDFs go as they are. Redacting them is the device wave's job, and it can reuse `detect`'s spans.
+Images and PDFs from today's apps go as they are. A device can now redact a photo first, with spans the server finds (`parse-receipt` `mode: "redact-plan"`, `IMAGE_REDACTION.md`); the apps don't do it yet.
 
 ## Detectors
 
@@ -68,7 +70,7 @@ Every detector is general: it works from labels, shapes, checksums and a bounded
 ## Exceptions (outside the ratchet)
 
 - **The invoice's payee bank details** (IBAN, sort code, account) are placeholdered, but `INVOICE_SCHEMA` has no field for them and its prompt forbids bank details, so no restore can bring them back. Adding a field is an owner decision.
-- **Images and PDFs** (60 parts on the corpus, plus 25 in `count_tokens`) are opaque to the server. The device wave redacts them.
+- **Images and PDFs** (60 parts on the corpus, plus 25 in `count_tokens`) are opaque to the server. A photo the device redacted first is a "redacted image" stub in the harness, its painted lines scanned apart: 0 opaque parts and 0 leaks on the 16 receipt, bill and booking documents (`IMAGE_REDACTION.md` §10). PDFs and inbox files stay opaque.
 
 ## Limits: what a regex can't promise
 
@@ -76,6 +78,6 @@ Every detector is general: it works from labels, shapes, checksums and a bounded
 - An unlabelled street is personal unless a business name comes before it, so a business address in a note is sometimes placeholdered. It is still restored, but the model reads less.
 - A person's own business (a sole trader's trading name) reads as a business.
 - Free-text health beyond the lexicon ("my back is bad") is missed.
-- Values split across lines are found only where a rule allows it: labelled phones, cards, and a name label's next line.
+- Values split across lines are found only where a rule allows it: labelled phones, cards, a name label's next line, and a labelled value (reference, id, date of birth, plate, bank number, or a name) alone on the line under a label that ends its own line, and starts it when there is no colon ("BOOKING REF" above "K8DPQ2").
 - A detector change between an overnight submit and its result sends that import to review (the digest check) instead of risking a wrong restore.
 - Cold start: the first call compiles the patterns (about 0.5 to 1 s per isolate). Each stage then takes under 500 ms of CPU on 1 MB of hostile input (tested, about 40 shapes; typically 100 to 250 ms).
