@@ -473,6 +473,23 @@ SQL: `supabase/migrations/20261218110200_inbox_ops.sql`. Code: the `export` oper
 
 **Bodies (S1-15, a step after the originals).** An ended import past its owner's `retention_days` (the same clock as its originals) loses its body too: `text_body`, `url`, and the file name, title and links in `source` (`time_zone` and `locale` stay). The row stays, minimal, with its status, hash, ledger and history; `body_purged_at` is set and an event `body.deleted` `{retention_days}` written. The pass answers one more key, `bodies`. From then on `inbox_state` shows the import with `url` and `text_preview` null, and the worker refuses to read it again (`body_purged`), even after `inbox_requeue_dead`. Before S1-15, a text or URL import's body stayed until the account was deleted.
 
+**Derived data at the body purge (GDPR S-01, `20261218150100_gdpr_inbox_minimise`; P1-M3).** In the same transaction as the body (a trigger on `body_purged_at` runs `clearlist_inbox_minimise`), the import's derived rows keep only what a feature still reads once it has ended:
+
+| Row | Kept | Reader |
+| --- | --- | --- |
+| `inbox_extractions.draft` (latest version) | a booking's `bookings[].kind, title, reference, number, start.{date, place}, end.{date, place}`; a receipt's `merchant, purchased_on, currency, total_minor`; `{}` for any other domain and any older version | matching a later import (`inbox_worker_load` related, `match.ts` `factsOf`) |
+| `inbox_extractions.evidence` | each `bookings[i].reference`'s `verified` flag, no quote | `factsOf` (reference verified or not) |
+| `inbox_extractions.validation` | `{}` | none after the job |
+| `inbox_actions.payload` | whole for `applied` and `undone` (undo parses it, with no time limit) and for a `dismissed` action on a filed or failed import (its card still shows); `{new_ids}` for a `superseded` action and a `dismissed` one on a dismissed, undone or duplicate import | undo and compensation on the devices; the apps' cards |
+| `inbox_actions.match` | ids, codes, numbers and flags, and the `rule` note whole | "Filed by your rule", "Always Do This" |
+| `inbox_actions.question` | `null` unless `proposed` | the apps, only while proposed |
+| `inbox_actions.applied_ids` | ids and fingerprints only | compensation |
+| `inbox_entity_versions.snapshot` | the keys of `BookingSnapshot` and `ReceiptSnapshot` | reconciliation (`reconcile.ts`) |
+| `inbox_typed_drafts` | deleted | none (never applied) |
+| `inbox_jobs.carry` | `null` | none after the job |
+
+**Events carry no content (S-01).** A trigger on `inbox_events` keeps, on every insert and update, only the keys the writers use (`action_id`, `version`, `job_id`, `error`, `lane`, `reasons`, …) with ids, lower-case codes, numbers, booleans or arrays of them; anything else is dropped. A detail that is not an object of at most 4 KiB is left for the table's CHECK to refuse, as before.
+
 **Storage objects are queued for the worker, not deleted from SQL.** The database can't remove an object's bytes. The worker drains the queue through the Storage API with `drainStoragePurge` (`_shared/inbox/purge.ts`):
 
 1. `inbox_purge_claim(p_limit = 100)` (1 to 1,000) answers `[{object_path, reason, attempts}]`. A claim older than 10 minutes is taken again.

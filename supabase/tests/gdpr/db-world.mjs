@@ -111,6 +111,11 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
   await q("INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES ($1,$2,'owner',$3),($1,$4,'editor',$5)", [ids.shared, k, KAI.displayName, a, name]);
   await put("list_items", { list_id: ids.shared, user_id: a, name: `Milk for ${name}, ${cv("address")}`, notes: cv("special"), added_by: name, last_modified_by: a });
   await put("list_items", { list_id: ids.shared, user_id: k, name: `kai typed: cake for ${name}`, added_by: KAI.displayName, last_modified_by: k });
+  // Kai's items that Ava ticked and crossed out last: checked_by and crossed_out_by carry her name with no id beside it.
+  await put("list_items", { list_id: ids.shared, user_id: k, name: "Bread", added_by: KAI.displayName, is_checked: true, checked_at: new Date().toISOString(),
+    checked_by: name, last_modified_by: a });
+  await put("list_items", { list_id: ids.shared, user_id: k, name: "Eggs", added_by: KAI.displayName, crossed_out_at: new Date().toISOString(), crossed_out_by: name,
+    last_modified_by: a });
   await put("share_invites", { list_id: ids.shared, invited_by: k, token_hash: sha("kai-invite"), role: "editor", used_by: a, used_at: new Date().toISOString(), expires_at: new Date(Date.now() + 864e5).toISOString() })
     .catch(e => w.skipped.push(e.message));
   // Ava's own list, shared with nobody.
@@ -201,18 +206,27 @@ async function seedInbox(w, ids, { retentionDays, endedImports }) {
     [`${a}/${randomUUID()}/${randomUUID()}`, `${k}/${randomUUID()}/${randomUUID()}`]);
   storage.bytes.set(`inbox-private/${att.object_path}`, new Uint8Array([1]));
 
-  const draft = { reference: cv("booking_ref"), passenger: name, email, phone: cv("phone"), card: cv("card"), address: cv("address"), merchant: "Dishoom", total_minor: 3000 };
+  // The draft as the booking schema writes it (a taxi from her home: its start place is her address), plus flat keys no schema has, as
+  // an upper bound on what a draft could hold.
+  const leg = { kind: "taxi", title: "Taxi to the airport", reference: cv("booking_ref"), number: null,
+    start: { date: "2027-03-01", time: "06:00", place: cv("address"), time_zone: AVA.timeZone }, end: { date: "2027-03-01", time: "07:00", place: "Heathrow T5", time_zone: AVA.timeZone },
+    price: { amount_minor: 4500, currency: "GBP" } };
+  const draft = { bookings: [leg], reference: cv("booking_ref"), passenger: name, email, phone: cv("phone"), card: cv("card"), address: cv("address"), merchant: "Dishoom", total_minor: 3000 };
   const ext = await put("inbox_extractions", { import_id: text.id, owner_id: a, version: 1, kind: "model", model: "claude-sonnet-5-5", prompt_version: "booking-1",
-    schema_version: "booking-v1", domain: "booking", draft, evidence: [{ field: "passenger", quote: `Booking ${cv("booking_ref")} for ${name}` }, { field: "email", quote: email }],
+    schema_version: "booking-v1", domain: "booking", draft,
+    evidence: { "bookings[0].reference": { quote: `Booking ${cv("booking_ref")} for ${name}`, verified: true }, "bookings[0].start.place": { quote: `Pick-up ${cv("address")}, ${email}`, verified: true } },
     validation: { checked: ["reference"], note: name }, tokens_in: 100, tokens_out: 50, cost_micro_usd: 900 });
+  const plan = randomUUID();
   const act = await put("inbox_actions", { import_id: text.id, owner_id: a, extraction_version: 1, kind: "trip.add_plans", state: "applied", claim_device: AVA.deviceId,
-    claim_until: new Date(Date.now() + 6e4).toISOString(), payload: { new_ids: { trip: randomUUID(), plans: [randomUUID()] }, new_trip: { title: `Trip for ${name}`, destination: cv("address") }, plans: [{ kind: "flight", title: `${name} ${cv("booking_ref")} ${cv("phone")}` }] },
-    match: { trip: ids.trip, hint: cv("address") }, question: { ask: `Is this ${name}?` }, applied_ids: { plans: [randomUUID()] } });
+    claim_until: new Date(Date.now() + 6e4).toISOString(), payload: { new_ids: { trip: randomUUID(), plans: [plan] }, new_trip: { title: `Trip for ${name}`, destination: cv("address") }, plans: [{ kind: "flight", title: `${name} ${cv("booking_ref")} ${cv("phone")}` }] },
+    match: { trip: ids.trip, hint: cv("address") }, question: { ask: `Is this ${name}?` }, applied_ids: { [plan]: "sha256:0f3a9c" } });
   await put("inbox_typed_drafts", { import_id: text.id, owner_id: a, extraction_version: 1, ordinal: 0, kind: "place.save", flag: "domain:places", draft: { name: name, address: cv("address"), city: cv("postcode"), url: `https://example.test/?e=${email}` }, state: "held" }).catch(e => w.skipped.push(e.message));
   await put("inbox_jobs", { import_id: text.id, stage: "process", lane: "instant", state: "done", last_error: null, carry: { name, email } }).catch(e => w.skipped.push(e.message));
   const ent = await put("inbox_entities", { owner_id: a, kind: "booking", origin_import: text.id, origin_action: act.id });
   await put("inbox_entity_versions", { owner_id: a, entity_id: ent.id, import_id: text.id, extraction_version: 1, relation: "origin", version: 1, action_id: act.id,
-    snapshot: { reference: cv("booking_ref"), passenger: name, phone: cv("phone") }, changed: ["reference"], reasons: ["new"] });
+    snapshot: { v: 1, kind: "booking", provider: ["Addison Lee"], price: null,
+      legs: [{ plan, kind: "taxi", number: null, title: "Taxi to the airport", start_date: "2027-03-01", place: cv("address") }],
+      reference: cv("booking_ref"), passenger: name, phone: cv("phone") }, changed: ["reference"], reasons: ["new"] });
   await put("inbox_entity_refs", { owner_id: a, entity_id: ent.id, ref_kind: "ref", ref_hash: sha(cv("booking_ref")), import_id: text.id });
   await put("inbox_events", { owner_id: a, import_id: text.id, actor: "user", event: "import.confirmed", detail: { by: name, email, phone: cv("phone") } });
   await put("inbox_events", { owner_id: a, actor: "system", event: "account.note", detail: { name, device: AVA.deviceId } });

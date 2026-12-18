@@ -17,6 +17,8 @@ const SHARED = "Ava's own text in a list, trip or bill that Kai now owns. The ha
 const SALTED_SHARED = "Salted. Free text Ava could type into a shared item or list; kept with it by the handover (DB-02).";
 const IN_REVIEW = "An import still in review keeps its text and original until it ends (PRIVACY_REVIEW section 2): by design.";
 const DERIVED = "Derived data kept after the body purge: owner decision P1-M3 (OWNER_CHECKLIST E2). The retention pass blanks only text_body, url and the source name, title and links.";
+/** Kept after the body purge because a feature still reads it (20261218150100_gdpr_inbox_minimise keeps only that): the citation is the reader. */
+const READ_LATER = "Minimised at the body purge (clearlist_inbox_minimise) to what a later feature reads; what is left is read by";
 const OWN_CLOCK = "Learned rules and their evidence have their own 180-day clock and the owner can reset them (CONTRACT section 14), not retention_days.";
 
 const a = why => ["a", why], b = why => ["b", why];
@@ -43,16 +45,14 @@ const accountSalted = Object.fromEntries([
 const INBOX_KAI = { "public.inbox_extractions.draft#kai": a(KAI_OWN + " (Kai's own inbox)") };
 const RULES = Object.fromEntries(["inbox_rule_evidence", "inbox_rules"].flatMap(t => ["fields", "label", "value_key"].map(c => [`public.${t}.${c}#ava`, a(OWN_CLOCK + " The label and key are a merchant or host.")])));
 const DERIVED_ROWS = {
-  "public.inbox_actions.applied_ids#ava": b(DERIVED + " Salted."),
-  "public.inbox_actions.match#ava": b(DERIVED + " (a trip's name or place the action matched)"),
-  "public.inbox_actions.payload#ava": b(DERIVED + " (a plan's title, a link, a receipt's lines)"),
-  "public.inbox_actions.question#ava": b(DERIVED + " (the question put to the owner)"),
-  "public.inbox_entity_versions.snapshot#ava": b(DERIVED + " (entity snapshots; reconciliation reads them months on)"),
-  "public.inbox_events.detail#ava": b("Events live 365 days (CONTRACT 16.4 step 4), not retention_days. Production writers record ids, codes and counts only (CONTRACT 13), so this is an upper bound."),
-  "public.inbox_extractions.draft#ava": b(DERIVED + " (every field of the booking or receipt: name, e-mail, phone, address, card, reference)"),
-  "public.inbox_extractions.evidence#ava": b(DERIVED + " (a verbatim quote of each field's printed line). The review recommends blanking it at the body step."),
-  "public.inbox_extractions.validation#ava": b(DERIVED + " Salted-style note field; nothing reads it after the import ends."),
-  "public.inbox_typed_drafts.draft#ava": b(DERIVED + " (typed drafts: place, budget, reminder)"),
+  "public.inbox_actions.payload#ava": a(`${READ_LATER} undo. The action is applied, and undo has no time limit: both apps parse the whole payload with strict parsers `
+    + "that require its free text (iOS ServicesInboxApplier.swift:1212-1297, Android InboxApplier.kt:1389-1529), and the filed import's card shows it. "
+    + "A superseded action, or a dismissed one on an import the apps hide, keeps new_ids only. A second clock for applied payloads is an owner decision (P1-M3)."),
+  "public.inbox_entity_versions.snapshot#ava": a(`${READ_LATER} reconciliation: a later amendment, cancellation or refund is checked against the latest `
+    + "version's legs (plan, kind, number, title, times, place), provider, price and receipt totals (reconcile.ts:103-119, :479-560, :703-752). Only those keys are kept; "
+    + "the leg's place is her address here (a taxi from home)."),
+  "public.inbox_extractions.draft#ava": a(`${READ_LATER} matching: a later import is matched against an earlier one's booking kind, title, reference, number and `
+    + "start and end date and place, or a receipt's merchant, date, currency and total (inbox_worker_load related[], match.ts factsOf :96-122). Everything else goes."),
 };
 const COMMON_INBOX_KEPT = {
   "public.clearlist_plan_grants.granted_by#ava": a("The operator's grant record (entitlement), not inbox content; neither delete-my-data nor retention touches plan grants. Salted: granted_by is an operator label."),
@@ -65,22 +65,22 @@ const LIVE = {
 export const KNOWN = {
   account: {
     ...accountKai, ...accountShared, ...accountSalted,
-    "public.list_items.added_by#ava": b("The author's display name, copied onto every item by the list_items_added_by trigger and never cleared. The handover keeps the item, so the name stays on Kai's list."),
-    "public.list_items.checked_by#ava": b("The name of whoever ticked the item, a text copy of the display name; not cleared when the account goes."),
-    "public.list_activity.target_name#ava": b("The shared feed row Kai's action wrote about her (\"Kai assigned Lunch to Ava\", \"made Ava an admin\"): her display name copied into target_name (list_activity_admin_actions and the assignee trigger). Her own rows go by cascade; rows about her stay."),
-    "public.list_activity.item_emoji#ava": b("Salted, on the same feed rows as target_name: free text the feed can hold about her."),
-    "public.list_items.last_modified_by#ava": b("Ava's user id on items now owned by Kai: last_modified_by has no foreign key and clearlist_release_bills clears it only on the bill tables."),
-    "public.grocery_lists.last_modified_by#ava": b("Ava's user id on lists now owned by Kai: no foreign key, never cleared (the bill tables are, by clearlist_release_bills)."),
-    "public.clearlist_apple_cache.value#ava": b("Shared Apple Maps cache (24 h, keyed by an HMAC of the request, no user link): an answer for her address stays until it expires. Unlinkable by design; seeded as an upper bound."),
-    "storage.objects.name#ava": b("Objects with no owner outside inbox-private (a service-role upload under her prefix) are not found by clearlist_deletion_storage, which lists by owner, owner_id or the inbox-private prefix only."),
+    // added_by, checked_by, crossed_out_by, target_name and both last_modified_by are cleared by clearlist_handover_shared_items, and every object under
+    // her prefix is listed by clearlist_deletion_storage (20261218150000_gdpr_account_erasure: DB-01, DB-03, DB-04).
+    "public.list_activity.item_emoji#ava": a("Salted only. The feed rows Kai's actions wrote about her (assigned, admin_added) are Kai's: item_emoji is the emoji of Kai's item, "
+      + "sent by his device (logActivity, ServicesSupabaseManager.swift:1566). Their target_name, which named her, is cleared (DB-01); the salt's canary in the emoji is an upper bound."),
+    "public.clearlist_apple_cache.value#ava": b("Accepted (DB-08). Shared Apple Maps cache (24 h, keyed by an HMAC of the request with the functions' secret, no user link): an answer "
+      + "for her address stays until it expires. SQL can't compute the key, and linking rows to users would add personal data and a cross-user link. Seeded as an upper bound."),
   },
   delete_my_data: { ...INBOX_KAI, ...COMMON_INBOX_KEPT, "public.inbox_imports.text_body#kai": a(KAI_OWN + " (Kai's own inbox)") },
+  // Gone since 20261218150100 (DB-05, DB-06): evidence (verified flags only), validation, question, match (codes), applied_ids (ids and fingerprints),
+  // typed drafts, the job's carry, and event details (a trigger keeps ids, codes and counts on every write).
   retention_0: {
     ...INBOX_KAI, ...COMMON_INBOX_KEPT, ...LIVE, ...RULES, ...DERIVED_ROWS,
     "public.inbox_imports.text_body#kai": a("Kai's own import: his retention_days is the default 30, so one hour on, it has not ended its clock."),
-    "public.inbox_jobs.carry#ava": b("A finished job keeps its carried state 30 days (CONTRACT 16.4 step 4) however short retention_days is; with retention_days 0 it outlives the body by a month. Seeded as an upper bound: carry holds overnight-lane state."),
   },
-  retention_30: { ...INBOX_KAI, ...COMMON_INBOX_KEPT, ...LIVE, ...RULES, ...DERIVED_ROWS },
+  // With 30 days at +31, Kai's own import has ended its clock too: his draft is minimised as hers is (a link's draft keeps nothing).
+  retention_30: { ...COMMON_INBOX_KEPT, ...LIVE, ...RULES, ...DERIVED_ROWS },
 };
 
 /** Tables that hold no personal text of anyone, so no canary can reach them: operator switches, counters, config and ledgers of hashes. */
@@ -107,10 +107,10 @@ export const UNSEEDED_OTHER = {
   "public.clearlist_push_devices.token": "primary key: the device token; seeded with Ava's device id, so the id scan covers it",
   "public.clearlist_push_device_keys.token": "primary key and foreign key to the device token; seeded with Ava's device id, so the id scan covers it",
   "public.inbox_actions.kind": "an action kind: a trigger checks the payload against it",
+  "public.inbox_events.detail": "a trigger (inbox_events_clean_detail, 20261218150100) keeps only the writers' keys with ids, codes, counts and flags: the seed's and the salt's canaries are dropped on write (gdpr-inbox-minimise.test.mjs checks it)",
   "public.inbox_attachments.object_path": "generated from owner, import and attachment ids: it carries her user id (the id scan covers it)",
   "public.inbox_storage_purge.object_path": "primary key: a path that starts with the owner's id (a CHECK), covered by the id scan",
   "public.list_items.assignee_name": "a trigger keeps it with assignee_id; seeded by hand on Kai's item (assignee = Ava), where account deletion clears it",
-  "public.list_items.crossed_out_by": "a trigger (list_items_cross_out) stamps it from the caller; a salted value is overwritten",
   "public.share_invites.token": "legacy plaintext token: null since invites are hash-only (20260926090100)",
   "public.share_invites.token_hash": "SHA-256 of the invite secret: a hash, no text",
   "public.trip_ai_consents.mode": "part of the primary key: shared or local",
@@ -121,33 +121,35 @@ export const UNSEEDED_OTHER = {
 
 /** Objects of Ava's that survive account deletion, as "<bucket>/<name>" with her id as <ava>. */
 export const STORAGE_KNOWN = {
-  account: ["avatars/<ava>/avatar.jpg", "receipts/<ava>/scan-9.jpg"],
+  // Owner-less objects under her prefix in other buckets are listed too since 20261218150000 (DB-04).
+  account: [],
 };
 
 /**
- * Export coverage per table of Ava's data, measured against the inbox export (clearlist_inbox_export, CONTRACT 16.5): yes; no (no path exports it);
- * partial with what is missing. Every table outside the inbox is "no": the server has no account-wide export.
+ * Export coverage per table of Ava's data, measured against the inbox export (clearlist_inbox_export, CONTRACT 16.5) and the account export
+ * (clearlist_account_export, 20261218150200, API_CONTRACT "Account export"): yes; no (no path exports it); partial with what is missing.
+ * Columns an export leaves out on purpose (LEFT_OUT in gdpr-erasure.test.mjs: hashes, tokens, last_modified_by) don't count as missing.
  */
 export const EXPORT_KNOWN = {
-  "public.bill_claims": "no",
-  "public.bill_lines": "no",
-  "public.bill_participants": "no",
-  "public.bill_recurrences": "no",
-  "public.bill_settlements": "no",
-  "public.bills": "no",
-  "public.clearlist_ai_spend": "partial:1/1 rows, not exported: id,task_id,user_id,max_cost_micro_usd",
+  "public.bill_claims": "yes",
+  "public.bill_lines": "yes",
+  "public.bill_participants": "yes",
+  "public.bill_recurrences": "yes",
+  "public.bill_settlements": "yes",
+  "public.bills": "yes",
+  "public.clearlist_ai_spend": "yes",
   "public.clearlist_ai_tasks": "yes",
-  "public.clearlist_api_usage": "no",
-  "public.clearlist_apple_cache": "no",
-  "public.clearlist_inbox_beta_users": "no",
-  "public.clearlist_list_notifications": "no",
-  "public.clearlist_notification_prefs": "no",
+  "public.clearlist_api_usage": "yes",
+  "public.clearlist_apple_cache": "no", // not linked to her (DB-08): nothing can find her rows
+  "public.clearlist_inbox_beta_users": "yes",
+  "public.clearlist_list_notifications": "yes",
+  "public.clearlist_notification_prefs": "yes",
   "public.clearlist_plan_grants": "yes",
-  "public.clearlist_profiles": "no",
-  "public.clearlist_push_devices": "no",
-  "public.clearlist_push_device_keys": "no",
-  "public.clearlist_trip_ai_beta_users": "no",
-  "public.grocery_lists": "no",
+  "public.clearlist_profiles": "yes",
+  "public.clearlist_push_device_keys": "no", // a device's sealed-push key: a secret, never exported
+  "public.clearlist_push_devices": "yes",
+  "public.clearlist_trip_ai_beta_users": "yes",
+  "public.grocery_lists": "yes",
   "public.inbox_actions": "yes",
   "public.inbox_attachments": "yes",
   "public.inbox_capture_keys": "yes",
@@ -165,18 +167,20 @@ export const EXPORT_KNOWN = {
   "public.inbox_settings": "yes",
   "public.inbox_storage_purge": "no",
   "public.inbox_typed_drafts": "yes",
-  "public.list_activity": "no",
-  "public.list_items": "no",
-  "public.list_rsvps": "no",
-  "public.list_shares": "no",
-  "public.plan_votes": "no",
-  "public.recipe_ingredients": "no",
-  "public.recipes": "no",
-  "public.share_invites": "no",
-  "public.trip_admins": "no",
-  "public.trip_ai_consents": "no",
-  "public.trip_ai_runs": "no",
-  "public.trip_ai_suggestions": "no",
-  "public.trip_ai_votes": "no",
-  "storage.objects": "no",
+  "public.list_activity": "yes",
+  "public.list_items": "yes",
+  "public.list_rsvps": "yes",
+  "public.list_shares": "yes",
+  "public.plan_votes": "yes",
+  "public.recipe_ingredients": "yes",
+  "public.recipes": "yes",
+  "public.share_invites": "yes",
+  "public.trip_admins": "yes",
+  "public.trip_ai_consents": "yes",
+  "public.trip_ai_runs": "yes",
+  "public.trip_ai_suggestions": "yes",
+  "public.trip_ai_votes": "yes",
+  // The account export lists her objects outside inbox-private; the inbox originals come as signed links from inbox-api's export
+  // (an original per attachment, not a storage row), and an orphan under her inbox prefix is in neither.
+  "storage.objects": "partial:4/7 rows",
 };
