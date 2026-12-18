@@ -49,7 +49,6 @@ class InboxSettingsScreenTest {
             pickDigestTime = { calls += "time" },
             setUrgentAlerts = { calls += "urgent:$it" },
             setRetention = { calls += "retention:$it" },
-            export = { calls += "export" },
             deleteAll = { calls += "delete" },
             withdrawConsent = { calls += "withdraw" },
         )
@@ -94,7 +93,6 @@ class InboxSettingsScreenTest {
             "inbox-settings-retention",
             "inbox-settings-retention-note",
             "inbox-settings-shortcuts-link",
-            "inbox-settings-export",
             "inbox-settings-delete",
             "inbox-withdraw-consent",
         )
@@ -112,7 +110,6 @@ class InboxSettingsScreenTest {
             "inbox-smart-filing",
             "inbox-settings-retention",
             "inbox-settings-shortcuts-link",
-            "inbox-settings-export",
             "inbox-settings-delete",
         )) {
             assertTrue("$id is missing", present(id))
@@ -159,27 +156,26 @@ class InboxSettingsScreenTest {
         tag("inbox-digest").performScrollTo().performClick()
         tag("inbox-digest-time").performScrollTo().performClick()
         tag("inbox-urgent-alerts").performScrollTo().performClick()
-        tag("inbox-settings-export").performScrollTo().performClick()
         tag("inbox-settings-delete").performScrollTo().performClick()
         tag("inbox-withdraw-consent").performScrollTo().performClick()
         assertEquals(
-            listOf("smart:false", "auto:true", "digest:false", "time", "urgent:false", "export", "delete", "withdraw"),
+            listOf("smart:false", "auto:true", "digest:false", "time", "urgent:false", "delete", "withdraw"),
             calls,
         )
     }
 
     @Test
-    fun `export and delete are off while one runs`() {
+    fun `delete is off while one runs`() {
         showSettings(InboxSettingsSamples.on.copy(dataBusy = true))
-        tag("inbox-settings-export").performScrollTo().assertIsNotEnabled()
-        tag("inbox-settings-delete").assertIsNotEnabled()
+        tag("inbox-settings-delete").performScrollTo().assertIsNotEnabled()
     }
 
     @Test
     fun `a result or failure shows under the rows in its own note`() {
-        showSettings(InboxSettingsSamples.exported.copy(message = "ClearList couldn't save that. Check your connection and try again."))
+        showSettings(InboxSettingsSamples.deleteFailed.copy(message = "ClearList couldn't save that. Check your connection and try again."))
         tag("inbox-settings-data-note").performScrollTo().assertIsDisplayed()
         tag("inbox-settings-note").assertExists()
+        assertTrue("Download My Data is in Account now", !present("inbox-settings-export") && !present("account-download-my-data"))
     }
 
     @Test

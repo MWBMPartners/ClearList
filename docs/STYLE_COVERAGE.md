@@ -11,7 +11,7 @@ Scope: screens added or substantially changed since `main` on this branch (Smart
 | 3 | Reconcile cards (update, cancel, refund) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxReconcile.swift (inside the row card) | InboxReconcileText.kt, InboxSheet.kt:698 |
 | 4 | Heads Up rows | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxSheet.swift:115 (rows), ViewsInboxHeadsUp.swift:69 | InboxHeadsUp.kt:148 |
 | 5 | Inbox toolbar button and count badge | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxSheet.swift:28 | feature/home (existing goldens) |
-| 6 | Settings ▸ Smart Inbox section, with Download My Data (E-01, merged) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsSettingsView.swift:142 (Group styledRow) | InboxSettingsSection.kt |
+| 6 | Settings ▸ Smart Inbox section (Download My Data moved to Settings ▸ Account, 12-18) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsSettingsView.swift:142 (Group styledRow) | InboxSettingsSection.kt |
 | 7 | Learned Rules page and Edit Rule sheet | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxRulesView.swift:59-70,181-183 | InboxRulesPage.kt |
 | 8 | Capture Shortcuts help | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsInboxCaptureHelp.swift:73-90 | InboxCaptureHelpPage.kt |
 | 9 | Trip AI sheet: scope, consent, data preview, questions, progress, done | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsTripAISheet.swift:209,362,398 | TripAiSheet.kt |

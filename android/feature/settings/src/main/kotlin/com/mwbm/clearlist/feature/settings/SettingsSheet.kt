@@ -243,6 +243,8 @@ internal class SettingsSubpages(
     val payments: @Composable (signedIn: Boolean) -> FormSection? = { null },
     /** Smart Inbox (signed in only; A-04), after Payments: its own view model and dialogs, so tests and screenshots give none. */
     val inbox: @Composable (signedIn: Boolean, onRules: () -> Unit, onShortcuts: () -> Unit) -> FormSection? = { _, _, _ -> null },
+    /** Account ▸ Download My Data (signed in only): its own view model and share sheet, so tests and screenshots give none. */
+    val download: @Composable (signedIn: Boolean) -> AccountDownload = { AccountDownload() },
     /** Smart Inbox ▸ Learned Rules. */
     val inboxRules: @Composable (onBack: () -> Unit) -> Unit = { onBack -> InboxRulesRoute(onBack) },
     /** Smart Inbox ▸ Capture Shortcuts. */
@@ -379,6 +381,7 @@ public fun SettingsSheet(
             SettingsSubpages(
                 payments = { signedIn -> rememberPaymentLinksSection(signedIn) },
                 inbox = { signedIn, onRules, onShortcuts -> rememberInboxSettingsSection(signedIn, onRules, onShortcuts) },
+                download = { signedIn -> rememberAccountDownload(signedIn) ?: AccountDownload() },
             ),
     )
     // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
@@ -640,6 +643,7 @@ private fun SettingsContent(
     val title = stringResource(R.string.settings_title)
     val payments = subpages.payments(state.alerts.isShown)
     val inbox = subpages.inbox(state.alerts.isShown, onInboxRules, onInboxShortcuts)
+    val download = subpages.download(state.account.isSignedIn)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar(title, BAR_HEIGHT, BAR_CENTRE, trailing = {
             SheetButton(stringResource(R.string.settings_done), sheetButtonText(), onClick = onDone)
@@ -667,6 +671,7 @@ private fun SettingsContent(
                     leaveRemindersRefused,
                     payments,
                     inbox,
+                    download,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

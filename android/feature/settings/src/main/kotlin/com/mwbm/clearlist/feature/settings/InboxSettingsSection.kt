@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.feature.settings
 
 import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.AlertDialog
@@ -12,7 +10,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +36,6 @@ import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.network.inbox.InboxDataModel
 import com.mwbm.clearlist.core.network.inbox.InboxExportApi
 import com.mwbm.clearlist.core.network.inbox.InboxExportFiles
-import com.mwbm.clearlist.core.network.inbox.InboxExportOriginals
 import com.mwbm.clearlist.core.network.inbox.InboxNotifyApi
 import com.mwbm.clearlist.core.network.inbox.InboxNotifyModel
 import com.mwbm.clearlist.core.network.inbox.InboxNotifyPrefs
@@ -47,18 +43,14 @@ import com.mwbm.clearlist.core.network.inbox.InboxSettings
 import com.mwbm.clearlist.core.network.inbox.InboxSettingsApi
 import com.mwbm.clearlist.core.network.inbox.InboxSettingsModel
 import com.mwbm.clearlist.feature.analytics.ExportFileProvider
-import com.mwbm.clearlist.feature.analytics.ExportedFile
-import com.mwbm.clearlist.feature.analytics.shareIntent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -67,9 +59,9 @@ import javax.inject.Inject
 
 // Settings ▸ Smart Inbox (iOS `InboxSettingsSection`, ViewsInboxSettingsSection.swift; S1-12, S2-13, S2-14): the one-time AI and privacy
 // consent, smart filing, the default lane, the opt-in for automatic filing (off until turned on), the daily digest with its time,
-// urgent alerts, how long originals are kept, Capture Shortcuts, Export and Delete, and Withdraw Consent. Saved on the server, so every
-// device follows. Learned Rules and Capture Shortcuts are pages Settings pushes. The export bundles the retained originals into one zip
-// (UK GDPR access), shared through Android's share sheet.
+// urgent alerts, how long originals are kept, Capture Shortcuts, Delete, and Withdraw Consent. Saved on the server, so every
+// device follows. Learned Rules and Capture Shortcuts are pages Settings pushes. Download My Data moved to Settings ▸ Account
+// (AccountDownloadRows.kt; owner decision 12-18).
 
 /** What Settings ▸ Smart Inbox shows. */
 @Immutable
@@ -82,12 +74,10 @@ internal data class InboxSettingsState(
     val prefs: InboxNotifyPrefs = InboxNotifyPrefs(),
     val notifyLoaded: Boolean = false,
     val notifyMessage: String? = null,
-    /** An export or a delete is running. */
+    /** A delete is running. */
     val dataBusy: Boolean = false,
     val dataMessage: String? = null,
     val dataFailure: Boolean = false,
-    /** The export's zip, ready for the share sheet. */
-    val share: ExportedFile? = null,
 )
 
 /** What the section asks for. */
@@ -101,11 +91,8 @@ internal class InboxSettingsActions(
     val pickDigestTime: () -> Unit = {},
     val setUrgentAlerts: (Boolean) -> Unit = {},
     val setRetention: (Int) -> Unit = {},
-    val export: () -> Unit = {},
     val deleteAll: () -> Unit = {},
     val withdrawConsent: () -> Unit = {},
-    /** The share sheet was started for the export. */
-    val shareStarted: () -> Unit = {},
 )
 
 /** The section's view model over the three models (iOS `InboxSettingsModel`, `InboxNotifyModel`, `InboxDataModel`). */
@@ -116,7 +103,6 @@ internal class InboxSettingsViewModel
         settingsApi: InboxSettingsApi,
         notifyApi: InboxNotifyApi,
         exportApi: InboxExportApi,
-        originals: InboxExportOriginals,
         private val store: InboxStore,
         private val appSettings: AppSettings,
         @ApplicationContext private val context: Context,
@@ -124,14 +110,13 @@ internal class InboxSettingsViewModel
         private val settings = InboxSettingsModel(settingsApi) { on -> InboxSmartFiling.setEnabled(appSettings, on) }
         private val notify = InboxNotifyModel(notifyApi)
         private val data =
-            InboxDataModel(exportApi, originals, File(context.cacheDir, ExportFileProvider.DIRECTORY), { store.forgetCurrentAccount() }) {
+            InboxDataModel(exportApi, null, File(context.cacheDir, ExportFileProvider.DIRECTORY), { store.forgetCurrentAccount() }) {
                 store.stopCurrentUploads()
             }
         private val mutable = MutableStateFlow(InboxSettingsState())
         val state: StateFlow<InboxSettingsState> = mutable.asStateFlow()
         private val gate = Mutex()
         private var working = false
-        private var exportShown: ExportedFile? = null
 
         private fun publish() {
             mutable.value =
@@ -146,7 +131,6 @@ internal class InboxSettingsViewModel
                     dataBusy = working || data.isBusy,
                     dataMessage = data.message,
                     dataFailure = data.isFailure,
-                    share = exportShown,
                 )
         }
 
@@ -199,42 +183,10 @@ internal class InboxSettingsViewModel
             minute: Int,
         ) = op { notify.setDigestTime(hour, minute) }
 
-        /** Builds the export and offers it; [state]'s `share` is set while the zip waits for the share sheet. */
-        fun export() =
-            op {
-                exportShown = null
-                withContext(Dispatchers.IO) { data.export() }
-                exportShown =
-                    data.shareFiles?.let { files ->
-                        ExportedFile(ExportFileProvider.uriFor(context, files.zip), ZIP, files.zip.name)
-                    }
-            }
-
-        /** The share sheet has been started: Android gives no signal that the app picked has read the file, so it stays until Settings closes. */
-        fun shareStarted() {
-            exportShown = null
-            publish()
-        }
-
-        fun deleteAll() =
-            op {
-                exportShown = null
-                data.deleteAll()
-            }
-
-        /** The temporary export goes: when Settings' main page is left or closed, before the next export, and at launch. */
-        fun exportFinished() {
-            data.exportFinished()
-            exportShown = null
-            publish()
-        }
+        fun deleteAll() = op { data.deleteAll() }
 
         override fun onCleared() {
             data.exportFinished()
-        }
-
-        private companion object {
-            const val ZIP = "application/zip"
         }
     }
 
@@ -257,14 +209,6 @@ internal fun rememberInboxSettingsSection(
     val viewModel = hiltViewModel<InboxSettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
-    DisposableEffect(viewModel) { onDispose { viewModel.exportFinished() } }
-    val shareSheet = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
-    LaunchedEffect(state.share) {
-        state.share?.let { file ->
-            viewModel.shareStarted()
-            shareSheet.launch(shareIntent(file))
-        }
-    }
     var askConsent by rememberSaveable { mutableStateOf(false) }
     var confirmWithdraw by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -287,7 +231,6 @@ internal fun rememberInboxSettingsSection(
             pickDigestTime = { pickingTime = true },
             setUrgentAlerts = viewModel::setUrgentAlerts,
             setRetention = viewModel::setRetention,
-            export = viewModel::export,
             deleteAll = { confirmDelete = true },
             withdrawConsent = { confirmWithdraw = true },
         )
@@ -516,18 +459,6 @@ internal fun inboxSettingsSection(
                 Modifier.tagged("inbox-settings-shortcuts-link"),
                 symbol = "bolt.fill",
                 chevron = true,
-            )
-        }
-    val exportTitle = stringResource(R.string.inbox_settings_export)
-    rows +=
-        { position ->
-            ActionRow(
-                position,
-                exportTitle,
-                actions.export,
-                Modifier.tagged("inbox-settings-export"),
-                symbol = "square.and.arrow.up",
-                enabled = !state.dataBusy,
             )
         }
     val deleteTitle = stringResource(R.string.inbox_settings_delete)

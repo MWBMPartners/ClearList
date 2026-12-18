@@ -28,8 +28,6 @@
     <string name="inbox_settings_keep_90">90 Days</string>
     <!-- ViewsInboxSettingsSection.swift:30 -->
     <string name="inbox_settings_retention_note">ClearList removes the originals and text you shared after this time. Records already filed stay in ClearList.</string>
-    <!-- ViewsInboxSettingsSection.swift:93, :99, :110 (OWNER REVIEW: "Download My Data" was "Export Smart Inbox Data") -->
-    <string name="inbox_settings_export">Download My Data</string>
     <string name="inbox_settings_delete">Delete Smart Inbox Data</string>
     <string name="inbox_settings_withdraw">Withdraw Consent</string>
     <!-- ViewsInboxSettingsSection.swift:122-123 -->

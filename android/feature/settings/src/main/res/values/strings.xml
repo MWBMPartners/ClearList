@@ -42,6 +42,8 @@
         (ViewsSettingsView.swift:369).
     -->
     <string name="settings_delete_account_action">Delete Account…</string>
+    <!-- ViewsAccountDownloadRows.swift:22 (OWNER REVIEW: "Download My Data" was "Export Smart Inbox Data"; it sits in Account, not Smart Inbox). -->
+    <string name="settings_download_my_data">Download My Data</string>
     <!--
         Android wording: iOS says "You'll confirm with Apple next. Nothing is deleted until you do." (ViewsSettingsView.swift:193);
         Android accounts sign in with Google only, so they confirm with Google. What goes and what stays is on the sheet, once.
