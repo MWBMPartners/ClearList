@@ -57,6 +57,15 @@ struct SaveToClearListIntentTests {
         #expect(try box.pendingUpload(scope: "alice").isEmpty)
     }
 
+    @Test func guestModeSavesNothingAndSaysToSignIn() throws {
+        let box = outbox()
+        defer { try? FileManager.default.removeItem(at: box.directory) }
+        let result = capture(box, scope: "guest").save([.text("x"), .link(URL(string: "https://example.com/")!)])
+        #expect(result.signInRequired && result.savedCount == 0)
+        #expect(result.message == "Sign in to ClearList to use Smart Inbox. Nothing was saved.")
+        #expect(try box.items(scope: "guest").isEmpty)
+    }
+
     @Test func noAccountOrStorageSavesNothingWithoutCrashing() {
         let box = outbox()
         defer { try? FileManager.default.removeItem(at: box.directory) }

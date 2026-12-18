@@ -192,6 +192,71 @@ struct InboxOCRTests {
         #expect(texts.contains("Receipt Tesco 12.50") && texts.contains(nil))
     }
 
+    // S2-22 (P1-L6): the size is checked before the text is read, the temporary copies never outlive a capture, and a sweep
+    // at launch removes what an earlier run left.
+    @Test func aFileOverTheLimitIsTurnedAwayBeforeItIsRead() async throws {
+        let box = outbox()
+        let big = temp("pdf"), small = temp("png")
+        defer { [big, small].forEach { try? FileManager.default.removeItem(at: $0) }; try? FileManager.default.removeItem(at: box.directory) }
+        FileManager.default.createFile(atPath: big.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: big)
+        try handle.truncate(atOffset: UInt64(InboxOutbox.maxFileBytes) + 1)
+        try handle.close()
+        try Data([0x89, 0x50, 0x4E, 0x47, 1]).write(to: small)
+        let reads = ReadLog()
+        let capture = InboxAppCapture(outbox: box, scope: { "alice" }, smartFilingEnabled: { true }, reader: { url, _ in reads.add(url); return InboxOCRResult() })
+        let result = await capture.save([.file(big, name: "big.pdf", type: .pdf), .file(small, name: "small.png", type: .png)])
+        #expect(result.tooLarge == 1 && result.savedCount == 1)
+        #expect(reads.urls == [small], "the oversized file was never read")
+    }
+
+    @MainActor
+    @Test func aCaptureRefusedWhileAnotherRunsRemovesItsCopiesAtOnce() async throws {
+        let model = InboxCaptureModel()
+        let box = outbox()
+        model.capture = { InboxAppCapture(outbox: box, scope: { "alice" }, smartFilingEnabled: { false }) }
+        defer { try? FileManager.default.removeItem(at: box.directory) }
+        let first = temp("jpg"), second = temp("jpg")
+        defer { try? FileManager.default.removeItem(at: first); try? FileManager.default.removeItem(at: second) }
+        try Data([1]).write(to: first)
+        try Data([2]).write(to: second)
+        model.save([], cleanup: [first])
+        #expect(model.isSaving)
+        model.save([.file(second, name: "b.jpg", type: .jpeg)], cleanup: [second])   // refused: busy
+        #expect(!FileManager.default.fileExists(atPath: second.path))
+        for _ in 0..<200 where model.isSaving { await Task.yield() }
+        #expect(!FileManager.default.fileExists(atPath: first.path), "and the running capture removes its own")
+    }
+
+    @MainActor
+    @Test func theCaptureStaysBusyWhileThePickersFilesAreCopied() throws {
+        let model = InboxCaptureModel()
+        #expect(model.beginLoading())
+        #expect(!model.beginLoading(), "a second Add meanwhile is refused before anything is copied")
+        #expect(model.isSaving)
+    }
+
+    @Test func theLaunchSweepRemovesLeftoverCapturesAndOnlyThose() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-sweep-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for name in ["inbox-photo-1.jpg", "inbox-scan-2.jpg", "other.txt"] { try Data([1]).write(to: directory.appendingPathComponent(name)) }
+        InboxCaptureTemp.sweep(in: directory)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["other.txt"])
+    }
+
+    @Test func guestModeSavesNothingFromTheInAppCapture() async throws {
+        let box = outbox()
+        let file = temp("png")
+        defer { try? FileManager.default.removeItem(at: file); try? FileManager.default.removeItem(at: box.directory) }
+        try Data([0x89, 0x50, 0x4E, 0x47, 1]).write(to: file)
+        let reads = ReadLog()
+        let capture = InboxAppCapture(outbox: box, scope: { "guest" }, smartFilingEnabled: { true }, reader: { url, _ in reads.add(url); return InboxOCRResult() })
+        let result = await capture.save([.file(file, name: "a.png", type: .png)])
+        #expect(result.signInRequired && result.savedCount == 0 && reads.urls.isEmpty)
+        #expect(try box.items(scope: "guest").isEmpty)
+    }
+
     @Test func smartFilingOffSavesNothing() async throws {
         let box = outbox()
         defer { try? FileManager.default.removeItem(at: box.directory) }
@@ -215,4 +280,12 @@ struct InboxOCRTests {
         #expect(InboxCaptureRequest.consumeCamera(defaults) == false)
         #expect(defaults.string(forKey: InboxIntentRequest.captureKey) == nil)
     }
+}
+
+/// The files a reader was asked about.
+private final class ReadLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: [URL] = []
+    func add(_ url: URL) { lock.lock(); seen.append(url); lock.unlock() }
+    var urls: [URL] { lock.lock(); defer { lock.unlock() }; return seen }
 }

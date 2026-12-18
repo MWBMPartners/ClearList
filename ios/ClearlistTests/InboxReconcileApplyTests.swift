@@ -274,7 +274,9 @@ private func instant(_ text: String) -> Date { ISO8601DateFormatter().date(from:
         #expect(try #require(phone.all(Receipt.self).first).uniqueItems.count == 2)
 
         // Even a replay that reaches the writer (the marker lost) changes nothing: the line and the new value are done.
-        let outcome = InboxReconcileWriter.write(try InboxReconcilePayloads.parse(.receiptRefund, refundRow.payload), in: phone.context)
+        let parsed = try InboxReconcilePayloads.parse(.receiptRefund, refundRow.payload)
+        let allowed = try #require(InboxReconcileWriter.allowedIDs(parsed, defaults: phone.defaults, scope: "alice"))
+        let outcome = InboxReconcileWriter.write(parsed, allowed: allowed, scope: "alice", in: phone.context)
         #expect(outcome.created == 0 && outcome.already == 1)
         #expect(try #require(phone.all(Receipt.self).first).uniqueItems.count == 2)
     }
@@ -303,6 +305,75 @@ private func instant(_ text: String) -> Date { ISO8601DateFormatter().date(from:
             guard case .invalidPayload = result.outcome else { Issue.record("\(kind) was not refused: \(result.outcome)"); continue }
             #expect(phone.server.actions[action]?.state == "approved")
         }
+    }
+
+    // MARK: Only what the target action made (P1-L1)
+
+    @Test func anUpdateNamingAPlanTheTargetNeverMadeGoesToReviewAndTouchesNothing() async throws {
+        let phone = try InboxPhone()
+        let trip = try await filedTrip(phone, plans: [flight])
+        let mine = phone.makeTrip("Mine", place: nil, from: "2026-12-20", to: "2026-12-22", plan: (name: "BA 501 to Lisbon", ref: "OWN123"))
+        let foreign = try #require(mine.items.first)
+        let payload: InboxJSON = ["new_ids": [:], "target": ["action": id(trip.actionID)],
+                                  "plans": [["id": id(foreign.id), "changes": [change("title", "BA 501 to Lisbon", "Hijacked")]]]]
+        let action = phone.server.addAction(kind: "trip.update_plans", payload: payload)
+        let result = await phone.applier.apply(try phone.row(action))
+        #expect(result.outcome == .sentToReview)
+        #expect(foreign.name == "BA 501 to Lisbon")
+        #expect(InboxReconcileReports(defaults: phone.defaults, scope: "alice").report(for: action)?.review == InboxReconcileWriter.notTheirs)
+        #expect(!phone.applier.hasMarker(action, scope: "alice"))
+        // A cancellation of it is held the same way.
+        let cancel = phone.server.addAction(kind: "trip.cancel_plans", payload: ["new_ids": [:], "target": ["action": id(trip.actionID)], "plans": [["id": id(foreign.id)]]])
+        #expect(await phone.applier.apply(try phone.row(cancel)).outcome == .sentToReview)
+        #expect(foreign.crossedOutAt == nil)
+    }
+
+    @Test func aTargetThisDeviceNeverRecordedGoesToReview() async throws {
+        let phone = try InboxPhone()
+        let trip = try await filedTrip(phone, plans: [flight])
+        InboxAppliedLedger(defaults: phone.defaults, scope: "alice").clear(trip.actionID)
+        let action = update(phone, trip, plan: 0, [change("title", "BA 501 to Lisbon", "BA 502")])
+        #expect(await phone.applier.apply(try phone.row(action.id)).outcome == .sentToReview)
+        #expect(try plan(phone, trip.planIDs[0]).name == "BA 501 to Lisbon")
+    }
+
+    @Test func aTripSharedSinceTheFilingIsNeverChangedByItself() async throws {
+        let phone = try InboxPhone()
+        let trip = try await filedTrip(phone, plans: [flight])
+        for list in phone.all(ClearList.self) { list.isSharedRemotely = true }
+        try phone.context.save()
+        let action = update(phone, trip, plan: 0, [change("title", "BA 501 to Lisbon", "BA 502")])
+        #expect(await phone.applier.apply(try phone.row(action.id)).outcome == .sentToReview)
+        #expect(InboxReconcileReports(defaults: phone.defaults, scope: "alice").report(for: action.id)?.review == InboxReconcileWriter.notPersonal)
+        #expect(try plan(phone, trip.planIDs[0]).name == "BA 501 to Lisbon")
+    }
+
+    @Test func theWriterItselfSkipsWhatTheTargetDidNotMakeWhateverThePayloadSays() async throws {
+        let phone = try InboxPhone()
+        let trip = try await filedTrip(phone, plans: [flight, hotel])
+        let action = update(phone, trip, plan: 1, [change("title", "Hotel Avenida", "Elsewhere")])
+        let parsed = try InboxReconcilePayloads.parse(.tripUpdatePlans, action.payload)
+        // Only the flight is allowed: the hotel's change is counted as missing and not written.
+        let outcome = InboxReconcileWriter.write(parsed, allowed: [trip.planIDs[0].uuidString.lowercased()], scope: "alice", in: phone.context)
+        #expect(outcome.report.missing == [trip.planIDs[1].uuidString.lowercased()] && outcome.report.applied.isEmpty)
+        #expect(try plan(phone, trip.planIDs[1]).name == "Hotel Avenida")
+        // And with nothing allowed, nothing changes at all.
+        let none = InboxReconcileWriter.write(parsed, allowed: [], scope: "alice", in: phone.context)
+        #expect(none.report.applied.isEmpty)
+        #expect(try plan(phone, trip.planIDs[1]).name == "Hotel Avenida")
+    }
+
+    @Test func aRefundNamingAnotherReceiptGoesToReview() async throws {
+        let phone = try InboxPhone()
+        let filed = try await filedReceipt(phone)
+        let other = Receipt(storeName: "Elsewhere", total: 10)
+        phone.context.insert(other)
+        try phone.context.save()
+        let payload: InboxJSON = ["new_ids": ["line": id()], "target": ["action": id(filed.action), "receipt": id(other.id)],
+                                  "currency": "GBP", "amount_minor": 100]
+        let action = phone.server.addAction(kind: "receipt.refund", payload: payload)
+        #expect(await phone.applier.apply(try phone.row(action)).outcome == .sentToReview)
+        #expect(other.items.isEmpty && other.total == 10)
     }
 
     // MARK: The guard equals the server's

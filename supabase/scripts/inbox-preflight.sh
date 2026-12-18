@@ -4,9 +4,10 @@
 #   bash supabase/scripts/inbox-preflight.sh [--project-ref <ref>]
 #
 # It changes nothing. It checks: the Supabase CLI version and login, the linked project ref, which inbox migrations are
-# still pending, whether pg_cron, pg_net and Vault exist (needs INBOX_PREFLIGHT_DB_URL; otherwise it prints the query to
-# run in the SQL editor) and which function secrets are set. It reports secret NAMES only. It never prints a value, a
-# digest, a key or the database URL.
+# still pending, whether pg_cron, pg_net and Vault exist (needs the libpq environment, PGSERVICE or PGHOST with PGUSER,
+# PGPASSWORD and PGDATABASE; otherwise it prints the query to run in the SQL editor) and which function secrets are set.
+# It reports secret NAMES only. It never prints a value, a digest, a key or a connection string, and it never puts a
+# credential on a command line, where `ps` would show it (S2-22, P1-L11).
 set -u
 set -o pipefail
 
@@ -80,8 +81,12 @@ union all select 'vault', exists(select 1 from pg_extension where extname='supab
 union all select 'vault secret inbox_worker_url', exists(select 1 from vault.secrets where name='inbox_worker_url')
 union all select 'vault secret inbox_worker_secret', exists(select 1 from vault.secrets where name='inbox_worker_secret')
 union all select 'vault secret inbox_cron_secret (optional until set)', exists(select 1 from vault.secrets where name='inbox_cron_secret');"
-if [ -n "${INBOX_PREFLIGHT_DB_URL:-}" ] && command -v psql >/dev/null 2>&1; then
-  if OUT="$(psql "$INBOX_PREFLIGHT_DB_URL" -X -A -t -F '|' -v ON_ERROR_STOP=1 -c "$CHECK_SQL" 2>/dev/null)"; then
+if [ -n "${INBOX_PREFLIGHT_DB_URL:-}" ]; then
+  warn "INBOX_PREFLIGHT_DB_URL is no longer read (a connection string on a command line shows in ps): export PGSERVICE, or PGHOST, PGUSER, PGPASSWORD and PGDATABASE"
+fi
+# psql takes its connection from the libpq environment; the query is read from stdin, so nothing secret is on argv.
+if { [ -n "${PGSERVICE:-}" ] || [ -n "${PGHOST:-}" ]; } && command -v psql >/dev/null 2>&1; then
+  if OUT="$(printf '%s\n' "$CHECK_SQL" | psql -X -A -t -F '|' -v ON_ERROR_STOP=1 2>/dev/null)"; then
     printf '%s\n' "$OUT" | while IFS='|' read -r item present; do
       [ -z "$item" ] && continue
       if [ "$present" = "t" ]; then echo "  ok       $item"; else echo "  missing  $item"; fi
@@ -90,7 +95,7 @@ if [ -n "${INBOX_PREFLIGHT_DB_URL:-}" ] && command -v psql >/dev/null 2>&1; then
     warn "the database check failed (the URL is not shown)"
   fi
 else
-  warn "not checked: set INBOX_PREFLIGHT_DB_URL (a read-only connection string, never printed) or run this in the SQL editor:"
+  warn "not checked: export PGSERVICE (or PGHOST, PGUSER, PGPASSWORD, PGDATABASE: a read-only login, never printed) or run this in the SQL editor:"
   printf '%s\n' "$CHECK_SQL" | sed 's/^/           /'
 fi
 
@@ -98,6 +103,9 @@ echo "[5] Function secrets (names only)"
 if [ -n "$REF" ]; then
   if SL="$(supabase secrets list --project-ref "$REF" 2>/dev/null)"; then
     NAMES="$(printf '%s\n' "$SL" | awk -F'|' 'NF>=2 { n=$1; gsub(/[[:space:]]/,"",n); if (n ~ /^[A-Z][A-Z0-9_]*$/ && n != "NAME") print n }')"
+    # The two worker secrets must differ (P1-L12): the digests are compared and never printed.
+    DIG_W="$(printf '%s\n' "$SL" | awk -F'|' 'NF>=2 { n=$1; d=$2; gsub(/[[:space:]]/,"",n); gsub(/[[:space:]]/,"",d); if (n == "INBOX_WORKER_SECRET") print d }')"
+    DIG_C="$(printf '%s\n' "$SL" | awk -F'|' 'NF>=2 { n=$1; d=$2; gsub(/[[:space:]]/,"",n); gsub(/[[:space:]]/,"",d); if (n == "INBOX_CRON_SECRET") print d }')"
     for want in INBOX_WORKER_SECRET INBOX_CRON_SECRET INBOX_MODEL_MODE ANTHROPIC_API_KEY; do
       if printf '%s\n' "$NAMES" | grep -qx "$want"; then echo "  set      $want"; else
         case "$want" in
@@ -107,6 +115,9 @@ if [ -n "$REF" ]; then
         esac
       fi
     done
+    if [ -n "$DIG_W" ] && [ -n "$DIG_C" ]; then
+      if [ "$DIG_W" = "$DIG_C" ]; then bad "INBOX_CRON_SECRET equals INBOX_WORKER_SECRET (the kick secret would start every mode; the worker refuses the batch lanes until they differ)"; else ok "the cron and kick secrets differ"; fi
+    fi
   else
     bad "secrets list failed"
   fi

@@ -351,6 +351,20 @@ nonisolated final class InboxUploader: NSObject, URLSessionDataDelegate, @unchec
         }
     }
 
+    /// Cancels every send of [scope] still in flight in this session and removes its body file (delete and forget, P1-L3):
+    /// an upload that finished after the person deleted their data would create an import holding what they just
+    /// deleted, and the body file would sit in the App Group until the two-day sweep. The items stay where they are; a
+    /// caller that is removing them removes them. A send of an extension's own session is that extension's to end.
+    func cancelAll(scope: String) async {
+        let tasks = await session.allTasks
+        for task in tasks {
+            guard let info = Self.info(of: task), info.scope == scope else { continue }
+            task.cancel()
+            try? FileManager.default.removeItem(at: bodyDirectory.appendingPathComponent(info.body))
+            schedule.clear(info.items)
+        }
+    }
+
     /// Puts a failed item back in the queue and clears its wait (the "Try Again" action).
     func retry(itemID: UUID, scope: String) throws {
         try outbox.move(id: itemID, scope: scope, to: .localPending)

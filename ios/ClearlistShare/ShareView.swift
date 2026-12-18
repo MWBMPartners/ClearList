@@ -381,6 +381,9 @@ final class SmartInboxShareModel: ObservableObject {
     /// Images and screenshots can only be saved with smart filing on.
     func showOff() { phase = .off }
 
+    /// Guest mode: Smart Inbox has no account to send to.
+    func showSignInRequired() { phase = .failed(InboxOutbox.signInMessage) }
+
     func finish(_ report: InboxShareReport) {
         savedCount = report.savedCount
         if report.savedCount == 0 {

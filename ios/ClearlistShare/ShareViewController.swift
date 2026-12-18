@@ -19,7 +19,8 @@ final class ShareViewController: UIViewController {
 
         // Smart filing on: persist everything, confirm briefly, no prompt (Smart Inbox, S1-10).
         // Off, or no active account: today's flows below, unchanged.
-        if InboxSmartFiling.isEnabled, let scope = try? AppGroupService.activeAccountScope(), let outbox = InboxOutbox.appGroup() {
+        if InboxSmartFiling.isEnabled, let scope = try? AppGroupService.activeAccountScope(), !InboxOutbox.isGuest(scope),
+           let outbox = InboxOutbox.appGroup() {
             let inputs = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).map {
                 InboxShareInput(providers: $0.attachments ?? [], title: $0.attributedTitle?.string ?? $0.attributedContentText?.string)
             }
@@ -40,7 +41,8 @@ final class ShareViewController: UIViewController {
         }
         if !hasLegacyContent {
             let model = SmartInboxShareModel()
-            model.showOff()
+            // Smart filing is on but there is no account to send to (guest mode): say so, never "off" (P1-L16).
+            if InboxSmartFiling.isEnabled { model.showSignInRequired() } else { model.showOff() }
             embed(SmartInboxSaveView(model: model, onDone: { [weak self] in self?.finishSmartInbox(saved: false) }))
             return
         }

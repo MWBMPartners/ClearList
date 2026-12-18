@@ -105,6 +105,13 @@
 > Delete Smart Inbox Data. It needs `20261218110200_inbox_ops`; push it with the other inbox migrations, only with the
 > owner's approval (B6 item 1); see "Smart Inbox delete my data" below.
 >
+> **`20261218130100_inbox_p1_lows` is NOT applied to any database.** Smart Inbox batch S2-22 (branch `local/inbox-p1-lows`,
+> 18 December 2026): the final security review's SQL lows (P1-L1 server half, P1-L13, P1-L15). It replaces four earlier
+> functions in place, adds one helper and one single-row table, and needs `20261218100200_inbox_device_rpcs`,
+> `20261218100300_inbox_worker`, `20261218110100_inbox_reconcile` and `20261218120100_inbox_notify`; push it with the other
+> inbox migrations, only with the owner's approval (B6 item 1), and deploy `inbox-worker` from the same commit; see "Smart
+> Inbox final review lows" below.
+>
 > **The rest of step A, up to `20261128180000`, is live too.** The twelve files
 > `20261106120000` to `20261107200100` were pushed on 16 November 2026, from a
 > staged copy without the drop file. `20261128180000` is in the migration
@@ -169,7 +176,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has forty-four files and no table
+Pending migrations go out in two pushes. Step A has forty-five files and no table
 drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
 `20261217120000_membership_succession` (17 December).
@@ -186,9 +193,10 @@ The thirty-first, `20261217120000_membership_succession`, was applied on 17 Dece
 `20261218110400_inbox_domains_more` (the same section), the forty-first,
 `20261218120000_inbox_s1_fixes` (see "Smart Inbox review follow-ups"), the forty-second,
 `20261218120100_inbox_notify` (see "Smart Inbox digest and urgent alerts"), the forty-third,
-`20261218120200_inbox_loose_ends` (see "Smart Inbox loose ends") and the forty-fourth,
-`20261218120300_inbox_delete_my_data` (see "Smart Inbox delete my data"). Step B, the one destructive
-file, waits for the legacy-table export. Thirty-five step A files sort after the drop
+`20261218120200_inbox_loose_ends` (see "Smart Inbox loose ends"), the forty-fourth,
+`20261218120300_inbox_delete_my_data` (see "Smart Inbox delete my data") and the forty-fifth,
+`20261218130100_inbox_p1_lows` (see "Smart Inbox final review lows"). Step B, the one destructive
+file, waits for the legacy-table export. Thirty-six step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -197,7 +205,7 @@ file, waits for the legacy-table export. Thirty-five step A files sort after the
 `20261216150000`, `20261217120000`, `20261218100000`, `20261218100100`, `20261218100200`,
 `20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
 `20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
-`20261218120200`, `20261218120300`), so production applies
+`20261218120200`, `20261218120300`, `20261218130100`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -226,15 +234,15 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last thirteen are live (membership_succession
+# Expected: these files in this order. All but the last fourteen are live (membership_succession
 # since 17 December 2026), so the dry run now lists only the Smart Inbox files
 # 20261218100000_inbox_core, 20261218100100_inbox_queue_ledger,
 # 20261218100200_inbox_device_rpcs, 20261218100300_inbox_worker,
 # 20261218110000_inbox_rules, 20261218110100_inbox_reconcile,
 # 20261218110200_inbox_ops, 20261218110300_inbox_domains,
 # 20261218110400_inbox_domains_more, 20261218120000_inbox_s1_fixes,
-# 20261218120100_inbox_notify, 20261218120200_inbox_loose_ends and
-# 20261218120300_inbox_delete_my_data:
+# 20261218120100_inbox_notify, 20261218120200_inbox_loose_ends,
+# 20261218120300_inbox_delete_my_data and 20261218130100_inbox_p1_lows:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -279,6 +287,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218120100_inbox_notify
 #   20261218120200_inbox_loose_ends
 #   20261218120300_inbox_delete_my_data
+#   20261218130100_inbox_p1_lows
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1866,6 +1875,30 @@ when the owner approves them (`BLOCKERS.md` B6 item 1). No Edge function changes
 - **Rollout check.** After applying, delete test data from a beta account and confirm `inbox_storage_purge` drains.
 - **Rollback.** `DROP FUNCTION public.inbox_delete_my_data();` (nothing else depends on it). Rows it deleted don't come back.
   Evidence: `supabase/tests/inbox-delete-my-data.test.mjs`.
+
+## Smart Inbox final review lows (`20261218130100_inbox_p1_lows`)
+
+**Status: NOT applied to any database.** Written on 18 December 2026 by Smart Inbox batch S2-22
+(`docs/universal-inbox/SECURITY_REVIEW_P1.md`: P1-L1, P1-L13, P1-L15). Deploy `inbox-worker` from the same commit
+(`reconcile.ts` reads `origin_ids`). No client contract changes.
+
+- **What applying it does.** Adds `inbox_action_target_error(owner, kind, payload)` (service role only) and
+  `inbox_notify_cursor` (one row, service role only). Replaces `inbox_worker_write`, `inbox_decide`,
+  `inbox_reconcile_lookup` and `inbox_notify_owners` in place, with the same signatures and grants.
+- **P1-L1.** A trip update, a cancellation or a refund may only name plans (or a receipt) that its target action created,
+  in the same account. The worker's write refuses one that doesn't (`invalid_request`); a person's correction that
+  repoints the target or a plan id is refused (`invalid_payload`). The lookup also answers `origin_ids`, which
+  `reconcile.ts` requires. Also fixed: correcting a payload with no ids to keep (`new_ids` `{}`) stored a NULL payload and
+  always failed.
+- **P1-L13.** The worker's write refuses `{state: approved, policy: review}`. A person's approval (`inbox_decide`) keeps
+  policy `review` and is unchanged. It is a check in the one writer, not a table trigger, because the device approvals
+  and the many test fixtures legitimately store that pair.
+- **P1-L15.** `inbox_notify_owners` filters before it cuts at `p_limit`, starts after the last account the previous call
+  returned (the cursor) and wraps around, so every eligible account is reached over successive passes.
+- **Rollout check.** After applying, a dry run of the notifier moves `inbox_notify_cursor.after_owner` once per page.
+- **Rollback.** Re-create the four functions from `20261218100300`, `20261218100200`, `20261218110100` and
+  `20261218120100`, then `DROP FUNCTION public.inbox_action_target_error(uuid, text, jsonb); DROP TABLE public.inbox_notify_cursor;`.
+  Evidence: `supabase/tests/inbox-p1-lows.test.mjs`.
 
 ## Smoke and lifecycle checks
 

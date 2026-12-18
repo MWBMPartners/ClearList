@@ -30,12 +30,15 @@ nonisolated struct InboxIntentResult: Equatable, Sendable {
     var smartFilingOff = false
     /// No signed-in account on this device, or no App Group storage: nothing was saved.
     var unavailable = false
+    /// Guest mode (sign-in skipped): Smart Inbox has no account to send to, so nothing was saved (P1-L16).
+    var signInRequired = false
 
     var savedCount: Int { saved.count }
 
     /// One honest line. "Saved on device" only when the outbox write happened; never "received" or "uploaded".
     var message: String {
         if smartFilingOff { return InboxIntentCapture.smartFilingOffMessage }
+        if signInRequired { return InboxOutbox.signInMessage }
         if unavailable { return "Couldn't save: open ClearList and sign in first. Nothing was saved." }
         if savedCount == 0 {
             if tooLarge > 0 { return "Nothing saved: that file is too large (10 MB at most)." }
@@ -69,6 +72,7 @@ nonisolated struct InboxIntentCapture {
         var result = InboxIntentResult()
         guard smartFilingEnabled() else { result.smartFilingOff = true; return result }
         guard let outbox, let scope = scope() else { result.unavailable = true; return result }
+        guard !InboxOutbox.isGuest(scope) else { result.signInRequired = true; return result }
         let captureID = UUID()
         var seen = Set<String>()
         for item in items {

@@ -839,7 +839,8 @@ final class InboxApplier {
                 let payload = try InboxReconcilePayloads.parse(kind, row.payload)
                 if row.state == "approved" {
                     let applied = hasMarker(payload.targetAction, scope: account)
-                    switch InboxReconcileWriter.readiness(payload, targetApplied: applied, in: context) {
+                    let allowed = InboxReconcileWriter.allowedIDs(payload, defaults: defaults, scope: account)
+                    switch InboxReconcileWriter.readiness(payload, targetApplied: applied, allowed: allowed, scope: account, in: context) {
                     case .ready: break
                     case .waiting: return done(.ignored(.targetNotApplied))
                     case .review(let note):
@@ -939,7 +940,10 @@ final class InboxApplier {
         case .billDraftSplit: written = try writeDraftSplit(try InboxPayloads.draftSplit(payload), in: context)
         case .listAddItems: written = try writeItems(try InboxPayloads.items(payload), actionID: actionID, scope: scope, in: context)
         case .tripUpdatePlans, .tripCancelPlans, .receiptRefund:
-            let outcome = InboxReconcileWriter.write(try InboxReconcilePayloads.parse(kind, payload), in: context)
+            let parsed = try InboxReconcilePayloads.parse(kind, payload)
+            // Only ids the target action's own apply recorded here (P1-L1); without a record, nothing is touched.
+            let allowed = InboxReconcileWriter.allowedIDs(parsed, defaults: defaults, scope: scope) ?? []
+            let outcome = InboxReconcileWriter.write(parsed, allowed: allowed, scope: scope, in: context)
             written.fingerprints = outcome.fingerprints
             written.created = outcome.created
             written.duplicates = outcome.already

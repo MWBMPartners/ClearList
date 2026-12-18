@@ -13,6 +13,32 @@
 import Foundation
 import UniformTypeIdentifiers
 
+/// The temporary copies the in-app capture makes (a picked photo, a scanned page) before the outbox takes its own copy.
+nonisolated enum InboxCaptureTemp {
+    static let prefixes = ["inbox-photo-", "inbox-scan-"]
+
+    /// The file's size in bytes, or nil when it can't be read.
+    static func size(of url: URL) -> Int64? {
+        (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
+    }
+
+    /// Over what the outbox takes (10 MB): known before anything is copied, read or written (S2-22, P1-L6).
+    static func isTooLarge(_ url: URL) -> Bool { (size(of: url) ?? 0) > InboxOutbox.maxFileBytes }
+
+    /// Stops the system's default protection class from leaving a person's document readable while the phone is locked.
+    static func protect(_ url: URL) {
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+    }
+
+    /// At launch no capture is running, so every leftover copy (a crash, a kill, an early return of an older build) goes.
+    static func sweep(in directory: URL = FileManager.default.temporaryDirectory) {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
+        for name in names where prefixes.contains(where: name.hasPrefix) {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
+    }
+}
+
 nonisolated struct InboxAppCapture: Sendable {
     /// The contract's public channel for captures made inside the app.
     static let channel = "ios_app"
@@ -32,6 +58,7 @@ nonisolated struct InboxAppCapture: Sendable {
         var result = InboxIntentResult()
         guard smartFilingEnabled() else { result.smartFilingOff = true; return result }
         guard let outbox, let scope = scope() else { result.unavailable = true; return result }
+        guard !InboxOutbox.isGuest(scope) else { result.signInRequired = true; return result }
         let captureID = UUID()
         for item in items {
             if Task.isCancelled { result.skipped += 1; continue }
@@ -39,6 +66,8 @@ nonisolated struct InboxAppCapture: Sendable {
             guard case .file(let url, let name, let type) = item,
                   let match = Self.fileTypes.first(where: { type?.conforms(to: $0.type) == true })
             else { result.unsupported += 1; continue }
+            // The size is checked before the text is read: a file the outbox would refuse isn't worth reading.
+            if InboxCaptureTemp.isTooLarge(url) { result.tooLarge += 1; continue }
             let sidecar = await reader(url, match.mime)
             do {
                 let saved = try outbox.enqueueFile(copying: url, name: name ?? url.lastPathComponent, mimeType: match.mime,

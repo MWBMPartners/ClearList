@@ -25,12 +25,26 @@ Never paste a value into chat, a file, a commit or a shell history. Generate and
 
 | Name | Where | How |
 | --- | --- | --- |
-| `INBOX_WORKER_SECRET` and `inbox_worker_secret` (its Vault twin) | Function secret (read by `inbox-worker`, `inbox-ingest`, `inbox-api`: the kick secret) and Vault (read by `clearlist_inbox_kick` only until `inbox_cron_secret` exists). The two must be equal. Once `INBOX_CRON_SECRET` is set on the worker, this one starts `instant` passes only. | Generate once into a shell variable and send it straight to both, with no echo: `S="$(openssl rand -hex 32)"; printf 'INBOX_WORKER_SECRET=%s\n' "$S" \| supabase secrets set --env-file /dev/stdin --project-ref <ref>; printf "select vault.create_secret('%s', 'inbox_worker_secret');" "$S" \| psql "$DB_URL" -X -q -o /dev/null; unset S` (`DB_URL` is the project's connection string from your environment). Or paste into the dashboard (Project settings, Vault). Rotate both together. |
-| `INBOX_CRON_SECRET` and `inbox_cron_secret` (its Vault twin) | Function secret (read by `inbox-worker` only: set it on the project, `inbox-ingest` and `inbox-api` never use it) and Vault (read by `clearlist_inbox_kick`). The two must be equal, and different from the worker secret. | Same pattern with a new value: `S="$(openssl rand -hex 32)"; printf 'INBOX_CRON_SECRET=%s\n' "$S" \| supabase secrets set --env-file /dev/stdin --project-ref <ref>; printf "select vault.create_secret('%s', 'inbox_cron_secret');" "$S" \| psql "$DB_URL" -X -q -o /dev/null; unset S`. Set the function secret first, then the Vault one (a cron call made in the gap only delays work). Until both exist the old single secret is accepted for every mode, so rolling this out in two steps is safe; rotate with `vault.update_secret`. A leaked ingest or api secret then can't start the batch lanes. |
+| `INBOX_WORKER_SECRET` and `inbox_worker_secret` (its Vault twin) | Function secret (read by `inbox-worker`, `inbox-ingest`, `inbox-api`: the kick secret) and Vault (read by `clearlist_inbox_kick` only until `inbox_cron_secret` exists). The two must be equal. Once `INBOX_CRON_SECRET` is set on the worker, this one starts `instant` passes only. | Generate once and send it straight to both places with the recipe under this table (no echo, nothing on a command line). Or paste into the dashboard (Project settings, Vault). Rotate both together. |
+| `INBOX_CRON_SECRET` and `inbox_cron_secret` (its Vault twin) | Function secret (read by `inbox-worker` only: set it on the project, `inbox-ingest` and `inbox-api` never use it) and Vault (read by `clearlist_inbox_kick`). The two must be equal, and different from the worker secret. | The same recipe with a new value and the names `INBOX_CRON_SECRET` and `inbox_cron_secret`. Set the function secret first, then the Vault one (a cron call made in the gap only delays work). Until both exist the old single secret is accepted for every mode, so rolling this out in two steps is safe; rotate with `vault.update_secret`. A leaked ingest or api secret then can't start the batch lanes. |
 | `inbox_worker_url` | Vault | Not secret, but kept beside the other: `https://<ref>.supabase.co/functions/v1/inbox-worker`. |
-| `ANTHROPIC_API_KEY` | Function secret | Only for `INBOX_MODEL_MODE=live`. Put it in your shell environment yourself, then `supabase secrets set ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" --project-ref <ref>`. Use a key with a spend limit set in the Anthropic console (budget B4). |
+| `ANTHROPIC_API_KEY` | Function secret | Only for `INBOX_MODEL_MODE=live`. Have it in your shell environment (not typed on a command line), then `printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" \| supabase secrets set --env-file /dev/stdin --project-ref <ref>`. Use a key with a spend limit set in the Anthropic console (budget B4). |
 | `INBOX_MODEL_MODE` | Function secret | Unset or anything but `live` means the simulated client (no charge, everything goes to review). `live` only at stage 2, after the caps. |
 | Budget caps | Database row `clearlist_inbox_ops`, not a function secret | Owner-approved values only (B6 item 5): `update public.clearlist_inbox_ops set usd_per_gbp = <rate>, global_daily_cap_pence = <pence>, global_monthly_cap_pence = <pence>;`. Defaults are 0, which blocks every model call. Per-account caps come from the plan tiers. |
+
+**The recipe for the two shared secrets** (needs psql 16 or later; the connection comes from `PGSERVICE`, or `PGHOST`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`, in your environment, never from an argument). The value goes through the environment and stdin only, so `ps` never shows it. `\bind` sends it to Postgres as a parameter, so a failing rerun never writes it into the Postgres error log either (a statement with the value written into it would):
+
+```bash
+export S="$(openssl rand -hex 32)"          # use INBOX_WORKER_SECRET / inbox_worker_secret, then INBOX_CRON_SECRET / inbox_cron_secret
+printf 'INBOX_WORKER_SECRET=%s\n' "$S" | supabase secrets set --env-file /dev/stdin --project-ref <ref>
+psql -X -q -v ON_ERROR_STOP=1 -o /dev/null <<'SQL'
+\set s `printenv S`
+select vault.create_secret($1, 'inbox_worker_secret') \bind :s \g
+SQL
+unset S
+```
+
+The cron secret must differ from the worker secret: the worker refuses the batch lanes when the two are equal, and `inbox-preflight.sh` blocks on it (it compares the digests and prints neither).
 
 `inbox-preflight.sh` reports which of these names are set (names only).
 

@@ -303,6 +303,24 @@ struct InboxUploaderTests {
         #expect(InboxStubProtocol.requests.count == 1)
     }
 
+    @Test func cancelAllStopsOnlyThatAccountsSendsAndRemovesTheirBodyFiles() async throws {
+        let h = harness(); defer { h.cleanUp() }
+        let mine = try queueText(h.outbox, "my own hotel booking")
+        let theirs = try h.outbox.enqueueText("bob's note", scope: "bob", captureID: UUID())
+        InboxStubProtocol.install { _ in .hang }
+        #expect(await h.uploader.drain(scope: scope).started == 1)
+        #expect(await h.uploader.drain(scope: "bob").started == 1)
+        let bodies = h.outbox.directory.appendingPathComponent("uploads")
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: bodies.path)) ?? []).count == 2)
+
+        await h.uploader.cancelAll(scope: scope)
+        for _ in 0..<100 where ((try? FileManager.default.contentsOfDirectory(atPath: bodies.path)) ?? []).count > 1 { try await Task.sleep(nanoseconds: 20_000_000) }
+        // Alice's task is cancelled and its body is gone; Bob's send and body are untouched; nothing moved to "failed".
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: bodies.path)) ?? []).count == 1)
+        #expect(try h.outbox.item(id: mine.id, scope: scope)?.status == .localPending)
+        #expect(try h.outbox.item(id: theirs.id, scope: "bob")?.status == .localPending)
+    }
+
     @Test func cancellingOneItemOfARequestSendsTheOthersAgain() async throws {
         let h = harness(); defer { h.cleanUp() }
         let capture = UUID()

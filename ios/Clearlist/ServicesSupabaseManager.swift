@@ -910,7 +910,11 @@ final class SupabaseManager: ObservableObject {
         session = nil
         // Smart Inbox: a forced sign-out (a refresh the server refused) comes here too, so the inbox's outbox,
         // cache and capture key for the account go with the session, not only through Settings (S1-L7).
-        if leaving != "guest" { InboxStore.shared.forget(scope: leaving) }
+        if leaving != "guest" {
+            InboxStore.shared.forget(scope: leaving)
+            // The push token may still be registered to the account that ended (forced, or offline): re-key it later.
+            ListAlerts.shared.sessionEnded()
+        }
     }
 
     /// Refresh the access token using the stored refresh token.

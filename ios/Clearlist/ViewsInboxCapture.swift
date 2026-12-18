@@ -21,6 +21,9 @@ import UIKit
 import VisionKit
 #endif
 
+/// Thrown by `InboxPickedPhoto` for a photo over the 10 MB the outbox takes.
+struct InboxPhotoTooLarge: Error {}
+
 /// A photo the system picker lends as a file, copied to our own temporary file (the lent one is deleted on return).
 struct InboxPickedPhoto: Transferable {
     let url: URL
@@ -29,10 +32,13 @@ struct InboxPickedPhoto: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .image) { received in
             let type = UTType(filenameExtension: received.file.pathExtension) ?? .jpeg
+            // Too large to save: refused before it is copied (S2-22, P1-L6).
+            if InboxCaptureTemp.isTooLarge(received.file) { throw InboxPhotoTooLarge() }
             let copy = FileManager.default.temporaryDirectory
                 .appendingPathComponent("inbox-photo-\(UUID().uuidString)")
                 .appendingPathExtension(received.file.pathExtension.isEmpty ? "jpg" : received.file.pathExtension)
             try FileManager.default.copyItem(at: received.file, to: copy)
+            InboxCaptureTemp.protect(copy)
             return InboxPickedPhoto(url: copy, type: type)
         }
     }
@@ -52,20 +58,41 @@ final class InboxCaptureModel {
         return InboxAppCapture(outbox: InboxOutbox.appGroup(), scope: { account })
     }
     private var task: Task<Void, Never>?
+    /// The picker's files are still being copied: a second Add waits, and the files that follow are this capture's own.
+    private var loading = false
 
     var isSaving: Bool { state == .saving }
 
     func cancel() { task?.cancel() }
 
-    /// Saves `items`, then removes `cleanup` (temporary copies) and nudges the upload.
-    func save(_ items: [InboxIntentItem], scoped: [URL] = [], cleanup: [URL] = []) {
-        guard !isSaving else { return }
+    /// Marks the capture busy while the picker's files are copied, so a second Add can't start meanwhile and have its
+    /// files dropped. False when a capture is already under way (nothing was copied yet, so nothing is left behind).
+    func beginLoading() -> Bool {
+        guard !isSaving else { return false }
+        state = .saving
+        loading = true
+        return true
+    }
+
+    /// Lets go of what a capture that won't run was holding: the security-scoped access and the temporary copies.
+    static func release(scoped: [URL], cleanup: [URL]) {
+        for url in scoped { url.stopAccessingSecurityScopedResource() }
+        for url in cleanup { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Saves `items`, then removes `cleanup` (temporary copies) and nudges the upload. Whatever happens, `scoped` and
+    /// `cleanup` are released: a save refused because another is running removes its copies at once (P1-L6).
+    /// `tooLarge` and `failed` count what the caller already turned away.
+    func save(_ items: [InboxIntentItem], scoped: [URL] = [], cleanup: [URL] = [], tooLarge: Int = 0, failed: Int = 0) {
+        guard !isSaving || loading else { Self.release(scoped: scoped, cleanup: cleanup); return }
+        loading = false
         state = .saving
         let capture = capture()
         task = Task { [weak self] in
-            let result = await capture.save(items)
-            for url in scoped { url.stopAccessingSecurityScopedResource() }
-            for url in cleanup { try? FileManager.default.removeItem(at: url) }
+            var result = await capture.save(items)
+            result.tooLarge += tooLarge
+            result.failed += failed
+            Self.release(scoped: scoped, cleanup: cleanup)
             if result.savedCount > 0, let scope = capture.scope() { await InboxUploader.app?.drain(scope: scope) }
             self?.state = .done(result.message)
         }
@@ -170,16 +197,21 @@ struct InboxCapturePresentations: ViewModifier {
     }
 
     private func savePhotos(_ picked: [PhotosPickerItem]) {
+        guard model.beginLoading() else { return }
         Task {
             var items: [InboxIntentItem] = []
             var temps: [URL] = []
+            var tooLarge = 0, failed = 0
             for item in picked {
-                if let photo = try? await item.loadTransferable(type: InboxPickedPhoto.self) {
-                    temps.append(photo.url)
-                    items.append(.file(photo.url, name: photo.url.lastPathComponent, type: photo.type))
-                }
+                do {
+                    if let photo = try await item.loadTransferable(type: InboxPickedPhoto.self) {
+                        temps.append(photo.url)
+                        items.append(.file(photo.url, name: photo.url.lastPathComponent, type: photo.type))
+                    } else { failed += 1 }
+                } catch is InboxPhotoTooLarge { tooLarge += 1 }
+                catch { failed += 1 }
             }
-            model.save(items, cleanup: temps)
+            model.save(items, cleanup: temps, tooLarge: tooLarge, failed: failed)
         }
     }
 
@@ -193,7 +225,8 @@ struct InboxCapturePresentations: ViewModifier {
             let longest = max(page.size.width, page.size.height) * page.scale
             let scaled = longest > 2600 ? page.preparingThumbnail(of: CGSize(width: page.size.width * 2600 / longest,
                                                                              height: page.size.height * 2600 / longest)) ?? page : page
-            guard let data = scaled.jpegData(compressionQuality: 0.7), (try? data.write(to: url, options: .atomic)) != nil else { continue }
+            guard let data = scaled.jpegData(compressionQuality: 0.7), (try? data.write(to: url, options: [.atomic, .completeFileProtection])) != nil
+            else { continue }
             temps.append(url)
             items.append(.file(url, name: "Scan \(index + 1).jpg", type: .jpeg))
         }
@@ -222,7 +255,8 @@ struct InboxDocumentScanner: UIViewControllerRepresentable {
         init(onFinish: @escaping ([UIImage]) -> Void) { self.onFinish = onFinish }
 
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-            onFinish((0..<scan.pageCount).map { scan.imageOfPage(at: $0) })
+            // Only the pages that will be kept are turned into images (the capture takes 10 at most).
+            onFinish((0..<min(scan.pageCount, InboxShareCapture.maxItems)).map { scan.imageOfPage(at: $0) })
         }
         func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { onFinish([]) }
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) { onFinish([]) }

@@ -32,7 +32,8 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
   - four lows whose fixes were a few lines with a clear test: P1-L9, P1-L10, P1-L11 (argument parsing) and P1-L2.
 - **Commits:** the review `1226323c`; P1-H1 `d8dee72b`; P1-H2 `d72ae9ed`; P1-M1 `74945caf`; P1-L9, P1-L10 and P1-L11 `c3648046`; P1-M2 and P1-L2 (iOS) `a4cfed76`; the red-team tests and the document corrections in the final S2-18 commit.
 - **Proof:** BE 1533/1533 (22 new: 21 in `inbox-redteam`, 1 shared vector); `deno check` clean on every entry point; iOS build-for-testing succeeds with `ClearlistSafari` and `ClearlistShare` (the iOS tests await B1).
-- **No database change was needed.** No finding in SQL was high or critical, and the cheap SQL fixes would have changed fixtures that many tests share (P1-L13). So there is no `20261218130000_inbox_security_p1.sql` and no ROLLOUT line. The name stays free for the first SQL follow-up.
+- **No database change was needed in S2-18.** No finding in SQL was high or critical, and the cheap SQL fixes would have changed fixtures that many tests share (P1-L13). So there is no `20261218130000_inbox_security_p1.sql` and no ROLLOUT line; that name stays unused. The SQL lows went into `20261218130100_inbox_p1_lows.sql` (S2-22, below).
+- **Follow-up batch S2-22** closes the open lows except P1-L4 and P1-L5 (Android, A-04), P1-L8 and P1-L14 (owner decisions) and P1-M3. Backend: `20261218130100_inbox_p1_lows.sql` (ROLLOUT step A, forty-fifth file), `inbox-worker` (`handler.ts`, `reconcile.ts`), `inbox-preflight.sh` and `inbox-rollout.md`; tests in `inbox-p1-lows.test.mjs`, `inbox-reconcile.test.mjs` and `inbox-deploy-scripts.test.mjs`. iOS: `ServicesInboxReconcile`, `ServicesInboxApplier`, `ServicesInboxUploader`, `ServicesInboxStore`, `ServicesInboxExport`, `ServicesInboxAppCapture`, `ViewsInboxCapture`, `AppIntentsSaveToClearListIntent`, `ServicesListAlerts`, `ServicesSupabaseManager`, `ServicesInboxOutbox` and the Safari, share and intent captures; tests in `InboxReconcileApplyTests`, `InboxUploaderTests`, `InboxStoreTests`, `InboxExportTests`, `InboxOCRTests`, `ListAlertsTests`, `SafariHandlerTests` and `SaveToClearListIntentTests` (awaiting B1).
 - **The release gate's four conditions** (BRIEF §5) hold on the fixed code; see "The gate's four conditions".
 - **Regression tests:** `supabase/tests/inbox-redteam.test.mjs`. It holds the cross-tenant, billing, injection, rule-bypass, reconcile-hijack, export and delete-scope, and parser-bomb cases, plus one test per fix.
 
@@ -43,22 +44,22 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
 | P1-M1 | Medium | Notifier, checks | A trip with one far-future plan stalls the notifier (and the Heads Up sheet) | Fixed (S2-18), TS and Swift |
 | P1-M2 | Medium | iOS, Android | The smart-filing switch is shared by every account on a device and survives sign-out | iOS fixed (S2-18); Android to the lead |
 | P1-M3 | Medium | Retention | Extracted fields, quotes and action payloads survive the body purge | Open: owner decision (fact 3) |
-| P1-L1 | Low | iOS, server | The reconcile writer trusts plan ids beyond the target's own | Open: iOS and A-05, before auto-file |
+| P1-L1 | Low | iOS, server | The reconcile writer trusts plan ids beyond the target's own | Fixed on iOS and the server (S2-22); A-05 (Android) still to do |
 | P1-L2 | Low | iOS | Titles are clipped by grapheme, but the server counts code points | Fixed (S2-18) |
-| P1-L3 | Low | iOS | Delete and `forget` don't stop uploads already in flight | Open: iOS |
+| P1-L3 | Low | iOS | Delete and `forget` don't stop uploads already in flight | Fixed (S2-22) |
 | P1-L4 | Low | Android | A previewed original can outlive the preview and the account | Open: Android (lead) |
 | P1-L5 | Low | Android | A capture key is registered at every sign-in, Smart Inbox off or on | Open: Android (lead) |
-| P1-L6 | Low | iOS | In-app capture checks sizes late and can leave temporary copies | Open: iOS |
-| P1-L7 | Low | iOS, push | A push token stays with the old account after a forced or offline sign-out | Open: iOS |
+| P1-L6 | Low | iOS | In-app capture checks sizes late and can leave temporary copies | Fixed (S2-22) |
+| P1-L7 | Low | iOS, push | A push token stays with the old account after a forced or offline sign-out | Fixed (S2-22): re-keyed at the next signed-in launch or sign-in |
 | P1-L8 | Low | iOS | "Save to ClearList" runs from the Lock Screen | Open: owner decision |
 | P1-L9 | Low | ICS | A huge `DURATION` throws, and the calendar goes to the model, charged | Fixed (S2-18) |
 | P1-L10 | Low | Model replies | The reply's fence strip is quadratic | Fixed (S2-18) |
-| P1-L11 | Low | Deploy scripts | An option given last loops forever; credentials on argv; a Vault literal | Loop fixed (S2-18); the rest open: ops |
-| P1-L12 | Low | Worker secrets | Nothing stops the cron secret equalling the kick secret | Open: S2-16 follow-up |
-| P1-L13 | Low | SQL | A service-role writer can store `approved` with policy `review` | Open: backend follow-up |
+| P1-L11 | Low | Deploy scripts | An option given last loops forever; credentials on argv; a Vault literal | Fixed (loop S2-18; argv and Vault S2-22) |
+| P1-L12 | Low | Worker secrets | Nothing stops the cron secret equalling the kick secret | Fixed (S2-22) |
+| P1-L13 | Low | SQL | A service-role writer can store `approved` with policy `review` | Fixed (S2-22), in the writer |
 | P1-L14 | Low | Reconcile | The "keyed" reference hashes have no key | Open: owner decision, with P1-M3 |
-| P1-L15 | Low | Notifier | Only the first 200 owners by id are ever notified | Open: backend follow-up |
-| P1-L16 | Low | Safari, intents | Guest-mode captures are kept on the device and never sent | Open: iOS (with P1-M2) |
+| P1-L15 | Low | Notifier | Only the first 200 owners by id are ever notified | Fixed (S2-22) |
+| P1-L16 | Low | Safari, intents | Guest-mode captures are kept on the device and never sent | Fixed (S2-22): refused, and any left are purged |
 | P1-I1 to P1-I11 | Info | | See "Information" | |
 
 ## High
@@ -159,11 +160,16 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
   - The server allows an automatic `trip.update_plans` of times and places when every auto-file gate is open (`reconcile.ts:753-755`). That would change a plan whose trip has since been shared, with no review. It would be an unauthorised shared action.
   - **Today it can't happen:** `thresholdMet` is never passed in production (`inbox-worker/index.ts`), so nothing is filed automatically in Part 1. A server fault, or the user's own `correct` (which pins only `new_ids`, `20261218100200:646-661`), can still repoint the ids.
   - **Fix before auto-file is enabled (iOS and A-05):** in `readiness`, require every id to be in the target's `new_ids` and on a personal, in-scope, unshared list; otherwise send it to review. On the server, `inbox_decide('correct')` should pin `target` and `plans[].id` as it pins `new_ids`.
+  - **Fixed (S2-22), iOS and server; A-05 still to do.**
+    - iOS: `readiness` and `write` take the ids the target action's own apply recorded here (`InboxAppliedLedger`, which holds only records this device inserted from the claimed `new_ids`). Any other id, a target this device never recorded, or a plan on a trip that is shared, deleted or another account's backup goes to review with a note, and the writer skips such a plan itself even if the claimed payload differs from the row that was checked.
+    - Server: `inbox_worker_write` and `inbox_decide('correct')` refuse an update, a cancellation or a refund whose target is not the same owner's action or whose plan or receipt ids that action did not create (`inbox_action_target_error`); `inbox_reconcile_lookup` answers `origin_ids` and `reconcile.ts` flags `no_target` for any leg outside them. A correction also no longer stores a NULL payload for kinds with no ids to keep (a latent bug the new test found).
+    - Tests: `inbox-p1-lows.test.mjs` (worker write, correction, lookup), `inbox-reconcile.test.mjs` (the `reconcile.ts` side) and `InboxReconcileApplyTests` (iOS).
 - **P1-L2. Titles are clipped by grapheme on iOS, but the server counts code points.** `InboxSafariPage` takes `prefix(300)` (`ServicesInboxSafariCapture.swift:35`) and `clip500` takes `prefix(500)` (`UtilitiesInboxMultipart.swift:306-309`). 300 flag emoji are 600 code points. **Proof (executed, reviewer B):** the server answers 400 `invalid_envelope`, and the uploader marks both the link and the selection failed. A hostile page can make its own save fail, and so can a long title in emoji or an Indic script. **Fixed:** both clip by Unicode scalars, keeping whole characters (`InboxLimits.clip`, the same rule as `ServerBounds.text`, which the extensions don't build), as Android does (`ServerBounds.kt:392`). Test: `SafariHandlerTests.titlesAreCutByScalarsAsTheServerCountsThem` (awaiting B1).
 - **P1-L3. Delete and `forget` don't stop uploads already in flight.**
   - `inbox_delete_my_data` keeps capture keys (`20261218120300:7-8`), and `forget` leaves the background tasks and their `uploads/*.body` files alone (`ServicesInboxUploader.swift:298-318`).
   - An upload that finishes after the delete creates an import holding the document the user just deleted. After sign-out, the body file stays in the App Group until the task ends or the 2-day sweep.
   - **Fix (iOS):** revoke the device's key before calling the delete RPC. In `forget`, cancel the scope's tasks and delete their body files.
+  - **Fixed (S2-22):** `InboxUploader.cancelAll(scope:)` cancels the scope's tasks and removes their body files. `forget` calls it, and "Delete Smart Inbox Data" calls it before the server call. A send in a share extension's own session isn't reachable from the app; it ends with its session, and the server-side delete removes what it made once the key is revoked. Tests: `InboxUploaderTests`, `InboxStoreTests`, `InboxExportTests`.
 - **P1-L4. Android: a previewed original can outlive the preview and the account.** `InboxOriginals.removeAll()` is never called (`InboxViewModel.kt:44-45`). `release` runs only from the viewer's close button (`InboxSheet.kt:450-453`), and `forget` (`InboxStore.kt:196-205`) leaves `cacheDir/inbox-original`. **Fix (for the lead):** call `removeAll` at launch and in `forget`.
 - **P1-L5. Android registers a capture key at every sign-in, Smart Inbox off or on.** `InboxAccountLifecycle.follow` → `ensureRegistered` (`:41-53`); iOS registers only once smart filing is on. Every Android user gets a live submit credential and a `capture_key.registered` event without opting in. **Fix (for the lead):** gate it on `InboxSmartFiling`.
 - **P1-L6. iOS in-app capture checks sizes late and can leave temporary copies.**
@@ -173,11 +179,13 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
   - The intent writes `IntentFile.data` to a file before any size check (`AppIntentsSaveToClearListIntent.swift:66-68`).
   - The temporary files have the default protection class, and nothing sweeps them at launch.
   - **Fix (iOS):** clean up on every early return, check the size before OCR and before writing, keep 10 pages in the delegate, and sweep `inbox-photo-*` and `inbox-scan-*` at launch.
+  - **Fixed (S2-22):** a refused save removes its copies at once; the picker's capture is busy from the first copy (`beginLoading`), so a second Add can't drop files; the photo is size-checked before it is copied, the file before OCR, the intent's data before it is written; the delegate makes images of the first 10 pages only; the copies are written with complete file protection; and a launch sweep removes `inbox-photo-*` and `inbox-scan-*`. Tests: `InboxOCRTests`.
 - **P1-L7. A push token stays with the old account after a forced or offline sign-out.**
   - `forgetDevice` runs only from Settings and gives up after 5 s (`ServicesListAlerts.swift:197-211`). The forced sign-out (`ServicesSupabaseManager.swift:905-913`) doesn't call it.
   - The row keeps `user_id = A` (`20261018120000:16-21`), and `inbox_notify_context` sends to it (`20261218120100:48-49`). A signed-out device keeps getting A's "N items need a look".
   - **Bounded:** the payload has no content. B's sign-in moves the token to B (`ON CONFLICT`, `:70-73`), so A's pushes never reach B.
   - **Fix (iOS):** keep a pending unregister and retry it at the next signed-in launch.
+  - **Fixed (S2-22):** every sign-out notes the token (`ListAlerts.sessionEnded`) unless Settings already unregistered it; the next signed-in launch or sign-in registers it to whoever is signed in, which moves it, and clears the note (a failed registration keeps it). While nobody signs in the server can't be told, so the bounded exposure (content-free pushes to a signed-out phone) lasts until then. Tests: `ListAlertsTests`.
 - **P1-L8. "Save to ClearList" runs from the Lock Screen.** `SaveToClearListIntent` sets no `authenticationPolicy` (`AppIntentsSaveToClearListIntent.swift:19-25`). Anyone holding the locked phone can add items to the owner's inbox through Siri or the Action Button. They go to review, and nothing is read back. **Owner decision:** `.requiresAuthentication` costs a Face ID prompt on a locked phone.
 - **P1-L9. A huge ICS `DURATION` throws, and the calendar goes to the model, charged.** `DURATION:P99999999D` (`ics.ts:220`, `isoDay`) and `PT2400000000H` (`:172`) throw `RangeError: Invalid time value`. The router catches it (`router.ts:136`), but the calendar is then read by the model at the sharer's cost, and reconciliation stands down. PARSERS §0 says the parser never throws. **Fixed:** durations over 366 days are read as none, and an end that isn't a valid time is dropped.
 - **P1-L10. The model reply's fence strip is quadratic.** `_shared/json.ts:7` strips a closing fence with `/\s*```$/`. **Proof (executed, reviewer A):** a reply holding 32,000 spaces took 3.0 s, and 64,000 (the reply cap) took 18.6 s. Only a model reply reaches it, and output tokens are capped. **Fixed:** `endsWith` plus `trimEnd`, the same result.
@@ -186,19 +194,24 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
   - **Open (ops):**
     - credentials appear on argv, visible in `ps`: `psql "$INBOX_PREFLIGHT_DB_URL"` (`inbox-preflight.sh:85`) and `secrets set ANTHROPIC_API_KEY=…` (`inbox-rollout.md:28-31`). Use `--env-file` from stdin for the key, and libpq environment variables or a service file for psql;
     - `vault.create_secret('<literal>')` puts the value in the statement, so a failing rerun logs it in the Postgres error log. Set Vault secrets in the dashboard, or with psql's `\bind`.
+  - **Fixed (S2-22):** `inbox-preflight.sh` reads the libpq environment (`PGSERVICE`, or `PGHOST` and friends) and the query from stdin, and says that `INBOX_PREFLIGHT_DB_URL` is no longer read. `inbox-rollout.md` sets the Anthropic key through `--env-file /dev/stdin`, and the Vault secrets through `select vault.create_secret($1, '<name>') \bind :s \g` with the value taken from the environment (needs psql 16 or later), so no value is in an argument or a statement. Tests: `inbox-deploy-scripts.test.mjs`. `ROLLOUT.md`'s step B commands use `CLEARLIST_DB_URL` on argv; they are not an inbox script and stay as they are.
 - **P1-L12. Nothing stops the cron secret equalling the kick secret.** The split (S2-20) only helps when the two differ: if `INBOX_CRON_SECRET` equals `INBOX_WORKER_SECRET`, the kick secret starts every mode (`handler.ts:103`). Until the cron secret is set, the worker secret starts every mode by design, and preflight only warns. **Fix (S2-16 follow-up):** preflight compares the two digests (never printing them) and blocks on equality. Make the cron secret a blocker before the live model.
+  **Fixed (S2-22):** the worker refuses `batch-submit` and `batch-poll` with 503 (and logs the reason without any value) when both secrets are set and equal; instant passes still run. Preflight compares the digests, prints neither, and blocks on equality. The cron secret stays a warning until set, because the one-secret rollout order is still supported; make it a blocker by hand before the live model. Tests: `inbox-p1-lows.test.mjs`, `inbox-deploy-scripts.test.mjs`.
 - **P1-L13. A service-role writer can store `approved` with policy `review`.**
   - `inbox_worker_write` accepts any state and policy pair (`20261218100300:209`). The auto-file gate only fires on `policy = 'auto'` (`20261218110200:398`), and the review-only CHECK only refuses `auto` for cancellations and refunds.
   - So `{state: approved, policy: review}` from the service role would reach a device with no person's decision, a cancellation or a refund included.
   - The worker never writes it (`pipeline.ts:541`, `:735` pair `approved` only with `auto`), so this is defence in depth.
   - **Fix (backend follow-up):** in the next `inbox_worker_write` replacement, refuse `approved` unless the policy is `auto`. A table trigger would also catch the many test fixtures that seed approvals as the service role, so the change is wider than it looks.
+  - **Fixed (S2-22):** `inbox_worker_write` refuses `{approved, review}` (`invalid_request`). A trigger or CHECK on the table was not used: a person's approval through `inbox_decide` legitimately stores that pair, and so do the fixtures. Test: `inbox-p1-lows.test.mjs`.
 - **P1-L14. The "keyed" reference hashes have no key.**
   - `keyedHash` is SHA-256 of a label, the owner id and the value (`reconcile.ts:40-45`). Two owners' hashes differ, so nothing crosses accounts.
   - A booking reference has about 31 bits (6 characters). Anyone with a database copy recovers it in seconds from the hash and the owner id. The same holds for a receipt's merchant, day and total.
   - So the hashes don't keep references private after the body purge, as the docs imply. They are service-role only and never exported.
   - **Fix (owner decision, with P1-M3):** an HMAC with a server secret (`INBOX_REF_KEY`). Every hash would change, so it must ship before the inbox does, or come with a re-key.
 - **P1-L15. Only the first 200 owners by id are ever notified.** `inbox_notify_owners` orders by `owner_id` and cuts at `p_limit` (200) before it filters (`20261218120100:62-71`). With more eligible accounts, those with later ids never get a digest or an urgent alert. It isn't a leak, but it does break alerts. **Fix (backend follow-up):** a cursor that rotates, or `ORDER BY` the last notification.
+  **Fixed (S2-22):** `inbox_notify_owners` filters to accounts that want a digest or an alert before it cuts at `p_limit`, starts after the last account the previous call returned (`inbox_notify_cursor`, one row) and wraps around, so every eligible account is reached over successive passes. Tests: `inbox-p1-lows.test.mjs`.
 - **P1-L16. Guest-mode captures are kept on the device and never sent.** In guest mode (sign-in skipped), the Safari extension, the intent and the share path save under `guest`. The popup says "Saved on device. ClearList sends it when it can.", but nothing ever sends or removes them (`forget` skips guest, `ServicesSupabaseManager.swift:913`). **Fix (iOS, with P1-M2):** refuse captures for `guest`, with a "Sign in to use Smart Inbox" answer.
+  **Fixed (S2-22):** the outbox refuses to enqueue for `guest` (`signInRequired`), the Safari extension, the intent, the in-app capture and the share extension answer "Sign in to ClearList to use Smart Inbox. Nothing was saved." (the share extension's old flows for links, text and PDFs are unchanged), and the app removes any guest-scope item left in the outbox at launch. Tests: `SafariHandlerTests`, `SaveToClearListIntentTests`, `InboxOCRTests`.
 
 ## Information
 
@@ -359,7 +372,6 @@ These need staging or a device (B1, B2, B3, B6):
 ## For the lead
 
 - **Android (A-04, A-05):** P1-M2 (clear and stop backing up the smart-filing switch), P1-L4, P1-L5 and P1-I3. P1-L1 applies to A-05's reconcile writer too.
-- **iOS follow-up:** P1-L1, P1-L3, P1-L6, P1-L7, P1-L16, P1-I4 to P1-I6 and P1-I11. P1-L8 needs the owner's decision.
-- **Backend follow-up:** P1-L13, P1-L15 and the server half of P1-L1.
-- **Ops (S2-16):** P1-L11 (argv and Vault) and P1-L12.
+- **iOS follow-up:** P1-I4 to P1-I6 and P1-I11 (P1-L1, L3, L6, L7 and L16 were fixed in S2-22). P1-L8 needs the owner's decision.
+- **Backend and ops:** nothing open (P1-L1 server half, L11, L12, L13 and L15 were fixed in S2-22).
 - **Owner decisions:** P1-M3 and P1-L14 (what derived data to keep, and keyed hashes), and P1-L8.

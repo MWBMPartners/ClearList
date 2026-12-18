@@ -131,6 +131,10 @@ final class ListAlerts {
     private let sleep: @Sendable (Duration) async -> Void
     private let pendingKey = "clearlist.listAlerts.pending"
     private let tokenKey = "clearlist.listAlerts.deviceToken"
+    /// The token a sign-out left registered to the account it ended (forced or offline: S2-22, P1-L7).
+    private let leftBehindKey = "clearlist.listAlerts.tokenLeftBehind"
+    /// The token an unregister already removed from the server, so the sign-out that follows doesn't mark it again.
+    private let unregisteredKey = "clearlist.listAlerts.unregisteredToken"
     private var pending: Pending
     private var timers: [String: Task<Void, Never>] = [:]
 
@@ -147,6 +151,9 @@ final class ListAlerts {
     /// This device's APNs token, hex, once iOS has handed one over.
     var deviceToken: String? { defaults.string(forKey: tokenKey) }
 
+    /// True while a sign-out may have left this device's token registered to the account that ended (diagnostics, tests).
+    var tokenLeftBehind: Bool { defaults.string(forKey: leftBehindKey) != nil }
+
     /// Waiting reports (tests and diagnostics).
     var waiting: Pending { pending }
 
@@ -156,6 +163,8 @@ final class ListAlerts {
     /// permission the first time (from a shared list); otherwise only an
     /// existing permission is used.
     func enable(prompting: Bool) async {
+        // A sign-out that couldn't unregister (forced, or offline) re-keys the token as soon as someone is signed in.
+        await resolveLeftBehindToken()
         #if canImport(UIKit)
         let center = UNUserNotificationCenter.current()
         var status = await center.notificationSettings().authorizationStatus
@@ -189,7 +198,27 @@ final class ListAlerts {
 
     func uploadToken() async {
         guard let token = deviceToken, backend.isAuthenticated else { return }
-        try? await backend.registerPushDevice(token: token, environment: Self.environment)
+        do {
+            try await backend.registerPushDevice(token: token, environment: Self.environment)
+            // The server now keys the token to the signed-in account, wherever it was before.
+            defaults.removeObject(forKey: leftBehindKey)
+            defaults.removeObject(forKey: unregisteredKey)
+        } catch {}
+    }
+
+    /// The session ended (a sign-out, forced or not). When the device was not unregistered first, the server still
+    /// sends the old account's content-free pushes to it until another account signs in and takes the token. Remember
+    /// that, and re-key the token at the next launch or sign-in (`resolveLeftBehindToken`).
+    func sessionEnded() {
+        guard let token = deviceToken, defaults.string(forKey: unregisteredKey) != token else { return }
+        defaults.set(token, forKey: leftBehindKey)
+    }
+
+    /// Re-keys a token a sign-out left behind to whoever is signed in now (registering moves it); does nothing
+    /// signed out (nothing can be authorised), and keeps the note until a registration succeeds.
+    func resolveLeftBehindToken() async {
+        guard defaults.string(forKey: leftBehindKey) != nil, backend.isAuthenticated else { return }
+        await uploadToken()
     }
 
     /// Before signing out: report what's waiting, then stop this device getting
@@ -200,7 +229,13 @@ final class ListAlerts {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { @MainActor in
                 await self.reportEverything()
-                if let token { try? await self.backend.unregisterPushDevice(token: token) }
+                if let token {
+                    do {
+                        try await self.backend.unregisterPushDevice(token: token)
+                        self.defaults.set(token, forKey: self.unregisteredKey)
+                        self.defaults.removeObject(forKey: self.leftBehindKey)
+                    } catch {}
+                }
             }
             group.addTask { try? await Task.sleep(for: .seconds(5)) }
             await group.next()

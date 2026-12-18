@@ -138,6 +138,52 @@ test("preflight: a missing worker secret is a blocker", withCheckout({}, c => {
   assert.match(out(r), /BLOCKER\s+INBOX_WORKER_SECRET is not set/);
 }));
 
+test("P1-L12: preflight blocks when the cron secret's digest equals the worker secret's, and prints neither", withCheckout({}, c => {
+  const stub = readFileSync(join(c.stub.bin, "supabase"), "utf8");
+  writeFileSync(join(c.stub.bin, "supabase"), stub.replace(/(echo "  INBOX_WORKER_SECRET[^\n]*\n)/, `$1    echo "  INBOX_CRON_SECRET   | ${DIGEST}"\n`));
+  const r = run(c, "inbox-preflight.sh", ["--project-ref", REF]);
+  assert.equal(r.status, 1, out(r));
+  assert.match(out(r), /BLOCKER\s+INBOX_CRON_SECRET equals INBOX_WORKER_SECRET/);
+  assert.ok(!out(r).includes(DIGEST), "no digest in the output");
+  // Different digests: fine, and it says so.
+  writeFileSync(join(c.stub.bin, "supabase"), stub.replace(/(echo "  INBOX_WORKER_SECRET[^\n]*\n)/, `$1    echo "  INBOX_CRON_SECRET   | OTHERDIGEST987654321"\n`));
+  const ok2 = run(c, "inbox-preflight.sh", ["--project-ref", REF]);
+  assert.equal(ok2.status, 0, out(ok2));
+  assert.match(out(ok2), /ok\s+the cron and kick secrets differ/);
+  assert.ok(!out(ok2).includes("OTHERDIGEST987654321"));
+}));
+
+test("P1-L11: no credential ever goes on a command line: the database login comes from the libpq environment, the query from stdin", withCheckout({}, c => {
+  const psqlLog = join(c.dir, "psql.log");
+  writeFileSync(join(c.stub.bin, "psql"), `#!/usr/bin/env bash
+echo "ARGS: $*" >> "${psqlLog}"
+cat > /dev/null
+echo "pg_cron|t"
+`);
+  chmodSync(join(c.stub.bin, "psql"), 0o755);
+  const PW = "PGPASSWORD-CANARY-9";
+  // A connection URL in the old variable is not used, and says so.
+  let r = spawnSync("bash", [join(c.repo, "supabase", "scripts", "inbox-preflight.sh"), "--project-ref", REF],
+    { cwd: c.repo, env: { ...env(c), INBOX_PREFLIGHT_DB_URL: `postgres://u:${PW}@db.example/postgres` }, encoding: "utf8" });
+  assert.match(out(r), /INBOX_PREFLIGHT_DB_URL is no longer read/);
+  assert.ok(!out(r).includes(PW));
+  assert.equal(existsSync(psqlLog), false, "psql wasn't run from the URL");
+  // The libpq environment is used, with nothing after the options.
+  r = spawnSync("bash", [join(c.repo, "supabase", "scripts", "inbox-preflight.sh"), "--project-ref", REF],
+    { cwd: c.repo, env: { ...env(c), PGHOST: "db.example", PGPASSWORD: PW }, encoding: "utf8" });
+  assert.match(out(r), /ok\s+pg_cron/);
+  const calls = readFileSync(psqlLog, "utf8");
+  assert.ok(!calls.includes(PW) && !calls.includes("db.example") && !/postgres(ql)?:\/\//.test(calls), calls);
+  assert.ok(!out(r).includes(PW));
+}));
+
+test("P1-L11: the rollout notes put no secret or connection string on a command line, and no Vault literal in the SQL", () => {
+  const notes = readFileSync(join(SCRIPTS, "inbox-rollout.md"), "utf8");
+  assert.doesNotMatch(notes, /create_secret\('%s'|create_secret\('<|psql "\$|--db-url|secrets set ANTHROPIC_API_KEY=/);
+  assert.match(notes, /create_secret\(\$1, 'inbox_worker_secret'\) \\bind/);
+  for (const f of readdirSync(SCRIPTS)) assert.doesNotMatch(readFileSync(join(SCRIPTS, f), "utf8").replace(/^.*(never|no longer).*$/gim, ""), /create_secret\s*\(\s*'/, f);
+});
+
 // ── Deploy: dry run ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 test("deploy: with no ref it only plans and never calls supabase", withCheckout({}, c => {

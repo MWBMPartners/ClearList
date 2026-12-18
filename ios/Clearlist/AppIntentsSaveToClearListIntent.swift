@@ -58,14 +58,18 @@ struct SaveToClearListIntent: AppIntent {
             for url in scratch { try? FileManager.default.removeItem(at: url) }
         }
         var unreadable = 0
+        var tooLarge = 0
         for file in files ?? [] {
             if let url = file.fileURL {
                 if url.startAccessingSecurityScopedResource() { scoped.append(url) }
                 items.append(.file(url, name: file.filename, type: file.type))
             } else {
+                // Over 10 MB: refused before anything is written (S2-22, P1-L6).
+                let data = file.data
+                guard Int64(data.count) <= InboxOutbox.maxFileBytes else { tooLarge += 1; continue }
                 let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + file.filename)
                 do {
-                    try file.data.write(to: temp, options: .atomic)
+                    try data.write(to: temp, options: [.atomic, .completeFileProtection])
                     scratch.append(temp)
                     items.append(.file(temp, name: file.filename, type: file.type))
                 } catch { unreadable += 1 }
@@ -76,6 +80,7 @@ struct SaveToClearListIntent: AppIntent {
 
         var result = capture.save(items)
         result.failed += unreadable
+        result.tooLarge += tooLarge
         if result.savedCount > 0, let scope = account {
             // The outbox write is done; the background session carries the upload on.
             await InboxUploader.app?.drain(scope: scope)
