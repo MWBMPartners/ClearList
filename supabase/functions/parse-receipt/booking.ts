@@ -18,7 +18,8 @@ RULES:
 4. Dates (YYYY-MM-DD) and times (24-hour HH:MM) are local to their place, exactly as printed. Never convert between time zones. If the year isn't printed, choose the one that puts the date on or after today, and inside the trip when one is given. Read numeric dates such as 06/07 in the traveller's date format region. If only a date is printed, leave the time empty.
 5. place: where it happens. For transport, the airport or station: its name as printed, code (the IATA airport code or station code when printed or certain), city and country. timeZone: the IANA time zone of the place ("Europe/London" for Heathrow) only when you are sure. address only when printed.
 6. priceAmount and priceCurrency: the total paid or due for this entry as printed, with its ISO 4217 code. If one price covers several entries, give it on the first of them only.
-7. details: at most one short line of useful extras (terminal, gate, seat, coach, platform, room type), else empty.`;
+7. details: at most one short line of useful extras (terminal, gate, seat, coach, platform, room type), else empty.
+8. Some details in the document are replaced by placeholders such as ⟦REF_1⟧ or ⟦ADDRESS_2⟧. A placeholder stands for the value it replaced: where that value belongs (a reference, a title, a place), copy the placeholder exactly, brackets included. Never invent one.`;
 
 const PLACE = {
   type: "object",

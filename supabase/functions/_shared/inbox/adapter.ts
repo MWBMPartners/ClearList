@@ -48,6 +48,10 @@ export type ExtractionInput = {
   timeZone: string;
   locale: string;
   structured: StructuredData | null;
+  /** Names (or e-mail addresses) known to belong to people here, such as the owner's display name and e-mail, so the
+   *  placeholders catch them however they are printed (G-D1, `_shared/pii`). Never sent. The worker sets none yet: its
+   *  load doesn't read the owner's profile. */
+  knownNames?: readonly string[];
 };
 
 /** The extraction input for one envelope item. `file` is the stored file's base64, passed only when it has no sidecar. */

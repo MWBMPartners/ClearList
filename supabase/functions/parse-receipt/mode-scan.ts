@@ -2,6 +2,7 @@
 import type { ReceiptStore, ScanQuota } from "./handler.ts";
 import { ANTHROPIC_URL, MODEL, readReply, type ProviderReply } from "./anthropic.ts";
 import { error as jsonError, json } from "../_shared/http.ts";
+import { type PiiContext, PiiMap, restoreJson, tokenise } from "../_shared/pii/tokenise.ts";
 
 export const UNEXPECTED_FORMAT = "Receipt parsing returned an unexpected format. Please try a clearer photo.";
 
@@ -33,9 +34,24 @@ export interface ModeSpec<B> {
   readTimeoutIsNetwork?: boolean;
 }
 
-/** Calls Claude for a reserved scan. Every path out records the outcome, and every failure gives the reserved scan back. */
+/** The body as the provider gets it (G-D1): its text (`ocrText`, `text`) with every personal value a placeholder, and
+ *  the map to restore them. Images and PDFs stay as they are (the device redacts those). */
+export function placeholderBody<B>(body: B, ctx: PiiContext = {}): { body: B; map: PiiMap } {
+  const fields = body as Record<string, unknown>;
+  for (const key of ["ocrText", "text"]) {
+    if (typeof fields[key] === "string" && fields[key] !== "") {
+      const t = tokenise(fields[key] as string, ctx);
+      return { body: { ...fields, [key]: t.text } as B, map: t.map };
+    }
+  }
+  return { body, map: new PiiMap() };
+}
+
+/** Calls Claude for a reserved scan. Every path out records the outcome, and every failure gives the reserved scan back.
+ *  The provider sees the body's text with placeholders; the reply is restored before it is parsed, so the device gets
+ *  the values and every validator sees what it would have seen. [pii] names the caller (G-D1). */
 export async function scanWithMode<B>(store: ReceiptStore, userID: string, q: ScanQuota, body: B, apiKey: string,
-  fetcher: typeof fetch, spec: ModeSpec<B>): Promise<Response> {
+  fetcher: typeof fetch, spec: ModeSpec<B>, pii: PiiContext = {}): Promise<Response> {
   const reservation = q.reservation_id!;
   const started = Date.now();
   let finished = false;
@@ -56,13 +72,15 @@ export async function scanWithMode<B>(store: ReceiptStore, userID: string, q: Sc
     return jsonError(status, message);
   };
   const m = spec.messages;
+  // The map lives in this call only: never logged, stored or sent.
+  const sent = placeholderBody(body, pii);
 
   try {
-    const refused = await spec.preflight?.(body, apiKey, fetcher);
+    const refused = await spec.preflight?.(sent.body, apiKey, fetcher);
     if (refused) return await fail(refused[0], refused[1], refused[2]);
     let res: Response;
     try {
-      res = await fetcher(ANTHROPIC_URL, spec.request(body, apiKey));
+      res = await fetcher(ANTHROPIC_URL, spec.request(sent.body, apiKey));
     } catch {
       console.error("Anthropic request failed");
       return await fail(504, m.network, "NETWORK");
@@ -92,7 +110,7 @@ export async function scanWithMode<B>(store: ReceiptStore, userID: string, q: Sc
     }
     let payload: unknown;
     try {
-      payload = spec.parse(reply.text as string, body);
+      payload = spec.parse(restoreJson(reply.text, sent.map) as string, body);
     } catch (error) {
       const known = spec.parseErrors(error);
       if (known) return await fail(known[0], known[1], known[2], reply);

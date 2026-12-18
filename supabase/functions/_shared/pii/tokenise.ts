@@ -1,0 +1,129 @@
+// Placeholders for personal values (decision G-D1; docs/gdpr/PII_LAYER.md). Before a model call, `tokenise` replaces
+// each value `detect` finds with a typed placeholder (⟦NAME_1⟧, ⟦REF_2⟧); the provider never sees the value. After
+// the call, `restore` puts the originals back into the reply, so the person still gets them. A card number is masked
+// for good ("•••• 1234"). The map lives in memory for one request: it can't be logged, serialised or stored.
+// Pure TypeScript: no network, no logs.
+
+import { detect, type PiiContext, type PiiKind, type Span } from "./detect.ts";
+
+export type { PiiContext, PiiKind, Span };
+
+/** The placeholder label of each kind. */
+export const LABELS: Readonly<Record<Exclude<PiiKind, "card">, string>> = {
+  email: "EMAIL", phone: "PHONE", iban: "IBAN", bank: "BANK", id: "ID", dob: "DOB", ip: "IP", plate: "PLATE", ref: "REF",
+  name: "NAME", address: "ADDRESS", postcode: "POSTCODE", query: "QUERY", health: "HEALTH", number: "NUM",
+};
+
+/** A placeholder, as tokenise writes it and restore reads it (spaces inside tolerated, as a model may add them). */
+export const PLACEHOLDER = /⟦\s{0,2}([A-Z]{2,10})_(\d{1,4})\s{0,2}⟧/g;
+
+const REDACTED = "[pii map: not printable]";
+
+/** Placeholder to original value, for one request. Printing, inspecting or serialising it gives nothing away. */
+export class PiiMap {
+  #entries = new Map<string, string>();
+  /** The original behind [placeholder] (as written, "⟦NAME_1⟧"), or undefined. */
+  get(placeholder: string): string | undefined { return this.#entries.get(placeholder); }
+  has(placeholder: string): boolean { return this.#entries.has(placeholder); }
+  get size(): number { return this.#entries.size; }
+  /** @internal tokenise only. */
+  set(placeholder: string, value: string): void { this.#entries.set(placeholder, value); }
+  toJSON(): string { return REDACTED; }
+  toString(): string { return REDACTED; }
+  [Symbol.for("nodejs.util.inspect.custom")](): string { return REDACTED; }
+  [Symbol.for("Deno.customInspect")](): string { return REDACTED; }
+}
+
+export type Tokenised = { text: string; map: PiiMap };
+
+/** A brace already in the input can't forge a placeholder: ⟦ and ⟧ become [ and ]. */
+const neutralise = (text: string) => text.replace(/⟦/g, "[").replace(/⟧/g, "]");
+
+/** A card number's mask: its last four digits at most. */
+export function maskCard(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  return `•••• ${digits.slice(-4)}`;
+}
+
+/** The same value (case and spacing aside) gets the same placeholder within a request. */
+const keyOf = (kind: PiiKind, value: string) => `${kind}\u0000${value.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim()}`;
+
+/** [text] with every personal value replaced by a placeholder, and the map to restore them. Deterministic: the same
+ *  text and context give the same text and map (the overnight lane rebuilds the map from the stored item). */
+export function tokenise(text: string, ctx: PiiContext = {}): Tokenised {
+  const map = new PiiMap();
+  if (typeof text !== "string" || text === "") return { text: typeof text === "string" ? text : "", map };
+  const safe = neutralise(text);
+  const spans = detect(safe, ctx);
+  const seen = new Map<string, string>();
+  const counts = new Map<string, number>();
+  let out = "", at = 0;
+  for (const s of spans) {
+    out += safe.slice(at, s.start);
+    at = s.end;
+    if (s.kind === "card") { out += maskCard(s.value); continue; }
+    const key = keyOf(s.kind, s.value);
+    let placeholder = seen.get(key);
+    if (!placeholder) {
+      const label = LABELS[s.kind];
+      const n = (counts.get(label) ?? 0) + 1;
+      counts.set(label, n);
+      placeholder = `⟦${label}_${n}⟧`;
+      seen.set(key, placeholder);
+      map.set(placeholder, s.value);
+    }
+    out += placeholder;
+  }
+  return { text: out + safe.slice(at), map };
+}
+
+/** [text] with every personal value replaced by [mark] ("…"): for text no reply needs to restore (trip-ai). */
+export function blank(text: string, ctx: PiiContext = {}, mark = "…"): string {
+  if (typeof text !== "string" || text === "") return typeof text === "string" ? text : "";
+  const safe = neutralise(text);
+  let out = "", at = 0;
+  for (const s of detect(safe, ctx)) { out += safe.slice(at, s.start) + mark; at = s.end; }
+  return out + safe.slice(at);
+}
+
+/** One string restored: known placeholders back to their originals, unknown ones (a model's invention) and stray
+ *  braces removed. */
+function restoreString(s: string, map: PiiMap): string {
+  if (!s.includes("⟦") && !s.includes("⟧")) return s;
+  let dropped = false;
+  const out = s.replace(PLACEHOLDER, (_whole, label: string, n: string) => {
+    const value = map.get(`⟦${label}_${Number(n)}⟧`);
+    if (value === undefined) { dropped = true; return ""; }
+    return value;
+  }).replace(/[⟦⟧]/g, () => { dropped = true; return ""; });
+  return dropped ? out.replace(/[ \t]{2,}/g, " ").replace(/\s+([,.;:!?)])/g, "$1").trim() : out;
+}
+
+/** [value] (a reply: strings, arrays, objects) with every string restored; keys and non-strings unchanged. A new
+ *  value: [value] is not modified. */
+export function restore<T>(value: T, map: PiiMap): T {
+  const walk = (v: unknown, depth: number): unknown => {
+    if (typeof v === "string") return restoreString(v, map);
+    if (depth > 64 || v === null || typeof v !== "object") return v;
+    if (Array.isArray(v)) return v.map((x) => walk(x, depth + 1));
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) out[k] = walk(x, depth + 1);
+    return out;
+  };
+  return walk(value, 0) as T;
+}
+
+/** A model's JSON reply text, restored: parsed and walked when it is JSON; otherwise each placeholder is replaced by
+ *  its original escaped for a JSON string (a placeholder only ever stands inside one), so a fenced reply still parses
+ *  as it would have. Null stays null. */
+export function restoreJson(text: string | null, map: PiiMap): string | null {
+  if (text === null || map.size === 0 && !/[⟦⟧]/.test(text)) return text;
+  try {
+    return JSON.stringify(restore(JSON.parse(text), map));
+  } catch {
+    return text.replace(PLACEHOLDER, (_, label: string, n: string) => {
+      const value = map.get(`⟦${label}_${Number(n)}⟧`);
+      return value === undefined ? "" : JSON.stringify(value).slice(1, -1);
+    }).replace(/[⟦⟧]/g, "");
+  }
+}

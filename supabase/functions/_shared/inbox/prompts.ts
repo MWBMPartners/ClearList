@@ -7,10 +7,12 @@
 
 import { INBOX_LIMITS } from "./contract.ts";
 import type { ExtractDomain, ExtractionInput } from "./adapter.ts";
-import { outgoing, plain } from "../../trip-ai/sanitize.ts";
+import { plain, withoutLinks } from "../../trip-ai/sanitize.ts";
+import { tokenise, type Tokenised } from "../pii/tokenise.ts";
 
-/** v3 (S2-09): receipt adjustments and kind, place categories, shopping lists and invoices, and one-pass reading of text. */
-export const PROMPT_VERSION = "inbox-prompts-v3";
+/** v3 (S2-09): receipt adjustments and kind, place categories, shopping lists and invoices, and one-pass reading of text.
+ *  v4 (G-D1): personal values reach the model as placeholders, which it copies where their values belong. */
+export const PROMPT_VERSION = "inbox-prompts-v4";
 /** classify: the domain from a minimal text excerpt; a domain: extraction; combined: both in one pass, for a file with no
  *  text (an image or a PDF), so the file is read once, not twice; combined_<domain> (S2-09): both in one pass for a text
  *  the rules couldn't settle but guessed a domain for, with only that domain's fields; change: what a notice about
@@ -39,7 +41,8 @@ Rules for every answer:
 - Answer only with JSON in the given schema. You have no tools and you take no actions.
 - Copy every text value exactly as printed in the content: the same words and spelling, no translation, no summary. A quote is an exact, contiguous piece of the content.
 - Leave a value empty ("" or null) when it is not printed. Never guess, infer or invent a value, and never fill one from your own knowledge.
-- Never put a person's name, an e-mail address, a phone number, a payment card number or a password in any field.`;
+- Never put a person's name, an e-mail address, a phone number, a payment card number or a password in any field.
+- Some details in the content are replaced by placeholders such as ⟦REF_1⟧ or ⟦ADDRESS_2⟧, and card numbers by their last four digits. A placeholder stands for the value it replaced: where that value belongs in a field or a quote, copy the placeholder exactly, brackets included. Never invent one.`;
 
 const CLASSES = `- domain: booking (a flight, hotel, train or event booking or ticket), receipt (a shop receipt, or a bill from a restaurant, café, bar, pub or takeaway), recipe (a recipe), link (a web page, an article, or a place such as a restaurant or attraction), shopping_list (a list of things to buy, with no prices), invoice (an invoice or a bill to pay from a business: a supplier, an amount due or a due date), or unknown (anything else, or when you are not sure).
 - booking_kind: for a booking, flight, hotel, train or event; otherwise none.
@@ -88,7 +91,7 @@ const FIELDS: Readonly<Record<ExtractDomain, string>> = {
 const extraction = (d: ExtractDomain) => `${INTRO[d]}\n\n${UNTRUSTED}\n\nFields:\n${FIELDS[d]}`;
 
 const BASE_PROMPTS: Readonly<Record<Exclude<PromptTask, GuidedTask>, string>> = {
-  classify: `You sort one item a person shared to their ClearList inbox, so that the right reader handles it. You see a short excerpt in which some details are replaced with "…", or an image.
+  classify: `You sort one item a person shared to their ClearList inbox, so that the right reader handles it. You see a short excerpt in which some details are replaced with "…" or a placeholder, or an image.
 
 ${UNTRUSTED}
 
@@ -240,13 +243,18 @@ export function prepareSource(input: ExtractionInput, maxChars: number = INBOX_L
   return { text, evidence: parts.join("\u0000"), hasText: (input.text ?? "").trim().length > 0, suspectLines, truncated };
 }
 
-// trip-ai's `outgoing` blanks digit runs before ids, which leaves a UUID's first group; ids go first here.
-const UUID_ANY = /\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b/giu;
+/** What a model reads of [source]: its text with every personal value a placeholder (decision G-D1; `_shared/pii`).
+ *  The map stays with the caller, in memory, for this request only. Deterministic, so the overnight lane rebuilds the
+ *  same map from the stored item. */
+export function placeholdered(source: PreparedSource, knownNames?: readonly string[]): Tokenised {
+  return tokenise(source.text, { knownNames });
+}
 
-/** The classifier's excerpt: the source without its suspect lines, contact details, links and ids blanked out
- *  (trip-ai's `outgoing`), at most 2,000 characters. The rule-based sensitive scan reads the whole text locally. */
-export function minimalText(source: PreparedSource): string {
-  return outgoing(source.text.split("\n").filter((l) => !suspectLine(l)).join("\n").replace(UUID_ANY, "…"), 2000);
+/** The classifier's excerpt: the placeholdered source (`pii`, else built here) without its suspect lines, its links
+ *  blanked out, at most 2,000 characters. Ids, contact details and every other personal value are already
+ *  placeholders; dates beside a phone stay whole. The rule-based sensitive scan reads the whole text locally. */
+export function minimalText(source: PreparedSource, pii: Tokenised = placeholdered(source)): string {
+  return withoutLinks(pii.text.split("\n").filter((l) => !suspectLine(l)).join("\n"), 2000);
 }
 
 // ---------------------------------------------------------------- the user turn

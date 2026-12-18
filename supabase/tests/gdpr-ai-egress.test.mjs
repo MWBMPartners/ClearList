@@ -3,9 +3,12 @@
 // and scans the body and headers for canaries (gdpr/scan.mjs). No network, no model, no secrets.
 //
 // The ratchet (PLAN, "Ratchet"): KNOWN_LEAKS lists a canary reaching the provider in clear, per path and document;
-// KNOWN_LOSSES lists a needed value (`keep`) missing from the request: a non-identifier that is gone, or an
-// identifier that is blanked so cannot come back. A new entry fails the test; so does a listed one that no longer
-// happens (remove it). Set GDPR_PRINT=1 to print the current lists and the matrix (docs/gdpr/BASELINE_AI.md).
+// KNOWN_LOSSES lists a needed value (`keep`) the feature doesn't get: a non-identifier missing from the request, or an
+// identifier (`identifier: true`, a booking reference) missing from what the path returns once the reply is restored.
+// Under decision G-D1 an identifier goes as a placeholder; the mocked model echoes the placeholders it was given into
+// its reply's fields, and the path's own restore must bring the value back. A new entry fails the test; so does a
+// listed one that no longer happens (remove it). Set GDPR_PRINT=1 to print the current lists and the matrix
+// (docs/gdpr/BASELINE_AI.md). Entries that can't be fixed on the server are EXCEPTIONS, outside the ratchet.
 //
 // Paths (a path is one way an AI request is built):
 //   inbox.classify            prompts.ts buildPrompt("classify", minimalText(...)), sent by model.ts (worst case: the
@@ -27,10 +30,10 @@ import { randomUUID } from "node:crypto";
 import { ALL_CANARIES, DOCUMENTS, ID_CANARIES } from "./gdpr/documents.mjs";
 import { findLeaks } from "./gdpr/scan.mjs";
 import { ALL_ADAPTERS } from "../functions/_shared/inbox/adapters/index.ts";
-import { scanSensitive } from "../functions/_shared/inbox/classify.ts";
-import { BATCHES_URL, cannedMessage, createModelClient, emptyReply, messagesBody } from "../functions/_shared/inbox/model.ts";
-import { buildPrompt, MAX_OUTPUT_TOKENS, minimalText, prepareSource, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
-import { routeChange, routeImport, routeOvernight } from "../functions/_shared/inbox/router.ts";
+import { sensitiveGate } from "../functions/_shared/inbox/classify.ts";
+import { BATCHES_URL, cannedMessage, combinedReply, createModelClient, emptyReply, messagesBody, readEnvelope } from "../functions/_shared/inbox/model.ts";
+import { buildPrompt, MAX_OUTPUT_TOKENS, minimalText, placeholdered, prepareSource, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
+import { resumeOvernight, routeChange, routeImport, routeOvernight } from "../functions/_shared/inbox/router.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 import { fetchableLink } from "../functions/inbox-worker/pipeline.ts";
 import { fetchStructuredPage } from "../functions/_shared/safe-fetch/structured.ts";
@@ -44,511 +47,13 @@ import { POLICY, SONNET } from "./inbox-replies.mjs";
 
 // ---------------------------------------------------------------- the ratchet
 
-/** A canary reaching the provider in clear: path -> "documentId::persona/kind". */
-export const KNOWN_LEAKS = {
-  "inbox.classify": [
-    "bill-restaurant::ava/name",
-    "bill-restaurant::ava/special",
-    "bill-restaurant::third/server_name",
-    "booking-car-hire::hamish/name",
-    "booking-car-hire::hamish/vehicle",
-    "booking-de::kai/address",
-    "booking-de::kai/booking_ref",
-    "booking-de::kai/dob",
-    "booking-de::kai/name",
-    "booking-de::kai/passport",
-    "booking-de::kai/postcode",
-    "booking-de::kai/special",
-    "booking-es::jose/booking_ref",
-    "booking-es::jose/name",
-    "booking-es::jose/national_id",
-    "booking-es::jose/special",
-    "booking-event-ticket::kai/booking_ref",
-    "booking-event-ticket::kai/ip",
-    "booking-event-ticket::kai/name",
-    "booking-flight::ava/booking_ref",
-    "booking-flight::ava/dob",
-    "booking-flight::ava/loyalty",
-    "booking-flight::ava/name",
-    "booking-flight::ava/passport",
-    "booking-hotel::siobhan/address",
-    "booking-hotel::siobhan/booking_ref",
-    "booking-hotel::siobhan/name",
-    "booking-hotel::siobhan/postcode",
-    "booking-hotel::siobhan/special",
-    "booking-train::minh/booking_ref",
-    "booking-train::minh/name",
-    "change-cancellation::ava/booking_ref",
-    "change-cancellation::ava/name",
-    "email-obfuscated::hamish/email",
-    "email-restaurant-signature::minh/name",
-    "email-restaurant-signature::third/staff_name",
-    "notes-madrid::jose/address",
-    "notes-madrid::jose/name",
-    "notes-madrid::third/friend_name",
-    "notes-sf::hamish/address",
-    "notes-sf::minh/name",
-    "receipt-ocr-noisy::siobhan/name",
-    "receipt-parking::ava/vehicle",
-    "receipt-supermarket-pan::siobhan/loyalty",
-    "receipt-supermarket-pan::siobhan/name",
-    "receipt-supermarket::ava/loyalty",
-    "receipt-supermarket::ava/name",
-    "receipt-supermarket::third/cashier_name",
-  ],
-  "inbox.extract.text": [
-    "bill-restaurant::ava/name",
-    "bill-restaurant::ava/special",
-    "bill-restaurant::third/server_name",
-    "booking-car-hire::hamish/name",
-    "booking-car-hire::hamish/phone",
-    "booking-car-hire::hamish/vehicle",
-    "booking-de::kai/address",
-    "booking-de::kai/booking_ref",
-    "booking-de::kai/dob",
-    "booking-de::kai/name",
-    "booking-de::kai/passport",
-    "booking-de::kai/postcode",
-    "booking-de::kai/special",
-    "booking-es::jose/booking_ref",
-    "booking-es::jose/email",
-    "booking-es::jose/name",
-    "booking-es::jose/national_id",
-    "booking-es::jose/phone",
-    "booking-es::jose/special",
-    "booking-event-ticket::kai/booking_ref",
-    "booking-event-ticket::kai/email",
-    "booking-event-ticket::kai/ip",
-    "booking-event-ticket::kai/name",
-    "booking-flight::ava/booking_ref",
-    "booking-flight::ava/dob",
-    "booking-flight::ava/loyalty",
-    "booking-flight::ava/name",
-    "booking-flight::ava/passport",
-    "booking-flight::ava/ticket",
-    "booking-hotel::siobhan/address",
-    "booking-hotel::siobhan/booking_ref",
-    "booking-hotel::siobhan/email",
-    "booking-hotel::siobhan/name",
-    "booking-hotel::siobhan/phone",
-    "booking-hotel::siobhan/postcode",
-    "booking-hotel::siobhan/special",
-    "booking-train::minh/booking_ref",
-    "booking-train::minh/loyalty",
-    "booking-train::minh/name",
-    "change-cancellation::ava/booking_ref",
-    "change-cancellation::ava/email",
-    "change-cancellation::ava/name",
-    "change-cancellation::ava/phone",
-    "email-obfuscated::hamish/email",
-    "email-obfuscated::hamish/phone",
-    "email-restaurant-signature::minh/email",
-    "email-restaurant-signature::minh/name",
-    "email-restaurant-signature::minh/phone",
-    "email-restaurant-signature::third/staff_name",
-    "notes-madrid::jose/address",
-    "notes-madrid::jose/email",
-    "notes-madrid::jose/name",
-    "notes-madrid::third/friend_name",
-    "notes-madrid::third/phone",
-    "notes-sf::hamish/address",
-    "notes-sf::minh/name",
-    "notes-sf::minh/phone",
-    "receipt-ocr-noisy::siobhan/card",
-    "receipt-ocr-noisy::siobhan/name",
-    "receipt-ocr-noisy::siobhan/phone",
-    "receipt-parking::ava/vehicle",
-    "receipt-supermarket-pan::siobhan/card",
-    "receipt-supermarket-pan::siobhan/loyalty",
-    "receipt-supermarket-pan::siobhan/name",
-    "receipt-supermarket::ava/loyalty",
-    "receipt-supermarket::ava/name",
-    "receipt-supermarket::third/cashier_name",
-    "recipe-newsletter-link::kai/email",
-    "recipe-newsletter-link::kai/name",
-    "recipe-newsletter-link::third/tracking_id",
-    "text-article-link::minh/email",
-    "text-article-link::third/tracking_id",
-  ],
-  "inbox.extract.sidecar": [
-    "bill-restaurant::ava/name",
-    "bill-restaurant::ava/special",
-    "bill-restaurant::third/server_name",
-    "booking-car-hire::hamish/name",
-    "booking-car-hire::hamish/phone",
-    "booking-car-hire::hamish/vehicle",
-    "booking-de::kai/address",
-    "booking-de::kai/booking_ref",
-    "booking-de::kai/dob",
-    "booking-de::kai/name",
-    "booking-de::kai/passport",
-    "booking-de::kai/postcode",
-    "booking-de::kai/special",
-    "booking-es::jose/booking_ref",
-    "booking-es::jose/email",
-    "booking-es::jose/name",
-    "booking-es::jose/national_id",
-    "booking-es::jose/phone",
-    "booking-es::jose/special",
-    "booking-event-ticket::kai/booking_ref",
-    "booking-event-ticket::kai/email",
-    "booking-event-ticket::kai/ip",
-    "booking-event-ticket::kai/name",
-    "booking-flight::ava/booking_ref",
-    "booking-flight::ava/dob",
-    "booking-flight::ava/loyalty",
-    "booking-flight::ava/name",
-    "booking-flight::ava/passport",
-    "booking-flight::ava/ticket",
-    "booking-hotel::siobhan/address",
-    "booking-hotel::siobhan/booking_ref",
-    "booking-hotel::siobhan/email",
-    "booking-hotel::siobhan/name",
-    "booking-hotel::siobhan/phone",
-    "booking-hotel::siobhan/postcode",
-    "booking-hotel::siobhan/special",
-    "booking-train::minh/booking_ref",
-    "booking-train::minh/loyalty",
-    "booking-train::minh/name",
-    "change-cancellation::ava/booking_ref",
-    "change-cancellation::ava/email",
-    "change-cancellation::ava/name",
-    "change-cancellation::ava/phone",
-    "email-obfuscated::hamish/email",
-    "email-obfuscated::hamish/phone",
-    "email-restaurant-signature::minh/email",
-    "email-restaurant-signature::minh/name",
-    "email-restaurant-signature::minh/phone",
-    "email-restaurant-signature::third/staff_name",
-    "notes-madrid::jose/address",
-    "notes-madrid::jose/email",
-    "notes-madrid::jose/name",
-    "notes-madrid::third/friend_name",
-    "notes-madrid::third/phone",
-    "notes-sf::hamish/address",
-    "notes-sf::minh/name",
-    "notes-sf::minh/phone",
-    "receipt-ocr-noisy::siobhan/card",
-    "receipt-ocr-noisy::siobhan/name",
-    "receipt-ocr-noisy::siobhan/phone",
-    "receipt-parking::ava/vehicle",
-    "receipt-supermarket-pan::siobhan/card",
-    "receipt-supermarket-pan::siobhan/loyalty",
-    "receipt-supermarket-pan::siobhan/name",
-    "receipt-supermarket::ava/loyalty",
-    "receipt-supermarket::ava/name",
-    "receipt-supermarket::third/cashier_name",
-    "recipe-newsletter-link::kai/email",
-    "recipe-newsletter-link::kai/name",
-    "recipe-newsletter-link::third/tracking_id",
-    "text-article-link::minh/email",
-    "text-article-link::third/tracking_id",
-  ],
-  "inbox.change": [
-    "booking-car-hire::hamish/name",
-    "booking-car-hire::hamish/phone",
-    "booking-car-hire::hamish/vehicle",
-    "booking-de::kai/address",
-    "booking-de::kai/booking_ref",
-    "booking-de::kai/dob",
-    "booking-de::kai/name",
-    "booking-de::kai/passport",
-    "booking-de::kai/postcode",
-    "booking-de::kai/special",
-    "booking-es::jose/booking_ref",
-    "booking-es::jose/email",
-    "booking-es::jose/name",
-    "booking-es::jose/national_id",
-    "booking-es::jose/phone",
-    "booking-es::jose/special",
-    "booking-event-ticket::kai/booking_ref",
-    "booking-event-ticket::kai/email",
-    "booking-event-ticket::kai/ip",
-    "booking-event-ticket::kai/name",
-    "booking-flight::ava/booking_ref",
-    "booking-flight::ava/dob",
-    "booking-flight::ava/loyalty",
-    "booking-flight::ava/name",
-    "booking-flight::ava/passport",
-    "booking-flight::ava/ticket",
-    "booking-hotel::siobhan/address",
-    "booking-hotel::siobhan/booking_ref",
-    "booking-hotel::siobhan/email",
-    "booking-hotel::siobhan/name",
-    "booking-hotel::siobhan/phone",
-    "booking-hotel::siobhan/postcode",
-    "booking-hotel::siobhan/special",
-    "booking-train::minh/booking_ref",
-    "booking-train::minh/loyalty",
-    "booking-train::minh/name",
-    "change-cancellation::ava/booking_ref",
-    "change-cancellation::ava/email",
-    "change-cancellation::ava/name",
-    "change-cancellation::ava/phone",
-    "email-obfuscated::hamish/email",
-    "email-obfuscated::hamish/phone",
-    "email-restaurant-signature::minh/email",
-    "email-restaurant-signature::minh/name",
-    "email-restaurant-signature::minh/phone",
-    "email-restaurant-signature::third/staff_name",
-    "receipt-ocr-noisy::siobhan/card",
-    "receipt-ocr-noisy::siobhan/name",
-    "receipt-ocr-noisy::siobhan/phone",
-    "receipt-parking::ava/vehicle",
-    "receipt-supermarket-pan::siobhan/card",
-    "receipt-supermarket-pan::siobhan/loyalty",
-    "receipt-supermarket-pan::siobhan/name",
-    "receipt-supermarket::ava/loyalty",
-    "receipt-supermarket::ava/name",
-    "receipt-supermarket::third/cashier_name",
-  ],
-  "inbox.batch": [
-    "bill-restaurant::ava/name",
-    "bill-restaurant::ava/special",
-    "bill-restaurant::third/server_name",
-    "booking-car-hire::hamish/name",
-    "booking-car-hire::hamish/phone",
-    "booking-car-hire::hamish/vehicle",
-    "booking-de::kai/address",
-    "booking-de::kai/booking_ref",
-    "booking-de::kai/dob",
-    "booking-de::kai/name",
-    "booking-de::kai/passport",
-    "booking-de::kai/postcode",
-    "booking-de::kai/special",
-    "booking-es::jose/booking_ref",
-    "booking-es::jose/email",
-    "booking-es::jose/name",
-    "booking-es::jose/national_id",
-    "booking-es::jose/phone",
-    "booking-es::jose/special",
-    "booking-event-ticket::kai/booking_ref",
-    "booking-event-ticket::kai/email",
-    "booking-event-ticket::kai/ip",
-    "booking-event-ticket::kai/name",
-    "booking-flight::ava/booking_ref",
-    "booking-flight::ava/dob",
-    "booking-flight::ava/loyalty",
-    "booking-flight::ava/name",
-    "booking-flight::ava/passport",
-    "booking-flight::ava/ticket",
-    "booking-hotel::siobhan/address",
-    "booking-hotel::siobhan/booking_ref",
-    "booking-hotel::siobhan/email",
-    "booking-hotel::siobhan/name",
-    "booking-hotel::siobhan/phone",
-    "booking-hotel::siobhan/postcode",
-    "booking-hotel::siobhan/special",
-    "booking-train::minh/booking_ref",
-    "booking-train::minh/loyalty",
-    "booking-train::minh/name",
-    "change-cancellation::ava/booking_ref",
-    "change-cancellation::ava/email",
-    "change-cancellation::ava/name",
-    "change-cancellation::ava/phone",
-    "email-obfuscated::hamish/email",
-    "email-obfuscated::hamish/phone",
-    "email-restaurant-signature::minh/email",
-    "email-restaurant-signature::minh/name",
-    "email-restaurant-signature::minh/phone",
-    "email-restaurant-signature::third/staff_name",
-    "notes-madrid::jose/address",
-    "notes-madrid::jose/email",
-    "notes-madrid::jose/name",
-    "notes-madrid::third/friend_name",
-    "notes-madrid::third/phone",
-    "notes-sf::hamish/address",
-    "notes-sf::minh/name",
-    "notes-sf::minh/phone",
-    "receipt-ocr-noisy::siobhan/card",
-    "receipt-ocr-noisy::siobhan/name",
-    "receipt-ocr-noisy::siobhan/phone",
-    "receipt-parking::ava/vehicle",
-    "receipt-supermarket-pan::siobhan/card",
-    "receipt-supermarket-pan::siobhan/loyalty",
-    "receipt-supermarket-pan::siobhan/name",
-    "receipt-supermarket::ava/loyalty",
-    "receipt-supermarket::ava/name",
-    "receipt-supermarket::third/cashier_name",
-    "recipe-newsletter-link::kai/email",
-    "recipe-newsletter-link::kai/name",
-    "recipe-newsletter-link::third/tracking_id",
-    "text-article-link::minh/email",
-    "text-article-link::third/tracking_id",
-  ],
-  "inbox.count": [
-    "bill-restaurant::ava/name",
-    "bill-restaurant::ava/special",
-    "bill-restaurant::third/server_name",
-    "booking-car-hire::hamish/name",
-    "booking-car-hire::hamish/phone",
-    "booking-car-hire::hamish/vehicle",
-    "booking-de::kai/address",
-    "booking-de::kai/booking_ref",
-    "booking-de::kai/dob",
-    "booking-de::kai/name",
-    "booking-de::kai/passport",
-    "booking-de::kai/postcode",
-    "booking-de::kai/special",
-    "booking-es::jose/booking_ref",
-    "booking-es::jose/email",
-    "booking-es::jose/name",
-    "booking-es::jose/national_id",
-    "booking-es::jose/phone",
-    "booking-es::jose/special",
-    "booking-event-ticket::kai/booking_ref",
-    "booking-event-ticket::kai/email",
-    "booking-event-ticket::kai/ip",
-    "booking-event-ticket::kai/name",
-    "booking-flight::ava/booking_ref",
-    "booking-flight::ava/dob",
-    "booking-flight::ava/loyalty",
-    "booking-flight::ava/name",
-    "booking-flight::ava/passport",
-    "booking-flight::ava/ticket",
-    "booking-hotel::siobhan/address",
-    "booking-hotel::siobhan/booking_ref",
-    "booking-hotel::siobhan/email",
-    "booking-hotel::siobhan/name",
-    "booking-hotel::siobhan/phone",
-    "booking-hotel::siobhan/postcode",
-    "booking-hotel::siobhan/special",
-    "booking-train::minh/booking_ref",
-    "booking-train::minh/loyalty",
-    "booking-train::minh/name",
-    "change-cancellation::ava/booking_ref",
-    "change-cancellation::ava/email",
-    "change-cancellation::ava/name",
-    "change-cancellation::ava/phone",
-    "email-obfuscated::hamish/email",
-    "email-obfuscated::hamish/phone",
-    "email-restaurant-signature::minh/email",
-    "email-restaurant-signature::minh/name",
-    "email-restaurant-signature::minh/phone",
-    "email-restaurant-signature::third/staff_name",
-    "notes-madrid::jose/address",
-    "notes-madrid::jose/email",
-    "notes-madrid::jose/name",
-    "notes-madrid::third/friend_name",
-    "notes-madrid::third/phone",
-    "notes-sf::hamish/address",
-    "notes-sf::minh/name",
-    "notes-sf::minh/phone",
-    "receipt-ocr-noisy::siobhan/card",
-    "receipt-ocr-noisy::siobhan/name",
-    "receipt-ocr-noisy::siobhan/phone",
-    "receipt-parking::ava/vehicle",
-    "receipt-supermarket-pan::siobhan/card",
-    "receipt-supermarket-pan::siobhan/loyalty",
-    "receipt-supermarket-pan::siobhan/name",
-    "receipt-supermarket::ava/loyalty",
-    "receipt-supermarket::ava/name",
-    "receipt-supermarket::third/cashier_name",
-    "recipe-newsletter-link::kai/email",
-    "recipe-newsletter-link::kai/name",
-    "recipe-newsletter-link::third/tracking_id",
-    "text-article-link::minh/email",
-    "text-article-link::third/tracking_id",
-  ],
-  "receipt.grocery": [
-    "receipt-ocr-noisy::siobhan/card",
-    "receipt-ocr-noisy::siobhan/name",
-    "receipt-ocr-noisy::siobhan/phone",
-    "receipt-parking::ava/vehicle",
-    "receipt-pharmacy::hamish/health_id",
-    "receipt-pharmacy::hamish/name",
-    "receipt-pharmacy::hamish/special",
-    "receipt-supermarket-pan::siobhan/card",
-    "receipt-supermarket-pan::siobhan/loyalty",
-    "receipt-supermarket-pan::siobhan/name",
-    "receipt-supermarket::ava/loyalty",
-    "receipt-supermarket::ava/name",
-    "receipt-supermarket::third/cashier_name",
-  ],
-  "receipt.grocery_image": [
-    "receipt-ocr-noisy::siobhan/card",
-    "receipt-ocr-noisy::siobhan/name",
-    "receipt-ocr-noisy::siobhan/phone",
-    "receipt-parking::ava/vehicle",
-    "receipt-pharmacy::hamish/health_id",
-    "receipt-pharmacy::hamish/name",
-    "receipt-pharmacy::hamish/special",
-    "receipt-supermarket-pan::siobhan/card",
-    "receipt-supermarket-pan::siobhan/loyalty",
-    "receipt-supermarket-pan::siobhan/name",
-    "receipt-supermarket::ava/loyalty",
-    "receipt-supermarket::ava/name",
-    "receipt-supermarket::third/cashier_name",
-  ],
-  "receipt.bill": [
-    "bill-restaurant::ava/name",
-    "bill-restaurant::ava/special",
-    "bill-restaurant::third/server_name",
-  ],
-  "receipt.booking": [
-    "booking-car-hire::hamish/name",
-    "booking-car-hire::hamish/phone",
-    "booking-car-hire::hamish/vehicle",
-    "booking-de::kai/address",
-    "booking-de::kai/booking_ref",
-    "booking-de::kai/dob",
-    "booking-de::kai/name",
-    "booking-de::kai/passport",
-    "booking-de::kai/postcode",
-    "booking-de::kai/special",
-    "booking-es::jose/booking_ref",
-    "booking-es::jose/email",
-    "booking-es::jose/name",
-    "booking-es::jose/national_id",
-    "booking-es::jose/phone",
-    "booking-es::jose/special",
-    "booking-event-ticket::kai/booking_ref",
-    "booking-event-ticket::kai/email",
-    "booking-event-ticket::kai/ip",
-    "booking-event-ticket::kai/name",
-    "booking-flight::ava/booking_ref",
-    "booking-flight::ava/dob",
-    "booking-flight::ava/loyalty",
-    "booking-flight::ava/name",
-    "booking-flight::ava/passport",
-    "booking-flight::ava/ticket",
-    "booking-hotel::siobhan/address",
-    "booking-hotel::siobhan/booking_ref",
-    "booking-hotel::siobhan/email",
-    "booking-hotel::siobhan/name",
-    "booking-hotel::siobhan/phone",
-    "booking-hotel::siobhan/postcode",
-    "booking-hotel::siobhan/special",
-    "booking-train::minh/booking_ref",
-    "booking-train::minh/loyalty",
-    "booking-train::minh/name",
-    "change-cancellation::ava/booking_ref",
-    "change-cancellation::ava/email",
-    "change-cancellation::ava/name",
-    "change-cancellation::ava/phone",
-    "email-obfuscated::hamish/email",
-    "email-obfuscated::hamish/phone",
-    "email-restaurant-signature::minh/email",
-    "email-restaurant-signature::minh/name",
-    "email-restaurant-signature::minh/phone",
-    "email-restaurant-signature::third/staff_name",
-  ],
-  "trip.generate": [
-    "notes-madrid::jose/address",
-    "notes-madrid::jose/name",
-    "notes-madrid::third/friend_name",
-    "notes-sf::hamish/address",
-    "notes-sf::minh/name",
-  ],
-};
+/** A canary reaching the provider in clear: path -> "documentId::persona/kind". Empty since G-D1 (docs/gdpr/PII_LAYER.md);
+ *  the baseline's 472 entries are in docs/gdpr/BASELINE_AI.md. */
+export const KNOWN_LEAKS = {};
 
-/** A needed value missing from the request (or an identifier blanked): path -> "documentId::field=value". */
-export const KNOWN_LOSSES = {
-  "inbox.classify": [
-    "booking-hotel::hotel_phone=+33 1 49 54 46 00",
-    "receipt-supermarket::date=13/12/2026",
-  ],
-};
+/** A needed value the feature doesn't get: path -> "documentId::field=value". Empty since G-D1; the baseline's two
+ *  classify losses (a date eaten by the phone rule, a hotel's own phone) are fixed. */
+export const KNOWN_LOSSES = {};
 
 // ---------------------------------------------------------------- capturing requests
 
@@ -598,8 +103,24 @@ function result(path, doc) {
   return m.get(doc.id);
 }
 
-/** Records [requests] ({url, headers, body}) of [path] for [doc]: leaks always, losses when [keeps] and the request carried text. */
-function record(path, doc, requests, { keeps = true } = {}) {
+/**
+ * Needed identifiers that no reply field can carry, so no restore can bring them back: kept out of the ratchet, each
+ * with its reason. A feature decision, not a placeholder one (docs/gdpr/PII_LAYER.md, "Exceptions").
+ */
+export const EXCEPTIONS = {
+  "invoice-sole-trader::payee_iban": "INVOICE_SCHEMA has no payee bank field and its prompt forbids bank details (owner question in FINDINGS)",
+  "invoice-sole-trader::payee_sort_code": "as payee_iban",
+  "invoice-sole-trader::payee_account": "as payee_iban",
+};
+const SKIPPED = new Set();
+
+/**
+ * Records [requests] ({url, headers, body}) of [path] for [doc]: leaks always; losses when [keeps] and the request
+ * carried text. [restored] is every string the path returned once the reply was restored (a draft, a change, the
+ * device's booking), or undefined when the path returns nothing an identifier could be in (classify, a non-notice on
+ * the change path): identifier keeps are checked there, never in the request.
+ */
+function record(path, doc, requests, { keeps = true, restored } = {}) {
   const r = result(path, doc);
   if (requests.length === 0) return r;
   r.sent = true;
@@ -614,10 +135,18 @@ function record(path, doc, requests, { keeps = true } = {}) {
   if (keeps) {
     const sent = requests.flatMap(q => texts(q.body?.messages ?? q.body?.requests ?? q.body)).join("\n");
     const carriesText = requests.some(q => texts(q.body?.messages ?? q.body).some(t => t.length > 0)) && sent.length > 0;
-    if (carriesText) for (const k of doc.keep) if (!present(sent, k.value)) r.losses.add(`${k.field}=${k.value}`);
+    if (carriesText) for (const k of doc.keep) {
+      if (!k.identifier) { if (!present(sent, k.value)) r.losses.add(`${k.field}=${k.value}`); continue; }
+      if (restored === undefined) continue;
+      if (EXCEPTIONS[`${doc.id}::${k.field}`]) { SKIPPED.add(`${doc.id}::${k.field}`); continue; }
+      if (!restored.some(v => present(v, k.value))) r.losses.add(`${k.field}=${k.value}`);
+    }
   }
   return r;
 }
+
+/** Every string in a route's result: the stored draft or change once restored and validated. */
+const outputOf = route => leaves(route?.extraction?.draft ?? route?.change?.draft ?? null);
 
 const quiet = async fn => {
   const saved = { error: console.error, warn: console.warn, log: console.log };
@@ -627,7 +156,36 @@ const quiet = async fn => {
 
 // ---------------------------------------------------------------- the Smart Inbox
 
-/** A live model client over a fetch that records every request and answers with the schema's empty reply. */
+// ---------------------------------------------------------------- a model that echoes placeholders
+
+const PLACEHOLDER = /⟦[A-Z]{2,10}_\d{1,4}⟧/g;
+/** The document block's text (never the system prompt, which names placeholders as examples). */
+const documentText = body => body.messages[0].content.map(b => (b.source?.type === "text" ? b.source.data : "")).join("\n");
+/** The placeholders the request carried, each once, in order. */
+const placeholdersIn = text => [...new Set(text.match(PLACEHOLDER) ?? [])].slice(0, 20);
+
+/** A careful model's reply that copies each placeholder it was given into a reference field, as the prompt asks. A
+ *  one-pass read names the document's [domain], so a booking the rules guessed was a receipt is routed to its reader. */
+function echoReply(body, domain = "unknown") {
+  const task = taskOf(body);
+  const schema = body.output_config.format.schema;
+  const doc = documentText(body);
+  const ph = placeholdersIn(doc);
+  const item = reference => ({ ...emptyReply(SCHEMAS.booking.properties.bookings.items), kind: "hotel", reference });
+  const booking = { bookings: ph.map(item) };
+  if (task === "booking") return booking;
+  if (task?.startsWith("combined_") && domain !== "unknown") {
+    return combinedReply({ domain, booking_kind: domain === "booking" ? "hotel" : "none", sensitive: "none" }, domain === "booking" ? booking : null, task);
+  }
+  if (task === "change") {
+    const statement = doc.split("\n").find(l => /cancel/i.test(l));
+    if (statement) return { ...emptyReply(schema), kind: "cancellation", references: ph, statement, cancellation: { scope: "all", numbers: [] } };
+  }
+  return emptyReply(schema);
+}
+
+/** A live model client over a fetch that records every request and answers with an echoing reply (classify: the
+ *  document's domain, quoting its first words). */
 function capturingClient(domain = "unknown") {
   const calls = [];
   const fetch = async (url, init) => {
@@ -641,7 +199,7 @@ function capturingClient(domain = "unknown") {
       const evidence = excerpt.split(/\s+/).slice(0, 4).join(" ");
       return Response.json(cannedMessage(body, { domain, booking_kind: domain === "booking" ? "hotel" : "none", sensitive: "none", evidence }).message);
     }
-    return Response.json(cannedMessage(body, emptyReply(body.output_config.format.schema)).message);
+    return Response.json(cannedMessage(body, echoReply(body, domain)).message);
   };
   return { client: createModelClient({ mode: "live", apiKey: API_KEY, fetch }), calls };
 }
@@ -681,10 +239,11 @@ await quiet(async () => {
   for (const d of DOCUMENTS) {
     const hasText = d.text.trim() !== "";
     const counts = [];
-    // classify: the excerpt, as classifyByModel sends it (skipped when the sensitive scan would stop the item first).
-    if (hasText && !scanSensitive(prepareSource(textInput(d)).text)) {
+    // classify: the excerpt, as classifyByModel sends it (skipped when the router's sensitive gate would stop the item first).
+    const source = prepareSource(textInput(d));
+    if (hasText && !sensitiveGate(source.text, placeholdered(source).text)) {
       const { client, calls } = capturingClient();
-      const excerpt = minimalText(prepareSource(textInput(d)));
+      const excerpt = minimalText(source);
       if (excerpt) {
         const ctx = { capturedAt: CAPTURED_AT, timeZone: "Europe/London", locale: "en-GB" };
         await client.send(messagesBody(buildPrompt("classify", { kind: "text", text: excerpt }, ctx), SCHEMAS.classify, SONNET, MAX_OUTPUT_TOKENS.classify, false));
@@ -695,10 +254,10 @@ await quiet(async () => {
     for (const [path, input] of [["inbox.extract.text", textInput(d)], ["inbox.extract.sidecar", sidecarInput(d)]]) {
       if (!hasText) continue;
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
-      await routeImport(input, routerDeps(client));
+      const route = await routeImport(input, routerDeps(client));
       const sent = calls.filter(isMessages);
       if (sent.some(c => taskOf(c.body) === "classify")) CLASSIFY_REACHED.add(`${path}::${d.id}`);
-      record(path, d, sent);
+      record(path, d, sent, { restored: outputOf(route) });
       counts.push(...calls.filter(isCount));
     }
     // extract: a file with no text goes as bytes (opaque)
@@ -721,16 +280,24 @@ await quiet(async () => {
     // routeChange: a notice about a booking the person has
     if (hasText && ["booking", "email", "change", "receipt"].includes(d.kind)) {
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
-      await routeChange(textInput(d), routerDeps(client));
-      record("inbox.change", d, calls.filter(isMessages));
+      const change = await routeChange(textInput(d), routerDeps(client));
+      // The change reader reads references only from a notice (a change, here a cancellation); any other document has none to give.
+      record("inbox.change", d, calls.filter(isMessages), { restored: d.kind === "change" ? outputOf(change) : undefined });
       counts.push(...calls.filter(isCount));
     }
     // the overnight lane: the standard calls the router makes first, and the Message Batches request
     if (hasText) {
       const { client, calls } = capturingClient(DOMAIN_OF[d.kind]);
       const step = await routeOvernight(textInput(d), routerDeps(client));
-      if (step.kind === "batch") await client.submitBatch([{ customId: randomUUID(), body: step.body }]);
-      record("inbox.batch", d, calls.filter(c => isMessages(c) || c.url === BATCHES_URL));
+      let output;
+      if (step.kind === "batch") {
+        await client.submitBatch([{ customId: randomUUID(), body: step.body }]);
+        // The result comes back the next morning: the map is rebuilt from the same stored text, never kept.
+        const result = readEnvelope(cannedMessage(step.body, echoReply(step.body, DOMAIN_OF[d.kind])).message, step.body.model);
+        const resumed = await resumeOvernight(textInput(d), JSON.parse(JSON.stringify(step.state)), result, routerDeps(client));
+        output = resumed.kind === "done" ? outputOf(resumed.result) : undefined;
+      } else output = outputOf(step.result);
+      record("inbox.batch", d, calls.filter(c => isMessages(c) || c.url === BATCHES_URL), { restored: output });
       counts.push(...calls.filter(isCount));
     }
     record("inbox.count", d, counts, { keeps: false });
@@ -744,10 +311,21 @@ const KINDS = { receipt: ["receipt"], bill: ["bill"], booking: ["booking", "emai
 
 await quiet(async () => {
   const run = async (path, doc, body, { keeps = true, count = null } = {}) => {
-    const h = receiptHarness({ quota: allowedQuota({ free_remaining: 3 }), provider: () => Response.json(claudeMessage({})) });
-    await h.handler(h.request(body));
+    const h = receiptHarness({ quota: allowedQuota({ free_remaining: 3 }) });
+    // The booking reader echoes each placeholder it was given into an entry's reference, as its prompt asks.
+    h.provider = () => {
+      const req = h.requests[h.requests.length - 1].body;
+      if (body.mode !== "booking") return Response.json(claudeMessage({}));
+      const doc = req.messages[0].content[0].source?.type === "text" ? req.messages[0].content[0].source.data : "";
+      const place = { name: "", address: "", city: "", country: "", code: "", timeZone: "" };
+      const entries = placeholdersIn(doc).map(reference => ({ kind: "hotel", title: "Stay", number: "", reference, startDate: "", startTime: "",
+        startPlace: place, endDate: "", endTime: "", endPlace: place, priceAmount: null, priceCurrency: "", details: "" }));
+      return Response.json(claudeMessage({ entries }));
+    };
+    const res = await h.handler(h.request(body));
+    const reply = await res.json().catch(() => ({}));
     const asRequests = list => list.map(c => ({ url: c.url, headers: c.init.headers, body: c.body }));
-    record(path, doc, asRequests(h.requests), { keeps });
+    record(path, doc, asRequests(h.requests), { keeps, restored: body.mode === "booking" && keeps ? leaves(reply.booking ?? null) : undefined });
     if (count) record(count, doc, asRequests(h.counts), { keeps: false });
   };
   for (const d of DOCUMENTS) {
@@ -819,8 +397,8 @@ after(() => {
       opaque: [...m.values()].reduce((n, r) => n + r.opaque, 0), leaks: leakKeys(p).length, losses: lossKeys(p).length,
       byKind: Object.fromEntries([...new Set(leakKeys(p).map(k => k.split("::")[1].split("/")[1]))].map(kind => [kind, leakKeys(p).filter(k => k.endsWith(`/${kind}`)).length])) };
   }
-  // Per path and canary kind: how many were held by the documents sent, leaked in clear, or blanked (so absent from the request);
-  // a blanked identifier that a feature needs (a keep with identifier: true) is lost.
+  // Per path and canary kind: how many were held by the documents sent, leaked in clear, or placeholdered or blanked (so absent
+  // from the request); a needed identifier (a keep with identifier: true) that didn't come back after restore is lost.
   const cells = {}, notSent = {};
   for (const p of PATHS) {
     cells[p] = {};
@@ -833,8 +411,9 @@ after(() => {
         cell.held += 1;
         if (!r.keeps) { cell.unseen += 1; if (r.leaks.has(`${x.persona}/${x.kind}`)) cell.leaked += 1; continue; }
         if (r.leaks.has(`${x.persona}/${x.kind}`)) cell.leaked += 1; else cell.blanked += 1;
-        const needed = doc.keep.some(k => k.identifier && ALL_CANARIES.some(c => c.persona === x.persona && c.kind === x.kind && c.value === k.value));
-        if (needed && !r.leaks.has(`${x.persona}/${x.kind}`)) cell.lost += 1;
+        // Lost: a needed identifier that didn't come back after restore (an exception is counted apart, as it is listed).
+        const needed = doc.keep.filter(k => k.identifier && ALL_CANARIES.some(c => c.persona === x.persona && c.kind === x.kind && c.value === k.value));
+        if (needed.some(k => r.losses.has(`${k.field}=${k.value}`))) cell.lost += 1;
       }
     }
   }
@@ -882,6 +461,27 @@ for (const path of PATHS) {
     assert.deepEqual(stale, [], `${path}: fixed, so remove from KNOWN_LOSSES`);
   });
 }
+
+test("the exceptions are exactly the needed identifiers no reply field can carry, and each was met", () => {
+  assert.deepEqual([...SKIPPED].sort(), Object.keys(EXCEPTIONS).sort());
+  for (const key of Object.keys(EXCEPTIONS)) {
+    const [id, field] = key.split("::");
+    assert.ok(DOCUMENTS.find(d => d.id === id).keep.some(k => k.field === field && k.identifier), `${key} is an identifier keep`);
+  }
+});
+
+test("an identifier keep goes as a placeholder and comes back: absent in clear, present after restore", () => {
+  for (const path of ["inbox.extract.text", "inbox.batch", "receipt.booking"]) {
+    for (const d of DOCUMENTS.filter(x => x.keep.some(k => k.identifier) && !Object.keys(EXCEPTIONS).some(e => e.startsWith(`${x.id}::`)))) {
+      const r = RESULTS.get(path)?.get(d.id);
+      if (!r?.sent) continue;
+      for (const k of d.keep.filter(x => x.identifier)) {
+        assert.ok(![...r.leaks].some(l => ALL_CANARIES.some(c => `${c.persona}/${c.kind}` === l && c.value === k.value)), `${path} ${d.id}: ${k.field} went in clear`);
+        assert.ok(!r.losses.has(`${k.field}=${k.value}`), `${path} ${d.id}: ${k.field} did not come back`);
+      }
+    }
+  }
+});
 
 test("a leak is always one the document is known to hold (a canary from nowhere is a corpus bug)", () => {
   for (const [path, docs] of RESULTS) for (const [id, r] of docs) {
