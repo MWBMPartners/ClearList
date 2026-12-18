@@ -126,29 +126,30 @@ export const STORAGE_KNOWN = {
 };
 
 /**
- * Export coverage per table of Ava's data, measured against the inbox export (clearlist_inbox_export, CONTRACT 16.5): yes; no (no path exports it);
- * partial with what is missing. Every table outside the inbox is "no": the server has no account-wide export.
+ * Export coverage per table of Ava's data, measured against the inbox export (clearlist_inbox_export, CONTRACT 16.5) and the account export
+ * (clearlist_account_export, 20261218150200, API_CONTRACT "Account export"): yes; no (no path exports it); partial with what is missing.
+ * Columns an export leaves out on purpose (LEFT_OUT in gdpr-erasure.test.mjs: hashes, tokens, last_modified_by) don't count as missing.
  */
 export const EXPORT_KNOWN = {
-  "public.bill_claims": "no",
-  "public.bill_lines": "no",
-  "public.bill_participants": "no",
-  "public.bill_recurrences": "no",
-  "public.bill_settlements": "no",
-  "public.bills": "no",
-  "public.clearlist_ai_spend": "partial:1/1 rows, not exported: id,task_id,user_id,max_cost_micro_usd",
+  "public.bill_claims": "yes",
+  "public.bill_lines": "yes",
+  "public.bill_participants": "yes",
+  "public.bill_recurrences": "yes",
+  "public.bill_settlements": "yes",
+  "public.bills": "yes",
+  "public.clearlist_ai_spend": "yes",
   "public.clearlist_ai_tasks": "yes",
-  "public.clearlist_api_usage": "no",
-  "public.clearlist_apple_cache": "no",
-  "public.clearlist_inbox_beta_users": "no",
-  "public.clearlist_list_notifications": "no",
-  "public.clearlist_notification_prefs": "no",
+  "public.clearlist_api_usage": "yes",
+  "public.clearlist_apple_cache": "no", // not linked to her (DB-08): nothing can find her rows
+  "public.clearlist_inbox_beta_users": "yes",
+  "public.clearlist_list_notifications": "yes",
+  "public.clearlist_notification_prefs": "yes",
   "public.clearlist_plan_grants": "yes",
-  "public.clearlist_profiles": "no",
-  "public.clearlist_push_devices": "no",
-  "public.clearlist_push_device_keys": "no",
-  "public.clearlist_trip_ai_beta_users": "no",
-  "public.grocery_lists": "no",
+  "public.clearlist_profiles": "yes",
+  "public.clearlist_push_device_keys": "no", // a device's sealed-push key: a secret, never exported
+  "public.clearlist_push_devices": "yes",
+  "public.clearlist_trip_ai_beta_users": "yes",
+  "public.grocery_lists": "yes",
   "public.inbox_actions": "yes",
   "public.inbox_attachments": "yes",
   "public.inbox_capture_keys": "yes",
@@ -166,18 +167,20 @@ export const EXPORT_KNOWN = {
   "public.inbox_settings": "yes",
   "public.inbox_storage_purge": "no",
   "public.inbox_typed_drafts": "yes",
-  "public.list_activity": "no",
-  "public.list_items": "no",
-  "public.list_rsvps": "no",
-  "public.list_shares": "no",
-  "public.plan_votes": "no",
-  "public.recipe_ingredients": "no",
-  "public.recipes": "no",
-  "public.share_invites": "no",
-  "public.trip_admins": "no",
-  "public.trip_ai_consents": "no",
-  "public.trip_ai_runs": "no",
-  "public.trip_ai_suggestions": "no",
-  "public.trip_ai_votes": "no",
-  "storage.objects": "no",
+  "public.list_activity": "yes",
+  "public.list_items": "yes",
+  "public.list_rsvps": "yes",
+  "public.list_shares": "yes",
+  "public.plan_votes": "yes",
+  "public.recipe_ingredients": "yes",
+  "public.recipes": "yes",
+  "public.share_invites": "yes",
+  "public.trip_admins": "yes",
+  "public.trip_ai_consents": "yes",
+  "public.trip_ai_runs": "yes",
+  "public.trip_ai_suggestions": "yes",
+  "public.trip_ai_votes": "yes",
+  // The account export lists her objects outside inbox-private; the inbox originals come as signed links from inbox-api's export
+  // (an original per attachment, not a storage row), and an orphan under her inbox prefix is in neither.
+  "storage.objects": "partial:4/7 rows",
 };

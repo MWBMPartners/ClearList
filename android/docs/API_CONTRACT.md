@@ -2514,10 +2514,35 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
   2. `POST /rest/v1/list_items` in chunks of **400** rows (merge-duplicates).
   3. On a 4xx response other than 401, retry list by list. On network or 5xx errors, stop until the next foreground (`:110-123`).
 - **Cleared values:** sent, as `null`. Before the sole-writer rows, a cleared `due_at`, assignee, `link`, cross-out or event stayed on the server, and came back to every member once the list was shared (§5.2). The first backup after updating uploads every list once, because every row gains keys (so every fingerprint changes).
-- **Not done:** no deletes are ever sent. A list or item deleted locally stays on the server, and so do archived lists.
+- **Not done yet:** no deletes are sent. A list or item deleted locally stays on the server until the account is deleted, and so do archived lists (GDPR finding DEV-05). The server side of the fix exists: §8.1. Archived lists stay, by design.
 - **Not restored:** iOS never downloads personal backups. CloudKit is iOS's device sync; Supabase holds a write-only copy.
 
 - **After leaving a list you owned** (`20261217120000`): the local copy is deleted as any leaver's (§5.12), so no backup names it again. Should an older device still send its rows, the server refuses them (`42501`, RLS: the list is the new owner's) or keeps the new owner's columns; a backup can never claim or bring back a list someone else now owns.
+
+### 8.1 Personal backup prune (`clearlist_backup_prune`, migration `20261218150300`; for the apps to add)
+
+Status: the RPC is written and tested (`supabase/tests/gdpr-backup-prune.test.mjs`) and not yet applied to any database. Neither app calls it yet. This is the client change for the lead to hand to an iOS and an Android agent; until it ships, nothing changes.
+
+`POST /rest/v1/rpc/clearlist_backup_prune` with the JWT, `authenticated` only:
+
+```json
+{"p_lists": [{"list_id": "<uuid>", "item_ids": ["<uuid>", "…"]}], "p_forget": ["<uuid>"]}
+```
+
+- **`p_lists`** (0 to 200 entries, each exactly these two keys): for each list this run has just backed up, the **full set** of item ids in the snapshot it sent (`Snapshot.items`, ids lowercase, 0 to 10,000). The server deletes every other `list_items` row of that list, live or tombstoned.
+- **`p_forget`** (0 to 500 ids, no nulls): lists this device backed up before and that **no longer exist on the device** (deleted, or never coming back). The server deletes each with its items; a trip or stop takes its stops and their items by the existing cascades.
+- **Only personal lists are touched.** A list is acted on only when the caller owns it and its tree's root has **no `list_shares` row at all** (so never a shared list, a list being shared, a stop of a shared trip, or another account's list). Any other id is skipped, never an error.
+- **Answer:** `200 {"items_deleted": int, "lists_deleted": int, "skipped": ["<uuid>", …]}`. Ignore `skipped`.
+- **Refusals:** `42501` `account_unavailable` (no session, or a deletion in progress); `22023` `invalid_request` (a bad shape, a bad uuid, a size over the limits: the whole call is refused and nothing is deleted). A server without the migration answers `404 PGRST202`.
+
+What the apps must do, in the backup run (iOS `SupabaseSyncService.upload`, `ServicesSupabaseService.swift`; Android `PersonalBackup.kt`):
+1. **Prune after each successful upload.** For every list whose rows landed in this run (the list upsert and all its item chunks answered 2xx), add `{list_id, item_ids}` from the snapshot that was sent. Never for a list whose upload failed or was skipped, so the server never loses an item it hasn't been sent. Send one call per run after the uploads, in chunks of 200 lists.
+2. **Forget deleted lists.** Where the run now drops a list id from the fingerprint ledger because the list no longer exists on the device ("Lists that no longer exist are dropped from `uploaded`"), add it to `p_forget`. Only a list that is gone from the local store (SwiftData `ClearList` / Room row absent or deleted): **not** one that is archived, a template, shared remotely, or moved to another account scope, which still exist. Keep pending ids in a per-account set (`clearlist.backup.<scope>.forget`) until a call carrying them answers 200, so a failure retries next run.
+3. **On `404 PGRST202`**, keep the pending forget set and send nothing more this run (an older server). On `42501` or a network or 5xx error, stop until the next foreground, as the upload does. A `22023` is a client bug: log the code only and drop the call.
+4. **Account boundaries** as §8: the call runs under the run's `AccountOperation` lease and is refused once the account changes; a confirmed deletion removes the `forget` key with the others.
+5. **Eventual consistency.** A second device that has not yet received a CloudKit change may upload its older snapshot of a list and prune to it, or re-upload a list another device forgot; its next run after the change arrives corrects the server. The backup stays an eventually consistent copy; CloudKit (iOS) and the device (Android) remain authoritative.
+
+Tests to add: a run whose list lost an item sends that list's remaining ids; a deleted list is sent once in `p_forget` and dropped from the pending set after 200, kept after a failure; an archived, template, shared or re-scoped list is never forgotten; a failed upload is never pruned; `PGRST202` keeps the pending set.
 
 > **Android implication:** a personal list exists on the server under `user_id = me` with no `list_shares` rows. An Android client that wants to "restore" personal lists would read `grocery_lists?user_id=eq.<me>&deleted_at=is.null` itself. iOS defines no such contract, and iOS will overwrite those rows whenever its local copy changes.
 
@@ -2705,3 +2730,28 @@ Restaurant bills, invoices and shopping lists now produce three more Actions v1 
 - **`list.add_items`:** `{new_ids: {items[]}, items: [{name, quantity?, unit?}], list_hint?}`. Up to 100 items for the list the person picks (`list_hint` only suggests one; `quantity` more than 0 and at most 9999, `unit` up to 20 characters, kept as free text like `list_items.unit`). Skip an item already on that list (name compared without case or accents), and acknowledge only the ids inserted.
 - **Review:** `expense.create` and `bill.draft_split` are always `policy: "review"` (the server can't write them `auto`); `list.add_items` is reviewed too.
 - **Not for the app:** typed drafts (`budget.expense`, `place.save`, `reminder.suggest`) are kept on the server behind the flags `domain:budget`, `domain:places` and `domain:invoices` and are never delivered or applied. `inbox_state` never lists them, and an action of those kinds can't be approved.
+
+## 12. Account export (GDPR access and portability; migration `20261218150200`; for the apps to add)
+
+Status: the RPC is written and tested (`supabase/tests/gdpr-account-export.test.mjs`, and `gdpr-erasure.test.mjs` for completeness) and not yet applied to any database. Neither app calls it yet. It complements the inbox export (§11.4), which stays the way to export Smart Inbox data; a full "Download my data" calls both.
+
+`POST /rest/v1/rpc/clearlist_account_export` with the JWT, `authenticated` only: `{"p_cursor": null, "p_limit": 500}` (`p_limit` 1 to 1,000 rows a page). It answers one page:
+
+```json
+{"v": 1, "generated_at": "…", "user_id": "<uuid>", "cursor": "<opaque>|null", "more": true|false,
+ "account": {…} | null, "sections": {"<name>": [{row}, …], …}}
+```
+
+- **Paging.** Pass `cursor` back as `p_cursor` while `more` is true; stop when it is false. The cursor is opaque (at most 300 characters). A page holds at most `p_limit` section rows and may be empty. `account` comes on the first page only (`null` after).
+- **`account`:** `profile` (the `clearlist_profiles` row), `auth` (`id`, `email`, and where present `phone`, `created_at`, `last_sign_in_at`, `email_confirmed_at`, `providers`), `notification_prefs`, `push_devices` (each row without its token; the sealed-push key is never exported), `plan_grants`, `betas` (`{smart_inbox, trip_ai}`, each the membership row or `null`), `storage_objects` (`{id, bucket_id, name, created_at?, size?, mimetype?}` for objects under the user's id outside `inbox-private`; no bytes), and `inbox` (`{rpc: "inbox_export", api: {function: "inbox-api", op: "export"}, imports: <count>}`: fetch the Smart Inbox part from §11.4).
+- **`sections`**, in this order, each in key order, rows as stored (snake_case columns) minus the columns noted:
+  - `lists` (lists the user owns, trips and stops included; no `last_modified_by`), `memberships` (the user's `list_shares` rows plus `list_name`), `items` (items the user added or was handed, and items on lists the user is still on that they last changed or are assigned; no `last_modified_by`), `activity` (feed rows the user wrote, and those on lists the user is still on that name them), `plan_votes`, `rsvps`, `trip_admins` (grants the user holds or made), `invites` (invites the user made or used; never `token` or `token_hash`; `used_by` only when it is the user);
+  - `bills` (created by the user), `bill_lines` and `bill_participants` (of those bills, and the user's own participant rows elsewhere), `bill_claims` (of either), `settlements` (paid, received, recorded or confirmed by the user), `recurring_bills` (created by, paid by or shared with the user); none with `last_modified_by`;
+  - `recipes` (authored), `recipe_ingredients` (of those), `recipe_imports` (the user's);
+  - `trip_ai_runs` (no `snapshot_hash`), `trip_ai_suggestions` (of the user's runs, the user's private ones, those the user decided), `trip_ai_votes`, `trip_ai_consents`;
+  - `api_usage`, `ai_tasks`, `ai_spend` (the usage and AI ledger rows about the user), `list_notifications` (the user's own send times).
+  - A section with no rows on a page is absent from that page. An unknown section name must be kept, not dropped: later servers may add sections.
+- **Never in it:** tokens, token hashes, keyed hashes, capture-key hashes, push keys, and other people's rows. Other people's names and ids appear only where the user already sees them on their own rows (who ticked their item, the other side of a settlement).
+- **Refusals:** `42501` `account_unavailable` (no session, or a deletion in progress); `22023` `invalid_request` (a bad cursor or limit). A server without the migration answers `404 PGRST202`: say the export isn't available yet.
+- **What the apps should do:** Settings → Privacy → "Download My Data": fetch every page of this export and every page of the inbox export (with its originals, §11.4), write them into one archive (for example `account.json`, `inbox.json` and `originals/`), and offer it through the share sheet. Never log a page or a URL. Keep the files only until the share sheet closes.
+

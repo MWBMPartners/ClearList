@@ -193,7 +193,37 @@ const EXPORT_PATHS = {
   "public.inbox_notify_prefs": pages => pages.flatMap(p => p.account?.notify_prefs ? [p.account.notify_prefs] : []),
 };
 
-test("export: every table that holds Ava's data is covered by the inbox export, or recorded as not", async () => {
+/** Where each table's rows sit in an account export page (clearlist_account_export, API_CONTRACT "Account export"). */
+const section = name => pages => pages.flatMap(p => p.sections[name] ?? []);
+const ACCOUNT_PATHS = {
+  "public.clearlist_profiles": pages => pages.flatMap(p => p.account?.profile ? [p.account.profile] : []),
+  "public.clearlist_notification_prefs": pages => pages.flatMap(p => p.account?.notification_prefs ? [p.account.notification_prefs] : []),
+  "public.clearlist_push_devices": pages => pages.flatMap(p => p.account?.push_devices ?? []),
+  "public.clearlist_plan_grants": pages => pages.flatMap(p => p.account?.plan_grants ?? []),
+  "public.clearlist_inbox_beta_users": pages => pages.flatMap(p => p.account?.betas?.smart_inbox ? [p.account.betas.smart_inbox] : []),
+  "public.clearlist_trip_ai_beta_users": pages => pages.flatMap(p => p.account?.betas?.trip_ai ? [p.account.betas.trip_ai] : []),
+  "storage.objects": pages => pages.flatMap(p => p.account?.storage_objects ?? []),
+  "public.grocery_lists": section("lists"), "public.list_shares": section("memberships"), "public.list_items": section("items"),
+  "public.list_activity": section("activity"), "public.plan_votes": section("plan_votes"), "public.list_rsvps": section("rsvps"),
+  "public.trip_admins": section("trip_admins"), "public.share_invites": section("invites"), "public.bills": section("bills"),
+  "public.bill_lines": section("bill_lines"), "public.bill_participants": section("bill_participants"), "public.bill_claims": section("bill_claims"),
+  "public.bill_settlements": section("settlements"), "public.bill_recurrences": section("recurring_bills"), "public.recipes": section("recipes"),
+  "public.recipe_ingredients": section("recipe_ingredients"), "public.recipe_imports": section("recipe_imports"),
+  "public.trip_ai_runs": section("trip_ai_runs"), "public.trip_ai_suggestions": section("trip_ai_suggestions"),
+  "public.trip_ai_votes": section("trip_ai_votes"), "public.trip_ai_consents": section("trip_ai_consents"),
+  "public.clearlist_api_usage": section("api_usage"), "public.clearlist_ai_tasks": section("ai_tasks"), "public.clearlist_ai_spend": section("ai_spend"),
+  "public.clearlist_list_notifications": section("list_notifications"),
+};
+/** Columns an export leaves out on purpose (CONTRACT §16.5; the account export's header). */
+const LEFT_OUT = new Set([
+  "owner_id", "key_hash", // the inbox export: the owner's own id; a capture key's hash (a secret)
+  "last_modified_by", // sync bookkeeping that names other members
+  "token", "token_hash", "snapshot_hash", // a push token, an invite's token and hash, a trip snapshot's hash
+  "used_by", // an invite of hers used by someone else: another person's id
+  "owner", // a storage object's owner: her own id (the name and bucket identify it)
+]);
+
+test("export: every table that holds Ava's data is covered by the inbox export or the account export, or recorded as not", async () => {
   const { w, inv } = await prepared();
   try {
     const mine = await leaverRows(w, inv, { onlyAva: true });
@@ -208,24 +238,37 @@ test("export: every table that holds Ava's data is covered by the inbox export, 
       if (!page.more) break;
       cursor = page.cursor;
     }
+    // The account export (clearlist_account_export, DB-07), every page, as Ava.
+    const accountPages = [];
+    cursor = null;
+    for (let i = 0; i < 50; i++) {
+      const r = await w.call(AVA.userId, "clearlist_account_export", { p_cursor: cursor, p_limit: 25 });
+      assert.equal(r.ok, true, r.message);
+      accountPages.push(r.data);
+      if (!r.data.more) break;
+      cursor = r.data.cursor;
+    }
     const observed = {};
     for (const t of inv) {
       const key = `${t.schema}.${t.table}`;
       const keys = mine.get(key);
       if (!keys || t.schema === "auth") continue;
       const rows = (await w.q(`SELECT to_jsonb(x) AS r FROM ${key} x`)).rows.map(x => x.r).filter(r => keys.has(t.pk.map(p => r[p]).join("|")));
-      const exported = EXPORT_PATHS[key]?.(pages) ?? [];
+      const exported = [...(EXPORT_PATHS[key]?.(pages) ?? []), ...(ACCOUNT_PATHS[key]?.(accountPages) ?? [])];
       if (!exported.length) { observed[key] = "no"; continue; }
       // Rows are matched by id (settings by owner); rows the export gives no id (the ledger's calls, entity references, the notification
       // preferences) are matched by count.
       const idOf = r => r.id ?? r.owner_id;
-      const byCount = exported.every(e => idOf(e) === undefined);
-      const matched = byCount ? rows.map((_, i) => exported[i]) : rows.map(r => exported.find(e => idOf(e) === idOf(r)));
+      // By primary key when every exported row carries it (account export rows are whole rows), else by id, else by count.
+      const pkOf = r => t.pk.map(c => r[c]).join("|");
+      const byPk = t.pk.length > 0 && exported.every(e => t.pk.every(c => c in e));
+      const byCount = !byPk && exported.every(e => idOf(e) === undefined);
+      const matched = byPk ? rows.map(r => exported.find(e => pkOf(e) === pkOf(r)))
+        : byCount ? rows.map((_, i) => exported[i]) : rows.map(r => exported.find(e => idOf(e) === idOf(r)));
       const present = matched.filter(Boolean).length;
       const sample = matched.find(Boolean) ?? exported[0];
       const missing = Object.keys(rows[0]).filter(c => !(c in sample));
-      const ignorable = new Set(["owner_id", "key_hash"]);
-      const lacking = missing.filter(c => !ignorable.has(c));
+      const lacking = missing.filter(c => !LEFT_OUT.has(c));
       observed[key] = present === rows.length && lacking.length === 0 ? "yes" : present === 0 ? "no" : `partial:${present}/${rows.length} rows${lacking.length ? `, not exported: ${lacking.join(",")}` : ""}`;
     }
     if (process.env.GDPR_DUMP) console.log("GDPR_EXPORT " + JSON.stringify(observed));
