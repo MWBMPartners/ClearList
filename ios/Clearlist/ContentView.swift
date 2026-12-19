@@ -150,7 +150,10 @@ struct ContentView: View {
         }
         .onChange(of: supabase.isAuthenticated) { _, isAuthed in
             // Signed in from AuthView / Settings → redeem any waiting invite.
-            if isAuthed { redeemPendingInviteIfPossible() }
+            if isAuthed {
+                redeemPendingInviteIfPossible()
+                drainReviewQueue()
+            }
         }
         .onChange(of: supabase.hasPendingAccountDeletion) { _, pending in
             guard !pending, isCurrentAccount, !storeIsTemporary else { return }
@@ -168,6 +171,7 @@ struct ContentView: View {
                 keptBookings.removeAll()
                 #endif
                 applyExtensionQueues()
+                drainReviewQueue()
                 SharedListSyncEngine.shared.handleScenePhaseActive()
                 seedOrSettleStarterList()
                 archiveEndedPermanentTrips()
@@ -229,6 +233,7 @@ struct ContentView: View {
             // publish once.
             applyExtensionQueues()
             scheduleCompanionRefresh()
+            drainReviewQueue()
         }
         .onChange(of: openListID, initial: true) {
             // Widgets, Siri, deep links, joins and notifications open lists on the Lists tab.
@@ -500,8 +505,12 @@ struct ContentView: View {
 
         // Full snapshots — widget rendering
         let engine = SharedListSyncEngine.shared
-        let snapshots = Self.widgetSnapshots(of: allLists, accountScope: accountScope, groupNames: groupNamesByID(),
-                                             actor: { engine.itemActor(for: $0) }, me: engine.myUserIDForRules)
+        // A Chores-widget approval the server hasn't heard yet stays shown, so this write doesn't undo it (W18, W19).
+        let queuedReviews = ((try? AppGroupService.readReviewQueue(accountScope: accountScope)) ?? []).map(\.payload)
+        let snapshots = CompanionReviewSupport.overlay(
+            Self.widgetSnapshots(of: allLists, accountScope: accountScope, groupNames: groupNamesByID(),
+                                 actor: { engine.itemActor(for: $0) }, me: engine.myUserIDForRules),
+            queue: queuedReviews)
         let allStored = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
         let groups = Self.widgetGroups(roots: Self.visibleGroups(in: allStored, accountScope: accountScope), lists: snapshots)
 
@@ -551,6 +560,13 @@ struct ContentView: View {
         guard accountDataReady else { return }
         drainCompanionInbox()
         presentBookingImports()
+    }
+
+    /// Sends the Chores widget's approvals that couldn't reach the server (W19). The engine's reconnect does the same.
+    private func drainReviewQueue() {
+        guard accountDataReady, isCurrentAccount, !storeIsTemporary else { return }
+        let scope = accountScope
+        Task { await CompanionReview.drain(accountScope: scope) }
     }
 
     private func drainCompanionInbox() {

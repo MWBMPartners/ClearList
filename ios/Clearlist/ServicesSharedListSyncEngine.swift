@@ -392,6 +392,8 @@ final class SharedListSyncEngine: ObservableObject {
                 await self.supabase.refreshIfNeeded()
                 await self.reconcileAllShared()
                 await self.flushQueues()
+                // The Chores widget's queued approvals (W19).
+                await CompanionReview.drain(accountScope: self.supabase.accountScope)
                 await self.catchUpBills()
                 await self.catchUpVotes()
             }
@@ -3287,6 +3289,14 @@ final class SharedListSyncEngine: ObservableObject {
             launch { [self] in _ = try? await supabase.notifyList(listID: listID, kind: "reviewed", itemIDs: []) }
         }
         await refreshActivity(listID: list.id)
+    }
+
+    /// A review made outside a list screen (the Chores widget, docs/widgets/DESIGN.md W18): pull the list's items, and tell
+    /// the people who ticked, as `reviewTicks` does.
+    func refreshItemsAfterCompanionReview(listID: UUID, handled: Int) async {
+        if let list = fetchList(listID) { await refreshItems(of: list) }
+        if handled > 0 { _ = try? await supabase.notifyList(listID: listID, kind: "reviewed", itemIDs: []) }
+        await refreshActivity(listID: listID)
     }
 
     /// A full pull of one list's items (after a restore, a review, or a refusal).

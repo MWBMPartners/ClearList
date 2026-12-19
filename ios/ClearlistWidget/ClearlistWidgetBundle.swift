@@ -12,6 +12,7 @@ struct ClearlistWidgetBundle: WidgetBundle {
         ClearlistWidget()
         TripNowNextWidget()
         TodayWidget()
+        ChoresWidget()
         #if canImport(ActivityKit)
         ShoppingLiveActivity()
         EventCountdownLiveActivity()
