@@ -60,7 +60,7 @@ struct SelectListIntent: WidgetConfigurationIntent {
     @Parameter(title: "Style", default: .matchApp)
     var style: WidgetStyleOption
 
-    /// Stored now; the redaction itself arrives with phase 2 (W25).
+    /// Redacts every name the widget draws where the system hides names: the Lock Screen and StandBy (W25).
     @Parameter(title: "Hide on Lock Screen", default: false)
     var hideOnLockScreen: Bool
 }

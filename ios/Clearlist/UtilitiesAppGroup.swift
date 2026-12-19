@@ -627,9 +627,10 @@ struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
 }
 
 extension WidgetListSnapshot {
-    /// Realistic sample data used by widget previews and the placeholder timeline entry.
+    /// Realistic sample data used by widget previews and the placeholder timeline entry. It offers everything (`canAdd`,
+    /// and `tick: "allowed"` on every row), as a personal list does.
     static var sampleData: WidgetListSnapshot {
-        WidgetListSnapshot(
+        var list = WidgetListSnapshot(
             id: "preview", name: "Groceries", emoji: "🛒",
             accentColorHex: "#34C759", isPinned: true,
             items: [
@@ -643,6 +644,9 @@ extension WidgetListSnapshot {
                 WidgetItemSnapshot(id: "8", name: "Tomatoes",     emoji: "🍅", quantity: 4,   unit: "each", isChecked: false, category: "produce"),
             ]
         )
+        list.canAdd = true; list.isAdmin = true; list.isShared = false; list.needsApproval = false; list.listType = "grocery"
+        list.items = list.items.map { var item = $0; item.tick = "allowed"; return item }
+        return list
     }
 }
 

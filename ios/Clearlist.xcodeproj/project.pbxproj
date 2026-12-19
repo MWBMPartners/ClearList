@@ -197,6 +197,7 @@
 				ModelsShoppingActivity.swift,
 				UtilitiesAppGroup.swift,
 				UtilitiesCurrency.swift,
+				UtilitiesDeepLinkRoute.swift,
 				UtilitiesExtensions.swift,
 				UtilitiesStyleCore.swift,
 				UtilitiesStyleTokens.swift,

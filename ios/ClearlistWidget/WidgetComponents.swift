@@ -168,37 +168,39 @@ struct WidgetApproveGlyph: View {
 
 // MARK: - Header
 
-/// The list marker, emoji and name, with an optional trailing count text.
-struct WidgetHeader: View {
+/// The list marker, emoji and name, then `trailing` (the count and its ring); `action` sits after them, outside the
+/// spoken label so a "+" link stays reachable.
+struct WidgetHeader<Trailing: View, Action: View>: View {
     let look: WidgetLook
     let emoji: String
     let name: String
-    let trailing: String?
     let emojiSize: CGFloat
     let nameSize: CGFloat
-    let trailingSize: CGFloat
     /// Spoken as one sentence.
     let spoken: String
+    /// Redact the name where the system hides names (`privacySensitive`, W25).
+    var hideName: Bool = false
+    @ViewBuilder let trailing: Trailing
+    @ViewBuilder let action: Action
 
     var body: some View {
         HStack(spacing: 5) {
-            if let marker = look.markerSize {
-                Circle().fill(look.markerColor).frame(width: marker, height: marker).widgetAccentable()
+            HStack(spacing: 5) {
+                if let marker = look.markerSize {
+                    Circle().fill(look.markerColor).frame(width: marker, height: marker).widgetAccentable()
+                }
+                Text(emoji).font(.system(size: emojiSize)).privacySensitive(hideName)
+                Text(name)
+                    .font(look.font(nameSize, weight: .semibold))
+                    .lineLimit(1)
+                    .privacySensitive(hideName)
+                Spacer(minLength: 4)
+                trailing
             }
-            Text(emoji).font(.system(size: emojiSize))
-            Text(name)
-                .font(look.font(nameSize, weight: .semibold))
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            if let trailing {
-                Text(trailing)
-                    .font(look.countFont(trailingSize))
-                    .foregroundStyle(look.secondaryText)
-                    .widgetAccentable()
-            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+            action
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
     }
 }
 
