@@ -123,6 +123,8 @@ test("account deletion, as delete-account runs it: nothing of Ava survives excep
     assert.deepEqual(await kai("SELECT * FROM clearlist_account_deletions WHERE user_id IS NOT NULL"), []);
     // Her Live Activity (20261220100000) went with her device row and her account.
     assert.deepEqual(await kai("SELECT 1 FROM clearlist_live_activities WHERE user_id = $1 OR activity_token = $2", [AVA.userId, AVA.userId.replace(/-/g, "").repeat(2)]), []);
+    // Her join code and her attempts (20261220100100) went with her account.
+    assert.deepEqual(await kai("SELECT 1 FROM clearlist_join_codes WHERE created_by = $1 UNION ALL SELECT 1 FROM clearlist_join_code_attempts WHERE user_id = $1", [AVA.userId]), []);
     assert.deepEqual(await kai("SELECT 1 FROM clearlist_profiles WHERE id = $1 UNION ALL SELECT 1 FROM auth.users WHERE id = $1 UNION ALL SELECT 1 FROM inbox_settings WHERE owner_id = $1", [AVA.userId]), []);
   } finally { await w.db.close(); }
 });

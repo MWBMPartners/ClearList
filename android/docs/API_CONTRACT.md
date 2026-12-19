@@ -623,6 +623,8 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 | `clearlist_push_devices(token PK, user_id, environment, platform, updated_at)` | push targets; `platform` in (`apns`, `fcm`); APNs tokens match `^[0-9a-f]{64,200}$`; FCM tokens match `^[A-Za-z0-9_:-]{32,}$` with length ≤1024 | `20261018120000:16-22`, `20261027120000:12-17` |
 | `clearlist_push_device_keys(token PK → clearlist_push_devices ON DELETE CASCADE, key bytea (32 bytes), created_at)` | each device's end-to-end push key (`docs/gdpr/PUSH_E2E.md`). RLS on, no policy, and no privilege even for the service role; written only by `clearlist_register_push_device`, read only by `clearlist_push_keys_for` (service role). Goes with its device: sign-out, a dead token, the 20-device cap, account deletion. | `20261218140000_push_e2e_keys` (not applied yet) |
 | `clearlist_live_activities(id PK, user_id → auth.users ON DELETE CASCADE, device_token → clearlist_push_devices ON DELETE CASCADE ON UPDATE CASCADE, activity_token UNIQUE, kind, list_ids uuid[], created_at, expires_at; UNIQUE (device_token, kind))` (Live Activities, `20261220100000`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.1) | one row per device and kind (`shopping`): the lists its shopping Live Activity (iPhone) or ongoing shopping notice (Android) shows (1–20), the activity's APNs push token (iPhone, lowercase hex `^[0-9a-f]{64,200}$`) or NULL (Android), and an expiry at most 12 hours after `created_at` (CHECK). It goes with its device row (sign-out, a dead token, the 20-device cap), with the account (through `user_id` and the device), when the activity ends (§3.4a), when APNs calls its token dead, and lazily once expired. RLS on, only the restrictive active-account policy, no anon or authenticated privilege, in no realtime publication. Clients reach it only through §3.4a; the tokens are never returned, exported or logged. | `20261220100000_live_activities` (not applied yet) |
+| `clearlist_join_codes(code_hash bytea PK, invite_id → share_invites ON DELETE CASCADE, created_by → auth.users ON DELETE CASCADE, created_at, expires_at)` and `clearlist_join_code_attempts(id PK, user_id → auth.users ON DELETE CASCADE, at)` (join codes, `20261220100100`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.6) | a join code's SHA-256 (never the code), at most 15 minutes (CHECK) and never past its invite's expiry, deleted when redeemed; and one row per redemption attempt, kept an hour (the rate limit). They go with the invite and the account, and expired rows are swept by every create and redeem. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. Clients reach them only through §3.43–§3.44. | `20261220100100_join_codes` (not applied yet) |
+| `clearlist_watch_settings(id PK = true, standalone bool DEFAULT false, updated_at)` (join codes, `20261220100100`, **NOT APPLIED**) | one row: the server's switch for standalone watches. **Off** until the owner decides on child accounts (DESIGN §13 question 1); while off, §3.43–§3.44 refuse with `0A000 join_codes_off`. Set by the owner with SQL, never by an app. | `20261220100100_join_codes` (not applied yet) |
 | `clearlist_notification_prefs(user_id PK, items_given, items_collected, updated_at)` | a missing row means both on | `20261018120000:25-30` |
 | `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor; `kind` in `collected`, `given`, `shopping`, `noted`, `bill` (and `pending`, `reviewed` since `20261219100100`, `progress` since `20261220100000`, neither applied yet) | `20261018120000:34-40`, `20261107160000` (`bill`) |
 | `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview`, the Apple services and `fx` (endpoint `link-preview`, `places`, `eta`, `weather`, `weather-history`, `fx`, and the AI trip planner's `trip-ai` (its Apple calls) and `trip-ai-generation` (one per generation attempt, §2.16); one row per Apple call, or one for a cache hit; one per `fx` request; no URL, query, position or trip content). No CHECK on `endpoint`. | `public-schema.sql:583-594`, `20261107170000` (`fx`) |
@@ -1036,6 +1038,8 @@ Not called by iOS. It is anon-callable (`20260925210552`), and the latest defini
 {"list_name":"…","list_emoji":"…","role":"editor|viewer","inviter_name":"<name>|A ClearList user","item_count":<live items>}
 ```
 or `{"error":"…"}`. It works with only the anon key (`Authorization: Bearer <anon>`).
+
+**Join codes (`20261220100100`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.6).** The body moves into `clearlist_accept_invite_row(p_invite uuid, p_user uuid)`, which no role may call; `accept_invite` keeps its signature, security, grants and every reply (steps 1–3 and the token lookup stay in it). A redeemed join code (§3.44) runs the same steps 4–11 for its invite.
 
 **Groups and the member cap (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4).** Both `accept_invite` success replies (new member and `already_member`) gain `"layout"` (the root's: `null`, `"itinerary"` or `"group"`). A new join is refused once the root holds 50 memberships, the owner's row included (nobody already on it is affected): `{"error":"This list already has 50 members"}` or, for a group, `{"error":"This group already has 50 members"}`. The `preview_invite` reply gains `"layout"` and `"list_count"`: a group's live lists, `null` for anything else.
 
@@ -1985,6 +1989,33 @@ Any role, viewers included. Tombstones of `p_list` removed in the last 30 days a
 ### 3.42 `clearlist_empty_item_history(p_list uuid) → json` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
 
 Admins only. Scrubs every unscrubbed tombstone of `p_list` now (as the purge does), writes one `history_emptied` row when anything was scrubbed, and replies `{"listId","purged":n}`.
+
+### 3.43 `clearlist_create_join_code(p_invite uuid) → json` (join codes, `20261220100100`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.6, §10.4)
+
+The phone's "Code for a Watch" in the share sheet: a short code a standalone watch types in to join through `p_invite`. `authenticated` only; SECURITY DEFINER, `search_path = ''`.
+- **Request:** `{"p_invite":"<share_invites.id>"}`. The caller must be the invite's creator, or an admin of its list's root (the owner, or a delegated admin of the root or of its group, docs/groups/DESIGN.md D9).
+- **Reply:** `{"code":"ABCDE-FGHJK","expiresAt":"<YYYY-MM-DDTHH:MM:SSZ>"}`. Ten symbols of Crockford's alphabet `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (no I, L, O, U), shown as two groups of five. It lasts **15 minutes**, or until the invite expires if that is sooner. Show it once; never log or store it. Only its SHA-256 is kept.
+- Each call replaces the caller's earlier code for that invite.
+- **Errors:**
+  - 42501 `NOT_AUTHENTICATED` (no session, or an account being deleted);
+  - **0A000 `join_codes_off`** (hint `join_codes_off`; match on the error's `code`, not the HTTP status): the server's switch for standalone watches is off. **It is off by default and stays off until the owner decides** (DESIGN §13 question 1). Hide "Code for a Watch" while the app's own switch is off; if the server says this anyway, hide it and say nothing;
+  - 42501 `forbidden` (not the invite's creator or an admin of its root, or no such invite);
+  - 23514 `invite_unusable` (revoked, expired, used up, or its list deleted): make a fresh invite and try again.
+- A server without the migration answers 404 `PGRST202`: treat it as `join_codes_off`.
+
+### 3.44 `clearlist_redeem_join_code(p_code text) → json` (join codes, `20261220100100`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.6, §10.4)
+
+The watch's "Join with a Code". `authenticated` only; SECURITY DEFINER, `search_path = ''`.
+- **Request:** `{"p_code":"<as typed>"}`.
+- **Normalisation** (the server's; the watch may do the same for display): upper-case; drop whitespace and dashes; `O` becomes `0`; `I` and `L` become `1`. Then exactly 10 symbols of the alphabet, or 22023 `invalid_code`.
+- **Reply:** the reply of §3.1 `accept_invite` for the code's invite, exactly: the success shape (with `already_member` and `layout`), or one of its `{"error":"…"}` replies (HTTP 200), for example `{"error":"This invite has been revoked"}` or `{"error":"This list already has 50 members"}`. The code is spent either way.
+- **An unknown, expired or already-used code** answers `{"error":"This code is not valid","code":"invalid_code"}` (HTTP 200), the same for each so nothing is learned. *This is a reply, not an exception (DESIGN §10.4 had 23514): an exception would roll back the attempt and the rate limit would never count a wrong guess.*
+- **Errors (exceptions):**
+  - 42501 `NOT_AUTHENTICATED`;
+  - 0A000 `join_codes_off` (hint `join_codes_off`; match on the `code`): the switch is off (the default; §3.43);
+  - 22023 `invalid_code` (hint `invalid_code`): malformed after normalisation (not counted as an attempt);
+  - 42501 `rate_limited` (hint `rate_limited`): **10 well-formed tries an hour per account**, right or wrong; wait and try later.
+- A server without the migration answers 404 `PGRST202`.
 
 ## 4. Realtime (Phoenix protocol v1, Supabase Realtime)
 
