@@ -426,7 +426,8 @@ public class ShareListViewModel
                     groupId = groupId.value,
                     watchCode =
                         WatchCodeUi(
-                            available = watchCodes.isOn && !chosen.watchCodesOff && list?.isOwnedHere == true && chosen.invites.isNotEmpty(),
+                            available =
+                                watchCodes.isOn && !chosen.watchCodesOff && list?.isOwnedHere == true && chosen.invites.isNotEmpty(),
                             working = chosen.watchCodeWorking,
                             code = chosen.watchCode?.code,
                             expiresAt = chosen.watchCode?.expiresAt,

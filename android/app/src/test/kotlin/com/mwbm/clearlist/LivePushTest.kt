@@ -62,7 +62,8 @@ class LivePushTest {
     private val key = ByteArray(32) { (it * 5 + 1).toByte() }
 
     private val list = "11111111-1111-4111-8111-111111111111"
-    private val start = ShoppingLiveStart(list.uppercase(), "Groceries", "🛒", 4, "#34C759", ShoppingMode.SOLO, sharedListIds = listOf(list))
+    private val start =
+        ShoppingLiveStart(list.uppercase(), "Groceries", "🛒", 4, "#34C759", ShoppingMode.SOLO, sharedListIds = listOf(list))
 
     private fun row(
         name: String,

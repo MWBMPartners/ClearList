@@ -807,20 +807,21 @@ private fun InviteSection(
     zone: ZoneId,
     first: Boolean,
 ) {
-    val rows: List<@Composable (RowPosition) -> Unit> =
+    val links: List<@Composable (RowPosition) -> Unit> =
         state.invites.map<
             InviteRow,
             @Composable (
                 RowPosition,
             ) -> Unit,
-        > { invite -> { position -> InviteRowView(invite, position, state, actions, now, zone) } } +
-            listOf { position -> NewInviteLink(position, enabled = !state.isWorking, trip = state.isTrip, onCreate = actions.createInvite) } +
-            // "Code for a Watch" only while the app's and the server's switches are on (DESIGN §8.6, §13).
-            if (state.watchCode.available) {
-                listOf { position -> CodeForWatchRow(position, enabled = !state.isWorking && !state.watchCode.working, actions.makeWatchCode) }
-            } else {
-                emptyList()
-            }
+        > { invite -> { position -> InviteRowView(invite, position, state, actions, now, zone) } }
+    val newLink: @Composable (RowPosition) -> Unit = { position ->
+        NewInviteLink(position, enabled = !state.isWorking, trip = state.isTrip, onCreate = actions.createInvite)
+    }
+    // "Code for a Watch" only while the app's and the server's switches are on (DESIGN §8.6, §13).
+    val watchCode: @Composable (RowPosition) -> Unit = { position ->
+        CodeForWatchRow(position, enabled = !state.isWorking && !state.watchCode.working, onClick = actions.makeWatchCode)
+    }
+    val rows = links + newLink + listOfNotNull(watchCode.takeIf { state.watchCode.available })
     GroupedSection(
         header = stringResource(R.string.share_invite_links),
         first = first,
@@ -998,7 +999,11 @@ internal fun WatchCodeDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.share_code_for_watch)) },
         text = {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 BasicText(
                     code,
                     Modifier.testTag("share-watch-code-value"),
@@ -1007,7 +1012,14 @@ internal fun WatchCodeDialog(
                 val detail =
                     when {
                         expired -> stringResource(R.string.share_watch_code_expired)
-                        left != null -> stringResource(R.string.share_watch_code_expires, "%d:%02d".format(left.toMinutes(), left.seconds % 60))
+                        left != null ->
+                            stringResource(
+                                R.string.share_watch_code_expires,
+                                "%d:%02d".format(
+                                    left.toMinutes(),
+                                    left.seconds % 60,
+                                ),
+                            )
                         else -> null
                     }
                 detail?.let {

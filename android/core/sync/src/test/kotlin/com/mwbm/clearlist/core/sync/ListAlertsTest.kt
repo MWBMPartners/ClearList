@@ -571,7 +571,12 @@ class ListAlertsTest {
             host.fail = true
             alerts.liveStarted(List(25) { UUID.randomUUID() })
             runCurrent()
-            assertEquals(20, host.live.single().second.size)
+            assertEquals(
+                20,
+                host.live
+                    .single()
+                    .second.size,
+            )
             alerts.liveEnded()
             runCurrent()
             assertEquals(1, host.liveEnded.size)

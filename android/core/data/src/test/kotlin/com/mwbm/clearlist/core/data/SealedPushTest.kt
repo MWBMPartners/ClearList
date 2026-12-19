@@ -110,7 +110,11 @@ class SealedPushTest {
     ): Map<String, String> {
         val nonce = ByteArray(12) { it.toByte() }
         val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, nonce))
+        cipher.init(
+            javax.crypto.Cipher.ENCRYPT_MODE,
+            javax.crypto.spec.SecretKeySpec(key, "AES"),
+            javax.crypto.spec.GCMParameterSpec(128, nonce),
+        )
         cipher.updateAAD("clearlist-push:1:$aadCat:$id".toByteArray())
         val encoder = Base64.getEncoder()
         return mapOf(
@@ -161,7 +165,12 @@ class SealedPushTest {
 
     @Test
     fun `a live envelope with counts that make no sense is dropped`() {
-        for (bad in listOf(liveJson(checked = "x"), liveJson(total = "-1"), liveJson(checked = "9", total = "3"), liveJson(live = "trip"))) {
+        for (bad in listOf(
+            liveJson(checked = "x"),
+            liveJson(total = "-1"),
+            liveJson(checked = "9", total = "3"),
+            liveJson(live = "trip"),
+        )) {
             assertEquals(SealedPushAlert.Dropped, SealedPushAlert.resolve(seal("live", bad), held), bad)
         }
         val noLists = assertIs<SealedPushAlert.Live>(SealedPushAlert.resolve(seal("live", liveJson(lists = "")), held))

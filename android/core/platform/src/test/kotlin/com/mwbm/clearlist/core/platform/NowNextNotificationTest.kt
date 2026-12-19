@@ -134,14 +134,20 @@ class NowNextNotificationTest {
             assertEquals(style.raw, ListColors.of("#2DD4BF", style, darkMode = false).base.toArgb(), posted.color)
         }
         // Ledger draws every list in its own ink.
-        assertTrue(ListColors.of("#2DD4BF", ClearlistStyle.LEDGER, false).base != ListColors.of("#2DD4BF", ClearlistStyle.NATIVE, false).base)
+        assertTrue(
+            ListColors.of("#2DD4BF", ClearlistStyle.LEDGER, false).base != ListColors.of("#2DD4BF", ClearlistStyle.NATIVE, false).base,
+        )
     }
 
     @Test
     fun `a plan with a place offers Directions, which opens the app on the directions link`() {
         shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         surface.post(post())
-        val action = manager.activeNotifications.single().notification.actions.single()
+        val action =
+            manager.activeNotifications
+                .single()
+                .notification.actions
+                .single()
         assertEquals("Directions", action.title.toString())
         val intent = shadowOf(action.actionIntent).savedIntent
         assertEquals("clearlist://directions?trip=$tripId&plan=p1", intent.dataString)
@@ -150,7 +156,11 @@ class NowNextNotificationTest {
         // The tap on the notice itself still opens the day, not the directions.
         assertEquals(
             "clearlist://list?id=$root&stop=$stop&day=2026-06-02",
-            shadowOf(manager.activeNotifications.single().notification.contentIntent).savedIntent.dataString,
+            shadowOf(
+                manager.activeNotifications
+                    .single()
+                    .notification.contentIntent,
+            ).savedIntent.dataString,
         )
     }
 
@@ -158,7 +168,12 @@ class NowNextNotificationTest {
     fun `a plan with no place has no Directions action`() {
         shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         surface.post(post().copy(directionsLink = null))
-        assertTrue(manager.activeNotifications.single().notification.actions.isNullOrEmpty())
+        assertTrue(
+            manager.activeNotifications
+                .single()
+                .notification.actions
+                .isNullOrEmpty(),
+        )
     }
 
     @Test

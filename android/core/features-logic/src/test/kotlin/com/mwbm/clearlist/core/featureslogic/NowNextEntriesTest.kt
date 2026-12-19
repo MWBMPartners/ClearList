@@ -63,7 +63,10 @@ class NowNextEntriesTest {
         val entries = NowNextEntries.of(listOf(withPlace, plan("b", 7_200)), trips, now.epochSecond, Locale.UK, true)
         assertEquals("clearlist://directions?trip=$trip&plan=a", entries[0].directionsLink)
         assertNull(entries[1].directionsLink)
-        assertEquals("Next: Plan a 11:00", NowNextText.nextTitle("Plan a", withPlace.start, java.time.ZoneId.of("Europe/London"), Locale.UK, true))
+        assertEquals(
+            "Next: Plan a 11:00",
+            NowNextText.nextTitle("Plan a", withPlace.start, java.time.ZoneId.of("Europe/London"), Locale.UK, true),
+        )
     }
 
     @Test
