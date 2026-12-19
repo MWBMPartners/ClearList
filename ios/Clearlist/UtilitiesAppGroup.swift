@@ -373,6 +373,9 @@ nonisolated struct NowNextEntry: Codable, Equatable {
     /// "14 min walking".
     let journey: String?
     let modeSymbol: String?
+    /// `clearlist://directions?trip=<id>&plan=<id>`, when the plan has a place with coordinates (§4.5). Older
+    /// snapshots have none.
+    var directionsLink: String? = nil
 
     /// clearlist://list?id=<tripID>&stop=<stopID>&day=<day>
     var link: URL? {

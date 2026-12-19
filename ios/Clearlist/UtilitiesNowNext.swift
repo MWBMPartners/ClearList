@@ -36,6 +36,8 @@ nonisolated struct NowNextPlan: Equatable, Sendable {
     /// The M6 leg into this plan, from the cache (fresh or stale); nil when there's no leg or no value.
     var travelSeconds: Int?
     var travelMode: TravelMode?
+    /// The plan has a place with coordinates, so Directions can open (docs/widgets/DESIGN.md §4.5).
+    var hasPlaceCoordinates = false
 }
 
 /// The trip a plan belongs to, as the surfaces show it.
@@ -258,7 +260,8 @@ nonisolated enum NowNextText {
             start: Date(timeIntervalSince1970: TimeInterval(plan.start)),
             startText: time(plan.start, zone: zone, locale: locale),
             leaveBy: NowNext.leaveBy(plan).map { Date(timeIntervalSince1970: TimeInterval($0)) },
-            journey: journey(plan), modeSymbol: plan.travelSeconds != nil ? plan.travelMode.map(TravelText.symbol) : nil)
+            journey: journey(plan), modeSymbol: plan.travelSeconds != nil ? plan.travelMode.map(TravelText.symbol) : nil,
+            directionsLink: plan.hasPlaceCoordinates ? DeepLinkRoute.directions(trip: plan.tripID, plan: plan.id).url?.absoluteString : nil)
     }
 
     /// The widget's entry for a plan.
@@ -267,7 +270,7 @@ nonisolated enum NowNextText {
         return NowNextEntry(tripID: plan.tripID, tripName: trip.name, tripEmoji: trip.emoji, accentColorHex: trip.accentColorHex,
                             stopID: plan.stopID, day: plan.day, planID: plan.id, planName: plan.name, start: s.start,
                             leaveBy: s.leaveBy, caption: s.caption, startText: s.startText, journey: s.journey,
-                            modeSymbol: s.modeSymbol)
+                            modeSymbol: s.modeSymbol, directionsLink: s.directionsLink)
     }
 
     /// The entries of the widget snapshot: the next 8 plans within 36 hours.
@@ -366,5 +369,6 @@ nonisolated struct NowNextState: Equatable {
     var leaveBy: Date?
     var journey: String?
     var modeSymbol: String?
+    var directionsLink: String? = nil
 }
 #endif

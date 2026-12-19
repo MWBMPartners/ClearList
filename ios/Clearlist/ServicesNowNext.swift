@@ -123,6 +123,7 @@ enum NowNextCollector {
                             crossedOut: item.isCrossedOut, onDay: days.contains(item.dayDate ?? ""),
                             remindsHere: NowNext.remindsHere(tripIsShared: root.isSharedRemotely, assigneeKey: item.assigneeKey,
                                                              assigneeUserID: item.assignedToUserID, me: myUserID))
+                        plan.hasPlaceCoordinates = item.place != nil
                         if let fromID = legInto[item.id.uuidString], let from = byID[fromID],
                            let request = TravelRequests.gap(from: from, to: item, zone: zone) {
                             result.legs[planID] = NowNextLeg(slot: "now-next|\(from.id.uuidString.lowercased())|\(planID)", request: request)
