@@ -37,6 +37,18 @@ protocol ListAlertsBackend {
     func hasUnsentItems(in listID: UUID) -> Bool
 }
 
+/// The progress reporter's three limits (docs/widgets/DESIGN.md W28), apart so a test can read them.
+enum ListProgressTiming {
+    /// After the last local edit of a list.
+    static let debounce: Duration = .seconds(3)
+    /// The server answers one `progress` per list and actor every 5 s; the app never calls sooner.
+    static let minimumGap: Duration = .seconds(5)
+    /// A 429 is retried once, after `min(retryAfter, 10)` s.
+    static let retryCap = 10
+    /// While the list's own edits are still uploading the server can't count them: wait, at most this many times.
+    static let uploadWaits = 4
+}
+
 @MainActor
 struct LiveListAlertsBackend: ListAlertsBackend {
     nonisolated init() {}
@@ -140,6 +152,10 @@ final class ListAlerts {
     private let keyRing: PushKeyRing
     private var pending: Pending
     private var timers: [String: Task<Void, Never>] = [:]
+    /// The progress reports waiting out their debounce, by list. Not persisted (W28).
+    private var progressTimers: [UUID: Task<Void, Never>] = [:]
+    /// When each list's last progress report went out, for the 5 s gap.
+    private var lastProgress: [UUID: ContinuousClock.Instant] = [:]
 
     init(defaults: UserDefaults = .standard,
          backend: ListAlertsBackend = LiveListAlertsBackend(),
@@ -284,6 +300,53 @@ final class ListAlerts {
         schedule(listID, .noted, after: Self.givenPause)
     }
 
+    // MARK: Live Activity progress (W28)
+
+    /// The user ticked, unticked, added, removed or crossed out an item on a shared list they can edit. After 3 s with
+    /// no further edit to that list, the server is asked to send the shoppers' Live Activities the new counts
+    /// (`list-notify` kind `progress`, no item ids). It isn't checked whether anyone has an activity: the server
+    /// knows. Nothing is saved, and a failure is dropped, except that a 429 is retried once.
+    func listChanged(listID: UUID) {
+        guard backend.isAuthenticated else { return }
+        scheduleProgress(listID, after: ListProgressTiming.debounce, uploadWaits: ListProgressTiming.uploadWaits)
+    }
+
+    private func scheduleProgress(_ listID: UUID, after delay: Duration, uploadWaits: Int) {
+        progressTimers[listID]?.cancel()
+        // Never within 5 s of the last report for this list.
+        var delay = delay
+        if let last = lastProgress[listID] {
+            let floor = ListProgressTiming.minimumGap - last.duration(to: .now)
+            if floor > delay { delay = floor }
+        }
+        progressTimers[listID] = Task { [weak self] in
+            guard let sleep = self?.sleep else { return }
+            await sleep(delay)
+            guard !Task.isCancelled else { return }
+            await self?.reportProgress(listID, uploadWaits: uploadWaits)
+        }
+    }
+
+    private func reportProgress(_ listID: UUID, uploadWaits: Int) async {
+        progressTimers[listID] = nil
+        guard backend.isAuthenticated else { return }
+        if uploadWaits > 0, backend.hasUnsentItems(in: listID) {
+            scheduleProgress(listID, after: ListProgressTiming.debounce, uploadWaits: uploadWaits - 1)
+            return
+        }
+        lastProgress[listID] = .now
+        let reply = try? await backend.notifyList(listID: listID, kind: "progress", itemIDs: [])
+        if let first = reply, first.status == 429 {
+            struct Wait: Decodable { let retryAfter: Int? }
+            let seconds = (try? JSONDecoder().decode(Wait.self, from: first.data))?.retryAfter ?? 5
+            await sleep(.seconds(min(max(seconds, 1), ListProgressTiming.retryCap)))
+            guard !Task.isCancelled, backend.isAuthenticated else { return }
+            lastProgress[listID] = .now
+            _ = try? await backend.notifyList(listID: listID, kind: "progress", itemIDs: [])
+        }
+        // Every other reply, and any network error, is dropped.
+    }
+
     /// "I'm at the shop": tells the list's other members straight away.
     func tellShopping(in listID: UUID) async -> Outcome {
         guard backend.isAuthenticated else { return .drop }
@@ -324,6 +387,8 @@ final class ListAlerts {
     private func reset(scope: String) {
         timers.values.forEach { $0.cancel() }
         timers = [:]
+        progressTimers.values.forEach { $0.cancel() }
+        progressTimers = [:]
         pending = Pending(scope: scope)
         save()
     }

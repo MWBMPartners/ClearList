@@ -43,6 +43,8 @@ final class StyleStore {
             WidgetCenter.shared.reloadAllTimelines()
             // The Watch follows the style too (W32): its context carries it.
             WatchConnectivityService.shared.sendListsToWatch()
+            // Running Live Activities draw again in the new style (W2, §6.5).
+            ShoppingActivityService.shared.restyle()
         }
         return changed
     }

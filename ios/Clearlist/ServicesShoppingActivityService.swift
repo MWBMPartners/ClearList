@@ -28,6 +28,30 @@ enum ShoppingActivityDismissal: Equatable {
     case after(Date)
 }
 
+/// What the service needs from the account for push-updated activities (docs/widgets/DESIGN.md §6.5): whether
+/// someone is signed in, this device's APNs token (lowercase hex), and the two registration calls. Both calls ignore
+/// every failure: the activity still runs, without remote updates.
+@MainActor
+protocol LiveActivityRegistering {
+    var isAuthenticated: Bool { get }
+    var deviceToken: String? { get }
+    func register(deviceToken: String, lists: [UUID], activityToken: String) async
+    func end(deviceToken: String) async
+}
+
+@MainActor
+struct LiveActivityRegistrar: LiveActivityRegistering {
+    nonisolated init() {}
+    var isAuthenticated: Bool { SupabaseManager.shared.isAuthenticated }
+    var deviceToken: String? { ListAlerts.shared.deviceToken }
+    func register(deviceToken: String, lists: [UUID], activityToken: String) async {
+        try? await SupabaseManager.shared.registerLiveActivity(deviceToken: deviceToken, lists: lists, activityToken: activityToken)
+    }
+    func end(deviceToken: String) async {
+        try? await SupabaseManager.shared.endLiveActivity(deviceToken: deviceToken)
+    }
+}
+
 /// What the service needs from ActivityKit, so tests can stand in a fake centre.
 @MainActor
 protocol ShoppingActivityCentre {
@@ -36,9 +60,25 @@ protocol ShoppingActivityCentre {
     func activities() -> [ShoppingActivitySnapshot]
     func request(attributes: ShoppingActivityAttributes, state: ShoppingActivityAttributes.ContentState,
                  staleDate: Date) throws -> String
+    /// As `request`, with `pushType: .token` when `usesPush` (a shared list's activity, §6.5).
+    func request(attributes: ShoppingActivityAttributes, state: ShoppingActivityAttributes.ContentState,
+                 staleDate: Date, usesPush: Bool) throws -> String
+    /// Reports each push token the system issues for the activity (lowercase hex), and once when the activity ends or
+    /// is dismissed. A centre with no push does nothing.
+    func observePush(_ id: String, onToken: @escaping @MainActor (String) -> Void,
+                     onEnded: @escaping @MainActor () -> Void)
     func update(_ id: String, state: ShoppingActivityAttributes.ContentState, staleDate: Date?) async
     func end(_ ids: [String], finalState: ShoppingActivityAttributes.ContentState?,
              dismissal: ShoppingActivityDismissal) async
+}
+
+extension ShoppingActivityCentre {
+    func request(attributes: ShoppingActivityAttributes, state: ShoppingActivityAttributes.ContentState,
+                 staleDate: Date, usesPush: Bool) throws -> String {
+        try request(attributes: attributes, state: state, staleDate: staleDate)
+    }
+    func observePush(_ id: String, onToken: @escaping @MainActor (String) -> Void,
+                     onEnded: @escaping @MainActor () -> Void) {}
 }
 
 @MainActor
@@ -55,8 +95,27 @@ struct SystemShoppingActivityCentre: ShoppingActivityCentre {
 
     func request(attributes: ShoppingActivityAttributes, state: ShoppingActivityAttributes.ContentState,
                  staleDate: Date) throws -> String {
+        try request(attributes: attributes, state: state, staleDate: staleDate, usesPush: false)
+    }
+
+    func request(attributes: ShoppingActivityAttributes, state: ShoppingActivityAttributes.ContentState,
+                 staleDate: Date, usesPush: Bool) throws -> String {
         try Activity.request(attributes: attributes, content: ActivityContent(state: state, staleDate: staleDate),
-                             pushType: nil).id
+                             pushType: usesPush ? .token : nil).id
+    }
+
+    func observePush(_ id: String, onToken: @escaping @MainActor (String) -> Void,
+                     onEnded: @escaping @MainActor () -> Void) {
+        guard let activity = Activity<ShoppingActivityAttributes>.activities.first(where: { $0.id == id }) else { return }
+        Task { @MainActor in
+            for await token in activity.pushTokenUpdates { onToken(ListAlerts.hex(token)) }
+        }
+        Task { @MainActor in
+            for await state in activity.activityStateUpdates where state == .ended || state == .dismissed {
+                onEnded()
+                break
+            }
+        }
     }
 
     func update(_ id: String, state: ShoppingActivityAttributes.ContentState, staleDate: Date?) async {
@@ -84,9 +143,13 @@ final class ShoppingActivityService {
 
     private let centre: ShoppingActivityCentre
     private let accountScope: () -> String?
-    init(centre: ShoppingActivityCentre, accountScope: @escaping () -> String? = { try? AppGroupService.activeAccountScope() }) {
+    private let registrar: LiveActivityRegistering
+    init(centre: ShoppingActivityCentre,
+         accountScope: @escaping () -> String? = { try? AppGroupService.activeAccountScope() },
+         registrar: LiveActivityRegistering = LiveActivityRegistrar()) {
         self.centre = centre
         self.accountScope = accountScope
+        self.registrar = registrar
     }
 
     /// Activity IDs, not `Activity` objects: each update or end looks its activity up
@@ -94,6 +157,13 @@ final class ShoppingActivityService {
     private var shoppingActivityID: String?
     /// The receipt scan's activity and the token its scanner was given.
     private var receiptScan: (activityID: String, scanID: String)?
+    /// The activity requested with `pushType: .token`, and the device token its registration was made under.
+    private var pushed: (activityID: String, deviceToken: String)?
+    /// The registration calls, one after another: an end can't overtake the register that follows it.
+    private var registrationTail: Task<Void, Never>?
+
+    /// The most shared lists one registration holds (API_CONTRACT §3.4a).
+    static let maxRegisteredLists = 20
 
     // MARK: - Start (Solo)
 
@@ -111,12 +181,15 @@ final class ShoppingActivityService {
             checkedCount: list.checkedCount,
             currentAisle: nil
         )
-        launchShopping(attributes: attrs, state: state)
+        launchShopping(attributes: attrs, state: state, sharedListIDs: list.isSharedRemotely ? [list.id] : [])
     }
 
     // MARK: - Start (Combined Session)
 
-    func startCombined(name: String, emoji: String, totalItems: Int, checkedCount: Int, accentColorHex: String) {
+    /// `sharedListIDs` are the session's lists that are shared (empty for personal lists): with any, and a signed-in
+    /// account with a registered push device, the activity takes counts from other members' ticks (§6.5).
+    func startCombined(name: String, emoji: String, totalItems: Int, checkedCount: Int, accentColorHex: String,
+                       sharedListIDs: [UUID] = []) {
         let attrs = ShoppingActivityAttributes(
             listID:         UUID().uuidString,
             listName:       name,
@@ -129,7 +202,7 @@ final class ShoppingActivityService {
             checkedCount: checkedCount,
             currentAisle: nil
         )
-        launchShopping(attributes: attrs, state: state)
+        launchShopping(attributes: attrs, state: state, sharedListIDs: sharedListIDs)
     }
 
     // MARK: - Receipt Scan
@@ -226,10 +299,26 @@ final class ShoppingActivityService {
     /// activities that exist now (receipt scan included): their IDs are captured before any
     /// await, so an activity a `start…` call requests right after this is never ended by it.
     func endAll() {
-        let stale = centre.activities().map(\.id)
+        let running = centre.activities()
+        let stale = running.map(\.id)
         shoppingActivityID = nil
         receiptScan = nil
+        // An activity an earlier process left may still hold a registration: end it too (the 12 h expiry is the backstop).
+        if pushed != nil || running.contains(where: { $0.attributes.mode != .receiptScan }) { endRegistration(force: true) }
         endActivities(stale, finalState: nil, dismissal: .immediate)
+    }
+
+    // MARK: - Style
+
+    /// The style changed (`StyleStore`): each running shopping activity is updated with its own content, so the
+    /// extension draws it again in the new look (W2).
+    func restyle() {
+        let centre = centre
+        let staleDate = Self.staleDate()
+        let running = centre.activities().filter { $0.isCurrent && $0.attributes.mode != .receiptScan }
+        Task {
+            for activity in running { await centre.update(activity.id, state: activity.state, staleDate: activity.staleDate ?? staleDate) }
+        }
     }
 
     // MARK: - Live Activity taps without a shopping screen
@@ -255,20 +344,60 @@ final class ShoppingActivityService {
     /// earlier process left); a receipt scan in progress keeps its own.
     private func launchShopping(
         attributes: ShoppingActivityAttributes,
-        state: ShoppingActivityAttributes.ContentState
+        state: ShoppingActivityAttributes.ContentState,
+        sharedListIDs: [UUID] = []
     ) {
         guard centre.areActivitiesEnabled else { return }
         let scanActivityID = receiptScan?.activityID
         endActivities(centre.activities().map(\.id).filter { $0 != scanActivityID }, finalState: nil, dismissal: .immediate)
-        shoppingActivityID = request(attributes: attributes, state: state)
+        // §6.5: a push-updated activity needs a shared list, a signed-in account and a registered push device.
+        var lists: [UUID] = []
+        for id in sharedListIDs where !lists.contains(id) && lists.count < Self.maxRegisteredLists { lists.append(id) }
+        let device = registrar.isAuthenticated ? registrar.deviceToken : nil
+        let usesPush = !lists.isEmpty && device != nil
+        shoppingActivityID = request(attributes: attributes, state: state, usesPush: usesPush)
+        if usesPush, let activityID = shoppingActivityID, let device {
+            trackPush(activityID: activityID, deviceToken: device, lists: lists)
+        }
+    }
+
+    /// Registers each token the system issues for the activity, and ends the registration when it ends.
+    private func trackPush(activityID: String, deviceToken: String, lists: [UUID]) {
+        pushed = (activityID, deviceToken)
+        centre.observePush(activityID, onToken: { [weak self] hex in
+            guard let self, self.pushed?.activityID == activityID else { return }
+            self.enqueue { [registrar = self.registrar] in
+                await registrar.register(deviceToken: deviceToken, lists: lists, activityToken: hex)
+            }
+        }, onEnded: { [weak self] in
+            guard let self, self.pushed?.activityID == activityID else { return }
+            self.endRegistration(force: false)
+        })
+    }
+
+    /// Ends the server's row for this device's shopping activity (failures are ignored).
+    private func endRegistration(force: Bool) {
+        let device = pushed?.deviceToken ?? (force && registrar.isAuthenticated ? registrar.deviceToken : nil)
+        pushed = nil
+        guard let device else { return }
+        enqueue { [registrar] in await registrar.end(deviceToken: device) }
+    }
+
+    private func enqueue(_ work: @escaping @MainActor () async -> Void) {
+        let previous = registrationTail
+        registrationTail = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
     }
 
     /// Requests an activity for the active account and returns its ID.
-    private func request(attributes: ShoppingActivityAttributes, state: ShoppingActivityAttributes.ContentState) -> String? {
+    private func request(attributes: ShoppingActivityAttributes, state: ShoppingActivityAttributes.ContentState,
+                         usesPush: Bool = false) -> String? {
         var attributes = attributes
         attributes.accountScope = accountScope()
         do {
-            return try centre.request(attributes: attributes, state: state, staleDate: Self.staleDate())
+            return try centre.request(attributes: attributes, state: state, staleDate: Self.staleDate(), usesPush: usesPush)
         } catch {
             print("[ShoppingActivityService] Failed to start Live Activity: \(error.localizedDescription)")
             return nil
@@ -290,6 +419,7 @@ final class ShoppingActivityService {
     private func endActivities(_ activityIDs: [String], finalState: ShoppingActivityAttributes.ContentState?,
                                dismissal: ShoppingActivityDismissal) {
         guard !activityIDs.isEmpty else { return }
+        if let pushed, activityIDs.contains(pushed.activityID) { endRegistration(force: false) }
         let centre = centre
         Task { await centre.end(activityIDs, finalState: finalState, dismissal: dismissal) }
     }
@@ -314,13 +444,15 @@ final class ShoppingActivityService {
     static let shared = ShoppingActivityService()
     private init() {}
     func start(for list: ClearList) {}
-    func startCombined(name: String, emoji: String, totalItems: Int, checkedCount: Int, accentColorHex: String) {}
+    func startCombined(name: String, emoji: String, totalItems: Int, checkedCount: Int, accentColorHex: String,
+                       sharedListIDs: [UUID] = []) {}
     @discardableResult func startReceiptScan() -> String { UUID().uuidString }
     func update(checkedCount: Int, currentAisle: String?, estimatedTotal: Double? = nil, aisleProgress: Int? = nil, totalAisles: Int? = nil, currentAisleItems: [Any]? = nil, totalItems: Int? = nil) {}
     func updateReceiptScan(itemsFound: Int, storeName: String?, scanID: String? = nil) {}
     func endReceiptScan(scanID: String? = nil) {}
     func end(checkedCount: Int, total: Int) {}
     func endAll() {}
+    func restyle() {}
 }
 
 #endif

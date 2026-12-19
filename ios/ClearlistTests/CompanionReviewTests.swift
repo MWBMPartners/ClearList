@@ -73,7 +73,7 @@ private struct Rig {
 }
 
 @MainActor
-@Suite(.serialized) struct CompanionReviewTests {
+@Suite(.serialized, .appGroupExclusive) struct CompanionReviewTests {
 
     // MARK: Success
 

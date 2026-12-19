@@ -4,7 +4,7 @@ import Testing
 @testable import Clearlist
 
 @MainActor
-@Suite struct ExtensionItemMutationTests {
+@Suite(.appGroupExclusive) struct ExtensionItemMutationTests {
     @Test func reversedWatchDeliveryCannotUndoNewerIntentAfterStoreReload() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

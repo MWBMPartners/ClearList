@@ -251,7 +251,8 @@ struct CombinedShoppingModeView: View {
             emoji:          session.displayEmoji,
             totalItems:     items.count,
             checkedCount:   items.filter(\.isChecked).count,
-            accentColorHex: session.accentColorHex
+            accentColorHex: session.accentColorHex,
+            sharedListIDs:  session.sourceLists.filter(\.isSharedRemotely).map(\.id)
         )
         activityEnded = false
         updateLiveActivity()
@@ -275,5 +276,9 @@ extension CombinedItem: ShoppingModeItem {
     var liveActivityIDs: (item: String, list: String) {
         let target = sourceItems.first { !$0.isDeleted && $0.isChecked == isChecked } ?? sourceItems.first
         return (target?.id.uuidString ?? id, target?.list?.id.uuidString ?? "")
+    }
+    var liveActivityCanTick: Bool {
+        let target = sourceItems.first { !$0.isDeleted && $0.isChecked == isChecked } ?? sourceItems.first
+        return target?.liveActivityCanTick ?? true
     }
 }
