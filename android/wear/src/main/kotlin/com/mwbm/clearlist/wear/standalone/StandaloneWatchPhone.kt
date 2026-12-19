@@ -78,7 +78,7 @@ class StandaloneWatchPhone(
             ),
         )
         // Only now is there an account to queue for: the lists name it, and the session's outbox sends what waits.
-        target.reachabilityChanged(true)
+        target.flushOutbox()
     }
 
     private suspend fun handle(message: WatchMessage) {
@@ -86,7 +86,11 @@ class StandaloneWatchPhone(
         writes.withLock {
             try {
                 when (message) {
-                    WatchMessage.RequestSync -> Unit
+                    WatchMessage.RequestSync -> {
+                        // A request for lists is a pull, and nothing more (its flush must not ask again).
+                        refresh()
+                        return@withLock
+                    }
                     is WatchMessage.Toggle -> {
                         val reply =
                             client.tick(
