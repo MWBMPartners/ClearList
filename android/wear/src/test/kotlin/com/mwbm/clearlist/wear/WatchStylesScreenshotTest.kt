@@ -61,7 +61,11 @@ class WatchStylesScreenshotTest(
     ) {
         qualifiers()
         compose.setContent {
-            WatchApp(state = state, onToggle = { _, _ -> }, onDismissError = {}, openList = open, animate = false, timeText = { TimeText(timeSource = clock) })
+            WatchApp(state = state, onToggle = {
+                _,
+                _,
+                ->
+            }, onDismissError = {}, openList = open, animate = false, timeText = { TimeText(timeSource = clock) })
         }
         compose.waitForIdle()
         compose.captureScreen("src/test/screenshots/watch-styles/$screen-${state.style.raw}-$shape.png")

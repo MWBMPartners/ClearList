@@ -48,7 +48,12 @@ fun WearSignInScreen(onSignIn: suspend () -> Boolean) {
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     ScreenScaffold(scrollState = scroll) { padding ->
-        TransformingLazyColumn(state = scroll, contentPadding = padding, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TransformingLazyColumn(
+            state = scroll,
+            contentPadding = padding,
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             item {
                 ListHeader(Modifier.fillMaxWidth().transformedHeight(this, spec), transformation = SurfaceTransformation(spec)) {
                     Text(stringResource(R.string.standalone_sign_in_title), style = MaterialTheme.typography.titleMedium)
@@ -64,7 +69,14 @@ fun WearSignInScreen(onSignIn: suspend () -> Boolean) {
                 )
             }
             if (failed) {
-                item { Text(stringResource(R.string.standalone_sign_in_failed), Modifier.fillMaxWidth().testTag("sign-in-error"), color = look.secondary, textAlign = TextAlign.Center) }
+                item {
+                    Text(
+                        stringResource(R.string.standalone_sign_in_failed),
+                        Modifier.fillMaxWidth().testTag("sign-in-error"),
+                        color = look.secondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
             item {
                 FilledTonalButton(
@@ -97,7 +109,12 @@ fun WearSettingsScreen(
     val scroll = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
     ScreenScaffold(scrollState = scroll) { padding ->
-        TransformingLazyColumn(state = scroll, contentPadding = padding, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TransformingLazyColumn(
+            state = scroll,
+            contentPadding = padding,
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             item {
                 ListHeader(Modifier.fillMaxWidth().transformedHeight(this, spec), transformation = SurfaceTransformation(spec)) {
                     Text(stringResource(R.string.standalone_settings), style = MaterialTheme.typography.titleMedium)

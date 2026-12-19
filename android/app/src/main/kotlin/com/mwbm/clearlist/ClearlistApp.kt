@@ -6,13 +6,13 @@ import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.LocationService
-import com.mwbm.clearlist.core.data.NowNextNotices
-import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.NowNextFeed
+import com.mwbm.clearlist.core.data.NowNextNotices
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WatchLooks
 import com.mwbm.clearlist.core.data.WidgetLists

@@ -41,7 +41,10 @@ class ClearlistTileStylesTest(
 
     @Test
     fun done() {
-        val done = WatchGalleryV2.groceries().let { list -> list.copy(items = list.items.map { it.copy(isChecked = true, isPending = false) }) }
+        val done =
+            WatchGalleryV2.groceries().let { list ->
+                list.copy(items = list.items.map { it.copy(isChecked = true, isPending = false) })
+            }
         harness.start(WatchGalleryV2.context(style, listOf(done)))
         val layout = harness.request(ClearlistTileService())
         assertTrue(harness.texts(layout.root).toString(), harness.texts(layout.root).contains("All Done!"))
@@ -60,7 +63,10 @@ class ClearlistTileStylesTest(
     fun `the Tick chip ticks the next item, which the tile then skips`() {
         harness.start(WatchGalleryV2.context(style))
         harness.request(ClearlistTileService(), "tick:${WatchGalleryV2.GROCERIES}:m")
-        val toggle = harness.phone.sent.filterIsInstance<WatchMessage.Toggle>().single()
+        val toggle =
+            harness.phone.sent
+                .filterIsInstance<WatchMessage.Toggle>()
+                .single()
         assertEquals("m", toggle.toggle.itemId)
         val after = harness.request(ClearlistTileService())
         assertTrue(harness.clickableIds(after.root).contains("tick:${WatchGalleryV2.GROCERIES}:c"))

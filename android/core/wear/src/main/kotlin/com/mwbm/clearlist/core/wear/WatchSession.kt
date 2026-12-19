@@ -85,7 +85,13 @@ public class WatchSession(
         loaded = true
         base = cache.lists()
         mutableState.update {
-            it.copy(lists = shown(), groceryListId = cache.groceryListId(), style = cache.style(), nowNext = cache.nowNext(), queued = queuedCount())
+            it.copy(
+                lists = shown(),
+                groceryListId = cache.groceryListId(),
+                style = cache.style(),
+                nowNext = cache.nowNext(),
+                queued = queuedCount(),
+            )
         }
     }
 
@@ -99,8 +105,7 @@ public class WatchSession(
         return lists
     }
 
-    private fun queuedCount(): Int =
-        runCatching { outbox.activeScope().let { outbox.entries(it).size } }.getOrDefault(0)
+    private fun queuedCount(): Int = runCatching { outbox.activeScope().let { outbox.entries(it).size } }.getOrDefault(0)
 
     /**
      * The Data Layer is up ([available]) or not (iOS `activationDidCompleteWith`): with the lists the phone last left
@@ -306,7 +311,14 @@ public class WatchSession(
                 cache.clear()
                 base = emptyList()
                 mutableState.update {
-                    it.copy(lists = emptyList(), groceryListId = "", isReadyForChanges = false, style = AppStyle.NATIVE, nowNext = emptyList(), queued = 0)
+                    it.copy(
+                        lists = emptyList(),
+                        groceryListId = "",
+                        isReadyForChanges = false,
+                        style = AppStyle.NATIVE,
+                        nowNext = emptyList(),
+                        queued = 0,
+                    )
                 }
                 return@reporting
             }

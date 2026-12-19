@@ -91,12 +91,18 @@ fun WearJoinScreen(
     val limited = stringResource(R.string.standalone_join_rate_limited)
     val off = stringResource(R.string.standalone_join_off)
     val failed = stringResource(R.string.standalone_join_failed)
-    val ask = rememberWatchTextInput(stringResource(R.string.standalone_join_hint)) {
-        typed = it
-        failure = null
-    }
+    val ask =
+        rememberWatchTextInput(stringResource(R.string.standalone_join_hint)) {
+            typed = it
+            failure = null
+        }
     ScreenScaffold(scrollState = scroll) { padding ->
-        TransformingLazyColumn(state = scroll, contentPadding = padding, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TransformingLazyColumn(
+            state = scroll,
+            contentPadding = padding,
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             item {
                 ListHeader(Modifier.fillMaxWidth().transformedHeight(this, spec), transformation = SurfaceTransformation(spec)) {
                     Text(stringResource(R.string.standalone_join_title), style = MaterialTheme.typography.titleMedium)
@@ -119,7 +125,12 @@ fun WearJoinScreen(
             }
             failure?.let {
                 item {
-                    Text(it, Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("join-error"), color = look.secondary, textAlign = TextAlign.Center)
+                    Text(
+                        it,
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("join-error"),
+                        color = look.secondary,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
             item {

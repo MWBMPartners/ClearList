@@ -15,18 +15,16 @@ licensee {
     }
 }
 
-/**
- * The Wear OS app and its Tile (M13d; iOS's `ClearlistWatch Watch App`). It's the phone app's companion: the same
- * applicationId, as Play requires for a watch app released with its phone app (on the Wear OS form factor's own
- * release track), and the same signing key, which the Data Layer needs before the two can talk.
- */
-/**
- * The standalone watch's switch (docs/widgets/DESIGN.md W42, §13): off, a watch with no phone shows "Open ClearList on your phone to
- * sync", the manifest says `standalone = false` and asks for no network permission. The owner's answer on child accounts (UK GDPR
- * Article 8) decides it; `-Pclearlist.watchStandalone=true` builds the other way. `BuildConfig.WATCH_STANDALONE`, the manifest flag
- * and the permission all come from this one value.
- */
-val watchStandalone = providers.gradleProperty("clearlist.watchStandalone").map { it.toBoolean() }.orElse(false).get()
+// The standalone watch's switch (docs/widgets/DESIGN.md W42, §13): off, a watch with no phone shows "Open ClearList on your phone to
+// sync", the manifest says `standalone = false` and asks for no network permission. The owner's answer on child accounts (UK GDPR
+// Article 8) decides it; `-Pclearlist.watchStandalone=true` builds the other way. `BuildConfig.WATCH_STANDALONE`, the manifest flag
+// and the permission all come from this one value.
+val watchStandalone =
+    providers
+        .gradleProperty("clearlist.watchStandalone")
+        .map { it.toBoolean() }
+        .orElse(false)
+        .get()
 
 fun googleWebClientId(): String {
     val local = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull
@@ -40,6 +38,11 @@ fun googleWebClientId(): String {
     return (providers.gradleProperty("clearlist.googleWebClientId").orNull ?: fromLocal).orEmpty()
 }
 
+/**
+ * The Wear OS app and its Tile (M13d; iOS's `ClearlistWatch Watch App`). It's the phone app's companion: the same
+ * applicationId, as Play requires for a watch app released with its phone app (on the Wear OS form factor's own
+ * release track), and the same signing key, which the Data Layer needs before the two can talk.
+ */
 android {
     namespace = "com.mwbm.clearlist.wear"
     buildFeatures.buildConfig = true

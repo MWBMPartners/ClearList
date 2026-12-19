@@ -14,8 +14,8 @@ import com.mwbm.clearlist.core.wear.WatchItemSnapshot
 import com.mwbm.clearlist.core.wear.WatchListSnapshot
 import com.mwbm.clearlist.core.wear.WatchMessage
 import com.mwbm.clearlist.core.wear.WatchNowNext
-import com.mwbm.clearlist.core.wear.WatchReviewAction
 import com.mwbm.clearlist.core.wear.WatchPayload
+import com.mwbm.clearlist.core.wear.WatchReviewAction
 import com.mwbm.clearlist.core.wear.WatchToggle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,9 +27,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -142,8 +142,21 @@ public object WatchLooks {
     /** A plan as the watch reads it. */
     public fun watchNowNext(e: NowNextEntry): WatchNowNext =
         WatchNowNext(
-            e.tripID, e.tripName, e.tripEmoji, e.accentColorHex, e.stopID, e.day, e.planID, e.planName, e.start, e.leaveBy,
-            e.caption, e.startText, e.journey, e.modeSymbol, e.directionsLink,
+            e.tripID,
+            e.tripName,
+            e.tripEmoji,
+            e.accentColorHex,
+            e.stopID,
+            e.day,
+            e.planID,
+            e.planName,
+            e.start,
+            e.leaveBy,
+            e.caption,
+            e.startText,
+            e.journey,
+            e.modeSymbol,
+            e.directionsLink,
         )
 }
 
@@ -328,29 +341,30 @@ public class WatchCompanion(
      * because the phone is offline counts as taken; a refusal comes back with its notice for the watch to show.
      */
     internal suspend fun receiveReview(message: WatchMessage.Review): WatchMessage.Receipt =
-        receiving.withLock {
-            val scope = message.accountScope
-            val id = message.operationId
-            if (scope != accountScope()) return@withLock WatchMessage.Receipt(false, id, scope, WatchInboxError.ACCOUNT_CHANGED.message)
-            if (log.contains(scope, id)) return@withLock WatchMessage.Receipt(true, id, scope)
-            val applier = reviews ?: return@withLock WatchMessage.Receipt(false, id, scope, WatchInboxError.UNAVAILABLE.message)
-            val outcome =
-                try {
-                    applier.review(message.listId, message.itemIds, message.action, scope)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    return@withLock WatchMessage.Receipt(false, id, scope, e.message ?: WatchInboxError.UNAVAILABLE.message)
+        receiving
+            .withLock {
+                val scope = message.accountScope
+                val id = message.operationId
+                if (scope != accountScope()) return@withLock WatchMessage.Receipt(false, id, scope, WatchInboxError.ACCOUNT_CHANGED.message)
+                if (log.contains(scope, id)) return@withLock WatchMessage.Receipt(true, id, scope)
+                val applier = reviews ?: return@withLock WatchMessage.Receipt(false, id, scope, WatchInboxError.UNAVAILABLE.message)
+                val outcome =
+                    try {
+                        applier.review(message.listId, message.itemIds, message.action, scope)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        return@withLock WatchMessage.Receipt(false, id, scope, e.message ?: WatchInboxError.UNAVAILABLE.message)
+                    }
+                when (outcome) {
+                    CompanionReviews.Outcome.Approved, CompanionReviews.Outcome.Queued -> {
+                        log.record(scope, id)
+                        WatchMessage.Receipt(true, id, scope)
+                    }
+                    is CompanionReviews.Outcome.Refused ->
+                        WatchMessage.Receipt(false, id, scope, outcome.notice.ifEmpty { WatchInboxError.ACCOUNT_CHANGED.message })
                 }
-            when (outcome) {
-                CompanionReviews.Outcome.Approved, CompanionReviews.Outcome.Queued -> {
-                    log.record(scope, id)
-                    WatchMessage.Receipt(true, id, scope)
-                }
-                is CompanionReviews.Outcome.Refused ->
-                    WatchMessage.Receipt(false, id, scope, outcome.notice.ifEmpty { WatchInboxError.ACCOUNT_CHANGED.message })
-            }
-        }.also { receipt -> if (!receipt.accepted) refused.value = receipt.message }
+            }.also { receipt -> if (!receipt.accepted) refused.value = receipt.message }
 
     /**
      * Sends the watch [current] when it changed (or [force], when the watch asks), as the largest snapshot that fits
@@ -400,9 +414,21 @@ public class WatchCompanion(
                 items =
                     list.items.map {
                         WatchItemSnapshot(
-                            it.id, it.name, it.emoji, it.quantity, it.unit, it.isChecked, it.category,
-                            isPending = it.isPending, tick = it.tick, pendingMine = it.pendingMine, pendingBy = it.pendingBy,
-                            pendingAt = it.pendingAt, addedBy = it.addedBy, assignee = it.assignee, assignedToMe = it.assignedToMe,
+                            it.id,
+                            it.name,
+                            it.emoji,
+                            it.quantity,
+                            it.unit,
+                            it.isChecked,
+                            it.category,
+                            isPending = it.isPending,
+                            tick = it.tick,
+                            pendingMine = it.pendingMine,
+                            pendingBy = it.pendingBy,
+                            pendingAt = it.pendingAt,
+                            addedBy = it.addedBy,
+                            assignee = it.assignee,
+                            assignedToMe = it.assignedToMe,
                             dueAt = it.dueAt,
                         )
                     },

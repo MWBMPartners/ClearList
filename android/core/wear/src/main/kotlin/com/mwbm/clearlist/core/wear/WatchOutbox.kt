@@ -213,7 +213,11 @@ public class WatchOutbox(
         }
 
     private fun State.toggles(scope: String): List<QueuedToggle> =
-        operations.filterIsInstance<OutboxEntry.Toggle>().filter { it.accountScope == scope }.map { QueuedToggle(it.id, it.accountScope, it.toggle) }
+        operations
+            .filterIsInstance<OutboxEntry.Toggle>()
+            .filter {
+                it.accountScope == scope
+            }.map { QueuedToggle(it.id, it.accountScope, it.toggle) }
 
     private fun orderPending(
         state: State,

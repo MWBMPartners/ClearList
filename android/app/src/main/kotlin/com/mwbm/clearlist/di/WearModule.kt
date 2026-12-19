@@ -6,17 +6,16 @@ import com.mwbm.clearlist.core.data.CompanionToggles
 import com.mwbm.clearlist.core.data.ShareImports
 import com.mwbm.clearlist.core.data.StoreWatchAdds
 import com.mwbm.clearlist.core.data.WatchAddApplier
-import com.mwbm.clearlist.core.data.WatchReviewApplier
-import com.mwbm.clearlist.core.data.WidgetLists
-import com.mwbm.clearlist.core.network.ReviewAction
-import com.mwbm.clearlist.core.wear.WatchReviewAction
-import kotlinx.coroutines.flow.first
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WatchLink
 import com.mwbm.clearlist.core.data.WatchOperationLog
+import com.mwbm.clearlist.core.data.WatchReviewApplier
 import com.mwbm.clearlist.core.data.WatchToggleApplier
+import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.ReviewAction
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.wear.WatchReviewAction
 import com.mwbm.clearlist.wear.DataLayerWatchLink
 import dagger.Module
 import dagger.Provides
@@ -24,6 +23,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.Clock
 import javax.inject.Provider
@@ -64,7 +64,13 @@ object WearModule {
             adds =
                 WatchAddApplier { listId, text, scope ->
                     withContext(Dispatchers.Main.immediate) {
-                        StoreWatchAdds(shares.get()) { lists.get().data.first().lists }.add(listId, text, scope)
+                        StoreWatchAdds(shares.get()) {
+                            lists
+                                .get()
+                                .data
+                                .first()
+                                .lists
+                        }.add(listId, text, scope)
                     }
                 },
             reviews =

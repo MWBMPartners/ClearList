@@ -63,9 +63,16 @@ class WatchOutboxV2Test {
         assertEquals(add, WatchMessage.decode(WatchMessage.encode(add)))
         val review = WatchMessage.Review("l", listOf("a", "b"), WatchReviewAction.REJECT, "alice", id)
         val json = WatchMessage.encode(review).toString(Charsets.UTF_8)
-        assertTrue(json.contains("\"type\":\"review\"") && json.contains("\"action\":\"reject\"") && json.contains("\"itemIDs\":[\"a\",\"b\"]"))
+        assertTrue(
+            json.contains("\"type\":\"review\"") && json.contains("\"action\":\"reject\"") && json.contains("\"itemIDs\":[\"a\",\"b\"]"),
+        )
         assertEquals(review, WatchMessage.decode(WatchMessage.encode(review)))
         // An unknown action is no message.
-        assertEquals(null, WatchMessage.decode("""{"type":"review","listID":"l","itemIDs":[],"action":"burn","accountScope":"a","operationID":"$id"}""".toByteArray()))
+        assertEquals(
+            null,
+            WatchMessage.decode(
+                """{"type":"review","listID":"l","itemIDs":[],"action":"burn","accountScope":"a","operationID":"$id"}""".toByteArray(),
+            ),
+        )
     }
 }

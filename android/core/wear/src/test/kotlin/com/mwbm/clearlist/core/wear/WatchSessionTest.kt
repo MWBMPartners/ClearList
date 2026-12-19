@@ -334,7 +334,9 @@ class WatchSessionTest {
         WatchItemSnapshot(id, "Item $id", "", 1.0, "each", false, isPending = true, tick = "allowed", pendingBy = "Sam", pendingAt = now)
 
     private fun adminList() =
-        list(items = listOf(waiting("a"), waiting("b"), item("c"))).copy(isAdmin = true, isShared = true, needsApproval = true, canAdd = true)
+        list(
+            items = listOf(waiting("a"), waiting("b"), item("c")),
+        ).copy(isAdmin = true, isShared = true, needsApproval = true, canAdd = true)
 
     @Test
     fun `a review leaves the approvals at once, is sent, and a refusal brings the rows back with the phone's words`() =
@@ -362,7 +364,10 @@ class WatchSessionTest {
             session.activate(true, context(adminList()))
             session.review("groceries", listOf("a", "b"), WatchReviewAction.CONFIRM)
             session.receive(context(adminList()))
-            assertTrue(session.state.value.chores.approvals.isEmpty())
+            assertTrue(
+                session.state.value.chores.approvals
+                    .isEmpty(),
+            )
             val sent = phone.sent.filterIsInstance<WatchMessage.Review>().single()
             session.receive(WatchMessage.Receipt(true, sent.operationId, "alice"))
             assertEquals(0, session.state.value.queued)
@@ -432,7 +437,11 @@ class WatchSessionTest {
             val session = session()
             session.activate(true, context(held))
             session.toggleItem("groceries", "a", currentlyChecked = false)
-            val a = session.state.value.lists.single().items.first { it.id == "a" }
+            val a =
+                session.state.value.lists
+                    .single()
+                    .items
+                    .first { it.id == "a" }
             assertTrue(a.isPending && !a.isChecked && a.pendingMine == true)
             session.toggleItem("groceries", "b", currentlyChecked = false)
             assertEquals(1, phone.toggles().size)

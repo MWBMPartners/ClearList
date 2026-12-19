@@ -52,7 +52,11 @@ class DataLayerWatchPhone(
     /** Some node has the phone app's capability, reachable or not (iOS `isCompanionAppInstalled`), which decides the standalone mode (W42). */
     suspend fun isPhoneInstalled(): Boolean =
         guarded(false) {
-            capabilities.getCapability(WatchDataLayer.PHONE_CAPABILITY, CapabilityClient.FILTER_ALL).await().nodes.isNotEmpty()
+            capabilities
+                .getCapability(WatchDataLayer.PHONE_CAPABILITY, CapabilityClient.FILTER_ALL)
+                .await()
+                .nodes
+                .isNotEmpty()
         }
 
     override suspend fun send(message: WatchMessage): Boolean {

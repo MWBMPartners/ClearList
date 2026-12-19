@@ -75,7 +75,12 @@ class KeystoreSessionVault(
     private val box: SecretBox,
 ) : SessionVault {
     @Synchronized
-    override fun read(): WearSession? = file.takeIf { it.isFile }?.let { runCatching { box.open(it.readBytes()) }.getOrNull() }?.let(WearSession::decode)
+    override fun read(): WearSession? =
+        file
+            .takeIf {
+                it.isFile
+            }?.let { runCatching { box.open(it.readBytes()) }.getOrNull() }
+            ?.let(WearSession::decode)
 
     @Synchronized
     override fun write(session: WearSession) {
@@ -121,7 +126,10 @@ class AndroidKeystoreBox(
 
     override fun open(sealed: ByteArray): ByteArray? =
         runCatching {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, sealed.copyOfRange(0, IV_BYTES))) }
+            val cipher =
+                Cipher.getInstance("AES/GCM/NoPadding").apply {
+                    init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, sealed.copyOfRange(0, IV_BYTES)))
+                }
             cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
         }.getOrNull()
 

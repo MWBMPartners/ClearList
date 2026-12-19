@@ -79,7 +79,15 @@ public sealed interface WatchTile {
                 total = list.totalCount,
                 next = unchecked.take(NEXT_ITEMS).map { it.name },
                 more = (unchecked.size - NEXT_ITEMS).coerceAtLeast(0),
-                tick = if (state.isReadyForChanges && list.allowsChanges && list.items.any { it.tick != null }) list.nextTickable?.top(list) else null,
+                tick =
+                    if (state.isReadyForChanges &&
+                        list.allowsChanges &&
+                        list.items.any { it.tick != null }
+                    ) {
+                        list.nextTickable?.top(list)
+                    } else {
+                        null
+                    },
             )
         }
 

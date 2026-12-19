@@ -119,8 +119,19 @@ class WatchCompanionV2Test {
         approval: Boolean = true,
         items: List<WidgetItemSnapshot>,
     ) = WidgetListSnapshot(
-        id, id, "🧹", "#FF9500", false, items = items, accountScope = "alice", isReadOnly = false, isAdmin = admin, isShared = shared,
-        needsApproval = approval, canAdd = admin == true, listType = "todo",
+        id,
+        id,
+        "🧹",
+        "#FF9500",
+        false,
+        items = items,
+        accountScope = "alice",
+        isReadOnly = false,
+        isAdmin = admin,
+        isShared = shared,
+        needsApproval = approval,
+        canAdd = admin == true,
+        listType = "todo",
     )
 
     private fun item(
@@ -133,22 +144,60 @@ class WatchCompanionV2Test {
         at: Long = 0,
         due: Long? = null,
     ) = WidgetItemSnapshot(
-        id, id, "", 1.0, "each", checked, isPending = pending, tick = if (pending) "allowed" else "pending", pendingMine = mine,
-        pendingBy = "Sam", pendingAt = Instant.ofEpochSecond(1_700_000_000 + at), assignee = assignee, assignedToMe = assignedToMe,
+        id,
+        id,
+        "",
+        1.0,
+        "each",
+        checked,
+        isPending = pending,
+        tick = if (pending) "allowed" else "pending",
+        pendingMine = mine,
+        pendingBy = "Sam",
+        pendingAt = Instant.ofEpochSecond(1_700_000_000 + at),
+        assignee = assignee,
+        assignedToMe = assignedToMe,
         dueAt = due?.let { Instant.ofEpochSecond(1_700_000_000 + it) },
     )
 
     /** The watch's chores are the widget's: the same panes, rows, order and counts for the same lists. */
     @Test
     fun `the watch's chores match the Chores widget's for the same lists`() {
-        val parent = list("house", admin = true, items = listOf(item("a", pending = true, at = 30), item("b", pending = true, at = 10), item("c", pending = true, mine = true), item("d")))
+        val parent =
+            list(
+                "house",
+                admin = true,
+                items =
+                    listOf(
+                        item("a", pending = true, at = 30),
+                        item("b", pending = true, at = 10),
+                        item("c", pending = true, mine = true),
+                        item("d"),
+                    ),
+            )
         val child =
             list(
-                "chores", admin = false,
-                items = listOf(item("e", assignee = "Kid", assignedToMe = true, due = 50), item("f"), item("g", assignee = "Other"), item("h", checked = true), item("i", pending = true, mine = true)),
+                "chores",
+                admin = false,
+                items =
+                    listOf(
+                        item("e", assignee = "Kid", assignedToMe = true, due = 50),
+                        item("f"),
+                        item("g", assignee = "Other"),
+                        item("h", checked = true),
+                        item("i", pending = true, mine = true),
+                    ),
             )
         val personal = list("solo", admin = true, shared = false, approval = false, items = listOf(item("j")))
-        val cases = listOf(listOf(parent, child, personal), listOf(child), listOf(parent), listOf(personal), emptyList(), listOf(parent.copy(items = emptyList()), child))
+        val cases =
+            listOf(
+                listOf(parent, child, personal),
+                listOf(child),
+                listOf(parent),
+                listOf(personal),
+                emptyList(),
+                listOf(parent.copy(items = emptyList()), child),
+            )
         for (lists in cases) {
             val watchLists = lists.map(WatchCompanion::watchSnapshot)
             // Through the wire, as the watch reads them.
@@ -185,11 +234,25 @@ class WatchCompanionV2Test {
 
     @Test
     fun `a plan is read by the watch as the phone made it`() {
-        val plan = WatchLooks.watchNowNext(
-            com.mwbm.clearlist.core.featureslogic.NowNextEntry(
-                "t", "Rome", "🇮🇹", "#FF2D55", "s", "2026-12-01", "p", "Colosseum", now, now.minusSeconds(600), "Next", "12:00", "5 min", null,
-            ),
-        )
+        val plan =
+            WatchLooks.watchNowNext(
+                com.mwbm.clearlist.core.featureslogic.NowNextEntry(
+                    "t",
+                    "Rome",
+                    "🇮🇹",
+                    "#FF2D55",
+                    "s",
+                    "2026-12-01",
+                    "p",
+                    "Colosseum",
+                    now,
+                    now.minusSeconds(600),
+                    "Next",
+                    "12:00",
+                    "5 min",
+                    null,
+                ),
+            )
         assertEquals(listOf(plan), WatchNowNext.decode(WatchNowNext.encode(listOf(plan))))
     }
 }

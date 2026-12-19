@@ -109,7 +109,11 @@ private fun ApprovalRow(
             FilledIconButton(
                 onClick = { onReview(listed, WatchReviewAction.CONFIRM) },
                 modifier = Modifier.size(44.dp).testTag("watch-approve").semantics { contentDescription = "$approve ${item.name}" },
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = look.ring(listed.list.accentColorHex), contentColor = Color.White),
+                colors =
+                    IconButtonDefaults.filledIconButtonColors(
+                        containerColor = look.ring(listed.list.accentColorHex),
+                        contentColor = Color.White,
+                    ),
             ) { Icon(painterResource(R.drawable.ic_watch_check), contentDescription = null, modifier = Modifier.size(22.dp)) }
             FilledTonalIconButton(
                 onClick = { onReview(listed, WatchReviewAction.REJECT) },

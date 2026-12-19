@@ -52,8 +52,18 @@ object WatchComplications {
             }
             ComplicationType.SHORT_TEXT ->
                 ShortTextComplicationData
-                    .Builder(plain(if (left == 0) context.getString(R.string.complication_done) else description), contentDescription(description))
-                    .setTapAction(tap)
+                    .Builder(
+                        plain(
+                            if (left ==
+                                0
+                            ) {
+                                context.getString(R.string.complication_done)
+                            } else {
+                                description
+                            },
+                        ),
+                        contentDescription(description),
+                    ).setTapAction(tap)
                     .build()
             else -> null
         }
@@ -67,7 +77,11 @@ object WatchComplications {
     ): ComplicationData? {
         if (type != ComplicationType.LONG_TEXT) return null
         val list = state.groceryList ?: return noData(type)
-        val names = list.items.filter { !it.isChecked }.take(NEXT_ITEMS).map { it.name }
+        val names =
+            list.items
+                .filter { !it.isChecked }
+                .take(NEXT_ITEMS)
+                .map { it.name }
         val text = if (names.isEmpty()) context.getString(R.string.watch_all_done) else names.joinToString(", ")
         return LongTextComplicationData
             .Builder(plain(text), contentDescription("${list.name}: $text"))
@@ -135,7 +149,17 @@ object WatchComplications {
         type: ComplicationType,
         which: Kind,
     ): ComplicationData? {
-        val list = WatchListSnapshot("preview", "Groceries", "🛒", "#34C759", true, items = SAMPLE_ITEMS, accountScope = "preview", isReadOnly = false)
+        val list =
+            WatchListSnapshot(
+                "preview",
+                "Groceries",
+                "🛒",
+                "#34C759",
+                true,
+                items = SAMPLE_ITEMS,
+                accountScope = "preview",
+                isReadOnly = false,
+            )
         val state = WatchState(lists = listOf(list), groceryListId = "preview")
         return when (which) {
             Kind.RING -> listRing(context, state, type)
@@ -149,7 +173,8 @@ object WatchComplications {
 
     private val SAMPLE_ITEMS =
         listOf("Milk", "Eggs", "Broccoli", "Cheddar", "Sourdough", "Pasta", "Tomatoes", "Juice").mapIndexed { i, name ->
-            com.mwbm.clearlist.core.wear.WatchItemSnapshot("$i", name, "", 1.0, "each", isChecked = i in setOf(1, 4, 6))
+            com.mwbm.clearlist.core.wear
+                .WatchItemSnapshot("$i", name, "", 1.0, "each", isChecked = i in setOf(1, 4, 6))
         }
 
     private fun plain(text: String): ComplicationText = PlainComplicationText.Builder(text).build()
@@ -167,7 +192,12 @@ object WatchComplications {
             Intent()
                 .setComponent(ComponentName(context.packageName, WatchActivity::class.java.name))
                 .apply { listId?.let { putExtra(WatchActivity.EXTRA_LIST_ID, it) } }
-        return PendingIntent.getActivity(context, listId.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return PendingIntent.getActivity(
+            context,
+            listId.hashCode(),
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 
     /** As many names as a long-text complication has room for. */

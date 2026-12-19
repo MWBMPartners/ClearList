@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -86,7 +85,11 @@ class WatchV2ScreensTest {
         compose.waitForIdle()
     }
 
-    private fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+    private fun top(text: String) =
+        compose
+            .onNodeWithText(text)
+            .fetchSemanticsNode()
+            .boundsInRoot.top
 
     // --- Home ---------------------------------------------------------------------------------------------------------------
 
@@ -139,7 +142,9 @@ class WatchV2ScreensTest {
         show(WatchGalleryV2.state(), open = WatchGalleryV2.CHORES)
         compose.onNodeWithTag("watch-add").assertDoesNotExist()
         compose.onNode(hasText("Tidy toys", substring = true) and hasClickAction()).assertIsNotEnabled()
-        compose.onAllNodes(hasText("Make your bed", substring = true) and hasClickAction()).fetchSemanticsNodes().forEach { assertTrue(!it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled)) }
+        compose.onAllNodes(hasText("Make your bed", substring = true) and hasClickAction()).fetchSemanticsNodes().forEach {
+            assertTrue(!it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled))
+        }
     }
 
     @Test
@@ -196,11 +201,47 @@ class WatchV2ScreensTest {
         val haptics = Haptics()
         var state by mutableStateOf(WatchGalleryV2.state())
         shopping(haptics) { state }
-        fun without(id: String) = WatchGalleryV2.state(lists = listOf(WatchGalleryV2.groceries().let { l -> l.copy(items = l.items.map { if (it.id == id) it.copy(isChecked = true) else it }) }))
+
+        fun without(id: String) =
+            WatchGalleryV2.state(
+                lists =
+                    listOf(
+                        WatchGalleryV2.groceries().let { l ->
+                            l.copy(
+                                items =
+                                    l.items.map {
+                                        if (it.id ==
+                                            id
+                                        ) {
+                                            it.copy(isChecked = true)
+                                        } else {
+                                            it
+                                        }
+                                    },
+                            )
+                        },
+                    ),
+            )
         state = without("m")
         compose.waitForIdle()
         assertEquals(listOf("selection"), haptics.events)
-        state = WatchGalleryV2.state(lists = listOf(WatchGalleryV2.groceries().let { l -> l.copy(items = l.items.map { it.copy(isChecked = it.tick != "refused" && !it.isPending) }) }))
+        state =
+            WatchGalleryV2.state(
+                lists =
+                    listOf(
+                        WatchGalleryV2.groceries().let { l ->
+                            l.copy(
+                                items =
+                                    l.items.map {
+                                        it.copy(
+                                            isChecked =
+                                                it.tick != "refused" && !it.isPending,
+                                        )
+                                    },
+                            )
+                        },
+                    ),
+            )
         compose.waitForIdle()
         assertEquals(listOf("selection", "selection", "confirm"), haptics.events)
         state = state.copy(syncError = "This list is read-only. Open ClearList to refresh your access.")
@@ -262,7 +303,21 @@ class WatchV2ScreensTest {
         }
         compose.onNodeWithText("To Approve (2)").performClick()
         compose.waitForIdle()
-        state = WatchGalleryV2.state(lists = listOf(WatchGalleryV2.groceries(), WatchGalleryV2.house().copy(items = WatchGalleryV2.house().items.map { it.copy(isPending = false) })))
+        state =
+            WatchGalleryV2.state(
+                lists =
+                    listOf(
+                        WatchGalleryV2.groceries(),
+                        WatchGalleryV2
+                            .house()
+                            .copy(
+                                items =
+                                    WatchGalleryV2.house().items.map {
+                                        it.copy(isPending = false)
+                                    },
+                            ),
+                    ),
+            )
         compose.waitForIdle()
         compose.onNodeWithTag("watch-nothing-to-approve").assertExists()
         compose.onNodeWithText("Nothing to approve").assertExists()
@@ -297,11 +352,19 @@ class WatchV2ScreensTest {
         val results = android.os.Bundle().apply { putCharSequence("clearlist.addItem", "milk and eggs") }
         val answer = android.content.Intent()
         android.app.RemoteInput.addResultsToIntent(
-            arrayOf(android.app.RemoteInput.Builder("clearlist.addItem").build()),
+            arrayOf(
+                android.app.RemoteInput
+                    .Builder("clearlist.addItem")
+                    .build(),
+            ),
             answer,
             results,
         )
-        assertEquals("milk and eggs", com.mwbm.clearlist.wear.ui.typedText(answer))
+        assertEquals(
+            "milk and eggs",
+            com.mwbm.clearlist.wear.ui
+                .typedText(answer),
+        )
     }
 
     @Test

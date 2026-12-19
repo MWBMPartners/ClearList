@@ -46,11 +46,27 @@ class ComplicationsTest(
     fun stop() = harness.close()
 
     private fun state(vararg lists: com.mwbm.clearlist.core.wear.WatchListSnapshot) =
-        WatchState(lists.toList(), WatchGalleryV2.GROCERIES, isReadyForChanges = true, style = style, nowNext = listOf(WatchGalleryV2.nowNext()))
+        WatchState(
+            lists.toList(),
+            WatchGalleryV2.GROCERIES,
+            isReadyForChanges = true,
+            style = style,
+            nowNext = listOf(WatchGalleryV2.nowNext()),
+        )
 
     private val progress get() = state(WatchGalleryV2.groceries())
 
-    private val done get() = state(WatchGalleryV2.groceries().let { l -> l.copy(items = l.items.map { it.copy(isChecked = true, isPending = false, tick = "allowed") }) })
+    private val done get() =
+        state(
+            WatchGalleryV2.groceries().let { l ->
+                l.copy(
+                    items =
+                        l.items.map {
+                            it.copy(isChecked = true, isPending = false, tick = "allowed")
+                        },
+                )
+            },
+        )
 
     private fun ColorRamp.colors(): List<Int> = colors.toList()
 
@@ -84,7 +100,13 @@ class ComplicationsTest(
         val short = WatchComplications.listRing(context, progress, ComplicationType.SHORT_TEXT) as ShortTextComplicationData
         assertEquals("4 left", short.text.getTextAt(context.resources, Instant.EPOCH).toString())
         assertTrue(WatchComplications.listRing(context, WatchState(), ComplicationType.RANGED_VALUE) is NoDataComplicationData)
-        assertTrue(WatchComplications.listRing(context, state(WatchGalleryV2.groceries().copy(items = emptyList())), ComplicationType.RANGED_VALUE) is NoDataComplicationData)
+        assertTrue(
+            WatchComplications.listRing(
+                context,
+                state(WatchGalleryV2.groceries().copy(items = emptyList())),
+                ComplicationType.RANGED_VALUE,
+            ) is NoDataComplicationData,
+        )
         assertNull(WatchComplications.listRing(context, progress, ComplicationType.LONG_TEXT))
         if (style == AppStyle.NATIVE) draw("list-ring", "short-text", short)
     }
@@ -114,10 +136,23 @@ class ComplicationsTest(
         val short = WatchComplications.nextStop(context, progress, ComplicationType.SHORT_TEXT, now) as ShortTextComplicationData
         assertEquals("2h", short.text.getTextAt(context.resources, now).toString())
         // After the leave time it counts to the start.
-        val late = WatchComplications.nextStop(context, progress, ComplicationType.LONG_TEXT, now.plusSeconds(2 * 3_600 + 60)) as LongTextComplicationData
+        val late =
+            WatchComplications.nextStop(
+                context,
+                progress,
+                ComplicationType.LONG_TEXT,
+                now.plusSeconds(2 * 3_600 + 60),
+            ) as LongTextComplicationData
         assertEquals("59m · Colosseum", late.text.getTextAt(context.resources, now.plusSeconds(2 * 3_600 + 60)).toString())
         assertTrue(WatchComplications.nextStop(context, WatchState(), ComplicationType.LONG_TEXT, now) is NoDataComplicationData)
-        assertTrue(WatchComplications.nextStop(context, progress, ComplicationType.LONG_TEXT, now.plusSeconds(4 * 3_600)) is NoDataComplicationData)
+        assertTrue(
+            WatchComplications.nextStop(
+                context,
+                progress,
+                ComplicationType.LONG_TEXT,
+                now.plusSeconds(4 * 3_600),
+            ) is NoDataComplicationData,
+        )
         if (style == AppStyle.NATIVE) {
             draw("next-stop", "long", long, wide = true, at = now)
             draw("next-stop", "short", short, at = now)

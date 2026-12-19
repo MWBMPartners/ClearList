@@ -14,7 +14,22 @@ class WatchPayloadV2Test {
     private val at = Instant.parse("2026-12-01T09:30:00Z")
 
     private fun plan(name: String) =
-        WatchNowNext("t", "Rome", "🇮🇹", "#FF2D55", "s", "2026-12-01", "p-$name", name, at, at.minusSeconds(900), "Leave in", "09:30", "12 min walk", "figure.walk")
+        WatchNowNext(
+            "t",
+            "Rome",
+            "🇮🇹",
+            "#FF2D55",
+            "s",
+            "2026-12-01",
+            "p-$name",
+            name,
+            at,
+            at.minusSeconds(900),
+            "Leave in",
+            "09:30",
+            "12 min walk",
+            "figure.walk",
+        )
 
     @Test
     fun `a v2 context carries v, style and nowNext, and reads back`() {
@@ -55,7 +70,8 @@ class WatchPayloadV2Test {
     @Test
     fun `nowNext is encoded first, so the lists' budget shrinks by its size`() {
         val items = (0 until 40).map { WatchItemSnapshot("i$it", "Item number $it", "", 1.0, "each", it % 2 == 0) }
-        val lists = listOf(WatchListSnapshot("g", "Groceries", "🛒", "#34C759", true, items = items, accountScope = "a", isReadOnly = false))
+        val lists =
+            listOf(WatchListSnapshot("g", "Groceries", "🛒", "#34C759", true, items = items, accountScope = "a", isReadOnly = false))
         val whole = WatchSnapshotJson.encode(lists).size
         val nowNext = WatchNowNext.encode((1..4).map { plan("p$it") })
         // Room for the lists alone, not for the lists and the plans: the plans push it down a level.
@@ -67,13 +83,37 @@ class WatchPayloadV2Test {
     fun `the v2 fields of a list and its items round trip, and an old snapshot still reads`() {
         val item =
             WatchItemSnapshot(
-                "i", "Wash up", "", 1.0, "each", false, isPending = true, tick = "pending", pendingMine = true, pendingBy = "Sam",
-                pendingAt = at, addedBy = "Alex", assignee = "Sam", assignedToMe = true, dueAt = at.plusSeconds(3600),
+                "i",
+                "Wash up",
+                "",
+                1.0,
+                "each",
+                false,
+                isPending = true,
+                tick = "pending",
+                pendingMine = true,
+                pendingBy = "Sam",
+                pendingAt = at,
+                addedBy = "Alex",
+                assignee = "Sam",
+                assignedToMe = true,
+                dueAt = at.plusSeconds(3600),
             )
         val list =
             WatchListSnapshot(
-                "l", "Chores", "🧹", "#FF9500", false, items = listOf(item), accountScope = "a", isReadOnly = false,
-                listType = "todo", isShared = true, canAdd = false, isAdmin = false, needsApproval = true,
+                "l",
+                "Chores",
+                "🧹",
+                "#FF9500",
+                false,
+                items = listOf(item),
+                accountScope = "a",
+                isReadOnly = false,
+                listType = "todo",
+                isShared = true,
+                canAdd = false,
+                isAdmin = false,
+                needsApproval = true,
             )
         assertEquals(listOf(list), WatchSnapshotJson.decode(WatchSnapshotJson.encode(listOf(list))))
         val old = """[{"id":"l","name":"n","emoji":"","accentColorHex":"#000000","isPinned":false,"items":[]}]""".toByteArray()
@@ -84,8 +124,23 @@ class WatchPayloadV2Test {
 
     @Test
     fun `dates are written against Swift's reference date`() {
-        val json = WatchSnapshotJson.encode(listOf(WatchListSnapshot("l", "n", "", "#000000", false, items = listOf(
-            WatchItemSnapshot("i", "n", "", 1.0, "each", false, dueAt = Instant.parse("2001-01-01T00:00:10Z"))), accountScope = "a")))
+        val json =
+            WatchSnapshotJson.encode(
+                listOf(
+                    WatchListSnapshot(
+                        "l",
+                        "n",
+                        "",
+                        "#000000",
+                        false,
+                        items =
+                            listOf(
+                                WatchItemSnapshot("i", "n", "", 1.0, "each", false, dueAt = Instant.parse("2001-01-01T00:00:10Z")),
+                            ),
+                        accountScope = "a",
+                    ),
+                ),
+            )
         assertTrue(json.toString(Charsets.UTF_8).contains("\"dueAt\":10"))
     }
 

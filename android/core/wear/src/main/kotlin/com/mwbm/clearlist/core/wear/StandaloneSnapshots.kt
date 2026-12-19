@@ -51,7 +51,12 @@ public object StandaloneSnapshots {
                         membersDeleteOwn = list.flag("rule_members_delete_own") ?: true,
                     )
                 val shared = (member?.members ?: 1) > 1
-                val rows = items[id].orEmpty().filter { it.text("deleted_at") == null && it.text("removed_at") == null && it.text("crossed_out_at") == null }
+                val rows =
+                    items[id].orEmpty().filter {
+                        it.text("deleted_at") == null &&
+                            it.text("removed_at") == null &&
+                            it.text("crossed_out_at") == null
+                    }
                 WatchListSnapshot(
                     id = id,
                     name = list.text("name") ?: "",
@@ -59,7 +64,11 @@ public object StandaloneSnapshots {
                     accentColorHex = list.text("accent_color_hex") ?: "#007AFF",
                     isPinned = list.flag("is_pinned") ?: false,
                     budget = list.number("budget"),
-                    items = rows.sortedWith(compareBy({ it.number("sort_order") ?: 0.0 }, { it.text("id") })).map { item(it, actor, rules, shared, me) },
+                    items =
+                        rows
+                            .sortedWith(
+                                compareBy({ it.number("sort_order") ?: 0.0 }, { it.text("id") }),
+                            ).map { item(it, actor, rules, shared, me) },
                     accountScope = accountScope,
                     isReadOnly = !actor.canEdit,
                     listType = list.text("list_type"),
@@ -71,7 +80,8 @@ public object StandaloneSnapshots {
             }
 
     /** The app's grocery list for the watch: the first writable grocery list, "" when there is none (iOS `groceryListID`). */
-    public fun groceryId(lists: List<WatchListSnapshot>): String = lists.firstOrNull { it.listType == "grocery" && it.allowsChanges }?.id.orEmpty()
+    public fun groceryId(lists: List<WatchListSnapshot>): String =
+        lists.firstOrNull { it.listType == "grocery" && it.allowsChanges }?.id.orEmpty()
 
     private fun item(
         row: JsonObject,
@@ -114,7 +124,10 @@ public object StandaloneSnapshots {
 
     private fun JsonObject.flag(key: String): Boolean? = (get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
 
-    private fun JsonObject.number(key: String): Double? = (get(key) as? JsonPrimitive)?.let { if (it.isString) it.content.toDoubleOrNull() else it.doubleOrNull }
+    private fun JsonObject.number(key: String): Double? =
+        (get(key) as? JsonPrimitive)?.let {
+            if (it.isString) it.content.toDoubleOrNull() else it.doubleOrNull
+        }
 
     /** The members state's reply (§3.31) as [Membership] for [me], or null when it names no role. */
     public fun membership(

@@ -85,7 +85,9 @@ class WearStandaloneClient(
                 if (!functions) put("apikey", WearBackend.ANON_KEY)
                 prefer?.let { put("Prefer", it) }
             }
-        return http.send(HttpRequest(method, "${WearBackend.URL}${if (functions) "/functions/v1" else "/rest/v1"}/$path", headers, body?.toString()))
+        return http.send(
+            HttpRequest(method, "${WearBackend.URL}${if (functions) "/functions/v1" else "/rest/v1"}/$path", headers, body?.toString()),
+        )
     }
 
     private fun rows(reply: HttpResponse): List<JsonObject> {
@@ -227,7 +229,17 @@ class WearStandaloneClient(
 
     /** Tells the others (§3.12 `collected`; the server makes it `pending` on an approval list). Best effort: a failure is nothing. */
     private suspend fun notifyCollected(listId: String) {
-        runCatching { call("POST", "list-notify", buildJsonObject { put("listId", listId.lowercase()); put("kind", "collected") }, functions = true) }
+        runCatching {
+            call(
+                "POST",
+                "list-notify",
+                buildJsonObject {
+                    put("listId", listId.lowercase())
+                    put("kind", "collected")
+                },
+                functions = true,
+            )
+        }
     }
 
     private suspend fun name(me: String): String? {

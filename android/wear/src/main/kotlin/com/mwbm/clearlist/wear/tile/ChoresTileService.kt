@@ -32,7 +32,10 @@ class ChoresTileService : Material3TileService(allowDynamicTheme = false) {
         graph.started()
         WatchTileClicks.handle(graph.session, requestParams.currentState.lastClickableId)
         val state = graph.session.state.value
-        return tile(timeline(timelineEntry(choresTile(context, WatchTile.chores(state), state.style))), resourcesVersion = RESOURCES_VERSION)
+        return tile(
+            timeline(timelineEntry(choresTile(context, WatchTile.chores(state), state.style))),
+            resourcesVersion = RESOURCES_VERSION,
+        )
     }
 }
 
@@ -70,7 +73,14 @@ fun MaterialScope.choresTile(
                         colors = colors,
                     )
                 },
-                bottomSlot = { chip(context.getString(R.string.tile_approve), clickable(WatchTile.approveId(top)), style, top.accentColorHex) },
+                bottomSlot = {
+                    chip(
+                        context.getString(R.string.tile_approve),
+                        clickable(WatchTile.approveId(top)),
+                        style,
+                        top.accentColorHex,
+                    )
+                },
                 onClick = openClickable(context, null),
             )
         }
@@ -99,7 +109,10 @@ fun MaterialScope.choresTile(
                                 listOfNotNull(
                                     top?.let { "${it.emoji} ${it.name}".trim() },
                                     content.waiting.takeIf { it > 0 }?.let { context.getString(R.string.tile_chores_waiting, it) },
-                                ).joinToString("\n").ifEmpty { context.getString(R.string.watch_progress, content.done, content.total) }.layoutString,
+                                ).joinToString(
+                                    "\n",
+                                ).ifEmpty { context.getString(R.string.watch_progress, content.done, content.total) }
+                                    .layoutString,
                                 maxLines = 2,
                                 typography = Typography.BODY_SMALL,
                                 color = secondary,
@@ -108,7 +121,10 @@ fun MaterialScope.choresTile(
                         colors = colors,
                     )
                 },
-                bottomSlot = top?.let { t -> { chip(context.getString(R.string.tile_tick), clickable(WatchTile.tickId(t)), style, t.accentColorHex) } },
+                bottomSlot =
+                    top?.let { t ->
+                        { chip(context.getString(R.string.tile_tick), clickable(WatchTile.tickId(t)), style, t.accentColorHex) }
+                    },
                 onClick = openClickable(context, null),
             )
         }

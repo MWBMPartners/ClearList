@@ -126,6 +126,7 @@ public object WatchStyleColors {
 
     private fun luminance(c: Rgb): Double {
         fun lin(v: Double) = if (v <= 0.03928) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
+
         // The colour as bytes, as the designsystem measures it.
         fun q(v: Double) = (v.coerceIn(0.0, 1.0) * 255).roundToInt() / 255.0
         return 0.2126 * lin(q(c.r)) + 0.7152 * lin(q(c.g)) + 0.0722 * lin(q(c.b))

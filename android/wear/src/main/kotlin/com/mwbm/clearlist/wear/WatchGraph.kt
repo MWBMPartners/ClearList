@@ -7,10 +7,10 @@ import com.mwbm.clearlist.core.wear.WatchMessage
 import com.mwbm.clearlist.core.wear.WatchOutbox
 import com.mwbm.clearlist.core.wear.WatchSession
 import com.mwbm.clearlist.core.wear.WatchSnapshotCache
+import com.mwbm.clearlist.wear.standalone.StandaloneWatchPhone
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import com.mwbm.clearlist.wear.standalone.StandaloneWatchPhone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop

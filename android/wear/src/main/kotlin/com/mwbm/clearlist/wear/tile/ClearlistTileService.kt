@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
 import androidx.wear.protolayout.ModifiersBuilders.Clickable
+import androidx.wear.protolayout.material3.ButtonColors
 import androidx.wear.protolayout.material3.CardColors
 import androidx.wear.protolayout.material3.MaterialScope
 import androidx.wear.protolayout.material3.Typography
+import androidx.wear.protolayout.material3.compactButton
 import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.material3.titleCard
@@ -19,10 +21,7 @@ import androidx.wear.tiles.tile
 import androidx.wear.tiles.timeline
 import androidx.wear.tiles.timelineEntry
 import com.mwbm.clearlist.core.model.AppStyle
-import com.mwbm.clearlist.core.wear.HexColor
 import com.mwbm.clearlist.core.wear.WatchStyleColors
-import androidx.wear.protolayout.material3.ButtonColors
-import androidx.wear.protolayout.material3.compactButton
 import com.mwbm.clearlist.core.wear.WatchTile
 import com.mwbm.clearlist.wear.R
 import com.mwbm.clearlist.wear.WatchActivity

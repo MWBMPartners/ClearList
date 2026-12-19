@@ -1,8 +1,8 @@
 package com.mwbm.clearlist.wear
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.wear.InMemoryBlobStore
-import com.mwbm.clearlist.core.wear.WatchMessage
 import com.mwbm.clearlist.core.wear.WatchOutbox
 import com.mwbm.clearlist.core.wear.WatchReviewAction
 import com.mwbm.clearlist.core.wear.WatchSession
@@ -22,7 +22,6 @@ import com.mwbm.clearlist.wear.standalone.WatchMode
 import com.mwbm.clearlist.wear.standalone.WatchModes
 import com.mwbm.clearlist.wear.standalone.WearAuth
 import com.mwbm.clearlist.wear.standalone.WearAuthError
-import com.mwbm.clearlist.wear.standalone.WearSession
 import com.mwbm.clearlist.wear.standalone.WearStandaloneClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +38,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
@@ -100,6 +98,7 @@ class StandaloneTest {
     private val google = GoogleIdTokenSource { nonce -> "google-token-for-$nonce" }
     private val vaultFile get() = java.io.File(folder.root, "watch/session.bin")
     private val vault: SessionVault by lazy { KeystoreSessionVault(vaultFile, XorBox()) }
+
     private fun auth() = WearAuth(vault, server, google, { now })
 
     private fun tokenReply(
@@ -108,10 +107,11 @@ class StandaloneTest {
         expires: Int = 3600,
     ) = """{"access_token":"$access","refresh_token":"$refresh","expires_in":$expires,"user":{"id":"$me"}}"""
 
-    private fun signedIn(): WearAuth = auth().also {
-        server.reply("POST", "grant_type=id_token", 200, tokenReply())
-        runBlocking { it.signIn() }
-    }
+    private fun signedIn(): WearAuth =
+        auth().also {
+            server.reply("POST", "grant_type=id_token", 200, tokenReply())
+            runBlocking { it.signIn() }
+        }
 
     // --- sign-in and the session -----------------------------------------------------------------------------------------
 
@@ -120,7 +120,10 @@ class StandaloneTest {
         val auth = signedIn()
         val request = server.to("grant_type=id_token").single()
         assertEquals("POST", request.method)
-        assertEquals(WearAuth.sha256Hex(Regex("\"nonce\":\"([0-9a-f]{64})\"").find(request.text)!!.groupValues[1]), request.text.substringAfter("google-token-for-").substringBefore('"'))
+        assertEquals(
+            WearAuth.sha256Hex(Regex("\"nonce\":\"([0-9a-f]{64})\"").find(request.text)!!.groupValues[1]),
+            request.text.substringAfter("google-token-for-").substringBefore('"'),
+        )
         assertTrue(request.text.contains("\"provider\":\"google\""))
         assertTrue(request.headers["apikey"]!!.startsWith("eyJ"))
         assertTrue(auth.isSignedIn)
@@ -154,7 +157,13 @@ class StandaloneTest {
         val tokens = runBlocking { (1..4).map { async(Dispatchers.Default) { auth.accessToken() } }.awaitAll() }
         assertEquals(setOf("access-2"), tokens.toSet())
         assertEquals(1, server.to("refresh_token").size)
-        assertTrue(server.to("refresh_token").single().text.contains("refresh-1"))
+        assertTrue(
+            server
+                .to("refresh_token")
+                .single()
+                .text
+                .contains("refresh-1"),
+        )
         assertEquals("refresh-2", vault.read()!!.refreshToken)
     }
 
@@ -219,7 +228,10 @@ class StandaloneTest {
             if (r.text.contains("11111111")) {
                 HttpResponse(403, """{"code":"42501","message":"Not a member of this list","hint":"forbidden"}""")
             } else {
-                HttpResponse(200, """{"listId":"22222222-0000-4000-8000-000000000002","myRole":"editor","members":[{"userId":"bbbbbbbb-0000-4000-8000-000000000009","role":"owner","isAdmin":false},{"userId":"$me","role":"editor","isAdmin":false}]}""")
+                HttpResponse(
+                    200,
+                    """{"listId":"22222222-0000-4000-8000-000000000002","myRole":"editor","members":[{"userId":"bbbbbbbb-0000-4000-8000-000000000009","role":"owner","isAdmin":false},{"userId":"$me","role":"editor","isAdmin":false}]}""",
+                )
             }
         }
     }
@@ -238,7 +250,13 @@ class StandaloneTest {
         assertEquals(false, chores.canAdd == true && chores.isAdmin == true)
         // Every call carries the §0.1 headers: the anon key and the session's bearer token.
         val calls = server.requests.filter { it.url.contains("/rest/v1/") }
-        assertTrue(calls.all { it.headers["Authorization"] == "Bearer access-1" && it.headers["apikey"]!!.startsWith("eyJ") && it.headers["Content-Type"] == "application/json" })
+        assertTrue(
+            calls.all {
+                it.headers["Authorization"] == "Bearer access-1" &&
+                    it.headers["apikey"]!!.startsWith("eyJ") &&
+                    it.headers["Content-Type"] == "application/json"
+            },
+        )
         assertTrue(server.to("grocery_lists?select=*&deleted_at=is.null").isNotEmpty())
     }
 
@@ -248,7 +266,12 @@ class StandaloneTest {
     fun `a tick is the check group, asked back for the stored state`() {
         val auth = signedIn()
         server.reply("GET", "clearlist_profiles", 200, """[{"display_name":"Alex"}]""")
-        server.reply("PATCH", "list_items?id=eq.a1", 200, """[{"id":"a1","is_checked":true,"tick_pending_by":null,"crossed_out_at":null}]""")
+        server.reply(
+            "PATCH",
+            "list_items?id=eq.a1",
+            200,
+            """[{"id":"a1","is_checked":true,"tick_pending_by":null,"crossed_out_at":null}]""",
+        )
         server.reply("POST", "list-notify", 200, """{"sent":1}""")
         val client = WearStandaloneClient(auth, server, { now })
         assertEquals(TickReply.TICKED, runBlocking { client.tick("11111111-0000-4000-8000-000000000001", "A1", true, now) })
@@ -256,7 +279,11 @@ class StandaloneTest {
         assertEquals("PATCH", patch.method)
         assertTrue(patch.url.contains("&deleted_at=is.null&select=id,is_checked,tick_pending_by,crossed_out_at"))
         assertEquals("return=representation", patch.headers["Prefer"])
-        assertTrue(patch.text.contains("\"is_checked\":true") && patch.text.contains("\"checked_by\":\"Alex\"") && patch.text.contains("\"checked_at\":\"2026-12-19T10:00:00Z\""))
+        assertTrue(
+            patch.text.contains("\"is_checked\":true") &&
+                patch.text.contains("\"checked_by\":\"Alex\"") &&
+                patch.text.contains("\"checked_at\":\"2026-12-19T10:00:00Z\""),
+        )
         // The others are told, without an apikey header (an Edge function, §0.2).
         val notify = server.to("/functions/v1/list-notify").single()
         assertFalse(notify.headers.containsKey("apikey"))
@@ -269,7 +296,13 @@ class StandaloneTest {
         val client = WearStandaloneClient(auth, server, { now })
         server.reply("PATCH", "list_items?id=eq.a1", 200, """[{"id":"a1","is_checked":false,"tick_pending_by":null}]""")
         assertEquals(TickReply.TICKED, runBlocking { client.tick("l", "a1", false) })
-        assertTrue(server.to("list_items?id=eq.a1").last().text.contains("\"checked_by\":null"))
+        assertTrue(
+            server
+                .to("list_items?id=eq.a1")
+                .last()
+                .text
+                .contains("\"checked_by\":null"),
+        )
         server.reply("PATCH", "list_items?id=eq.a2", 200, """[{"id":"a2","is_checked":false,"tick_pending_by":"$me"}]""")
         assertEquals(TickReply.PENDING, runBlocking { client.tick("l", "a2", true) })
         server.reply("PATCH", "list_items?id=eq.a3", 200, """[{"id":"a3","is_checked":false,"tick_pending_by":null}]""")
@@ -299,7 +332,12 @@ class StandaloneTest {
         runBlocking { client.review("L1", listOf("X", "Y"), WatchReviewAction.REJECT) }
         val body = server.to("rpc/clearlist_review_ticks").single().text
         assertTrue(body.contains("\"p_action\":\"reject\"") && body.contains("\"p_list\":\"l1\"") && body.contains("[\"x\",\"y\"]"))
-        server.reply("POST", "rpc/clearlist_review_ticks", 403, """{"code":"42501","message":"Only admins can review ticks","hint":"not_admin"}""")
+        server.reply(
+            "POST",
+            "rpc/clearlist_review_ticks",
+            403,
+            """{"code":"42501","message":"Only admins can review ticks","hint":"not_admin"}""",
+        )
         try {
             runBlocking { client.review("L1", listOf("x"), WatchReviewAction.CONFIRM) }
             throw AssertionError("accepted")
@@ -322,8 +360,17 @@ class StandaloneTest {
             server.reply("POST", "rpc/clearlist_redeem_join_code", status, body)
             return runBlocking { client.redeem("abcde-fghjk") }
         }
-        assertEquals(JoinReply.Joined("l9"), redeem(200, """{"success":true,"already_member":false,"role":"editor","list_id":"L9","list_name":"Trip"}"""))
-        assertTrue(server.to("rpc/clearlist_redeem_join_code").last().text.contains("\"p_code\":\"abcde-fghjk\""))
+        assertEquals(
+            JoinReply.Joined("l9"),
+            redeem(200, """{"success":true,"already_member":false,"role":"editor","list_id":"L9","list_name":"Trip"}"""),
+        )
+        assertTrue(
+            server
+                .to("rpc/clearlist_redeem_join_code")
+                .last()
+                .text
+                .contains("\"p_code\":\"abcde-fghjk\""),
+        )
         assertEquals(JoinReply.Invalid, redeem(200, """{"error":"This code is not valid","code":"invalid_code"}"""))
         assertEquals(JoinReply.Invalid, redeem(400, """{"code":"22023","message":"invalid_code","hint":"invalid_code"}"""))
         assertEquals(JoinReply.RateLimited, redeem(403, """{"code":"42501","message":"rate_limited","hint":"rate_limited"}"""))
@@ -344,69 +391,101 @@ class StandaloneTest {
     // --- the watch's session against the server --------------------------------------------------------------------------------
 
     @Test
-    fun `the session pulls, ticks through the server, and takes the server's word`() = runBlocking {
-        val auth = signedIn()
-        serveAccount()
-        server.reply("GET", "clearlist_profiles", 200, "[]")
-        server.reply("PATCH", "list_items?id=eq.a1", 200, """[{"id":"a1","is_checked":true,"tick_pending_by":null}]""")
-        server.reply("POST", "list-notify", 200, "{}")
-        val client = WearStandaloneClient(auth, server, { now })
-        val scope = CoroutineScope(Dispatchers.Default)
-        val phone = StandaloneWatchPhone(auth, client, online = { true }, scope = scope, clock = { now })
-        val outbox = WatchOutbox(InMemoryBlobStore())
-        val session = WatchSession(outbox, WatchSnapshotCache(InMemoryBlobStore(), outbox), phone) { now }
-        phone.attach(session)
-        session.load()
-        session.activate(true, null)
-        phone.refresh()
-        assertEquals(listOf("Groceries", "Chores"), session.state.value.lists.map { it.name })
-        assertEquals("11111111-0000-4000-8000-000000000001", session.state.value.groceryListId)
-        assertEquals(AppStyle.NATIVE, session.state.value.style)
-        assertEquals(WatchRulesOk, session.state.value.chores.pane.name)
+    fun `the session pulls, ticks through the server, and takes the server's word`() =
+        runBlocking {
+            val auth = signedIn()
+            serveAccount()
+            server.reply("GET", "clearlist_profiles", 200, "[]")
+            server.reply("PATCH", "list_items?id=eq.a1", 200, """[{"id":"a1","is_checked":true,"tick_pending_by":null}]""")
+            server.reply("POST", "list-notify", 200, "{}")
+            val client = WearStandaloneClient(auth, server, { now })
+            val scope = CoroutineScope(Dispatchers.Default)
+            val phone = StandaloneWatchPhone(auth, client, online = { true }, scope = scope, clock = { now })
+            val outbox = WatchOutbox(InMemoryBlobStore())
+            val session = WatchSession(outbox, WatchSnapshotCache(InMemoryBlobStore(), outbox), phone) { now }
+            phone.attach(session)
+            session.load()
+            session.activate(true, null)
+            phone.refresh()
+            assertEquals(
+                listOf("Groceries", "Chores"),
+                session.state.value.lists
+                    .map { it.name },
+            )
+            assertEquals("11111111-0000-4000-8000-000000000001", session.state.value.groceryListId)
+            assertEquals(AppStyle.NATIVE, session.state.value.style)
+            assertEquals(RULES_OK, session.state.value.chores.pane.name)
 
-        session.toggleItem("11111111-0000-4000-8000-000000000001", "a1", currentlyChecked = false)
-        // The write runs on its own thread: wait for it and for its answer.
-        eventually { server.to("list_items?id=eq.a1").isNotEmpty() && session.state.value.queued == 0 && server.to("grocery_lists?").size >= 2 }
-        assertEquals(1, server.to("list_items?id=eq.a1").size)
-        assertNull(session.state.value.syncError)
-    }
-
-    @Test
-    fun `a tick the rules refuse leaves the queue with the reason and the row comes back`() = runBlocking {
-        val auth = signedIn()
-        serveAccount()
-        server.reply("GET", "clearlist_profiles", 200, "[]")
-        server.reply("PATCH", "list_items?id=eq.a1", 200, """[{"id":"a1","is_checked":false,"tick_pending_by":null}]""")
-        val phone = StandaloneWatchPhone(auth, WearStandaloneClient(auth, server, { now }), { true }, CoroutineScope(Dispatchers.Default), { now })
-        val outbox = WatchOutbox(InMemoryBlobStore())
-        val session = WatchSession(outbox, WatchSnapshotCache(InMemoryBlobStore(), outbox), phone) { now }
-        phone.attach(session)
-        session.load()
-        session.activate(true, null)
-        phone.refresh()
-        session.toggleItem("11111111-0000-4000-8000-000000000001", "a1", currentlyChecked = false)
-        eventually { session.state.value.syncError != null && session.state.value.queued == 0 }
-        assertEquals(StandaloneWatchPhone.CANT_TICK, session.state.value.syncError)
-        assertEquals(0, session.state.value.queued)
-        assertEquals(false, session.state.value.lists.first().items.single().isChecked)
-    }
+            session.toggleItem("11111111-0000-4000-8000-000000000001", "a1", currentlyChecked = false)
+            // The write runs on its own thread: wait for it and for its answer.
+            eventually {
+                server.to("list_items?id=eq.a1").isNotEmpty() &&
+                    session.state.value.queued == 0 &&
+                    server.to("grocery_lists?").size >= 2
+            }
+            assertEquals(1, server.to("list_items?id=eq.a1").size)
+            assertNull(session.state.value.syncError)
+        }
 
     @Test
-    fun `out of reach nothing is sent and the outbox waits`() = runBlocking {
-        val auth = signedIn()
-        serveAccount()
-        val phone = StandaloneWatchPhone(auth, WearStandaloneClient(auth, server, { now }), { false }, CoroutineScope(Dispatchers.Default), { now })
-        val outbox = WatchOutbox(InMemoryBlobStore())
-        val session = WatchSession(outbox, WatchSnapshotCache(InMemoryBlobStore(), outbox), phone) { now }
-        phone.attach(session)
-        session.load()
-        session.activate(true, null)
-        assertFalse(phone.isReachable())
-        phone.refresh()
-        session.addItem("11111111-0000-4000-8000-000000000001", "bread")
-        assertEquals(1, session.state.value.queued)
-        assertTrue(server.requests.none { it.method == "POST" && it.url.contains("/rest/v1/list_items") })
-    }
+    fun `a tick the rules refuse leaves the queue with the reason and the row comes back`() =
+        runBlocking {
+            val auth = signedIn()
+            serveAccount()
+            server.reply("GET", "clearlist_profiles", 200, "[]")
+            server.reply("PATCH", "list_items?id=eq.a1", 200, """[{"id":"a1","is_checked":false,"tick_pending_by":null}]""")
+            val phone =
+                StandaloneWatchPhone(
+                    auth,
+                    WearStandaloneClient(auth, server, { now }),
+                    { true },
+                    CoroutineScope(Dispatchers.Default),
+                    { now },
+                )
+            val outbox = WatchOutbox(InMemoryBlobStore())
+            val session = WatchSession(outbox, WatchSnapshotCache(InMemoryBlobStore(), outbox), phone) { now }
+            phone.attach(session)
+            session.load()
+            session.activate(true, null)
+            phone.refresh()
+            session.toggleItem("11111111-0000-4000-8000-000000000001", "a1", currentlyChecked = false)
+            eventually { session.state.value.syncError != null && session.state.value.queued == 0 }
+            assertEquals(StandaloneWatchPhone.CANT_TICK, session.state.value.syncError)
+            assertEquals(0, session.state.value.queued)
+            assertEquals(
+                false,
+                session.state.value.lists
+                    .first()
+                    .items
+                    .single()
+                    .isChecked,
+            )
+        }
+
+    @Test
+    fun `out of reach nothing is sent and the outbox waits`() =
+        runBlocking {
+            val auth = signedIn()
+            serveAccount()
+            val phone =
+                StandaloneWatchPhone(
+                    auth,
+                    WearStandaloneClient(auth, server, { now }),
+                    { false },
+                    CoroutineScope(Dispatchers.Default),
+                    { now },
+                )
+            val outbox = WatchOutbox(InMemoryBlobStore())
+            val session = WatchSession(outbox, WatchSnapshotCache(InMemoryBlobStore(), outbox), phone) { now }
+            phone.attach(session)
+            session.load()
+            session.activate(true, null)
+            assertFalse(phone.isReachable())
+            phone.refresh()
+            session.addItem("11111111-0000-4000-8000-000000000001", "bread")
+            assertEquals(1, session.state.value.queued)
+            assertTrue(server.requests.none { it.method == "POST" && it.url.contains("/rest/v1/list_items") })
+        }
 
     // --- the switch ------------------------------------------------------------------------------------------------------------
 
@@ -425,7 +504,9 @@ class StandaloneTest {
     @Test
     fun `the build's switch is off, and the manifest says the app is not standalone`() {
         assertFalse(BuildConfig.WATCH_STANDALONE)
-        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<ClearlistWatchApp>()
+        val app =
+            androidx.test.core.app.ApplicationProvider
+                .getApplicationContext<ClearlistWatchApp>()
         val meta = app.packageManager.getApplicationInfo(app.packageName, android.content.pm.PackageManager.GET_META_DATA).metaData
         assertNotNull(meta)
         assertEquals(BuildConfig.WATCH_STANDALONE, meta.getBoolean("com.google.android.wearable.standalone", true))
@@ -444,6 +525,6 @@ class StandaloneTest {
     }
 
     private companion object {
-        const val WatchRulesOk = "MINE"
+        const val RULES_OK = "MINE"
     }
 }

@@ -151,7 +151,12 @@ public class CompanionReviews(
 
     /** Reads the queue for the account now (a launch, or an account change): what it holds is shown approved. */
     public fun restore() {
-        queuedIds.value = readQueue(accountScope()).filter { it.action != "reject" }.flatMap { it.itemIds }.map { it.lowercase() }.toSet()
+        queuedIds.value =
+            readQueue(accountScope())
+                .filter { it.action != "reject" }
+                .flatMap { it.itemIds }
+                .map { it.lowercase() }
+                .toSet()
         publish()
     }
 
@@ -199,7 +204,21 @@ public class CompanionReviews(
             }
             when (ReviewFailure.classify(error)) {
                 ReviewFailure.NETWORK -> {
-                    enqueue(ReviewQueueItem(listId.lowercase(), keys.toList(), if (action == ReviewAction.REJECT) "reject" else "confirm", now), scope)
+                    enqueue(
+                        ReviewQueueItem(
+                            listId.lowercase(),
+                            keys.toList(),
+                            if (action ==
+                                ReviewAction.REJECT
+                            ) {
+                                "reject"
+                            } else {
+                                "confirm"
+                            },
+                            now,
+                        ),
+                        scope,
+                    )
                     inFlight.value -= keys
                     publish()
                     Outcome.Queued
@@ -313,7 +332,12 @@ public class CompanionReviews(
             )
         }
         if (scope == accountScope()) {
-            queuedIds.value = entries.filter { it.action != "reject" }.flatMap { it.itemIds }.map { it.lowercase() }.toSet()
+            queuedIds.value =
+                entries
+                    .filter { it.action != "reject" }
+                    .flatMap { it.itemIds }
+                    .map { it.lowercase() }
+                    .toSet()
             publish()
         }
     }

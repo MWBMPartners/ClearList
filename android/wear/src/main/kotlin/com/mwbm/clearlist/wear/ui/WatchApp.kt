@@ -87,7 +87,12 @@ fun WatchApp(
                 }
                 composable(CHORES) { WatchChoresScreen(current) { list, item -> toggle(list, item) } }
                 composable("$SHOP/{$LIST_ID}") { entry ->
-                    WatchShoppingScreen(current, entry.arguments?.getString(LIST_ID).orEmpty(), { list, item -> toggle(list, item) }, animate)
+                    WatchShoppingScreen(
+                        current,
+                        entry.arguments?.getString(LIST_ID).orEmpty(),
+                        { list, item -> toggle(list, item) },
+                        animate,
+                    )
                 }
                 composable("$LIST/{$LIST_ID}") { entry ->
                     WatchListDetailScreen(

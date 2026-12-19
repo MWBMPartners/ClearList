@@ -69,7 +69,11 @@ class StandaloneWatchPhone(
         val (_, bytes) = WatchPayload.fitting(pulled.lists, pulled.groceryListId) ?: return
         target.receive(
             PhoneListsContext(
-                pulled.accountScope, bytes, pulled.groceryListId, WatchMessage.seconds(clock()), version = 2,
+                pulled.accountScope,
+                bytes,
+                pulled.groceryListId,
+                WatchMessage.seconds(clock()),
+                version = 2,
                 style = target.state.value.style.raw,
             ),
         )
@@ -84,7 +88,13 @@ class StandaloneWatchPhone(
                 when (message) {
                     WatchMessage.RequestSync -> Unit
                     is WatchMessage.Toggle -> {
-                        val reply = client.tick(message.toggle.listId, message.toggle.itemId, message.toggle.targetChecked, message.toggle.requestedAt)
+                        val reply =
+                            client.tick(
+                                message.toggle.listId,
+                                message.toggle.itemId,
+                                message.toggle.targetChecked,
+                                message.toggle.requestedAt,
+                            )
                         if (reply == TickReply.REFUSED) {
                             // The rules said no: it leaves the queue, with the reason, and the pull puts the row back.
                             target.receive(WatchMessage.Receipt(false, message.operationId, message.accountScope, CANT_TICK))
@@ -92,7 +102,14 @@ class StandaloneWatchPhone(
                         target.receive(WatchMessage.Receipt(true, message.operationId, message.accountScope))
                     }
                     is WatchMessage.Add -> {
-                        client.add(message.listId, message.text, target.state.value.list(message.listId)?.items?.size ?: 0)
+                        client.add(
+                            message.listId,
+                            message.text,
+                            target.state.value
+                                .list(message.listId)
+                                ?.items
+                                ?.size ?: 0,
+                        )
                         target.receive(WatchMessage.Receipt(true, message.operationId, message.accountScope))
                     }
                     is WatchMessage.Review -> {

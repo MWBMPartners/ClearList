@@ -32,7 +32,8 @@ class ChoresTileTest(
 
     private fun parent() = WatchGalleryV2.context(style, listOf(WatchGalleryV2.groceries(), WatchGalleryV2.house()))
 
-    private fun child() = WatchGalleryV2.context(style, listOf(WatchGalleryV2.groceries().copy(isAdmin = false, canAdd = false), WatchGalleryV2.chores()))
+    private fun child() =
+        WatchGalleryV2.context(style, listOf(WatchGalleryV2.groceries().copy(isAdmin = false, canAdd = false), WatchGalleryV2.chores()))
 
     private fun quiet() = WatchGalleryV2.context(style, listOf(WatchGalleryV2.groceries().copy(isAdmin = false, canAdd = false)))
 
@@ -71,7 +72,10 @@ class ChoresTileTest(
     fun `an Approve tap queues the review and the tile answers without the row`() {
         harness.start(parent())
         val layout = harness.request(ChoresTileService(), "approve:${WatchGalleryV2.HOUSE}:t1")
-        val review = harness.phone.sent.filterIsInstance<WatchMessage.Review>().single()
+        val review =
+            harness.phone.sent
+                .filterIsInstance<WatchMessage.Review>()
+                .single()
         assertEquals(WatchReviewAction.CONFIRM, review.action)
         assertEquals(listOf("t1"), review.itemIds)
         // The oldest approval left at once: the tile now names the next one, and the count fell.

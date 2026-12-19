@@ -63,7 +63,11 @@ fun WatchChoresScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val hex = chores.mine.firstOrNull()?.list?.accentColorHex ?: "#34C759"
+                    val hex =
+                        chores.mine
+                            .firstOrNull()
+                            ?.list
+                            ?.accentColorHex ?: "#34C759"
                     WatchRing(
                         done = chores.done,
                         waiting = chores.waiting,

@@ -10,25 +10,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
-import androidx.wear.compose.material3.FilledTonalIconButton
-import com.mwbm.clearlist.core.model.AppStyle
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,8 +33,8 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
-import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.FilledTonalButton
+import androidx.wear.compose.material3.FilledTonalIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.LinearProgressIndicator
 import androidx.wear.compose.material3.ListHeader
@@ -50,6 +46,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.wear.WatchItemSnapshot
 import com.mwbm.clearlist.core.wear.WatchListSnapshot
 import com.mwbm.clearlist.core.wear.WatchState
@@ -115,7 +112,13 @@ fun WatchListDetailScreen(
             val canAdd = state.isReadyForChanges && list.canAdd == true
             if (canShop || canAdd) {
                 item(key = "list-actions") {
-                    WatchListActions(canShop, canAdd, { onShop(list) }, { text -> onAdd(list, text) }, Modifier.transformedHeight(this, spec))
+                    WatchListActions(
+                        canShop,
+                        canAdd,
+                        { onShop(list) },
+                        { text -> onAdd(list, text) },
+                        Modifier.transformedHeight(this, spec),
+                    )
                 }
             }
             when {

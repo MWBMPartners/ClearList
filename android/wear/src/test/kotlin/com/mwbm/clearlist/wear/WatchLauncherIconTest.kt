@@ -50,12 +50,21 @@ class WatchLauncherIconTest {
         AppStyle.entries.filter {
             val state = setting(it)
             state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-                (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && packages.getActivityInfo(alias(it), PackageManager.MATCH_DISABLED_COMPONENTS).enabled)
+                (
+                    state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT &&
+                        packages.getActivityInfo(alias(it), PackageManager.MATCH_DISABLED_COMPONENTS).enabled
+                )
         }
 
     @Test
     fun `the manifest has the five aliases, only Native enabled, each with an icon that resolves`() {
-        val activities = packages.getPackageInfo(app.packageName, PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS).activities.orEmpty()
+        val activities =
+            packages
+                .getPackageInfo(
+                    app.packageName,
+                    PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS,
+                ).activities
+                .orEmpty()
         for (style in AppStyle.entries) {
             val info = activities.firstOrNull { it.name == WatchLauncherIcon.alias(style) }
             assertNotNull("no alias for ${style.raw}", info)
@@ -64,16 +73,26 @@ class WatchLauncherIconTest {
             assertEquals(resource, app.resources.getResourceEntryName(info.icon))
             assertNotNull(app.resources.getDrawable(info.icon, app.theme))
             // The launcher entry points at the one activity.
-            assertEquals("${app.packageName.removeSuffix(".")}.wear.WatchActivity".substringAfterLast('.'), info.targetActivity.substringAfterLast('.'))
+            assertEquals(
+                "${app.packageName.removeSuffix(".")}.wear.WatchActivity".substringAfterLast('.'),
+                info.targetActivity.substringAfterLast('.'),
+            )
         }
         assertEquals(listOf(AppStyle.NATIVE), enabledStyles())
         // WatchActivity itself no longer carries the launcher filter.
-        assertFalse(activities.first { it.name == WatchActivity::class.java.name }.let { activity ->
-            packages.queryIntentActivities(
-                android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(app.packageName),
-                PackageManager.MATCH_DISABLED_COMPONENTS,
-            ).any { it.activityInfo.name == activity.name }
-        })
+        assertFalse(
+            activities.first { it.name == WatchActivity::class.java.name }.let { activity ->
+                packages
+                    .queryIntentActivities(
+                        android.content
+                            .Intent(
+                                android.content.Intent.ACTION_MAIN,
+                            ).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                            .setPackage(app.packageName),
+                        PackageManager.MATCH_DISABLED_COMPONENTS,
+                    ).any { it.activityInfo.name == activity.name }
+            },
+        )
     }
 
     @Test
@@ -110,7 +129,11 @@ class WatchLauncherIconTest {
         val densities = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
         for (style in listOf("ledger", "tint", "soft", "compact")) {
             val files =
-                listOf("mipmap-anydpi/ic_launcher_$style.xml", "drawable/ic_launcher_${style}_background.xml", "drawable-nodpi/ic_launcher_${style}_monochrome.png") +
+                listOf(
+                    "mipmap-anydpi/ic_launcher_$style.xml",
+                    "drawable/ic_launcher_${style}_background.xml",
+                    "drawable-nodpi/ic_launcher_${style}_monochrome.png",
+                ) +
                     densities.map { "mipmap-$it/ic_launcher_${style}_foreground.webp" }
             for (path in files) {
                 assertTrue("$path is missing from the phone app", File(appRes, path).isFile)

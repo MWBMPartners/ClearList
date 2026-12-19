@@ -17,7 +17,11 @@ object WatchTileClicks {
     ) {
         when (val click = WatchTile.click(lastClickableId)) {
             is Click.Tick -> {
-                val item = session.state.value.list(click.listId)?.items?.firstOrNull { it.id == click.itemId } ?: return
+                val item =
+                    session.state.value
+                        .list(click.listId)
+                        ?.items
+                        ?.firstOrNull { it.id == click.itemId } ?: return
                 // A tick the screen would not offer (waiting, refused, already ticked) isn't made from a Tile either.
                 if (item.isChecked || !item.canTick) return
                 session.toggleItem(click.listId, click.itemId, currentlyChecked = false)

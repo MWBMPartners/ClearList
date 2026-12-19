@@ -91,7 +91,19 @@ fun WatchRing(
                 val ticked = 360f * done / total
                 val held = 360f * waiting / total
                 if (ticked > 0f) drawArc(color, -90f, ticked, false, Offset(inset, inset), arc, style = Stroke(width, cap = butt))
-                if (held > 0f) drawArc(color.copy(alpha = 0.45f), -90f + ticked, held, false, Offset(inset, inset), arc, style = Stroke(width, cap = butt))
+                if (held >
+                    0f
+                ) {
+                    drawArc(
+                        color.copy(alpha = 0.45f),
+                        -90f + ticked,
+                        held,
+                        false,
+                        Offset(inset, inset),
+                        arc,
+                        style = Stroke(width, cap = butt),
+                    )
+                }
             }
         }
         Text(

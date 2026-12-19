@@ -49,8 +49,12 @@ public data class WatchChores(
                         list.items.withIndex().mapNotNull { (ii, item) ->
                             if (item.isPending && item.pendingMine != true) Ranked(li, ii, WatchListedItem(list, item)) else null
                         }
-                    }.sortedWith { a, b -> compareOptional(a.entry.item.pendingAt, b.entry.item.pendingAt).takeIf { it != 0 } ?: a.index(b) }
-                    .map { it.entry }
+                    }.sortedWith {
+                        a,
+                        b,
+                        ->
+                        compareOptional(a.entry.item.pendingAt, b.entry.item.pendingAt).takeIf { it != 0 } ?: a.index(b)
+                    }.map { it.entry }
 
             val choreLists = lists.filter { it.needsApproval == true && it.isAdmin == false }
             val chores =

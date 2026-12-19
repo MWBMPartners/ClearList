@@ -3,12 +3,12 @@ package com.mwbm.clearlist.wear
 import android.app.Application
 import androidx.wear.tiles.TileService
 import com.mwbm.clearlist.wear.complication.WatchComplications
+import com.mwbm.clearlist.wear.standalone.StandaloneRuntime
 import com.mwbm.clearlist.wear.tile.ChoresTileService
 import com.mwbm.clearlist.wear.tile.ClearlistTileService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import com.mwbm.clearlist.wear.standalone.StandaloneRuntime
 import kotlinx.coroutines.runBlocking
 import java.io.File
 

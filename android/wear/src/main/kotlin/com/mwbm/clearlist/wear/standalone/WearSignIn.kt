@@ -31,7 +31,14 @@ class CredentialManagerGoogle(
 ) : GoogleIdTokenSource {
     override suspend fun idToken(hashedNonce: String): String {
         check(webClientId.isNotEmpty()) { "Google sign-in isn't set up" }
-        val option = GetGoogleIdOption.Builder().setServerClientId(webClientId).setFilterByAuthorizedAccounts(false).setNonce(hashedNonce).build()
+        val option =
+            GetGoogleIdOption
+                .Builder()
+                .setServerClientId(
+                    webClientId,
+                ).setFilterByAuthorizedAccounts(false)
+                .setNonce(hashedNonce)
+                .build()
         val result = CredentialManager.create(context).getCredential(context, GetCredentialRequest(listOf(option)))
         return GoogleIdTokenCredential.createFrom(result.credential.data).idToken
     }
@@ -93,7 +100,9 @@ class WearAuth(
         val raw = ByteArray(32).also(random::nextBytes).joinToString("") { "%02x".format(it) }
         val token = google.idToken(sha256Hex(raw))
         val body =
-            JsonObject(mapOf("provider" to JsonPrimitive("google"), "id_token" to JsonPrimitive(token), "nonce" to JsonPrimitive(raw))).toString()
+            JsonObject(
+                mapOf("provider" to JsonPrimitive("google"), "id_token" to JsonPrimitive(token), "nonce" to JsonPrimitive(raw)),
+            ).toString()
         val reply = http.send(HttpRequest("POST", "${WearBackend.URL}/auth/v1/token?grant_type=id_token", authHeaders(), body))
         if (reply.status != 200) throw WearAuthError.Refused(reply.status)
         store(parse(reply.body) ?: throw WearAuthError.Refused(reply.status))
@@ -151,6 +160,7 @@ class WearAuth(
     companion object {
         const val REFRESH_MARGIN: Long = 60
 
-        fun sha256Hex(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+        fun sha256Hex(text: String): String =
+            MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 }

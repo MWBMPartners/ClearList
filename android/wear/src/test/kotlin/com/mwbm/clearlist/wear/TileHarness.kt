@@ -9,8 +9,8 @@ import androidx.wear.protolayout.DeviceParametersBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
 import androidx.wear.protolayout.ResourceBuilders
-import androidx.wear.protolayout.expression.VersionBuilders
 import androidx.wear.protolayout.StateBuilders
+import androidx.wear.protolayout.expression.VersionBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileService
 import androidx.wear.tiles.renderer.TileRenderer
@@ -60,8 +60,13 @@ class TileHarness(
             .setFontScale(1f)
             .setScreenShape(if (round) DeviceParametersBuilders.SCREEN_SHAPE_ROUND else DeviceParametersBuilders.SCREEN_SHAPE_RECT)
             .setDevicePlatform(DeviceParametersBuilders.DEVICE_PLATFORM_WEAR_OS)
-            .setRendererSchemaVersion(VersionBuilders.VersionInfo.Builder().setMajor(1).setMinor(600).build())
-            .build()
+            .setRendererSchemaVersion(
+                VersionBuilders.VersionInfo
+                    .Builder()
+                    .setMajor(1)
+                    .setMinor(600)
+                    .build(),
+            ).build()
 
     /** A new watch whose phone last left [lists]; the graph is the app's. */
     fun start(lists: PhoneListsContext?) {
@@ -80,7 +85,12 @@ class TileHarness(
             if (clicked == null) {
                 StateBuilders.State.Builder().build()
             } else {
-                StateBuilders.State.fromProto(androidx.wear.protolayout.proto.StateProto.State.newBuilder().setLastClickableId(clicked).build())
+                StateBuilders.State.fromProto(
+                    androidx.wear.protolayout.proto.StateProto.State
+                        .newBuilder()
+                        .setLastClickableId(clicked)
+                        .build(),
+                )
             }
         val tile =
             client
@@ -91,7 +101,12 @@ class TileHarness(
                         .setCurrentState(state)
                         .build(),
                 ).await()
-        return checkNotNull(tile.tileTimeline?.timelineEntries?.single()?.layout)
+        return checkNotNull(
+            tile.tileTimeline
+                ?.timelineEntries
+                ?.single()
+                ?.layout,
+        )
     }
 
     fun texts(element: LayoutElementBuilders.LayoutElement?): List<String> =
@@ -137,9 +152,20 @@ class TileHarness(
             lateinit var drawn: ListenableFuture<*>
             scenario.onActivity { activity ->
                 screen = FrameLayout(activity).apply { setBackgroundColor(android.graphics.Color.BLACK) }
-                activity.setContentView(screen, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                activity.setContentView(
+                    screen,
+                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                )
                 val renderer = TileRenderer(activity, Executor { it.run() }) {}
-                drawn = renderer.inflateAsync(layout, ResourceBuilders.Resources.Builder().setVersion("2").build(), screen)
+                drawn =
+                    renderer.inflateAsync(
+                        layout,
+                        ResourceBuilders.Resources
+                            .Builder()
+                            .setVersion("2")
+                            .build(),
+                        screen,
+                    )
             }
             drawn.await()
             MainLooper.idle()
@@ -158,8 +184,14 @@ class TileHarness(
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val screen = FrameLayout(activity).apply { setBackgroundColor(android.graphics.Color.BLACK) }
-                screen.addView(make(activity), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                activity.setContentView(screen, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                screen.addView(
+                    make(activity),
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                )
+                activity.setContentView(
+                    screen,
+                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                )
             }
             MainLooper.idle()
             commitFrame(scenario)
@@ -174,7 +206,8 @@ class TileHarness(
         while (!committed) {
             check(System.currentTimeMillis() < deadline) { "The window committed no frame" }
             scenario.onActivity { activity ->
-                activity.window.decorView.viewTreeObserver.registerFrameCommitCallback { committed = true }
+                activity.window.decorView.viewTreeObserver
+                    .registerFrameCommitCallback { committed = true }
                 activity.window.decorView.invalidate()
             }
             repeat(20) {

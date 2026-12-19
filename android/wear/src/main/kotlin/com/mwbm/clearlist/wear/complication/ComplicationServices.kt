@@ -18,7 +18,8 @@ class ListRingComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
         WatchComplications.listRing(this, watchState(), request.complicationType)
 
-    override fun getPreviewData(type: ComplicationType): ComplicationData? = WatchComplications.preview(this, type, WatchComplications.Kind.RING)
+    override fun getPreviewData(type: ComplicationType): ComplicationData? =
+        WatchComplications.preview(this, type, WatchComplications.Kind.RING)
 }
 
 /** The first three items still to get: `LONG_TEXT`. */
@@ -26,7 +27,8 @@ class NextItemsComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
         WatchComplications.nextItems(this, watchState(), request.complicationType)
 
-    override fun getPreviewData(type: ComplicationType): ComplicationData? = WatchComplications.preview(this, type, WatchComplications.Kind.ITEMS)
+    override fun getPreviewData(type: ComplicationType): ComplicationData? =
+        WatchComplications.preview(this, type, WatchComplications.Kind.ITEMS)
 }
 
 /** When to leave for the next plan: `LONG_TEXT` and `SHORT_TEXT`. */
@@ -42,5 +44,6 @@ class CountComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
         WatchComplications.count(this, watchState(), request.complicationType)
 
-    override fun getPreviewData(type: ComplicationType): ComplicationData? = WatchComplications.preview(this, type, WatchComplications.Kind.COUNT)
+    override fun getPreviewData(type: ComplicationType): ComplicationData? =
+        WatchComplications.preview(this, type, WatchComplications.Kind.COUNT)
 }

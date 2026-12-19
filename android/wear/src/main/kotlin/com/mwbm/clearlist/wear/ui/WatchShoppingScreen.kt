@@ -126,7 +126,12 @@ fun WatchShoppingScreen(
             }
             if (left.isEmpty() && waiting.isEmpty() && list.items.isNotEmpty()) {
                 item {
-                    WatchCompletionView(list.name, list.emoji, Modifier.transformedHeight(this, spec).padding(vertical = 8.dp), animate = animate)
+                    WatchCompletionView(
+                        list.name,
+                        list.emoji,
+                        Modifier.transformedHeight(this, spec).padding(vertical = 8.dp),
+                        animate = animate,
+                    )
                 }
                 return@TransformingLazyColumn
             }
@@ -183,7 +188,14 @@ fun WatchShoppingScreen(
                             colors =
                                 IconButtonDefaults.filledIconButtonColors(
                                     containerColor = look.ring(list.accentColorHex),
-                                    contentColor = if (look.style == AppStyle.LEDGER) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
+                                    contentColor =
+                                        if (look.style ==
+                                            AppStyle.LEDGER
+                                        ) {
+                                            androidx.compose.ui.graphics.Color.Black
+                                        } else {
+                                            androidx.compose.ui.graphics.Color.White
+                                        },
                                 ),
                         ) { Icon(painterResource(R.drawable.ic_watch_check), contentDescription = null, modifier = Modifier.size(32.dp)) }
                     }
@@ -201,7 +213,13 @@ fun WatchShoppingScreen(
             val rest = tickable.drop(1) + waiting
             items(rest.size, key = { rest[it].id }) { index ->
                 val row = rest[index]
-                WatchItemRow(row, list.accentColorHex, enabled, Modifier.transformedHeight(this, spec), SurfaceTransformation(spec)) { tick(row) }
+                WatchItemRow(
+                    row,
+                    list.accentColorHex,
+                    enabled,
+                    Modifier.transformedHeight(this, spec),
+                    SurfaceTransformation(spec),
+                ) { tick(row) }
             }
         }
     }

@@ -28,7 +28,6 @@ import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
-import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
@@ -88,7 +87,9 @@ fun WatchHomeScreen(
                 item(key = "chores") {
                     WatchSectionRow(
                         stringResource(R.string.watch_my_chores, chores.left),
-                        chores.mine.first().item.name,
+                        chores.mine
+                            .first()
+                            .item.name,
                         Modifier.transformedHeight(this, spec).testTag("watch-home-chores"),
                         SurfaceTransformation(spec),
                         onOpenChores,
@@ -126,7 +127,13 @@ fun WatchHomeScreen(
             // A standalone watch's "Settings" row at the foot: Join with a Code, Sign Out (§8.6).
             onOpenSettings?.let { open ->
                 item(key = "settings") {
-                    WatchSectionRow(stringResource(R.string.standalone_settings), "", Modifier.transformedHeight(this, spec).testTag("watch-home-settings"), SurfaceTransformation(spec), open)
+                    WatchSectionRow(
+                        stringResource(R.string.standalone_settings),
+                        "",
+                        Modifier.transformedHeight(this, spec).testTag("watch-home-settings"),
+                        SurfaceTransformation(spec),
+                        open,
+                    )
                 }
             }
         }
@@ -154,7 +161,11 @@ private fun WatchEmptyHome(
                     ListHeader(Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                     }
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         WatchEmptyState(Modifier.fillMaxWidth())
                         // With the standalone switch on and no phone, the way out of "Open ClearList on your phone" (W42).
                         onUseWithoutPhone?.let { use ->

@@ -25,7 +25,8 @@ class WatchRulesParityTest {
             for (admin in listOf(true, false)) {
                 for (bits in 0 until 32) {
                     val rules = ListRules(bits and 1 != 0, bits and 2 != 0, bits and 4 != 0, bits and 8 != 0, bits and 16 != 0)
-                    val watchRules = WatchRuleSet(rules.membersAdd, rules.membersTick, rules.tickApproval, rules.membersClear, rules.membersDeleteOwn)
+                    val watchRules =
+                        WatchRuleSet(rules.membersAdd, rules.membersTick, rules.tickApproval, rules.membersClear, rules.membersDeleteOwn)
                     val shareRole = ShareRole.entries.first { it.raw == role }
                     val actor = ItemActor(me, shareRole, admin)
                     val watchActor = WatchActor(me, role, admin)
@@ -50,7 +51,14 @@ class WatchRulesParityTest {
 
     @Test
     fun `item names split alike`() {
-        for (text in listOf("milk and eggs, bread; also butter", "one\ntwo", "salt AND pepper also oil", "  ", "a,b,,c", "rice and also beans")) {
+        for (text in listOf(
+            "milk and eggs, bread; also butter",
+            "one\ntwo",
+            "salt AND pepper also oil",
+            "  ",
+            "a,b,,c",
+            "rice and also beans",
+        )) {
             assertEquals(ItemNameSplitting.names(text), WatchItemNames.names(text), text)
         }
     }
