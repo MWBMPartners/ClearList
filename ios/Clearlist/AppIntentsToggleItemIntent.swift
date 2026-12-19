@@ -43,7 +43,11 @@ struct ToggleItemIntent: AppIntent {
         // or Live Activity tap, so it reads as a dead tap that flicks back. Return
         // quietly instead; the snapshot is untouched, so the control redraws to its
         // true (unchanged) state — a clean no-op rather than an error-and-revert.
-        guard AppGroupService.readWidgetData().contains(where: { $0.id == listID && $0.accountScope == accountScope && $0.allowsChanges }) else { return .result() }
+        // W16: the snapshot's `tick` says what a tap does now. The intent returns quietly when it is `refused` or
+        // missing (a snapshot from before v2), or `pending` on an item that already waits (no tap target).
+        guard let list = AppGroupService.readWidgetData().first(where: { $0.id == listID && $0.accountScope == accountScope && $0.allowsChanges }),
+              let item = list.items.first(where: { $0.id == itemID }),
+              ToggleItemIntent.tapIsOffered(item) else { return .result() }
         try CompanionInbox.enqueueToggle(listID: listID, itemID: itemID, checked: !isChecked, accountScope: accountScope)
         // Only the app target conforms (ServicesShoppingActivityService.swift); in the
         // widget extension this cast fails and the tap needs nothing more.
@@ -51,6 +55,18 @@ struct ToggleItemIntent: AppIntent {
             await reflecting.reflectOnLiveActivity(listID: listID, itemID: itemID, checked: !isChecked)
         }
         return .result()
+    }
+}
+
+extension ToggleItemIntent {
+    /// Whether a tap on `item` does anything (W10, W16): `tick` is `allowed`, or `pending` on an unticked item that
+    /// isn't already waiting. A refused or missing `tick` does nothing, and a waiting item has no tap target.
+    static func tapIsOffered(_ item: WidgetItemSnapshot) -> Bool {
+        switch item.tick {
+        case "allowed": return true
+        case "pending": return !item.isChecked && item.isPending != true
+        default: return false
+        }
     }
 }
 
@@ -65,18 +81,45 @@ protocol LiveActivityTapReflecting {
     @MainActor func reflectOnLiveActivity(listID: String, itemID: String, checked: Bool) async
 }
 
+// MARK: - Per-kind reloads (docs/widgets/DESIGN.md W14)
+
+/// Each change reloads only the kinds it affects, not every widget.
+enum WidgetReloads {
+    /// A change to the snapshot a tick edits: List, Today, Group and Chores.
+    static func reloadSnapshotKinds() {
+        reload(WidgetKinds.snapshotFed)
+    }
+
+    /// What the app's `syncListsToAppGroup` changed (the W14 table).
+    static func reload(widgetData: Bool, groceryList: Bool, groups: Bool) {
+        var kinds: [String] = []
+        if widgetData { kinds += WidgetKinds.snapshotFed }
+        if groceryList { kinds.append(WidgetKinds.list) }
+        if groups { kinds.append(WidgetKinds.group) }
+        reload(kinds)
+    }
+
+    /// `writeNowNext` changed: Now and Next, and Today.
+    static func reloadNowNext() { reload([WidgetKinds.nowNext, WidgetKinds.today]) }
+
+    static func reload(_ kinds: [String]) {
+        var seen = Set<String>()
+        for kind in kinds where seen.insert(kind).inserted { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+    }
+}
+
 // MARK: - Companion Inbox Follow-up
 
 /// What every intent does after it has durably written to the App Group inbox.
 enum CompanionInbox {
-    static let widgetKind = "ClearlistWidget"
+    static let widgetKind = WidgetKinds.list
 
     /// Lets a running app apply the inbox now (ContentView observes the notification;
     /// posting it in an extension is harmless) and redraws the list widget when the
     /// intent optimistically edited its snapshot.
     static func didEnqueue(snapshotChanged: Bool = false) {
         NotificationCenter.default.post(name: .companionInboxChanged, object: nil)
-        if snapshotChanged { WidgetCenter.shared.reloadTimelines(ofKind: widgetKind) }
+        if snapshotChanged { WidgetReloads.reloadSnapshotKinds() }
     }
 
     /// Queues a check/uncheck for the app, then mirrors it in the widget snapshot so

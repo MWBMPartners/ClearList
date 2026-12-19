@@ -15,6 +15,8 @@ struct ClearlistEntry: TimelineEntry {
     /// The widget's "Style" option, and the app style mirrored to the App Group (docs/widgets/DESIGN.md W2, W3).
     var style: WidgetStyleChoice = .matchApp
     var appStyleRaw: String? = nil
+    /// "Hide on Lock Screen": every name the widget draws is `privacySensitive` (W25).
+    var hideOnLockScreen: Bool = false
 }
 
 // MARK: - Timeline Provider
@@ -32,22 +34,18 @@ struct ClearlistProvider: AppIntentTimelineProvider {
     func timeline(for configuration: SelectListIntent, in context: Context) async -> Timeline<ClearlistEntry> {
         let now      = Date.now
         let snapshot = resolveList(for: configuration)
-        let nextDate = Calendar.current.date(byAdding: .minute, value: 15, to: now) ?? now
-        let entries  = ([now] + Self.eventBoundaries(snapshot?.eventDate, after: now))
-            .map { entry(at: $0, snapshot: snapshot, configuration: configuration) }
-        return Timeline(entries: entries, policy: .after(nextDate))
-    }
-
-    /// When the event countdown changes shape: into its final day (a ticking
-    /// timer), at the event ("It's time!") and when the celebration ends. All of
-    /// them, not just those before `nextDate`, as the system may reload late.
-    static func eventBoundaries(_ eventDate: Date?, after now: Date) -> [Date] {
-        EventPhase.boundaries(of: eventDate, after: now)
+        // The app reloads this kind whenever the snapshot changes, so an hourly refresh is enough (W14). Entries fall at
+        // the event countdown's changes and at local midnight when something is due today or tomorrow (§4.6); all of
+        // them, not just those before the reload, as the system may reload late.
+        let dates = WidgetTimelines.listDates(eventDate: snapshot?.eventDate, dueDates: snapshot?.items.compactMap(\.dueAt) ?? [],
+                                              now: now)
+        let entries = dates.map { entry(at: $0, snapshot: snapshot, configuration: configuration) }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(WidgetTimelines.refresh)))
     }
 
     private func entry(at date: Date, snapshot: WidgetListSnapshot?, configuration: SelectListIntent) -> ClearlistEntry {
         ClearlistEntry(date: date, snapshot: snapshot, style: configuration.style.choice,
-                       appStyleRaw: AppGroupService.readWidgetStyleRaw())
+                       appStyleRaw: AppGroupService.readWidgetStyleRaw(), hideOnLockScreen: configuration.hideOnLockScreen)
     }
 
     /// The configured list; if none is set, or it was deleted or archived, the primary list.
@@ -71,8 +69,9 @@ struct ClearlistWidget: Widget {
         ) { entry in
             ClearlistWidgetEntryView(entry: entry)
         }
-        .configurationDisplayName("ClearList")
-        .description("See your shopping list at a glance.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        // OWNER REVIEW: the name and description (docs/widgets/DESIGN.md §4.8).
+        .configurationDisplayName("List")
+        .description("Your list at a glance, with ticking.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }

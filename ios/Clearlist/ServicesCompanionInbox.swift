@@ -127,7 +127,13 @@ final class CompanionInboxApplier {
             let toggle = envelope.payload
             guard let itemID = UUID(uuidString: toggle.itemID), let item = itemsByID[itemID] else { continue }
             let wasChecked = item.isChecked
-            guard ExtensionItemMutation.apply(toggle, to: item), item.isChecked != wasChecked,
+            let wasPending = item.isTickPending
+            let applied = ExtensionItemMutation.apply(toggle, to: item)
+            // A tick that now waits for approval (W11) goes up as one, as an in-app tick does.
+            if applied, !wasPending, item.isTickPending, let list = item.list {
+                SharedListSyncEngine.shared.itemTickAsked(item, in: list)
+            }
+            guard applied, item.isChecked != wasChecked,
                   let list = item.list, list.listType == .grocery else { continue }
             if item.isChecked {
                 PurchaseHistoryService.record(item, listName: list.name, in: context)
