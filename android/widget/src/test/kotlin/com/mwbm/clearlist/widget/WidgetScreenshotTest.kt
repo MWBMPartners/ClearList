@@ -77,6 +77,7 @@ class WidgetScreenshotTest(
                 )
             }
             MainLooper.idle()
+            scenario.onActivity { activity -> awaitDrawn(activity.window.decorView) }
             scenario.onActivity { activity ->
                 activity.window.decorView.captureRoboImage("src/test/screenshots/widget/$state-${if (dark) "dark" else "light"}.png")
             }

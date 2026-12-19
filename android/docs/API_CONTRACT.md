@@ -622,8 +622,11 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 |---|---|---|
 | `clearlist_push_devices(token PK, user_id, environment, platform, updated_at)` | push targets; `platform` in (`apns`, `fcm`); APNs tokens match `^[0-9a-f]{64,200}$`; FCM tokens match `^[A-Za-z0-9_:-]{32,}$` with length ≤1024 | `20261018120000:16-22`, `20261027120000:12-17` |
 | `clearlist_push_device_keys(token PK → clearlist_push_devices ON DELETE CASCADE, key bytea (32 bytes), created_at)` | each device's end-to-end push key (`docs/gdpr/PUSH_E2E.md`). RLS on, no policy, and no privilege even for the service role; written only by `clearlist_register_push_device`, read only by `clearlist_push_keys_for` (service role). Goes with its device: sign-out, a dead token, the 20-device cap, account deletion. | `20261218140000_push_e2e_keys` (not applied yet) |
+| `clearlist_live_activities(id PK, user_id → auth.users ON DELETE CASCADE, device_token → clearlist_push_devices ON DELETE CASCADE ON UPDATE CASCADE, activity_token UNIQUE, kind, list_ids uuid[], created_at, expires_at; UNIQUE (device_token, kind))` (Live Activities, `20261220100000`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.1) | one row per device and kind (`shopping`): the lists its shopping Live Activity (iPhone) or ongoing shopping notice (Android) shows (1–20), the activity's APNs push token (iPhone, lowercase hex `^[0-9a-f]{64,200}$`) or NULL (Android), and an expiry at most 12 hours after `created_at` (CHECK). It goes with its device row (sign-out, a dead token, the 20-device cap), with the account (through `user_id` and the device), when the activity ends (§3.4a), when APNs calls its token dead, and lazily once expired. RLS on, only the restrictive active-account policy, no anon or authenticated privilege, in no realtime publication. Clients reach it only through §3.4a; the tokens are never returned, exported or logged. | `20261220100000_live_activities` (not applied yet) |
+| `clearlist_join_codes(code_hash bytea PK, invite_id → share_invites ON DELETE CASCADE, created_by → auth.users ON DELETE CASCADE, created_at, expires_at)` and `clearlist_join_code_attempts(id PK, user_id → auth.users ON DELETE CASCADE, at)` (join codes, `20261220100100`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.6) | a join code's SHA-256 (never the code), at most 15 minutes (CHECK) and never past its invite's expiry, deleted when redeemed; and one row per redemption attempt, kept an hour (the rate limit). They go with the invite and the account, and expired rows are swept by every create and redeem. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. Clients reach them only through §3.43–§3.44. | `20261220100100_join_codes` (not applied yet) |
+| `clearlist_watch_settings(id PK = true, standalone bool DEFAULT false, updated_at)` (join codes, `20261220100100`, **NOT APPLIED**) | one row: the server's switch for standalone watches. **Off** until the owner decides on child accounts (DESIGN §13 question 1); while off, §3.43–§3.44 refuse with `0A000 join_codes_off`. Set by the owner with SQL, never by an app. | `20261220100100_join_codes` (not applied yet) |
 | `clearlist_notification_prefs(user_id PK, items_given, items_collected, updated_at)` | a missing row means both on | `20261018120000:25-30` |
-| `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor; `kind` in `collected`, `given`, `shopping`, `noted`, `bill` | `20261018120000:34-40`, `20261107160000` (`bill`) |
+| `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor; `kind` in `collected`, `given`, `shopping`, `noted`, `bill` (and `pending`, `reviewed` since `20261219100100`, `progress` since `20261220100000`, neither applied yet) | `20261018120000:34-40`, `20261107160000` (`bill`) |
 | `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview`, the Apple services and `fx` (endpoint `link-preview`, `places`, `eta`, `weather`, `weather-history`, `fx`, and the AI trip planner's `trip-ai` (its Apple calls) and `trip-ai-generation` (one per generation attempt, §2.16); one row per Apple call, or one for a cache hit; one per `fx` request; no URL, query, position or trip content). No CHECK on `endpoint`. | `public-schema.sql:583-594`, `20261107170000` (`fx`) |
 | `clearlist_apple_cache(key PK, value jsonb, expires_at)` | Apple's answers for the `places` and `weather` functions, shared by every account: no user id. Data keys are `places:v1:<ac\|geo>:`, `weather:v1:forecast:` or `weather:v1:day:` plus a 64-hex HMAC-SHA-256 of the request's parts (no query, coordinate or zone in the clear); eta answers are never stored here; `weather:v1:attribution:<lang>` is plain. `places:v1:quota` / `weather:v1:quota` are the breakers and `places:v1:refused` / `weather:v1:refused` the refused-key entries, each `{"until": epochMs}`. The `fx` function (§3.17) keeps two user-free keys: `fx:v1:latest` (`{date, rates, fetchedAt: epochMs}`, TTL 30 days, the put's maximum) and `fx:v1:pause` (its breaker, `{"until": epochMs}`). Key CHECK `^[a-z]+:v[0-9]+:[!-~]{1,180}$`, value at most 262144 bytes as text, NULL value = negative entry. Expiries are rounded up to the next 10 minutes. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. | `20261107140000:140-150`, `20261107140100:179-205` |
 | `clearlist_apple_budget(product, day, calls)` | Apple calls per UTC day by every account together, for the global budget: `product` is `maps` (places, eta) or `weatherkit` (weather, weather-history). No user. Rows older than 60 days are pruned. RLS on, only the restrictive active-account policy, no privilege for anon, authenticated or service_role (only the reservation writes it). | `20261107140100:31-41` |
@@ -1036,6 +1039,8 @@ Not called by iOS. It is anon-callable (`20260925210552`), and the latest defini
 ```
 or `{"error":"…"}`. It works with only the anon key (`Authorization: Bearer <anon>`).
 
+**Join codes (`20261220100100`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.6).** The body moves into `clearlist_accept_invite_row(p_invite uuid, p_user uuid)`, which no role may call; `accept_invite` keeps its signature, security, grants and every reply (steps 1–3 and the token lookup stay in it). A redeemed join code (§3.44) runs the same steps 4–11 for its invite.
+
 **Groups and the member cap (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4).** Both `accept_invite` success replies (new member and `already_member`) gain `"layout"` (the root's: `null`, `"itinerary"` or `"group"`). A new join is refused once the root holds 50 memberships, the owner's row included (nobody already on it is affected): `{"error":"This list already has 50 members"}` or, for a group, `{"error":"This group already has 50 members"}`. The `preview_invite` reply gains `"layout"` and `"list_count"`: a group's live lists, `null` for anything else.
 
 ### 3.3 `set_display_name(p_name text) → void`
@@ -1060,6 +1065,24 @@ See §1.4.
   - Validation failure raises `Invalid push device` (22023). The token row moves to the latest registering account. At most 20 devices are kept per account; the least recently seen are removed.
   - iOS re-sends the token on every launch, whenever iOS hands over a token (`ServicesListAlerts.swift:135-138,153-156`, `ContentView.swift:112`).
 - **`clearlist_unregister_push_device(p_token text) → void`** (`20261027120000:52-58`): `{"p_token":"…"}`. FCM tokens match exactly; APNs tokens match case-insensitively. It only deletes the caller's own rows.
+
+### 3.4a Live Activity registration (Live Activities, `20261220100000`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.1, §10.2)
+
+Both functions are SECURITY DEFINER with `search_path = ''`, `EXECUTE` for `authenticated` only. They store what list-notify's kind `progress` (§3.12) needs to update a shopping Live Activity (iPhone) or ongoing shopping notice (Android) with counts from other members' ticks. The table is `clearlist_live_activities` (§2.9).
+
+- **`clearlist_register_live_activity(p_device_token text, p_kind text, p_lists uuid[], p_activity_token text DEFAULT NULL) → void`.**
+  - **iOS** sends `{"p_device_token":"<the APNs device token, lowercase hex, as §3.4>","p_kind":"shopping","p_lists":["<uuid>",…],"p_activity_token":"<lowercase hex of Activity.pushToken>"}` on every token update of a shopping Live Activity whose lists include a shared one. `p_lists` holds the shared lists only, 1–20 of them.
+  - **Android** sends the FCM token as `p_device_token` and leaves out `p_activity_token`, when its ongoing shopping notice starts on a shared list.
+  - The device must be one the caller registered (§3.4); an APNs device token matches in any case, an FCM token exactly. Duplicate list ids are folded. One row per device and kind: each call replaces it and restarts its **12 hours**. An activity token held by another row moves to this one. The caller's expired rows go, and beyond **5 rows** per account the oldest go.
+  - **Errors:**
+    - 42501 `NOT_AUTHENTICATED` (no session, or an account being deleted);
+    - 22023 `Invalid live activity` (the kind isn't `shopping`; the lists are null, empty, more than 20 or hold a null; an iPhone device without a well-formed activity token; an Android device with one);
+    - 22023 `Unknown push device` (register the device first, §3.4);
+    - 42501 `forbidden` (no role on a list, or a list that is deleted or doesn't exist).
+  - **Clients** ignore every failure: the activity still runs, without remote updates. A server without the migration answers 404 `PGRST202`; ignore it too.
+- **`clearlist_end_live_activity(p_device_token text, p_kind text) → void`.** `{"p_device_token":"…","p_kind":"shopping"}`.
+  - Called when the activity or notice ends, and before sign-out (`clearlist_unregister_push_device` also removes the device's rows).
+  - It is idempotent and only deletes the caller's own row.
 
 ### 3.5 `clearlist_notification_prefs() → json`
 
@@ -1481,6 +1504,26 @@ Notifications delivered:
 - New kind `reviewed` (`{"listId","kind":"reviewed"}`), sent by an admin's app after §3.39 confirms or rejects: one alert per person whose ticks the caller reviewed since their last such batch, "Olive approved Bins" or "Olive didn't approve Bins" (OWNER REVIEW). A ticker's own withdraw sends nothing.
 - Audiences include the members of the list's group; mutes on the root or the group count.
 - `collected` leaves out items whose server-recorded ticker (`checked_by_id`) is someone else.
+
+**Kind `progress`: Live Activity counts (Live Activities, `20261220100000` and list-notify, **NOT APPLIED / NOT DEPLOYED**; docs/widgets/DESIGN.md §7.2, §7.3, §10.3).**
+- **Request:** `{"listId":"<uuid>","kind":"progress"}`. `itemIds` must be absent, `null` or `[]`; anything else is 400 `Invalid notification request`. `listId` is lowercased. 503 `push_unconfigured` is answered before the body is read, as for every kind.
+- **Replies:** as the other kinds: 200 `{"sent":N}` (N may be 0), 400, 401, 403 `{"error":"Not a member who can edit this list"}` (not an owner or editor of the live list, or an account being deleted), 429 `{"error":"Too soon","retryAfter":<s>}`, 500, 503.
+- **The gap:** one preparation per (list, actor) every **5 s** (`clearlist_list_notifications` kind `progress`, recorded whether or not anyone hears it).
+- **When clients call it:** 3 s after the last local tick, untick, add, remove or cross-out on a shared list where they aren't a viewer.
+  - It isn't persisted.
+  - A 429 retries once after `min(retryAfter, 10)` s.
+  - Everything else is dropped silently (an older function answers 400, an older database 500: both are dropped).
+- **What the server sends** (`clearlist_prepare_live_update`, service role) to every other member who has a live activity on that list (§3.4a), while they still have a role on it and an active account, on a device still registered to them:
+  - **APNs:** to `https://<host>/3/device/<activity token>` with `apns-push-type: liveactivity`, `apns-topic: <bundle>.push-type.liveactivity`, `apns-expiration` now + 900 and the body `{"aps":{"timestamp":<s>,"event":"update","content-state":{"checkedCount":<n>,"totalItems":<n>},"stale-date":<timestamp + 14400>}}`.
+    - `apns-priority` is 10 when every item is ticked (`checkedCount == totalItems`), else 5.
+    - There is no alert and no other key.
+  - **FCM:** a sealed data message, category `live` (§3.12's end-to-end rules, PUSH_E2E §3.9), only to devices with a push key. Its plaintext `data` is `{"live":"shopping","listIDs":"<id>,<id>","checked":"<n>","total":"<n>"}`. A device without a key, or every device after a failed key lookup, gets nothing.
+- **The counts:** live items that aren't crossed out, across the activity's lists that are live and that its holder still reaches, and those of them ticked. A pending tick (List Rules approval) isn't ticked.
+- **Never in a payload:** names or ids in clear.
+- **Dead tokens:** an APNs 410, or 400 `BadDeviceToken` / `ExpiredToken`, deletes that activity's row (`clearlist_forget_live_activities`); a dead FCM token deletes the device as for every kind (and its activities with it).
+- **What the client does:**
+  - **iOS:** the Live Activity redraws counts from the push, and names from its local snapshot.
+  - **Android:** it updates its ongoing notice, and then pulls those lists. It never shows a notification for `live`.
 
 ### 3.13 Retired or legacy functions
 
@@ -1946,6 +1989,33 @@ Any role, viewers included. Tombstones of `p_list` removed in the last 30 days a
 ### 3.42 `clearlist_empty_item_history(p_list uuid) → json` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
 
 Admins only. Scrubs every unscrubbed tombstone of `p_list` now (as the purge does), writes one `history_emptied` row when anything was scrubbed, and replies `{"listId","purged":n}`.
+
+### 3.43 `clearlist_create_join_code(p_invite uuid) → json` (join codes, `20261220100100`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.6, §10.4)
+
+The phone's "Code for a Watch" in the share sheet: a short code a standalone watch types in to join through `p_invite`. `authenticated` only; SECURITY DEFINER, `search_path = ''`.
+- **Request:** `{"p_invite":"<share_invites.id>"}`. The caller must be the invite's creator, or an admin of its list's root (the owner, or a delegated admin of the root or of its group, docs/groups/DESIGN.md D9).
+- **Reply:** `{"code":"ABCDE-FGHJK","expiresAt":"<YYYY-MM-DDTHH:MM:SSZ>"}`. Ten symbols of Crockford's alphabet `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (no I, L, O, U), shown as two groups of five. It lasts **15 minutes**, or until the invite expires if that is sooner. Show it once; never log or store it. Only its SHA-256 is kept.
+- Each call replaces the caller's earlier code for that invite.
+- **Errors:**
+  - 42501 `NOT_AUTHENTICATED` (no session, or an account being deleted);
+  - **0A000 `join_codes_off`** (hint `join_codes_off`; match on the error's `code`, not the HTTP status): the server's switch for standalone watches is off. **It is off by default and stays off until the owner decides** (DESIGN §13 question 1). Hide "Code for a Watch" while the app's own switch is off; if the server says this anyway, hide it and say nothing;
+  - 42501 `forbidden` (not the invite's creator or an admin of its root, or no such invite);
+  - 23514 `invite_unusable` (revoked, expired, used up, or its list deleted): make a fresh invite and try again.
+- A server without the migration answers 404 `PGRST202`: treat it as `join_codes_off`.
+
+### 3.44 `clearlist_redeem_join_code(p_code text) → json` (join codes, `20261220100100`, **NOT APPLIED**; docs/widgets/DESIGN.md §7.6, §10.4)
+
+The watch's "Join with a Code". `authenticated` only; SECURITY DEFINER, `search_path = ''`.
+- **Request:** `{"p_code":"<as typed>"}`.
+- **Normalisation** (the server's; the watch may do the same for display): upper-case; drop whitespace and dashes; `O` becomes `0`; `I` and `L` become `1`. Then exactly 10 symbols of the alphabet, or 22023 `invalid_code`.
+- **Reply:** the reply of §3.1 `accept_invite` for the code's invite, exactly: the success shape (with `already_member` and `layout`), or one of its `{"error":"…"}` replies (HTTP 200), for example `{"error":"This invite has been revoked"}` or `{"error":"This list already has 50 members"}`. The code is spent either way.
+- **An unknown, expired or already-used code** answers `{"error":"This code is not valid","code":"invalid_code"}` (HTTP 200), the same for each so nothing is learned. *This is a reply, not an exception (DESIGN §10.4 had 23514): an exception would roll back the attempt and the rate limit would never count a wrong guess.*
+- **Errors (exceptions):**
+  - 42501 `NOT_AUTHENTICATED`;
+  - 0A000 `join_codes_off` (hint `join_codes_off`; match on the `code`): the switch is off (the default; §3.43);
+  - 22023 `invalid_code` (hint `invalid_code`): malformed after normalisation (not counted as an attempt);
+  - 42501 `rate_limited` (hint `rate_limited`): **10 well-formed tries an hour per account**, right or wrong; wait and try later.
+- A server without the migration answers 404 `PGRST202`.
 
 ## 4. Realtime (Phoenix protocol v1, Supabase Realtime)
 
@@ -2926,7 +2996,7 @@ Status: the RPC is written and tested (`supabase/tests/gdpr-account-export.test.
 ```
 
 - **Paging.** Pass `cursor` back as `p_cursor` while `more` is true; stop when it is false. The cursor is opaque (at most 300 characters). A page holds at most `p_limit` section rows and may be empty. `account` comes on the first page only (`null` after).
-- **`account`:** `profile` (the `clearlist_profiles` row), `auth` (`id`, `email`, and where present `phone`, `created_at`, `last_sign_in_at`, `email_confirmed_at`, `providers`), `notification_prefs`, `push_devices` (each row without its token; the sealed-push key is never exported), `plan_grants`, `betas` (`{smart_inbox, trip_ai}`, each the membership row or `null`), `storage_objects` (`{id, bucket_id, name, created_at?, size?, mimetype?}` for objects under the user's id outside `inbox-private`; no bytes), and `inbox` (`{rpc: "inbox_export", api: {function: "inbox-api", op: "export"}, imports: <count>}`: fetch the Smart Inbox part from §11.4).
+- **`account`:** `profile` (the `clearlist_profiles` row), `auth` (`id`, `email`, and where present `phone`, `created_at`, `last_sign_in_at`, `email_confirmed_at`, `providers`), `notification_prefs`, `push_devices` (each row without its token; the sealed-push key is never exported), `live_activities` (Live Activities, `20261220100000`, **NOT APPLIED**: an array of `{id, user_id, kind, list_ids, created_at, expires_at}`, oldest first, never a token; absent from a server without the migration), `plan_grants`, `betas` (`{smart_inbox, trip_ai}`, each the membership row or `null`), `storage_objects` (`{id, bucket_id, name, created_at?, size?, mimetype?}` for objects under the user's id outside `inbox-private`; no bytes), and `inbox` (`{rpc: "inbox_export", api: {function: "inbox-api", op: "export"}, imports: <count>}`: fetch the Smart Inbox part from §11.4).
 - **`sections`**, in this order, each in key order, rows as stored (snake_case columns) minus the columns noted:
   - `lists` (lists the user owns, trips and stops included; no `last_modified_by`), `memberships` (the user's `list_shares` rows plus `list_name`), `items` (items the user added or was handed, and items on lists the user is still on that they last changed or are assigned; no `last_modified_by`), `activity` (feed rows the user wrote, and those on lists the user is still on that name them), `plan_votes`, `rsvps`, `trip_admins` (grants the user holds or made), `invites` (invites the user made or used; never `token` or `token_hash`; `used_by` only when it is the user);
   - `bills` (created by the user), `bill_lines` and `bill_participants` (of those bills, and the user's own participant rows elsewhere), `bill_claims` (of either), `settlements` (paid, received, recorded or confirmed by the user), `recurring_bills` (created by, paid by or shared with the user); none with `last_modified_by`;

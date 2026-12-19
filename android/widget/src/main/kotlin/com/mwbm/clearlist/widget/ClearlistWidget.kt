@@ -20,9 +20,14 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.currentState
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
+import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.featureslogic.WidgetContent
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
+import com.mwbm.clearlist.widget.theme.WidgetLook
+import com.mwbm.clearlist.widget.theme.WidgetStateKeys
+import com.mwbm.clearlist.widget.theme.WidgetStyleChoice
+import com.mwbm.clearlist.widget.theme.WidgetStyleResolver
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.first
 import java.time.Instant
@@ -49,14 +54,17 @@ public class ClearlistWidget : GlanceAppWidget() {
         val graph = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
         val lists = graph.widgetLists().data
         val clock = graph.clock()
+        val settings = graph.appSettings()
         // The lists as they are now, so the first frame is never a placeholder.
         val initial = lists.first()
         provideContent {
             val data by lists.collectAsState(initial)
+            val appStyle by settings.flow(AppSetting.APP_STYLE).collectAsState(settings[AppSetting.APP_STYLE])
             val state = currentState<Preferences>()
             // Read on every redraw ([REDRAWN] changes for redraws that are only about time).
             state[REDRAWN]
-            WidgetBody(data, state[LIST_ID], clock.instant())
+            val look = WidgetStyleResolver.look(WidgetStyleChoice.fromRaw(state[WidgetStateKeys.STYLE]), appStyle.raw)
+            WidgetBody(data, state[LIST_ID], clock.instant(), look)
         }
     }
 
@@ -65,7 +73,7 @@ public class ClearlistWidget : GlanceAppWidget() {
         widgetCategory: Int,
     ) {
         // The widget picker's preview: iOS's placeholder, the widget's own sample.
-        provideContent { WidgetBody(WidgetData(listOf(WidgetListSnapshot.SAMPLE), groceryId = ""), null, Instant.now()) }
+        provideContent { WidgetBody(WidgetData(listOf(WidgetListSnapshot.SAMPLE), groceryId = ""), null, Instant.now(), WidgetLook.NATIVE) }
     }
 
     public companion object {
@@ -94,29 +102,40 @@ public class ClearlistWidget : GlanceAppWidget() {
     public enum class Family { SMALL, MEDIUM, LARGE }
 }
 
-/** The widget for [data]: the list [configuredId] names, else the primary list, in the size the launcher gives it. */
+/**
+ * The widget for [data]: the list [configuredId] names, else the primary list, in the size the launcher gives it and the
+ * [look] its style (Native unless asked, as before styles).
+ */
 @Composable
 internal fun WidgetBody(
     data: WidgetData,
     configuredId: String?,
     now: Instant,
+    look: WidgetLook = WidgetLook.NATIVE,
 ) {
     val size = LocalSize.current
     // The amounts' numbers in the widget's own locale, as the launcher composes it.
     val locale = LocalContext.current.resources.configuration.locales[0]
     val snapshot = data.resolve(configuredId)
-    WidgetFrame {
+    val skin = rememberSkin(look, snapshot?.accentColorHex ?: EMPTY_LIST_HEX)
+    val metrics = skin.metrics
+    WidgetFrame(skin) {
         if (snapshot == null) {
-            EmptyWidget()
+            EmptyWidget(skin)
         } else {
             when (ClearlistWidget.family(size)) {
-                ClearlistWidget.Family.SMALL -> SmallWidget(WidgetContent.small(snapshot))
-                ClearlistWidget.Family.MEDIUM -> MediumWidget(WidgetContent.medium(snapshot, now, locale), now)
-                ClearlistWidget.Family.LARGE -> LargeWidget(WidgetContent.large(snapshot, now, locale), now, size.width)
+                ClearlistWidget.Family.SMALL -> SmallWidget(skin, WidgetContent.small(snapshot))
+                ClearlistWidget.Family.MEDIUM ->
+                    MediumWidget(skin, WidgetContent.medium(snapshot, now, locale, rowLimit = metrics.mediumRows), now)
+                ClearlistWidget.Family.LARGE ->
+                    LargeWidget(skin, WidgetContent.large(snapshot, now, locale, rowLimit = metrics.largeRows), now, size.width)
             }
         }
     }
 }
+
+/** What the empty widget colours its list with: Indigo, the app's own colour. */
+private const val EMPTY_LIST_HEX = "#5856D6"
 
 /** The widget's receiver: Android delivers the widget's updates and deletions here. */
 public class ClearlistWidgetReceiver : GlanceAppWidgetReceiver() {

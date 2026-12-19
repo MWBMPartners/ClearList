@@ -105,8 +105,9 @@ test("authoritative invites: secret hashing, single use, expiry/revocation and c
 
 test("an unused invite that outlived Stop Sharing cannot re-share the list (R2-J3-04)", async () => {
   for (const patched of [false, true]) {
-    // 20261219100000 (list groups) re-creates accept_invite with the same check, so it is skipped too (with the file after it).
-    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260927100300", "20261219100000", "20261219100100"] });
+    // 20261219100000 (list groups) re-creates accept_invite with the same check, so it is skipped too (with the file after it),
+    // and so is 20261220100100 (join codes), whose clearlist_accept_invite_row carries it.
+    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260927100300", "20261219100000", "20261219100100", "20261220100100"] });
     try {
       // Stop Sharing whose invite DELETE was lost: memberships gone, links left.
       await asUser(owner);
@@ -403,8 +404,8 @@ test("authoritative lifecycle: private ledger, storage ownership, JWT denial and
 test("pending/deleted accounts cannot bypass RLS through definer RPCs or probe other memberships", async () => {
   for (const patched of [false, true]) {
     // 20260927100300 and 20261219100000 (list groups, with the file after it) re-create accept_invite with this guard, so
-    // they are skipped too.
-    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260926190855", "20260927100300", "20261219100000", "20261219100100"] });
+    // they are skipped too, as is 20261220100100 (join codes: clearlist_accept_invite_row carries it).
+    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260926190855", "20260927100300", "20261219100000", "20261219100100", "20261220100100"] });
     try {
       await db.query("INSERT INTO share_invites(list_id,invited_by,token) VALUES($1,$2,'rpc-guard-invite')", [list, owner]);
       await db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES($1,$2,'apple_revoked')", ["b".repeat(64), stranger]);

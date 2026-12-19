@@ -503,6 +503,10 @@ class StringResourcesTest {
         private const val NEW_GROUPS_COPY: String =
             "New copy for list groups and item rules, OWNER REVIEW (docs/groups/DESIGN.md section 5.6); iOS's screens are built in parallel"
 
+        /** The reason the widget's Style row copy is here: new copy awaiting the owner's review (docs/widgets/DESIGN.md §4.8), which iOS words the same in its own edit menu. */
+        private const val NEW_WIDGET_STYLE_COPY: String =
+            "New copy for the widget Style row and Hide on Lock Screen, OWNER REVIEW (docs/widgets/DESIGN.md section 4.8); iOS words them in its edit menu"
+
         /**
          * Strings iOS doesn't have, each with its reason: Android's names for Android's own things (its notification
          * channels, Google Assistant where iOS has Siri, Google's sign-in, words iOS's system controls say for
@@ -513,6 +517,17 @@ class StringResourcesTest {
                 "plan_copy_to_action" to "iOS builds it from the verb and the stop's name (ViewsPlanCard.swift:404, `ItemMove.verb`)",
                 // List groups, item rules, List Rules and the history (docs/groups/DESIGN.md §5.6): new copy, marked OWNER REVIEW in
                 // feature/groups/src/main/res/values/strings.xml, which iOS words the same once its screens are built in parallel.
+                "widget_style" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_description" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_footer" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_match_app" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_material_you" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_native" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_ledger" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_tint" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_soft" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_compact" to NEW_WIDGET_STYLE_COPY,
+                "widget_hide_on_lock_screen" to NEW_WIDGET_STYLE_COPY,
                 "groups_list_count" to NEW_GROUPS_COPY,
                 "groups_card_collapse" to NEW_GROUPS_COPY,
                 "groups_card_expand" to NEW_GROUPS_COPY,

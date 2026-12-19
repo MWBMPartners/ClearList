@@ -298,6 +298,45 @@ async function inboxPush(keyed) {
   ratchet(found, new Set(), keyed ? "inbox push (keyed)" : "inbox push");
 }
 
+// List-notify kind "progress" (docs/widgets/DESIGN.md §7.2, §7.3; W27): a Live Activity update can't be sealed (the system
+// decodes it), so Apple gets the counts and nothing else; Google gets a sealed "live" message, or nothing for a device
+// without a key. The database prepares counts only (live-activities.test.mjs, list-notify-progress.test.mjs scan the
+// real path with names in the database); here the payloads themselves are pinned and scanned.
+test("push, Live Activity progress: Apple carries two counts and nothing else; Google ciphertext or nothing", async () => {
+  const found = new Set();
+  for (const keyed of [true, false]) {
+    resetProviderToken(); resetFcmAccessToken();
+    const { calls, fetcher } = recorder(u => u.hostname.includes("oauth2") ? Response.json({ access_token: "fcm-access", expires_in: 3600 }) : new Response(null, { status: 200 }));
+    const targets = [
+      { platform: "apns", environment: "production", token: "f".repeat(64), device: iphone.token, checked: 4, total: 9 },
+      { platform: "fcm", environment: "production", token: null, device: android.token, lists: [id(5), id(6)], checked: 4, total: 9 },
+    ];
+    const store = { async user() { return { id: P.ava.userId }; }, async forget() {}, async forgetLive() {}, async prepareLive() { return { status: "send", targets }; },
+      async keys(tokens) { return keyed ? new Map(tokens.filter(t => DEVICE_KEYS.has(t)).map(t => [t, DEVICE_KEYS.get(t)])) : new Map(); } };
+    const res = await createNotifyHandler(store, await pushKeys(), fetcher)(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer jwt" },
+      body: JSON.stringify({ listId: id(5), kind: "progress" }) }));
+    assert.deepEqual(await res.json(), { sent: keyed ? 2 : 1 });
+    const sent = calls.filter(c => !c.url.hostname.includes("oauth2"));
+    const apns = sent.find(c => c.url.hostname.includes("apple.com")), fcm = sent.find(c => c.url.hostname.includes("googleapis.com"));
+    // Apple: the activity's token in the URL, never the device's; the body is the counts.
+    assert.ok(apns.url.pathname.endsWith(`/${"f".repeat(64)}`) && !asText(apns).includes(iphone.token));
+    assert.deepEqual(JSON.parse(apns.body).aps["content-state"], { checkedCount: 4, totalItems: 9 });
+    assert.deepEqual(Object.keys(JSON.parse(apns.body)), ["aps"]);
+    for (const clear of [id(5), id(6), P.ava.userId]) assert.ok(!asText(apns).includes(clear), clear);
+    for (const l of leaksInPayload(apns.body)) found.add(`progress apns: ${l}`);
+    if (!keyed) { assert.equal(fcm, undefined, "no key: nothing to Google"); continue; }
+    const message = JSON.parse(fcm.body).message;
+    assert.deepEqual(Object.keys(message).sort(), ["android", "data", "token"]);
+    assert.equal(message.data.cat, "live");
+    for (const clear of [id(5), id(6), "shopping", P.ava.userId]) assert.ok(!fcm.body.includes(clear), clear);
+    for (const l of leaksInPayload(fcm.body)) found.add(`progress fcm: ${l}`);
+    // Positive control: the device opens the counts and the lists.
+    const opened = await openAlert([keyBytes(android.token)], message.data);
+    assert.deepEqual(opened.data, { live: "shopping", listIDs: `${id(5)},${id(6)}`, checked: "4", total: "9" });
+  }
+  ratchet(found, new Set(), "progress push");
+});
+
 test("push transports: the device token is in the URL (APNs) or the message (FCM) and nowhere else; the credentials are standard", async () => {
   const { apns, fcm } = await pushOf("shopping", sendResult());
   assert.ok(apns.url.pathname.endsWith(`/${iphone.token}`));

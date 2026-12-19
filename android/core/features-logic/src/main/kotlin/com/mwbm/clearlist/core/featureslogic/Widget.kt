@@ -402,6 +402,10 @@ public sealed interface WidgetContent {
         /** The budget ring's highest reading: 999%. */
         public const val MAX_RATIO: Double = 9.99
 
+        /** The rows a medium and a large widget show, before a countdown takes one. */
+        public const val MEDIUM_ROWS: Int = 4
+        public const val LARGE_ROWS: Int = 8
+
         public fun small(snapshot: WidgetListSnapshot): Small {
             // Finite, and kept in range for the ring and the percentage.
             val ratio = snapshot.budgetUsageRatio?.coerceIn(0.0, MAX_RATIO)
@@ -422,10 +426,12 @@ public sealed interface WidgetContent {
             now: Instant,
             locale: Locale = Locale.getDefault(),
             zone: ZoneId = ZoneId.systemDefault(),
+            // Compact fits one more row (DESIGN §3.3).
+            rowLimit: Int = MEDIUM_ROWS,
         ): Medium {
             val countdown = WidgetCountdown.of(snapshot.eventDate, now, zone)
             // The countdown row takes one item row's place.
-            return Medium(snapshot, countdown, rows(snapshot, if (countdown == null) 4 else 3, locale))
+            return Medium(snapshot, countdown, rows(snapshot, if (countdown == null) rowLimit else rowLimit - 1, locale))
         }
 
         public fun large(
@@ -433,9 +439,11 @@ public sealed interface WidgetContent {
             now: Instant,
             locale: Locale = Locale.getDefault(),
             zone: ZoneId = ZoneId.systemDefault(),
+            // Compact fits 12 (DESIGN §3.3).
+            rowLimit: Int = LARGE_ROWS,
         ): Large {
             val countdown = WidgetCountdown.of(snapshot.eventDate, now, zone)
-            return Large(snapshot, countdown, rows(snapshot, if (countdown == null) 8 else 7, locale))
+            return Large(snapshot, countdown, rows(snapshot, if (countdown == null) rowLimit else rowLimit - 1, locale))
         }
 
         private fun rows(

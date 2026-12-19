@@ -2,7 +2,7 @@
 
 Tests: `supabase/tests/gdpr-logs.test.mjs`, `supabase/tests/gdpr-third-party.test.mjs` (helpers in `supabase/tests/gdpr/capture.mjs`). Both pass; `KNOWN_LEAKS` in the log test is empty, the third-party test lists the accepted-for-now entries below.
 
-## 1. Console inventory (53 calls, pinned by the log test)
+## 1. Console inventory (59 calls, pinned by the log test)
 
 Every message is a fixed string or carries only a code, a status, a class name or a count. The test drives each function on its happy and failing paths with canary-laden input (provider 4xx/5xx echoing the canaries, thrown exceptions, timeouts, database errors) and scans the output for personas, JWTs, bearer headers, keys and 64-hex tokens. At baseline two paths printed free text (LOG-01, LOG-02; fixed). `join`, `parse-natural-language` and `collab-notify` (retired) make no console call.
 
@@ -18,13 +18,13 @@ Every message is a fixed string or carries only a code, a status, a class name o
 | `inbox-ingest/handler.ts` | 2 | `{fn, status, code}` or counts `{imports, files, stored, kicked}`; error class name |
 | `inbox-worker/handler.ts`, `index.ts` | 4, 2 | `{fn, status, mode}`; secrets-equal warning (fixed text); pass summaries (counts, `logCode` of a store error); error class names |
 | `link-preview/handler.ts` | 2 | "reservation failed"; "failed: <FetchError code>" (an enum, never the URL) |
-| `list-notify/handler.ts` | 5 | fixed text (including "Push keys lookup failed", P-01); `APNs/FCM <status> <logCode(reason)>` |
+| `list-notify/handler.ts` | 11 | fixed text (including "Push keys lookup failed", P-01, and kind `progress`'s "Live update failed" and "Could not forget live activities"); `APNs/FCM <status> <logCode(reason)>`. Kind `progress` (docs/widgets/DESIGN.md §7.2) adds 6 calls, the same texts on its own path: never a device or activity token, a count or a list id |
 | `parse-receipt/handler.ts`, `mode-scan.ts` | 1, 5 | fixed text; "Anthropic API error <status>" |
 | `places/handler.ts`, `maps.ts` | 2, 2 | "Places upstream failed"; "Apple Maps refused the key" |
 | `trip-ai/*` | 6 | fixed text; error class name; "model call failed: HTTP <status>"; stage code |
 | `weather/handler.ts`, `weatherkit.ts` | 2, 1 | fixed text |
 
-Not logged anywhere: push tokens, end-to-end push keys, JWTs, API or capture keys, request or provider bodies, URLs, user content. The log test's driver "push (end-to-end keys)" runs both notifiers with keyed devices, failing providers and a key lookup that throws with the keys in its message; `KNOWN_SECRETS` holds the test keys.
+Not logged anywhere: push tokens, end-to-end push keys, JWTs, API or capture keys, request or provider bodies, URLs, user content. The log test's driver "push (end-to-end keys)" runs both notifiers with keyed devices, failing providers and a key lookup that throws with the keys in its message; `KNOWN_SECRETS` holds the test keys. The driver "list-notify (progress)" does the same for Live Activity updates, with the forgets throwing the activity and device tokens in their messages (a 64-hex token printed would fail the secret-shape scan).
 
 ## 2. Third-party requests
 

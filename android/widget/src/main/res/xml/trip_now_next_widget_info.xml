@@ -5,6 +5,7 @@
     starts 2 × 2, iOS's small family. It never asks for a timer update: NowNextWidgetUpdates redraws it at each leave-by and start.
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.mwbm.clearlist.widget.SelectListActivity"
     android:description="@string/now_next_widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="110dp"
@@ -16,4 +17,5 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional" />
