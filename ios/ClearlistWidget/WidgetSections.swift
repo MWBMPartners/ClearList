@@ -109,3 +109,8 @@ struct WidgetListLinkRow: View {
         .accessibilityLabel("\(emoji) \(name), \(ListWidgetModel.leftText(left))")
     }
 }
+
+/// `clearlist://list?id=`: opens a list (the one `WidgetListSnapshot.deepLink` builds).
+func widgetListURL(_ id: String) -> URL {
+    URL(string: "clearlist://list?id=\(id)") ?? URL(string: "clearlist://")!
+}
