@@ -606,7 +606,7 @@ class StringResourcesTest {
                 "share_error_watch_code" to NEW_WATCH_CODE_COPY,
                 // Widgets P2 (docs/widgets/DESIGN.md W23, W25, §4.8; OWNER REVIEW): Android's own words.
                 "widget_today_next_line" to
-                    "iOS draws the plan's name and its phase text in one row (TodayWidget.swift:274, :277); Android's widget joins them in one line",
+                    "iOS draws the plan's name and its phase text in one row (TodayWidget.swift:274, :277); Android joins them in one line",
                 "widget_chores_approve_item" to "a screen reader's label; iOS builds it from the verb and the item's name (ChoresWidget.swift:305)",
                 "widget_hidden" to "what a screen reader hears for names hidden on a lock screen host (iOS: privacySensitive)",
                 "tile_add_item" to "Quick Settings tile label, W23 (iOS's Control says Add to List)",

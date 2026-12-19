@@ -303,6 +303,10 @@ class ShoppingActivityServiceTest {
             assertEquals(0, notices.shopping?.state?.checkedCount)
         }
 
+    private fun nextId(): String? = notices.shopping?.state?.nextItem?.id
+
+    private fun rowIds(): List<String>? = notices.shopping?.state?.currentAisleItems?.map { it.id }
+
     @Test
     fun `after a live push the pulled list moves the notice's next item on`() =
         runTest {
@@ -310,17 +314,17 @@ class ShoppingActivityServiceTest {
             service.start(sharedStart, state(0, item("MILK"), item("EGGS"), item("BREAD")))
             // Someone else ticks the milk: the push brings the count, and the notice still names the milk.
             service.remoteCounts(1, 3, listOf(UUID.fromString(list)))
-            assertEquals("MILK", notices.shopping?.state?.nextItem?.id)
+            assertEquals("MILK", nextId())
             // Once the list is pulled, the rows follow it: the next item is the eggs, and the counts stay the push's.
             service.listPulled(UUID.fromString(list), mapOf("milk" to true, "eggs" to false, "bread" to false))
             val shown = assertNotNull(notices.shopping)
-            assertEquals("EGGS", shown.state.nextItem?.id)
+            assertEquals("EGGS", nextId())
             assertEquals(listOf(true, false, false), shown.state.currentAisleItems?.map { it.isChecked })
             assertEquals(1, shown.state.checkedCount)
             assertEquals(3, shown.state.totalItems)
             // An item someone removed leaves the rows; one the pull doesn't change leaves the notice alone.
             service.listPulled(UUID.fromString(list), mapOf("milk" to true, "bread" to false))
-            assertEquals(listOf("MILK", "BREAD"), notices.shopping?.state?.currentAisleItems?.map { it.id })
+            assertEquals(listOf("MILK", "BREAD"), rowIds())
             val before = notices.history.size
             service.listPulled(UUID.fromString(list), mapOf("milk" to true, "bread" to false))
             assertEquals(before, notices.history.size)

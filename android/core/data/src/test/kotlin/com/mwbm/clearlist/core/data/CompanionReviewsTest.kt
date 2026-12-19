@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
@@ -333,20 +334,22 @@ class CompanionReviewsTest {
         }
 
     @Test
-    fun `failures are sorted the way W18 says they are`() {
-        fun classify(error: Throwable) = ReviewFailure.classify(error)
-        assertEquals(ReviewFailure.NETWORK, classify(IOException("offline")))
-        assertEquals(ReviewFailure.NETWORK, classify(kotlinx.coroutines.TimeoutCancellationException("late")))
-        assertEquals(ReviewFailure.SIGNED_OUT, classify(SupabaseError.NotAuthenticated()))
-        assertEquals(ReviewFailure.SIGNED_OUT, classify(SupabaseError.Http(401, "")))
-        assertEquals(ReviewFailure.SIGNED_OUT, classify(GroupError(GroupError.Reason.OTHER, 401, null, null)))
-        assertEquals(ReviewFailure.REFUSED, classify(GroupError(GroupError.Reason.NOT_ADMIN, 403, "42501", null)))
-        assertEquals(ReviewFailure.REFUSED, classify(GroupError(GroupError.Reason.FORBIDDEN, 403, null, null)))
-        assertEquals(ReviewFailure.REFUSED, classify(GroupError(GroupError.Reason.OTHER, 403, null, null)))
-        assertEquals(ReviewFailure.REFUSED, classify(SupabaseError.Http(400, "")))
-        assertEquals(ReviewFailure.NETWORK, classify(GroupError(GroupError.Reason.OTHER, 503, null, null)))
-        assertEquals(ReviewFailure.OTHER, classify(IllegalStateException("x")))
-    }
+    fun `failures are sorted the way W18 says they are`() =
+        runTest {
+            val late = checkNotNull(runCatching { withTimeout(1.milliseconds) { delay(1_000) } }.exceptionOrNull())
+            fun classify(error: Throwable) = ReviewFailure.classify(error)
+            assertEquals(ReviewFailure.NETWORK, classify(IOException("offline")))
+            assertEquals(ReviewFailure.NETWORK, classify(late))
+            assertEquals(ReviewFailure.SIGNED_OUT, classify(SupabaseError.NotAuthenticated()))
+            assertEquals(ReviewFailure.SIGNED_OUT, classify(SupabaseError.Http(401, "")))
+            assertEquals(ReviewFailure.SIGNED_OUT, classify(GroupError(GroupError.Reason.OTHER, 401, null, null)))
+            assertEquals(ReviewFailure.REFUSED, classify(GroupError(GroupError.Reason.NOT_ADMIN, 403, "42501", null)))
+            assertEquals(ReviewFailure.REFUSED, classify(GroupError(GroupError.Reason.FORBIDDEN, 403, null, null)))
+            assertEquals(ReviewFailure.REFUSED, classify(GroupError(GroupError.Reason.OTHER, 403, null, null)))
+            assertEquals(ReviewFailure.REFUSED, classify(SupabaseError.Http(400, "")))
+            assertEquals(ReviewFailure.NETWORK, classify(GroupError(GroupError.Reason.OTHER, 503, null, null)))
+            assertEquals(ReviewFailure.OTHER, classify(IllegalStateException("x")))
+        }
 
     @Test
     fun `a signed-out drain changes nothing`() =

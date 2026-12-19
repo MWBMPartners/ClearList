@@ -2,8 +2,8 @@ package com.mwbm.clearlist.push
 
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SealedPushAlert
 import com.mwbm.clearlist.core.data.SharedListPush
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
