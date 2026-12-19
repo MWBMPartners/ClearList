@@ -59,59 +59,106 @@
     <string name="now_next_empty_caption">During a trip, your next plan shows here.</string>
     <!--
         The Today, Group, Chores and Smart Inbox widgets (docs/widgets/DESIGN.md §4.8, §5.2 to §5.5; OWNER REVIEW, none of it a promise).
-        Words as iOS's widgets have them (ClearlistWidget/TodayWidget.swift, GroupWidget.swift, ChoresWidget.swift, InboxWidget.swift).
+        Words as iOS's widgets have them (ClearlistWidget/TodayWidget.swift, GroupWidget.swift, ChoresWidget.swift, InboxWidget.swift),
+        each string citing its line; the two Android words for what iOS builds in code say so.
     -->
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:86). -->
     <string name="widget_today_name">Today</string>
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:87). -->
     <string name="widget_today_description">What\'s due, yours and next, across lists.</string>
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:94). -->
     <string name="widget_today">Today</string>
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:95). -->
     <string name="widget_today_next">Next</string>
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:96). -->
     <string name="widget_today_due">Due</string>
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:97). -->
     <string name="widget_today_yours">Yours</string>
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:98). -->
     <string name="widget_today_shopping">Shopping</string>
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:99). -->
     <string name="widget_today_nothing">Nothing due today</string>
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:104). -->
     <string name="widget_today_due_count" tools:ignore="PluralsCandidate">%1$d due</string>
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:104). -->
     <string name="widget_today_yours_count" tools:ignore="PluralsCandidate">%1$d yours</string>
+    <!-- iOS TodayWidget.swift (TodayWidget.swift:104). -->
     <string name="widget_today_summary">%1$s · %2$s</string>
+    <!-- Android's own: iOS draws the plan's name and WidgetPhaseText in one row (TodayWidget.swift:274, :277); Android's widget joins them in one line (OWNER REVIEW). -->
     <string name="widget_today_next_line">Next: %1$s %2$s</string>
+    <!-- iOS UtilitiesAppGroup.swift (UtilitiesAppGroup.swift:426). -->
     <string name="widget_phase_time_to_leave">Time to leave</string>
+    <!-- iOS UtilitiesAppGroup.swift (UtilitiesAppGroup.swift:428). -->
     <string name="widget_phase_starting_now">Starting now</string>
+    <!-- iOS GroupWidget.swift (GroupWidget.swift:69). -->
     <string name="widget_group_name">Group</string>
+    <!-- iOS GroupWidget.swift (GroupWidget.swift:70). -->
     <string name="widget_group_description">A group\'s lists and what\'s left.</string>
+    <!-- iOS SelectGroupIntent.swift (SelectGroupIntent.swift:50). -->
     <string name="widget_select_group">Select Group</string>
+    <!-- iOS SelectGroupIntent.swift (SelectGroupIntent.swift:51). -->
     <string name="widget_select_group_description">Choose which group to display in the widget.</string>
+    <!-- iOS GroupWidget.swift (GroupWidget.swift:69). -->
     <string name="widget_group">Group</string>
+    <!-- iOS GroupWidget.swift (GroupWidget.swift:77). -->
     <string name="widget_group_empty">Make a group in ClearList to see it here</string>
+    <!-- iOS GroupWidget.swift (GroupWidget.swift:78). -->
     <string name="widget_group_no_lists">No lists in this group yet</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:115). -->
     <string name="widget_chores_name">Chores</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:116). -->
     <string name="widget_chores_description">Approve ticks, or tick off your chores.</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:40). -->
     <string name="widget_chores_config_description">Choose what the widget shows and how it looks.</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:42). -->
     <string name="widget_chores_show">Show</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:24). -->
     <string name="widget_chores_automatic">Automatic</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:123). -->
     <string name="widget_chores_to_approve">To Approve</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:124). -->
     <string name="widget_chores_my_chores">My Chores</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:126). -->
     <string name="widget_chores_approve_all">Approve All</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:127). -->
     <string name="widget_chores_review">Review</string>
+    <!-- Android's own: a screen reader's label; iOS builds it from the verb and the item's name (ChoresWidget.swift:305, OWNER REVIEW). -->
     <string name="widget_chores_approve_item">Approve %1$s</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:288). -->
     <string name="widget_chores_by">by %1$s</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:128). -->
     <string name="widget_chores_nothing_to_approve">Nothing to approve</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:129). -->
     <string name="widget_chores_no_chores">No chores</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:134). -->
     <string name="widget_chores_all_done">All chores done</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:131). -->
     <plurals name="widget_chores_ticks_to_approve">
         <item quantity="one">%1$d tick to approve</item>
         <item quantity="other">%1$d ticks to approve</item>
     </plurals>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:136). -->
     <plurals name="widget_chores_left">
         <item quantity="one">%1$d chore left</item>
         <item quantity="other">%1$d chores left</item>
     </plurals>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:428). -->
     <string name="widget_chores_done_of" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
+    <!-- iOS ChoresWidget.swift (ChoresWidget.swift:428). -->
     <string name="widget_chores_waiting" tools:ignore="PluralsCandidate">%1$d waiting for approval</string>
+    <!-- iOS AppIntentsApproveTicksIntent.swift (AppIntentsApproveTicksIntent.swift:75). -->
     <string name="widget_notice_failed">Couldn\'t approve. Open ClearList to try again.</string>
+    <!-- iOS AppIntentsApproveTicksIntent.swift (AppIntentsApproveTicksIntent.swift:74). -->
     <string name="widget_notice_sign_in">Sign in to ClearList to approve.</string>
+    <!-- iOS AppIntentsApproveTicksIntent.swift (AppIntentsApproveTicksIntent.swift:76). -->
     <string name="widget_notice_not_admin">You can\'t approve ticks on %1$s any more.</string>
+    <!-- iOS AppIntentsApproveTicksIntent.swift (AppIntentsApproveTicksIntent.swift:76). -->
     <string name="widget_this_list">this list</string>
+    <!-- iOS InboxWidget.swift (InboxWidget.swift:55). -->
     <string name="widget_inbox_name">Smart Inbox</string>
+    <!-- iOS InboxWidget.swift (InboxWidget.swift:56). -->
     <string name="widget_inbox_description">How many items need you.</string>
+    <!-- iOS InboxWidget.swift (InboxWidget.swift:64). -->
     <string name="widget_inbox_review">Review</string>
     <!-- Quick Settings tiles (docs/widgets/DESIGN.md W23, §4.8; OWNER REVIEW). Labels as iOS's Controls; the subtitle is the list's name. -->
     <string name="tile_add_item">Add Item</string>

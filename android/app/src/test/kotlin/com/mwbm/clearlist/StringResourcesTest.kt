@@ -396,6 +396,13 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // The Today widget's summary joins its parts with " · " (TodayWidget.swift:104).
+                "widget_today_summary" to "joined(separator: \" · \")",
+                // The Chores row's screen-reader label ends with the waiting count (ChoresWidget.swift:428).
+                "widget_chores_waiting" to "\\(waiting) waiting for approval",
+                // The not-admin notice names the list, or "this list" (AppIntentsApproveTicksIntent.swift:76).
+                "widget_notice_not_admin" to "\"You can't approve ticks on \\(list ?? \"this list\") any more.\"",
+                "widget_this_list" to "list ?? \"this list\"",
                 // A-04: Delete Smart Inbox Data's message is iOS's word for word but for "this iPhone" (ViewsInboxSettingsSection.swift:31).
                 "inbox_settings_delete_message" to
                     "on our servers and on this iPhone: what you sent, what ClearList read, proposals and learned rules. " +
@@ -504,14 +511,6 @@ class StringResourcesTest {
             "New copy for list groups and item rules, OWNER REVIEW (docs/groups/DESIGN.md section 5.6); iOS's screens are built in parallel"
 
         /**
-         * The Today, Group, Chores and Smart Inbox widgets' copy (docs/widgets/DESIGN.md section 4.8), OWNER REVIEW: it is copied from the iOS
-         * widgets WI-2b builds (`ClearlistWidget/TodayWidget.swift` and its siblings, branch `local/widgets-p2b-ios`), which are not on this
-         * branch's `ios/` yet, so no Swift file here holds it. When they merge, each string cites its line and leaves this list.
-         */
-        private const val NEW_WIDGETS_P2B_COPY: String =
-            "New widget copy, OWNER REVIEW (docs/widgets/DESIGN.md section 4.8), from the iOS widgets of branch local/widgets-p2b-ios, not merged yet"
-
-        /**
          * "Code for a Watch" in the share sheet (docs/widgets/DESIGN.md §8.6, W37): new copy awaiting the owner's review, which iOS's
          * twin (P3-I4) words in its own file. The button is hidden while the switch for standalone watches is off (DESIGN §13).
          */
@@ -606,53 +605,10 @@ class StringResourcesTest {
                 "share_watch_code_new" to NEW_WATCH_CODE_COPY,
                 "share_error_watch_code" to NEW_WATCH_CODE_COPY,
                 // Widgets P2 (docs/widgets/DESIGN.md W23, W25, §4.8; OWNER REVIEW): Android's own words.
+                "widget_today_next_line" to
+                    "iOS draws the plan's name and its phase text in one row (TodayWidget.swift:274, :277); Android's widget joins them in one line",
+                "widget_chores_approve_item" to "a screen reader's label; iOS builds it from the verb and the item's name (ChoresWidget.swift:305)",
                 "widget_hidden" to "what a screen reader hears for names hidden on a lock screen host (iOS: privacySensitive)",
-                "widget_today_name" to NEW_WIDGETS_P2B_COPY,
-                "widget_today_description" to NEW_WIDGETS_P2B_COPY,
-                "widget_today" to NEW_WIDGETS_P2B_COPY,
-                "widget_today_next" to NEW_WIDGETS_P2B_COPY,
-                "widget_today_due" to NEW_WIDGETS_P2B_COPY,
-                "widget_today_yours" to NEW_WIDGETS_P2B_COPY,
-                "widget_today_shopping" to NEW_WIDGETS_P2B_COPY,
-                "widget_today_nothing" to NEW_WIDGETS_P2B_COPY,
-                "widget_today_due_count" to NEW_WIDGETS_P2B_COPY,
-                "widget_today_yours_count" to NEW_WIDGETS_P2B_COPY,
-                "widget_today_summary" to NEW_WIDGETS_P2B_COPY,
-                "widget_today_next_line" to NEW_WIDGETS_P2B_COPY,
-                "widget_phase_time_to_leave" to NEW_WIDGETS_P2B_COPY,
-                "widget_phase_starting_now" to NEW_WIDGETS_P2B_COPY,
-                "widget_group_name" to NEW_WIDGETS_P2B_COPY,
-                "widget_group_description" to NEW_WIDGETS_P2B_COPY,
-                "widget_select_group" to NEW_WIDGETS_P2B_COPY,
-                "widget_select_group_description" to NEW_WIDGETS_P2B_COPY,
-                "widget_group" to NEW_WIDGETS_P2B_COPY,
-                "widget_group_empty" to NEW_WIDGETS_P2B_COPY,
-                "widget_group_no_lists" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_name" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_description" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_config_description" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_show" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_automatic" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_to_approve" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_my_chores" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_approve_all" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_review" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_approve_item" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_by" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_nothing_to_approve" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_no_chores" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_all_done" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_ticks_to_approve" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_left" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_done_of" to NEW_WIDGETS_P2B_COPY,
-                "widget_chores_waiting" to NEW_WIDGETS_P2B_COPY,
-                "widget_notice_failed" to NEW_WIDGETS_P2B_COPY,
-                "widget_notice_sign_in" to NEW_WIDGETS_P2B_COPY,
-                "widget_notice_not_admin" to NEW_WIDGETS_P2B_COPY,
-                "widget_this_list" to NEW_WIDGETS_P2B_COPY,
-                "widget_inbox_name" to NEW_WIDGETS_P2B_COPY,
-                "widget_inbox_description" to NEW_WIDGETS_P2B_COPY,
-                "widget_inbox_review" to NEW_WIDGETS_P2B_COPY,
                 "tile_add_item" to "Quick Settings tile label, W23 (iOS's Control says Add to List)",
                 "tile_start_shopping" to "Quick Settings tile label, W23",
                 "tile_open_clearlist" to "the unavailable Quick Settings tile's subtitle, W23",
