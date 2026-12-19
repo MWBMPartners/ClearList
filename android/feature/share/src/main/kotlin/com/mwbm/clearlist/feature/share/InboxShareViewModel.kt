@@ -92,11 +92,14 @@ public class InboxShareViewModel
                     } catch (_: Exception) {
                         InboxShareReport(failed = 1)
                     }
-                finish(report)
                 if (report.savedCount > 0) {
                     // Sends as soon as there is a network; a device with no key yet sends once the app registers one.
                     // The items are safe in the outbox either way, so a scheduler that can't be reached doesn't stop the confirmation.
+                    // Asked before the state changes, so whoever sees "saved" can count on the upload having been asked for.
                     runCatching { upload.kick() }
+                }
+                finish(report)
+                if (report.savedCount > 0) {
                     // Brief confirmation, no prompt; a problem with some items stays until dismissed.
                     if (!report.hasProblems) {
                         withContext(io) { delay(confirmationTime) }
