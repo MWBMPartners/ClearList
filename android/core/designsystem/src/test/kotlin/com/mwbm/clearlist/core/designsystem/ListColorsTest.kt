@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.core.designsystem
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import com.mwbm.clearlist.core.model.AccentColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -273,7 +272,13 @@ class ListColorsTest {
             for (dark in listOf(false, true)) {
                 val fill = ListColors.widgetFill(preset.hex, dark)
                 // White at 85% over the fill (4.88:1 on Coral, the lowest; 4.87 leaves room for float rounding).
-                val secondary = lerp(fill, Color.White, 0.85f)
+                // Compose's lerp mixes in Oklab; a widget's alpha is plain sRGB.
+                val secondary =
+                    Color(
+                        fill.red + (1 - fill.red) * 0.85f,
+                        fill.green + (1 - fill.green) * 0.85f,
+                        fill.blue + (1 - fill.blue) * 0.85f,
+                    )
                 assertTrue("${preset.hex} dark=$dark", Contrast.ratio(secondary, fill) >= 4.87)
             }
         }
