@@ -84,7 +84,7 @@ public object StandaloneSnapshots {
         val author = row.text("user_id")
         val pendingBy = row.text("tick_pending_by")
         val pending = pendingBy != null && !checked
-        val mine = pending && pendingBy?.lowercase() == me.lowercase()
+        val mine = pending && pendingBy.lowercase() == me.lowercase()
         val assignedToMe = row.text("assignee_id")?.lowercase() == me.lowercase()
         return WatchItemSnapshot(
             id = row.text("id")?.lowercase() ?: "",

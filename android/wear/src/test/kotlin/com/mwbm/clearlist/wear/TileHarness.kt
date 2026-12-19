@@ -76,7 +76,12 @@ class TileHarness(
         clicked: String? = null,
     ): LayoutElementBuilders.Layout {
         val client = TestTileClient(service, Executor { it.run() })
-        val state = StateBuilders.State.Builder().apply { clicked?.let { setLastClickableId(it) } }.build()
+        val state =
+            if (clicked == null) {
+                StateBuilders.State.Builder().build()
+            } else {
+                StateBuilders.State.fromProto(androidx.wear.protolayout.proto.StateProto.State.newBuilder().setLastClickableId(clicked).build())
+            }
         val tile =
             client
                 .requestTile(

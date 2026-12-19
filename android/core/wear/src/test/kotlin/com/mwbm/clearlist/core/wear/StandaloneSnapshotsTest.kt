@@ -35,7 +35,7 @@ class StandaloneSnapshotsTest {
 
     @Test
     fun `the person's own unshared list offers everything and is not read-only`() {
-        val built = build(listOf(list("l1", type = "grocery")), mapOf("l1" to listOf(item("a"), item("b", extra = ""","is_checked":true"""))))
+        val built = build(listOf(list("l1", type = "grocery")), mapOf("l1" to listOf(item("a"), item("b", extra = ",\"is_checked\":true"))))
         val l = built.single()
         assertEquals(true, l.canAdd)
         assertEquals(true, l.isAdmin)
@@ -49,9 +49,9 @@ class StandaloneSnapshotsTest {
 
     @Test
     fun `a member of an approval list ticks as pending and may not add or review, and is a chore-doer`() {
-        val l = list("l2", owner = sam, extra = ""","rule_tick_approval":true,"rule_members_clear":false""")
+        val l = list("l2", owner = sam, extra = ",\"rule_tick_approval\":true,\"rule_members_clear\":false")
         val membership = StandaloneSnapshots.Membership("editor", isAdmin = false, members = 2)
-        val built = build(listOf(l), mapOf("l2" to listOf(item("a", author = sam, extra = ""","assignee_id":"$me","assignee_name":"You"""))), mapOf("l2" to membership))
+        val built = build(listOf(l), mapOf("l2" to listOf(item("a", author = sam, extra = ",\"assignee_id\":\"$me\",\"assignee_name\":\"You\""))), mapOf("l2" to membership))
         val out = built.single()
         assertEquals(true, out.needsApproval)
         assertEquals(false, out.isAdmin)
@@ -62,12 +62,12 @@ class StandaloneSnapshotsTest {
 
     @Test
     fun `an admin sees other people's waiting ticks by name, a member sees only their own`() {
-        val pending = ""","tick_pending_by":"$sam","tick_pending_name":"Sam","tick_pending_at":"2026-12-18T09:00:00.123456+00:00""""
+        val pending = ",\"tick_pending_by\":\"$sam\",\"tick_pending_name\":\"Sam\",\"tick_pending_at\":\"2026-12-18T09:00:00.123456+00:00\""
         val rows = mapOf("l3" to listOf(item("a", author = me, extra = pending)))
-        val admin = build(listOf(list("l3", extra = ""","rule_tick_approval":true""")), rows, mapOf("l3" to StandaloneSnapshots.Membership("owner", true, 2)))
+        val admin = build(listOf(list("l3", extra = ",\"rule_tick_approval\":true")), rows, mapOf("l3" to StandaloneSnapshots.Membership("owner", true, 2)))
         assertEquals("Sam", admin.single().items.single().pendingBy)
         assertEquals(WatchChores.Pane.APPROVALS, WatchChores.make(admin).pane)
-        val member = build(listOf(list("l3", owner = sam, extra = ""","rule_tick_approval":true""")), rows, mapOf("l3" to StandaloneSnapshots.Membership("editor", false, 2)))
+        val member = build(listOf(list("l3", owner = sam, extra = ",\"rule_tick_approval\":true")), rows, mapOf("l3" to StandaloneSnapshots.Membership("editor", false, 2)))
         assertNull(member.single().items.single().pendingBy)
     }
 
@@ -81,8 +81,22 @@ class StandaloneSnapshotsTest {
 
     @Test
     fun `deleted, archived and group lists, and removed or crossed-out items, are left out`() {
-        val lists = listOf(list("keep"), list("gone", extra = ""","deleted_at":"2026-12-01T00:00:00Z"""").let { obj(it.toString().replace("\"deleted_at\":null", "\"deleted_at\":\"2026-12-01T00:00:00Z\"")) }, list("old", extra = ""","is_archived":true""""), list("grp", extra = ""","layout":"group""""))
-        val items = mapOf("keep" to listOf(item("a"), item("b", extra = ""","removed_at":"2026-12-01T00:00:00Z""""), item("c", extra = ""","crossed_out_at":"2026-12-01T00:00:00Z"""")))
+        val lists =
+            listOf(
+                list("keep"),
+                obj(list("gone").toString().replace("\"deleted_at\":null", "\"deleted_at\":\"2026-12-01T00:00:00Z\"")),
+                list("old", extra = ",\"is_archived\":true"),
+                list("grp", extra = ",\"layout\":\"group\""),
+            )
+        val items =
+            mapOf(
+                "keep" to
+                    listOf(
+                        item("a"),
+                        item("b", extra = ",\"removed_at\":\"2026-12-01T00:00:00Z\""),
+                        item("c", extra = ",\"crossed_out_at\":\"2026-12-01T00:00:00Z\""),
+                    ),
+            )
         val built = build(lists, items)
         assertEquals(listOf("keep"), built.map { it.id })
         assertEquals(listOf("a"), built.single().items.map { it.id })

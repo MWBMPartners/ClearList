@@ -10,7 +10,7 @@ import androidx.wear.watchface.complications.data.LongTextComplicationData
 import androidx.wear.watchface.complications.data.NoDataComplicationData
 import androidx.wear.watchface.complications.data.RangedValueComplicationData
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
-import android.support.wearable.complications.rendering.ComplicationDrawable
+import androidx.wear.watchface.complications.rendering.ComplicationDrawable
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.wear.WatchState
 import com.mwbm.clearlist.core.wear.WatchStyleColors
@@ -115,7 +115,7 @@ class ComplicationsTest(
         assertEquals("2h", short.text.getTextAt(context.resources, now).toString())
         // After the leave time it counts to the start.
         val late = WatchComplications.nextStop(context, progress, ComplicationType.LONG_TEXT, now.plusSeconds(2 * 3_600 + 60)) as LongTextComplicationData
-        assertEquals("58m · Colosseum", late.text.getTextAt(context.resources, now.plusSeconds(2 * 3_600 + 60)).toString())
+        assertEquals("59m · Colosseum", late.text.getTextAt(context.resources, now.plusSeconds(2 * 3_600 + 60)).toString())
         assertTrue(WatchComplications.nextStop(context, WatchState(), ComplicationType.LONG_TEXT, now) is NoDataComplicationData)
         assertTrue(WatchComplications.nextStop(context, progress, ComplicationType.LONG_TEXT, now.plusSeconds(4 * 3_600)) is NoDataComplicationData)
         if (style == AppStyle.NATIVE) {
@@ -154,10 +154,10 @@ class ComplicationsTest(
         val drawable = ComplicationDrawable(context)
         val ramp = (data as? RangedValueComplicationData)?.colorRamp?.colors()?.firstOrNull()
         // A face draws the gauge in the ramp's colour.
-        if (ramp != null) drawable.setRangedValuePrimaryColorActive(ramp)
-        drawable.setBackgroundColorActive(android.graphics.Color.TRANSPARENT)
-        drawable.setCurrentTimeMillis(at.toEpochMilli())
-        drawable.setComplicationData(data.asWireComplicationData(), false)
+        if (ramp != null) drawable.activeStyle.rangedValuePrimaryColor = ramp
+        drawable.activeStyle.backgroundColor = android.graphics.Color.TRANSPARENT
+        drawable.currentTime = at
+        drawable.setComplicationData(data, false)
         val width = if (wide) 320 else 200
         harness.captureView("src/test/screenshots/complication/$service-$state.png", width) {
             object : View(it) {

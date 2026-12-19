@@ -100,8 +100,10 @@ dependencies {
     // The Tile as Wear OS asks for it, and drawn as a watch draws it: the renderer's own resources reach the unit
     // tests only from the debug build (as Compose's test manifest does), never a release.
     testImplementation(libs.androidx.wear.tiles.testing)
+    // A tapped chip's `lastClickableId`, which the Tiles test client can only be given as a proto State.
+    testImplementation(libs.androidx.wear.protolayout.proto)
     // Complications drawn as a watch face draws them (ComplicationDrawable), for their goldens.
-    testImplementation(libs.androidx.wear.watchface.complications.rendering)
+    debugImplementation(libs.androidx.wear.watchface.complications.rendering)
     debugImplementation(libs.androidx.wear.tiles.renderer)
 }
 

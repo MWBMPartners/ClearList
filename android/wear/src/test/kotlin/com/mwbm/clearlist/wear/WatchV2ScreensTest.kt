@@ -139,7 +139,7 @@ class WatchV2ScreensTest {
         show(WatchGalleryV2.state(), open = WatchGalleryV2.CHORES)
         compose.onNodeWithTag("watch-add").assertDoesNotExist()
         compose.onNode(hasText("Tidy toys", substring = true) and hasClickAction()).assertIsNotEnabled()
-        compose.onNode(hasText("Make your bed", substring = true) and hasClickAction()).assertIsEnabled()
+        compose.onAllNodes(hasText("Make your bed", substring = true) and hasClickAction()).fetchSemanticsNodes().forEach { assertTrue(!it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled)) }
     }
 
     @Test

@@ -74,10 +74,13 @@ fun WatchApp(
                     WearSettingsScreen(onJoin = { navController.navigate(JOIN) }, onSignOut = { standalone?.onSignOut?.invoke() })
                 }
                 composable(JOIN) {
-                    WearJoinScreen(redeem = { standalone?.redeem?.invoke(it) ?: JoinReply.Off }) { id ->
-                        navController.popBackStack(HOME, inclusive = false)
-                        navController.navigate(listRoute(id))
-                    }
+                    WearJoinScreen(
+                        redeem = { code -> standalone?.redeem?.invoke(code) ?: JoinReply.Off },
+                        onJoined = { id ->
+                            navController.popBackStack(HOME, inclusive = false)
+                            navController.navigate(listRoute(id))
+                        },
+                    )
                 }
                 composable(APPROVALS) {
                     WatchApprovalsScreen(current) { listed, action -> review(listed.list, listOf(listed.item.id), action) }

@@ -28,9 +28,9 @@ class WatchGraph(
     listsStorage: BlobStore,
     val phone: WatchPhone,
     private val scope: CoroutineScope,
-    private val tilesChanged: () -> Unit = {},
     /** The server in the phone's place on a standalone watch (W42): pulled at start and every 15 minutes while the app lives. */
     private val standalone: StandaloneWatchPhone? = null,
+    private val tilesChanged: () -> Unit = {},
 ) {
     private val outbox = WatchOutbox(outboxStorage)
     val session: WatchSession = WatchSession(outbox, WatchSnapshotCache(listsStorage, outbox), phone).also { standalone?.attach(it) }

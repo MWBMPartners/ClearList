@@ -59,7 +59,7 @@ class StandaloneTest {
 
     /** A server that answers by method and path prefix, and remembers what it was asked. */
     private class Server : HttpTransport {
-        val requests = mutableListOf<HttpRequest>()
+        val requests = java.util.concurrent.CopyOnWriteArrayList<HttpRequest>()
         val routes = mutableListOf<Pair<(HttpRequest) -> Boolean, (HttpRequest) -> HttpResponse>>()
         var failNext = 0
 
@@ -120,8 +120,8 @@ class StandaloneTest {
         val auth = signedIn()
         val request = server.to("grant_type=id_token").single()
         assertEquals("POST", request.method)
-        assertEquals(WearAuth.sha256Hex(Regex("\"nonce\":\"([0-9a-f]{64})\"").find(request.body!!)!!.groupValues[1]), request.body!!.substringAfter("google-token-for-").substringBefore('"'))
-        assertTrue(request.body!!.contains("\"provider\":\"google\""))
+        assertEquals(WearAuth.sha256Hex(Regex("\"nonce\":\"([0-9a-f]{64})\"").find(request.text)!!.groupValues[1]), request.text.substringAfter("google-token-for-").substringBefore('"'))
+        assertTrue(request.text.contains("\"provider\":\"google\""))
         assertTrue(request.headers["apikey"]!!.startsWith("eyJ"))
         assertTrue(auth.isSignedIn)
         assertEquals(me, auth.userId)
@@ -154,7 +154,7 @@ class StandaloneTest {
         val tokens = runBlocking { (1..4).map { async(Dispatchers.Default) { auth.accessToken() } }.awaitAll() }
         assertEquals(setOf("access-2"), tokens.toSet())
         assertEquals(1, server.to("refresh_token").size)
-        assertTrue(server.to("refresh_token").single().body!!.contains("refresh-1"))
+        assertTrue(server.to("refresh_token").single().text.contains("refresh-1"))
         assertEquals("refresh-2", vault.read()!!.refreshToken)
     }
 
@@ -187,7 +187,7 @@ class StandaloneTest {
         val auth = signedIn()
         auth.signOut()
         assertNull(vault.read())
-        vaultFile.parentFile.mkdirs()
+        vaultFile.parentFile!!.mkdirs()
         vaultFile.writeBytes(byteArrayOf(1, 2, 3))
         assertNull(vault.read())
         assertFalse(WearAuth(vault, server, google, { now }).isSignedIn)
@@ -216,7 +216,7 @@ class StandaloneTest {
             """[{"id":"c1","user_id":"bbbbbbbb-0000-4000-8000-000000000009","name":"Tidy","emoji":"","quantity":1,"unit":"each","category":"other","is_checked":false,"sort_order":1,"deleted_at":null,"assignee_id":"$me","assignee_name":"You"}]""",
         )
         server.on("POST", "rpc/clearlist_list_members") { r ->
-            if (r.body!!.contains("11111111")) {
+            if (r.text.contains("11111111")) {
                 HttpResponse(403, """{"code":"42501","message":"Not a member of this list","hint":"forbidden"}""")
             } else {
                 HttpResponse(200, """{"listId":"22222222-0000-4000-8000-000000000002","myRole":"editor","members":[{"userId":"bbbbbbbb-0000-4000-8000-000000000009","role":"owner","isAdmin":false},{"userId":"$me","role":"editor","isAdmin":false}]}""")
@@ -256,11 +256,11 @@ class StandaloneTest {
         assertEquals("PATCH", patch.method)
         assertTrue(patch.url.contains("&deleted_at=is.null&select=id,is_checked,tick_pending_by,crossed_out_at"))
         assertEquals("return=representation", patch.headers["Prefer"])
-        assertTrue(patch.body!!.contains("\"is_checked\":true") && patch.body!!.contains("\"checked_by\":\"Alex\"") && patch.body!!.contains("\"checked_at\":\"2026-12-19T10:00:00Z\""))
+        assertTrue(patch.text.contains("\"is_checked\":true") && patch.text.contains("\"checked_by\":\"Alex\"") && patch.text.contains("\"checked_at\":\"2026-12-19T10:00:00Z\""))
         // The others are told, without an apikey header (an Edge function, §0.2).
         val notify = server.to("/functions/v1/list-notify").single()
         assertFalse(notify.headers.containsKey("apikey"))
-        assertTrue(notify.body!!.contains("\"kind\":\"collected\""))
+        assertTrue(notify.text.contains("\"kind\":\"collected\""))
     }
 
     @Test
@@ -269,7 +269,7 @@ class StandaloneTest {
         val client = WearStandaloneClient(auth, server, { now })
         server.reply("PATCH", "list_items?id=eq.a1", 200, """[{"id":"a1","is_checked":false,"tick_pending_by":null}]""")
         assertEquals(TickReply.TICKED, runBlocking { client.tick("l", "a1", false) })
-        assertTrue(server.to("list_items?id=eq.a1").last().body!!.contains("\"checked_by\":null"))
+        assertTrue(server.to("list_items?id=eq.a1").last().text.contains("\"checked_by\":null"))
         server.reply("PATCH", "list_items?id=eq.a2", 200, """[{"id":"a2","is_checked":false,"tick_pending_by":"$me"}]""")
         assertEquals(TickReply.PENDING, runBlocking { client.tick("l", "a2", true) })
         server.reply("PATCH", "list_items?id=eq.a3", 200, """[{"id":"a3","is_checked":false,"tick_pending_by":null}]""")
@@ -286,9 +286,9 @@ class StandaloneTest {
         runBlocking { WearStandaloneClient(auth, server, { now }, { ids.removeFirst() }).add("L1", "milk and eggs", 7) }
         val post = server.to("/rest/v1/list_items").single()
         assertEquals("resolution=merge-duplicates,return=minimal", post.headers["Prefer"])
-        assertTrue(post.body!!.contains("\"name\":\"milk\"") && post.body!!.contains("\"name\":\"eggs\""))
-        assertTrue(post.body!!.contains("\"sort_order\":7") && post.body!!.contains("\"sort_order\":8"))
-        assertTrue(post.body!!.contains("\"user_id\":\"$me\"") && post.body!!.contains("\"list_id\":\"l1\""))
+        assertTrue(post.text.contains("\"name\":\"milk\"") && post.text.contains("\"name\":\"eggs\""))
+        assertTrue(post.text.contains("\"sort_order\":7") && post.text.contains("\"sort_order\":8"))
+        assertTrue(post.text.contains("\"user_id\":\"$me\"") && post.text.contains("\"list_id\":\"l1\""))
     }
 
     @Test
@@ -297,7 +297,7 @@ class StandaloneTest {
         server.reply("POST", "rpc/clearlist_review_ticks", 200, """{"confirmed":["x"]}""")
         val client = WearStandaloneClient(auth, server, { now })
         runBlocking { client.review("L1", listOf("X", "Y"), WatchReviewAction.REJECT) }
-        val body = server.to("rpc/clearlist_review_ticks").single().body!!
+        val body = server.to("rpc/clearlist_review_ticks").single().text
         assertTrue(body.contains("\"p_action\":\"reject\"") && body.contains("\"p_list\":\"l1\"") && body.contains("[\"x\",\"y\"]"))
         server.reply("POST", "rpc/clearlist_review_ticks", 403, """{"code":"42501","message":"Only admins can review ticks","hint":"not_admin"}""")
         try {
@@ -323,7 +323,7 @@ class StandaloneTest {
             return runBlocking { client.redeem("abcde-fghjk") }
         }
         assertEquals(JoinReply.Joined("l9"), redeem(200, """{"success":true,"already_member":false,"role":"editor","list_id":"L9","list_name":"Trip"}"""))
-        assertTrue(server.to("rpc/clearlist_redeem_join_code").last().body!!.contains("\"p_code\":\"abcde-fghjk\""))
+        assertTrue(server.to("rpc/clearlist_redeem_join_code").last().text.contains("\"p_code\":\"abcde-fghjk\""))
         assertEquals(JoinReply.Invalid, redeem(200, """{"error":"This code is not valid","code":"invalid_code"}"""))
         assertEquals(JoinReply.Invalid, redeem(400, """{"code":"22023","message":"invalid_code","hint":"invalid_code"}"""))
         assertEquals(JoinReply.RateLimited, redeem(403, """{"code":"42501","message":"rate_limited","hint":"rate_limited"}"""))
@@ -432,6 +432,8 @@ class StandaloneTest {
         // With the switch off no runtime is made, and a watch with no phone is as it always was.
         assertNull(app.standalone)
     }
+
+    private val HttpRequest.text: String get() = body.orEmpty()
 
     private suspend fun eventually(check: () -> Boolean) {
         repeat(500) {

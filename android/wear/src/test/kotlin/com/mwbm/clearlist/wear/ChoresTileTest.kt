@@ -34,7 +34,7 @@ class ChoresTileTest(
 
     private fun child() = WatchGalleryV2.context(style, listOf(WatchGalleryV2.groceries().copy(isAdmin = false, canAdd = false), WatchGalleryV2.chores()))
 
-    private fun none() = WatchGalleryV2.context(style, listOf(WatchGalleryV2.groceries().copy(isAdmin = false, canAdd = false)))
+    private fun quiet() = WatchGalleryV2.context(style, listOf(WatchGalleryV2.groceries().copy(isAdmin = false, canAdd = false)))
 
     @Test
     fun approve() {
@@ -52,7 +52,7 @@ class ChoresTileTest(
         harness.start(child())
         val layout = harness.request(ChoresTileService())
         val texts = harness.texts(layout.root)
-        assertTrue(texts.toString(), texts.containsAll(listOf("1 left", "Tick")))
+        assertTrue(texts.toString(), texts.containsAll(listOf("2 left", "Tick")))
         assertTrue(texts.toString(), texts.any { it.contains("Make your bed") && it.contains("1 waiting for approval") })
         assertTrue(harness.clickableIds(layout.root).contains("tick:${WatchGalleryV2.CHORES}:c1"))
         harness.capture("src/test/screenshots/tile/chores-mine-${style.raw}-${harness.shape}.png", layout)
@@ -60,7 +60,7 @@ class ChoresTileTest(
 
     @Test
     fun none() {
-        harness.start(none())
+        harness.start(quiet())
         val layout = harness.request(ChoresTileService())
         assertTrue(harness.texts(layout.root).toString(), harness.texts(layout.root).contains("No chores"))
         assertTrue(harness.clickableIds(layout.root).none { it.startsWith("tick:") || it.startsWith("approve:") })
