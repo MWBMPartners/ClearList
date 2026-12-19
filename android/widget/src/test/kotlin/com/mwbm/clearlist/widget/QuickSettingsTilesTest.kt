@@ -25,7 +25,13 @@ class QuickSettingsTilesTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val groceries = WidgetListSnapshot.SAMPLE.copy(id = "11111111-1111-4111-8111-111111111111", isReadOnly = false)
     private val chores =
-        groceries.copy(id = "22222222-2222-4222-8222-222222222222", name = "Chores", isPinned = false, items = listOf(item("a")))
+        groceries.copy(
+            id = "22222222-2222-4222-8222-222222222222",
+            name = "Chores",
+            isPinned = false,
+            listType = "todo",
+            items = listOf(item("a")),
+        )
 
     private fun item(id: String) = WidgetItemSnapshot(id, id, "", 1.0, "each", isChecked = false)
 

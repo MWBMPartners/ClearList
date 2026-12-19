@@ -122,6 +122,13 @@ Presentation key: **Push** = navigation push; **Sheet** = bottom sheet (iOS dete
 |---|---|
 | `clearlist://list?id=<trip>&stop=<stop>&day=<yyyy-MM-dd>` | (M9a) Opens the trip and shows that stop's Day for that date (`TripDayLink.parse`, `ContentView.handleOpenListLink`; the widget and reminder taps). An invalid stop or date opens the trip only (to confirm). |
 | `clearlist://list?id=<UUID>` | Opens that list (widget taps). Sets `clearlist.openListID`; HomeView switches to Lists tab and pushes the list once it exists (retries on each save; request expires after 30 s). Every account change removes it (`prepareIdentityTransition`, ServicesSupabaseManager.swift:542); Android's `SharedListAccountTransitions.prepare` does the same (iteration 116). |
+| `clearlist://add?list=<UUID>` | (Widgets P2, docs/widgets/DESIGN.md W21) Opens the list with its add bar focused; if the person can no longer add, the list and the toast "Only admins can add items to this list." Unknown or invisible id: stays on Home. Android: `AppLinkRouter` stores `clearlist.openListAction` = `<list>\|add` before `clearlist.openListID`; the list's screen acts on it once. |
+| `clearlist://shop?list=<UUID>` | The list, then Shopping Mode (a grocery list with items left, not a template or a view-only copy). |
+| `clearlist://review?list=<UUID>` | The list, then the Ticks to Approve sheet (an admin of a shared list); otherwise just the list. |
+| `clearlist://scan` | The receipt scanner (`clearlist.openReceiptScanner`). |
+| `clearlist://inbox` | The Smart Inbox sheet; with Smart Filing off, Home. |
+| `clearlist://group?id=<UUID>` | The group's page, only for a group the account can read (W13). |
+| `clearlist://directions?trip=<UUID>&plan=<UUID>` | Walking directions in the maps app for a plan with a place; else the trip's day; an unknown plan opens the trip; an unknown or archived trip, Home. |
 | `clearlist://addItems?listId=<UUID>&items=a,b,c&recipe=<name>` | Appends comma-separated items to that list (if visible and writable), `recipeSource` = recipe. |
 | `clearlist://recipe?code=<shareCode>` | Fetches a shared recipe + ingredients from Supabase (`recipes`, `recipe_ingredients`), appends to primary grocery list (else first writable list), opens it, logs `recipe_imports`. Errors: "Couldn't Import Recipe". |
 | `clearlist://joinList?token=<t>` | Join a shared list via invite. If not signed in: stores token, alert "Couldn't Join List — Sign in to join this shared list — open Settings → Account to sign in, and you'll join automatically." |

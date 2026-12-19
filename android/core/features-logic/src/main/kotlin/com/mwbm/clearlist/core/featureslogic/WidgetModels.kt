@@ -108,6 +108,14 @@ public object ListWidgetModel {
     /** "+ Alex": who added it, on a shared list, when it wasn't the person. */
     public fun adderChip(item: WidgetItemSnapshot): String? = firstWord(item.addedBy)?.let { "+ $it" }
 
+    /**
+     * Whether a tap on [item]'s checkbox is offered (iOS `ToggleItemIntent.tapIsOffered`, W16): its `tick` is allowed, or pending on an
+     * item that isn't already waiting (that tap asks for approval). A refused tick, a waiting one and a snapshot from before v2
+     * (no `tick`) offer nothing.
+     */
+    public fun tapIsOffered(item: WidgetItemSnapshot): Boolean =
+        item.tick == ItemRules.TICK_ALLOWED || (item.tick == ItemRules.TICK_PENDING && !item.isPending)
+
     /** The assignee, then the adder. */
     public fun chips(item: WidgetItemSnapshot): List<String> = listOfNotNull(assigneeChip(item), adderChip(item))
 

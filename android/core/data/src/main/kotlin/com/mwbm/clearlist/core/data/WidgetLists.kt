@@ -45,9 +45,9 @@ public class WidgetLists(
     private val accountScope: Flow<String>,
     /**
      * Who the person is on a list for the item rules ([SharedListSyncEngine.itemActor]), and a change to what that gives (the
-     * members state) so the widget follows a rules change (docs/widgets/DESIGN.md W10). Default: the owner of every list.
+     * members state) so the widget follows a rules change (docs/widgets/DESIGN.md W10). Default (none): the person's share role on each list.
      */
-    private val actors: Flow<(ClearList) -> ItemActor> = flowOf { _ -> ItemActor.owner() },
+    private val actors: Flow<((ClearList) -> ItemActor)?> = flowOf(null),
     /** The person's account id now (iOS `myUserIDForRules`), for who added, ticked and was given what. */
     private val me: () -> String? = { null },
     /** The Smart Inbox widget's one fact (W26), from the inbox's badge count; until the inbox feeds it, "off". */
@@ -70,7 +70,9 @@ public class WidgetLists(
         emoji.observe(),
         settings.flow(AppSetting.NATIVE_GROCERY_LIST_ID),
         accountScope,
-        engine?.let { e -> e.membersState.map { { list: ClearList -> e.itemActor(list) } } } ?: flowOf { _ -> ItemActor.owner() },
+        engine?.let { e ->
+            e.membersState.map<_, ((ClearList) -> ItemActor)?> { { list: ClearList -> e.itemActor(list) } }
+        } ?: flowOf(null),
         { auth?.currentUserId },
         inbox,
         sharing,

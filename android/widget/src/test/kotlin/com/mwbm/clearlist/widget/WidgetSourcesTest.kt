@@ -51,7 +51,12 @@ class WidgetSourcesTest {
                 val (id, name, emoji, quantity, unit, checked, category) = it.destructured
                 WidgetItemSnapshot(id, name, emoji, quantity.toDouble(), unit, checked.toBoolean(), category)
             }
-        assertEquals(WidgetListSnapshot.SAMPLE.items, items.toList())
+        // The sample offers everything, as iOS's does: `tick: "allowed"` on every row and `canAdd` on the list.
+        assertEquals(WidgetListSnapshot.SAMPLE.items.map { it.copy(tick = null) }, items.toList())
+        assertTrue(WidgetListSnapshot.SAMPLE.items.all { it.tick == "allowed" })
+        assertEquals(true, WidgetListSnapshot.SAMPLE.canAdd)
+        assertTrue(source.contains("""list.canAdd = true; list.isAdmin = true"""))
+        assertTrue(source.contains("""item.tick = "allowed""""))
         assertTrue(source.contains("""id: "preview", name: "Groceries", emoji: "🛒","""))
         assertTrue(source.contains("""accentColorHex: "#34C759", isPinned: true,"""))
     }

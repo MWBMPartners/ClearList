@@ -2,7 +2,9 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.GroupLayout
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
 import java.time.Duration
@@ -165,18 +167,43 @@ class WidgetTest {
     fun `a snapshot that doesn't say it can be changed can't be, as old iOS snapshots`() {
         assertFalse(snapshot(readOnly = null).allowsChanges)
         assertFalse(WidgetListSnapshot.SAMPLE.allowsChanges)
-        assertFalse(WidgetContent.large(snapshot(readOnly = null), now).interactive)
-        assertTrue(WidgetContent.large(snapshot(readOnly = false), now).interactive)
     }
 
     @Test
-    fun `the small widget's ring shows check-off progress, with the count`() {
+    fun `a row offers a tap only where its tick says a tap does something`() {
+        fun row(tick: String?) =
+            WidgetContent
+                .large(
+                    snapshot(items = listOf(WidgetItemSnapshot("1", "Milk", "", 1.0, "each", false, tick = tick))),
+                    now,
+                ).rows
+                .single()
+        assertEquals(WidgetRowState.UNTICKED, row("allowed").state)
+        assertEquals(WidgetRowState.UNTICKED, row("pending").state)
+        // A snapshot from before v2 has no tick and offers nothing; a refused row shows a bullet.
+        assertEquals(WidgetRowState.REFUSED, row(null).state)
+        assertEquals(WidgetRowState.REFUSED, row("refused").state)
+        val waiting = WidgetItemSnapshot("1", "Milk", "", 1.0, "each", false, isPending = true, tick = "pending")
+        assertEquals(WidgetRowState.PENDING, WidgetRow("l", "", waiting, "").state)
+        assertEquals(false, WidgetRow("l", "", waiting, "").tapIsOffered)
+        assertEquals(WidgetRowState.TICKED, WidgetRow("l", "", waiting.copy(isChecked = true, isPending = false), "").state)
+    }
+
+    @Test
+    fun `the small widget's ring shows check-off progress, with the count left`() {
         val small = WidgetContent.small(snapshot())
         assertEquals(0.25, small.ring)
         assertEquals(WidgetRingColor.ACCENT, small.ringColor)
         assertNull(small.budgetPercent)
-        assertEquals("2" to "of 8", small.checkedText to small.totalText)
-        assertEquals(0.0, WidgetContent.small(snapshot(items = emptyList())).ring)
+        assertEquals(6, small.left)
+        assertEquals("6 left", small.leftText)
+        assertFalse(small.isEmpty || small.isDone)
+        val empty = WidgetContent.small(snapshot(items = emptyList()))
+        assertEquals(0.0, empty.ring)
+        assertTrue(empty.isEmpty)
+        val done = WidgetContent.small(snapshot(items = snapshot().items.map { it.copy(isChecked = true) }))
+        assertTrue(done.isDone)
+        assertEquals("Done", done.leftText)
     }
 
     @Test
@@ -213,12 +240,17 @@ class WidgetTest {
     }
 
     @Test
-    fun `the medium widget lists up to four items still to get, three under a countdown`() {
+    fun `the medium widget lists up to four items, unticked first, three under a countdown`() {
         val medium = WidgetContent.medium(snapshot(), now, Locale.UK)
-        assertEquals("2 of 8", medium.countText)
+        assertEquals("6 left", medium.leftText)
         assertNull(medium.countdown)
         assertEquals(listOf("Milk", "Broccoli", "Cheddar", "Orange Juice"), medium.rows.map { it.item.name })
         assertEquals(listOf("2 L", "", "200 g", "1 L"), medium.rows.map { it.quantityText })
+        // "+" shows where the person can add, and links to Quick Add.
+        assertTrue(medium.offersAdd)
+        assertEquals("clearlist://add?list=preview", medium.addLink)
+        assertFalse(WidgetContent.medium(snapshot().copy(canAdd = false), now).offersAdd)
+        assertFalse(WidgetContent.medium(snapshot().copy(canAdd = null), now).offersAdd)
         assertEquals("clearlist://list?id=preview", medium.link)
 
         val counting = WidgetContent.medium(snapshot(event = now.plus(Duration.ofDays(3))), now, Locale.UK)
@@ -230,13 +262,18 @@ class WidgetTest {
     fun `the large widget lists up to eight items, seven under a countdown, each with its list and account`() {
         val items = (1..10).map { WidgetItemSnapshot("$it", "Item $it", "", 1.0, "each", isChecked = it == 2) }
         val large = WidgetContent.large(snapshot(items = items), now, Locale.UK)
-        assertEquals("1 of 10", large.countText)
+        assertEquals("9 left", large.leftText)
         assertEquals((1..10).filter { it != 2 }.take(8).map { "Item $it" }, large.rows.map { it.item.name })
         assertEquals(0.1, large.progress)
         assertTrue(large.rows.all { it.listId == "preview" && it.accountScope == scope })
         assertEquals(7, WidgetContent.large(snapshot(items = items, event = now.plusSeconds(60)), now, Locale.UK).rows.size)
-        // Everything collected: no rows.
-        assertTrue(WidgetContent.large(snapshot(items = items.map { it.copy(isChecked = true) }), now).rows.isEmpty())
+        // Everything collected: "Done", and the ticked rows are still listed, after the ones to get.
+        val done = WidgetContent.large(snapshot(items = items.map { it.copy(isChecked = true) }), now)
+        assertEquals("Done", done.leftText)
+        assertEquals(8, done.rows.size)
+        // The ticked ones follow the unticked ones.
+        val mixed = WidgetContent.large(snapshot(items = items.take(4).map { it.copy(isChecked = it.id in setOf("1", "3")) }), now).rows
+        assertEquals(listOf("Item 2", "Item 4", "Item 1", "Item 3"), mixed.map { it.item.name })
     }
 
     @Test
@@ -347,9 +384,13 @@ class WidgetTest {
                 .toSet(),
         )
         assertFalse(snapshot.items.first { it.id == pending.id.toString() }.isChecked)
-        // The rows the large widget lists are the unticked ones: the pending item is among them and keeps its mark.
+        // The rows the large widget lists put the unticked ones first: the pending item is among them and keeps its mark, and still
+        // counts as left (W12).
         val rows = WidgetContent.large(snapshot, Instant.parse("2026-12-18T10:00:00Z")).rows
-        assertEquals(mapOf("Bins" to true, "Dishes" to false), rows.associate { it.item.name to it.item.isPending })
+        assertEquals(mapOf("Bins" to true, "Dishes" to false, "Floor" to false), rows.associate { it.item.name to it.item.isPending })
+        // The snapshot's own order (the list's, with the waiting tick after the plain one), ticked ones last.
+        assertEquals(listOf("Dishes", "Bins", "Floor"), rows.map { it.item.name })
+        assertEquals(2, ListWidgetModel.left(snapshot))
     }
 
     /** The widget's picker and the watch leave a group root out: it holds no items (docs/groups/DESIGN.md D40). */
@@ -369,5 +410,158 @@ class WidgetTest {
         val outside = ClearList(name = "Groceries")
         val data = WidgetSnapshots.of(listOf(group, inside, outside), emptyMap(), emptyMap(), "alice", "")
         assertEquals(mapOf("Packing" to "Holiday", "Groceries" to null), data.lists.associate { it.name to it.groupName })
+    }
+    // Snapshot v2 (docs/widgets/DESIGN.md §4.2, W10, W12): ports of iOS WidgetSnapshotV2Tests.
+
+    private val me = "00000000-0000-4000-a000-000000000002"
+    private val alex = "00000000-0000-4000-a000-000000000001"
+
+    private fun shared(
+        rules: ListRules = ListRules(),
+        role: ShareRole = ShareRole.EDITOR,
+    ) = ClearList(id = id(7), name = "Chores", isSharedRemotely = true, shareRole = role, sharedAccountScope = scope, rules = rules)
+
+    private fun v2(
+        list: ClearList,
+        vararg items: ListItem,
+        actor: ItemActor? = null,
+    ): WidgetListSnapshot =
+        WidgetSnapshots
+            .of(
+                listOf(list),
+                mapOf(list.key to items.toList()),
+                emptyMap(),
+                scope,
+                "",
+                actor?.let { a ->
+                    { _: ClearList -> a }
+                },
+                me,
+            ).lists
+            .single()
+
+    @Test
+    fun `a personal list offers everything`() {
+        val list = list(1, "Groceries", ListType.GROCERY)
+        val snapshot = v2(list, ListItem(name = "Milk"), ListItem(name = "Eggs", isChecked = true))
+        assertEquals(true, snapshot.canAdd)
+        assertEquals(true, snapshot.isAdmin)
+        assertEquals(false, snapshot.isShared)
+        assertEquals(false, snapshot.needsApproval)
+        assertEquals("grocery", snapshot.listType)
+        assertEquals(listOf("allowed", "allowed"), snapshot.items.map { it.tick })
+    }
+
+    @Test
+    fun `approval lists hold a member's tick and allow an admin's`() {
+        val list = shared(ListRules(tickApproval = true))
+        val item = ListItem(name = "Bins", addedByUserId = alex)
+        val member = v2(list, item, actor = ItemActor(me, ShareRole.EDITOR, isAdmin = false))
+        assertEquals("pending", member.items.single().tick)
+        assertEquals(true, member.needsApproval)
+        assertEquals(false, member.isAdmin)
+        val admin = v2(list, item, actor = ItemActor(me, ShareRole.EDITOR, isAdmin = true))
+        assertEquals("allowed", admin.items.single().tick)
+        assertEquals(true, admin.isAdmin)
+    }
+
+    @Test
+    fun `rules that forbid a tick refuse it for others' items only`() {
+        val list = shared(ListRules(membersTick = false))
+        val actor = ItemActor(me, ShareRole.EDITOR, isAdmin = false)
+        val snapshot = v2(list, ListItem(name = "Theirs", addedByUserId = alex), ListItem(name = "Mine", addedByUserId = me), actor = actor)
+        assertEquals(mapOf("Theirs" to "refused", "Mine" to "allowed"), snapshot.items.associate { it.name to it.tick })
+        // A ticked item the person may not untick is refused too.
+        val ticked = v2(list, ListItem(name = "Done", addedByUserId = alex, isChecked = true), actor = actor)
+        assertEquals("refused", ticked.items.single().tick)
+    }
+
+    @Test
+    fun `pending ticks name the ticker only to admins and the ticker`() {
+        val list = shared(ListRules(tickApproval = true))
+
+        fun waiting(by: String) = ListItem(name = "Bins", tickPendingBy = by, tickPendingAt = now, tickPendingName = "Sam Jones")
+        val member = ItemActor(me, ShareRole.EDITOR, isAdmin = false)
+        val other = v2(list, waiting(alex), actor = member).items.single()
+        assertNull(other.pendingBy)
+        assertNull(other.pendingMine)
+        assertEquals(true, other.isPending)
+        assertEquals(now, other.pendingAt)
+        val own = v2(list, waiting(me), actor = member).items.single()
+        assertEquals("Sam Jones", own.pendingBy)
+        assertEquals(true, own.pendingMine)
+        val admin = v2(list, waiting(alex), actor = ItemActor(me, ShareRole.EDITOR, isAdmin = true)).items.single()
+        assertEquals("Sam Jones", admin.pendingBy)
+        assertNull(admin.pendingMine)
+    }
+
+    @Test
+    fun `people are named only when known to be someone else`() {
+        val list = shared()
+        val snapshot =
+            v2(
+                list,
+                ListItem(name = "A", addedBy = "Alex Smith", addedByUserId = alex, assignedTo = "Sam", assignedToUserId = me.uppercase()),
+                ListItem(name = "B", addedBy = "Sam", addedByUserId = me.uppercase()),
+                ListItem(name = "C", addedBy = "Someone"),
+            ).items
+        val byName = snapshot.associateBy { it.name }
+        assertEquals("Alex Smith", byName.getValue("A").addedBy)
+        assertEquals(true, byName.getValue("A").assignedToMe)
+        assertEquals("Sam", byName.getValue("A").assignee)
+        // The person's own, and an author this device hasn't read yet, stay unnamed.
+        assertNull(byName.getValue("B").addedBy)
+        assertNull(byName.getValue("C").addedBy)
+        // A personal list never names an adder.
+        assertNull(v2(list(1, "Mine"), ListItem(name = "D", addedBy = "Alex", addedByUserId = alex)).items.single().addedBy)
+    }
+
+    @Test
+    fun `a viewer is refused everything`() {
+        val snapshot = v2(shared(role = ShareRole.VIEWER), ListItem(name = "A"), ListItem(name = "B", isChecked = true))
+        assertEquals(false, snapshot.canAdd)
+        assertEquals(false, snapshot.isAdmin)
+        assertEquals(listOf("refused", "refused"), snapshot.items.map { it.tick })
+    }
+
+    @Test
+    fun `only readable live groups are listed, with their visible lists in order`() {
+        fun group(
+            n: Int,
+            name: String,
+            archived: Boolean = false,
+        ) = ClearList(id = id(n), name = name, layout = GroupLayout.GROUP, isArchived = archived)
+
+        val open = group(10, "Holiday")
+        val gone = group(11, "Old", archived = true)
+        val first = list(1, "Packing").copy(groupId = open.id)
+        val second = list(2, "Tickets").copy(groupId = open.id)
+        val outside = list(3, "Elsewhere")
+        val all = listOf(open, gone, first, second, outside)
+        val roots = WidgetSnapshots.visibleGroups(all, scope)
+        assertEquals(listOf("Holiday"), roots.map { it.name })
+        val data = WidgetSnapshots.of(all, emptyMap(), emptyMap(), scope, "")
+        val groups = WidgetSnapshots.groups(roots, data)
+        assertEquals(listOf(listOf(first.id.toString(), second.id.toString())), groups.map { it.listIDs })
+        assertEquals(open.id.toString(), data.lists.first { it.name == "Packing" }.groupId)
+        assertNull(data.lists.first { it.name == "Elsewhere" }.groupId)
+    }
+
+    @Test
+    fun `a snapshot from before v2 offers nothing`() {
+        // No snapshot file on Android: the v2 fields are read from Room, and a row without a tick offers nothing.
+        val old = WidgetItemSnapshot("1", "Milk", "", 1.0, "each", false)
+        assertNull(old.tick)
+        assertEquals(false, ListWidgetModel.tapIsOffered(old))
+        assertNull(WidgetListSnapshot.SAMPLE.copy(canAdd = null).canAdd)
+    }
+
+    @Test
+    fun `timelines never run backwards`() {
+        val zone = ZoneId.of("Europe/London")
+        val dates = WidgetTimelines.listDates(now.plusSeconds(7_200), listOf(now), now, zone)
+        assertEquals(dates.sorted(), dates)
+        assertEquals(dates.size, dates.toSet().size)
+        assertEquals(now, dates.first())
     }
 }

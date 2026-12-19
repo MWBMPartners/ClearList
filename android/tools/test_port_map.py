@@ -852,6 +852,58 @@ MANUAL += """
 theGroupsOwnRowPullsTheGroupEvenOnOurOwnEcho = P GroupRealtimeTest › the group's own row pulls the group even when this account wrote it
 """
 
+# Widgets Phase 2 part A (docs/widgets/DESIGN.md "Build notes (WA-2a)"): the iOS suites of WI-1 and WI-2a.
+MANUAL += """
+## CompanionRules
+theIntentOffersATapOnlyWhenTheSnapshotSaysSo = P WidgetTest › a row offers a tap only where its tick says a tap does something
+
+## DeepLinkRoute
+everyRouteParses = P DeepLinkTest › every widget route parses
+idsComeBackLowercaseAndAnyParameterOrderWorks = P DeepLinkTest › widget ids come back lowercase and any parameter order works
+aLinkWithoutItsParameterOrWithAnIdThatIsNotAUUIDIsNotARoute = P DeepLinkTest › a widget link without its parameter or with an id that is not a UUID is no route
+otherSchemesAndHostsAreLeftToTheirOwnHandlers = P DeepLinkTest › other hosts and schemes are left to their own handlers
+aRouteBuildsTheURLTheWidgetsLinkTo = P WidgetContentTest › the medium widget shows the assignee only, and the plus where the person can add
+aRequestIsHandedToTheListThatOpensAndConsumedOnce = P ListDetailOpenActionsViewModelTest › a request for this list is delivered once and cleared
+eachActionRoundTripsAndAnUnknownOneIsDropped = P AppLinksTest › a request is for its own list only, and an unknown action is nothing
+aHandOffWithNoRequestAttachesNothing = N Android binds the request to its list when the link is handled (clearlist.openListAction is "<list>|<action>"), so there is no hand-off step to skip
+clearingEndsAWaitingRequest = P HomeViewModelTest › a widget link's request for a list that never opens is dropped with it
+theControlsKeysAreTheOnesTheDesignNames = N the keys are iOS UserDefaults routes for Controls; Android's are AppSetting keys, listed in AppSettings and cleared in forgetOpenRequests
+aPlanWithAPlaceOpensAppleMapsWalking = P WidgetLinksRoomTest › a plan with a place goes to the maps app
+aPlanWithoutAPlaceOpensTheTripsDay = P WidgetLinksRoomTest › a plan without a place opens the trip's day
+anUnknownPlanOpensTheTripAndAnUnknownTripOpensHome = P WidgetLinksRoomTest › an unknown plan opens the trip, an unknown or archived trip opens Home
+aPlanOfAnotherTripDoesNotLeakItsPlace = P WidgetLinksRoomTest › a plan of another trip does not leak its place
+anArchivedTripOpensHome = P WidgetLinksRoomTest › an unknown plan opens the trip, an unknown or archived trip opens Home
+aGroupRequestOpensOnlyAVisibleGroup = P AppLinksTest › a group opens only when the account can read it
+
+## WidgetModels
+everySharedVectorHolds = P WidgetVectorsTest › every case of WidgetVectors json gives the same answer as iOS
+theKindsAreDistinctAndTheSnapshotFeedsFour = N iOS WidgetKit kind strings; Android's widgets are Glance classes with their own receivers
+
+## WidgetSnapshotV2
+aListOnlyMembersSnapshotHasNeitherGroupField = P WidgetToggleTest › a list's group is named only when the account can read the group, and the groups flow says so
+groupNameAndIDReachTheSnapshotAndItsEncoding = P WidgetToggleTest › a list's group is named only when the account can read the group, and the groups flow says so
+onlyReadableLiveGroupsAreListed = P WidgetTest › only readable live groups are listed, with their visible lists in order
+theGroupsKeyListsTheVisibleListsOfEachGroup = P WidgetTest › only readable live groups are listed, with their visible lists in order
+anOlderSnapshotDecodesWithNothingOffered = P WidgetTest › a snapshot from before v2 offers nothing
+v2FieldsRoundTripAndTheFlagsAreWrittenOnlyWhenTrue = N Android has no snapshot file or encoding: the widget reads the v2 fields from Room (WidgetLists)
+
+## WidgetStyleResolver
+matchAppFollowsTheMirroredStyle = P WidgetLookTest › Match App takes the app's style, and unknown is Native
+anUnknownOrMissingMirrorIsNative = P WidgetLookTest › Match App takes the app's style, and unknown is Native
+aFixedStyleIgnoresTheApp = P WidgetLookTest › a fixed style ignores the app's
+fillsOnlyInFullColourWithTheBackground = P WidgetLookTest › Android always fills, and Ledger's and Compact's counts are monospace
+accessoryFamiliesUseTheSystemFont = N Android has no accessory families (docs/widgets/DESIGN.md section 3.6); the vector cases still run in WidgetVectorsTest
+styleChoicesMatchTheAppEnumsRawValues = P WidgetLookTest › a saved choice reads back, and none or an unknown one is Match App
+
+## WidgetStyleTokens
+widgetFillMatchesThePinnedTable = P ListColorsTest › widget fill and pastel pin the design's table
+pastelMatchesThePinnedTable = P ListColorsTest › widget fill and pastel pin the design's table
+whiteReadsOnWidgetFillAtSixToOne = P ListColorsTest › white reads on the widget fill at 6 to 1 in light mode and its secondary text 4_88 to 1 in both
+pastelIsLightenedDarkEqualsSoftsDarkBase = P ListColorsTest › widget fill and pastel pin the design's table
+listColorsExposeBothTokens = P ListColorsTest › widget fill and pastel pin the design's table
+styleMirrorHoldsAValidStyle = N iOS App Group mirror of the app style; Android's widget reads AppSetting.APP_STYLE directly
+"""
+
 
 def tokens(name):
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)

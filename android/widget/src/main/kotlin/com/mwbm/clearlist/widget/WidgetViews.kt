@@ -52,14 +52,17 @@ import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
+import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
+import com.mwbm.clearlist.core.featureslogic.ListWidgetModel
 import com.mwbm.clearlist.core.featureslogic.WidgetContent
 import com.mwbm.clearlist.core.featureslogic.WidgetCountdown
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetRingColor
 import com.mwbm.clearlist.core.featureslogic.WidgetRow
+import com.mwbm.clearlist.core.featureslogic.WidgetRowState
 import com.mwbm.clearlist.core.platform.AppEntry
 import com.mwbm.clearlist.widget.theme.LookStyle
 import com.mwbm.clearlist.widget.theme.Shape
@@ -155,11 +158,28 @@ internal fun Context.spokenSummary(snapshot: WidgetListSnapshot): String {
     }
 }
 
+/** What a hidden name is drawn as (docs/widgets/DESIGN.md W25): RemoteViews can't react to the lock state, so it is always this. */
+internal const val HIDDEN_NAME: String = "•••"
+
+/** [text], or [HIDDEN_NAME] when the widget hides names (the keyguard's Hide on Lock Screen). */
+internal fun hidden(
+    text: String,
+    hide: Boolean,
+): String = if (hide) HIDDEN_NAME else text
+
+/** What a screen reader says for a whole widget: its summary, or no names at all when they are hidden. */
+internal fun Context.spoken(
+    snapshot: WidgetListSnapshot,
+    hide: Boolean,
+): String = if (hide) getString(R.string.widget_hidden) else spokenSummary(snapshot)
+
 /** A row's one phrase for a screen reader: "🥛 Milk, 2 L" (iOS combines the emoji, name and quantity). */
 private fun spokenRow(
     context: Context,
     row: WidgetRow,
+    hide: Boolean = false,
 ): String {
+    if (hide) return context.getString(R.string.widget_hidden)
     val spoken =
         if (row.quantityText.isEmpty()) "${row.item.emoji} ${row.item.name}" else "${row.item.emoji} ${row.item.name}, ${row.quantityText}"
     // A tick waiting for an admin says so (docs/groups/DESIGN.md D40): the clock is not read out.
@@ -269,6 +289,7 @@ private fun ringColor(
 internal fun SmallWidget(
     skin: WidgetSkin,
     content: WidgetContent.Small,
+    hide: Boolean = false,
 ) {
     val context = LocalContext.current
     val s = content.snapshot
@@ -282,7 +303,7 @@ internal fun SmallWidget(
         }
     Column(
         // The ring, count, emoji and name are one sentence, not four fragments.
-        modifier = GlanceModifier.fillMaxSize().opensList(context, content.link, context.spokenSummary(s)),
+        modifier = GlanceModifier.fillMaxSize().opensList(context, content.link, context.spoken(s, hide)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -290,28 +311,47 @@ internal fun SmallWidget(
             Image(provider = ImageProvider(ring), contentDescription = null, modifier = GlanceModifier.size(m.ringPoints.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val percent = content.budgetPercent
-                if (percent != null) {
-                    Text(percent, style = skin.countStyle(p.text, fixed(m.countPoints - 2f)))
-                    Text(
-                        context.getString(R.string.widget_budget),
-                        style = TextStyle(color = p.textSecondary, fontSize = fixed(10f), fontWeight = FontWeight.Medium),
-                    )
-                } else {
-                    Text(content.checkedText, style = skin.countStyle(p.text, fixed(m.countPoints)))
-                    Text(
-                        content.totalText,
-                        style = TextStyle(color = p.textSecondary, fontSize = fixed(m.captionPoints), fontWeight = FontWeight.Medium),
-                    )
+                val caption = TextStyle(color = p.textSecondary, fontSize = fixed(m.captionPoints), fontWeight = FontWeight.Medium)
+                when {
+                    percent != null -> {
+                        Text(percent, style = skin.countStyle(p.text, fixed(m.countPoints - 2f)))
+                        Text(
+                            context.getString(R.string.widget_budget),
+                            style = TextStyle(color = p.textSecondary, fontSize = fixed(10f), fontWeight = FontWeight.Medium),
+                        )
+                    }
+                    // OWNER REVIEW: "Add items in ClearList", inside the ring at 0.
+                    content.isEmpty ->
+                        Text(
+                            context.getString(R.string.widget_no_items),
+                            style =
+                                TextStyle(
+                                    color = p.textSecondary,
+                                    fontSize = fixed(9f),
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                ),
+                            maxLines = 3,
+                            modifier = GlanceModifier.width((m.ringPoints - 2 * m.ringStroke - 8f).dp),
+                        )
+                    content.isDone -> {
+                        Symbol("checkmark", 19f, ColorProvider(skin.solid(context, p.ringProgress)))
+                        Text(context.getString(R.string.widget_done), style = caption)
+                    }
+                    else -> {
+                        Text("${content.left}", style = skin.countStyle(p.text, fixed(m.countPoints)))
+                        Text(context.getString(R.string.widget_left), style = caption)
+                    }
                 }
             }
         }
         Spacer(GlanceModifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Marker(skin, context)
-            Text(s.emoji, style = TextStyle(fontSize = fixed(13f)))
+            Text(hidden(s.emoji, hide), style = TextStyle(fontSize = fixed(13f)))
             Spacer(GlanceModifier.width(4.dp))
             Text(
-                s.name,
+                hidden(s.name, hide),
                 style = TextStyle(color = p.text, fontSize = fixed(12f), fontWeight = weight(medium = true)),
                 maxLines = 1,
             )
@@ -329,8 +369,10 @@ private fun Marker(
     val color = skin.palette.marker?.resolve(context) ?: return
     val density = context.resources.displayMetrics.density
     val dot = remember(color, points, density) { shapeBitmap(Shape.CIRCLE, points, null, color, density) }
-    Image(ImageProvider(dot), contentDescription = null, modifier = GlanceModifier.size(points.dp))
-    Spacer(GlanceModifier.width(5.dp))
+    // One child, with its gap as padding: Glance draws at most ten children in a row.
+    Box(GlanceModifier.padding(end = 5.dp)) {
+        Image(ImageProvider(dot), contentDescription = null, modifier = GlanceModifier.size(points.dp))
+    }
 }
 
 /** The ring: its track and the arc from the top, clockwise, with round ends (Ledger's are butt). */
@@ -388,35 +430,202 @@ internal fun shapeBitmap(
     return bitmap
 }
 
+/** The shape of a style's "+" button (§3.1): a circle, Ledger's square, Compact's rounded square. */
+internal enum class PlusShape { CIRCLE, SQUARE, ROUNDED }
+
+internal fun plusShape(style: LookStyle): PlusShape =
+    when (style) {
+        LookStyle.LEDGER -> PlusShape.SQUARE
+        LookStyle.COMPACT -> PlusShape.ROUNDED
+        else -> PlusShape.CIRCLE
+    }
+
+/** The "+" button of [points]: [fill] (or none), a 1 dp [border] (Ledger) and a bold plus in [glyph] (iOS `WidgetPlus`). */
+internal fun plusBitmap(
+    shape: PlusShape,
+    points: Float,
+    fill: Color?,
+    border: Color?,
+    glyph: Color,
+    density: Float,
+): Bitmap {
+    val size = (points * density).roundToInt().coerceAtLeast(1)
+    val bitmap = createBitmap(size, size)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val bounds = RectF(0f, 0f, size.toFloat(), size.toFloat())
+    val radius = 6f * density
+
+    fun draw(rect: RectF) =
+        when (shape) {
+            PlusShape.CIRCLE -> canvas.drawOval(rect, paint)
+            PlusShape.SQUARE -> canvas.drawRect(rect, paint)
+            PlusShape.ROUNDED -> canvas.drawRoundRect(rect, radius, radius, paint)
+        }
+    if (fill != null) {
+        paint.color = fill.toArgb()
+        draw(bounds)
+    }
+    if (border != null) {
+        paint.color = border.toArgb()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = density
+        draw(RectF(density / 2, density / 2, size - density / 2, size - density / 2))
+    }
+    // The glyph: a font of half the button's size, bold.
+    paint.style = Paint.Style.STROKE
+    paint.color = glyph.toArgb()
+    paint.strokeWidth = size * 0.1f
+    paint.strokeCap = Paint.Cap.ROUND
+    val centre = size / 2f
+    val arm = size * 0.2f
+    canvas.drawLine(centre - arm, centre, centre + arm, centre, paint)
+    canvas.drawLine(centre, centre - arm, centre, centre + arm, paint)
+    return bitmap
+}
+
+/**
+ * A ticked checkbox of [points] (§3.1): a filled circle (Ledger's a filled square) with the check knocked out of it in
+ * [knockout], the colour behind it, as `checkmark.circle.fill` and Ledger's check in `onCTA` read.
+ */
+internal fun tickedBitmap(
+    shape: Shape,
+    points: Float,
+    fill: Color,
+    knockout: Color,
+    density: Float,
+): Bitmap {
+    val size = (points * density).roundToInt().coerceAtLeast(1)
+    val bitmap = createBitmap(size, size)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() }
+    val bounds = RectF(0f, 0f, size.toFloat(), size.toFloat())
+    if (shape == Shape.CIRCLE) canvas.drawOval(bounds, paint) else canvas.drawRect(bounds, paint)
+    paint.style = Paint.Style.STROKE
+    paint.color = knockout.toArgb()
+    paint.strokeWidth = size * 0.12f
+    paint.strokeCap = Paint.Cap.ROUND
+    paint.strokeJoin = Paint.Join.ROUND
+    val check = android.graphics.Path()
+    check.moveTo(size * 0.27f, size * 0.53f)
+    check.lineTo(size * 0.44f, size * 0.69f)
+    check.lineTo(size * 0.74f, size * 0.33f)
+    canvas.drawPath(check, paint)
+    return bitmap
+}
+
 // Medium and large: the header, the countdown, a divider, the rows.
 
+/** The mini ring and "5 left" at the header's right, then "+" where the person can add (iOS `ListWidgetHeader`). */
 @Composable
 private fun Header(
     skin: WidgetSkin,
-    emoji: String,
-    name: String,
-    count: String,
+    content: WidgetContent,
+    hide: Boolean,
     points: Float,
+    ringPoints: Float,
+    ringStroke: Float,
     countPoints: Float,
-    summary: String,
+    plusPoints: Float,
 ) {
     val context = LocalContext.current
     val p = skin.palette
+    val s = content.snapshot
+    val density = context.resources.displayMetrics.density
+    val ledger = skin.look.style == LookStyle.LEDGER
+    val progress = p.ringProgress.resolve(context)
+    val track = p.ringTrack.resolve(context)
+    val ring =
+        remember(s.progress, progress, track, density, skin.metrics, ringPoints, ringStroke) {
+            ringBitmap(s.progress, progress, track, ringPoints, if (ledger) 1f else ringStroke, skin.metrics.roundCaps, density)
+        }
+    // Tall enough for the "+" button's visual size (iOS lets it overflow its 22 pt header; a RemoteViews child can't).
+    val height = maxOf(points * LINE_HEIGHT, plusPoints).dp
     Row(
-        modifier = GlanceModifier.fillMaxWidth().height((points * LINE_HEIGHT).dp).semantics { contentDescription = summary },
+        modifier = GlanceModifier.fillMaxWidth().height(height).semantics { contentDescription = context.spoken(s, hide) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Marker(skin, context)
-        Text(emoji, style = TextStyle(fontSize = fixed(points)))
-        Spacer(GlanceModifier.width(5.dp))
+        Text(hidden(s.emoji, hide), style = TextStyle(fontSize = fixed(points)), modifier = GlanceModifier.padding(end = 5.dp))
         Text(
-            name,
+            hidden(s.name, hide),
             style = TextStyle(color = p.text, fontSize = fixed(points), fontWeight = FontWeight.Bold),
             maxLines = 1,
             modifier = GlanceModifier.defaultWeight(),
         )
-        Spacer(GlanceModifier.width(5.dp))
-        Text(count, style = skin.countStyle(p.textSecondary, fixed(countPoints), FontWeight.Normal))
+        Box(GlanceModifier.padding(horizontal = 5.dp)) {
+            Image(ImageProvider(ring), contentDescription = null, modifier = GlanceModifier.size(ringPoints.dp))
+        }
+        Text(content.leftText, style = skin.countStyle(p.textSecondary, fixed(countPoints), FontWeight.Normal), maxLines = 1)
+        if (content.offersAdd) PlusButton(skin, content.addLink, plusPoints, height)
+    }
+}
+
+/** The "+" button: its style's shape and colours, a link to Quick Add (W20, W21), 44 wide to touch and as tall as the header. */
+@Composable
+private fun PlusButton(
+    skin: WidgetSkin,
+    link: String,
+    points: Float,
+    height: Dp,
+) {
+    val context = LocalContext.current
+    val p = skin.palette
+    val density = context.resources.displayMetrics.density
+    val fill = p.plusFill?.resolve(context)
+    val border = p.plusBorder?.resolve(context)
+    val glyph = p.plusGlyph.resolve(context)
+    val shape = plusShape(skin.look.style)
+    val button = remember(shape, fill, border, glyph, points, density) { plusBitmap(shape, points, fill, border, glyph, density) }
+    Box(
+        modifier =
+            GlanceModifier
+                .width(PLUS_TOUCH_WIDTH)
+                .height(height)
+                .semantics {
+                    testTag = PLUS_TAG
+                    contentDescription = context.getString(R.string.widget_add_item)
+                }.clickable(openList(context, link)),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Image(ImageProvider(button), contentDescription = null, modifier = GlanceModifier.size(points.dp))
+    }
+}
+
+/** The "+" button's tap width (44 pt on iOS). */
+private val PLUS_TOUCH_WIDTH: Dp = 44.dp
+
+/** The "+" button. */
+internal const val PLUS_TAG: String = "widget-plus"
+
+/** A name chip: the style's shape, a short name in `chipText` (iOS `WidgetChip`). */
+@Composable
+private fun Chip(
+    skin: WidgetSkin,
+    text: String,
+    /** The gap before it, as padding on a box of its own, so it takes no background and the row's children stay few. */
+    gap: Dp = 0.dp,
+) {
+    val p = skin.palette
+    val compact = skin.look.style == LookStyle.COMPACT
+    val label = TextStyle(color = p.chipText, fontSize = fixed(if (compact) 10f else 11f))
+    val border = p.chipBorder
+    val fill = p.chipFill
+    val round = skin.look.style != LookStyle.LEDGER && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val radius = if (compact) 8.dp else 9.dp
+
+    fun GlanceModifier.shaped(): GlanceModifier = if (round) cornerRadius(radius) else this
+    val inner = GlanceModifier.padding(horizontal = 6.dp, vertical = 2.dp)
+    Box(GlanceModifier.padding(start = gap)) {
+        when {
+            // Ledger: a square outline and no fill.
+            border != null ->
+                Box(GlanceModifier.background(border).padding(1.dp)) {
+                    Box(GlanceModifier.background(p.container).then(inner)) { Text(text, style = label, maxLines = 1) }
+                }
+            fill != null -> Box(GlanceModifier.shaped().background(fill).then(inner)) { Text(text, style = label, maxLines = 1) }
+            else -> Box(inner) { Text(text, style = label, maxLines = 1) }
+        }
     }
 }
 
@@ -453,6 +662,23 @@ private fun RowsPanel(
     Box(modifier = rounded.fillMaxWidth().background(panel).padding(horizontal = 10.dp, vertical = 4.dp)) { content() }
 }
 
+/** The line a list with no items shows where the rows would be (OWNER REVIEW: "Add items in ClearList"). */
+@Composable
+private fun NoItemsLine(skin: WidgetSkin) {
+    val context = LocalContext.current
+    Box(modifier = GlanceModifier.fillMaxWidth().height(NO_ITEMS_HEIGHT), contentAlignment = Alignment.Center) {
+        Text(
+            context.getString(R.string.widget_no_items),
+            style = TextStyle(color = skin.palette.textSecondary, fontSize = fixed(13f), textAlign = TextAlign.Center),
+        )
+    }
+}
+
+private val NO_ITEMS_HEIGHT: Dp = 60.dp
+
+/** The line of an empty list's rows. */
+internal const val NO_ITEMS_TAG: String = "widget-no-items"
+
 /** Glance draws at most ten children in a column, and a row with its rule is two: the rows go in columns of [CHUNK] each. */
 private const val CHUNK = 4
 
@@ -471,52 +697,103 @@ private fun RowsColumn(
     }
 }
 
+/** A row's name: struck through and in the ticked colour once it is ticked (iOS `tickedText`). */
+@Composable
+private fun RowName(
+    skin: WidgetSkin,
+    row: WidgetRow,
+    hide: Boolean,
+    points: Float,
+    modifier: GlanceModifier,
+) {
+    val ticked = row.item.isChecked
+    Text(
+        hidden(row.item.name, hide),
+        style =
+            TextStyle(
+                color = if (ticked) skin.palette.textTicked else skin.palette.text,
+                fontSize = fixed(points),
+                textDecoration = if (ticked) TextDecoration.LineThrough else TextDecoration.None,
+            ),
+        maxLines = 1,
+        modifier = modifier,
+    )
+}
+
 @Composable
 internal fun MediumWidget(
     skin: WidgetSkin,
     content: WidgetContent.Medium,
     now: Instant,
+    hide: Boolean = false,
 ) {
     val context = LocalContext.current
     val s = content.snapshot
     val p = skin.palette
     val m = skin.metrics
     Column(modifier = GlanceModifier.fillMaxSize().opensList(context, content.link)) {
-        Header(skin, s.emoji, s.name, content.countText, points = m.mediumName, countPoints = 12f, summary = context.spokenSummary(s))
-        Spacer(GlanceModifier.height(6.dp))
+        Header(skin, content, hide, m.mediumName, ringPoints = 18f, ringStroke = 2.5f, countPoints = 12f, plusPoints = 26f)
+        Spacer(GlanceModifier.height(5.dp))
         content.countdown?.let {
             Countdown(skin, it, now)
             Spacer(GlanceModifier.height(5.dp))
         }
         HeaderRule(skin)
         Spacer(GlanceModifier.height(5.dp))
-        // In a column of their own: Glance draws at most ten children in one.
-        RowsPanel(skin) {
-            RowsColumn(content.rows) { index, row ->
-                if (index > 0) RowSeparator(skin)
-                Row(
-                    modifier =
-                        GlanceModifier.fillMaxWidth().height(m.mediumRowHeight).semantics {
-                            contentDescription = spokenRow(context, row)
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(row.item.emoji, style = TextStyle(fontSize = fixed(m.mediumEmoji)))
-                    Spacer(GlanceModifier.width(6.dp))
-                    Text(
-                        row.item.name,
-                        style = TextStyle(color = p.text, fontSize = fixed(m.mediumText)),
-                        maxLines = 1,
-                        modifier = GlanceModifier.defaultWeight(),
-                    )
-                    if (row.quantityText.isNotEmpty()) {
+        if (s.items.isEmpty()) {
+            Box(GlanceModifier.semantics { testTag = NO_ITEMS_TAG }) { NoItemsLine(skin) }
+        } else {
+            // In a column of their own: Glance draws at most ten children in one.
+            RowsPanel(skin) {
+                RowsColumn(content.rows) { index, row ->
+                    if (index > 0) RowSeparator(skin)
+                    Row(
+                        modifier =
+                            GlanceModifier.fillMaxWidth().height(m.mediumRowHeight).semantics {
+                                testTag = rowTag(row.item.id)
+                                contentDescription = spokenRow(context, row, hide)
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Medium rows aren't tappable: only the clock and the bullet say anything.
+                        when (row.state) {
+                            WidgetRowState.PENDING -> {
+                                Symbol("clock", 11f, ColorProvider(skin.solid(context, p.pending)))
+                                Spacer(GlanceModifier.width(6.dp))
+                            }
+                            WidgetRowState.REFUSED -> {
+                                Bullet(skin, 11f)
+                                Spacer(GlanceModifier.width(6.dp))
+                            }
+                            else -> Unit
+                        }
+                        Text(hidden(row.item.emoji, hide), style = TextStyle(fontSize = fixed(m.mediumEmoji)))
                         Spacer(GlanceModifier.width(6.dp))
-                        Text(row.quantityText, style = TextStyle(color = p.textSecondary, fontSize = fixed(11f)))
-                    }
-                    // A pending tick shows unticked, with a clock where the row has room (docs/groups/DESIGN.md D40).
-                    if (row.item.isPending) {
-                        Spacer(GlanceModifier.width(6.dp))
-                        Symbol("clock", 11f, ColorProvider(skin.solid(context, p.pending)))
+                        RowName(skin, row, hide, m.mediumText, GlanceModifier.defaultWeight())
+                        ListWidgetModel.assigneeChip(row.item)?.let {
+                            Spacer(GlanceModifier.width(6.dp))
+                            Chip(skin, hidden(it, hide))
+                        }
+                        if (row.quantityText.isNotEmpty()) {
+                            Spacer(GlanceModifier.width(6.dp))
+                            Text(
+                                row.quantityText,
+                                style =
+                                    TextStyle(
+                                        color = p.textSecondary,
+                                        fontSize =
+                                            fixed(
+                                                if (skin.look.style ==
+                                                    LookStyle.COMPACT
+                                                ) {
+                                                    10f
+                                                } else {
+                                                    11f
+                                                },
+                                            ),
+                                    ),
+                            )
+                        }
                     }
                 }
             }
@@ -542,24 +819,29 @@ internal fun LargeWidget(
     content: WidgetContent.Large,
     now: Instant,
     width: Dp,
+    hide: Boolean = false,
 ) {
     val context = LocalContext.current
     val s = content.snapshot
     val m = skin.metrics
     Column(modifier = GlanceModifier.fillMaxSize().opensList(context, content.link)) {
-        Header(skin, s.emoji, s.name, content.countText, points = m.largeName, countPoints = 13f, summary = context.spokenSummary(s))
-        Spacer(GlanceModifier.height(8.dp))
+        Header(skin, content, hide, m.largeName, ringPoints = 22f, ringStroke = 3f, countPoints = 13f, plusPoints = 28f)
+        Spacer(GlanceModifier.height(6.dp))
         content.countdown?.let {
             Countdown(skin, it, now)
             Spacer(GlanceModifier.height(6.dp))
         }
         HeaderRule(skin)
         Spacer(GlanceModifier.height(6.dp))
-        // In a column of their own: Glance draws at most ten children in one.
-        RowsPanel(skin) {
-            RowsColumn(content.rows) { index, row ->
-                if (index > 0) RowSeparator(skin)
-                LargeRow(skin, row, content.interactive)
+        if (s.items.isEmpty()) {
+            Box(GlanceModifier.semantics { testTag = NO_ITEMS_TAG }) { NoItemsLine(skin) }
+        } else {
+            // In a column of their own: Glance draws at most ten children in one.
+            RowsPanel(skin) {
+                RowsColumn(content.rows) { index, row ->
+                    if (index > 0) RowSeparator(skin)
+                    LargeRow(skin, row, hide)
+                }
             }
         }
         Spacer(GlanceModifier.defaultWeight())
@@ -567,30 +849,47 @@ internal fun LargeWidget(
     }
 }
 
+/** The 4 pt bullet of a row the person can't change (S18), in a slot of [slot] points. */
+@Composable
+private fun Bullet(
+    skin: WidgetSkin,
+    slot: Float,
+) {
+    val context = LocalContext.current
+    val density = context.resources.displayMetrics.density
+    val color = skin.palette.textTicked.resolve(context)
+    val dot = remember(color, density) { shapeBitmap(Shape.CIRCLE, BULLET_POINTS, null, color, density) }
+    Box(GlanceModifier.size(slot.dp).semantics { testTag = BULLET_TAG }, contentAlignment = Alignment.Center) {
+        Image(ImageProvider(dot), contentDescription = null, modifier = GlanceModifier.size(BULLET_POINTS.dp))
+    }
+}
+
+private const val BULLET_POINTS: Float = 4f
+
+/** A refused row's bullet. */
+internal const val BULLET_TAG: String = "widget-bullet"
+
 /**
- * One item to tick (iOS `Button(intent: ToggleItemIntent(…))`): the style's checkbox, the emoji, the name and the amount.
- * On a view-only copy it can't be pressed and is drawn as SwiftUI draws a disabled button.
+ * One item (iOS `Button(intent: ToggleItemIntent(…))` where a tap does something): its glyph (a circle to tick, a tick, a clock
+ * while it waits for approval, or a bullet where the person can't change it), the emoji, the name, the chips and the amount.
  */
 @Composable
 private fun LargeRow(
     skin: WidgetSkin,
     row: WidgetRow,
-    interactive: Boolean,
+    hide: Boolean,
 ) {
     val context = LocalContext.current
     val p = skin.palette
     val m = skin.metrics
-    // A disabled button's label (measured from iOS's view-only reference).
-    val dim = if (interactive) 1f else DISABLED_ALPHA
-    val label = if (interactive) p.text else ColorProvider(p.text.resolve(context).faded(dim))
-    val secondary = if (interactive) p.textSecondary else ColorProvider(p.textSecondary.resolve(context).faded(dim))
     val base =
         GlanceModifier.fillMaxWidth().height(m.largeRowHeight).semantics {
             testTag = rowTag(row.item.id)
-            contentDescription = spokenRow(context, row)
+            contentDescription = spokenRow(context, row, hide)
         }
+    // A button only where the snapshot says a tap does something (W10, W16); a waiting or refused row has no tap target.
     val modifier =
-        if (interactive) {
+        if (row.tapIsOffered && row.state != WidgetRowState.PENDING) {
             base.clickable(
                 actionRunCallback<ToggleItemAction>(
                     actionParametersOf(
@@ -605,37 +904,49 @@ private fun LargeRow(
             base
         }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        // A pending tick's circle is a clock: it shows unticked, waiting for an admin (docs/groups/DESIGN.md D40).
-        if (row.item.isPending) {
-            Symbol("clock", m.checkboxPoints, ColorProvider(skin.solid(context, p.pending, dim)))
-        } else {
-            val density = context.resources.displayMetrics.density
-            val outline = p.checkboxOutline.resolve(context).faded(dim)
-            val box =
-                remember(outline, m, density) {
-                    shapeBitmap(m.checkboxShape, m.checkboxPoints, m.checkboxStroke, outline, density)
+        val density = context.resources.displayMetrics.density
+        // The glyph and the gaps are one child each (padding, not spacers): Glance draws at most ten children in a row.
+        Box(GlanceModifier.padding(end = 8.dp)) {
+            when (row.state) {
+                WidgetRowState.PENDING -> Symbol("clock", m.checkboxPoints, ColorProvider(skin.solid(context, p.pending)))
+                WidgetRowState.REFUSED -> Bullet(skin, m.checkboxPoints)
+                WidgetRowState.UNTICKED -> {
+                    val outline = p.checkboxOutline.resolve(context)
+                    val box =
+                        remember(outline, m, density) {
+                            shapeBitmap(m.checkboxShape, m.checkboxPoints, m.checkboxStroke, outline, density)
+                        }
+                    Image(ImageProvider(box), contentDescription = null, modifier = GlanceModifier.size(m.checkboxPoints.dp))
                 }
-            Image(ImageProvider(box), contentDescription = null, modifier = GlanceModifier.size(m.checkboxPoints.dp))
+                WidgetRowState.TICKED -> {
+                    val fill = p.checkboxTicked.resolve(context)
+                    val knockout = p.container.resolve(context)
+                    val ticked =
+                        remember(fill, knockout, m, density) {
+                            tickedBitmap(m.checkboxShape, m.checkboxPoints, fill, knockout, density)
+                        }
+                    Image(ImageProvider(ticked), contentDescription = null, modifier = GlanceModifier.size(m.checkboxPoints.dp))
+                }
+            }
         }
-        Spacer(GlanceModifier.width(8.dp))
-        val emoji = TextStyle(fontSize = fixed(m.largeEmoji))
-        Text(row.item.emoji, style = if (interactive) emoji else emoji.copy(color = ColorProvider(Color.Black.faded(dim))))
-        Spacer(GlanceModifier.width(8.dp))
         Text(
-            row.item.name,
-            style = TextStyle(color = label, fontSize = fixed(m.largeText)),
-            maxLines = 1,
-            modifier = GlanceModifier.defaultWeight(),
+            hidden(row.item.emoji, hide),
+            style = TextStyle(fontSize = fixed(m.largeEmoji)),
+            modifier = GlanceModifier.padding(end = 8.dp),
         )
+        RowName(skin, row, hide, m.largeText, GlanceModifier.defaultWeight())
+        // The assignee, then who added it; Compact shows only the assignee.
+        val chips = if (skin.look.style == LookStyle.COMPACT) listOfNotNull(ListWidgetModel.assigneeChip(row.item)) else row.chips
+        for (chip in chips) Chip(skin, hidden(chip, hide), gap = 6.dp)
         if (row.quantityText.isNotEmpty()) {
-            Spacer(GlanceModifier.width(8.dp))
-            Text(row.quantityText, style = TextStyle(color = secondary, fontSize = fixed(12f)))
+            Text(
+                row.quantityText,
+                style = TextStyle(color = p.textSecondary, fontSize = fixed(if (skin.look.style == LookStyle.COMPACT) 11f else 12f)),
+                modifier = GlanceModifier.padding(start = 6.dp),
+            )
         }
     }
 }
-
-/** How SwiftUI draws a disabled button's label in a widget. */
-internal const val DISABLED_ALPHA: Float = 0.5f
 
 /** The large widget's progress: the style's bar (a capsule, or Ledger's 1 pt line), filled in its progress colour. */
 @Composable

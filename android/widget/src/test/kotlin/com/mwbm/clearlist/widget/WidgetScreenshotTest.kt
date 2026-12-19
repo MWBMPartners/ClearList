@@ -1,24 +1,12 @@
 package com.mwbm.clearlist.widget
 
-import android.graphics.Color
-import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
-import androidx.activity.ComponentActivity
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
-import androidx.glance.appwidget.GlanceRemoteViews
-import androidx.test.core.app.ActivityScenario
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
-import com.mwbm.clearlist.testing.screenshot.MainLooper
-import kotlinx.coroutines.runBlocking
+import com.mwbm.clearlist.widget.theme.WidgetLook
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
@@ -40,49 +28,12 @@ class WidgetScreenshotTest(
     private val now = Instant.parse("2026-10-30T09:41:00Z")
 
     /** The widget's sample as the app writes a list the user can change (iOS's gallery screens but `widget-preview`). */
-    private val sample = WidgetListSnapshot.SAMPLE.copy(isReadOnly = false)
+    private val sample = WidgetFixtures.groceries
 
     private fun capture(
         state: String,
         data: WidgetData,
-    ) {
-        if (dark) RuntimeEnvironment.setQualifiers("+night")
-        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                val density = activity.resources.displayMetrics.density
-
-                fun px(dp: Int) = (dp * density).toInt()
-                val screen = FrameLayout(activity).apply { setBackgroundColor(if (dark) Color.BLACK else 0xFFF2F2F7.toInt()) }
-                // iOS's gallery: the three tiles stacked 20 apart, the widest 19 in, centred between the status bar (62)
-                // and the home indicator (34).
-                val top = 62 + (874 - 62 - 34 - 762) / 2
-                listOf(
-                    Triple(DpSize(170.dp, 170.dp), 19, top),
-                    Triple(DpSize(364.dp, 170.dp), 19, top + 190),
-                    Triple(DpSize(364.dp, 382.dp), 19, top + 380),
-                ).forEach { (size, x, y) ->
-                    val views =
-                        runBlocking {
-                            GlanceRemoteViews().compose(activity, size) { WidgetBody(data, null, now) }.remoteViews
-                        }
-                    val widget: View = views.apply(activity, screen)
-                    val params = FrameLayout.LayoutParams(px(size.width.value.toInt()), px(size.height.value.toInt()))
-                    params.leftMargin = px(x)
-                    params.topMargin = px(y)
-                    screen.addView(widget, params)
-                }
-                activity.setContentView(
-                    screen,
-                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-                )
-            }
-            MainLooper.idle()
-            scenario.onActivity { activity -> awaitDrawn(activity.window.decorView) }
-            scenario.onActivity { activity ->
-                activity.window.decorView.captureRoboImage("src/test/screenshots/widget/$state-${if (dark) "dark" else "light"}.png")
-            }
-        }
-    }
+    ) = captureWidgets("src/test/screenshots/widget/$state-${if (dark) "dark" else "light"}.png", data, WidgetLook.NATIVE, dark, now)
 
     private fun one(snapshot: WidgetListSnapshot?) = WidgetData(listOfNotNull(snapshot), groceryId = "")
 
@@ -90,7 +41,7 @@ class WidgetScreenshotTest(
     @Test
     fun widget() = capture("widget", one(sample))
 
-    /** iOS `widget-preview-*`: the sample as the widget picker shows it; it doesn't say the list can be changed. */
+    /** iOS `widget-preview-*`: the sample as the widget picker shows it (it offers everything, as iOS's `sampleData` does). */
     @Test
     fun preview() = capture("widget-preview", one(WidgetListSnapshot.SAMPLE))
 
@@ -114,9 +65,9 @@ class WidgetScreenshotTest(
     @Test
     fun time() = capture("widget-time", one(sample.copy(eventDate = now.minusSeconds(600))))
 
-    /** iOS `widget-viewonly-*`: a view-only copy's rows, which can't be ticked. */
+    /** iOS `widget-viewonly-*`: a view-only copy's rows, which can't be ticked and show a bullet, with no "+". */
     @Test
-    fun viewOnly() = capture("widget-viewonly", one(sample.copy(isReadOnly = true)))
+    fun viewOnly() = capture("widget-viewonly", one(WidgetFixtures.viewOnly))
 
     /** iOS `widget-done-*`: everything collected. */
     @Test
@@ -127,7 +78,20 @@ class WidgetScreenshotTest(
     fun pending() =
         capture(
             "widget-pending",
-            one(sample.copy(items = sample.items.map { if (it.id == "1" || it.id == "4") it.copy(isPending = true) else it })),
+            one(
+                sample.copy(
+                    items =
+                        sample.items.map {
+                            if (it.id == "1" ||
+                                it.id == "4"
+                            ) {
+                                it.copy(isPending = true, tick = "pending")
+                            } else {
+                                it
+                            }
+                        },
+                ),
+            ),
         )
 
     /** iOS `widget-empty-*`: no list yet. */

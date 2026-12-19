@@ -418,6 +418,26 @@ class HomeViewModelTest {
         }
 
     @Test
+    fun `a widget link's request for a list that never opens is dropped with it`() =
+        runTest {
+            val home = home()
+            home.vm.openRequests.test {
+                // A list this device doesn't have: the request waits, then goes after 30 seconds (iOS `ListOpenAction.clear`).
+                val missing = "00000000-0000-4000-a000-0000000000ee"
+                settings.set(AppSetting.OPEN_LIST_ACTION, "$missing|add")
+                settings.set(AppSetting.OPEN_LIST_ID, missing)
+                runCurrent()
+                advanceTimeBy(OpenListRequest.EXPIRY - 1.seconds)
+                runCurrent()
+                assertEquals("$missing|add", settings[AppSetting.OPEN_LIST_ACTION])
+                advanceTimeBy(2.seconds)
+                runCurrent()
+                assertEquals("", settings[AppSetting.OPEN_LIST_ACTION])
+                assertEquals("", settings[AppSetting.OPEN_LIST_ID])
+            }
+        }
+
+    @Test
     fun `each row action writes the list through the repository`() =
         runTest {
             val home =
