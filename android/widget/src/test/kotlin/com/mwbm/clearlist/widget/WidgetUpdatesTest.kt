@@ -29,8 +29,8 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /**
- * When placed widgets are drawn again for time alone (iOS's timeline: reload after 15 minutes, and entries at the
- * countdown's changes): the 15-minute refresh while a widget is placed, and a one-off redraw at the next change of
+ * When placed widgets are drawn again for time alone (iOS's timeline: reload after 60 minutes, W14, and entries at the
+ * countdown's changes): the 60-minute refresh while a widget is placed, and a one-off redraw at the next change of
  * the list each widget shows, replaced as the lists change and dropped when nothing counts down.
  */
 @RunWith(AndroidJUnit4::class)
@@ -66,12 +66,12 @@ class WidgetUpdatesTest {
     }
 
     @Test
-    fun `the 15-minute refresh runs while a widget is placed`() {
+    fun `the 60-minute refresh runs while a widget is placed`() {
         WidgetUpdates.schedulePeriodic(context)
         WidgetUpdates.schedulePeriodic(context)
         val periodic = infos(WidgetUpdates.PERIODIC_WORK).single()
         assertEquals(WorkInfo.State.ENQUEUED, periodic.state)
-        assertEquals(TimeUnit.MINUTES.toMillis(15), periodic.periodicityInfo?.repeatIntervalMillis)
+        assertEquals(TimeUnit.MINUTES.toMillis(60), periodic.periodicityInfo?.repeatIntervalMillis)
         WidgetUpdates.cancel(context)
         assertTrue(infos(WidgetUpdates.PERIODIC_WORK).all { it.state == WorkInfo.State.CANCELLED })
     }

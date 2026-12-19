@@ -57,6 +57,62 @@
     <!-- iOS TripNowNextWidget.swift: the empty state (TripNowNextWidget.swift:127, :129). -->
     <string name="now_next_empty">No plans coming up</string>
     <string name="now_next_empty_caption">During a trip, your next plan shows here.</string>
+    <!--
+        The Today, Group, Chores and Smart Inbox widgets (docs/widgets/DESIGN.md §4.8, §5.2 to §5.5; OWNER REVIEW, none of it a promise).
+        Words as iOS's widgets have them (ClearlistWidget/TodayWidget.swift, GroupWidget.swift, ChoresWidget.swift, InboxWidget.swift).
+    -->
+    <string name="widget_today_name">Today</string>
+    <string name="widget_today_description">What\'s due, yours and next, across lists.</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_today_next">Next</string>
+    <string name="widget_today_due">Due</string>
+    <string name="widget_today_yours">Yours</string>
+    <string name="widget_today_shopping">Shopping</string>
+    <string name="widget_today_nothing">Nothing due today</string>
+    <string name="widget_today_due_count" tools:ignore="PluralsCandidate">%1$d due</string>
+    <string name="widget_today_yours_count" tools:ignore="PluralsCandidate">%1$d yours</string>
+    <string name="widget_today_summary">%1$s · %2$s</string>
+    <string name="widget_today_next_line">Next: %1$s %2$s</string>
+    <string name="widget_phase_time_to_leave">Time to leave</string>
+    <string name="widget_phase_starting_now">Starting now</string>
+    <string name="widget_group_name">Group</string>
+    <string name="widget_group_description">A group\'s lists and what\'s left.</string>
+    <string name="widget_select_group">Select Group</string>
+    <string name="widget_select_group_description">Choose which group to display in the widget.</string>
+    <string name="widget_group">Group</string>
+    <string name="widget_group_empty">Make a group in ClearList to see it here</string>
+    <string name="widget_group_no_lists">No lists in this group yet</string>
+    <string name="widget_chores_name">Chores</string>
+    <string name="widget_chores_description">Approve ticks, or tick off your chores.</string>
+    <string name="widget_chores_config_description">Choose what the widget shows and how it looks.</string>
+    <string name="widget_chores_show">Show</string>
+    <string name="widget_chores_automatic">Automatic</string>
+    <string name="widget_chores_to_approve">To Approve</string>
+    <string name="widget_chores_my_chores">My Chores</string>
+    <string name="widget_chores_approve_all">Approve All</string>
+    <string name="widget_chores_review">Review</string>
+    <string name="widget_chores_approve_item">Approve %1$s</string>
+    <string name="widget_chores_by">by %1$s</string>
+    <string name="widget_chores_nothing_to_approve">Nothing to approve</string>
+    <string name="widget_chores_no_chores">No chores</string>
+    <string name="widget_chores_all_done">All chores done</string>
+    <plurals name="widget_chores_ticks_to_approve">
+        <item quantity="one">%1$d tick to approve</item>
+        <item quantity="other">%1$d ticks to approve</item>
+    </plurals>
+    <plurals name="widget_chores_left">
+        <item quantity="one">%1$d chore left</item>
+        <item quantity="other">%1$d chores left</item>
+    </plurals>
+    <string name="widget_chores_done_of" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
+    <string name="widget_chores_waiting" tools:ignore="PluralsCandidate">%1$d waiting for approval</string>
+    <string name="widget_notice_failed">Couldn\'t approve. Open ClearList to try again.</string>
+    <string name="widget_notice_sign_in">Sign in to ClearList to approve.</string>
+    <string name="widget_notice_not_admin">You can\'t approve ticks on %1$s any more.</string>
+    <string name="widget_this_list">this list</string>
+    <string name="widget_inbox_name">Smart Inbox</string>
+    <string name="widget_inbox_description">How many items need you.</string>
+    <string name="widget_inbox_review">Review</string>
     <!-- Quick Settings tiles (docs/widgets/DESIGN.md W23, §4.8; OWNER REVIEW). Labels as iOS's Controls; the subtitle is the list's name. -->
     <string name="tile_add_item">Add Item</string>
     <string name="tile_start_shopping">Start Shopping</string>

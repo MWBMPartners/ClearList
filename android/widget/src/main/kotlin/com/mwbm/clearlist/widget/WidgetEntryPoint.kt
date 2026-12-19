@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.widget
 
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.CompanionReviews
 import com.mwbm.clearlist.core.data.CompanionToggles
 import com.mwbm.clearlist.core.data.NowNextFeed
 import com.mwbm.clearlist.core.data.WidgetLists
@@ -27,4 +28,10 @@ public interface WidgetEntryPoint {
 
     /** What the Now and Next widget shows (M9a T6). */
     public fun nowNextFeed(): NowNextFeed
+
+    /** The Chores widget's failure lines (W18). */
+    public fun widgetNotices(): WidgetNotices
+
+    /** The app's half of an approval (W17 to W19). */
+    public fun companionReviews(): CompanionReviews
 }

@@ -30,6 +30,12 @@ internal object WidgetStateKeys {
 
     /** `clearlist.widget.hideLocked`: names hidden on a keyguard host (DESIGN W25, drawn from Phase 2). Absent: off. */
     val HIDE_LOCKED: Preferences.Key<Boolean> = booleanPreferencesKey("clearlist.widget.hideLocked")
+
+    /** `clearlist.widget.groupID`: the group the Group widget shows (iOS `SelectGroupIntent.group`); absent: the first group. */
+    val GROUP_ID: Preferences.Key<String> = stringPreferencesKey("clearlist.widget.groupID")
+
+    /** `clearlist.widget.choresShow`: a `ChoresModel.Mode.raw` (iOS `ChoresWidgetIntent.show`). Absent: automatic. */
+    val CHORES_SHOW: Preferences.Key<String> = stringPreferencesKey("clearlist.widget.choresShow")
 }
 
 /** What the Style row of a widget's chooser offers: Match App (the default), Material You, or one of the five styles. */

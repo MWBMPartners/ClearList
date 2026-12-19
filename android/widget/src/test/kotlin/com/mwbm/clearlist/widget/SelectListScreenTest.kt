@@ -10,6 +10,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.ChoresModel
+import com.mwbm.clearlist.core.featureslogic.WidgetGroupSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -174,5 +176,97 @@ class SelectListScreenTest {
     private fun capture(dark: Boolean) {
         compose.setContentForCapture { ClearlistTheme(ClearlistStyle.NATIVE, darkMode = dark) { SelectListScreen(lists, "groceries") {} } }
         compose.captureRoot("src/test/screenshots/select-list/select-list-${if (dark) "dark" else "light"}.png")
+    }
+
+    private val groups =
+        listOf(
+            WidgetGroupSnapshot("g1", "Birthday weekend", "🎉", "#FF2D55", emptyList()),
+            WidgetGroupSnapshot("g2", "Holiday", "🧳", "#34C759", emptyList()),
+        )
+
+    @Test
+    fun `Select Group offers the groups the account can read, the shown one ticked, and a tap chooses one`() {
+        var chosen: String? = null
+        compose.setContent {
+            ClearlistTheme(ClearlistStyle.NATIVE, darkMode = false) {
+                SelectListScreen(lists, null, kind = ConfigKind.GROUP, groups = groups, selectedGroupId = "G1", onSelectGroup = {
+                    chosen =
+                        it
+                }) {}
+            }
+        }
+        compose.onNodeWithText("Select Group").assertExists()
+        compose.onNodeWithText("Choose which group to display in the widget.").assertExists()
+        compose.onNodeWithText("🎉 Birthday weekend").assertExists()
+        compose.onNodeWithTag(selectGroupTag("g1")).assert(selected)
+        compose.onNodeWithTag(selectGroupTag("g2")).assert(notSelected)
+        compose.onNodeWithTag(selectGroupTag("g2")).performClick()
+        assertEquals("g2", chosen)
+        // It chooses a group, not a list, and the Style row is still there.
+        compose.onNodeWithTag(selectListTag("groceries")).assertDoesNotExist()
+        compose.onNodeWithText("Style").assertExists()
+    }
+
+    @Test
+    fun `with no group Select Group says how to make one`() {
+        compose.setContent {
+            ClearlistTheme(
+                ClearlistStyle.NATIVE,
+                darkMode = false,
+            ) { SelectListScreen(lists, null, kind = ConfigKind.GROUP) {} }
+        }
+        compose.onNodeWithText("Make a group in ClearList to see it here").assertExists()
+    }
+
+    @Test
+    fun `Chores offers Show with Automatic, To Approve and My Chores, and a tap chooses one`() {
+        var chosen: ChoresModel.Mode? = null
+        compose.setContent {
+            ClearlistTheme(ClearlistStyle.NATIVE, darkMode = false) {
+                SelectListScreen(
+                    lists,
+                    null,
+                    kind = ConfigKind.CHORES,
+                    choresShow = ChoresModel.Mode.TO_APPROVE,
+                    onChoresShow = { chosen = it },
+                ) {}
+            }
+        }
+        compose.onNodeWithText("Show").assertExists()
+        for (label in listOf("Automatic", "To Approve", "My Chores")) compose.onNodeWithText(label).assertExists()
+        compose.onNodeWithTag(choresShowTag(ChoresModel.Mode.TO_APPROVE)).assert(selected)
+        compose.onNodeWithTag(choresShowTag(ChoresModel.Mode.AUTOMATIC)).assert(notSelected)
+        compose.onNodeWithTag(choresShowTag(ChoresModel.Mode.MY_CHORES)).performClick()
+        assertEquals(ChoresModel.Mode.MY_CHORES, chosen)
+        compose.onNodeWithTag(selectListTag("groceries")).assertDoesNotExist()
+    }
+
+    private fun styleOnly(
+        kind: ConfigKind,
+        title: String,
+    ) {
+        compose.setContent { ClearlistTheme(ClearlistStyle.NATIVE, darkMode = false) { SelectListScreen(lists, null, kind = kind) {} } }
+        compose.onNodeWithText(title).assertExists()
+        compose.onNodeWithText("Choose how the widget looks.").assertExists()
+        compose.onNodeWithTag(selectListTag("groceries")).assertDoesNotExist()
+        compose.onNodeWithText("Style").assertExists()
+    }
+
+    @Test
+    fun `Today offers the Style row alone`() = styleOnly(ConfigKind.TODAY, "Today")
+
+    @Test
+    fun `the Smart Inbox offers the Style row alone`() = styleOnly(ConfigKind.INBOX, "Smart Inbox")
+
+    @Test
+    fun `each widget's provider gets its own configuration`() {
+        val pkg = "com.mwbm.clearlist.widget"
+        assertEquals(ConfigKind.LIST, ConfigKind.forProvider("$pkg.ClearlistWidgetReceiver"))
+        assertEquals(ConfigKind.NOW_NEXT, ConfigKind.forProvider("$pkg.TripNowNextWidgetReceiver"))
+        assertEquals(ConfigKind.TODAY, ConfigKind.forProvider("$pkg.today.TodayWidgetReceiver"))
+        assertEquals(ConfigKind.GROUP, ConfigKind.forProvider("$pkg.group.GroupWidgetReceiver"))
+        assertEquals(ConfigKind.CHORES, ConfigKind.forProvider("$pkg.chores.ChoresWidgetReceiver"))
+        assertEquals(ConfigKind.INBOX, ConfigKind.forProvider("$pkg.inbox.InboxWidgetReceiver"))
+        assertEquals(ConfigKind.LIST, ConfigKind.forProvider(null))
     }
 }

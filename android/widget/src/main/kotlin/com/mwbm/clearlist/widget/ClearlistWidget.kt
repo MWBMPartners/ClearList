@@ -154,12 +154,13 @@ public class ClearlistWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        // The first widget placed: the 15-minute refresh starts (iOS's timeline policy `.after(15 minutes)`).
+        // The first widget placed: the 60-minute refresh starts (iOS's timeline policy `.after(60 minutes)`, W14).
         WidgetUpdates.schedulePeriodic(context)
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WidgetUpdates.cancel(context)
+        // The refresh stays while another of our widgets is placed.
+        WidgetUpdates.cancelIfNonePlaced(context)
     }
 }
