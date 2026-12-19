@@ -187,8 +187,9 @@ class ShoppingActivityServiceTest {
         val registered = mutableListOf<List<UUID>>()
         var ended = 0
 
-        override val isAuthenticated = true
+        override var isAuthenticated = true
         override val accountScope = "user-a"
+        val calls = mutableListOf<String>()
 
         override suspend fun notifyList(
             listId: UUID,
@@ -211,10 +212,12 @@ class ShoppingActivityServiceTest {
             token: String,
             listIds: List<UUID>,
         ) {
+            calls += "register"
             registered += listIds
         }
 
         override suspend fun endLiveActivity(token: String) {
+            calls += "end"
             ended++
         }
     }
@@ -353,4 +356,58 @@ class ShoppingActivityServiceTest {
             service.listPulled(UUID.fromString(list), mapOf("milk" to true))
             assertEquals(last, notices.shopping)
         }
+
+    @Test
+    fun `personal lists, signed out and devices without a token register nothing`() =
+        runTest {
+            val personal = Host()
+            live(personal).start(groceries, state(0))
+            runCurrent()
+            assertTrue(personal.calls.isEmpty())
+
+            val signedOut = Host()
+            val out = live(signedOut)
+            signedOut.isAuthenticated = false
+            out.start(sharedStart, state(0))
+            runCurrent()
+            assertTrue(signedOut.calls.isEmpty())
+
+            // No push token yet: nothing goes, and nothing is left registered for a trip that has ended.
+            val noToken = Host()
+            val bare = ShoppingActivityService(notices, ListAlerts(InMemoryPreferenceStore(), noToken, backgroundScope)) { account }
+            bare.start(sharedStart, state(0))
+            runCurrent()
+            assertTrue(noToken.calls.isEmpty())
+        }
+
+    @Test
+    fun `a new trip's registration is never undone by the old trip's end`() =
+        runTest {
+            val host = Host()
+            val service = live(host)
+            service.start(sharedStart, state(0))
+            val other = "22222222-2222-4222-8222-222222222222"
+            service.start(groceries.copy(listId = other, sharedListIds = listOf(other)), state(0))
+            runCurrent()
+            assertEquals(listOf("register", "register"), host.calls)
+            assertEquals(listOf(UUID.fromString(list), UUID.fromString(other)), host.registered.map { it.single() })
+        }
+
+    @Test
+    fun `a style change updates the running shopping notice but not a receipt scan`() {
+        activities.start(groceries, state(1, item("MILK")))
+        val scan = activities.startReceiptScan()
+        val before = notices.history.size
+        activities.restyle()
+        assertEquals(before + 1, notices.history.size)
+        assertEquals(notices.shopping, notices.history.last())
+        assertEquals(ShoppingNotices.Kind.SHOPPING, notices.history.last().kind)
+        assertNotNull(notices.receiptScan)
+        assertNotNull(scan)
+        // After Done its last state is left alone.
+        activities.end(3, 3)
+        val ended = notices.history.size
+        activities.restyle()
+        assertEquals(ended, notices.history.size)
+    }
 }

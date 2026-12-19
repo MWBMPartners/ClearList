@@ -158,6 +158,15 @@ public class ShoppingActivityService(
         notices.show(ShoppingNotices.Notice(start, state, accountScope()))
     }
 
+    /**
+     * The app's style changed (iOS `restyle()`, docs/widgets/DESIGN.md §6.6): the trip's notice on show is drawn again with its own
+     * content, in the new style. A receipt scan's notice and one already ending are left as they are.
+     */
+    public fun restyle() {
+        val shown = notices.shownShopping() ?: return
+        notices.show(shown)
+    }
+
     /** Done Shopping (iOS `end(checkedCount:total:)`): the last count shows for five seconds, then the notice goes. */
     public fun end(
         checkedCount: Int,

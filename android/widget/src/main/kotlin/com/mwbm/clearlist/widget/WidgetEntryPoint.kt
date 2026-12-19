@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.CompanionReviews
 import com.mwbm.clearlist.core.data.CompanionToggles
 import com.mwbm.clearlist.core.data.NowNextFeed
+import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.WidgetLists
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -34,4 +35,7 @@ public interface WidgetEntryPoint {
 
     /** The app's half of an approval (W17 to W19). */
     public fun companionReviews(): CompanionReviews
+
+    /** The ongoing shopping notice, which a new app style draws again (DESIGN §6.6). */
+    public fun shoppingActivities(): ShoppingActivityService
 }

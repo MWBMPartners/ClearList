@@ -39,6 +39,7 @@ import com.mwbm.clearlist.widget.today.TodayWidget
 import com.mwbm.clearlist.widget.today.TodayWidgetReceiver
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -82,7 +84,11 @@ public class WidgetUpdates(
             val graph = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
             NowNextWidgetUpdates(context, graph.nowNextFeed().data, clock).follow(this)
             // A new app style redraws every widget (DESIGN W2): the ones set to Match App take it.
-            followStyle(this, graph.appSettings().flow(AppSetting.APP_STYLE)) { redrawStyled(context) }
+            followStyle(this, graph.appSettings().flow(AppSetting.APP_STYLE)) {
+                redrawStyled(context)
+                // ...and the ongoing shopping notice, which is used from the main thread.
+                withContext(Dispatchers.Main) { graph.shoppingActivities().restyle() }
+            }
             publishPreview()
             // The Now and Next feed moves Today (W14: writeNowNext reloads Now and Next and Today).
             launch {

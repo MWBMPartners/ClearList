@@ -18,6 +18,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** The two kinds of shared-list alert a member can turn off (`rpc/clearlist_notification_prefs`). */
@@ -98,6 +99,8 @@ public class ListAlerts(
     private val environment: String = "production",
     /** The end-to-end push keys; null in a build or test without them (registrations then carry none). */
     private val keys: PushKeyRing? = null,
+    /** The clock for the progress reporter's 5 s gap; tests pass the virtual one. */
+    private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     /**
      * What's still to be reported, for one account. Saved, so a report cut
@@ -186,7 +189,11 @@ public class ListAlerts(
         // A new or changed token starts a new push key (PUSH_E2E.md section 4.1).
         if (store.getString(TOKEN_KEY) != token) store.putString(ROTATE_KEY, "1")
         store.putString(TOKEN_KEY, token)
-        scope.launch { uploadToken() }
+        scope.launch {
+            uploadToken()
+            val lists = liveLists
+            if (lists != null && host.isAuthenticated) registerLive(token, lists)
+        }
     }
 
     public suspend fun uploadToken() {
@@ -296,6 +303,12 @@ public class ListAlerts(
 
     private val progressTimers = HashMap<UUID, Job>()
 
+    /** The shared lists the running shopping notice is registered for; null with none. Not saved. */
+    private var liveLists: List<UUID>? = null
+
+    /** When each list's last progress report went out ([nowMillis]), for the 5 s gap. */
+    private val lastProgress = HashMap<UUID, Long>()
+
     /**
      * The person ticked, unticked, added, removed or crossed out an item on a shared list they can edit: once they pause for
      * [PROGRESS_PAUSE], `list-notify` is told so other members' ongoing shopping notices get the counts. Counts only: the
@@ -306,35 +319,51 @@ public class ListAlerts(
         progressTimers.remove(listId)?.cancel()
         progressTimers[listId] =
             scope.launch {
-                delay(PROGRESS_PAUSE)
-                // Detach before reporting, so the report doesn't cancel the coroutine it runs in.
-                if (progressTimers[listId] === coroutineContext.job) progressTimers.remove(listId)
-                reportProgress(listId)
+                delay(progressDelay(listId))
+                reportProgress(listId, coroutineContext.job)
             }
     }
 
-    private suspend fun reportProgress(listId: UUID) {
+    /** [PROGRESS_PAUSE], or the rest of [PROGRESS_MIN_GAP] when this list's last report was a moment ago (the server answers one per list every 5 s). */
+    private fun progressDelay(listId: UUID): Duration {
+        val last = lastProgress[listId] ?: return PROGRESS_PAUSE
+        val rest = PROGRESS_MIN_GAP - (nowMillis() - last).milliseconds
+        return if (rest > PROGRESS_PAUSE) rest else PROGRESS_PAUSE
+    }
+
+    private suspend fun reportProgress(
+        listId: UUID,
+        self: Job,
+    ) {
         var waits = 0
-        var retried = false
-        while (host.isAuthenticated) {
-            // The server counts only edits that have landed; wait a few times for them, then drop.
-            if (host.hasUnsentItems(listId)) {
-                if (++waits > PROGRESS_MAX_WAITS) return
-                delay(PROGRESS_PAUSE)
-                continue
+        // The server counts only edits that have landed: wait a few times for them (a new edit starts over), then report anyway.
+        while (host.isAuthenticated && waits < PROGRESS_UPLOAD_WAITS && host.hasUnsentItems(listId)) {
+            waits++
+            delay(progressDelay(listId))
+        }
+        // Detach before reporting, so a new edit doesn't cancel the report it is part of.
+        if (progressTimers[listId] === self) progressTimers.remove(listId)
+        if (!host.isAuthenticated) return
+        lastProgress[listId] = nowMillis()
+        val reply =
+            try {
+                host.notifyList(listId, ListAlertKind.PROGRESS, emptyList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return
             }
-            val reply =
-                try {
-                    host.notifyList(listId, ListAlertKind.PROGRESS, emptyList())
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    return
-                }
-            // A 429 retries once after min(retryAfter, 10) s; every other reply is dropped (an older server answers 400 or 500).
-            if (reply.status != 429 || retried) return
-            retried = true
-            delay((retryAfter(reply.body) ?: PROGRESS_RETRY_CAP).coerceIn(1L, PROGRESS_RETRY_CAP).seconds)
+        // A 429 retries once after min(retryAfter, 10) s; every other reply is dropped (an older server answers 400 or 500).
+        if (reply.status != 429) return
+        delay((retryAfter(reply.body) ?: 5L).coerceIn(1L, PROGRESS_RETRY_CAP).seconds)
+        if (!host.isAuthenticated) return
+        lastProgress[listId] = nowMillis()
+        try {
+            host.notifyList(listId, ListAlertKind.PROGRESS, emptyList())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Dropped.
         }
     }
 
@@ -343,21 +372,31 @@ public class ListAlerts(
      * members' ticks reach it as `live` pushes. Without a push token or a shared list nothing is sent. Failures are ignored.
      */
     public fun liveStarted(listIds: List<UUID>) {
-        val token = deviceToken ?: return
         if (listIds.isEmpty() || !host.isAuthenticated) return
-        scope.launch {
-            try {
-                host.registerLiveActivity(token, listIds.distinct().take(MAX_LIVE_LISTS))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // The notice still runs, without remote counts.
-            }
+        val lists = listIds.distinct().take(MAX_LIVE_LISTS)
+        // Kept (in memory only) so a push token that arrives or changes while the notice runs registers it too.
+        liveLists = lists
+        val token = deviceToken ?: return
+        scope.launch { registerLive(token, lists) }
+    }
+
+    private suspend fun registerLive(
+        token: String,
+        lists: List<UUID>,
+    ) {
+        try {
+            host.registerLiveActivity(token, lists)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The notice still runs, without remote counts.
         }
     }
 
     /** The ongoing shopping notice ended (or the account is going): the server forgets it. Failures are ignored. */
     public fun liveEnded() {
+        // A token that arrives after the end registers nothing.
+        liveLists = null
         val token = deviceToken ?: return
         if (!host.isAuthenticated) return
         scope.launch {
@@ -393,6 +432,7 @@ public class ListAlerts(
         timers.clear()
         progressTimers.values.forEach { it.cancel() }
         progressTimers.clear()
+        lastProgress.clear()
         pending = Pending(scope)
         save()
     }
@@ -509,8 +549,15 @@ public class ListAlerts(
 
         /** A pause in edits after which a list's counts are reported for other members' shopping notices (W28). */
         public val PROGRESS_PAUSE: Duration = 3.seconds
-        private const val PROGRESS_MAX_WAITS: Int = 3
-        private const val PROGRESS_RETRY_CAP: Long = 10
+
+        /** The server answers one `progress` per list and actor every 5 s; the app never calls sooner. */
+        public val PROGRESS_MIN_GAP: Duration = 5.seconds
+
+        /** A 429 is retried once, after `min(retryAfter, 10)` seconds. */
+        public const val PROGRESS_RETRY_CAP: Long = 10
+
+        /** While the list's own edits are still uploading the server can't count them: wait this many times, then report anyway. */
+        public const val PROGRESS_UPLOAD_WAITS: Int = 4
 
         /** A live registration holds 1 to 20 lists (API_CONTRACT §3.4a). */
         public const val MAX_LIVE_LISTS: Int = 20

@@ -548,6 +548,8 @@ public class ShareListViewModel
                         WatchCodeResult.InviteUnusable ->
                             update { it.copy(alert = SharingAlert(WATCH_CODE_UNUSABLE, step = SharingStep.WATCH_CODE)) }
                         is WatchCodeResult.Failed -> fail(SharingStep.WATCH_CODE, result.error)
+                        is WatchCodeResult.Forbidden -> fail(SharingStep.WATCH_CODE, result.error)
+                        is WatchCodeResult.SignedOut -> fail(SharingStep.WATCH_CODE, result.error)
                     }
                 } finally {
                     update { it.copy(watchCodeWorking = false) }
