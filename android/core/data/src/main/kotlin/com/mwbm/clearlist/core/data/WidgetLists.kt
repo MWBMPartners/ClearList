@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.featureslogic.ItemActor
 import com.mwbm.clearlist.core.featureslogic.ListDetail
+import com.mwbm.clearlist.core.featureslogic.WidgetApprovals
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetGroupSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetInboxSnapshot
@@ -52,6 +53,11 @@ public class WidgetLists(
     private val me: () -> String? = { null },
     /** The Smart Inbox widget's one fact (W26), from the inbox's badge count; until the inbox feeds it, "off". */
     inbox: Flow<WidgetInboxSnapshot> = flowOf(WidgetInboxSnapshot(count = 0, enabled = false)),
+    /**
+     * The ids of items the person approved from the Chores widget that the server hasn't answered yet (W18): shown ticked and no
+     * longer waiting, as iOS's optimistic snapshot does ([CompanionReviews.approved]).
+     */
+    private val approved: Flow<Set<String>> = flowOf(emptySet()),
     /** Where the shared reading runs while anything collects it; null: no sharing. */
     sharing: CoroutineScope? = null,
 ) {
@@ -64,6 +70,7 @@ public class WidgetLists(
         engine: SharedListSyncEngine? = null,
         auth: AuthClient? = null,
         inbox: Flow<WidgetInboxSnapshot> = flowOf(WidgetInboxSnapshot(count = 0, enabled = false)),
+        approved: Flow<Set<String>> = flowOf(emptySet()),
     ) : this(
         store::activeLists,
         store::visibleItems,
@@ -75,6 +82,7 @@ public class WidgetLists(
         } ?: flowOf(null),
         { auth?.currentUserId },
         inbox,
+        approved,
         sharing,
     )
 
@@ -87,7 +95,8 @@ public class WidgetLists(
                     val data = WidgetSnapshots.of(ordered, items, remembered, scope, grocery, actor, me())
                     ScopedWidgetData(scope, data, WidgetSnapshots.groups(WidgetSnapshots.visibleGroups(ordered, scope), data))
                 }
-            }.distinctUntilChanged()
+            }.combine(approved) { read, ids -> if (ids.isEmpty()) read else read.copy(data = WidgetApprovals.show(read.data, ids)) }
+            .distinctUntilChanged()
 
     /** The lists with the account they were read for (the watch's snapshot names it, iOS `accountScope`). */
     public val scoped: Flow<ScopedWidgetData> =
