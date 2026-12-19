@@ -511,8 +511,9 @@ private func said(_ result: some ProvidesDialog) -> String {
     // MARK: Shortcuts
 
     @Test func shortcutsStayWithinAppleLimit() {
-        // Apple allows ten Siri shortcuts; the provider lists the nine with phrases.
-        #expect(ClearlistShortcutsProvider.appShortcuts.count == 9)
+        // Apple allows ten Siri shortcuts; the provider lists ten (the Save to ClearList
+        // capture shortcut took the tenth slot), which is the most Apple permits.
+        #expect(ClearlistShortcutsProvider.appShortcuts.count == 10)
     }
 
     // MARK: Account switch (IOS-T44)
