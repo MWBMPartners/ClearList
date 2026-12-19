@@ -40,10 +40,22 @@ public interface ShoppingRow {
     public val liveCanTick: Boolean get() = true
 }
 
+/** Whether a live-update tap would be accepted (iOS `ListItem.liveActivityCanTick`, docs/widgets/DESIGN.md §6.1). */
+public object ShoppingTick {
+    /** A list that isn't shared is always tickable; else the widgets' rule: anything but "refused" (a pending tick is accepted). */
+    public fun canTick(
+        item: ListItem,
+        list: ClearList,
+        actor: ItemActor,
+    ): Boolean = !list.isSharedRemotely || ItemRules.widgetTick(item, actor, list.rules) != ItemRules.TICK_REFUSED
+}
+
 /** A solo shopping row: one item on [listId]. */
 public data class SoloRow(
     val item: ListItem,
     val listId: UUID,
+    /** False when the List Rules would refuse this person's tap (see [ShoppingTick.canTick]); a solo shop sets it from the actor. */
+    val canTick: Boolean = true,
 ) : ShoppingRow {
     override val name: String get() = item.name
     override val category: AisleCategory get() = item.category
@@ -55,6 +67,7 @@ public data class SoloRow(
     override val shoppingSubtitle: String? get() = item.notes
     override val basketPrices: List<Double> get() = listOfNotNull(item.estimatedPrice)
     override val liveTarget: Pair<UUID, UUID> get() = item.id to listId
+    override val liveCanTick: Boolean get() = canTick
 }
 
 /** The lists and items as they are now (from Room), for a combined session to read. */
@@ -104,6 +117,12 @@ public data class CombinedItem(
             val (item, list) = sources.firstOrNull { it.first.isChecked == isChecked } ?: sources.first()
             return item.id to list.id
         }
+
+    /** What the rules say about the source a tap would toggle; set by [CombinedShoppingContent.liveState]. */
+    public fun liveCanTickFor(actor: (ClearList) -> ItemActor): Boolean {
+        val (item, list) = sources.firstOrNull { it.first.isChecked == isChecked } ?: sources.firstOrNull() ?: return true
+        return ShoppingTick.canTick(item, list, actor(list))
+    }
 }
 
 /**
@@ -421,6 +440,7 @@ public data class ShoppingLiveState(
             allRows: List<R>,
             currentAisle: Pair<AisleCategory, List<R>>?,
             remembered: Map<String, String> = emptyMap(),
+            canTick: (R) -> Boolean = { it.liveCanTick },
         ): ShoppingLiveState {
             val rows = allRows.filter { !it.isCrossedOut }
             val currentSection = currentAisle?.let { (category, items) -> category to items.filter { !it.isCrossedOut } }
@@ -444,7 +464,7 @@ public data class ShoppingLiveState(
                             row.name,
                             row.shownEmoji(remembered).orEmpty(),
                             row.isChecked,
-                            canTick = if (row.liveCanTick) null else false,
+                            canTick = if (canTick(row)) null else false,
                         )
                     },
                 totalItems = rows.size,

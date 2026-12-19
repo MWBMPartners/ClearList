@@ -251,12 +251,12 @@ public class ShoppingModeViewModel
          * Shopping), while the receipt is scanned after it, and once shopping is over.
          */
         public val liveState: StateFlow<ShoppingLiveState?> =
-            state
-                .map { current ->
-                    current.content
-                        ?.takeIf { current.summary == null && !current.scanningReceipt && !current.isFinished }
-                        ?.liveState(current.rememberedEmoji)
-                }.distinctUntilChanged()
+            // The actor changes with the members state (a promotion or a demotion), so a read of it re-derives the rows.
+            combine(state, engine.membersState) { current, _ ->
+                current.content
+                    ?.takeIf { current.summary == null && !current.scanningReceipt && !current.isFinished }
+                    ?.let { content -> content.liveState(current.rememberedEmoji, engine.itemActor(content.list)) }
+            }.distinctUntilChanged()
                 .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
         /** The ongoing notification, from the list as shopping mode first shows it (iOS `start(for: list)`). */

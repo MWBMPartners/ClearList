@@ -98,9 +98,12 @@ public data class CombinedShoppingContent(
      * the merged rows, with the first aisle still to get as the current one (a row still flashing never holds it);
      * a tap on a row toggles its next source.
      */
-    public fun liveState(remembered: Map<String, String> = emptyMap()): ShoppingLiveState {
+    public fun liveState(
+        remembered: Map<String, String> = emptyMap(),
+        actor: ((ClearList) -> ItemActor)? = null,
+    ): ShoppingLiveState {
         val current = sectionsOf(rows, emptySet(), aisleOrder).firstOrNull()?.let { it.category to it.items }
-        return ShoppingLiveState.of(rows, current, remembered)
+        return ShoppingLiveState.of(rows, current, remembered) { row -> actor == null || row.liveCanTickFor(actor) }
     }
 
     public companion object {
