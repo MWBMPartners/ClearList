@@ -298,17 +298,17 @@ internal val sfSymbolDrawables: Map<String, Int> =
 internal val sfSymbolsNotDrawn: Map<String, String> =
     mapOf(
         "apple.logo" to "Sign in with Apple, its only use on iOS, is iPhone-only: Android signs in with Google only (2026-11-06)",
-        "applewatch" to "Share ▸ Code for a Watch's icon (ViewsShareListSheet.swift): Android's row is its text, with no icon (OWNER REVIEW)",
+        "applewatch" to "Share ▸ Code for a Watch (ViewsShareListSheet.swift): Android's row is its text (OWNER REVIEW)",
         "arrow.counterclockwise" to "Rescan's icon, which iOS shows only down a vertical bar (BarButton); Android's is the word",
         "arrow.triangle.2.circlepath.camera" to "'Turn the Camera Around', shown only half-folded with no camera facing away",
         "bolt.horizontal" to "Settings ▸ Smart Inbox ▸ Capture Shortcuts (ViewsInboxCaptureHelp.swift): Android draws bolt.fill",
-        "checkmark.square.fill" to "A multi-select box: the Trip AI sheet's rows (ViewsTripAISheet.swift) and the Live Activity's rows, which Android draws as text marks",
+        "checkmark.square.fill" to "Multi-select box in the Trip AI sheet and the Live Activity rows; Android draws its own marks",
         "doc" to "Import Booking's chosen-file icon (ViewsBookingImportView.swift:241): Android draws doc.text",
         "doc.richtext" to "Choose PDF's icon (ViewsBookingImportView.swift:265): Android draws doc.text",
         "envelope.open" to "Trip ▸ More ▸ Import Booking… (ViewsTripRootView.swift:353): Android draws envelope",
         "location.fill" to "The half-folded Shopping Mode's focus panel (ViewsShoppingModeView.swift:626)",
         "photo" to "The half-folded scanners' photo area (ViewsComponentsScannerCamera.swift:439); Choose Photo uses another symbol",
-        "square" to "The unticked box beside checkmark.square.fill: Android's Trip AI rows and notice rows draw their own marks",
+        "square" to "The unticked box beside checkmark.square.fill (see there)",
         "suitcase.rolling" to "Share ▸ Import into a Trip (ShareView.swift:214): Android draws suitcase",
         "tray.and.arrow.down" to "Settings ▸ Smart Filing (ViewsInboxSettingsSection.swift): Android draws tray",
     )
