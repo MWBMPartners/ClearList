@@ -106,6 +106,7 @@ export const UNSEEDED_OTHER = {
   "public.clearlist_plan_grants.tier": "foreign key to clearlist_plan_tiers: a tier name",
   "public.clearlist_push_devices.token": "primary key: the device token; seeded with Ava's device id, so the id scan covers it",
   "public.clearlist_push_device_keys.token": "primary key and foreign key to the device token; seeded with Ava's device id, so the id scan covers it",
+  "public.clearlist_live_activities.device_token": "foreign key to the device token (20261220100000); seeded with Ava's device id, so the id scan covers it",
   "public.inbox_actions.kind": "an action kind: a trigger checks the payload against it",
   "public.inbox_events.detail": "a trigger (inbox_events_clean_detail, 20261218150100) keeps only the writers' keys with ids, codes, counts and flags: the seed's and the salt's canaries are dropped on write (gdpr-inbox-minimise.test.mjs checks it)",
   "public.inbox_attachments.object_path": "generated from owner, import and attachment ids: it carries her user id (the id scan covers it)",
@@ -143,6 +144,7 @@ export const EXPORT_KNOWN = {
   "public.clearlist_apple_cache": "no", // not linked to her (DB-08): nothing can find her rows
   "public.clearlist_inbox_beta_users": "yes",
   "public.clearlist_list_notifications": "yes",
+  "public.clearlist_live_activities": "yes", // without either token (LEFT_OUT)
   "public.clearlist_notification_prefs": "yes",
   "public.clearlist_plan_grants": "yes",
   "public.clearlist_profiles": "yes",

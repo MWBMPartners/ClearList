@@ -121,6 +121,8 @@ test("account deletion, as delete-account runs it: nothing of Ava survives excep
     assert.equal((await kai("SELECT count(*)::int AS n FROM auth.sessions WHERE user_id = $1", [KAI.userId]))[0].n, 1);
     // Ava's own rows are gone from every table that references her by a foreign key, and the deletion ledger holds no id.
     assert.deepEqual(await kai("SELECT * FROM clearlist_account_deletions WHERE user_id IS NOT NULL"), []);
+    // Her Live Activity (20261220100000) went with her device row and her account.
+    assert.deepEqual(await kai("SELECT 1 FROM clearlist_live_activities WHERE user_id = $1 OR activity_token = $2", [AVA.userId, AVA.userId.replace(/-/g, "").repeat(2)]), []);
     assert.deepEqual(await kai("SELECT 1 FROM clearlist_profiles WHERE id = $1 UNION ALL SELECT 1 FROM auth.users WHERE id = $1 UNION ALL SELECT 1 FROM inbox_settings WHERE owner_id = $1", [AVA.userId]), []);
   } finally { await w.db.close(); }
 });
@@ -205,6 +207,7 @@ const ACCOUNT_PATHS = {
   "public.clearlist_profiles": pages => pages.flatMap(p => p.account?.profile ? [p.account.profile] : []),
   "public.clearlist_notification_prefs": pages => pages.flatMap(p => p.account?.notification_prefs ? [p.account.notification_prefs] : []),
   "public.clearlist_push_devices": pages => pages.flatMap(p => p.account?.push_devices ?? []),
+  "public.clearlist_live_activities": pages => pages.flatMap(p => p.account?.live_activities ?? []),
   "public.clearlist_plan_grants": pages => pages.flatMap(p => p.account?.plan_grants ?? []),
   "public.clearlist_inbox_beta_users": pages => pages.flatMap(p => p.account?.betas?.smart_inbox ? [p.account.betas.smart_inbox] : []),
   "public.clearlist_trip_ai_beta_users": pages => pages.flatMap(p => p.account?.betas?.trip_ai ? [p.account.betas.trip_ai] : []),
@@ -225,6 +228,7 @@ const LEFT_OUT = new Set([
   "owner_id", "key_hash", // the inbox export: the owner's own id; a capture key's hash (a secret)
   "last_modified_by", // sync bookkeeping that names other members
   "token", "token_hash", "snapshot_hash", // a push token, an invite's token and hash, a trip snapshot's hash
+  "device_token", "activity_token", // a Live Activity's device and APNs activity tokens (20261220100000)
   "used_by", // an invite of hers used by someone else: another person's id
   "owner", // a storage object's owner: her own id (the name and bucket identify it)
 ]);

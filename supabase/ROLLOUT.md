@@ -231,7 +231,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has fifty-one files and no table
+Pending migrations go out in two pushes. Step A has fifty-four files and no table
 drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
 `20261217120000_membership_succession` (17 December).
@@ -254,8 +254,10 @@ The thirty-first, `20261217120000_membership_succession`, was applied on 17 Dece
 `20261218140000_push_e2e_keys` (GDPR sweep; see "End-to-end push alerts"), the forty-seventh to fiftieth,
 `20261218150000_gdpr_account_erasure`, `20261218150100_gdpr_inbox_minimise`, `20261218150200_gdpr_account_export` and
 `20261218150300_gdpr_personal_backup_prune` (GDPR sweep; see "GDPR erasure, minimisation and export"), and the fifty-first,
-`20261218160000_inbox_known_names` (GDPR sweep; see "Smart Inbox known names"). Step B, the one destructive
-file, waits for the legacy-table export. Forty-two step A files sort after the drop
+`20261218160000_inbox_known_names` (GDPR sweep; see "Smart Inbox known names"). The fifty-second and fifty-third,
+`20261219100000_list_groups` and `20261219100100_item_rules_history`, are not applied (see "List groups, item rules
+and the history"), nor is the fifty-fourth, `20261220100000_live_activities` (see "Live Activities and join codes").
+Step B, the one destructive file, waits for the legacy-table export. Forty-five step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -265,8 +267,8 @@ file, waits for the legacy-table export. Forty-two step A files sort after the d
 `20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
 `20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
 `20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
-`20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`), so production applies
-them before it while a version-order bootstrap applies them after it; that is
+`20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`, `20261219100000`,
+`20261219100100`, `20261220100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -307,7 +309,9 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # 20261218120300_inbox_delete_my_data and 20261218130100_inbox_p1_lows, and the
 # GDPR sweep's 20261218140000_push_e2e_keys, 20261218150000_gdpr_account_erasure,
 # 20261218150100_gdpr_inbox_minimise, 20261218150200_gdpr_account_export,
-# 20261218150300_gdpr_personal_backup_prune and 20261218160000_inbox_known_names:
+# 20261218150300_gdpr_personal_backup_prune and 20261218160000_inbox_known_names, and the widgets
+# file 20261220100000_live_activities (NOT APPLIED: the owner applies it, "Live Activities and
+# join codes" below):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -361,6 +365,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218160000_inbox_known_names
 #   20261219100000_list_groups
 #   20261219100100_item_rules_history
+#   20261220100000_live_activities
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1031,6 +1036,30 @@ and no deadlock left unresolved.
 
 Rollback: none needed for the apps (every change is additive for them). To stop the purge only:
 `SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'purge-item-history';`.
+
+#### Live Activities and join codes (`20261220100000`)
+
+**NOT APPLIED.** `20261220100000_live_activities` (docs/widgets/DESIGN.md §7.1, P3-S1; API_CONTRACT §2.9, §3.4a,
+§12; test `live-activities.test.mjs`, and the GDPR erasure and export tests) stays unapplied until the owner says so.
+Step A: non-destructive, re-runnable (`IF NOT EXISTS`, `CREATE OR REPLACE`, `DROP … IF EXISTS`), and safe under the
+apps released today, which never call any of it.
+
+What it adds: the server-only table `clearlist_live_activities` (one row per device and kind, at most 12 hours,
+cascading from the device row and the account), the client RPCs `clearlist_register_live_activity` and
+`clearlist_end_live_activity`, the service-role RPCs `clearlist_prepare_live_update` and
+`clearlist_forget_live_activities`, the kind `progress` in `clearlist_list_notifications`' CHECK, and one key,
+`live_activities`, in `clearlist_account_export`'s account block (never a token).
+
+Order:
+1. Apply it after `20261219100000` and `20261219100100` (it recreates the kind CHECK and the account export of
+   `20261219100100`; re-running `20261219100100` afterwards would drop `progress` from the CHECK and fail once a
+   `progress` row exists, so re-run this file after it).
+2. Then the app builds that register activities. No client may require it: every failure, `404 PGRST202` included,
+   leaves the activity running without remote updates.
+
+After apply: `SELECT count(*) FROM clearlist_live_activities WHERE expires_at < now() - interval '1 day';` stays
+small (expired rows are swept lazily, by the next registration of the same person and by every progress
+preparation). Rollback for the apps: none needed (additive).
 
 ### Step B: legacy-table drop (export-gated)
 
