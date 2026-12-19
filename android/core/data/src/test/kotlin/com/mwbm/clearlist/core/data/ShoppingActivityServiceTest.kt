@@ -302,4 +302,43 @@ class ShoppingActivityServiceTest {
             service.remoteCounts(2, 3, listOf(UUID.fromString(list)))
             assertEquals(0, notices.shopping?.state?.checkedCount)
         }
+
+    @Test
+    fun `after a live push the pulled list moves the notice's next item on`() =
+        runTest {
+            val service = live(Host())
+            service.start(sharedStart, state(0, item("MILK"), item("EGGS"), item("BREAD")))
+            // Someone else ticks the milk: the push brings the count, and the notice still names the milk.
+            service.remoteCounts(1, 3, listOf(UUID.fromString(list)))
+            assertEquals("MILK", notices.shopping?.state?.nextItem?.id)
+            // Once the list is pulled, the rows follow it: the next item is the eggs, and the counts stay the push's.
+            service.listPulled(UUID.fromString(list), mapOf("milk" to true, "eggs" to false, "bread" to false))
+            val shown = assertNotNull(notices.shopping)
+            assertEquals("EGGS", shown.state.nextItem?.id)
+            assertEquals(listOf(true, false, false), shown.state.currentAisleItems?.map { it.isChecked })
+            assertEquals(1, shown.state.checkedCount)
+            assertEquals(3, shown.state.totalItems)
+            // An item someone removed leaves the rows; one the pull doesn't change leaves the notice alone.
+            service.listPulled(UUID.fromString(list), mapOf("milk" to true, "bread" to false))
+            assertEquals(listOf("MILK", "BREAD"), notices.shopping?.state?.currentAisleItems?.map { it.id })
+            val before = notices.history.size
+            service.listPulled(UUID.fromString(list), mapOf("milk" to true, "bread" to false))
+            assertEquals(before, notices.history.size)
+        }
+
+    @Test
+    fun `a pulled list changes nothing for other lists, with no trip on show, or after Done`() =
+        runTest {
+            val service = live(Host())
+            service.listPulled(UUID.fromString(list), mapOf("milk" to true))
+            assertTrue(notices.history.isEmpty())
+            service.start(sharedStart, state(0, item("MILK")))
+            val before = notices.history.size
+            service.listPulled(UUID.randomUUID(), mapOf("milk" to true))
+            assertEquals(before, notices.history.size)
+            service.end(3, 3)
+            val last = notices.shopping
+            service.listPulled(UUID.fromString(list), mapOf("milk" to true))
+            assertEquals(last, notices.shopping)
+        }
 }

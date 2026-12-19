@@ -126,6 +126,32 @@ public class ShoppingActivityService(
         notices.show(shown.copy(state = shown.state.copy(checkedCount = count, totalItems = total)))
     }
 
+    /**
+     * A `live` push brought only counts, so the rows the notice shows (and its "Next: X") are the device's own and may name an item
+     * someone else has just ticked. Once list [listId] has been pulled, the shown rows of that list follow it: [checked] holds
+     * the items it has now, by id (lowercase or not), with whether each is ticked. A row ticked meanwhile is ticked here and the
+     * next item moves on; a row whose item is gone is dropped. The counts stay the push's. Nothing when no trip's notice shows,
+     * it is for other lists, or no row changes. While a shopping screen runs, its own update follows the same list and wins.
+     */
+    public fun listPulled(
+        listId: UUID,
+        checked: Map<String, Boolean>,
+    ) {
+        val shown = notices.shownShopping() ?: return
+        val mine = listId.toString().lowercase()
+        if (mine !in shown.start.sharedListIds) return
+        val rows = shown.state.currentAisleItems ?: return
+        val now = checked.mapKeys { it.key.lowercase() }
+        val followed =
+            rows.mapNotNull { row ->
+                if (!row.listId.equals(mine, ignoreCase = true)) return@mapNotNull row
+                val isChecked = now[row.id.lowercase()] ?: return@mapNotNull null
+                if (isChecked == row.isChecked) row else row.copy(isChecked = isChecked)
+            }
+        if (followed == rows) return
+        notices.show(shown.copy(state = shown.state.copy(currentAisleItems = followed)))
+    }
+
     /** The trip moved on (iOS `update`): only while its notice is live. */
     public fun update(state: ShoppingLiveState) {
         val start = shopping ?: return
