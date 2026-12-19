@@ -89,6 +89,8 @@ internal fun settingsSections(
     payments: FormSection? = null,
     /** Settings ▸ Smart Inbox (signed in only), right after Payments (iOS `InboxSettingsSection`, ViewsSettingsView.swift:129). */
     inbox: FormSection? = null,
+    /** Account ▸ Download My Data (signed in only), before Delete Account (iOS `AccountDownloadRows`, ViewsSettingsView.swift `accountActionsSection`). */
+    download: AccountDownload = AccountDownload(),
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, onBackUpUnassigned, actions),
@@ -105,7 +107,7 @@ internal fun settingsSections(
         aiSection(state, actions, onAiShortcuts),
         dataSection(state.data, actions, onClearHistory),
         aboutSection(version, actions, onCredits),
-        accountActionsSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion),
+        accountActionsSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, download),
     )
 
 /** A switch row bound to [setting]. */
@@ -190,15 +192,16 @@ private fun accountSection(
 
 /**
  * Signed in, last in Settings with no header (ViewsSettingsView.swift:350-366): Sign Out (off while a deletion is pending),
- * Resume Account Deletion and its note while one is, and Delete Account. iOS's `styledRow` draws every button in the
+ * Resume Account Deletion and its note while one is, Download My Data (with its note), and Delete Account. iOS's `styledRow` draws every button in the
  * style's text colour, Sign Out and Delete Account too (settings-account-*). Signed out, none.
  */
 @Composable
-private fun accountActionsSection(
+internal fun accountActionsSection(
     rows: AccountRows,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
     onResumeDeletion: () -> Unit,
+    download: AccountDownload,
 ): FormSection? {
     if (!rows.isSignedIn) return null
     val signOut: @Composable (RowPosition) -> Unit = { position ->
@@ -223,10 +226,33 @@ private fun accountActionsSection(
         } else {
             null
         }
+    val downloadTitle = stringResource(R.string.settings_download_my_data)
+    val downloadRow: @Composable (RowPosition) -> Unit = { position ->
+        ActionRow(
+            position,
+            downloadTitle,
+            download.export,
+            Modifier.tagged(ACCOUNT_DOWNLOAD_TAG),
+            symbol = "square.and.arrow.up",
+            enabled = !download.busy,
+        )
+    }
+    val downloadNote: (@Composable (RowPosition) -> Unit)? =
+        download.message?.let { text ->
+            { position ->
+                FormRow(position) {
+                    BasicText(
+                        text,
+                        Modifier.testTag(ACCOUNT_DOWNLOAD_NOTE_TAG),
+                        style = textStyle(AppTextStyle.FOOTNOTE, if (download.failure) WarningText.color() else formSecondaryText()),
+                    )
+                }
+            }
+        }
     val delete: @Composable (RowPosition) -> Unit = { position ->
         ActionRow(position, stringResource(R.string.settings_delete_account_action), onDeleteAccount, Modifier.tagged(DELETE_ACCOUNT_TAG))
     }
-    return FormSection(null, listOfNotNull(signOut, resume, resumeNote, delete))
+    return FormSection(null, listOfNotNull(signOut, resume, resumeNote, downloadRow, downloadNote, delete))
 }
 
 /**

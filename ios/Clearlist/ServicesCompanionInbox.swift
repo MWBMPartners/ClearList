@@ -241,7 +241,7 @@ final class CompanionInboxApplier {
     /// to this account and writable. Names are trimmed and blanks dropped.
     static func addLinkedItems(listID: String, itemsParam: String, recipe: String?, accountScope: String, in context: ModelContext) {
         let allLists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
-        guard let list = allLists.first(where: { $0.id.uuidString == listID && $0.isVisible(in: accountScope) && !$0.isSharedViewer }) else { return }
+        guard let list = allLists.first(where: { $0.id.uuidString == listID && $0.isVisible(in: accountScope) && mayFile(into: $0) }) else { return }
         let names = itemsParam
             .components(separatedBy: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -320,18 +320,19 @@ final class CompanionInboxApplier {
 
     // MARK: - Lists
 
-    /// This account's open lists (not archived, not templates) in Home order, so
+    /// This account's open lists (not archived, not templates, and not a group root, which holds no items; docs/groups/DESIGN.md
+    /// D40) in Home order, so
     /// companions show them as Home does and unchanged data encodes identically.
     static func activeLists(in context: ModelContext, accountScope: String) -> [ClearList] {
         let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { !$0.isArchived && !$0.isTemplate })
-        return ClearList.inHomeOrder(((try? context.fetch(descriptor)) ?? []).filter { $0.isVisible(in: accountScope) && $0.isEverydayList })
+        return ClearList.inHomeOrder(((try? context.fetch(descriptor)) ?? []).filter { $0.isVisible(in: accountScope) && $0.isEverydayList && !$0.isGroup })
     }
 
     /// The list Siri, widgets and the Watch treat as groceries — this device's own
     /// Groceries while it is writable, else the first writable grocery list — and
     /// failing that, for imports with nowhere else to go, the first writable list.
     static func primaryWritableList(in lists: [ClearList], preferredID: String) -> ClearList? {
-        let writable = lists.filter { !$0.isSharedViewer }
+        let writable = lists.filter(mayFile(into:))
         let groceries = writable.filter { $0.listType == .grocery }
         return groceries.first { $0.id.uuidString == preferredID } ?? groceries.first ?? writable.first
     }
@@ -340,7 +341,13 @@ final class CompanionInboxApplier {
     /// else `fallback`; nil keeps it queued.
     static func importDestination(listID: String, in lists: [ClearList], fallback: ClearList?) -> ClearList? {
         let id = UUID(uuidString: listID)
-        return lists.first { $0.id == id && !$0.isSharedViewer } ?? fallback
+        return lists.first { $0.id == id && mayFile(into: $0) } ?? fallback
+    }
+
+    /// Where an import may land: a list this person can write to and, on a shared list, add to under its List Rules
+    /// (docs/groups/DESIGN.md D32). Nothing else is offered or filled.
+    static func mayFile(into list: ClearList) -> Bool {
+        !list.isSharedViewer && SharedListSyncEngine.shared.canAdd(to: list)
     }
 
     /// Finishes an undo-delete the app was killed in the middle of. Only the

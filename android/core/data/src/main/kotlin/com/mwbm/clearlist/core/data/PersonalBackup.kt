@@ -138,13 +138,22 @@ public object PersonalBackup {
         scope: String,
     ): List<ClearList> {
         val seen = HashSet<UUID>()
+        val byId = lists.associateBy { it.id }
         return lists
             .filter { isBackedUp(it, scope) }
             .flatMap { root ->
-                listOf(root) +
+                // A group root goes whenever any of its lists does, even archived itself (D16): the lists' `group_id` names it.
+                val group = root.groupId?.let(byId::get)?.takeIf { isGroupRootToBackUp(it, scope) }
+                listOfNotNull(group) + root +
                     TripTree.descendants(root.id, lists).filter { !it.isTemplate && it.isEligibleForBackup(scope) }
             }.filter { seen.add(it.id) }
     }
+
+    /** A group root the backup sends for its lists: personal and adopted by this account, archived or not (D16, §8). */
+    private fun isGroupRootToBackUp(
+        list: ClearList,
+        scope: String,
+    ): Boolean = list.isGroup && !list.isTemplate && list.isEligibleForBackup(scope)
 
     /**
      * Backs up this account's changed personal lists and remembers what landed (iOS `syncAll`,
@@ -179,7 +188,7 @@ public object PersonalBackup {
                             if (bounded.parentListId ==
                                 null
                             ) {
-                                isBackedUp(bounded, lease.scope)
+                                isBackedUp(bounded, lease.scope) || isGroupRootToBackUp(bounded, lease.scope)
                             } else {
                                 bounded.isEligibleForBackup(lease.scope)
                             }

@@ -47,7 +47,8 @@ struct ItemRow<AssignControl: View>: View {
         let quantityText = item.quantityText
         let name = nameFont(theme)
         HStack(spacing: compact ? 10 : 12) {
-            CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: base, onToggle: onToggle)
+            CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: base, isPending: item.isTickPending,
+                           onToggle: onToggle)
                 .accessibilityIdentifier("item-toggle-\(item.name)")
 
             if let emoji = ItemEmoji.shown(for: item) {
@@ -171,6 +172,12 @@ struct ItemRow<AssignControl: View>: View {
         return who + Self.shortAge(item.createdAt)
     }
 
+    /// "Waiting for approval · Sam" (the name only when one is known).
+    static func pendingText(by name: String?) -> String {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return "Waiting for approval" }
+        return "Waiting for approval · \(name)"
+    }
+
     /// "51m", "3h", "2d", "5w".
     static func shortAge(_ date: Date, now: Date = .now) -> String {
         let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
@@ -195,7 +202,14 @@ struct ItemRow<AssignControl: View>: View {
     @ViewBuilder
     private func secondLine(_ theme: Theme, _ ink: Color) -> some View {
         let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if let text = crossedOutText {
+        if item.isTickPending {
+            // A tick that waits for an admin (docs/groups/DESIGN.md D33). OWNER REVIEW.
+            Label(ItemRow.pendingText(by: item.tickPendingName), systemImage: "clock")
+                .appFont(size: 12, weight: .medium)
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+                .accessibilityIdentifier("item-pending-\(item.name)")
+        } else if let text = crossedOutText {
             Text(text)
                 .appFont(size: 12)
                 .foregroundStyle(theme.textSecondary)
@@ -335,6 +349,8 @@ struct CheckboxButton: View {
     let itemName: String
     let isChecked: Bool
     let color: Color
+    /// A tick waiting for an admin: a dashed ring with a clock, never the check.
+    var isPending = false
     let onToggle: () -> Void
 
     @State private var bouncing      = false
@@ -364,9 +380,16 @@ struct CheckboxButton: View {
         } label: {
             ZStack {
                 shape
-                    .strokeBorder(isChecked ? color : theme.textTertiary.opacity(theme.style == .ledger ? 1 : 0.55),
-                                  lineWidth: theme.style == .ledger ? 1.5 : 1.6)
+                    .strokeBorder(isChecked || isPending ? color : theme.textTertiary.opacity(theme.style == .ledger ? 1 : 0.55),
+                                  style: StrokeStyle(lineWidth: theme.style == .ledger ? 1.5 : 1.6,
+                                                     dash: isPending ? [3, 2.5] : []))
                     .frame(width: size, height: size)
+                if isPending {
+                    Image(systemName: "clock")
+                        .font(.app(size: size * 0.5, weight: .semibold))
+                        .foregroundStyle(color)
+                        .accessibilityHidden(true)
+                }
 
                 if isChecked {
                     shape
@@ -401,7 +424,7 @@ struct CheckboxButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(itemName)
-        .accessibilityValue(isChecked ? "Collected" : "Not collected")
+        .accessibilityValue(isChecked ? "Collected" : (isPending ? "Waiting for approval" : "Not collected"))
         .accessibilityHint(isChecked ? "Double-tap to uncollect" : "Double-tap to collect")
     }
 }

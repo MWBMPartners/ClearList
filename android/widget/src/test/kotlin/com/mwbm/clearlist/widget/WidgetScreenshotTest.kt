@@ -121,6 +121,14 @@ class WidgetScreenshotTest(
     @Test
     fun done() = capture("widget-done", one(sample.copy(items = sample.items.map { it.copy(isChecked = true) })))
 
+    /** Two of the unticked items have a tick waiting for an admin (docs/groups/DESIGN.md D40): a clock on the medium rows, in the large circles. */
+    @Test
+    fun pending() =
+        capture(
+            "widget-pending",
+            one(sample.copy(items = sample.items.map { if (it.id == "1" || it.id == "4") it.copy(isPending = true) else it })),
+        )
+
     /** iOS `widget-empty-*`: no list yet. */
     @Test
     fun empty() = capture("widget-empty", one(null))

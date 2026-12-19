@@ -34,9 +34,14 @@ public data class HomeContent(
     val archivedCount: Int,
     /** Where Buy Again and Compact's quick add put items: the first writable grocery list, else the first writable one. */
     val primaryWritableList: ClearList?,
+    /**
+     * The groups and the lists inside each (docs/groups/DESIGN.md §5.3 1): a section on Home that expands and collapses. Not while
+     * searching, when the search shows lists flat. A list whose group isn't readable is an ordinary list in [sections].
+     */
+    val groups: List<GroupSection> = emptyList(),
 ) {
     /** Whether there is any list or template to show (the empty state, and New list in the tab bars). */
-    val hasAnyLists: Boolean get() = sections.hasAnyLists
+    val hasAnyLists: Boolean get() = sections.hasAnyLists || groups.isNotEmpty()
 
     public fun stats(list: ClearList): ListStats = stats[list.key] ?: ListStats(emptyList(), list.budget)
 
@@ -74,9 +79,20 @@ public data class HomeContent(
         ): HomeContent {
             fun isShown(list: ClearList) = list.isVisible(scope) && list.id !in hidden
             // Everyday lists only: a stop never shows on Home, even one an older iPhone restored (ViewsHomeView.swift:18-26).
-            val lists = ListDetail.inHomeOrder(active.filter { it.isEverydayList && !it.isTemplate && isShown(it) })
-            val pinned = lists.filter { it.isPinned }
-            val regular = lists.filter { !it.isPinned }
+            // A list inside an archived group goes with it: it shows in the Archive under the group, not as an ordinary list (D16).
+            val archivedGroups = ArchiveContent.archivedGroupIds(archived, scope, hidden)
+            val lists =
+                ListDetail.inHomeOrder(
+                    active.filter { it.isEverydayList && !it.isTemplate && isShown(it) && !(it.isGrouped && it.groupId in archivedGroups) },
+                )
+            // Groups are sections of their own, and a list inside one shows there (§5.3 1); a search lists everything flat, and a
+            // group root (it holds no items, D4) is never a list row.
+            val searching = query.isNotBlank()
+            val split = GroupLogic.home(lists)
+            val plain = if (searching) lists.filter { !it.isGroup } else split.ungrouped
+            val groups = if (searching) emptyList() else split.sections
+            val pinned = plain.filter { it.isPinned }
+            val regular = plain.filter { !it.isPinned }
             val names = LocalizedStandardOrder(locale)
             val shownTemplates =
                 templates
@@ -92,10 +108,14 @@ public data class HomeContent(
                 lists = lists,
                 stats = stats,
                 yours = yours,
-                openTotals = OpenTotals(lists.sumOf { stats.getValue(it.key).uncheckedCount }, lists.size),
+                openTotals = OpenTotals(lists.sumOf { stats.getValue(it.key).uncheckedCount }, lists.count { !it.isGroup }),
                 // Stops are filed in the archive by convention but never counted there (ViewsHomeView.swift:102-110).
                 archivedCount = archived.count { it.isArchived && it.parentListId == null && isShown(it) },
-                primaryWritableList = writable.firstOrNull { it.listType == ListType.GROCERY } ?: writable.firstOrNull(),
+                primaryWritableList =
+                    writable.filter { !it.isGroup }.let { open ->
+                        open.firstOrNull { it.listType == ListType.GROCERY } ?: open.firstOrNull()
+                    },
+                groups = groups,
             )
         }
     }

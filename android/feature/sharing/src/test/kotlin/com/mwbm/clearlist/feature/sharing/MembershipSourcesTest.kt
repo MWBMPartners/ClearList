@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.sharing
 
 import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.network.GroupAdminText
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.MembershipError
 import com.mwbm.clearlist.core.network.MembershipText
@@ -227,7 +228,8 @@ class MembershipSourcesTest {
         assertEquals("Remove from Trip", strings["share_remove_from_trip"])
         assertEquals("Remove from List", strings["share_remove_from_list"])
         assertTrue("case .transfer: return MembershipText.transferMenu" in titles)
-        assertTrue("case .makeAdmin: return TripAIText.makeTripAdmin" in titles)
+        assertTrue("case .makeAdmin: return isTrip ? TripAIText.makeTripAdmin : GroupText.makeAdmin" in titles)
+        assertEquals(GroupAdminText.MAKE_ADMIN, strings["share_make_admin"])
         assertEquals(TripAiText.MAKE_TRIP_ADMIN, strings["ai_admin_make"])
         assertEquals(TripAiText.REMOVE_ADMIN, strings["ai_admin_remove"])
         assertEquals(TripAiText.STEP_DOWN_AS_ADMIN, strings["ai_admin_step_down"])

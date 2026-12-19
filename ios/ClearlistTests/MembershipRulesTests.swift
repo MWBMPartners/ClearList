@@ -33,7 +33,7 @@ import Testing
         let admin = members.first { $0.userId == me }?.isAdmin == true
         return MembersState(listId: Self.list, ownerId: Self.olive, isTrip: trip,
                             myRole: members.first { $0.userId == me }?.role ?? "viewer",
-                            canManageMembers: owner || (trip && admin), canManageAdmins: owner && trip, canTransfer: owner,
+                            canManageMembers: owner || admin, canManageAdmins: owner, canTransfer: owner,
                             successorId: successor, members: members)
     }
 
@@ -94,17 +94,46 @@ import Testing
         }
     }
 
-    @Test func plainListHasNoAdminActionsButOwnerTransfers() {
+    @Test func plainListOwnerMakesAdminsAndTransfers() {
         let plain: [MembersState.Member] = [
             .init(userId: Self.olive, role: "owner", displayName: "Olive"),
             .init(userId: Self.ada, role: "editor", displayName: "Ada"),
             .init(userId: Self.jo, role: "viewer", displayName: "Jo"),
         ]
+        // P2: the owner of any root that isn't in a group manages admins and transfers; the server says so.
         let s = state(as: Self.olive, trip: false, members: plain)
-        #expect(actions(Self.ada, as: Self.olive, state: s) == [.makeEditor, .makeViewer, .transfer, .remove])
+        #expect(actions(Self.ada, as: Self.olive, state: s) == [.makeEditor, .makeViewer, .makeAdmin, .transfer, .remove])
         #expect(MembershipRules.title(.remove, isTrip: false) == "Remove from List")
         #expect(MembershipRules.badge(for: s.member(Self.olive)!, state: s) == "Owner")
         #expect(MembershipRules.badge(for: s.member(Self.ada)!, state: s) == nil)
+    }
+
+    /// On a list in a group `canManageAdmins` and `canTransfer` are false (docs/groups/DESIGN.md §4 §3.31): the owner
+    /// manages members, and leaving or handing over is the group's.
+    @Test func aListInAGroupLeavesAdminsAndOwnershipToTheGroup() throws {
+        let json = """
+        {"listId":"\(Self.list)","ownerId":"\(Self.olive)","isTrip":false,"isGroup":false,"groupId":"00000000-0000-4000-8000-0000000000ff",
+         "myRole":"owner","canManageMembers":true,"canManageAdmins":false,"canTransfer":false,"successorId":null,
+         "members":[{"userId":"\(Self.olive)","role":"owner"},{"userId":"\(Self.ada)","role":"editor"},{"userId":"\(Self.sam)","role":"editor","isAdmin":true}],
+         "groupMembers":[{"userId":"\(Self.jo)","role":"viewer"}]}
+        """
+        let s = try MembersState.decode(Data(json.utf8))
+        #expect(s.isInGroup && !s.isGroup && s.groupMembers.count == 1)
+        #expect(actions(Self.ada, as: Self.olive, state: s) == [.makeEditor, .makeViewer, .remove])
+        #expect(actions(Self.sam, as: Self.olive, state: s) == [], "A grouped list's admins are its group's")
+        #expect(MembershipRules.leave(state: s, available: true, isOwner: true) == .viaGroup)
+        // A plain list's reply names no group.
+        let plain = try MembersState.decode(Data(#"{"listId":"a","ownerId":"b","groupId":null,"members":[]}"#.utf8))
+        #expect(!plain.isInGroup)
+    }
+
+    @Test func inGroupRefusalsSayWhatToDoOnTheGroup() {
+        let body = Data(#"{"code":"23514","hint":"in_group","message":"clearlist_members: transfer the group instead"}"#.utf8)
+        let refusal = MembershipWire.refusal(status: 400, data: body)
+        #expect(refusal == .inGroup)
+        #expect(MembershipWire.message(for: refusal, name: nil, isTrip: false, op: .transfer) == "This list is in a group. Transfer the group instead.")
+        #expect(MembershipWire.message(for: refusal, name: nil, isTrip: false, op: .leave) == "This list is in a group. Leave the group instead.")
+        #expect(!refusal.isSilent)
     }
 
     @Test func memberBeingDeletedOffersOnlyRemove() {

@@ -475,7 +475,8 @@ struct SyncedItemFields: Equatable, Codable {
         quantity = ServerBounds.quantity(item.quantity)
         unit = item.unit
         category = item.category.rawValue
-        isChecked = item.isChecked
+        // A tick waiting to be sent (shown as pending already) goes up as a tick.
+        isChecked = item.isChecked || item.tickAsked == true
         sortOrder = item.sortOrder
         notes = item.notes
         price = ServerBounds.amount(item.estimatedPrice)
@@ -789,7 +790,9 @@ struct SyncedItemFields: Equatable, Codable {
         if item.quantity != quantity { item.quantity = quantity }
         if item.unit != unit { item.unit = unit }
         if let aisle = AisleCategory(rawValue: category), item.category != aisle { item.category = aisle }
-        if item.isChecked != isChecked { item.isChecked = isChecked }
+        // A tick still asked for stays shown as waiting until the server answers (`takeStoredTick`).
+        let shownChecked = isChecked && item.tickAsked != true
+        if item.isChecked != shownChecked { item.isChecked = shownChecked }
         if item.sortOrder != sortOrder { item.sortOrder = sortOrder }
         if item.notes != notes { item.notes = notes }
         if item.estimatedPrice != price { item.estimatedPrice = price }
@@ -859,6 +862,24 @@ enum ItemAttribution {
         if isNew, let server = SupabaseTimestamp.parse(remote.createdAt) {
             item.createdAt = createdAt(server: server, insertedAt: insertedAt)
         }
+        receiveRuleFields(remote, into: item)
+    }
+
+    /// The columns only the server writes (docs/groups/DESIGN.md D25, D33): who added it, who ticked it, and a tick
+    /// waiting for an admin. Always the server's, each written only when it changes. Servers before 20261219100100
+    /// send none of them, which leaves the item as it was.
+    static func receiveRuleFields(_ remote: RemoteListItem, into item: ListItem) {
+        if let added = remote.userId?.lowercased(), item.addedByUserID != added { item.addedByUserID = added }
+        let ticker = remote.isChecked ? remote.checkedById?.lowercased() : nil
+        if item.checkedByUserID != ticker, remote.isChecked || item.checkedByUserID != nil { item.checkedByUserID = ticker }
+        // My own tick, asked for and not yet answered, is waiting locally: the server hasn't heard of it.
+        if item.tickAsked == true, !remote.isChecked, remote.tickPendingBy == nil { return }
+        let pendingBy = remote.isChecked ? nil : remote.tickPendingBy?.lowercased()
+        if item.tickPendingBy != pendingBy { item.tickPendingBy = pendingBy }
+        let pendingAt = pendingBy == nil ? nil : SupabaseTimestamp.parse(remote.tickPendingAt)
+        if item.tickPendingAt != pendingAt { item.tickPendingAt = pendingAt }
+        let pendingName = pendingBy == nil ? nil : remote.tickPendingName
+        if item.tickPendingName != pendingName { item.tickPendingName = pendingName }
     }
 
     /// The server's creation time to the second, so every member reads the

@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { build, createServer, preview } from "vite";
 import { androidReleaseURL, assetLinks, releaseURL, invitationLink } from "../../public/release.mjs";
-import { renderPublicPage } from "../../public/site.mjs";
+import { groupInvitation, renderPublicPage } from "../../public/site.mjs";
 import invite from "../../public/invite.html?raw";
 import get from "../../public/open-app.html?raw";
 import apache from "../../public/.htaccess?raw";
@@ -76,6 +76,24 @@ describe("actual public-page controller", () => {
     expect(document.getElementById("open-app").attributes.href).toBe("clearlist://joinList?token=abc123");
     expect(document.getElementById("install-app").hidden).toBe(true);
     expect(document.getElementById("release-unavailable").hidden).toBe(false);
+  });
+  it("says it is a group, and how many lists, only when the link says so (P5)", () => {
+    const group = page("invite");
+    renderPublicPage(group, { href: "https://clearl1st.mwbm.io/join?token=abc123&layout=group&lists=4" });
+    expect(group.getElementById("open-app").attributes.href).toBe("clearlist://joinList?token=abc123");
+    expect(group.getElementById("title").textContent).toBe("You’re invited to join a group.");
+    expect(group.getElementById("description").textContent).toBe("Open this invitation in ClearList to join the group (4 lists).");
+    const one = new URL("https://x.test/join?token=a&layout=group&lists=1").searchParams;
+    expect(groupInvitation(one)?.description).toContain("(1 list)");
+    // Anything that isn't a small whole number is left out, never printed; other layouts are the plain invite.
+    for (const lists of ["", "-1", "51", "4.5", "<b>", "1".repeat(4)]) {
+      expect(groupInvitation(new URLSearchParams({ layout: "group", lists }))?.description).toBe("Open this invitation in ClearList to join the group.");
+    }
+    expect(groupInvitation(new URLSearchParams({ lists: "4" }))).toBeNull();
+    expect(groupInvitation(new URLSearchParams({ layout: "itinerary", lists: "4" }))).toBeNull();
+    const plain = page("invite");
+    renderPublicPage(plain, { href: "https://clearl1st.mwbm.io/join?token=abc123&layout=itinerary&lists=4" });
+    expect(plain.getElementById("title").textContent).toBe("");
   });
   it("rejects XSS, missing and oversized tokens without inserting their text", () => {
     for (const token of ["", '<img src=x onerror="alert(1)">', "a".repeat(201), "javascript:alert(1)"]) {

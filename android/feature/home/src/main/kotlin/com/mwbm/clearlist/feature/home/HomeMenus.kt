@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 /** The tag of a row's menu, for tests. */
 internal const val ROW_MENU_TAG: String = "home-row-menu"
@@ -80,6 +81,30 @@ internal fun ListMenu(
                     }
                 copy != null -> SaveCopyEntry { run { copy(list) } }
                 move != null -> MoveToTemplatesEntry { run { move(list) } }
+            }
+        }
+        // Groups (docs/groups/DESIGN.md §5.3 4): a plain list can go into a group where the person is the owner or an admin, and a
+        // grouped list can come out; a trip, a stop and a group never move.
+        val inGroup = list.isGrouped
+        val canGroup = !list.isGroup && !list.isTripNode && !list.isTemplate && !list.isSharedViewer
+        val groupEntry =
+            when {
+                inGroup && actions.onRemoveFromGroup != null -> 1
+                canGroup && !inGroup && actions.onMoveToGroup != null && state.content.groups.isNotEmpty() -> 2
+                else -> 0
+            }
+        if (groupEntry != 0) {
+            HorizontalDivider()
+            if (groupEntry == 1) {
+                MenuEntry(
+                    stringResource(GroupsR.string.groups_page_remove_list),
+                    "rectangle.badge.minus",
+                ) { run { requests.removeFromGroup(list) } }
+            } else {
+                MenuEntry(
+                    stringResource(GroupsR.string.groups_move_title) + "…",
+                    "folder.badge.plus",
+                ) { run { requests.moveToGroup(list) } }
             }
         }
         if (!list.isPermanent) {

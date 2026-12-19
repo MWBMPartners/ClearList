@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
@@ -92,12 +93,21 @@ internal fun SelectListScreen(
                                         .testTag(selectListTag(list.id))
                                         .selectable(selected = selected, role = Role.RadioButton) { onSelect(list.id) },
                                 ) {
-                                    BasicText(
-                                        "${list.emoji} ${list.name}",
-                                        Modifier.weight(1f),
-                                        style = formBody(colors.text),
-                                        maxLines = 1,
-                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        BasicText(
+                                            "${list.emoji} ${list.name}",
+                                            style = formBody(colors.text),
+                                            maxLines = 1,
+                                        )
+                                        // iOS `DisplayRepresentation` subtitle (docs/groups/DESIGN.md D40; OWNER REVIEW).
+                                        list.groupName?.let {
+                                            BasicText(
+                                                stringResource(R.string.widget_in_group, it),
+                                                style = formBody(formSecondaryText()).copy(fontSize = 13.sp),
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
                                     if (selected) {
                                         Spacer(Modifier.width(8.dp))
                                         Image(

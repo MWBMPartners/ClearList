@@ -334,7 +334,13 @@ struct ShareInvite: Decodable, Identifiable {
     /// The server stores only a hash of the token, so the link exists only on
     /// the device that created the invite.
     @MainActor var joinURLString: String? {
-        InviteTokenStore.token(forInvite: id).map(ShareLinks.listInvite(token:))
+        InviteTokenStore.token(forInvite: id).map { ShareLinks.listInvite(token: $0) }
+    }
+
+    /// The link of an invite to a group: the page says "Join the group (N lists)" (P5). The page makes no request, so the
+    /// count rides in the link (OWNER REVIEW).
+    @MainActor func joinURLString(groupLists: Int?) -> String? {
+        InviteTokenStore.token(forInvite: id).map { ShareLinks.listInvite(token: $0, groupLists: groupLists) }
     }
 }
 
@@ -368,9 +374,12 @@ enum ShareLinks {
     static let privacy = "\(origin)/privacy"
 
     /// Share one list so the other person can join the cooperative list.
-    static func listInvite(token: String) -> String {
+    static func listInvite(token: String, groupLists: Int? = nil) -> String {
         var parts = URLComponents(string: "\(origin)/join")
         parts?.queryItems = [URLQueryItem(name: "token", value: token)]
+        // A group's invite says so (`layout=group&lists=N`); the page shows the count and never asks the server.
+        if let groupLists { parts?.queryItems?.append(contentsOf: [URLQueryItem(name: "layout", value: "group"),
+                                                                    URLQueryItem(name: "lists", value: String(min(max(groupLists, 0), 50)))]) }
         return parts?.string ?? "\(origin)/join?token=\(token)"
     }
 }
@@ -387,9 +396,11 @@ struct AcceptInviteResult: Decodable {
     let accentColorHex: String?
     let budget:         Double?
     let ownerId:        String?
+    /// The root's layout: `nil`, `"itinerary"` or `"group"` (servers before 20261219100000 send none).
+    var layout:         String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case success, error, role, budget
+        case success, error, role, budget, layout
         case listId         = "list_id"
         case listName       = "list_name"
         case listEmoji      = "list_emoji"
@@ -410,9 +421,12 @@ struct ListActivityRow: Decodable, Identifiable {
     let createdAt: String
     /// Who an "assigned" item went to.
     var targetName: String? = nil
+    /// How many a bulk "cleared" row stands for (servers before 20261219100100 send none).
+    var itemCount: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, action
+        case itemCount = "item_count"
         case userId    = "user_id"
         case userName  = "user_name"
         case itemName  = "item_name"
@@ -476,9 +490,30 @@ struct RemoteListItem: Decodable {
     var linkPriceCurrency: String? = nil
     var linkPriceAt:       String? = nil
     var linkPriceKey:      String? = nil
+    /// Who added it and who ticked it (account ids; servers before 20261219100100 send neither), and a tick that
+    /// waits for an admin (all three or none; never with `is_checked`). Server-stamped: a client never writes them.
+    var userId:            String? = nil
+    var checkedById:       String? = nil
+    var tickPendingBy:     String? = nil
+    var tickPendingAt:     String? = nil
+    var tickPendingName:   String? = nil
+    /// Set when the row is a removal (`removed_kind`: removed, cleared or not_added) and the 30-day scrub.
+    var removedAt:         String? = nil
+    var removedBy:         String? = nil
+    var removedKind:       String? = nil
+    var purgedAt:          String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, quantity, unit, category, notes, price, link, currency
+        case userId          = "user_id"
+        case checkedById     = "checked_by_id"
+        case tickPendingBy   = "tick_pending_by"
+        case tickPendingAt   = "tick_pending_at"
+        case tickPendingName = "tick_pending_name"
+        case removedAt       = "removed_at"
+        case removedBy       = "removed_by"
+        case removedKind     = "removed_kind"
+        case purgedAt        = "purged_at"
         case listId         = "list_id"
         case sortOrder      = "sort_order"
         case isChecked      = "is_checked"
@@ -543,9 +578,26 @@ struct RemoteList: Decodable {
     var parentListID:      String? = nil
     var rootListID:        String? = nil
     var sortOrderInParent: Int?    = nil
+    /// The group this list is in, and the List Rules (servers before 20261219100000 send none of them).
+    var groupID:           String? = nil
+    var ruleMembersAdd:    Bool?   = nil
+    var ruleMembersTick:   Bool?   = nil
+    var ruleTickApproval:  Bool?   = nil
+    var ruleMembersClear:  Bool?   = nil
+    var ruleMembersDeleteOwn: Bool? = nil
+    var rulesFollowGroup:  Bool?   = nil
+    var rulesRev:          Int?    = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, budget, layout
+        case groupID           = "group_id"
+        case ruleMembersAdd    = "rule_members_add"
+        case ruleMembersTick   = "rule_members_tick"
+        case ruleTickApproval  = "rule_tick_approval"
+        case ruleMembersClear  = "rule_members_clear"
+        case ruleMembersDeleteOwn = "rule_members_delete_own"
+        case rulesFollowGroup  = "rules_follow_group"
+        case rulesRev          = "rules_rev"
         case parentListID      = "parent_list_id"
         case rootListID        = "root_list_id"
         case sortOrderInParent = "sort_order_in_parent"
@@ -575,16 +627,18 @@ struct RemoteListShape: Decodable, Equatable {
     var parentListID:      String? = nil
     var rootListID:        String? = nil
     var sortOrderInParent: Int?    = nil
+    var groupID:           String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, layout
         case parentListID      = "parent_list_id"
         case rootListID        = "root_list_id"
         case sortOrderInParent = "sort_order_in_parent"
+        case groupID           = "group_id"
     }
 
     /// The `select` that returns it.
-    static let select = "id,layout,parent_list_id,root_list_id,sort_order_in_parent"
+    static let select = "id,layout,parent_list_id,root_list_id,sort_order_in_parent,group_id"
 }
 
 /// The one body shape per table this app writes. Shared pushes, the first
@@ -1607,7 +1661,7 @@ final class SupabaseManager: ObservableObject {
 
     /// Appends a feed entry. Non-fatal — the feed is best-effort.
     func logActivity(listId: String, action: String, itemName: String?, itemEmoji: String?,
-                     targetName: String? = nil) async {
+                     targetName: String? = nil, itemCount: Int? = nil) async {
         guard let userId = currentUserId else { return }
         var body: [String: Any] = [
             "list_id":   listId,
@@ -1618,6 +1672,7 @@ final class SupabaseManager: ObservableObject {
         if let itemName  { body["item_name"]  = ServerBounds.text(itemName, limit: ServerBounds.nameLength) }
         if let itemEmoji { body["item_emoji"] = itemEmoji }
         if let targetName { body["target_name"] = ServerBounds.text(targetName, limit: ServerBounds.displayNameLength) }
+        if let itemCount { body["item_count"] = min(max(itemCount, 1), 100_000) }
         _ = try? await sharingRequest(path: "/rest/v1/list_activity", method: "POST", body: body, prefer: "return=minimal")
     }
 
@@ -1718,14 +1773,31 @@ final class SupabaseManager: ObservableObject {
     /// changed: the item never reached the server, or this account can no
     /// longer edit the list; the caller must not treat that as done.
     func softDeleteListItem(id: String) async throws -> Bool {
+        try await softDeleteListItemOutcome(id: id) != .noRow
+    }
+
+    /// What a removal came to (docs/groups/DESIGN.md D22, §4 §5.7). The server accepts a removal the rules forbid but
+    /// doesn't apply it: the row comes back with `deleted_at` still null.
+    nonisolated enum SoftDeleteOutcome: Equatable { case deleted, refused, noRow }
+
+    func softDeleteListItemOutcome(id: String) async throws -> SoftDeleteOutcome {
         let data = try await sharingRequest(
-            path:   "/rest/v1/list_items?id=eq.\(id)&select=id",
+            path:   "/rest/v1/list_items?id=eq.\(id)&select=id,deleted_at",
             method: "PATCH",
             body:   ["deleted_at": SupabaseTimestamp.string(from: Date())],
             prefer: "return=representation"
         )
-        let rows = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
-        return !(rows?.isEmpty ?? true)
+        return Self.softDeleteOutcome(of: data)
+    }
+
+    /// Reads a removal's reply. Only a row that says `deleted_at` is null was refused; a reply without the key (an older
+    /// server, a stand-in) is a removal that happened, and no row at all is `.noRow`.
+    nonisolated static func softDeleteOutcome(of data: Data) -> SoftDeleteOutcome {
+        guard let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]], let row = rows.first else {
+            return .noRow
+        }
+        if let value = row["deleted_at"], value is NSNull { return .refused }
+        return .deleted
     }
 
     /// Whether this account can read a live (not deleted) row for the item:
@@ -1748,6 +1820,40 @@ final class SupabaseManager: ObservableObject {
         )
         let rows = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
         return !(rows?.isEmpty ?? true)
+    }
+
+    /// What a tick came to on the server (§4 §5.3): the stored state, which wins over what was sent.
+    struct StoredTick: Equatable {
+        var isChecked: Bool
+        var checkedByID: String?
+        var pendingBy: String?
+        var pendingAt: String?
+        var pendingName: String?
+    }
+
+    /// Like `patchListItemRow`, but a patch that carries `is_checked` asks for the stored tick state back, so the app
+    /// can see a tick that was made pending or dropped. A server without the columns answers 400 and the patch goes
+    /// again without them (`stored` is nil: nothing to compare).
+    func patchListItemRowReadingTick(id: String, fields: [String: Any]) async throws -> (matched: Bool, stored: StoredTick?) {
+        guard fields.keys.contains("is_checked") else {
+            return (try await patchListItemRow(id: id, fields: fields), nil)
+        }
+        let select = "id,is_checked,checked_by_id,tick_pending_by,tick_pending_at,tick_pending_name"
+        do {
+            let data = try await sharingRequest(
+                path: "/rest/v1/list_items?id=eq.\(id)&deleted_at=is.null&select=\(select)",
+                method: "PATCH", body: fields, prefer: "return=representation")
+            guard let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]], let row = rows.first else {
+                return (false, nil)
+            }
+            return (true, StoredTick(isChecked: (row["is_checked"] as? Bool) ?? false,
+                                     checkedByID: (row["checked_by_id"] as? String)?.lowercased(),
+                                     pendingBy: (row["tick_pending_by"] as? String)?.lowercased(),
+                                     pendingAt: row["tick_pending_at"] as? String,
+                                     pendingName: row["tick_pending_name"] as? String))
+        } catch SupabaseError.httpError(let status, _) where status == 400 {
+            return (try await patchListItemRow(id: id, fields: fields), nil)
+        }
     }
 
     /// Shared metadata patches exclude ownership and personal pin/archive flags. A patch with structure
@@ -1831,11 +1937,13 @@ final class SupabaseManager: ObservableObject {
     nonisolated static func listBatches(_ rows: [[String: Any]]) -> [[[String: Any]]] {
         func key(_ value: Any?) -> String? { (value as? String)?.lowercased() }
         let ids = Set(rows.compactMap { key($0["id"]) })
+        // A list in a group waits for its group as a stop waits for its trip (`group_id`, docs/groups/DESIGN.md §4 §8).
+        func parentKey(_ row: [String: Any]) -> String? { key(row["parent_list_id"]) ?? key(row["group_id"]) }
         var layerOf: [String: Int] = [:]
         var layers: [[[String: Any]]] = []
         var waiting: [[String: Any]] = []
         for row in rows {
-            if let parent = key(row["parent_list_id"]), ids.contains(parent) {
+            if let parent = parentKey(row), ids.contains(parent) {
                 waiting.append(row)
             } else {
                 if let id = key(row["id"]) { layerOf[id] = 0 }
@@ -1849,7 +1957,7 @@ final class SupabaseManager: ObservableObject {
             var layer: [[String: Any]] = []
             let depth = layers.count
             for row in waiting {
-                if let parent = key(row["parent_list_id"]), let parentLayer = layerOf[parent], parentLayer == depth - 1 {
+                if let parent = parentKey(row), let parentLayer = layerOf[parent], parentLayer == depth - 1 {
                     layer.append(row)
                     placed = true
                 } else {

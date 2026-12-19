@@ -95,6 +95,7 @@ import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.rememberMediumDate
+import com.mwbm.clearlist.core.featureslogic.ArchiveRow
 import com.mwbm.clearlist.core.featureslogic.ArchivedEntry
 import com.mwbm.clearlist.core.featureslogic.ArchivedListDetail
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
@@ -104,6 +105,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import kotlinx.coroutines.launch
 import java.time.ZoneId
+import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 // The Archive sheet (iOS `ArchivedListsView`, ViewsArchivedListsView.swift) and the read-only view it pushes (iOS
 // `ArchivedListDetailView`, ViewsArchivedListDetailView.swift), measured against docs/ios-reference/components/archive-*.
@@ -212,7 +214,7 @@ internal fun ArchiveSheet(
                     },
                     onRestore = {
                         opening = shown.list.key
-                        restore(shown.list)
+                        restore(shown.restores)
                     },
                     onDelete = {
                         opening = null
@@ -261,8 +263,22 @@ private fun ArchiveListContent(
                         maxLines = 1,
                     )
                 }
-                items(entries, key = { it.list.key.toString() }, contentType = { "archived" }) { entry ->
-                    ArchivedRow(entry, state, onOpen, onRestore, onDelete)
+                items(
+                    state.archive.rows,
+                    key = {
+                        when (it) {
+                            is ArchiveRow.Header -> "group-${it.group.id}"
+                            is ArchiveRow.Line ->
+                                it.entry.list.key
+                                    .toString()
+                        }
+                    },
+                    contentType = { if (it is ArchiveRow.Header) "group" else "archived" },
+                ) { row ->
+                    when (row) {
+                        is ArchiveRow.Header -> ArchivedGroupHeading(row.group)
+                        is ArchiveRow.Line -> ArchivedRow(row.entry, row.nested, state, onOpen, onRestore, onDelete)
+                    }
                 }
             }
         }
@@ -277,6 +293,7 @@ private fun ArchiveListContent(
 @Composable
 private fun ArchivedRow(
     entry: ArchivedEntry,
+    nested: Boolean,
     state: HomeState,
     onOpen: (ClearList) -> Unit,
     onRestore: (ClearList) -> Unit,
@@ -291,15 +308,30 @@ private fun ArchivedRow(
     // Crossed-out items aren't counted (ViewsArchivedListsView.swift, design §7 archive summaries).
     val total = entry.stats.countedCount
     val restoreLabel = stringResource(R.string.archive_restore)
+    // A group holds no items to show, and a list read as archived through its group is restored and deleted with the group (D16).
+    val restoreWhat = entry.restores
     SwipeActionsRow(
         Modifier.fillMaxWidth().testTag(archivedTag(list.name)),
-        leading = listOf(SwipeAction(restoreLabel, "arrow.uturn.left", tokens.system.green) { onRestore(list) }),
-        trailing = listOf(SwipeAction(stringResource(R.string.home_delete), "trash", tokens.system.red) { onDelete(list) }),
-        onClick = { onOpen(list) },
-        onClickLabel = stringResource(R.string.archive_row_hint),
+        leading = listOf(SwipeAction(restoreLabel, "arrow.uturn.left", tokens.system.green) { onRestore(restoreWhat) }),
+        trailing =
+            if (entry.through != null) {
+                emptyList()
+            } else {
+                listOf(SwipeAction(stringResource(R.string.home_delete), "trash", tokens.system.red) { onDelete(list) })
+            },
+        onClick = if (list.isGroup) null else ({ onOpen(list) }),
+        onClickLabel = if (list.isGroup) null else stringResource(R.string.archive_row_hint),
     ) {
         Row(
-            Modifier.fillMaxWidth().background(colors.canvas).padding(horizontal = 16.dp, vertical = ROW_VERTICAL_PADDING),
+            Modifier
+                .fillMaxWidth()
+                .background(colors.canvas)
+                .padding(
+                    start = if (nested) 16.dp + NESTED_INDENT else 16.dp,
+                    end = 16.dp,
+                    top = ROW_VERTICAL_PADDING,
+                    bottom = ROW_VERTICAL_PADDING,
+                ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -316,12 +348,11 @@ private fun ArchivedRow(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText(
-                        if (total ==
-                            0
-                        ) {
-                            stringResource(R.string.archive_no_items)
-                        } else {
-                            pluralStringResource(R.plurals.home_items, total, total)
+                        when {
+                            entry.memberCount != null ->
+                                pluralStringResource(GroupsR.plurals.groups_list_count, entry.memberCount!!, entry.memberCount!!)
+                            total == 0 -> stringResource(R.string.archive_no_items)
+                            else -> pluralStringResource(R.plurals.home_items, total, total)
                         },
                         style = appText(13f, colors.textSecondary),
                         maxLines = 1,
@@ -332,7 +363,15 @@ private fun ArchivedRow(
                     }
                 }
                 BasicText(
-                    stringResource(R.string.archive_archived, relativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale())),
+                    when {
+                        entry.through != null -> stringResource(R.string.archive_comes_back_with_group)
+                        list.isGroup -> stringResource(R.string.archive_group)
+                        else ->
+                            stringResource(
+                                R.string.archive_archived,
+                                relativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale()),
+                            )
+                    },
                     style = appText(11f, colors.textSecondary),
                     maxLines = 1,
                 )
@@ -342,7 +381,7 @@ private fun ArchivedRow(
                 Modifier
                     .testTag(archivedRestoreTag(list.name))
                     .heightIn(min = 48.dp)
-                    .clickable(interactionSource = null, indication = null, role = Role.Button) { onRestore(list) },
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { onRestore(restoreWhat) },
                 contentAlignment = Alignment.Center,
             ) {
                 val restoreNamed = stringResource(R.string.archive_restore_named, list.name)
@@ -358,6 +397,29 @@ private fun ArchivedRow(
                 )
             }
         }
+    }
+}
+
+/** A group's name over its archived lists (docs/groups/DESIGN.md D16): the group isn't archived, so it has no row of its own here. */
+@Composable
+private fun ArchivedGroupHeading(group: ClearList) {
+    val colors = ClearlistTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = HEADER_TOP, bottom = 2.dp)
+            .semantics(mergeDescendants = true) { heading() }
+            .testTag("archived-group-${group.name}"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol("folder", 13f, colors.textSecondary)
+        BasicText(
+            group.name,
+            style = appText(13f, colors.textSecondary, FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -460,10 +522,12 @@ private fun ArchivedListContent(
             DetailActions(
                 onDelete,
                 onRestore,
-                Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 16.dp)
-                    .onSizeChanged { trailing = it.width + with(density) { 16.dp.roundToPx() } },
+                canDelete = entry.through == null,
+                modifier =
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 16.dp)
+                        .onSizeChanged { trailing = it.width + with(density) { 16.dp.roundToPx() } },
             )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = footPadding()) {
@@ -591,19 +655,23 @@ private fun NoItems() {
 private fun DetailActions(
     onDelete: () -> Unit,
     onRestore: () -> Unit,
+    canDelete: Boolean,
     modifier: Modifier,
 ) {
     val tokens = ClearlistTheme.tokens
     val shape = StyleMetrics.Capsule
     Row(modifier.height(BAR_BUTTON_HEIGHT).sheetGlass(shape).clip(shape), verticalAlignment = Alignment.CenterVertically) {
         val delete = stringResource(R.string.home_delete)
-        Box(
-            Modifier
-                .size(BAR_BUTTON_HEIGHT)
-                .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onDelete)
-                .semantics { contentDescription = delete },
-            contentAlignment = Alignment.Center,
-        ) { Symbol("trash", 17f, tokens.system.red) }
+        // A list read as archived through its group is deleted with the group, not alone (D16).
+        if (canDelete) {
+            Box(
+                Modifier
+                    .size(BAR_BUTTON_HEIGHT)
+                    .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onDelete)
+                    .semantics { contentDescription = delete },
+                contentAlignment = Alignment.Center,
+            ) { Symbol("trash", 17f, tokens.system.red) }
+        }
         BasicText(
             stringResource(R.string.archive_restore),
             Modifier
@@ -712,4 +780,7 @@ private val LARGE_TITLE_TOP = 10.dp
 private val HEADER_TOP = 17.dp
 private val HEADER_BOTTOM = 9.5.dp
 private val ROW_VERTICAL_PADDING = 10.dp
+
+/** How far a list under a group's line sits in from it. */
+private val NESTED_INDENT = 20.dp
 private val DETAIL_INSET = 20.dp

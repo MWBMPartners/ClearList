@@ -648,6 +648,21 @@ class ShareListViewModelTest {
         }
 
     @Test
+    fun `a transfer refused for a list in a group says to do it on the group`() =
+        runTest {
+            backend.membershipPresent = true
+            backend.membersState = membersState("owner", account, ada, account to "owner", ada to "editor")
+            val sheet = sheet(owned)
+            backend.membershipRefusal = MembershipError(MembershipError.Reason.IN_GROUP, 400, "23514", "in_group")
+            sheet.vm.transfer(sheet.state.members.first { it.userId == ada })
+            runCurrent()
+            assertEquals(
+                SharingAlert("This list is in a group. Transfer the group instead.", step = SharingStep.IN_GROUP),
+                sheet.state.alert,
+            )
+        }
+
+    @Test
     fun `the last person leaving is asked to delete, by the rule or the server's refusal, and deletes`() =
         runTest {
             backend.membershipPresent = true

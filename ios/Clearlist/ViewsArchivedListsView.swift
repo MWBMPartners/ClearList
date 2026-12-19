@@ -27,6 +27,8 @@ struct ArchivedListsView: View {
 
     /// The list shown read-only.
     @State private var openedList: ClearList?
+    /// Every list, so a group's lists show under it (D16).
+    @Query private var everyList: [ClearList]
 
     // MARK: Body
 
@@ -74,20 +76,34 @@ struct ArchivedListsView: View {
 
     // MARK: List Content
 
+    private var sections: [ArchiveSection] { GroupTree.archiveSections(archived: archived, all: everyList) }
+
     private var listContent: some View {
         List {
-            Section {
-                ForEach(archived, id: \.persistentModelID) { list in
-                    archivedRow(for: list)
+            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                Section {
+                    if let group = section.group, section.groupIsArchived {
+                        archivedRow(for: group)
+                    }
+                    ForEach(section.lists, id: \.persistentModelID) { list in
+                        // The lists of an archived group come back with it; they aren't archived themselves.
+                        archivedRow(for: list, inGroup: section.group != nil, restorable: list.isArchived)
+                    }
+                } header: {
+                    if let group = section.group {
+                        StyleSectionTitle(title: "\(group.emoji) \(group.name)",
+                                          detail: section.groupIsArchived ? "Archived group" : nil)   // OWNER REVIEW
+                            .accessibilityIdentifier("archive-group-\(group.name)")
+                    } else {
+                        Text("^[\(section.lists.count) archived list](inflect: true)")
+                            .appFont(size: 12, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                            .tracking(0.5)
+                    }
                 }
-            } header: {
-                Text("^[\(archived.count) archived list](inflect: true)")
-                    .appFont(size: 12, weight: .semibold)
-                    .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-                    .tracking(0.5)
+                .listSectionSeparator(.hidden)
             }
-            .listSectionSeparator(.hidden)
         }
         .styledList()
         .listStyle(.plain)
@@ -97,7 +113,7 @@ struct ArchivedListsView: View {
     // MARK: Row Builder
 
     @ViewBuilder
-    private func archivedRow(for list: ClearList) -> some View {
+    private func archivedRow(for list: ClearList, inGroup: Bool = false, restorable: Bool = true) -> some View {
         let accentColor = Theme.current.listBaseColor(list.accentColorHex)
         let ink = Theme.current.listColors(list.accentColorHex).ink
 
@@ -136,7 +152,7 @@ struct ArchivedListsView: View {
                             }
                         }
 
-                        Text("Archived \(list.updatedAt.relativeFormatted)")
+                        Text(restorable ? "Archived \(list.updatedAt.relativeFormatted)" : "Comes back with its group")   // OWNER REVIEW
                             .appFont(size: 11)
                             .foregroundStyle(.secondary)
                     }
@@ -150,6 +166,7 @@ struct ArchivedListsView: View {
             .accessibilityIdentifier("archived-\(list.name)")
 
             // Restore button — inline, clearly labelled
+            if restorable {
             Button {
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                     _ = restore(list)
@@ -168,11 +185,12 @@ struct ArchivedListsView: View {
             .buttonStyle(.plain)
             // Each row's button says whose it is, so a swipe through the Archive isn't "Restore" 12 times.
             .accessibilityLabel("Restore \(list.name)")
+            }
         }
         .padding(.vertical, 6)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .listRowInsets(EdgeInsets(top: 4, leading: inGroup ? 32 : 16, bottom: 4, trailing: 16))
         // Swipe all the way to delete (with Undo)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             // Not role: .destructive — SwiftUI's own row removal leaves a row restored by Undo unswipeable.
@@ -185,12 +203,12 @@ struct ArchivedListsView: View {
         }
         // Swipe to restore
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button {
+            if restorable { Button {
                 withAnimation { _ = restore(list) }
             } label: {
                 Label("Restore", systemImage: "arrow.uturn.left")
             }
-            .tint(.green)
+            .tint(.green) }
         }
     }
 

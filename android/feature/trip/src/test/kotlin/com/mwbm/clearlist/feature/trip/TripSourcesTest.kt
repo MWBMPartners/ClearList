@@ -241,7 +241,12 @@ class TripSourcesTest {
             listOf("plan_set_time", card, "Label(\"Set Time…\", systemImage: \"clock\")", "Set Time…"),
             listOf("plan_no_time", card, "Button(\"No Time\")", "No Time"),
             listOf("plan_change_time", card, "\"Change time, \\(TripText.time(start, zone: zone))\"", "Change time, %1\$s"),
-            listOf("plan_move_to_stop", card, "Label(\"Move to Stop\", systemImage: \"arrow.right.circle\")", "Move to Stop"),
+            listOf(
+                "plan_move_to_stop",
+                card,
+                "Label(ItemMove.stopTitle(asCopy: actions.movesAsCopy), systemImage: \"arrow.right.circle\")",
+                "Move to Stop",
+            ),
             listOf("plan_move_to_action", card, "Button(\"Move to \\(TripText.headerDate(day))\")", "Move to %1\$s"),
             listOf("plan_delete", card, "Label(\"Delete\", systemImage: \"trash\")", "Delete"),
             listOf("stop_name", stop, "TextField(\"Name\", text: \$name)", "Name"),

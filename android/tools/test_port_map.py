@@ -99,6 +99,48 @@ SUITE_RISK = {s: r for r, names in RISK.items() for s in names.split()}
 #   * = N reasonKey                                            (every case of the suite without a same-named port)
 # A case that matches by name needs no line. A case with no line is a gap of its suite's risk class.
 MANUAL = """
+## ListGroups
+aGroupIsALayoutAtTheTopLevel = P GroupSyncTest › the structure group is five columns, all sent once any is set
+theStructureGroupHasFiveColumnsAndGroupIDTravelsInIt = P GroupSyncTest › the structure group is five columns, all sent once any is set
+aGroupSortsBeforeItsListsInABackupBatch = P GroupSyncTest › listBatches puts a group before the lists in it
+aGroupsListsAreSortedAndLive = P ItemRulesTest › groupHomeSplitsGroupsFromPlainLists
+aLeaversItemsAreAdminOnlyWhenUnticked = P ItemRulesTest › canRemoveTruthTable
+anUntickedItemIsDeletedByItsAuthorOrAnAdmin = P ItemRulesTest › canRemoveTruthTable
+membersDeleteOwnTurnedOffLeavesOnlyAdmins = P ItemRulesTest › canRemoveTruthTable
+viewersRemoveNothingAndAddNothing = P ItemRulesTest › canRemoveTruthTable
+aPendingTickCountsAsUnticked = P ItemRulesTest › canRemoveTruthTable
+aListReadsItsRulesAndDefaultsWhenUnknown = P GroupSyncTest › lists decode with and without the group and rule columns
+aRemoteRowCarriesTheGroupAndTheRules = P GroupSyncTest › lists decode with and without the group and rule columns
+aRemoteItemCarriesWhoAddedWhoTickedAndTheWaitingTick = P GroupSyncTest › items decode their author, ticker, pending tick and removal stamps
+aRolesHigherOfTheTwoWins = P ItemRulesTest › theHigherRoleWins
+aLiveRowMeansTheRemovalWasRefused = P ItemRulesTest › aLiveRowInTheRemovalReplyMeansRefused
+aRowWithADeletedAtMeansItWasRemoved = P GroupsWireTests › aRemovalAskedBackWithItsDeletedAtTellsRefusedFromRemoved
+aRefusedAddIsAnnouncedToItsAuthorOnce = P ItemRulesEngineTest › a not-added tombstone tells the adder once
+aTickIsPendingRefusedOrAsSent = P ItemRulesTest › theTickReplyIsPendingOrRefusedOrAccepted
+tickTable = P ItemRulesTest › canTickTruthTable
+untickAndCrossOutTable = P ItemRulesTest › untickingAndCrossingOutFollowTheTickToggle
+addAndClearFollowTheirSwitchesForMembersOnly = P ItemRulesTest › addingFollowsTheAddToggle
+tickedItemsFollowMembersCanClear = P ItemRulesTest › clearingNeedsATickedItem
+anUnknownAuthorIsOfferedAndTheServerDecides = P ItemRulesTest › anUnknownAuthorIsOfferedTheDeleteAndTheServerDecides
+anythingElseIsCustom = P ItemRulesTest › presetsAreComputedAndCustomShowsOtherwise
+choresTurnsApprovalOnAndClearingAndDeletingOff = P ItemRulesTest › presetsAreComputedAndCustomShowsOtherwise
+everydayIsTheDefaults = P ItemRulesTest › presetsAreComputedAndCustomShowsOtherwise
+deletingAGroupKeepsOrDeletesItsLists = P GroupRepositoryTest › deleting a group can keep its lists or delete them
+historyEntriesSayWhoAndWhen = P GroupsWireTests › theHistoryPageIsDecodedWithWhoAddedTickedAndRemoved
+historyRestoreIsTheAuthorsAndTheAdmins = P GroupsWireTests › theHistoryPageIsDecodedWithWhoAddedTickedAndRemoved
+movingBecomesCopyingWhereRemovalIsRefused = P ItemRulesTest › aMoveBecomesACopyWhenTheItemCantBeRemoved
+movingInStartsFollowingAndMovingOutKeepsTheRules = P GroupRepositoryTest › a list put in a group starts by following the group's rules and stays out of the server
+onlyTopLevelPlainListsMoveIn = P ItemRulesTest › theAddListsPickerOffersOnlyEligibleLists
+restoreAndReviewBodiesAreBounded = P GroupsWireTests › theRequestsCarryExactlyTheContractsParameters
+rulesRoundTripThroughTheWire = P GroupsWireTests › theRulesReplyIsDecodedWithItsPreset
+theBackupSendsAGroupRootWithItsLists = P PersonalBackupTest › the backup sends a group root with its lists, group first
+theBulkClearMessageCounts = P ItemRulesEngineTest › a bulk clear posts one cleared row with the count and a tombstone each
+theFeedReadsTheNewActionsAndStillDropsUnknownOnes = P ItemRulesEngineTest › the feed reads the new actions and still drops unknown ones
+theFootnoteNamesWhatIsRefused = P ItemRulesTest › theFootnoteNamesTheMissingPower
+theMoveNoticesSaySoWithoutPromises = P GroupsWireTests › everyRefusalHasItsReasonAndWords
+theRulesReplyAndTheRefusalsAreRead = P GroupsWireTests › everyRefusalHasItsReasonAndWords
+## MembershipRules
+plainListOwnerMakesAdminsAndTransfers = P MembershipRulesTests › plainListOwnerMakesAdminsAndTransfers
 ## AppGroupInbox
 discardingKeepsOnlyTheActiveAccountsOperationsOfThatKind = P WatchOutboxTest › discarding keeps only the active account's toggles
 corruptionFailsClosedWithoutOverwritingInbox = P WatchOutboxTest › corruption fails closed without overwriting the queue
@@ -803,6 +845,14 @@ theBoxIsBlackAndNothingOutsideItChanges = P PhotoRedactorTest › a shape is fil
 
 
 # --- parsing ----------------------------------------------------------------------------------------------------------
+
+# GE-01 (docs/groups/DESIGN.md 5.2): a group's own row pulls the group on this account's echo too.
+MANUAL += """
+## GroupsClientRegression
+theGroupsOwnRowPullsTheGroupEvenOnOurOwnEcho = P GroupRealtimeTest › the group's own row pulls the group even when this account wrote it
+"""
+
+
 def tokens(name):
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
     return [t for t in re.split(r"[^A-Za-z0-9]+", name.lower()) if t]
@@ -1065,3 +1115,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

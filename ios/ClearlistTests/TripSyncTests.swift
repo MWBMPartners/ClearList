@@ -69,7 +69,7 @@ private func row(_ id: UUID, parent: UUID?, root: UUID?, deleted: Bool = false, 
 
 private let planKeys = ["start_at", "end_at", "duration_minutes", "day_date", "place_name", "place_address", "place_lat",
                         "place_lng", "place_maps_id", "place_tz", "booking_ref", "cost_minor", "currency", "travel_mode_to_next"]
-private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list_id", "sort_order_in_parent"]
+private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list_id", "sort_order_in_parent", "group_id"]
 
 @MainActor
 @Suite struct TripSyncTests {

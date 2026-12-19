@@ -49,7 +49,8 @@ test("the account export holds the caller's own data and points at the inbox exp
     // Her lists, her trip and its stop; her memberships with the list's name; her items, Kai's two she last changed and his plan assigned to her.
     assert.deepEqual(rows.lists.map(l => l.id).sort(), [ids.trip, ids.stop, ids.mine].sort());
     assert.deepEqual(rows.memberships.map(m => m.list_name).sort(), ["Flat shop", `${AVA.displayName}'s list`, `Move to 14 Quillfeather Lane`].sort());
-    assert.deepEqual(rows.items.filter(i => i.user_id === KAI.userId).map(i => i.name).sort(), ["Bread", "Eggs", `Lunch with ${AVA.displayName}`]);
+    // Jam (she removed it) and Tea (her pending tick) are hers through 20261219100100's removed_by and tick_pending_by.
+    assert.deepEqual(rows.items.filter(i => i.user_id === KAI.userId).map(i => i.name).sort(), ["Bread", "Eggs", "Jam", `Lunch with ${AVA.displayName}`, "Tea"]);
     assert.equal(rows.items.filter(i => i.user_id === AVA.userId).length, 3);
     // The feed rows she wrote, and those about her on a list she is on.
     assert.deepEqual(rows.activity.map(a => a.action).sort(), ["added", "admin_added", "assigned"]);

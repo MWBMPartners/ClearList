@@ -78,6 +78,9 @@ public enum class SharingStep {
     REVOKE_AI,
     TRANSFER,
     DELETE,
+
+    /** A leave or hand-over refused with `in_group`: it is done on the group (iOS "Do it on the group"). */
+    IN_GROUP,
 }
 
 /**
@@ -88,6 +91,8 @@ public data class SharingAlert(
     val message: String,
     val revokeFailed: Boolean = false,
     val step: SharingStep = if (revokeFailed) SharingStep.REVOKE_LINK else SharingStep.SHARE,
+    /** For the `in_group` refusal: the group the alert offers to open ("Open {group}"), when this account holds it. */
+    val openGroup: UUID? = null,
 )
 
 /** The sheet closes: after Stop Sharing (the list stays open), or after leaving (the list's screen goes too). */
@@ -140,6 +145,10 @@ public data class ShareListState(
     val membership: MembersState? = null,
     /** The server answered a leave with `sole_member` (the backstop of [leave]'s `DeletesList`): the sheet asks to delete instead. */
     val soleMemberRefused: Boolean = false,
+    /** For a list in a group, the group's name when this person is in the group (a list-only member never sees it, D8). */
+    val groupName: String? = null,
+    /** The group's id, to open its People sheet ("Open {group}"). */
+    val groupId: UUID? = null,
 ) {
     /** What the member rows and the danger section decide from (`MembershipRules`). */
     val viewer: MembershipRules.Viewer
@@ -333,6 +342,29 @@ public class ShareListViewModel
                     }
                 }
 
+        /** The number of lists in the group being shared, for its invite link (docs/groups/DESIGN.md P5); null for any other list. */
+        private val groupListCount = MutableStateFlow<Int?>(null)
+
+        /** The name of the group a grouped list is in, when this account holds the group. */
+        private val groupName = MutableStateFlow<String?>(null)
+        private val groupId = MutableStateFlow<UUID?>(null)
+
+        init {
+            viewModelScope.launch {
+                combine(read, store.activeLists(scope)) { stored, all ->
+                    stored?.list?.takeIf { it.isGroup }?.let { group -> all.count { it.groupId == group.id } }
+                }.collect { groupListCount.value = it }
+            }
+            viewModelScope.launch {
+                combine(read, store.activeLists(scope)) { stored, all ->
+                    stored?.list?.groupId?.let { id -> all.firstOrNull { it.id == id && it.isGroup } }
+                }.collect {
+                    groupName.value = it?.name
+                    groupId.value = it?.id
+                }
+            }
+        }
+
         public val state: StateFlow<ShareListState> =
             combine(
                 combine(read, itemCount, auth.account, aiUi, membershipUi, ::Head),
@@ -364,13 +396,15 @@ public class ShareListViewModel
                     membershipPresent = membership.first,
                     membership = membership.second,
                     soleMemberRefused = chosen.soleMember,
+                    groupName = groupName.value,
+                    groupId = groupId.value,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ShareListState.LOADING)
 
         private val current: ClearList? get() = read.value?.list
 
         private fun row(invite: ShareInvite): InviteRow =
-            InviteRow(invite, inviteSharing.link(invite), SupabaseTimestamp.parse(invite.expiresAt))
+            InviteRow(invite, inviteSharing.link(invite, groupListCount.value), SupabaseTimestamp.parse(invite.expiresAt))
 
         private fun update(change: (Local) -> Local) {
             local.value = change(local.value)
@@ -675,7 +709,12 @@ public class ShareListViewModel
             }
             if (error is MembershipError) {
                 // Some refusals say nothing (the list is gone from this account: the members read again revoke the copy).
-                val text = error.text(member?.displayName, current?.isItinerary == true) ?: return
+                val text = error.text(member?.displayName, current?.isItinerary == true, leaving = step == SharingStep.LEAVE) ?: return
+                if (error.reason == MembershipError.Reason.IN_GROUP) {
+                    // iOS `inGroupMessage`: "Do it on the group", offering the group when this account holds it.
+                    update { it.copy(alert = SharingAlert(text, step = SharingStep.IN_GROUP, openGroup = groupId.value)) }
+                    return
+                }
                 update { it.copy(alert = SharingAlert(text, step = step)) }
                 return
             }

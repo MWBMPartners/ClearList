@@ -60,6 +60,15 @@ nonisolated struct MembersState: Decodable, Equatable, Sendable {
     var canTransfer: Bool
     var successorId: String?
     var members: [Member]
+    /// On a list in a group: the people who reach it through the group (read-only; docs/groups/DESIGN.md D8, §4 §3.31).
+    /// Servers before 20261219100000 send none.
+    var groupMembers: [Member] = []
+    /// The row is a group root (`isGroup`), and the group a list is in (`groupId`, only when the caller has a role on it).
+    var isGroup = false
+    var groupId: String?
+
+    /// A list in a group: its admins and its owner are the group's, so the controls for them live on the group.
+    var isInGroup: Bool { groupId != nil && !isGroup }
 
     init(listId: String, ownerId: String, isTrip: Bool = false, myRole: String = "editor", canManageMembers: Bool = false,
          canManageAdmins: Bool = false, canTransfer: Bool = false, successorId: String? = nil, members: [Member] = []) {
@@ -69,7 +78,7 @@ nonisolated struct MembersState: Decodable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case listId, ownerId, isTrip, myRole, canManageMembers, canManageAdmins, canTransfer, successorId, members
+        case listId, ownerId, isTrip, myRole, canManageMembers, canManageAdmins, canTransfer, successorId, members, groupMembers, isGroup, groupId
     }
 
     init(from decoder: Decoder) throws {
@@ -83,6 +92,9 @@ nonisolated struct MembersState: Decodable, Equatable, Sendable {
         canTransfer = (try? c.decodeIfPresent(Bool.self, forKey: .canTransfer)) ?? false
         successorId = try? c.decodeIfPresent(String.self, forKey: .successorId)
         members = (try? c.decodeIfPresent([Member].self, forKey: .members)) ?? []
+        groupMembers = (try? c.decodeIfPresent([Member].self, forKey: .groupMembers)) ?? []
+        isGroup = (try? c.decodeIfPresent(Bool.self, forKey: .isGroup)) ?? false
+        groupId = (try? c.decodeIfPresent(String.self, forKey: .groupId))?.lowercased()
     }
 
     static func decode(_ data: Data) throws -> MembersState {
@@ -140,6 +152,7 @@ nonisolated enum MembershipRefusal: Equatable, Sendable {
     case selfRemoval          // 23514 self
     case soleMember           // 23514 sole_member
     case deleted              // 23514 deleted
+    case inGroup              // 23514 in_group: leave or transfer the group instead (docs/groups/DESIGN.md §4 §3.31)
     case other
 
     /// A refusal that says nothing: the list is refreshed (the revocation path) and nothing is shown.
@@ -205,13 +218,14 @@ nonisolated enum MembershipWire {
         case ("23514", "self"): return .selfRemoval
         case ("23514", "sole_member"): return .soleMember
         case ("23514", "deleted"): return .deleted
+        case ("23514", "in_group"): return .inGroup
         default: return .other
         }
     }
 
     /// What the alert says for a refusal (nil: nothing is shown). `name` is the member it was about; `isTrip` picks
     /// "trip" or "list".
-    static func message(for refusal: MembershipRefusal, name: String?, isTrip: Bool) -> String? {
+    static func message(for refusal: MembershipRefusal, name: String?, isTrip: Bool, op: Op = .other) -> String? {
         let noun = isTrip ? "trip" : "list"
         switch refusal {
         case .notAdmin: return "Only admins can manage members."
@@ -220,10 +234,15 @@ nonisolated enum MembershipWire {
         case .owner: return "The owner's role can't be changed."
         case .notMember: return name.map { "\($0) isn't on this \(noun) any more." } ?? "They aren't on this \(noun) any more."
         case .soleMember: return "You're the only one on this \(noun). Stop sharing or delete it instead."
+        // OWNER REVIEW. The server's own words are "transfer the group instead" / "leave the group instead".
+        case .inGroup: return op == .leave ? "This list is in a group. Leave the group instead." : "This list is in a group. Transfer the group instead."
         case .forbidden, .deleted, .accountUnavailable: return nil
         case .other: return nil
         }
     }
+
+    /// What was being asked, so a refusal can name the group's matching action.
+    enum Op: Equatable, Sendable { case leave, transfer, other }
 
     fileprivate struct ErrorBody: Decodable {
         var code: String? = nil
@@ -298,6 +317,8 @@ nonisolated enum MembershipRules {
         case available
         /// The last active member (no `successorId`): leaving means deleting, so the button asks to delete.
         case deletes
+        /// The owner of a list in a group: the group is left, not the list (the server says `in_group`).
+        case viaGroup
     }
 
     /// The badge on a member's row from the members state: "Owner · Admin" (trip) or "Owner", "Admin", or none.
@@ -314,20 +335,22 @@ nonisolated enum MembershipRules {
         let id = member.userId.lowercased()
         let isMe = id == (me ?? "").lowercased()
         if id == state.ownerId.lowercased() || member.role == "owner" { return [] }
-        if isMe { return member.isAdmin && state.isTrip ? [.stepDown] : [] }
+        if isMe { return member.isAdmin ? [.stepDown] : [] }   // admins on every shared list (docs/groups/DESIGN.md P2)
         if member.isDeleting { return state.canManageMembers ? [.remove] : [] }
         guard state.canManageMembers else { return [] }
-        let isOwner = state.canTransfer
+        // Admins and the handover are the server's call: on a list in a group both are false and live on the group
+        // (docs/groups/DESIGN.md §4 §3.31).
         if member.isAdmin {
             // Only the owner touches an admin.
-            guard isOwner else { return [] }
-            return [.makeEditor, .makeViewer, .removeAdmin, .transfer, .remove]
+            guard state.canManageAdmins else { return [] }
+            return [.makeEditor, .makeViewer, .removeAdmin] + (state.canTransfer ? [.transfer] : []) + [.remove]
         }
         var actions: [Action] = [.makeEditor, .makeViewer]
-        if isOwner {
-            if state.isTrip && adminSwitchOn && (member.role == "editor" || member.role == "viewer") { actions.append(.makeAdmin) }
-            actions.append(.transfer)
+        // A trip's admins also need its AI switch; on any other shared list or a group the owner just makes them (P2).
+        if state.canManageAdmins, (!state.isTrip || adminSwitchOn), member.role == "editor" || member.role == "viewer" {
+            actions.append(.makeAdmin)
         }
+        if state.canTransfer { actions.append(.transfer) }
         actions.append(.remove)
         return actions
     }
@@ -342,6 +365,7 @@ nonisolated enum MembershipRules {
     static func leave(state: MembersState?, available: Bool, isOwner: Bool) -> Leave {
         guard isOwner else { return .available }
         guard available, let state else { return .hidden }
+        if state.isInGroup { return .viaGroup }
         return state.successorId == nil ? .deletes : .available
     }
 
@@ -349,7 +373,7 @@ nonisolated enum MembershipRules {
         switch action {
         case .makeEditor: return isTrip ? "Can add & edit plans" : "Can add & check items"
         case .makeViewer: return "View only"
-        case .makeAdmin: return TripAIText.makeTripAdmin
+        case .makeAdmin: return isTrip ? TripAIText.makeTripAdmin : GroupText.makeAdmin
         case .removeAdmin: return TripAIText.removeAdmin
         case .stepDown: return TripAIText.stepDownAsAdmin
         case .transfer: return MembershipText.transferMenu
@@ -367,6 +391,30 @@ nonisolated enum MembershipRules {
         case .stepDown: return "trip-admin-stepDown"
         case .transfer: return "member-transfer-ownership"
         case .remove: return "member-remove"
+        }
+    }
+}
+
+
+/// What the People sheet says about admins on a list or a group (docs/groups/DESIGN.md P2). OWNER REVIEW, and no promises.
+nonisolated enum GroupText {
+    static let makeAdmin = "Make Admin"
+    static func makeAdminTitle(_ name: String) -> String { "Make \(name) an Admin?" }
+    static func removeAdminTitle(_ name: String) -> String { "Remove \(name) as Admin?" }
+    static let adminPowers = "Admins can approve ticks, remove any item and manage members who aren't admins. Only you change the List Rules."
+    static let viewerBecomesEditor = "They'll also be able to edit."
+    static let removeAdminNote = "They can still add and edit items."
+    static let stepDownTitle = "Step Down as Admin?"
+    static let stepDownNote = "You'll still be able to add and edit items."
+    /// On a list in a group (OWNER REVIEW).
+    static let leaveViaGroup = "This list is in a group. To leave, or to hand over ownership or admins, use the group."
+    static func openGroupPeople(_ name: String) -> String { "Open \(name)" }
+
+    static func confirmation(_ action: TripAIAdminRules.Action, name: String, role: String) -> (title: String, message: String) {
+        switch action {
+        case .make: return (makeAdminTitle(name), adminPowers + (role == "viewer" ? " " + viewerBecomesEditor : ""))
+        case .remove: return (removeAdminTitle(name), removeAdminNote)
+        case .stepDown: return (stepDownTitle, stepDownNote)
         }
     }
 }

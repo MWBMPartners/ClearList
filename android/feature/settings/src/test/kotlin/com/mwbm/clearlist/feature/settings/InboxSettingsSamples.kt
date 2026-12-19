@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.settings
 
+import com.mwbm.clearlist.core.network.inbox.InboxDataModel
 import com.mwbm.clearlist.core.network.inbox.InboxNotifyPrefs
 import com.mwbm.clearlist.core.network.inbox.InboxRule
 import com.mwbm.clearlist.core.network.inbox.InboxSettings
@@ -23,10 +24,10 @@ internal object InboxSettingsSamples {
             notifyLoaded = true,
         )
 
-    /** An export finished with one original missing: the section says so in the warning colour. */
-    val exported =
+    /** A delete the server refused: the section says so in the warning colour. */
+    val deleteFailed =
         on.copy(
-            dataMessage = "Your export is ready, but 1 original couldn't be downloaded. Export again to include it.",
+            dataMessage = InboxDataModel.DELETE_FAILED,
             dataFailure = true,
         )
 

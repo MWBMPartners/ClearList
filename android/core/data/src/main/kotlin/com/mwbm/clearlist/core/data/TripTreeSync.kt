@@ -62,6 +62,9 @@ public sealed interface TreeRoute {
     /** A list below the root (`root_list_id` = the root): through [TripTreeSync.plan] with the single row. */
     public data object TreeList : TreeRoute
 
+    /** A list of this group (`group_id` = the channel's group; [GroupChannel]): the group is pulled. */
+    public data object GroupList : TreeRoute
+
     public data object Activity : TreeRoute
 
     public data object Shares : TreeRoute

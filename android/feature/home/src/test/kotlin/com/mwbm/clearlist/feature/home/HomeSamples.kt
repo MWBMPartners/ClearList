@@ -49,6 +49,8 @@ internal object HomeSamples {
         cards: HomeCards = HomeCards(),
         templates: List<ClearList> = emptyList(),
         scope: String = ClearList.GUEST_SCOPE,
+        /** Every list, for an Archive that shows lists under their groups (docs/groups/DESIGN.md D16); null leaves the Archive as it was. */
+        allLists: List<ClearList>? = null,
     ): HomeState {
         val active = seed.lists.filter { !it.isArchived }
         val archived = seed.lists.filter { it.isArchived }
@@ -62,7 +64,7 @@ internal object HomeSamples {
             deleteError = null,
             cards = cards,
             now = now,
-            archive = ArchiveContent.of(archived, items, scope, hidden),
+            archive = ArchiveContent.of(archived, items, scope, hidden, allLists),
         )
     }
 

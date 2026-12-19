@@ -294,6 +294,39 @@ RLS (`public-schema.sql:1689-1701`; SELECT and UPDATE rewritten by `202611071500
 
 Soft delete: the owner PATCHes `deleted_at` (§5.10). A non-owner member that receives a list with `deleted_at` set treats it as revocation (`ServicesSharedListSyncEngine.swift:1019-1023`).
 
+#### 2.1a Groups and List Rules on `grocery_lists` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+| Column | Type | Null / default / constraint | Apps |
+|---|---|---|---|
+| `group_id` | uuid | null = not in a group; FK `grocery_lists(id)` ON DELETE SET NULL; CHECK `grocery_lists_group_shape` | W (owner only, structure group) / R |
+| `rule_members_add`, `rule_members_tick`, `rule_members_clear`, `rule_members_delete_own` | bool | NOT NULL default true; **pinned for clients** | R |
+| `rule_tick_approval` | bool | NOT NULL default false; pinned | R |
+| `rules_follow_group` | bool | NOT NULL default true; meaningful on a grouped list; pinned | R |
+| `rules_rev` | int | NOT NULL default 0; +1 per change; pinned | R |
+
+**Groups.**
+- A group is a top-level row with `layout = 'group'`. Its lists have `group_id` set to it.
+- A grouped list is top level and is never `'itinerary'` or `'group'`. It has no children, and the same owner as its group. A group holds at most 50 live lists.
+- The **structure group** is now five columns: `layout`, `parent_list_id`, `root_list_id`, `sort_order_in_parent` and `group_id`. All five go once any is set; sole-writer rows always send all five; only the owner sends them.
+- A group admin who isn't the owner can't create a list straight into the group (`other_owner`): they create their own list and call §3.36, which hands it to the group's owner.
+- A list's **effective rules** are its root's columns (a stop's: its trip's). A grouped list's own columns hold its group's while `rules_follow_group`; clients read them from the row and write them only through §3.38.
+- Refusals use the same shape as the trip ones (23514 with `clearlist_tree: …`). New hints:
+
+| `hint` | When |
+|---|---|
+| `group_top_level` | a `'group'` row with a parent or a group |
+| `in_group` | a grouped list would become a trip or a stop |
+| `not_a_group` | `group_id` names a row that isn't a live top-level group |
+| `in_other_group` | moving from one group straight to another |
+| `group_missing` | moving a list into a soft-deleted group (an INSERT naming one is stored outside the group instead, GB-01) |
+| `deleted` | `clearlist_group_add_list` on a deleted list |
+
+Existing hints reused: `other_owner`, `has_children` (also: a list with stops can't become a group), `has_bills` (also: an owner's direct write moving a list out of its group) and `too_many`.
+
+**Triggers.** `grocery_lists_group_guard` (and `…_server`), `grocery_lists_group_delete` (soft-deleting a group detaches its live lists), `grocery_lists_group_release` (a list leaving a group releases assignments and RSVPs of people with no role left), `grocery_lists_group_touch` (and `…_insert`, `…_delete`; GB-02: a list joining or leaving a live group touches the group's row in the same transaction, §5.23), `grocery_lists_rules_pin` and `grocery_lists_rules_sync`.
+
+**RLS.** SELECT and UPDATE also accept a membership on `group_id`. A person's role on a list is the higher of their role on its root and on its group.
+
 ### 2.2 `list_items`
 
 Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `20261017120000`, `20261019120000`, `20261107120000`, `20261107130000`, `20261107150000` (plan fields), `20261107200100` (link price).
@@ -384,6 +417,33 @@ RLS (`public-schema.sql:1765-1777`; rewritten by `20261107150000:156-164`). Ever
 
 Soft delete: PATCH `deleted_at`. Pulls include tombstones (§5.6). Upserts deliberately **omit** `deleted_at`, so a stale upsert cannot revive an item a collaborator deleted (`ServicesSupabaseManager.swift:411-415`).
 
+#### 2.2a Item rules, the history and pending ticks on `list_items` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+| Column | Type | Constraint | Apps |
+|---|---|---|---|
+| `checked_by_id` | uuid | server-stamped on tick, NULL on untick | R |
+| `tick_pending_by`, `tick_pending_at`, `tick_pending_name` | uuid, timestamptz, text ≤ 200 | all set or all null; never with `is_checked` | R |
+| `removed_at`, `removed_by` | timestamptz, uuid | server-stamped when `deleted_at` is first set | R |
+| `removed_kind` | text | `removed`, `cleared` or `not_added` | R |
+| `purged_at` | timestamptz | set by the 30-day scrub | R |
+
+**Rules on items.** Triggers `list_items_rules_insert`, `list_items_rules_tick`, `list_items_rules_remove` and `list_items_purged_frozen` (client writes only). A refused or pending write is **never an error**:
+
+| What the client sends | What the server stores |
+|---|---|
+| An add (members-add off) | A `not_added` tombstone |
+| A tick (approval on) | Pending: `is_checked` stays false |
+| A refused tick, untick or cross-out | The old values are kept |
+| A refused removal | `deleted_at` stays NULL; the row is returned |
+| `deleted_at` NULL on a tombstone | Ignored |
+| Any write to a purged row | Skipped |
+
+Every accepted-but-changed write bumps `updated_at`, so the sender's next pull brings the stored state. The removal rule: an admin (the owner, or a delegated admin of the root or of the group) removes anything; a non-admin editor removes a ticked item when "members can clear" is on, and an unticked one only if they added it (`user_id`) and "members can delete their own" is on. The toggle table is DESIGN D32. Re-sending a tick or cross-out only renames `checked_by` / `crossed_out_by`, and only for someone who may tick the item.
+
+**History.** Tombstones removed in the last 30 days and not scrubbed are the "Done and removed" history (§3.40). After 30 days (`removed_at`, else `deleted_at`) the hourly purge scrubs the row: it keeps `id`, `list_id`, `deleted_at`, `created_at`, `removed_at`, `removed_kind`, `sort_order`; `user_id` becomes the list's owner, `name` `''`, everything else NULL or its default, and `purged_at` is set. The tombstone stays.
+
+**RLS.** DELETE becomes owner-only on a personal list (no membership on its root or its group). No app hard-deletes items.
+
 ### 2.3 `list_shares` (membership)
 
 `public-schema.sql:833-843`; `20260927100200:14`; `20261018120000:52`.
@@ -470,6 +530,15 @@ RLS (`public-schema.sql:1936-1948`): INSERT requires `invited_by = auth.uid()` a
 
 An ownership handover (§2.3) revokes every invite still usable (`revoked_at` set; used, expired and already revoked ones are left as they are). The new owner creates new links; after a transfer the previous owner, an admin now, can't (RLS above).
 
+#### 2.3a and 2.4a Memberships and invites in groups (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+- Rows may be on a group root or on a grouped list: on the group they cover every list in it, present and future; on a grouped list, that list only.
+- The **membership authority** table gains a "Group admin" column, the same as "Delegated admin". Delegated admins exist on every top-level root that isn't in a group: trips, groups and plain shared lists (§3.28).
+- A grouped list's admins are its group's.
+- An owner can't leave or transfer one grouped list (23514 `in_group`).
+- The handover moves the whole group: the group root, every grouped list (deleted ones too), the owner rows on lists with their own memberships, and the revocation of every usable invite on any of them.
+- A root holds at most 50 memberships for new joins (§3.1).
+
 ### 2.5 `list_activity` (feed)
 
 `public-schema.sql:785-795`; `20260927100200`; `20261017120000:66-70`.
@@ -490,6 +559,13 @@ An ownership handover (§2.3) revokes every invite still usable (`revoked_at` se
 - RLS: INSERT requires `user_id = auth.uid()` and the caller to be owner or member (viewers included). SELECT requires owner or member (`public-schema.sql:1754-1758`). Both ask `clearlist_tree_role(list_id) IS NOT NULL` since `20261107150000:165-168`, so a trip's members read and post the feed of every stop with their role on the trip (the same answers as before for lists outside a tree).
 - Ownership actions (`20261217120000`), on the root, written only by the handover (§2.3): `owner_changed` (a transfer; `user_id` is the previous owner, `target_name` the new owner: "Olive made Ada the owner") and `became_owner` (a succession after the owner left or their account was deleted; `user_id` and `target_name` are the new owner: "Ada is now the owner"). When the owner leaves, their `left` row comes first, 1 ms earlier. `target_name` is the membership's `display_name`, else the profile's, else `Someone`. The trigger below refuses both from client roles with the same message. Older apps drop them.
 - Trip admin actions (AI trips, `20261216150000`): `admin_added` and `admin_removed` on a trip's root, written only by `clearlist_set_trip_admin` (§3.28): `user_id` is who made the change (named from their profile), `target_name` the member (their membership's `display_name`, else their profile's, else `Someone`), `item_name` null. Trigger `list_activity_admin_actions` (BEFORE INSERT, only when the action is one of the two) refuses an insert of either by a client role with `42501` "Only the server records admin changes", so no member can post a fake one. Older apps drop actions they don't know (iOS `ServicesSharedListSyncEngine.swift:2171`, Android `Collaboration.kt:93`).
+
+#### 2.5a New feed actions (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+- New column `item_count` (int, 1–100000).
+- New actions: `cleared` (client-posted, one per bulk clear, with `item_count`), `restored`, `rules_changed` (`item_name` = the preset key: `everyday`, `chores`, `custom`, or `group` for a reset), `tick_confirmed`, `tick_rejected` and `history_emptied`. The last five are server-only; a client insert gets 42501.
+- Trigger `list_activity_rules_gate` skips a non-admin's client rows for refused or pending actions (`added` with adding off; `checked` with approval on, or with ticking off unless the poster added a live item of that name; `unchecked` likewise; `cleared` with clearing off). The INSERT answers 2xx and stores nothing.
+- A refused removal retracts the newest matching `deleted` row the client posted in the last 10 minutes.
 
 ### 2.6 `list_rsvps`
 
@@ -960,6 +1036,8 @@ Not called by iOS. It is anon-callable (`20260925210552`), and the latest defini
 ```
 or `{"error":"…"}`. It works with only the anon key (`Authorization: Bearer <anon>`).
 
+**Groups and the member cap (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4).** Both `accept_invite` success replies (new member and `already_member`) gain `"layout"` (the root's: `null`, `"itinerary"` or `"group"`). A new join is refused once the root holds 50 memberships, the owner's row included (nobody already on it is affected): `{"error":"This list already has 50 members"}` or, for a group, `{"error":"This group already has 50 members"}`. The `preview_invite` reply gains `"layout"` and `"list_count"`: a group's live lists, `null` for anything else.
+
 ### 3.3 `set_display_name(p_name text) → void`
 
 See §1.4.
@@ -994,6 +1072,8 @@ Request `{"p_items_given":true,"p_items_collected":false}`. Returns the same obj
 ### 3.7 `clearlist_set_list_muted(p_list uuid, p_muted bool) → boolean`
 
 Request `{"p_list":"<lowercase uuid>","p_muted":true}`. Sets `list_shares.alerts_muted` on the caller's own row and returns whether a row matched (`20261018120000:124-140`; `ServicesSupabaseManager.swift:799-802`). **Trips:** memberships exist only on the root, and list-notify reads mutes on the root for every stop (§3.12). Since `20261107160100`, `p_list` may be any list of the tree: the server resolves it to `COALESCE(root_list_id, id)` and sets the caller's row on the trip's root, so muting from a stop or sub-stop mutes the whole trip, and the state is read from the root's member rows. A list outside a tree is its own root, so every other call answers as before. Whoever isn't on the trip (by a stop's id or the root's), and an id that isn't a list, still gets `false`, and no row changes. Errors are unchanged: 42501 `NOT_AUTHENTICATED` or `Account unavailable`; 22023 `Invalid mute` for a null argument. Before that file, a stop's id matched no row and returned `false`, so a build that targets older servers sends the root's id (`channelRoot`). iOS then refreshes members to read `alerts_muted` (`ViewsListDetailView.swift:1420-1432`).
+
+**Groups (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4).** To mute a group, pass the group's id. For a grouped list, a person counts as muted if their row on the list or on its group is muted.
 
 ### 3.8 `clearlist_set_rsvp(p_list uuid, p_status text|null) → void`
 
@@ -1395,6 +1475,13 @@ Notifications delivered:
 
 **Kind `settlement`: when the apps call it** (design §8.4, §9.10): after a settlement insert whose stored row came back `pending` with `notified_at` null (a group: once, with any row's id), and after `clearlist_confirm_settlement` answers `confirmed` or `clearlist_decline_settlement` answers `declined` — a `notify` op queued after the write, as kind `bill`'s, with the same reply handling (429 waits `retryAfter` once; everything else is dropped silently). A tap stores `settlementID` lowercase under `clearlist.openSettlementID` (Android `AppSetting.OPEN_SETTLEMENT_ID`; link `clearlist://list?id=<LIST>&settlement=<id>`) before `clearlist.openListID`; the list opens its Balances screen and, for the one who confirms it, the prompt.
 
+**New kinds and audiences (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4).**
+- New kind `pending` (`{"listId","kind":"pending"}`): the caller's pending ticks since their last such batch, to the list's admins (owner and delegated admins of the root and the group), at most once a minute. "Sam ticked Bins. Tap to approve." (OWNER REVIEW)
+- `collected` from a non-admin on a list whose rules ask for approval is treated as `pending`. The prepared batch carries `"kind"`, and the alert is worded by it.
+- New kind `reviewed` (`{"listId","kind":"reviewed"}`), sent by an admin's app after §3.39 confirms or rejects: one alert per person whose ticks the caller reviewed since their last such batch, "Olive approved Bins" or "Olive didn't approve Bins" (OWNER REVIEW). A ticker's own withdraw sends nothing.
+- Audiences include the members of the list's group; mutes on the root or the group count.
+- `collected` leaves out items whose server-recorded ticker (`checked_by_id`) is someone else.
+
 ### 3.13 Retired or legacy functions
 
 | Function | Behaviour |
@@ -1714,6 +1801,8 @@ Checks, in this order (the common refusals above, in their places):
 
 When the grant changed, and only then, one feed row (§2.5): `admin_added` or `admin_removed` on the trip's root, by the caller, naming the member. Calls for one trip queue on a lock, and the caller's rights are read again under it after the caller's and the member's memberships are locked, so a concurrent leave, removal or downgrade of either one waits for the call or has already won. After a refusal the apps refresh the members and the trip's AI state rather than retrying. (The `42501` refusals carry hint `forbidden`, or `account_unavailable` for an account being deleted, as above.)
 
+**Groups and plain lists (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4).** `clearlist_set_trip_admin` accepts any live top-level list that isn't in a group: a trip, a group, or a plain shared list. A stop or a grouped list gets 22023 `invalid_request`. The caller must manage the list's members (`clearlist_member_admin`; on a trip the same answer as before). The reply is unchanged. Trip AI powers stay with trips.
+
 ### 3.30 Edge function `trip-ai` (AI trips)
 
 `supabase/functions/trip-ai` (AI trips plan batch B3: the frame; B4: the model stage; B5a: the scheduler; B5b: Apple's places and routes, and the checks of accept and edit). `POST /functions/v1/trip-ai`, `verify_jwt = true`, `Authorization: Bearer <jwt>`, a JSON object of at most 262 144 bytes, replies `Cache-Control: no-store`. Every body has `op` and `tripId` (the trip's root; lowercase UUIDs, whole-second UTC `Z` times and real `YYYY-MM-DD` days everywhere). **Unknown keys anywhere are refused** (`422 invalid_request`, or the field's own code below). The function never logs a request, a trip, a model reply or a place. Reads and the non-AI writes stay PostgREST RPCs (§3.22–§3.28): there is no `state` op; apps poll `clearlist_trip_ai_state`.
@@ -1818,6 +1907,45 @@ The server writes the `left` row: apps that call this don't post one (§5.9). Re
 ### 3.35 `clearlist_transfer_ownership(p_list uuid, p_new_owner uuid) → json`
 
 Request `{"p_list":"…","p_new_owner":"…"}`. The owner hands the list (a trip: the whole tree) to another member: an editor, a viewer or a delegated admin. They become the owner; the caller stays, as an editor and, on a trip, a delegated admin (they can step down or leave later). One `owner_changed` row (§2.5). Checks, in order: the common ones up to `forbidden`; then, under the list's lock, `p_new_owner` already the owner (nothing changes, the state is returned: a retried transfer succeeds, for any member); the caller not the owner (`42501 owner_only`); then, with every row of the handover locked, `p_new_owner` not a member or their account being deleted (`23514 not_member`). Returns the members state as the caller (now an editor) sees it.
+
+### 3.31a Members replies in groups (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+New reply keys, on every §3.31–§3.35 reply: `isGroup`; `groupId` (the list's group, only when the caller has a role on the group, else `null`); `groupMembers` (for a grouped list, the group's memberships in the `members` shape, `isAdmin` included; `[]` otherwise). Changed keys: `isAdmin` is computed on every root; `canManageAdmins` and `canTransfer` are true for the owner of any root that isn't in a group, and false on a grouped list (manage its admins and owner on the group); `successorId` is `null` on a grouped list. Given a group's id, the RPCs act on the group's memberships; given a grouped list's id, on that list's own memberships, with the group's admins as its admins.
+- `clearlist_leave_list` by the owner of a grouped list: 23514 `clearlist_members: leave the group instead`, hint `in_group`.
+- `clearlist_transfer_ownership` on a grouped list: after the `owner_only` check, 23514 `clearlist_members: transfer the group instead`, hint `in_group`.
+
+### 3.36 `clearlist_group_add_list(p_group uuid, p_list uuid) → json` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+The caller owns `p_list` and is the group's owner or one of its admins. If the caller isn't the group's owner, the list is handed to the group's owner first: the caller's owner row on it (if it has memberships) becomes an editor's, the group owner gets the owner row, and its usable invites are revoked. The list keeps its own memberships, group members gain access, and it starts following the group's rules. Reply `{"groupId","listId","ownerId","moved"}` (`moved` false when it was already in the group). Refusals, in order: 22023 `invalid_request` (a null argument); 42501 `forbidden` (no role on the list); 42501 `owner_only`; 42501 `forbidden` (no role on the group); 23514 `not_a_group`, `group_missing`; 42501 `not_admin`; 23514 `deleted`; then the guard's `in_group`, `group_top_level`, `in_other_group`, `has_children`, `has_bills`, `too_many`.
+
+### 3.37 `clearlist_group_remove_list(p_list uuid) → json` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+The caller is the group's owner or one of its admins. The list stays the group owner's top-level list with its own memberships and its current rules; people who reached it only through the group lose it, with their assignments and RSVPs. Reply as §3.36; `groupId` is the group it left (`null` and `moved` false when it wasn't in one). Refusals: 22023 `invalid_request`; 42501 `forbidden`; 42501 `not_admin`; 23514 `has_bills`.
+
+### 3.38 `clearlist_set_list_rules(p_list uuid, p_rules jsonb DEFAULT NULL, p_follow_group bool DEFAULT false) → json` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+Only the owner of the root (a stop's: its trip) sets the rules. `p_rules` has exactly `membersAdd`, `membersTick`, `tickApproval`, `membersClear` and `membersDeleteOwn`, all booleans. On a grouped list this customises it (`followGroup` false); `{"p_list":"…","p_follow_group":true}` resets it to follow its group. On a group root, every list that follows the group gets the same values. Each changed row gets `rules_rev` + 1; an unchanged call writes nothing. Feed: one `rules_changed` row on the root and, for a group, one on each following list with memberships of its own.
+```json
+{"p_list":"…","p_rules":{"membersAdd":true,"membersTick":true,"tickApproval":true,"membersClear":false,"membersDeleteOwn":false}}
+→ {"listId":"…","rules":{…},"followGroup":false,"inGroup":false,"groupId":null,"rev":3,"preset":"chores"}
+```
+`listId` is the root; `preset` describes the stored values (`everyday`, `chores` or `custom`); `followGroup` is true only for a grouped list that follows its group. Refusals: 42501 `account_unavailable`, `forbidden` (also a deleted root), `owner_only`; 22023 `invalid_request` (bad rules, a null `p_follow_group`, or a reset of a list outside a group).
+
+### 3.39 `clearlist_review_ticks(p_list uuid, p_items uuid[], p_action text) → json` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+`p_action` is `confirm`, `reject` or `withdraw`, with 1–500 ids. `confirm` and `reject` are an admin's (42501 `not_admin`); `withdraw` acts only on the caller's own pending ticks, and an admin's `withdraw` is a reject. Live pending items of `p_list` are acted on; others are `skipped`. A confirm ticks the item in the ticker's name (`checked_by` = `tick_pending_name`, `checked_by_id` = `tick_pending_by`) and time (`checked_at` = `tick_pending_at`). Feed: one `tick_confirmed` or `tick_rejected` row (none for a ticker's withdraw) with `item_count`, `item_name` for one item and `target_name` for one ticker. Reply `{"listId","confirmed":[],"rejected":[],"withdrawn":[],"skipped":[]}` (ids sorted). After a review, call list-notify `reviewed`.
+
+### 3.40 `clearlist_item_history(p_list uuid, p_before text DEFAULT NULL, p_limit integer DEFAULT 100) → json` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+Any role, viewers included. Tombstones of `p_list` removed in the last 30 days and not scrubbed: an admin gets every entry, anyone else only the items they added. Newest first (`removed_at DESC, id DESC`), `p_limit` 1–200. The cursor is `"<removed_at as YYYY-MM-DDTHH:MM:SS.ffffffZ>|<id>"`; pass it back verbatim as `p_before`. Each entry: `id`, `name`, `emoji`, `quantity`, `unit`, `notes`, `addedBy`, `addedById`, `addedAt`, `checkedBy`, `checkedById`, `checkedAt`, `crossedOutBy`, `crossedOutAt`, `kind` (`removed`, `cleared`, `not_added`), `removedById`, `removedAt`, `removedBy` (the membership name on the root or the group, else the profile name, else null) and `canRestore`. Times are whole-second `Z`. Reply `{"listId","entries":[…],"cursor":…|null,"canEmpty":<admin>}`.
+
+### 3.41 `clearlist_restore_items(p_list uuid, p_items uuid[]) → json` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+1–100 ids. A tombstone of the live list `p_list`, removed within 30 days and not scrubbed, is restored for an admin, or for its author while they are an owner or editor and "members can add" is on. Others are `skipped`. The item comes back as it was, except that one cleared while ticked comes back unticked; restoring a `not_added` entry approves the addition. Feed: one `restored` row (`item_count`, `item_name` for one). Reply `{"listId","restored":[],"skipped":[]}`. Older apps re-create a restored item at their next pull.
+
+### 3.42 `clearlist_empty_item_history(p_list uuid) → json` (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+Admins only. Scrubs every unscrubbed tombstone of `p_list` now (as the purge does), writes one `history_emptied` row when anything was scrubbed, and replies `{"listId","purged":n}`.
 
 ## 4. Realtime (Phoenix protocol v1, Supabase Realtime)
 
@@ -2040,6 +2168,11 @@ Response handling:
 - `[]` (no live row matched): fall back to the full-body upsert (§5.2). Because the upsert omits `deleted_at`, a remotely deleted item stays deleted (`ServicesSharedListSyncEngine.swift:1610-1628`).
 - A non-empty array is an acknowledgement.
 
+**Tick PATCH, new apps (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4).**
+- Request: `select=id,is_checked,tick_pending_by,crossed_out_at`.
+- Pending: `tick_pending_by` = me and `is_checked` false.
+- Refused: `is_checked` differs from what was sent and no pending is mine. Revert locally and show the refusal text.
+
 ### 5.4 List metadata PATCH (shared list, owner or editor)
 
 ```
@@ -2094,6 +2227,11 @@ Prefer: return=representation
 - `[]` leads to a check: `GET /rest/v1/list_items?id=eq.{id}&select=deleted_at`. No row, or `deleted_at` already set, counts as done. A live row we cannot change means we may have been demoted, so members are refetched and the tombstone stays queued (`ServicesSupabaseManager.swift:1156-1174`; `ServicesSharedListSyncEngine.swift:1319-1354`).
 - The delete waits until any in-flight insert of that item finishes. Viewers never send deletes.
 - An activity entry `"deleted"` is posted before the delete (`ServicesSharedListSyncEngine.swift:665-690`).
+
+**Soft-delete, new apps (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4).**
+- Request: `PATCH list_items?id=eq.{id}&select=id,deleted_at` (`Prefer: return=representation`).
+- A row with `deleted_at` null means **refused**. Restore the item locally, drop the tombstone, and show the refusal text.
+- Older apps keep `select=id`: a refused removal is acknowledged and the item comes back at the next pull.
 
 ### 5.8 Merge semantics (Android must match)
 
@@ -2364,6 +2502,20 @@ POST /rest/v1/rpc/clearlist_set_plan_vote    {"p_list":"<L>","p_item":"<plan>","
 - **Retries are safe:** the call is absolute and idempotent (§3.21).
 - **Realtime** (§4.2, §4.7): INSERT and UPDATE events carry the full row; a DELETE carries only `id`.
 
+### 5.23 Group pull (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4)
+
+- Request: `GET grocery_lists?group_id=eq.<G>&or=(deleted_at.is.null,id.in.(<known ids>))&select=*&order=id.asc&limit=100`. These are the rules of §5.17, with `group_id` for `root_list_id`.
+- Realtime group channel `realtime:coop:<G>`, with bindings:
+  - `grocery_lists` filtered by `id=eq.G`;
+  - `grocery_lists` filtered by `group_id=eq.G`;
+  - `list_shares` filtered by `list_id=eq.G`;
+  - `list_activity` filtered by `list_id=eq.G`.
+- **A list joining or leaving G sends an UPDATE of G's own row** (GB-02, trigger `grocery_lists_group_touch`), in the same transaction, on every path. The paths are §3.36, §3.37, the owner's direct write of `group_id`, a list created in G, a hard delete, and a server handover that takes a list out. Only `updated_at` and `last_modified_by` change. `last_modified_by` is the mover, or `null` when the server moved it (account deletion). A soft delete or archive of a grouped list sends no touch: its own row still has `group_id = G`.
+  - **Run the group pull on any event for G's own row**, your own echo included (another of your devices moved a list). For a member who had the list only through G, this is the only event when a list leaves. Its new row has `group_id` null and they can't read it, so it isn't sent to them.
+  - `grocery_lists` keeps the default replica identity: an UPDATE's `old_record` carries only `id`, never `group_id`.
+  - To an older app the group is a plain list saved with nothing visible changed.
+- Moves in and out of a shared group are online only, through §3.36 and §3.37, then a group pull.
+
 ### 5.16 Summary of Prefer headers
 
 | Call | Prefer |
@@ -2395,7 +2547,7 @@ POST /rest/v1/rpc/clearlist_set_plan_vote    {"p_list":"<L>","p_item":"<plan>","
    - The response is an array with one row; iOS decodes `id`, `list_id`, `role`, `expires_at`.
    - Preconditions: the list row must exist and the owner's `list_shares` row must exist (§5.1, §5.11).
 3. **Raw token storage:** in the creator device's Keychain only, under account `inviteToken.<invite id lowercase>` (`:230-244`). An invite created on another device cannot be re-shared; the UI suggests revoking it and making a new one (`ViewsShareListSheet.swift:297-299`).
-4. **Link format:** `https://clearl1st.mwbm.io/join?token=<token>`, built with URLComponents (`ServicesSupabaseManager.swift:254-259`). Share text: `"Tap to join <list name> on ClearList:\n<link>"` (`ViewsShareListSheet.swift:319-322`; `UtilitiesOutgoingShare.swift:37-48`). App-share link: `https://clearl1st.mwbm.io/get`.
+4. **Link format:** `https://clearl1st.mwbm.io/join?token=<token>`, and for a group `…&layout=group&lists=N` (N a whole number clamped to 0–50, `ShareLinks.listInvite(token, groupLists)`; the page reads them and makes no request; iOS `ShareLinks.listInvite(token:groupLists:)`), built with URLComponents (`ServicesSupabaseManager.swift:254-259`). Share text: `"Tap to join <list name> on ClearList:\n<link>"` (`ViewsShareListSheet.swift:319-322`; `UtilitiesOutgoingShare.swift:37-48`). App-share link: `https://clearl1st.mwbm.io/get`.
 5. **Accepted inbound forms** (`ClearlistApp.swift:159-175`):
    - `clearlist://joinList?token=…` (host compared case-insensitively)
    - `http(s)://clearl1st.mwbm.io/join?token=…` and `/join/…?token=…`
@@ -2474,6 +2626,8 @@ iOS always sends `manual`.
 
 CHECK constraint values (`20261017120000:68-70`; `20261216150000` adds `admin_added`, `admin_removed`; `20261217120000` adds `owner_changed`, `became_owner`): `added`, `checked`, `unchecked`, `deleted`, `joined`, `left`, `claimed`, `assigned`, `unassigned`, `admin_added`, `admin_removed`, `owner_changed`, `became_owner` (the last four written only by the server, §2.5).
 
+**New actions (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4):** `cleared` (client), `restored`, `rules_changed`, `tick_confirmed`, `tick_rejected`, `history_emptied` (server only). See §2.5a.
+
 ### 7.7 Other server enumerations
 
 | Field | Values |
@@ -2541,6 +2695,12 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 - **Not restored:** iOS never downloads personal backups. CloudKit is iOS's device sync; Supabase holds a write-only copy.
 
 - **After leaving a list you owned** (`20261217120000`): the local copy is deleted as any leaver's (§5.12), so no backup names it again. Should an older device still send its rows, the server refuses them (`42501`, RLS: the list is the new owner's) or keeps the new owner's columns; a backup can never claim or bring back a list someone else now owns.
+
+**Groups (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4).**
+- `group_id` travels in the structure group.
+- `listBatches` puts a row whose `group_id` is in the batch after that group.
+- A group root is sent whenever any of its lists is.
+- **Prune:** a list is personal only if neither its root nor its group has a membership. Forgetting a group root detaches its lists (the foreign key's `ON DELETE SET NULL`).
 
 ### 8.1 Personal backup prune (`clearlist_backup_prune`, migration `20261218150300`; for the apps to add)
 
@@ -2778,3 +2938,35 @@ Status: the RPC is written and tested (`supabase/tests/gdpr-account-export.test.
 - **Refusals:** `42501` `account_unavailable` (no session, or a deletion in progress); `22023` `invalid_request` (a bad cursor or limit). A server without the migration answers `404 PGRST202`: say the export isn't available yet.
 - **What the apps should do:** Settings → Privacy → "Download My Data": fetch every page of this export and every page of the inbox export (with its originals, §11.4), write them into one archive (for example `account.json`, `inbox.json` and `originals/`), and offer it through the share sheet. Never log a page or a URL. Keep the files only until the share sheet closes.
 
+
+## 13. List groups, item rules and List Rules (migrations `20261219100000` and `20261219100100`, unapplied until the owner says so)
+
+The server contract is `docs/groups/DESIGN.md` §3 and §4; this section is what the Android client reads and sends. Where the two differ, the design and the migrations win.
+
+### 13.1 Columns
+
+- **`grocery_lists`, read:** `group_id`, `rule_members_add`, `rule_members_tick`, `rule_tick_approval`, `rule_members_clear`, `rule_members_delete_own`, `rules_follow_group`, `rules_rev`. The rules are written only through `clearlist_set_list_rules` and are pinned for clients. A missing column reads as its default (no group, the Everyday rules). `RemoteList`, `ServerRules.rules`.
+- **`grocery_lists`, written (owner only, one structure group):** `layout`, `parent_list_id`, `root_list_id`, `sort_order_in_parent` and **`group_id`**. All five go once any is set; the sole-writer rows (first share, backup) always send all five. `SyncedListMetadata.STRUCTURE_COLUMN_NAMES`, `SupabaseRows.list`. A group root has `layout = 'group'`, a top-level row with no items in new apps.
+- **`SupabaseRows.listBatches`** puts a group before the lists whose `group_id` names it (as a stop waits for its parent). The personal backup sends a group root whenever one of its lists goes, even an archived one (`PersonalBackup.backedUp`).
+- **`list_items`, read:** `user_id` (the author), `checked_by_id`, `tick_pending_by`, `tick_pending_at`, `tick_pending_name`, `removed_at`, `removed_by`, `removed_kind` (`removed`, `cleared`, `not_added`), `purged_at`. Never written by the app. `RemoteListItem`, `ServerRules.apply`.
+- **`list_activity`:** new `item_count`; new actions `cleared` (client-posted, one per bulk clear), `restored`, `rules_changed` (`item_name` is the preset), `tick_confirmed`, `tick_rejected`, `history_emptied` (server-only). `ActivityAction`, `ActivityEntry`.
+
+### 13.2 Replies that are not errors
+
+- **A removal** is `PATCH list_items?id=eq.{id}&select=id,deleted_at`. A row back with `deleted_at` null means the server accepted the request and did not apply it: the app drops the tombstone, pulls the list again so the item is back, and says so once. No row means nothing matched (the old handling). `SupabaseRest.removeListItem`, `ItemRemoval`.
+- **A tick** is asked back with `select=id,is_checked,tick_pending_by,crossed_out_at`. Pending is `tick_pending_by` = me with `is_checked` false; refused is `is_checked` differing from what was sent with no pending of mine. Both are followed by a full pull of the list (the stored state wins). `SupabaseRest.patchListItemRowStored`, `ItemRules.tickReply`.
+- **A pulled `not_added` tombstone** whose author is me and whose `removed_at` is recent says "Not added: only admins add items to this list." once.
+- Older servers answer neither differently from today; the default backend methods fall back to the old calls.
+
+### 13.3 RPCs (`GroupsWire`, `GroupsClient`; refusals are `GroupError`)
+
+`clearlist_group_add_list(p_group, p_list)`, `clearlist_group_remove_list(p_list)`, `clearlist_set_list_rules(p_list, p_rules, p_follow_group)`, `clearlist_review_ticks(p_list, p_items, p_action)` with `confirm`, `reject` or `withdraw`, `clearlist_item_history(p_list, p_before, p_limit)`, `clearlist_restore_items(p_list, p_items)` and `clearlist_empty_item_history(p_list)`. Replies and the refusal hints (`group_top_level`, `in_group`, `not_a_group`, `in_other_group`, `group_missing`, `other_owner`, `has_children`, `has_bills`, `too_many`; `not_admin`, `owner_only`, `forbidden`, `invalid_request`, `account_unavailable`, `PGRST202`) are as in DESIGN.md §3.1 13, §3.2 10 and §4. The members reply gains `isGroup`, `groupId` and `groupMembers` (`MembersState`).
+
+### 13.4 Sync
+
+- **Group pull:** `GET grocery_lists?group_id=eq.<G>&or=(deleted_at.is.null,id.in.(<known ids>))&select=*&order=id.asc&limit=100` (`SupabaseRest.groupPath`). `reconcileAllShared` imports each live list of a joined group as a shared copy with the higher of the group role and any list-level role, revokes a list that left the group unless it has its own membership, and revokes every list held only through a group whose own copy was revoked. A list-level share whose group can't be read is a normal list. The realtime group channel (`realtime:coop:<G>`, DESIGN.md §4 §5.23) is **not** joined yet: group changes arrive at the next foreground, reconnect or open.
+- **Sharing a group:** `shareGroup` uploads the root and its lists as sole-writer rows (group first), bootstraps the owner row on the root, upserts the items and creates the invite on the root. Sharing one list stays `shareList`.
+- **Moves:** shared groups are online only (`moveListIntoGroup`, `moveListOutOfGroup`, then a pull); personal groups are a local change that goes in the next backup.
+- **list-notify:** `collected` from a non-admin on an approval list is turned into `pending` by the server; Android adds no new kind. The "reviewed" alert to the ticker (lead decision P6) is a server kind the Android push path has not been given yet.
+
+**Groups, rules and history (list groups and List Rules, `20261219100000` / `20261219100100`, **NOT APPLIED**; docs/groups/DESIGN.md §4).** The `items` section also covers rows the person removed, ticked or has pending, on lists they are still on. Lists include the rule columns and `group_id`. A new last section `tick_reviews` holds the reviews of their pending ticks and those they made (server-only table `clearlist_tick_reviews`, kept a day for the `reviewed` alert). Sections keep their order, so a cursor stays valid.

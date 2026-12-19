@@ -58,6 +58,21 @@ final class StylesAndKindsUITests: XCTestCase {
             ("rangecalendar", [], "range-calendar"),
             ("tripai", ["-clearlist.uiTestSeedTripAI", "YES"], "trip-ai-cancel"),
             ("tripaiedit", [], "trip-ai-edit-name"),
+            // List groups, item rules and List Rules (docs/groups/DESIGN.md §5.5; STYLE_COVERAGE rows 17-27).
+            ("groupcard", [], "group-card-Birthday weekend"),
+            ("grouppage", [], "group-page"),
+            ("newgroup", [], "new-group-name"),
+            ("movetogroup", [], "move-confirm"),
+            ("sharegroup", [], "share-choice"),
+            ("grouppeople", [], "share-stop-sharing"),
+            ("listrules", [], "list-rules-form"),
+            ("pendingticks", [], "pending-banner"),
+            ("pendingreview", [], "pending-sheet"),
+            ("history", [], "item-history-list"),
+            ("cleartoast", [], "clear-undo-toast"),
+            // GI-02: the Archive under its group, and the People sheet of a list in a group (rows 28-29).
+            ("archivegroup", [], "archive-group-Birthday weekend"),
+            ("grouppeoplelist", [], "share-open-group"),
         ]
         for style in ["native", "ledger", "tint", "soft", "compact"] {
             for screen in screens {

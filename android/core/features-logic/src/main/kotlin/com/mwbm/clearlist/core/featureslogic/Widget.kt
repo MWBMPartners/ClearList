@@ -11,6 +11,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import java.util.UUID
 
 /**
  * One item as the home-screen widget shows it (iOS `WidgetItemSnapshot`, UtilitiesAppGroup.swift:541-563): the emoji
@@ -24,6 +25,8 @@ public data class WidgetItemSnapshot(
     val unit: String,
     val isChecked: Boolean,
     val category: String? = null,
+    /** A tick waiting for an admin's approval (docs/groups/DESIGN.md D40): the item shows unticked, with a clock where the row has room. */
+    val isPending: Boolean = false,
 ) {
     /** "" for one of something, else "2 kg" (iOS `quantityText`). */
     public fun quantityText(locale: Locale = Locale.getDefault()): String = QuantityFormat.text(quantity, unit, locale)
@@ -48,6 +51,8 @@ public data class WidgetListSnapshot(
     val items: List<WidgetItemSnapshot>,
     val accountScope: String? = null,
     val isReadOnly: Boolean? = null,
+    /** The group the list is in ("in {group}" under its name in the list picker, D40); null outside one, and in older snapshots. */
+    val groupName: String? = null,
 ) {
     /** A list whose items can be ticked from the widget; a snapshot that doesn't say can't (iOS `allowsChanges`). */
     val allowsChanges: Boolean get() = isReadOnly == false
@@ -135,6 +140,24 @@ public object WidgetSnapshots {
         remembered: Map<String, String>,
         accountScope: String,
         nativeGroceryListId: String,
+    ): WidgetData =
+        build(
+            lists.filter { !it.isGroup },
+            items,
+            remembered,
+            accountScope,
+            nativeGroceryListId,
+            lists.filter { it.isGroup }.associate { it.id to it.name },
+        )
+
+    // A group root holds no items (D4): the pickers, the widget and the watch leave it out (docs/groups/DESIGN.md D40).
+    private fun build(
+        lists: List<ClearList>,
+        items: Map<ListKey, List<ListItem>>,
+        remembered: Map<String, String>,
+        accountScope: String,
+        nativeGroceryListId: String,
+        groupNames: Map<UUID, String>,
     ): WidgetData {
         val snapshots =
             lists.map { list ->
@@ -158,10 +181,12 @@ public object WidgetSnapshots {
                                 unit = item.unit,
                                 isChecked = item.isChecked,
                                 category = item.category.raw,
+                                isPending = item.isTickPending,
                             )
                         },
                     accountScope = accountScope,
                     isReadOnly = list.isSharedViewer,
+                    groupName = list.groupId?.let { groupNames[it] },
                 )
             }
         // The grocery list Siri, the widget and the Watch use: the primary writable list when it's a grocery list.

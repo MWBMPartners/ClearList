@@ -71,6 +71,9 @@ public enum class ListAlertKind(
     GIVEN("given"),
     NOTED("noted"),
     SHOPPING("shopping"),
+
+    /** An admin reviewed ticks: the ticker is told (lead decision P6, docs/groups/DESIGN.md §3.3). */
+    REVIEWED("reviewed"),
 }
 
 /** `list_activity.action`, as the server's CHECK allows (API_CONTRACT §7.6). */
@@ -96,6 +99,24 @@ public enum class ActivityAction(
 
     /** The successor took over when the owner left (written by the server just after `left`). */
     BECAME_OWNER("became_owner"),
+
+    /** One bulk clear of ticked items; `item_count` says how many (docs/groups/DESIGN.md D28). Client-posted. */
+    CLEARED("cleared"),
+
+    /** Written by the server: an item came back from the history. */
+    RESTORED("restored"),
+
+    /** Written by the server: the owner changed the List Rules; `item_name` is the preset key. */
+    RULES_CHANGED("rules_changed"),
+
+    /** Written by the server: an admin approved pending ticks (`item_count`). */
+    TICK_CONFIRMED("tick_confirmed"),
+
+    /** Written by the server: an admin declined pending ticks (`item_count`). */
+    TICK_REJECTED("tick_rejected"),
+
+    /** Written by the server: an admin emptied the history. */
+    HISTORY_EMPTIED("history_emptied"),
     ;
 
     public companion object {

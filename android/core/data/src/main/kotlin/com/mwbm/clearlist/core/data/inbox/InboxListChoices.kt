@@ -59,6 +59,8 @@ public object InboxListMatcher {
         lists
             .filter {
                 it.isEverydayList &&
+                    // A group root holds no items (D4): never a place to file into.
+                    !it.isGroup &&
                     !it.isTemplate &&
                     !it.isSharedRemotely &&
                     !it.isItinerary &&

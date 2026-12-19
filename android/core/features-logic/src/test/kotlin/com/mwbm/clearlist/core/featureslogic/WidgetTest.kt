@@ -315,4 +315,59 @@ class WidgetTest {
         assertNull(WidgetContent.nextRedraw(snapshot(), now))
         assertNull(WidgetContent.nextRedraw(null, now))
     }
+
+    /** A tick waiting for an admin shows unticked, marked pending, in the widget's snapshot (docs/groups/DESIGN.md D40). */
+    @Test
+    fun `a pending tick is an unticked row marked pending in the snapshot`() {
+        val list = ClearList(name = "Chores", listType = ListType.TODO)
+        val pending =
+            ListItem(
+                name = "Bins",
+                tickPendingBy = "user-b",
+                tickPendingAt = Instant.parse("2026-12-18T09:00:00Z"),
+                tickPendingName = "Sam",
+            )
+        val plain = ListItem(name = "Dishes")
+        val done = ListItem(name = "Floor", isChecked = true)
+        val snapshot =
+            WidgetSnapshots
+                .of(
+                    listOf(list),
+                    mapOf(list.key to listOf(pending, plain, done)),
+                    emptyMap(),
+                    "alice",
+                    "",
+                ).lists
+                .single()
+        assertEquals(
+            setOf(pending.id.toString()),
+            snapshot.items
+                .filter { it.isPending }
+                .map { it.id }
+                .toSet(),
+        )
+        assertFalse(snapshot.items.first { it.id == pending.id.toString() }.isChecked)
+        // The rows the large widget lists are the unticked ones: the pending item is among them and keeps its mark.
+        val rows = WidgetContent.large(snapshot, Instant.parse("2026-12-18T10:00:00Z")).rows
+        assertEquals(mapOf("Bins" to true, "Dishes" to false), rows.associate { it.item.name to it.item.isPending })
+    }
+
+    /** The widget's picker and the watch leave a group root out: it holds no items (docs/groups/DESIGN.md D40). */
+    @Test
+    fun `a group root is not a list the widget can show`() {
+        val group = ClearList(name = "Holiday", layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP)
+        val inside = ClearList(name = "Packing", groupId = group.id)
+        val data = WidgetSnapshots.of(listOf(group, inside), emptyMap(), emptyMap(), "alice", "")
+        assertEquals(listOf("Packing"), data.lists.map { it.name })
+    }
+
+    /** iOS `ContentView.widgetSnapshots` carries the group's name for the picker's "in {group}" (D40); a list outside one has none. */
+    @Test
+    fun `a list in a group carries the group's name`() {
+        val group = ClearList(name = "Holiday", layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP)
+        val inside = ClearList(name = "Packing", groupId = group.id)
+        val outside = ClearList(name = "Groceries")
+        val data = WidgetSnapshots.of(listOf(group, inside, outside), emptyMap(), emptyMap(), "alice", "")
+        assertEquals(mapOf("Packing" to "Holiday", "Groceries" to null), data.lists.associate { it.name to it.groupName })
+    }
 }

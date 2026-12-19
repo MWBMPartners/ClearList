@@ -443,6 +443,7 @@ private fun ToastMessage(toast: ListToast?) {
                 ListToast.Kind.TOOK_TURNS -> stringResource(R.string.took_turns)
                 ListToast.Kind.CHORES_DONE_MINE -> stringResource(R.string.chores_done_mine)
                 ListToast.Kind.CHORES_DONE -> stringResource(R.string.chores_done, shown.personName.orEmpty())
+                ListToast.Kind.RULE_REFUSED -> shown.text.orEmpty()
             }
         ToastCard(message, "checkmark.circle.fill", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
     }

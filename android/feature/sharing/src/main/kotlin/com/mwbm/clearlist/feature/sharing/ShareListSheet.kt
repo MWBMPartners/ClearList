@@ -95,7 +95,9 @@ import com.mwbm.clearlist.core.featureslogic.TripAiAdminRules
 import com.mwbm.clearlist.core.model.Collaborator
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.network.GroupAdminText
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.MembersStateMember
 import com.mwbm.clearlist.core.network.MembershipText
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.ShareInvite
@@ -232,7 +234,21 @@ public fun ShareListSheet(
         }
     }
     var signingIn by rememberSaveable { mutableStateOf(false) }
-    ShareListSheet(state, actions, onDismiss, onLeave, onSignIn = { signingIn = true })
+    // The group's own Share List sheet over this one (iOS `groupSheet`): "Open {group}" on the leave note and on the
+    // "Do it on the group" alert; leaving through it closes both sheets and the list's screen.
+    var groupSheet by remember { mutableStateOf<UUID?>(null) }
+    ShareListSheet(state, actions, onDismiss, onLeave, onSignIn = { signingIn = true }, onOpenGroup = { groupSheet = it })
+    groupSheet?.let { group ->
+        ShareListSheet(
+            shareListViewModel(group),
+            onDismiss = { groupSheet = null },
+            onLeave = {
+                groupSheet = null
+                onDismiss()
+                onLeave()
+            },
+        )
+    }
     // The sign-in sheet over this one (iOS `AuthView(returnToListID:)`); signing in rebuilds the app for the account.
     val listId = state.list?.id
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false }, returnToListId = listId)
@@ -250,6 +266,7 @@ internal fun ShareListSheet(
     onDismiss: () -> Unit,
     onLeave: () -> Unit,
     onSignIn: () -> Unit = {},
+    onOpenGroup: (UUID) -> Unit = {},
     now: Instant? = null,
     zone: ZoneId = ZoneId.systemDefault(),
     initialDetent: SheetDetent = SheetDetent.Medium,
@@ -347,6 +364,7 @@ internal fun ShareListSheet(
                                 onRevoke = { revoking = true },
                                 onStopSharing = { confirmingStop = true },
                                 onLeave = { actions.prepareLeave { confirmingLeave = true } },
+                                onOpenGroup = onOpenGroup,
                             )
                         }
                     }
@@ -431,11 +449,17 @@ internal fun ShareListSheet(
         )
     }
     adminChange?.let { (member, action) ->
-        val text = TripAiAdminRules.confirmation(action, member.displayName ?: stringResource(R.string.share_member), member.role)
+        val named = member.displayName ?: stringResource(R.string.share_member)
+        val text =
+            if (trip) {
+                TripAiAdminRules.confirmation(action, named, member.role)
+            } else {
+                TripAiAdminRules.groupConfirmation(action, named, member.role)
+            }
         Confirmation(
             title = text.title,
             message = text.message,
-            action = adminTitle(action),
+            action = adminTitle(action, trip),
             onConfirm = { actions.setAdmin(member, action == TripAiAdminRules.Action.MAKE) },
             onDismiss = { adminChange = null },
             tag = "trip-admin-confirm",
@@ -457,6 +481,20 @@ internal fun ShareListSheet(
             title = { Text(alert.step.title(trip)) },
             text = { Text(if (alert.revokeFailed) stringResource(R.string.share_revoke_failed, alert.message) else alert.message) },
             confirmButton = { TextButton(actions.dismissAlert) { Text(stringResource(R.string.share_ok)) } },
+            dismissButton =
+                alert.openGroup?.let { group ->
+                    state.groupName?.let { name ->
+                        {
+                            TextButton(
+                                {
+                                    actions.dismissAlert()
+                                    onOpenGroup(group)
+                                },
+                                Modifier.testTag("share-alert-open-group"),
+                            ) { Text(GroupAdminText.openGroup(name)) }
+                        }
+                    }
+                },
         )
     }
 }
@@ -476,6 +514,7 @@ private fun SharingStep.title(trip: Boolean): String =
         SharingStep.REVOKE_AI -> stringResource(R.string.ai_admin_error_revoke)
         SharingStep.TRANSFER -> MembershipText.TRANSFER_ERROR
         SharingStep.DELETE -> MembershipText.deleteError(trip)
+        SharingStep.IN_GROUP -> GroupAdminText.DO_IT_ON_THE_GROUP
     }
 
 /** Now, moving on each minute while the sheet shows, so "expires in 6 days" and "2 min ago" stay true. */
@@ -700,6 +739,7 @@ private fun SharedManagement(
     onRevoke: () -> Unit,
     onStopSharing: () -> Unit,
     onLeave: () -> Unit,
+    onOpenGroup: (UUID) -> Unit,
 ) {
     var first = true
     if (state.loadFailed) {
@@ -712,9 +752,13 @@ private fun SharedManagement(
     }
     // The invite links' footer, when they show, spaces them from the members.
     MembersSection(state, actions, onRemove, onAdmin, onTransfer, first, afterFooter = state.isOwner)
+    state.membership
+        ?.groupMembers
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { ThroughGroupSection(it, state.groupName) }
     if (state.isTrip && state.ai.showsPrivacy) PrivacySection(onRevoke)
     if (state.recentActivity.isNotEmpty()) ActivitySection(state.recentActivity, now, zone)
-    DangerSection(state.isOwner, state.isTrip, state.leave, onStopSharing, onLeave)
+    DangerSection(state.isOwner, state.isTrip, state.leave, onStopSharing, onLeave, state.groupName, state.groupId, onOpenGroup)
 }
 
 /** "Couldn't load sharing details. Check your connection." and "Try Again" (:257-266). */
@@ -925,6 +969,43 @@ private fun MembersSection(
 }
 
 /**
+ * "Through {group}": the people who reach a list in a group through the group, read-only (iOS ViewsShareListSheet.swift:495,
+ * docs/groups/DESIGN.md D8). A list-only member has no group name, so the heading is plain.
+ */
+@Composable
+private fun ThroughGroupSection(
+    people: List<MembersStateMember>,
+    groupName: String?,
+) {
+    val colors = ClearlistTheme.colors
+    val rows: List<@Composable (RowPosition) -> Unit> =
+        people.map { person ->
+            { position ->
+                val name = person.displayName ?: stringResource(R.string.share_member)
+                GroupedRow(position, Modifier.testTag("share-through-${person.userId}"), separatorStart = CARD_PADDING + 44.dp) {
+                    Avatar(name, Collaborator.avatarColorHex(person.userId), 32.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText(
+                            name,
+                            style = appText(15f, colors.text, FontWeight.Medium),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        BasicText(roleLabel(person.role), style = appText(12f, colors.textSecondary))
+                    }
+                }
+            }
+        }
+    GroupedSection(
+        header =
+            groupName?.let { stringResource(R.string.share_through_group, it) },
+        first = false,
+        rows = rows,
+    )
+}
+
+/**
  * A member (:417-476): their avatar (32, with a green dot while online), "Name (You)" for this account, "Online now" or
  * their role in grey, and, when [MembershipRules] gives this person something to do to the row, a role capsule whose menu
  * changes the role, makes or removes an admin, transfers ownership or removes them; otherwise the role in grey.
@@ -957,6 +1038,8 @@ private fun MemberRow(
                     delegated -> TripAiText.ADMIN
                     else -> null
                 }
+            // An admin on a plain shared list or a group (P2): "Admin".
+            !state.isTrip && state.isShared && delegated -> TripAiText.ADMIN
             else -> aiState?.let { TripAiAdminRules.badge(member.userId, it) }
         }
     val badge =
@@ -1060,9 +1143,9 @@ private fun RoleMenu(
                             if (member.role == ShareRole.VIEWER.raw) "checkmark" else "eye",
                             tag = "member-role-viewer",
                         ) { actions.setRole(member, InviteRole.VIEWER) }
-                    MembershipRules.Action.MAKE_ADMIN -> adminEntry(member, TripAiAdminRules.Action.MAKE, onAdmin)
-                    MembershipRules.Action.REMOVE_ADMIN -> adminEntry(member, TripAiAdminRules.Action.REMOVE, onAdmin)
-                    MembershipRules.Action.STEP_DOWN -> adminEntry(member, TripAiAdminRules.Action.STEP_DOWN, onAdmin)
+                    MembershipRules.Action.MAKE_ADMIN -> adminEntry(member, TripAiAdminRules.Action.MAKE, trip, onAdmin)
+                    MembershipRules.Action.REMOVE_ADMIN -> adminEntry(member, TripAiAdminRules.Action.REMOVE, trip, onAdmin)
+                    MembershipRules.Action.STEP_DOWN -> adminEntry(member, TripAiAdminRules.Action.STEP_DOWN, trip, onAdmin)
                     MembershipRules.Action.TRANSFER ->
                         MenuEntry(
                             MembershipText.TRANSFER_OWNERSHIP,
@@ -1088,10 +1171,11 @@ private fun RoleMenu(
 private fun adminEntry(
     member: ListShareMember,
     action: TripAiAdminRules.Action,
+    trip: Boolean,
     onAdmin: (ListShareMember, TripAiAdminRules.Action) -> Unit,
 ): MenuEntry =
     MenuEntry(
-        adminTitle(action),
+        adminTitle(action, trip),
         if (action == TripAiAdminRules.Action.MAKE) "person.badge.plus" else "person.badge.minus",
         tag =
             when (action) {
@@ -1103,10 +1187,13 @@ private fun adminEntry(
 
 /** An admin action's words (iOS `TripAIAdminRules.title`). */
 @Composable
-private fun adminTitle(action: TripAiAdminRules.Action): String =
+private fun adminTitle(
+    action: TripAiAdminRules.Action,
+    trip: Boolean,
+): String =
     stringResource(
         when (action) {
-            TripAiAdminRules.Action.MAKE -> R.string.ai_admin_make
+            TripAiAdminRules.Action.MAKE -> if (trip) R.string.ai_admin_make else R.string.share_make_admin
             TripAiAdminRules.Action.REMOVE -> R.string.ai_admin_remove
             TripAiAdminRules.Action.STEP_DOWN -> R.string.ai_admin_step_down
         },
@@ -1221,6 +1308,9 @@ private fun DangerSection(
     leave: MembershipRules.Leave,
     onStopSharing: () -> Unit,
     onLeave: () -> Unit,
+    groupName: String? = null,
+    groupId: UUID? = null,
+    onOpenGroup: (UUID) -> Unit = {},
 ) {
     val red = ClearlistTheme.tokens.system.red
     val rows = mutableListOf<@Composable (RowPosition) -> Unit>()
@@ -1235,7 +1325,31 @@ private fun DangerSection(
                 }
             }
     }
-    if (leave != MembershipRules.Leave.Hidden) {
+    if (leave == MembershipRules.Leave.ViaGroup) {
+        // The owner of a list in a group leaves or hands over the group, not the list (iOS `GroupText.leaveViaGroup`; OWNER REVIEW).
+        rows +=
+            { position ->
+                GroupedRow(position) {
+                    BasicText(GroupAdminText.LEAVE_VIA_GROUP, style = appText(13f, ClearlistTheme.colors.textSecondary))
+                }
+            }
+        if (groupName != null && groupId != null) {
+            rows +=
+                { position ->
+                    GroupedRow(
+                        position,
+                        Modifier
+                            .testTag("share-open-group")
+                            .clickable(role = Role.Button) { onOpenGroup(groupId) },
+                    ) {
+                        Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                            Symbol("person.2", 17f, ClearlistTheme.colors.accent)
+                        }
+                        BasicText(GroupAdminText.openGroup(groupName), style = appText(17f, ClearlistTheme.colors.accent))
+                    }
+                }
+        }
+    } else if (leave != MembershipRules.Leave.Hidden) {
         val tint = red
         rows +=
             { position ->

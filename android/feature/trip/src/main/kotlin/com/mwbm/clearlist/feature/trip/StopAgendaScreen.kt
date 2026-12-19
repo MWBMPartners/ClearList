@@ -88,6 +88,8 @@ import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.DayMap
 import com.mwbm.clearlist.core.featureslogic.IdeaSuggestions
+import com.mwbm.clearlist.core.featureslogic.ItemActor
+import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.PlanDrag
 import com.mwbm.clearlist.core.featureslogic.StopAgendaSelection
 import com.mwbm.clearlist.core.featureslogic.TravelGaps
@@ -102,6 +104,7 @@ import com.mwbm.clearlist.core.featureslogic.TripToday
 import com.mwbm.clearlist.core.featureslogic.WeatherText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.TripAiSuggestion
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.feature.listdetail.WeatherAttributionRow
@@ -605,6 +608,16 @@ internal fun planActions(
         delete = { actions.delete(stop.id, item.id) },
         days = state.days(stop),
         stops = state.otherStops(stop),
+        movesAsCopy =
+            state.root?.let { root ->
+                root.isSharedRemotely &&
+                    !ItemRules.canRemove(
+                        item,
+                        ItemActor(null, root.shareRole ?: ShareRole.EDITOR, root.shareRole == ShareRole.OWNER),
+                        root.rules,
+                    )
+            } ==
+                true,
         moveEarlier = if (TripPlanEdits.canShift(items, item.id, -1)) ({ actions.shift(stop.id, item.id, -1) }) else null,
         moveLater = if (TripPlanEdits.canShift(items, item.id, 1)) ({ actions.shift(stop.id, item.id, 1) }) else null,
         // F2 §4.1: a plan on a day sets its time from the card; an idea's time stays in Item Details.

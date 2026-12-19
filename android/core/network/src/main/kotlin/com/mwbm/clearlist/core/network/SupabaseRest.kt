@@ -394,6 +394,18 @@ public class SupabaseRest(
     }
 
     /**
+     * A group's lists (docs/groups/DESIGN.md §4 §5.23): every live list with `group_id` = [groupId], plus the tombstones of
+     * [knownIds], one page ([groupPath]).
+     */
+    public suspend fun fetchGroupLists(
+        groupId: UUID,
+        knownIds: List<UUID>,
+    ): TreeRows {
+        val rows = get(groupPath(groupId, knownIds), LIST_ROWS)
+        return TreeRows(rows, isCompletePull(rows.size))
+    }
+
+    /**
      * The rows of [ids], live or tombstoned, wherever they live (an upload's check, M5 §4.6; iOS `fetchListRows`,
      * ServicesSupabaseManager.swift:1050-1057). The owner reads all of their own rows; ids the caller can't read are absent.
      */
@@ -464,6 +476,39 @@ public class SupabaseRest(
      */
     public suspend fun softDeleteListItem(itemId: UUID): Boolean =
         matchedAny(request("/rest/v1/list_items?id=eq.${Ids.wire(itemId)}&select=id", "PATCH", deletedNow(), REPRESENTATION))
+
+    /**
+     * A removal as new apps ask it: `PATCH list_items?id=eq.{id}&select=id,deleted_at`. A row back with `deleted_at` null means the
+     * server accepted the request but did not apply it (the removal rule or the List Rules, docs/groups/DESIGN.md D22, §5.7); no
+     * row back means nothing matched, as for [softDeleteListItem].
+     */
+    public suspend fun removeListItem(itemId: UUID): ItemRemoval {
+        val rows =
+            decode(
+                request("/rest/v1/list_items?id=eq.${Ids.wire(itemId)}&select=id,deleted_at", "PATCH", deletedNow(), REPRESENTATION),
+                ListSerializer(DeletedAt.serializer()),
+            )
+        val row = rows.firstOrNull() ?: return ItemRemoval.NO_ROW
+        return if (row.deletedAt == null) ItemRemoval.REFUSED else ItemRemoval.REMOVED
+    }
+
+    /**
+     * A tick as new apps ask it: `select=id,is_checked,tick_pending_by,crossed_out_at` (§5.3). Null when no live row matched.
+     * The stored state is what counts: pending is `tick_pending_by` = me with `is_checked` false.
+     */
+    public suspend fun patchListItemRowStored(
+        itemId: UUID,
+        fields: JsonObject,
+    ): StoredTick? =
+        decode(
+            request(
+                "/rest/v1/list_items?id=eq.${Ids.wire(itemId)}&deleted_at=is.null&select=id,is_checked,tick_pending_by,crossed_out_at",
+                "PATCH",
+                fields,
+                REPRESENTATION,
+            ),
+            ListSerializer(StoredTick.serializer()),
+        ).firstOrNull()
 
     /** Whether a live row is readable: null when none is (never uploaded, or access lost). */
     public suspend fun fetchRemoteItemIsLive(itemId: UUID): Boolean? =
@@ -611,6 +656,7 @@ public class SupabaseRest(
         itemName: String? = null,
         itemEmoji: String? = null,
         targetName: String? = null,
+        itemCount: Int? = null,
     ) {
         val me = auth.currentUserId?.lowercase() ?: return
         val body =
@@ -622,6 +668,7 @@ public class SupabaseRest(
                 if (itemName != null) put("item_name", ServerBounds.text(itemName, ServerBounds.NAME_LENGTH))
                 if (itemEmoji != null) put("item_emoji", itemEmoji)
                 if (targetName != null) put("target_name", ServerBounds.text(targetName, ServerBounds.DISPLAY_NAME_LENGTH))
+                if (itemCount != null) put("item_count", itemCount.coerceIn(1, 100_000))
             }
         bestEffort { request("/rest/v1/list_activity", "POST", body, MINIMAL) }
     }
@@ -752,6 +799,17 @@ public class SupabaseRest(
             return "/rest/v1/grocery_lists?root_list_id=eq.$root&$rows&select=*&order=id.asc&limit=$TREE_PAGE_LIMIT"
         }
 
+        /** [fetchGroupLists]' request: the rules of [treePath] with `group_id` for `root_list_id` (§5.23). */
+        public fun groupPath(
+            groupId: UUID,
+            knownIds: List<UUID>,
+        ): String {
+            val group = Ids.wire(groupId)
+            val known = (knownIds.map(Ids::wire).toSortedSet() - group)
+            val rows = if (known.isEmpty()) "deleted_at=is.null" else "or=(deleted_at.is.null,id.in.(${known.joinToString(",")}))"
+            return "/rest/v1/grocery_lists?group_id=eq.$group&$rows&select=*&order=id.asc&limit=$TREE_PAGE_LIMIT"
+        }
+
         /** Whether a pull's rows are the whole answer: a full page may have cut some off (iOS `isCompletePull`, :301-303). */
         public fun isCompletePull(rowCount: Int): Boolean = rowCount < TREE_PAGE_LIMIT
 
@@ -816,4 +874,25 @@ public class SupabaseRest(
 public data class TreeRows(
     val rows: List<RemoteList>,
     val complete: Boolean,
+)
+
+/** How the server answered a removal asked back with `select=id,deleted_at` (docs/groups/DESIGN.md §5.7). */
+public enum class ItemRemoval {
+    /** The tombstone was stored. */
+    REMOVED,
+
+    /** The request was accepted but the removal wasn't applied: the row is still live. Restore the item locally. */
+    REFUSED,
+
+    /** No row matched: never uploaded, or access lost. */
+    NO_ROW,
+}
+
+/** The stored state of an item after a tick PATCH (docs/groups/DESIGN.md §5.3). */
+@Serializable
+public data class StoredTick(
+    val id: String,
+    @SerialName("is_checked") val isChecked: Boolean = false,
+    @SerialName("tick_pending_by") val tickPendingBy: String? = null,
+    @SerialName("crossed_out_at") val crossedOutAt: String? = null,
 )

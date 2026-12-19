@@ -5,6 +5,8 @@ import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BarcodeLookup
 import com.mwbm.clearlist.core.data.CustomEmojiStore
+import com.mwbm.clearlist.core.data.GroupExpansion
+import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.LinkedItemImports
 import com.mwbm.clearlist.core.data.ListDeleterFactory
@@ -34,6 +36,7 @@ import com.mwbm.clearlist.core.network.BarcodeLookupClient
 import com.mwbm.clearlist.core.network.RecipePageFetcher
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -58,6 +61,20 @@ object ListsModule {
         auth: AuthClient,
         clock: Clock,
     ): ListRepository = ListRepository(store, engine, auth, clock::instant)
+
+    /** Groups: creating, filling, sharing and deleting them, and the List Rules (docs/groups/DESIGN.md §5.2). */
+    @Provides
+    @Singleton
+    fun groupRepository(
+        store: ListStore,
+        repository: ListRepository,
+        engine: SharedListSyncEngine,
+    ): GroupRepository = GroupRepository(store, repository, engine)
+
+    /** Which group cards Home shows collapsed, per device. */
+    @Provides
+    @Singleton
+    fun groupExpansion(prefs: PreferenceStore): GroupExpansion = GroupExpansion(prefs)
 
     /** A trip's shape (holiday plan M5, design §8): stops added, moved and deleted, plans moved between stops. */
     @Provides

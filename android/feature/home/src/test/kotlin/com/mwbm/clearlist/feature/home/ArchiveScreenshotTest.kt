@@ -261,7 +261,7 @@ internal object ArchiveSamples {
 }
 
 /** Shows the Archive sheet over Home in [style], drawn in place over the whole frame as iOS's sheet covers the tab bar. */
-private fun ComposeContentTestRule.showArchive(
+internal fun ComposeContentTestRule.showArchive(
     style: ClearlistStyle,
     dark: Boolean,
     state: HomeState,

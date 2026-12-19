@@ -19,3 +19,12 @@ public object TripLayout {
     /** The root and 49 more (`too_many`); a realtime `in` filter takes them all. */
     public const val MAX_LISTS: Int = 50
 }
+
+/** List groups (docs/groups/DESIGN.md D1, D5): a group is a top-level list whose `layout` is "group". */
+public object GroupLayout {
+    /** `layout` of a group root. */
+    public const val GROUP: String = "group"
+
+    /** At most 50 live lists per group, not counting the root (hint `too_many`). */
+    public const val MAX_LISTS: Int = 50
+}

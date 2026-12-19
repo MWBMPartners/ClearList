@@ -93,6 +93,18 @@ final class SharedListSyncEngine: ObservableObject {
     @Published private(set) var activityByList: [UUID: [ActivityEntry]] = [:]
     /// Item IDs that just changed due to a collaborator — drives the row glow.
     @Published private(set) var recentlyChangedItemIDs: Set<UUID> = []
+    /// A sentence for the screen to show once: the server kept an item as it was (a removal or tick the rules don't
+    /// allow), or made a tick wait for an admin (docs/groups/DESIGN.md D22, D33). The list screen takes and clears it.
+    @Published private(set) var itemNotice: ItemNotice?
+
+    struct ItemNotice: Equatable, Identifiable {
+        let id = UUID()
+        let listID: UUID
+        let text: String
+    }
+
+    func clearItemNotice(_ id: UUID) { if itemNotice?.id == id { itemNotice = nil } }
+    private func postItemNotice(_ text: String, listID: UUID) { itemNotice = ItemNotice(listID: listID, text: text) }
 
     // ── Internals ──────────────────────────────────────────────────────────
     private let supabase: SupabaseManager
@@ -264,6 +276,8 @@ final class SharedListSyncEngine: ObservableObject {
     private var serverFields: [UUID: SyncedItemFields] = [:]
     /// Items we deleted because remote told us to (so didSave won't re-push).
     private var remotelyDeletedIDs: Set<UUID> = []
+    /// Items whose refused add was already announced (docs/groups/DESIGN.md D34).
+    private var notAddedNoticed: Set<UUID> = []
     /// PersistentIdentifier → (item UUID, list UUID), needed to resolve deletes.
     private var identifierIndex: [PersistentIdentifier: (itemID: UUID, listID: UUID)] = [:]
 
@@ -309,6 +323,9 @@ final class SharedListSyncEngine: ObservableObject {
     /// Lists this device put in a shared tree (an add, a move in, a re-adoption) whose upload hasn't landed
     /// (persisted, lowercase ids): its upload is authoritative (`TripTreeSync.uploadCheck`).
     private var pendingTreeUploads: Set<String> = []
+    /// Lists this account has a membership on in its own right, from the last memberships pull (not those it reaches
+    /// only through a group).
+    private var ownShareListIDs: Set<UUID> = []
     private var treeUploadsKey: String { "clearlist.coopQueue.\(configuredLease?.scope ?? "guest").treeUploads" }
     /// Tree pulls compare their fetch's start with `treeEvents` (the generation of each list's last confirm,
     /// adopt, add, remove or detach): the snapshot is older than those (`TripTreeSync.plan(changedDuringPull:)`).
@@ -328,6 +345,8 @@ final class SharedListSyncEngine: ObservableObject {
     /// placeholder ("Someone") must not be persisted/synced as attribution.
     var myDisplayNameIfLoaded: String? { supabase.cachedDisplayName }
     private var myUserID: String? { supabase.currentUserId }
+    /// This account's id, lowercase, for the rules' screens (who a waiting tick is from).
+    var myUserIDForRules: String? { supabase.currentUserId?.lowercased() }
 
     private convenience init() {
         self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true, bills: .shared,
@@ -526,18 +545,33 @@ final class SharedListSyncEngine: ObservableObject {
 
     // MARK: - Alerts (mute)
 
-    /// Whether this member muted the alerts of `listID`'s unit: a trip's are read on its root (seams review S2).
+    /// Whether this member muted the alerts of `listID`'s unit: a trip's are read on its root (seams review S2). A
+    /// person counts as muted on a list in a group if their row on the list or on the group is muted (§3.7).
     func alertsMuted(listID: UUID) -> Bool {
         let me = myUserID?.lowercased()
-        return members(of: listID).first { $0.userId.lowercased() == me }?.alertsMuted == true
+        func muted(_ rows: [ListShareMember]) -> Bool { rows.first { $0.userId.lowercased() == me }?.alertsMuted == true }
+        if muted(members(of: listID)) { return true }
+        if let groupID = fetchList(listID)?.groupID { return muted(membersByList[groupID] ?? []) }
+        return false
     }
 
     /// Mutes or unmutes this member's alerts for `listID`'s unit, then re-reads its members. The server reads a
-    /// trip's mutes on its root only, so a stop sends its trip's root id (seams review S2).
+    /// trip's mutes on its root only, so a stop sends its trip's root id (seams review S2). A group is muted by
+    /// passing the group's id; someone who is on a list only through its group can only mute the group (§3.7).
     func setAlertsMuted(_ muted: Bool, listID: UUID) async throws {
-        let rootID = memberListID(of: listID)
+        let me = myUserID?.lowercased()
+        var rootID = memberListID(of: listID)
+        if let groupID = fetchList(listID)?.groupID, let me,
+           !members(of: listID).contains(where: { $0.userId.lowercased() == me }) || (!muted && alertsMutedOnGroup(groupID)) {
+            rootID = groupID
+        }
         try await supabase.setListMuted(listID: rootID, muted: muted)
         try? await refreshMembers(listID: rootID)
+    }
+
+    private func alertsMutedOnGroup(_ groupID: UUID) -> Bool {
+        let me = myUserID?.lowercased()
+        return (membersByList[groupID] ?? []).first { $0.userId.lowercased() == me }?.alertsMuted == true
     }
 
     private func openChannel(for list: ClearList) {
@@ -580,6 +614,7 @@ final class SharedListSyncEngine: ObservableObject {
                   self.treeCatchUps.joined(listID) else { return }
             self.launch { [self] in
                 await self.reconcileUnit(listID)
+                await self.syncGroupIfGroup(listID)
                 await self.refreshBills(of: listID)
                 await self.refreshVotes(of: listID)
             }
@@ -601,6 +636,7 @@ final class SharedListSyncEngine: ObservableObject {
 
         launch { [self] in
             await reconcileUnit(listID)
+            await syncGroupIfGroup(listID)
             await refreshBills(of: listID, unlessPulledAfter: billsMark)
             await refreshVotes(of: listID, unlessPulledAfter: votesMark)
             try? await refreshMembers(listID: listID)
@@ -622,6 +658,8 @@ final class SharedListSyncEngine: ObservableObject {
     /// the server is known to have them (M7 §7.4: a server without the tables could refuse the join), and, on a
     /// trip only, its votes once the server is known to have them (M9c §A4.4; plain lists never bind them).
     private func treeBindings(_ rootID: UUID) -> [RealtimePostgresBinding] {
+        // A group's channel carries its lists' rows, not items (§4 §5.23).
+        if fetchList(rootID)?.isGroup == true { return GroupTree.channelBindings(groupID: rootID) }
         let ids = liveTreeIDs(rootID)
         let isTree = fetchList(rootID).map(isTreeRoot) ?? false
         var bindings = TripTreeSync.bindings(rootID: rootID, listIDs: ids, isTree: isTree)
@@ -754,6 +792,8 @@ final class SharedListSyncEngine: ObservableObject {
     func shareList(_ list: ClearList, inviteRole: String = "editor") async throws -> ShareInvite {
         // Sharing a trip shares the whole tree, from its root (M5 §4.2).
         if list.isTripNode { return try await shareTree(of: list, inviteRole: inviteRole) }
+        // Sharing a group shares the group and every list in it (docs/groups/DESIGN.md D38).
+        if list.isGroup { return try await shareGroup(list, inviteRole: inviteRole) }
         return try await validatedLease {
             guard supabase.isAuthenticated, let uid = myUserID else { throw SharedListError.notAuthenticated }
             try requireAvailableList(list)
@@ -871,15 +911,20 @@ final class SharedListSyncEngine: ObservableObject {
             }
             // The server's name/emoji/colour/budget replace a stale local copy
             // (a revoked copy joined again) and become the merge baseline.
+            // The reply carries only the root's layout; a group's lists come with its first pull.
+            if result.layout == GroupLayout.group, list.layout != GroupLayout.group { list.layout = GroupLayout.group }
             // The invite reply has no shape; the copy keeps its own until the first pull (a trip's layout).
             let metadata = SyncedListMetadata(
                 name: result.listName ?? list.name, emoji: result.listEmoji ?? list.emoji,
                 accentColorHex: result.accentColorHex ?? list.accentColorHex, budget: result.budget)
                 .adoptingStructure(of: SyncedListMetadata(list))
             activateSharedCopy(list, role: result.role ?? "editor", ownerID: result.ownerId, metadata: metadata)
+            ownShareListIDs.insert(listID)
 
             // Full pull (no lastSync yet) happens inside openChannel → reconcile.
             openChannel(for: list)
+            // A group's invite reaches every list in it, and the group's channel brings the ones added later.
+            if list.isGroup { await syncGroupLists(groupID: listID, groupRole: result.role ?? "editor") }
             return listID
         }
     }
@@ -894,7 +939,9 @@ final class SharedListSyncEngine: ObservableObject {
             // Leaving a trip leaves the whole tree (memberships exist only on its root).
             let root = channelRoot(of: list)
             let listID = root.id
-            let tree = unitLists(root)
+            var tree = unitLists(root)
+            // Leaving a group takes the lists held only through it with it.
+            if root.isGroup { tree += GroupTree.heldOnlyThrough(root.id, in: allLists(), ownMemberships: ownShareListIDs) }
             if membershipAvailable == true {
                 // The server writes the `left` row (and, for an owner, hands the list to its successor first).
                 try await leaveThroughRPC(root: root, listID: listID)
@@ -1066,7 +1113,8 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// After a refusal the members and the trip's AI state are read again, never retried; the error to show, or
     /// nil when the refusal says nothing (the list is gone, or the refresh finds we were removed).
-    private func membershipRefused(_ failure: MembershipRPCFailure, listID: UUID, isTrip: Bool, name: String?) async -> Error? {
+    private func membershipRefused(_ failure: MembershipRPCFailure, listID: UUID, isTrip: Bool, name: String?,
+                                   op: MembershipWire.Op = .other) async -> Error? {
         try? await refreshMembers(listID: listID)
         if isTrip { await tripAI?.refresh(trip: listID) }
         switch failure.refusal {
@@ -1075,7 +1123,7 @@ final class SharedListSyncEngine: ObservableObject {
         case .other:
             return SupabaseError.httpError(statusCode: failure.status, message: "HTTP \(failure.status)")
         default:
-            guard let message = MembershipWire.message(for: failure.refusal, name: name, isTrip: isTrip) else { return nil }
+            guard let message = MembershipWire.message(for: failure.refusal, name: name, isTrip: isTrip, op: op) else { return nil }
             return MembershipError(refusal: failure.refusal, message: message)
         }
     }
@@ -1123,7 +1171,7 @@ final class SharedListSyncEngine: ObservableObject {
                 dropInviteLinks(of: listID)
                 if list.isItinerary { await tripAI?.refresh(trip: listID) }
             } catch let failure as MembershipRPCFailure {
-                if let error = await membershipRefused(failure, listID: listID, isTrip: list.isItinerary, name: member.displayName) { throw error }
+                if let error = await membershipRefused(failure, listID: listID, isTrip: list.isItinerary, name: member.displayName, op: .transfer) { throw error }
             }
         }
     }
@@ -1139,7 +1187,7 @@ final class SharedListSyncEngine: ObservableObject {
             _ = reply   // `newOwnerId` may differ from the name shown if someone else raced; nothing to say
         } catch let failure as MembershipRPCFailure {
             if failure.refusal.isSilent { return }
-            if let error = await membershipRefused(failure, listID: listID, isTrip: root.isItinerary, name: nil) { throw error }
+            if let error = await membershipRefused(failure, listID: listID, isTrip: root.isItinerary, name: nil, op: .leave) { throw error }
             throw SharedListError.notConfigured
         }
     }
@@ -1247,6 +1295,32 @@ final class SharedListSyncEngine: ObservableObject {
         }
     }
 
+    // MARK: - Item rules (docs/groups/DESIGN.md D20, D32)
+
+    /// This account's standing on `list` for the rules: the owner and delegated admins are admins (D9, P2).
+    /// Without the members state (an older server, or not yet fetched) only the owner is known to be one.
+    func itemActor(for list: ClearList) -> ItemActor {
+        guard list.isSharedRemotely else { return .personal }
+        let state = membersState(of: list.id)
+        let me = myUserID?.lowercased()
+        let isAdmin = list.shareRole == "owner" || state?.myRole == "owner" || (state?.canManageMembers ?? false)
+            || state?.member(me)?.isAdmin == true
+        return list.itemActor(isAdmin: isAdmin, userID: myUserID)
+    }
+
+    /// Whether this account may add items to `list` under the List Rules (a viewer never; a member only while
+    /// "Members can add items" is on). Smart Inbox, Siri and the companions file only where this is true.
+    func canAdd(to list: ClearList) -> Bool {
+        guard list.isSharedRemotely else { return true }
+        return ItemRules.canAdd(itemActor(for: list), list.rules)
+    }
+
+    /// Whether this account may remove `item` from its list under the rules (hides Delete when not).
+    func canRemove(_ item: ListItem, from list: ClearList) -> Bool {
+        guard list.isSharedRemotely else { return true }
+        return ItemRules.canRemove(itemActor(for: list), list.rules, item.ruleFacts)
+    }
+
     // MARK: - Outbound (hot paths)
 
     /// Call right after inserting a new item into a shared list.
@@ -1267,6 +1341,16 @@ final class SharedListSyncEngine: ObservableObject {
         let name = item.name, emoji = item.emoji
         pushItem(item, listID: listID)
         launch { [self] in await supabase.logActivity(listId: listID.uuidString, action: action, itemName: name, itemEmoji: emoji) }
+    }
+
+    /// A tick this person asked for under approval: the row already waits (`ListItem.askTick`); the tick goes up as
+    /// one, the server's reply settles it, and the feed hears "checked" (the server drops a client row it refused or held).
+    func itemTickAsked(_ item: ListItem, in list: ClearList) {
+        guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return }
+        let listID = list.id
+        let name = item.name, emoji = item.emoji
+        pushItem(item, listID: listID)
+        launch { [self] in await supabase.logActivity(listId: listID.uuidString, action: "checked", itemName: name, itemEmoji: emoji) }
     }
 
     /// Call right after giving an item to someone, or to nobody.
@@ -1293,11 +1377,12 @@ final class SharedListSyncEngine: ObservableObject {
     /// Call BEFORE `modelContext.delete(item)` — afterwards the row is gone.
     /// Pass `from:` when the item has already been orphaned from its list
     /// (e.g. undo-delete flows call `list.removeItem` first, nilling `item.list`).
-    func itemWillBeDeleted(_ item: ListItem, from listOverride: ClearList? = nil) {
+    func itemWillBeDeleted(_ item: ListItem, from listOverride: ClearList? = nil, logsFeed: Bool = true) {
         guard let list = listOverride ?? item.list, list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return }
         // A viewer can't delete for everyone: no tombstone, no feed entry. The
-        // next full pull restores the server's item to the read-only copy.
-        guard !list.isSharedViewer else {
+        // next full pull restores the server's item to the read-only copy. So does a removal the rules don't allow
+        // this person (the screens hide it; this is for a path that doesn't, and a stale copy of the rules).
+        guard !list.isSharedViewer, canRemove(item, from: list) else {
             identifierIndex.removeValue(forKey: item.persistentModelID)
             lastAppliedRemoteHash.removeValue(forKey: item.id)
             remotelyDeletedIDs.insert(item.id)   // didSave's delete pass must skip it
@@ -1313,8 +1398,18 @@ final class SharedListSyncEngine: ObservableObject {
         persistQueues()
 
         launch { [self] in
-            await supabase.logActivity(listId: delete.listID, action: "deleted", itemName: name, itemEmoji: emoji)
+            if logsFeed { await supabase.logActivity(listId: delete.listID, action: "deleted", itemName: name, itemEmoji: emoji) }
             await sendQueuedDelete(delete)
+        }
+    }
+
+    /// Call once after a bulk clear of `count` ticked items on a shared list (their removals were sent with
+    /// `logsFeed: false`): one feed row, "Sam cleared 6 ticked items" (D28).
+    func itemsCleared(count: Int, in list: ClearList) {
+        guard count > 0, list.isSharedRemotely, list.isVisible(in: supabase.accountScope), !list.isSharedViewer else { return }
+        let listID = list.id.uuidString
+        launch { [self] in
+            await supabase.logActivity(listId: listID, action: "cleared", itemName: nil, itemEmoji: nil, itemCount: count)
         }
     }
 
@@ -1806,6 +1901,13 @@ final class SharedListSyncEngine: ObservableObject {
             votes?.apply(change)   // keyed by the row's own list_id; a DELETE by its id alone (M9c §A4.4)
             return
         }
+        // A list added to, edited in, or taken out of a shared group (its `group_id`): live on the group's channel.
+        if change.table == "grocery_lists", fetchList(listID)?.isGroup == true,
+           (change.record["id"] as? String)?.lowercased() != listID.uuidString.lowercased(),
+           GroupTree.isGroupListEvent(record: change.record, oldRecord: change.oldRecord, groupID: listID) {
+            applyGroupListEvent(change, groupID: listID)
+            return
+        }
         switch TripTreeSync.route(table: change.table, record: change.record, rootID: listID, treeRootOf: { self.treeOf[$0] }) {
         case .item(let itemListID):
             guard let remote: RemoteListItem = decodeRecord(change.record) else { return }
@@ -1842,12 +1944,20 @@ final class SharedListSyncEngine: ObservableObject {
             // Keying on metadataPushesInFlight was racy: the PATCH's await clears
             // that flag before the postgres_changes echo arrives, so a second
             // local edit in that gap could be rebased onto a stale remote baseline.
-            if let mine = myUserID, remote.lastModifiedBy == mine { return }
+            // A group's row is touched when a list joins or leaves it (GB-02), so it pulls on our own echo too
+            // (another device of this account may have moved a list; DESIGN §5.2).
+            if let mine = myUserID, remote.lastModifiedBy == mine {
+                if Self.pullsGroupOnRootEvent(isGroup: fetchList(listID)?.isGroup == true) {
+                    launch { [self] in await syncGroupIfGroup(listID) }
+                }
+                return
+            }
             guard let list = fetchList(listID) else { return }
             let ownerMoved = list.shareOwnerId != nil && list.shareOwnerId?.lowercased() != remote.userId.lowercased()
             applyRemoteList(remote, to: list)
             if ownerMoved { launch { [self] in try? await refreshMembers(listID: listID) } }   // a handover: our own role moved too
             rebindTreeChannelIfNeeded(listID)   // the list may have become a trip, or stopped being one
+            if list.isGroup { launch { [self] in await syncGroupIfGroup(listID) } }
 
         case .activity:
             // A tree's feed is its root's: every list's entries (M5 §6.3 Activity).
@@ -1898,6 +2008,12 @@ final class SharedListSyncEngine: ObservableObject {
 
         // Tombstone → remove locally.
         if remote.deletedAt != nil {
+            // This person's add that the rules refused (D34): said once.
+            if NotAddedNotice.applies(kind: remote.removedKind, addedBy: remote.userId, me: myUserID,
+                                      removedAt: SupabaseTimestamp.parse(remote.removedAt)),
+               notAddedNoticed.insert(itemID).inserted {
+                postItemNotice(NotAddedNotice.text, listID: listID)
+            }
             serverFields.removeValue(forKey: itemID)
             itemJournal.remove(itemID: itemID)
             queuedUpsertItemIDs.remove(key)
@@ -1977,6 +2093,7 @@ final class SharedListSyncEngine: ObservableObject {
         let parentBefore = list.parentListID
         let merged = listMetadataJournal.receive(incoming, local: local, listID: listID)
         merged.apply(to: list)
+        list.takeRules(from: remote)
         if list.parentListID != parentBefore {
             // Filed when it joined a trip, an everyday list again when it left one.
             TripTreeSync.refile(list, wasStop: wasStop)
@@ -1997,7 +2114,9 @@ final class SharedListSyncEngine: ObservableObject {
             votes?.forget(listIDs: [listID])
             return
         }
-        let tree = unitLists(root)
+        var tree = unitLists(root)
+        // Losing a group takes the lists held only through it (§5.2 Revocation); lists with their own membership stay.
+        if root.isGroup { tree += GroupTree.heldOnlyThrough(root.id, in: allLists(), ownMemberships: ownShareListIDs) }
         for list in tree { forgetList(list.id) }
         // Their bills are other people's financial details: off the list, they go (M7 review N8). So do the votes.
         forgetMoney(tree.map(\.id) + [listID])
@@ -2063,13 +2182,17 @@ final class SharedListSyncEngine: ObservableObject {
     private func importRemoteSharedLists() async {
         return await leased {
             guard isCurrentOperation, supabase.isAuthenticated else { return }
-            let shares = (try? await supabase.fetchMyShares()) ?? []
+            let fetchedShares = try? await supabase.fetchMyShares()
+            let shares = fetchedShares ?? []
             guard isCurrentOperation else { return }
+            if let fetchedShares { ownShareListIDs = Set(fetchedShares.compactMap { UUID(uuidString: $0.listId) }) }
             for share in shares {
                 guard let listID = UUID(uuidString: share.listId) else { continue }
                 if let existing = fetchList(listID), existing.shareRole != "revoked" {
                     // Memberships exist only on a trip's root; its role is every stop's (M5 §4.7).
                     if existing.isSharedRemotely { setTreeShareRole(share.role, of: existing) }
+                    // A group's membership reaches every list in it (docs/groups/DESIGN.md D6).
+                    if existing.isGroup { await importGroupLists(groupID: listID, groupRole: share.role) }
                     continue
                 }
                 guard let remote = try? await supabase.fetchRemoteList(listId: share.listId),
@@ -2094,6 +2217,8 @@ final class SharedListSyncEngine: ObservableObject {
                 list.budget = ServerBounds.amount(remote.budget)
                 context.insert(list)
                 activateSharedCopy(list, role: share.role, ownerID: remote.userId, metadata: SyncedListMetadata(remote))
+                list.takeRules(from: remote)
+                if remote.layout == GroupLayout.group { await importGroupLists(groupID: remoteID, groupRole: share.role) }
             }
         }
     }
@@ -2492,6 +2617,12 @@ final class SharedListSyncEngine: ObservableObject {
         case "admin_removed": kind = .adminRemoved(target: row.targetName ?? "someone")
         case "owner_changed": kind = .ownerChanged(target: row.targetName ?? "someone")
         case "became_owner":  kind = .becameOwner
+        case "cleared":       kind = .cleared(count: max(1, row.itemCount ?? 1))
+        case "restored":      kind = .restoredItem(emoji: emoji, name: name)
+        case "rules_changed": kind = .rulesChanged
+        case "tick_confirmed": kind = .ticksApproved(count: max(1, row.itemCount ?? 1))
+        case "tick_rejected":  kind = .ticksRejected(count: max(1, row.itemCount ?? 1))
+        case "history_emptied": kind = .historyEmptied
         default:          return nil
         }
         return ActivityEntry(
@@ -2529,9 +2660,18 @@ final class SharedListSyncEngine: ObservableObject {
             await itemPushCoordinator.waitUntilIdle(itemID: itemID)
             guard isCurrentOperation, queuedDeletes.contains(delete) else { return }
             do {
-                if try await supabase.softDeleteListItem(id: delete.itemID) {
+                switch try await supabase.softDeleteListItemOutcome(id: delete.itemID) {
+                case .deleted:
                     acknowledgeDelete(delete)
-                } else {
+                case .refused:
+                    // The server kept the item (D22): drop the tombstone, no retry, and bring the row back.
+                    acknowledgeDelete(delete)
+                    if let listID = UUID(uuidString: delete.listID) {
+                        pullCursor.restart(listID)
+                        postItemNotice(ItemRules.deleteRefusal, listID: listID)
+                        await pullItems(listID: listID)
+                    }
+                case .noRow:
                     try await resolveUnappliedDelete(delete)
                 }
             } catch { /* Keep the durable tombstone for the next retry. */ }
@@ -2876,11 +3016,69 @@ final class SharedListSyncEngine: ObservableObject {
             }
             let patch = out.fields.changes(since: base)
             guard !patch.isEmpty else { return }
-            let matched = try await supabase.patchListItemRow(id: out.itemID.uuidString, fields: patch)
+            let (matched, stored) = try await supabase.patchListItemRowReadingTick(id: out.itemID.uuidString, fields: patch)
             if !matched {
                 try await supabase.upsertListItemRows([out.fullBody])
             }
             serverFields[out.itemID] = out.fields
+            if matched, let stored {
+                takeStoredTick(stored, sent: out.fields, itemID: out.itemID)
+            } else if matched, let item = fetchItem(out.itemID), item.tickAsked == true {
+                // A server that doesn't know about approvals took the tick as sent.
+                item.tickAsked = nil
+                if !item.isChecked { item.isChecked = true }
+                item.tickPendingBy = nil; item.tickPendingAt = nil; item.tickPendingName = nil
+            }
+        }
+    }
+
+    /// The server's answer to a tick (docs/groups/DESIGN.md §4 §5.3): what it stored wins. A tick made pending leaves
+    /// the item unticked with "Waiting for approval"; a tick, untick or cross-out the rules refused snaps back.
+    private func takeStoredTick(_ stored: SupabaseManager.StoredTick, sent: SyncedItemFields, itemID: UUID) {
+        guard let item = fetchItem(itemID), let list = item.list, isCurrentOperation else { return }
+        let me = myUserID?.lowercased()
+        let reply = TickReply.classify(sentChecked: sent.isChecked, storedChecked: stored.isChecked, pendingBy: stored.pendingBy, me: me)
+        let pendingMine = reply == .pending
+        // The server has answered the tick this device showed as waiting.
+        let asked = item.tickAsked == true
+        if asked { item.tickAsked = nil }
+        guard reply != .matches else {
+            if asked, stored.isChecked, !item.isChecked {
+                item.isChecked = true
+                item.tickPendingBy = nil; item.tickPendingAt = nil; item.tickPendingName = nil
+                serverFields[itemID] = SyncedItemFields(item)
+                lastAppliedRemoteHash[itemID] = contentHash(of: item)
+                schedulePersist()
+            }
+            return
+        }
+        if stored.isChecked {
+            // Refused untick: still ticked.
+            if !item.isChecked { item.isChecked = true }
+        } else {
+            if item.isChecked { item.isChecked = false }
+            if item.checkedBy != nil { item.checkedBy = nil }
+            if item.checkedAt != nil { item.checkedAt = nil }
+        }
+        let by = stored.isChecked ? nil : stored.pendingBy
+        if item.tickPendingBy != by { item.tickPendingBy = by }
+        let at = by == nil ? nil : SupabaseTimestamp.parse(stored.pendingAt)
+        if item.tickPendingAt != at { item.tickPendingAt = at }
+        let name = by == nil ? nil : stored.pendingName
+        if item.tickPendingName != name { item.tickPendingName = name }
+        // The stored state is the new baseline, so the correction doesn't read as an edit to send back.
+        let fields = SyncedItemFields(item)
+        serverFields[itemID] = fields
+        itemJournal.remember(fields, itemID: itemID, listID: list.id)
+        lastAppliedRemoteHash[itemID] = contentHash(of: item)
+        schedulePersist()
+        if pendingMine {
+            // A tick waiting for an admin: tell them (kind `pending`), once per tick.
+            let listID = list.id
+            launch { [self] in _ = try? await supabase.notifyList(listID: listID, kind: "pending", itemIDs: []) }
+            if !asked { postItemNotice("Waiting for approval", listID: list.id) }
+        } else {
+            postItemNotice(ItemRules.tickRefusal, listID: list.id)
         }
     }
 
@@ -3023,6 +3221,304 @@ final class SharedListSyncEngine: ObservableObject {
             treeOf[list.id] = rootID
         }
         sharedRootIDs.insert(rootID)
+    }
+
+    // MARK: - Groups and List Rules (docs/groups/DESIGN.md D13-D17, D29-D33, D38, §5.2)
+
+    /// Sets a list's rules (owner only). A shared list goes through `clearlist_set_list_rules` and takes its reply; a
+    /// personal one is local, and goes up with the share. A group's rules also reach the lists that follow it.
+    func setRules(_ rules: ListRules, for list: ClearList) async throws {
+        try await changeRules(of: list) { [supabase] in
+            try await supabase.setListRules(listID: list.id, rules: rules)
+        } local: {
+            list.rules = rules
+            if list.isGrouped { list.rulesFollowGroup = false }
+        }
+    }
+
+    /// A grouped list goes back to following its group's rules.
+    func resetRulesToGroup(_ list: ClearList, groupRules: ListRules) async throws {
+        try await changeRules(of: list) { [supabase] in
+            try await supabase.resetListRulesToGroup(listID: list.id)
+        } local: {
+            list.rules = groupRules
+            list.rulesFollowGroup = true
+        }
+    }
+
+    private func changeRules(of list: ClearList, send: () async throws -> GroupWire.RulesReply?,
+                             local: () -> Void) async throws {
+        let applyToFollowers: (ClearList) -> Void = { [weak self] changed in
+            guard changed.isGroup, let context = self?.context else { return }
+            let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+            for follower in GroupTree.lists(in: changed.id, from: all) where follower.rulesFollowGroup ?? true {
+                follower.rules = changed.rules
+            }
+        }
+        guard list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else {
+            local()
+            list.rulesRev = (list.rulesRev ?? 0) + 1
+            applyToFollowers(list)
+            return
+        }
+        guard list.shareRole == "owner" else { throw GroupError(refusal: .ownerOnly) }
+        if let reply = try await send() {
+            // The reply names the root whose rules were set (a stop's: its trip); the stored values win, including
+            // the preset, which the server names (`everyday`, `chores`, `custom`).
+            let target = reply.listID.flatMap(UUID.init(uuidString:)).flatMap(fetchList) ?? list
+            target.rules = reply.rules
+            if target.isGrouped { target.rulesFollowGroup = reply.followGroup }
+            target.rulesRev = reply.rev
+            applyToFollowers(target)
+        }
+        await refreshActivity(listID: list.id)
+    }
+
+    /// Approve (`confirm`), reject, or withdraw (the ticker's own) waiting ticks, then bring the items up to date.
+    /// The people who ticked hear that it was reviewed (P6).
+    func reviewTicks(_ items: [ListItem], in list: ClearList, action: GroupWire.ReviewAction) async throws {
+        guard list.isSharedRemotely, !items.isEmpty else { return }
+        let ids = items.map(\.id)
+        let reply = try await supabase.reviewTicks(listID: list.id, items: ids, action: action)
+        await refreshItems(of: list)
+        if action != .withdraw, reply.handled > 0 {
+            let listID = list.id
+            // `{listId, kind: "reviewed"}`: the server knows whose ticks were reviewed (`clearlist_tick_reviews`).
+            launch { [self] in _ = try? await supabase.notifyList(listID: listID, kind: "reviewed", itemIDs: []) }
+        }
+        await refreshActivity(listID: list.id)
+    }
+
+    /// A full pull of one list's items (after a restore, a review, or a refusal).
+    func refreshItems(of list: ClearList) async {
+        pullCursor.restart(list.id)
+        await pullItems(listID: list.id)
+    }
+
+    /// Restores history entries, then pulls the list (the items come back as they were; D23).
+    func restoreHistory(_ ids: [UUID], in list: ClearList) async throws {
+        _ = try await supabase.restoreItems(listID: list.id, items: ids)
+        await refreshItems(of: list)
+        await refreshActivity(listID: list.id)
+    }
+
+    /// Shares a group: the group and every list in it as the owner's rows, the group's memberships, the invite
+    /// (D38). Each list stays its own unit, so "Share this list only" still works on any of them (scope 6).
+    @discardableResult
+    func shareGroup(_ group: ClearList, inviteRole: String = "editor") async throws -> ShareInvite {
+        guard group.isGroup else { return try await shareList(group, inviteRole: inviteRole) }
+        return try await validatedLease {
+            guard supabase.isAuthenticated, let uid = myUserID else { throw SharedListError.notAuthenticated }
+            let context = try requireAvailableList(group)
+            let groupID = group.id
+            let everything = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+            let owned = everything.filter { list in
+                list.isSharedRemotely ? list.sharedAccountScope == supabase.accountScope && list.shareRole == "owner"
+                    : list.backupAccountScope == AccountDataMigration.unassignedBackup || list.backupAccountScope == supabase.accountScope
+            }
+            guard group.isVisible(in: supabase.accountScope) else {
+                throw SharedListError.joinFailed("This group belongs to another backup account. Make a personal copy before sharing it from this account.")
+            }
+            let nodes = [group] + GroupTree.lists(in: groupID, from: owned).filter { !$0.isArchived || $0.isSharedRemotely }
+            await supabase.loadMyDisplayName()
+            try requireAvailableList(group, id: groupID)
+            for list in nodes {
+                list.backupAccountScope = supabase.accountScope
+                list.fitServerBounds()
+                for item in list.items { item.fitServerBounds() }
+            }
+            try context.save()
+            let sent = nodes.map { (id: $0.id, fields: SyncedListMetadata($0)) }
+            let items = nodes.flatMap { list in list.items.map { (listID: list.id, item: outbound($0, listID: list.id)) } }
+            try await supabase.upsertListRows(nodes.map { SupabaseRows.list($0, userID: uid, soleWriter: true) })
+            try requireAvailableList(group, id: groupID)
+            for (id, fields) in sent {
+                guard let list = nodes.first(where: { $0.id == id }), !list.isDeleted else { continue }
+                _ = listMetadataJournal.receive(fields, local: SyncedListMetadata(list), listID: id)
+            }
+            persistQueues()
+            try await supabase.bootstrapOwnerMembership(listId: groupID.uuidString, displayName: supabase.cachedDisplayName)
+            @MainActor func markShared() {
+                for list in nodes where !list.isDeleted {
+                    list.isSharedRemotely = true
+                    list.sharedAccountScope = supabase.accountScope
+                    list.shareRole = "owner"
+                    list.shareOwnerId = uid
+                    sharedListIDs.insert(list.id)
+                    treeOf[list.id] = list.id
+                    sharedRootIDs.insert(list.id)
+                }
+            }
+            do {
+                try await supabase.upsertListItemRows(items.map(\.item.fullBody))
+                try requireAvailableList(group, id: groupID)
+                for (listID, item) in items {
+                    serverFields[item.itemID] = item.fields
+                    itemJournal.remember(item.fields, itemID: item.itemID, listID: listID)
+                }
+                persistQueues()
+                markShared()
+                for list in nodes where !list.isDeleted { openChannel(for: list) }
+                // The rules set while the group was personal (the columns are pinned: only the RPC writes them).
+                for list in nodes where list.rules != .everyday && (list.isGroup || !(list.rulesFollowGroup ?? true)) {
+                    _ = try? await supabase.setListRules(listID: list.id, rules: list.rules)
+                }
+                return noteInvite(try await supabase.createShareInvite(listId: groupID.uuidString, role: inviteRole), listID: groupID)
+            } catch {
+                if let context = try? requireAvailableList(group, id: groupID) {
+                    markShared()
+                    try? context.save()
+                    for list in nodes where !list.isDeleted { openChannel(for: list) }
+                }
+                throw error
+            }
+        }
+    }
+
+    /// Moves `list` into `group` (D13). A shared group: online, through the server, then both are pulled. A personal
+    /// one is a local change that goes up with the next backup.
+    func moveList(_ list: ClearList, into group: ClearList) async throws {
+        guard GroupTree.canMoveIn(list), group.isGroup else { throw GroupError(refusal: .structure("in_group")) }
+        guard group.isSharedRemotely, group.isVisible(in: supabase.accountScope) else {
+            list.groupID = group.id
+            list.rulesFollowGroup = true
+            list.rules = group.rules
+            return
+        }
+        try await validatedLease {
+            guard supabase.isAuthenticated, let uid = myUserID else { throw SharedListError.notAuthenticated }
+            try requireAvailableList(list)
+            let listID = list.id
+            if !list.isSharedRemotely {
+                // The group can only take a list the server holds: upload it as the owner's rows first.
+                list.backupAccountScope = supabase.accountScope
+                list.fitServerBounds()
+                for item in list.items { item.fitServerBounds() }
+                let items = list.items.map { outbound($0, listID: listID) }
+                try await supabase.upsertListRows([SupabaseRows.list(list, userID: uid, soleWriter: true)])
+                try await supabase.upsertListItemRows(items.map(\.fullBody))
+                for item in items {
+                    serverFields[item.itemID] = item.fields
+                    itemJournal.remember(item.fields, itemID: item.itemID, listID: listID)
+                }
+                list.isSharedRemotely = true
+                list.sharedAccountScope = supabase.accountScope
+                list.shareRole = "owner"
+                list.shareOwnerId = uid
+                sharedListIDs.insert(listID)
+                treeOf[listID] = listID
+                sharedRootIDs.insert(listID)
+            }
+            let added = try await supabase.groupAddList(group: group.id, list: listID)
+            try requireAvailableList(list, id: listID)
+            // A group admin's own list goes to the group's owner: this person keeps what the group gives them (GB-01).
+            if let newOwner = added.ownerID, newOwner != uid.lowercased(), list.shareRole == "owner" {
+                list.shareRole = group.shareRole == "owner" ? "editor" : (group.shareRole ?? "editor")
+                list.shareOwnerId = newOwner
+                releaseOwnerOnlyWork(of: list)
+            }
+            list.groupID = group.id
+            list.rulesFollowGroup = true
+            list.rules = group.rules
+            persistQueues()
+            await reconcileUnit(listID)
+        }
+    }
+
+    /// Takes `list` out of its group (D14). A shared group: online, through the server; the list keeps the rules it
+    /// had. Someone who only had it through the group loses it at their next pull.
+    func removeFromGroup(_ list: ClearList) async throws {
+        guard let groupID = list.groupID else { return }
+        let group = fetchList(groupID)
+        guard let group, group.isSharedRemotely, group.isVisible(in: supabase.accountScope) else {
+            list.groupID = nil
+            list.rulesFollowGroup = nil
+            return
+        }
+        try await validatedLease {
+            try requireAvailableList(list)
+            try await supabase.groupRemoveList(list: list.id)
+            try requireAvailableList(list)
+            list.groupID = nil
+            list.rulesFollowGroup = nil
+            await reconcileUnit(list.id)
+        }
+    }
+
+    /// The lists of every shared group this account is in, imported as shared copies (D6, §5.2): the role on each is
+    /// the higher of the group's role and any role the list has already. A list whose group can't be read stays a
+    /// normal list.
+    private func importGroupLists(groupID: UUID, groupRole: String) async {
+        await syncGroupLists(groupID: groupID, groupRole: groupRole)
+    }
+
+    /// Whether a root-row event pulls the group (own echo included, DESIGN §5.2).
+    static func pullsGroupOnRootEvent(isGroup: Bool) -> Bool { isGroup }
+
+    private func syncGroupIfGroup(_ listID: UUID) async {
+        guard let list = fetchList(listID), list.isGroup, list.isSharedRemotely, list.shareRole != "revoked" else { return }
+        await syncGroupLists(groupID: listID, groupRole: list.shareRole ?? "editor")
+    }
+
+    /// One group pull (§5.23): imports the live lists, and lets go of a list this account held only through the group
+    /// once the pull shows it deleted or taken out. A pull that couldn't be read changes nothing.
+    private func syncGroupLists(groupID: UUID, groupRole: String) async {
+        guard isCurrentOperation, supabase.isAuthenticated, context != nil else { return }
+        let known = GroupTree.lists(in: groupID, from: allLists()).map(\.id)
+        guard let rows = try? await supabase.groupListPull(groupID: groupID, known: known) else { return }
+        guard isCurrentOperation else { return }
+        var live: Set<UUID> = []
+        for remote in rows {
+            guard remote.deletedAt == nil, remote.layout != GroupLayout.group, let id = UUID(uuidString: remote.id) else { continue }
+            live.insert(id)
+            takeGroupList(remote, groupRole: groupRole)
+        }
+        guard let fresh = fetchList(groupID), fresh.shareRole != "revoked" else { return }
+        for gone in GroupTree.heldOnlyThrough(groupID, in: allLists(), ownMemberships: ownShareListIDs) where !live.contains(gone.id) {
+            handleRevocation(listID: gone.id)
+        }
+    }
+
+    private func allLists() -> [ClearList] {
+        guard let context else { return [] }
+        return (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+    }
+
+    /// One list of a group, imported or brought up to date.
+    private func takeGroupList(_ remote: RemoteList, groupRole: String) {
+        guard let context, let id = UUID(uuidString: remote.id) else { return }
+        func rank(_ role: String?) -> Int { GroupRoles.rank(role) }
+        if let existing = fetchList(id) {
+            if existing.shareRole == "revoked" {
+                activateSharedCopy(existing, role: groupRole, ownerID: remote.userId, metadata: SyncedListMetadata(remote))
+                existing.takeRules(from: remote)
+            } else if existing.isSharedRemotely, rank(groupRole) > rank(existing.shareRole), existing.shareRole != "owner" {
+                setShareRole(groupRole, of: existing)
+            }
+            return
+        }
+        let list = ClearList(id: id, name: remote.name, emoji: remote.emoji,
+                             listType: ListType(rawValue: remote.listType) ?? .general, accentColorHex: remote.accentColorHex)
+        list.budget = ServerBounds.amount(remote.budget)
+        context.insert(list)
+        activateSharedCopy(list, role: groupRole, ownerID: remote.userId, metadata: SyncedListMetadata(remote))
+        list.takeRules(from: remote)
+        openChannel(for: list)
+    }
+
+    /// A realtime row of a group's list. A new or changed live list is taken in at once; a list that was deleted or
+    /// taken out is settled by the group pull, which also tells it from a list this account has in its own right.
+    private func applyGroupListEvent(_ change: RealtimePostgresChange, groupID: UUID) {
+        guard let group = fetchList(groupID), group.isSharedRemotely, group.shareRole != "revoked" else { return }
+        let role = group.shareRole ?? "editor"
+        if change.kind != .delete, let remote: RemoteList = decodeRecord(change.record),
+           remote.deletedAt == nil, remote.layout != GroupLayout.group,
+           remote.groupID?.lowercased() == groupID.uuidString.lowercased() {
+            if let mine = myUserID, remote.lastModifiedBy?.lowercased() == mine.lowercased(), fetchList(UUID(uuidString: remote.id) ?? groupID) != nil { return }
+            takeGroupList(remote, groupRole: role)
+            return
+        }
+        launch { [self] in await syncGroupLists(groupID: groupID, groupRole: role) }
     }
 
     // MARK: - Test hooks (`TripTreeEngineTests`)

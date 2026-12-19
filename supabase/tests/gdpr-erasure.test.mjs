@@ -99,7 +99,13 @@ test("account deletion, as delete-account runs it: nothing of Ava survives excep
     // The people who stay lose nothing: Kai owns the trip and the list, and every row he wrote is still there.
     const kai = async (sql, p = []) => (await w.q(sql, p)).rows;
     assert.deepEqual((await kai("SELECT id FROM grocery_lists WHERE user_id = $1 ORDER BY id", [KAI.userId])).map(r => r.id), [ids.trip, ids.stop, ids.shared].sort());
-    assert.equal((await kai("SELECT count(*)::int AS n FROM list_items WHERE user_id = $1", [KAI.userId]))[0].n, 6, "Ava's items on shared lists are now his (4 with his own, plus his two she ticked and crossed out)");
+    assert.equal((await kai("SELECT count(*)::int AS n FROM list_items WHERE user_id = $1", [KAI.userId]))[0].n, 8,
+      "Ava's items on shared lists are now his (4 with his own, plus his two she ticked and crossed out, and the two she removed and had a pending tick on)");
+    // Her id leaves the history and the approvals of his items (20261219100100): who removed, who ticked, her pending tick.
+    assert.deepEqual(await kai("SELECT name FROM list_items WHERE removed_by = $1 OR checked_by_id = $1 OR tick_pending_by = $1", [AVA.userId]), []);
+    assert.deepEqual(await kai("SELECT tick_pending_by, tick_pending_at, tick_pending_name FROM list_items WHERE name = 'Tea'"),
+      [{ tick_pending_by: null, tick_pending_at: null, tick_pending_name: null }]);
+    assert.deepEqual(await kai("SELECT count(*)::int AS n FROM clearlist_tick_reviews"), [{ n: 0 }]);
     // DB-01 and DB-03: what Kai keeps no longer names her, and keeps its state. His own attribution stays.
     const items = Object.fromEntries((await kai("SELECT name, added_by, is_checked, checked_by, crossed_out_at IS NOT NULL AS crossed, crossed_out_by, last_modified_by FROM list_items")).map(r => [r.name, r]));
     assert.deepEqual([items.Bread.is_checked, items.Bread.checked_by, items.Eggs.crossed, items.Eggs.crossed_out_by], [true, null, true, null]);
@@ -212,7 +218,7 @@ const ACCOUNT_PATHS = {
   "public.trip_ai_runs": section("trip_ai_runs"), "public.trip_ai_suggestions": section("trip_ai_suggestions"),
   "public.trip_ai_votes": section("trip_ai_votes"), "public.trip_ai_consents": section("trip_ai_consents"),
   "public.clearlist_api_usage": section("api_usage"), "public.clearlist_ai_tasks": section("ai_tasks"), "public.clearlist_ai_spend": section("ai_spend"),
-  "public.clearlist_list_notifications": section("list_notifications"),
+  "public.clearlist_list_notifications": section("list_notifications"), "public.clearlist_tick_reviews": section("tick_reviews"),
 };
 /** Columns an export leaves out on purpose (CONTRACT §16.5; the account export's header). */
 const LEFT_OUT = new Set([

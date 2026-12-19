@@ -8,27 +8,62 @@ import com.mwbm.clearlist.core.model.ListKey
 import java.util.Locale
 import java.util.UUID
 
-/** One archived list as the Archive sheet shows it: the list and its counts. */
+/**
+ * One archived list as the Archive sheet shows it: the list and its counts. [memberCount] is a group's number of lists. [through] is the
+ * archived group a list that isn't archived itself is read as archived by (docs/groups/DESIGN.md D16): it has no Restore of its own,
+ * and restoring it restores that group.
+ */
 public data class ArchivedEntry(
     val list: ClearList,
     val stats: ListStats,
-)
+    val memberCount: Int? = null,
+    val through: ClearList? = null,
+) {
+    /** The list a Restore on this entry brings back: the list, or the archived group it is read through. */
+    val restores: ClearList get() = through ?: list
+}
+
+/** A line of the Archive sheet: a group's heading over its archived lists, or an entry, [nested] when it sits under a group's line. */
+public sealed interface ArchiveRow {
+    public data class Header(
+        val group: ClearList,
+    ) : ArchiveRow
+
+    public data class Line(
+        val entry: ArchivedEntry,
+        val nested: Boolean,
+    ) : ArchiveRow
+}
 
 /**
  * The Archive sheet's lists (iOS `ArchivedListsView`, ViewsArchivedListsView.swift, fed by Home's archive query,
  * ViewsHomeView.swift:83-92): the archived lists and templates [scope] sees, most recently updated first, less any
  * waiting out a delete (iOS `isShown`), each with its counts. Its size is Home's "Archive (n)".
+ *
+ * Lists in a group show under it (docs/groups/DESIGN.md D16, §5.3): an archived group is a line with its lists beneath it, read as
+ * archived though only its root is ([members]); an archived list of a group that isn't archived sits under a heading with the group's
+ * name. [rows] is that layout; [entries] stays the archived lists alone, for the count and the lookups.
  */
 public data class ArchiveContent(
     val entries: List<ArchivedEntry>,
+    val rows: List<ArchiveRow> = entries.map { ArchiveRow.Line(it, nested = false) },
+    val members: List<ArchivedEntry> = emptyList(),
 ) {
     val isEmpty: Boolean get() = entries.isEmpty()
 
     /** The entry for the copy [key] names, while it's still in the archive (the read-only view closes once it isn't). */
-    public fun entry(key: ListKey): ArchivedEntry? = entries.firstOrNull { it.list.key == key }
+    public fun entry(key: ListKey): ArchivedEntry? =
+        entries.firstOrNull { it.list.key == key } ?: members.firstOrNull { it.list.key == key }
 
     public companion object {
         public val EMPTY: ArchiveContent = ArchiveContent(emptyList())
+
+        /** The ids of the archived groups [scope] sees (not waiting out a delete): the lists inside them leave Home. */
+        public fun archivedGroupIds(
+            archived: List<ClearList>,
+            scope: String,
+            hidden: Set<UUID> = emptySet(),
+        ): Set<UUID> = archived.filter { it.isGroup && it.isArchived && it.isVisible(scope) && it.id !in hidden }.mapTo(HashSet()) { it.id }
 
         public fun of(
             archived: List<ClearList>,
@@ -36,17 +71,85 @@ public data class ArchiveContent(
             scope: String,
             hidden: Set<UUID> = emptySet(),
             allLists: List<ClearList>? = null,
-        ): ArchiveContent =
-            ArchiveContent(
-                // Stops are filed here by convention but never listed; orphans are, given every list ([allLists]) to find
-                // them (`TripTree.archiveShown`, ViewsHomeView.swift:102-110, M5 design §3.3).
+        ): ArchiveContent {
+            val shown =
                 (
+                    // Stops are filed here by convention but never listed; orphans are, given every list ([allLists]) to find
+                    // them (`TripTree.archiveShown`, ViewsHomeView.swift:102-110, M5 design §3.3).
                     allLists?.let { TripTree.archiveShown(archived.filter { it.isArchived }, it) }
                         ?: archived.filter { it.parentListId == null }
                 ).filter { it.isArchived && it.isVisible(scope) && it.id !in hidden }
                     .sortedWith(compareByDescending<ClearList> { it.updatedAt }.thenBy { it.id.toString().uppercase() })
-                    .map { list -> ArchivedEntry(list, ListStats(items[list.key].orEmpty(), list.budget)) },
+
+            fun statsOf(list: ClearList) = ListStats(items[list.key].orEmpty(), list.budget)
+            val live = allLists.orEmpty().filter { !it.isTemplate && it.isVisible(scope) && it.id !in hidden && it.parentListId == null }
+            val inGroup = live.filter { it.isGrouped }.groupBy { it.groupId }
+            val groupsById = shown.filter { it.isGroup }.associateBy { it.id }
+            val liveGroups = live.filter { it.isGroup && !it.isArchived }.associateBy { it.id }
+
+            fun entryOf(list: ClearList): ArchivedEntry =
+                if (list.isGroup) {
+                    ArchivedEntry(list, statsOf(list), memberCount = inGroup[list.id].orEmpty().size)
+                } else {
+                    ArchivedEntry(list, statsOf(list))
+                }
+            val entries = shown.map(::entryOf)
+            val entryById = entries.associateBy { it.list.id }
+            val members = ArrayList<ArchivedEntry>()
+
+            // A unit is a line and what sits under it, ordered by its newest list (the sheet's order: most recently updated first).
+            class Cluster(
+                val at: java.time.Instant,
+                val id: String,
+                val rows: List<ArchiveRow>,
             )
+            val units = ArrayList<Cluster>()
+            val placed = HashSet<UUID>()
+            for (root in shown.filter { it.isGroup }) {
+                val rows = ArrayList<ArchiveRow>()
+                rows += ArchiveRow.Line(entryById.getValue(root.id), nested = false)
+                for (member in inGroup[root.id].orEmpty()) {
+                    placed += member.id
+                    val own = entryById[member.id]
+                    if (own != null) {
+                        rows += ArchiveRow.Line(own, nested = true)
+                    } else {
+                        val read = ArchivedEntry(member, statsOf(member), through = root)
+                        members += read
+                        rows += ArchiveRow.Line(read, nested = true)
+                    }
+                }
+                units += Cluster(root.updatedAt, root.id.toString().uppercase(), rows)
+            }
+            val byLiveGroup =
+                entries
+                    .filter {
+                        !it.list.isGroup && it.list.id !in placed && it.list.groupId in liveGroups
+                    }.groupBy { it.list.groupId }
+            for ((groupId, grouped) in byLiveGroup) {
+                val group = liveGroups.getValue(groupId!!)
+                grouped.forEach { placed += it.list.id }
+                units +=
+                    Cluster(
+                        grouped.maxOf { it.list.updatedAt },
+                        groupId.toString().uppercase(),
+                        listOf<ArchiveRow>(ArchiveRow.Header(group)) + grouped.map { ArchiveRow.Line(it, nested = true) },
+                    )
+            }
+            for (entry in entries) {
+                if (entry.list.isGroup || entry.list.id in placed) continue
+                units +=
+                    Cluster(
+                        entry.list.updatedAt,
+                        entry.list.id
+                            .toString()
+                            .uppercase(),
+                        listOf(ArchiveRow.Line(entry, nested = false)),
+                    )
+            }
+            val rows = units.sortedWith(compareByDescending<Cluster> { it.at }.thenBy { it.id }).flatMap { it.rows }
+            return ArchiveContent(entries, rows, members)
+        }
     }
 }
 

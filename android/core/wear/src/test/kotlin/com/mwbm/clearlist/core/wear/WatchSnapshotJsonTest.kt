@@ -95,6 +95,8 @@ class WatchSnapshotJsonTest {
         assertNull(read("""[{$base,"items":[{"id":"1","name":"Milk","emoji":"","quantity":1,"unit":"each"}]}]"""))
         assertNull(read("""{"lists":[]}"""))
         assertNull(read("not json"))
+        assertEquals("Holiday", read("""[{$base,"items":[],"groupName":"Holiday"}]""")?.single()?.groupName)
+        assertNull(read("""[{$base,"items":[],"groupName":3}]"""))
         // Null is absent, as for `decodeIfPresent`.
         assertEquals(null, read("""[{$base,"items":[],"isReadOnly":null,"budget":null}]""")?.single()?.isReadOnly)
         assertEquals(emptyList(), read("[]"))

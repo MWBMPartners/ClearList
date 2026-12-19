@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Settings ▸ Smart Inbox and Learned Rules, light, dark and right to left (src/test/screenshots/inbox/<state>-<mode>.png): the section
  * with smart filing on (the lane, automatic filing, Learned Rules, the digest and its time, urgent alerts, retention, Capture Shortcuts,
- * Export, Delete and Withdraw Consent) and off (the first visit), after an export that left an original behind; and the rules page with
+ * Delete and Withdraw Consent) and off (the first visit), after a delete the server refused; and the rules page with
  * a rule in each state, with no rules, and with a failure. There is no iOS capture of these screens to lay beside them (the simulator
  * can't run, B1), so these are the Android reference; `check` compares them pixel for pixel.
  */
@@ -80,7 +80,7 @@ class InboxSettingsScreenshotTest(
     fun smartFilingOff() = shoot("settings-off", section(InboxSettingsSamples.off))
 
     @Test
-    fun exportLeftAnOriginalBehind() = shoot("settings-exported", section(InboxSettingsSamples.exported))
+    fun deleteRefused() = shoot("settings-delete-failed", section(InboxSettingsSamples.deleteFailed))
 
     @Test
     fun rules() = shoot("rules", { InboxRulesPage(InboxSettingsSamples.rules, InboxRulesActions(), onBack = {}) })

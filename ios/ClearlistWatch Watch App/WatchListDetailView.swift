@@ -124,7 +124,7 @@ struct WatchItemRow: View {
     var body: some View {
         Button(action: onToggle) {
             HStack(spacing: 8) {
-                Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
+                Image(systemName: item.isChecked ? "checkmark.circle.fill" : item.isPending == true ? "clock" : "circle")
                     .foregroundStyle(item.isChecked ? .green : Color(hex: accentHex))
                     .font(.system(size: 18))
                     .accessibilityHidden(true)
@@ -152,9 +152,10 @@ struct WatchItemRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(item.isPending == true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.quantityText.isEmpty ? item.name : "\(item.name), \(item.quantityText)")
-        .accessibilityValue(item.isChecked ? "Collected" : "To get")
+        .accessibilityValue(item.isChecked ? "Collected" : item.isPending == true ? "Waiting for approval" : "To get")
         .accessibilityHint(item.isChecked ? "Double-tap to put it back." : "Double-tap to collect it.")
         .accessibilityAddTraits(.isButton)
     }

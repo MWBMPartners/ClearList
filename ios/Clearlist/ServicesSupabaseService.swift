@@ -217,8 +217,13 @@ enum SupabaseSyncService {
     /// or a template, each followed by its eligible live stops by depth, whatever their (filed) archive flag.
     /// A stop of an ineligible trip, or an orphan, is never backed up; `upsertListRows` sends them by depth.
     static func backedUp(_ lists: [ClearList], scope: String) -> [ClearList] {
+        // A group root goes whenever one of its lists does, archived or not: archiving a group archives its root only,
+        // and a list can't be stored before its group (docs/groups/DESIGN.md D16, §4 §8).
+        let groupsInUse = Set(lists.filter { !$0.isDeleted && !$0.isArchived && $0.parentListID == nil && $0.isEligibleForBackup(in: scope) }
+            .compactMap(\.groupID))
         let roots = lists.filter {
-            !$0.isDeleted && !$0.isArchived && !$0.isTemplate && $0.parentListID == nil && $0.isEligibleForBackup(in: scope)
+            !$0.isDeleted && ((!$0.isArchived && !$0.isTemplate) || ($0.isGroup && groupsInUse.contains($0.id)))
+                && $0.parentListID == nil && $0.isEligibleForBackup(in: scope)
         }
         var seen: Set<UUID> = []
         return roots.flatMap { root in

@@ -36,6 +36,7 @@ class SelectListScreenTest {
     private val loml = groceries.copy(id = "loml", name = "Things to do with the LOML", emoji = "❤️")
     private val packing = groceries.copy(id = "packing", name = "Generic packing", emoji = "🧳")
     private val lists = listOf(groceries, packing, loml)
+    private val inGroup = listOf(groceries, packing.copy(groupName = "Holiday"), loml)
     private val selected = SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)
     private val notSelected = SemanticsMatcher.expectValue(SemanticsProperties.Selected, false)
 
@@ -63,10 +64,36 @@ class SelectListScreenTest {
     }
 
     @Test
+    fun `a list in a group says which under its name`() {
+        compose.setContent {
+            ClearlistTheme(ClearlistStyle.NATIVE, darkMode = false) { SelectListScreen(inGroup, "groceries") {} }
+        }
+        compose.onNodeWithText("in Holiday").assertExists()
+        compose.onNodeWithText("🧳 Generic packing").assertExists()
+        compose.onNodeWithTag(selectListTag("packing")).assert(notSelected)
+    }
+
+    @Test
     fun light() = capture(false)
 
     @Test
     fun dark() = capture(true)
+
+    @Test
+    fun groupLight() = captureGroup(false)
+
+    @Test
+    fun groupDark() = captureGroup(true)
+
+    private fun captureGroup(dark: Boolean) {
+        compose.setContentForCapture {
+            ClearlistTheme(
+                ClearlistStyle.NATIVE,
+                darkMode = dark,
+            ) { SelectListScreen(inGroup, "groceries") {} }
+        }
+        compose.captureRoot("src/test/screenshots/select-list/select-list-group-${if (dark) "dark" else "light"}.png")
+    }
 
     private fun capture(dark: Boolean) {
         compose.setContentForCapture { ClearlistTheme(ClearlistStyle.NATIVE, darkMode = dark) { SelectListScreen(lists, "groceries") {} } }

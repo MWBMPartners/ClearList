@@ -34,6 +34,11 @@ public data class ListDetailContent(
     /** Everyone the list's items can be given to, the user first (iOS `people`). */
     val people: List<AssignablePerson>,
     val roster: AssignmentRoster,
+    /**
+     * Whether this person may clear ticked items: "Members can clear ticked items" for an editor of a shared list, always for an
+     * admin (docs/groups/DESIGN.md D20). Open on a list that isn't shared; the server decides again.
+     */
+    val clearAllowed: Boolean = true,
 ) {
     /** Every collected item, whatever the filter: what Clear Collected removes and counts. */
     val collectedCount: Int get() = stats.checkedCount
@@ -114,7 +119,7 @@ public data class ListDetailContent(
         list.listType == ListType.GROCERY && !list.isTemplate && !isReadOnly && stats.uncheckedCount > 0
 
     /** The Collected group's red Clear: not for viewers, nor templates, whose ticked items are part of them. */
-    val offersClearInCollected: Boolean get() = !isReadOnly && !list.isTemplate
+    val offersClearInCollected: Boolean get() = !isReadOnly && !list.isTemplate && clearAllowed
 
     /** More ▸ "Clear Collected (n)". */
     val offersClearCollected: Boolean get() = collectedCount > 0 && offersClearInCollected

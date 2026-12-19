@@ -72,7 +72,6 @@ class InboxSettingsSourcesTest {
                 "inbox-notify-note",
                 "inbox-settings-retention",
                 "inbox-settings-retention-note",
-                "inbox-settings-export",
                 "inbox-settings-delete",
                 "inbox-settings-data-note",
             )
@@ -102,6 +101,30 @@ class InboxSettingsSourcesTest {
         assertTrue("case use, edit, pause, resume, reset" in IosSources.swift("ServicesInboxRules.swift"))
         assertTrue("accessibilityIdentifier(\"inbox-settings-shortcuts-\\(topic.id)\")" in help)
         assertTrue("\"inbox-settings-shortcuts-\${topic.id}\"" in android)
+    }
+
+    @Test
+    fun `Download My Data is in Account before Delete Account, for every signed in person, and not in Smart Inbox`() {
+        val settings = IosSources.swift("ViewsSettingsView.swift")
+        val download = IosSources.swift("ViewsAccountDownloadRows.swift")
+        assertTrue("Label(\"Download My Data\"" in download && "Label(\"Download My Data\"" !in section)
+        for (id in listOf("account-download-my-data", "account-download-my-data-note")) {
+            assertTrue("iOS: $id", "accessibilityIdentifier(\"$id\")" in download)
+            assertTrue(
+                "Android: $id",
+                "\"$id\"" in File("src/main/kotlin/com/mwbm/clearlist/feature/settings/AccountDownloadRows.kt").readText(),
+            )
+        }
+        val actions = settings.indexOf("private var accountActionsSection")
+        val signOut = settings.indexOf("Button(\"Sign Out\"", actions)
+        val rows = settings.indexOf("AccountDownloadRows()", actions)
+        val delete = settings.indexOf("Button(\"Delete Account…\"", actions)
+        assertTrue(signOut in 1 until rows && rows < delete)
+        // iOS shows the row inside the signed in group only; Android's section is null when signed out.
+        assertTrue(settings.indexOf("if supabase.isAuthenticated {", actions) in 1 until rows)
+        val order = File("src/main/kotlin/com/mwbm/clearlist/feature/settings/SettingsSections.kt").readText()
+        assertTrue(order.indexOf("signOut, resume, resumeNote, downloadRow, downloadNote, delete") > 0)
+        assertEquals("Download My Data", AndroidStrings.read("src/main/res/values/strings.xml").getValue("settings_download_my_data"))
     }
 
     @Test

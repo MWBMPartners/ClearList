@@ -29,6 +29,12 @@ data class ListRoute(
     val listId: String,
 )
 
+/** A group, pushed on the Lists tab (docs/groups/DESIGN.md §5.3 3). [groupId] as Home navigates to it. */
+@Serializable
+data class GroupRoute(
+    val groupId: String,
+)
+
 /** Analytics' first screen (iOS `AnalyticsView`; M11). */
 @Serializable
 data object AnalyticsRoute

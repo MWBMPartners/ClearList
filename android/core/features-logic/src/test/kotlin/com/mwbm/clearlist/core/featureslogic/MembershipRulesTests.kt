@@ -31,7 +31,7 @@ class MembershipRulesTests {
         owner,
         trip,
         canManageMembers = true,
-        canManageAdmins = trip,
+        canManageAdmins = true,
         canTransfer = true,
         present = true,
         canMakeAdmins = canMakeAdmins,
@@ -100,16 +100,29 @@ class MembershipRulesTests {
     }
 
     @Test
-    fun plainListHasNoAdminActionsButOwnerTransfers() {
-        val list = asOwner(trip = false)
+    fun plainListOwnerMakesAdminsAndTransfers() {
+        // Admins on every shared list (lead decision P2): the owner of a plain list can make an admin without a trip's AI switch.
+        val list = asOwner(trip = false, canMakeAdmins = false)
         assertEquals(
-            listOf(Action.SET_EDITOR, Action.SET_VIEWER, Action.TRANSFER, Action.REMOVE),
+            listOf(Action.SET_EDITOR, Action.SET_VIEWER, Action.MAKE_ADMIN, Action.TRANSFER, Action.REMOVE),
             MembershipRules.actions(editorRow, list),
         )
         assertEquals(
-            listOf(Action.SET_EDITOR, Action.SET_VIEWER, Action.TRANSFER, Action.REMOVE),
+            listOf(Action.SET_EDITOR, Action.SET_VIEWER, Action.MAKE_ADMIN, Action.TRANSFER, Action.REMOVE),
             MembershipRules.actions(viewerRow, list),
         )
+    }
+
+    /** On a list in a group `canManageAdmins` and `canTransfer` are false (docs/groups/DESIGN.md §4 §3.31): the owner manages members, and leaving or handing over is the group's. */
+    @Test
+    fun aListInAGroupLeavesAdminsAndOwnershipToTheGroup() {
+        val inGroup = asOwner(trip = false).copy(canManageAdmins = false, canTransfer = false, isInGroup = true)
+        assertEquals(listOf(Action.SET_EDITOR, Action.SET_VIEWER, Action.REMOVE), MembershipRules.actions(editorRow, inGroup))
+        assertEquals(emptyList(), MembershipRules.actions(adminRow, inGroup), "a grouped list's admins are its group's")
+        assertEquals(MembershipRules.Leave.ViaGroup, MembershipRules.leave(inGroup, null))
+        // Someone who is not the owner still just leaves, and a plain list's owner is unchanged.
+        assertEquals(MembershipRules.Leave.Enabled, MembershipRules.leave(inGroup.copy(me = editor), null))
+        assertEquals(MembershipRules.Leave.Enabled, MembershipRules.leave(asOwner(trip = false), admin))
     }
 
     @Test
@@ -206,5 +219,23 @@ class MembershipRulesTests {
         assertEquals(MembershipRules.Leave.Enabled, MembershipRules.leave(asOwner(), admin))
         assertEquals(MembershipRules.Leave.Hidden, MembershipRules.leave(Viewer.legacy(owner, true, true, false), null))
         assertEquals(MembershipRules.Leave.Enabled, MembershipRules.leave(asMember(editor), null))
+    }
+
+    /**
+     * Admins on every shared list (lead decision P2, docs/groups/DESIGN.md D9): on a plain list or a group the owner makes an editor or a
+     * viewer an admin without a trip's AI switch, an admin can step down, and only the owner touches an admin.
+     */
+    @Test
+    fun `admins work on a plain shared list too`() {
+        val plain = asOwner(trip = false, canMakeAdmins = false)
+        assertTrue(Action.MAKE_ADMIN in MembershipRules.actions(editorRow, plain))
+        assertTrue(Action.MAKE_ADMIN in MembershipRules.actions(viewerRow, plain))
+        assertTrue(Action.MAKE_ADMIN !in MembershipRules.actions(ownerRow, plain))
+        // A trip's still needs its switch.
+        assertTrue(Action.MAKE_ADMIN !in MembershipRules.actions(editorRow, asOwner(trip = true, canMakeAdmins = false)))
+        // An admin of a plain list steps down; nobody but the owner removes the admin role.
+        val asPlainAdmin = asAdmin().copy(isTrip = false)
+        assertEquals(listOf(Action.STEP_DOWN), MembershipRules.actions(adminRow, asPlainAdmin))
+        assertEquals(emptyList(), MembershipRules.actions(Row(admin, "editor", isAdmin = true), asPlainAdmin.copy(me = editor)))
     }
 }

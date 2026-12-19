@@ -312,20 +312,30 @@ test("members state: every member reads it; the flags say who may do what and wh
   } finally { await f.db.close(); }
 });
 
-test("a plain list has no delegated admins: its owner manages members, as before", async () => {
+test("a plain list's delegated admins (lead decision P2): only the owner appoints them; they manage non-admins", async () => {
   const f = await membersFixture();
   try {
     refused(assert, await f.setRole(editor, viewer, "editor", L), "42501", ADMINS_ONLY_MEMBERS, "not_admin");
     refused(assert, await f.remove(editor, viewer, L), "42501", ADMINS_ONLY_MEMBERS, "not_admin");
     // Ada administers the trip, not this list (she isn't on it).
     refused(assert, await f.setRole(tripAdmin, viewer, "editor", L), "42501", NOT_ON_LIST, "forbidden");
-    // A grant written on a plain list (only the trip RPC writes them, and it refuses plain lists) counts for nothing.
-    await f.db.query("INSERT INTO trip_admins(trip_id,user_id) VALUES ($1,$2)", [L, editor]);
-    refused(assert, await f.setRole(editor, viewer, "editor", L), "42501", ADMINS_ONLY_MEMBERS, "not_admin");
-    assert.equal((await f.setRole(owner, viewer, "editor", L)).ok, true);
-    assert.equal((await f.remove(owner, viewer, L)).ok, true);
+    // Before 20261219100000 a plain list had no delegated admins; the owner now appoints them, as on a trip.
+    refused(assert, await f.setAdmin(editor, viewer, true, L), "42501", "Only trip admins can do this", "forbidden");
+    assert.equal((await f.setAdmin(owner, editor, true, L)).ok, true);
+    const state = (await f.members(editor, L)).data;
+    assert.deepEqual([state.canManageMembers, state.canManageAdmins, state.canTransfer, state.successorId], [true, false, false, editor]);
+    assert.deepEqual(state.members.map(m => [m.userId, m.isAdmin]), [[owner, false], [editor, true], [viewer, false]]);
+    assert.equal((await f.members(owner, L)).data.canManageAdmins, true);
+    // Eddie, an admin now, manages Vera; only Olive changes or removes Eddie.
+    assert.equal((await f.setRole(editor, viewer, "editor", L)).ok, true);
+    assert.equal((await f.setRole(editor, viewer, "viewer", L)).ok, true);
+    refused(assert, await f.setAdmin(editor, viewer, true, L), "42501", OWNER_ONLY, "owner_only");
+    assert.equal((await f.remove(editor, viewer, L)).ok, true);
     assert.deepEqual(Object.keys(await f.roles(L)).sort(), [owner, editor].sort());
-    refused(assert, await f.setAdmin(owner, editor, true, L), "22023", "Invalid trip AI request");
+    // Made a viewer, he loses the grant (list_shares_demote_trip_admin), and with it the rights.
+    assert.equal((await f.setRole(owner, editor, "viewer", L)).ok, true);
+    assert.deepEqual((await f.db.query("SELECT user_id FROM trip_admins WHERE trip_id=$1", [L])).rows, []);
+    refused(assert, await f.setRole(editor, owner, "editor", L), "42501", ADMINS_ONLY_MEMBERS, "not_admin");
   } finally { await f.db.close(); }
 });
 
