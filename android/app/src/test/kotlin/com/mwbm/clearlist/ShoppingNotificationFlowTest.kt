@@ -127,6 +127,8 @@ class ShoppingNotificationFlowTest {
 
     private fun Notification.text() = extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString()
 
+    private fun Notification.subText() = extras.getCharSequence(NotificationCompat.EXTRA_SUB_TEXT)?.toString()
+
     private fun stored(listId: UUID) = runBlocking { items.items("", listId) }.map { it.toDomain() }
 
     /** The seeded Groceries with Milk collected and Bread to get. */
@@ -174,8 +176,10 @@ class ShoppingNotificationFlowTest {
         startShopping()
         waitFor { notice() != null }
         val shopping = notice()!!
-        assertEquals("Next: Bread", shopping.title())
-        assertEquals("1 of 2 items · 🍞 Bakery", shopping.text())
+        // DESIGN §6.6: "🛒 Groceries · 1 left", then "Next: Bread".
+        assertEquals("🛒 Groceries · 1 left", shopping.title())
+        assertEquals("Next: Bread", shopping.text())
+        assertEquals("1 of 2 items · 🍞 Bakery", shopping.subText())
         assertTrue(shopping.flags and Notification.FLAG_ONGOING_EVENT != 0)
         val row = shopping.actions.single()
         assertEquals("○ Bread", row.title.toString())
@@ -185,7 +189,8 @@ class ShoppingNotificationFlowTest {
         waitFor { stored(listId).single { it.name == "Bread" }.isChecked }
         waitFor { runBlocking { purchases.all() }.any { it.itemName == "bread" && it.listName == "Groceries" } }
         waitFor { shows("2 of 2 items") }
-        waitFor { notice()?.title() == "All collected" }
+        waitFor { notice()?.text() == "All collected" }
+        assertEquals("🛒 Groceries · Done", notice()?.title())
         assertTrue(notice()!!.actions.isNullOrEmpty())
 
         compose.onNodeWithText("Done Shopping").performClick()
@@ -193,7 +198,7 @@ class ShoppingNotificationFlowTest {
         val last = notice()!!
         assertEquals(ShoppingNotices.LINGER_MILLIS, last.timeoutAfter)
         assertFalse(last.flags and Notification.FLAG_ONGOING_EVENT != 0)
-        assertEquals("2 of 2 items", last.text())
+        assertEquals("2 of 2 items", last.subText())
         compose.onNodeWithText("Finish").performClick()
         waitFor { !shoppingShows() }
         // Left to go on its own after the five seconds.

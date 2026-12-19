@@ -511,6 +511,13 @@ class StringResourcesTest {
         private const val NEW_WIDGETS_P2B_COPY: String =
             "New widget copy, OWNER REVIEW (docs/widgets/DESIGN.md section 4.8), from the iOS widgets of branch local/widgets-p2b-ios, not merged yet"
 
+        /**
+         * "Code for a Watch" in the share sheet (docs/widgets/DESIGN.md §8.6, W37): new copy awaiting the owner's review, which iOS's
+         * twin (P3-I4) words in its own file. The button is hidden while the switch for standalone watches is off (DESIGN §13).
+         */
+        private const val NEW_WATCH_CODE_COPY: String =
+            "New copy for Code for a Watch, OWNER REVIEW (docs/widgets/DESIGN.md section 8.6); hidden while standalone watches are off"
+
         /** The reason the widget's Style row copy is here: new copy awaiting the owner's review (docs/widgets/DESIGN.md §4.8), which iOS words the same in its own edit menu. */
         private const val NEW_WIDGET_STYLE_COPY: String =
             "New copy for the widget Style row and Hide on Lock Screen, OWNER REVIEW (docs/widgets/DESIGN.md section 4.8); iOS words them in its edit menu"
@@ -536,6 +543,12 @@ class StringResourcesTest {
                 "widget_style_soft" to NEW_WIDGET_STYLE_COPY,
                 "widget_style_compact" to NEW_WIDGET_STYLE_COPY,
                 "widget_hide_on_lock_screen" to NEW_WIDGET_STYLE_COPY,
+                "share_code_for_watch" to NEW_WATCH_CODE_COPY,
+                "share_watch_code_note" to NEW_WATCH_CODE_COPY,
+                "share_watch_code_expires" to NEW_WATCH_CODE_COPY,
+                "share_watch_code_expired" to NEW_WATCH_CODE_COPY,
+                "share_watch_code_new" to NEW_WATCH_CODE_COPY,
+                "share_error_watch_code" to NEW_WATCH_CODE_COPY,
                 // Widgets P2 (docs/widgets/DESIGN.md W23, W25, §4.8; OWNER REVIEW): Android's own words.
                 "widget_hidden" to "what a screen reader hears for names hidden on a lock screen host (iOS: privacySensitive)",
                 "widget_today_name" to NEW_WIDGETS_P2B_COPY,

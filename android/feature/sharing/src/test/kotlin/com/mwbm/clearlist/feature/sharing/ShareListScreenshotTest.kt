@@ -54,6 +54,11 @@ class ShareListScreenshotTest(
     @Test
     fun ownerLarge() = capture("share-owner-large", ShareListSamples.owner(), SheetDetent.Large)
 
+    /** "Code for a Watch" beside the invite links, with both switches on (docs/widgets/DESIGN.md §8.6; OWNER REVIEW copy). */
+    @Test
+    fun ownerWatchCode() =
+        capture("share-owner-watchcode", ShareListSamples.owner().copy(watchCode = WatchCodeUi(available = true)), SheetDetent.Large)
+
     @Test
     fun member() = capture("share-member", ShareListSamples.member())
 

@@ -21,6 +21,16 @@
     <string name="share_error_role">Couldn\'t Change Role</string>
     <string name="share_error_remove">Couldn\'t Remove Member</string>
     <string name="share_error_stop">Couldn\'t Stop Sharing</string>
+    <!--
+        "Code for a Watch" (docs/widgets/DESIGN.md §8.6, W37): all OWNER REVIEW, and none of it a promise. The row shows only while the
+        app's switch for standalone watches is on, and the server's.
+    -->
+    <string name="share_code_for_watch">Code for a Watch</string>
+    <string name="share_watch_code_note">Type this code on the watch. It works once.</string>
+    <string name="share_watch_code_expires">Expires in %1$s</string>
+    <string name="share_watch_code_expired">This code has expired.</string>
+    <string name="share_watch_code_new">New Code</string>
+    <string name="share_error_watch_code">Couldn\'t Make a Code</string>
     <!-- Android only: its dialogs' Cancel, which iOS's confirmationDialog adds itself. -->
     <string name="share_cancel">Cancel</string>
     <!-- Signed out (:142-167). -->

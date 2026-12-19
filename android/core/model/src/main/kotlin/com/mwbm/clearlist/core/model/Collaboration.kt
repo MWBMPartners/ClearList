@@ -74,6 +74,9 @@ public enum class ListAlertKind(
 
     /** An admin reviewed ticks: the ticker is told (lead decision P6, docs/groups/DESIGN.md §3.3). */
     REVIEWED("reviewed"),
+
+    /** Counts for other members' shopping notices (docs/widgets/DESIGN.md W28; API_CONTRACT §3.12): never batched, counts only. */
+    PROGRESS("progress"),
 }
 
 /** `list_activity.action`, as the server's CHECK allows (API_CONTRACT §7.6). */

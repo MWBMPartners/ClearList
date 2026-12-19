@@ -31,7 +31,7 @@ public data class NowNextPost(
     val rootId: String,
     val stopId: String,
     val day: String,
-    /** [NowNextText.caption]: "Next · Tower of London · 11:00". */
+    /** [NowNextText.nextTitle]: "Next: Tower of London 11:00". */
     val title: String,
     /** [NowNextText.ongoingText]. */
     val text: String,
@@ -40,6 +40,8 @@ public data class NowNextPost(
     val accentColorHex: String,
     /** The plan's start: the notification times itself out then. */
     val start: Instant,
+    /** `clearlist://directions?trip=&plan=` for a plan with a place with coordinates ([NowNextText.directionsLink]): the "Directions" action. */
+    val directionsLink: String? = null,
 )
 
 /** Where the ongoing notification and its alarms live: Android's notification manager and AlarmManager. */
@@ -249,11 +251,12 @@ public class NowNextNotices(
                     rootId = plan.tripId,
                     stopId = plan.stopId,
                     day = plan.day,
-                    title = NowNextText.caption(plan.name, plan.start, zone, locale(), use24Hour()),
+                    title = NowNextText.nextTitle(plan.name, plan.start, zone, locale(), use24Hour()),
                     text = NowNextText.ongoingText(plan, phase, trip, locale(), use24Hour()),
                     countdownTo = Instant.ofEpochSecond(countdown),
                     accentColorHex = trip.accentColorHex,
                     start = Instant.ofEpochSecond(plan.start),
+                    directionsLink = NowNextText.directionsLink(plan),
                 ),
             )
             prefs.putString(POSTED_KEY, plan.id)

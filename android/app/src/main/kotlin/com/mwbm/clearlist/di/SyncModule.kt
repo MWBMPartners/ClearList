@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.di
 
 import android.content.Context
+import com.mwbm.clearlist.BuildConfig
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.FxRates
 import com.mwbm.clearlist.core.data.InviteSharing
@@ -8,6 +9,7 @@ import com.mwbm.clearlist.core.data.NutritionCacheStore
 import com.mwbm.clearlist.core.data.NutritionRepository
 import com.mwbm.clearlist.core.data.PaymentLinksRepository
 import com.mwbm.clearlist.core.data.PendingItemDelete
+import com.mwbm.clearlist.core.data.RpcWatchCodes
 import com.mwbm.clearlist.core.data.SharedBills
 import com.mwbm.clearlist.core.data.SharedListAccountTransitions
 import com.mwbm.clearlist.core.data.SharedListBackend
@@ -23,6 +25,7 @@ import com.mwbm.clearlist.core.data.TripAiStore
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.VoteCache
 import com.mwbm.clearlist.core.data.VoteOutbox
+import com.mwbm.clearlist.core.data.WatchCodes
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.InviteTokenStore
@@ -232,4 +235,9 @@ object SyncModule {
         outgoing: OutgoingShare,
         @ApplicationScope scope: CoroutineScope,
     ): InviteSharing = InviteSharing(tokens, outgoing, scope)
+
+    /** "Code for a Watch" in the share sheet, behind the build's `WATCH_STANDALONE` switch (off until the owner decides, DESIGN §13). */
+    @Provides
+    @Singleton
+    fun watchCodes(rpc: SupabaseRpc): WatchCodes = RpcWatchCodes(rpc, BuildConfig.WATCH_STANDALONE)
 }

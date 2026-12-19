@@ -218,7 +218,11 @@ class NotesAlertsFlowTest {
     private fun sent(
         method: String,
         path: String,
-    ) = project.sent.filter { it.method == method && it.path.startsWith(path) }
+    ) = project.sent.filter { it.method == method && it.path.startsWith(path) && !it.isProgress() }
+
+    /** The counts report for other members' shopping notices (W28), which these tests aren't about. */
+    private fun AssignmentsGraphTest.Sent.isProgress() =
+        path.startsWith("/functions/v1/list-notify") && body.orEmpty().contains("\"kind\":\"progress\"")
 
     private fun AssignmentsGraphTest.Sent.json(): JsonObject = Json.parseToJsonElement(checkNotNull(body)).jsonObject
 

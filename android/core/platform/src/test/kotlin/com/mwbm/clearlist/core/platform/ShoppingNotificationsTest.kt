@@ -7,17 +7,21 @@ import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.ShoppingNotices
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ListColors
 import com.mwbm.clearlist.core.featureslogic.LiveItem
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveStart
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
 import com.mwbm.clearlist.core.featureslogic.ShoppingMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -84,9 +88,10 @@ class ShoppingNotificationsTest {
         activities.start(start, state)
         val notification = checkNotNull(shown())
         assertEquals(ClearlistNotifications.SHOPPING, notification.channelId)
-        assertEquals("Next: Bananas", notification.text(NotificationCompat.EXTRA_TITLE))
-        assertEquals("1 of 4 items · 🍎 Produce", notification.text(NotificationCompat.EXTRA_TEXT))
-        assertEquals("Shopping · Groceries", notification.text(NotificationCompat.EXTRA_SUB_TEXT))
+        // DESIGN §6.6 (OWNER REVIEW): "🛒 Groceries · 3 left" over "Next: Bananas".
+        assertEquals("🛒 Groceries · 3 left", notification.text(NotificationCompat.EXTRA_TITLE))
+        assertEquals("Next: Bananas", notification.text(NotificationCompat.EXTRA_TEXT))
+        assertEquals("1 of 4 items · 🍎 Produce", notification.text(NotificationCompat.EXTRA_SUB_TEXT))
         assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING))
         assertEquals("1/4", notification.shortCriticalText)
@@ -107,8 +112,8 @@ class ShoppingNotificationsTest {
     fun `before Android 16 it's a standard ongoing notification with the extra line and a progress bar`() {
         activities.start(start, state)
         val notification = checkNotNull(shown())
-        assertEquals("Next: Bananas", notification.text(NotificationCompat.EXTRA_TITLE))
-        assertEquals("1 of 4 items · 🍎 Produce\nAisle 0/3 · ~£2.95", notification.text(NotificationCompat.EXTRA_BIG_TEXT))
+        assertEquals("🛒 Groceries · 3 left", notification.text(NotificationCompat.EXTRA_TITLE))
+        assertEquals("Next: Bananas\n1 of 4 items · 🍎 Produce\nAisle 0/3 · ~£2.95", notification.text(NotificationCompat.EXTRA_BIG_TEXT))
         assertEquals(4, notification.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
         assertEquals(1, notification.extras.getInt(Notification.EXTRA_PROGRESS))
         assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
@@ -141,8 +146,8 @@ class ShoppingNotificationsTest {
         val notification = checkNotNull(shown())
         assertFalse(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertEquals(ShoppingNotices.LINGER_MILLIS, notification.timeoutAfter)
-        assertEquals("Groceries", notification.text(NotificationCompat.EXTRA_TITLE))
-        assertEquals("2 of 4 items", notification.text(NotificationCompat.EXTRA_TEXT))
+        assertEquals("🛒 Groceries · 2 left", notification.text(NotificationCompat.EXTRA_TITLE))
+        assertEquals("2 of 4 items", notification.text(NotificationCompat.EXTRA_SUB_TEXT))
         assertTrue(notification.actions.isNullOrEmpty())
         assertNull(notices.shownShopping())
     }
@@ -154,8 +159,40 @@ class ShoppingNotificationsTest {
         assertEquals(ShoppingNotices.Notice(start, state, "user-a"), read)
         // A fresh service, as in a process started for the tap.
         ShoppingActivityService(notices) { "user-a" }.reflectTap(list, "BANANAS", checked = true)
-        assertEquals("Next: Mango", checkNotNull(shown()).text(NotificationCompat.EXTRA_TITLE))
+        assertEquals("Next: Mango", checkNotNull(shown()).text(NotificationCompat.EXTRA_TEXT))
         assertEquals(2, notices.shownShopping()?.state?.checkedCount)
+    }
+
+    @Test
+    fun `the shared lists it shows are read back with it, so a live push in a new process finds them`() {
+        val shared = start.copy(sharedListIds = listOf(list.lowercase()))
+        activities.start(shared, state)
+        assertEquals(listOf(list.lowercase()), notices.shownShopping()?.start?.sharedListIds)
+        // The same service, as the messaging service's: a live push's counts redraw it, names and rows untouched.
+        ShoppingActivityService(notices) { "user-a" }.remoteCounts(3, 5, listOf(java.util.UUID.fromString(list)))
+        val notification = checkNotNull(shown())
+        assertEquals("🛒 Groceries · 2 left", notification.text(NotificationCompat.EXTRA_TITLE))
+        assertEquals("Next: Bananas", notification.text(NotificationCompat.EXTRA_TEXT))
+        assertEquals("3 of 5 items · 🍎 Produce", notification.text(NotificationCompat.EXTRA_SUB_TEXT))
+        assertEquals(1, manager.activeNotifications.size)
+    }
+
+    @Test
+    fun `the colour is the list's in the app's style, as the app draws it`() {
+        fun colour(style: String): Int {
+            val styled = AndroidShoppingNotices(context, { "GBP" }, TapReceiver::class.java, { style })
+            return styled.build(ShoppingNotices.Notice(start, state, "user-a")).color
+        }
+
+        val night = false
+        val expected = { raw: String ->
+            ListColors.of(start.accentColorHex, ClearlistStyle.fromRaw(raw), night).base.toArgb()
+        }
+        for (style in listOf("native", "ledger", "tint", "soft", "compact")) assertEquals(style, expected(style), colour(style))
+        // Ledger draws every list in its own ink, not the list's green.
+        assertNotEquals(colour("native"), colour("ledger"))
+        // An unknown style is Native.
+        assertEquals(colour("native"), colour("glass"))
     }
 
     @Test

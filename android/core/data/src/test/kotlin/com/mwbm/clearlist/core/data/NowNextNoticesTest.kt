@@ -141,6 +141,7 @@ class NowNextNoticesTest {
         name: String = "Plan $id",
         zone: String = "Europe/London",
         reminds: Boolean = true,
+        coordinates: Boolean = false,
     ) = NowNextPlan(
         id = id,
         tripId = tripId,
@@ -152,6 +153,7 @@ class NowNextNoticesTest {
         remindsHere = reminds,
         travelSeconds = travel,
         travelMode = if (travel == null) null else TravelMode.WALK,
+        hasCoordinates = coordinates,
     )
 
     private fun show(vararg plans: NowNextPlan) {
@@ -182,12 +184,21 @@ class NowNextNoticesTest {
             assertEquals(tripId, post.rootId)
             assertEquals(stopId, post.stopId)
             assertEquals(day1, post.day)
-            assertEquals("Next · Plan p1 · ${NowNextText.time(base + 7_200, london, uk, true)}", post.title)
+            assertEquals("Next: Plan p1 ${NowNextText.time(base + 7_200, london, uk, true)}", post.title)
+            assertNull(post.directionsLink, "A plan with no place has nothing to direct to")
             assertEquals("Leave by ${NowNextText.time(base + 6_300, london, uk, true)} · 15 min walking", post.text)
             assertEquals(instant(base + 6_300), post.countdownTo, "Counting down to leave-by")
             assertEquals("#2DD4BF", post.accentColorHex)
             assertEquals(setOf(Ongoing.LEAVE, Ongoing.START), surface.armed.keys, "The open alarm has done its work")
             assertEquals("p1", prefs.getString(NowNextNotices.POSTED_KEY))
+        }
+
+    @Test
+    fun `a plan with a place carries its directions link, in lowercase ids`() =
+        testScope.runTest {
+            show(plan("p1", base + 3_000, coordinates = true))
+            notices().refresh()
+            assertEquals("clearlist://directions?trip=$tripId&plan=p1", surface.posts.single().directionsLink)
         }
 
     @Test

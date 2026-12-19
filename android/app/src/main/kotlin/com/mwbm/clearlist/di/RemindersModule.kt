@@ -1,6 +1,8 @@
 package com.mwbm.clearlist.di
 
 import android.content.Context
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.DueReminderAlarms
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
@@ -91,12 +93,13 @@ object RemindersModule {
         store: ListStore,
         auth: AuthClient,
         prefs: PreferenceStore,
+        settings: AppSettings,
         clock: Clock,
     ): EventCountdownNotices =
         EventCountdownNotices(
             activeLists = store::activeLists,
             accountScope = auth.account.map { it.lease.scope },
-            surface = AndroidEventCountdown(context, EventCountdownReceiver::class.java),
+            surface = AndroidEventCountdown(context, EventCountdownReceiver::class.java) { settings[AppSetting.APP_STYLE].raw },
             prefs = prefs,
             clock = clock::instant,
         )

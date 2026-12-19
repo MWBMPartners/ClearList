@@ -11,6 +11,8 @@ dependencies {
     // DueReminderAlarms and NotificationPrompt (:core:data) are implemented and used here; the notices are
     // ListNotifications' (:core:features-logic).
     api(project(":core:data"))
+    // The app's style shades a list's colour for the ongoing notices (ListColors).
+    implementation(project(":core:designsystem"))
     // Notification channels and posting (NotificationCompat, NotificationManagerCompat), alarms (AlarmManagerCompat).
     implementation(libs.androidx.core.ktx)
     // The Smart Inbox upload worker (InboxUploadWork): network-constrained, with backoff.
