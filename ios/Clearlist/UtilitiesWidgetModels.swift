@@ -9,6 +9,18 @@
 
 import Foundation
 
+/// The WidgetKit kind strings, one per widget (docs/widgets/DESIGN.md §5, W14).
+nonisolated enum WidgetKinds {
+    static let list = "ClearlistWidget"
+    static let today = "TodayWidget"
+    static let group = "GroupWidget"
+    static let chores = "ChoresWidget"
+    static let inbox = "InboxWidget"
+    static let nowNext = "TripNowNextWidget"
+    /// The kinds the list snapshot feeds (W14: "`writeWidgetData` changed").
+    static let snapshotFed = [list, today, group, chores]
+}
+
 /// A widget's "Style" option: the app's style, or one fixed style (W3). Raw values match the `WidgetStyleOption` AppEnum.
 nonisolated enum WidgetStyleChoice: String, CaseIterable, Sendable {
     case matchApp, native, ledger, tint, soft, compact

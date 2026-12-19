@@ -384,10 +384,27 @@ struct ContentView: View {
         AIExportService.write(lists: aiLists, sections: aiReceiptSections, accountScope: accountScope)
     }
 
+    /// Group roots the account can read, live and not archived (W13): a list-only member's device never stores the root
+    /// (D8), so it has none, and a list there carries neither `groupName` nor `groupID`.
+    static func visibleGroups(in all: [ClearList], accountScope: String) -> [ClearList] {
+        all.filter { $0.isGroup && !$0.isDeleted && !$0.isArchived && $0.isVisible(in: accountScope) }
+    }
+
     /// Group roots' names by id, for the "in {group}" line under a list in companion pickers.
     private func groupNamesByID() -> [UUID: String] {
         let all = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
-        return Dictionary(all.filter { $0.isGroup && !$0.isDeleted }.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return Dictionary(Self.visibleGroups(in: all, accountScope: accountScope).map { ($0.id, $0.name) },
+                          uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The Group widget's groups and their visible lists, in Home order (W9, W13).
+    static func widgetGroups(roots: [ClearList], lists: [WidgetListSnapshot]) -> [WidgetGroupSnapshot] {
+        let known = Set(lists.map(\.id))
+        return ClearList.inHomeOrder(roots).map { root in
+            let id = root.id.uuidString.lowercased()
+            let ids = lists.filter { $0.groupID == id }.map(\.id).filter { known.contains($0) }
+            return WidgetGroupSnapshot(id: id, name: root.name, emoji: root.emoji, accentColorHex: root.accentColorHex, listIDs: ids)
+        }
     }
 
     private func activeLists() -> [ClearList] {
@@ -397,10 +414,20 @@ struct ContentView: View {
     /// What widgets, the Watch and Siri see of `lists`, in list order. Crossed-out
     /// items are left out (decision D3), so every companion row and count ignores
     /// them with no change to the snapshot format or to older Watch builds.
+    ///
+    /// Snapshot v2 (docs/widgets/DESIGN.md §4.2): the app works out what the person may do, with the List Rules and
+    /// `actor`, and the extensions only read it (W10). `groupNames` holds only groups visible to the account (W13).
     static func widgetSnapshots(of lists: [ClearList], accountScope: String,
-                                groupNames: [UUID: String] = [:]) -> [WidgetListSnapshot] {
-        lists.map { list in
-            WidgetListSnapshot(
+                                groupNames: [UUID: String] = [:],
+                                actor: ((ClearList) -> ItemActor)? = nil,
+                                me: String? = nil) -> [WidgetListSnapshot] {
+        let me = me?.lowercased()
+        return lists.map { list in
+            let who = actor?(list) ?? list.itemActor(isAdmin: false, userID: me)
+            let rules = list.rules
+            let isAdmin = ItemRules.canReview(who)
+            let groupName = list.groupID.flatMap { groupNames[$0] }
+            return WidgetListSnapshot(
                 id:             list.id.uuidString,
                 name:           list.name,
                 emoji:          list.emoji,
@@ -411,22 +438,65 @@ struct ContentView: View {
                 estimatedSpend: ServerBounds.amount(list.estimatedTotal),
                 eventDate:      list.eventDate,
                 items:          list.orderedItems.filter { !$0.isCrossedOut }.map { item in
-                    WidgetItemSnapshot(
-                        id:        item.id.uuidString,
-                        name:      item.name,
-                        emoji:     ItemEmoji.shown(for: item) ?? "",
-                        quantity:  ServerBounds.quantity(item.quantity),
-                        unit:      item.unit,
-                        isChecked: item.isChecked,
-                        category:  item.category.rawValue,
-                        isPending: item.isTickPending ? true : nil
-                    )
+                    widgetItem(item, list: list, actor: who, rules: rules, isAdmin: isAdmin, me: me)
                 },
                 accountScope: accountScope,
                 isReadOnly: list.isSharedViewer,
-                groupName: list.groupID.flatMap { groupNames[$0] }
+                groupName: groupName,
+                groupID: groupName == nil ? nil : list.groupID?.uuidString.lowercased(),
+                listType: list.listType.rawValue,
+                isShared: list.isSharedRemotely,
+                canAdd: ItemRules.canAdd(who, rules),
+                isAdmin: isAdmin,
+                needsApproval: list.isSharedRemotely && rules.tickApproval
             )
         }
+    }
+
+    private static func widgetItem(_ item: ListItem, list: ClearList, actor: ItemActor, rules: ListRules,
+                                   isAdmin: Bool, me: String?) -> WidgetItemSnapshot {
+        let facts = item.ruleFacts
+        // What a tap does now (W10): the tick outcome on an unticked item, `canUntick` on a ticked one.
+        let tick: String
+        if actor.isViewer {
+            tick = "refused"
+        } else if item.isChecked {
+            tick = ItemRules.canUntick(actor, rules, facts) ? "allowed" : "refused"
+        } else {
+            switch ItemRules.tick(actor, rules, facts) {
+            case .allowed: tick = "allowed"
+            case .pending: tick = "pending"
+            case .refused: tick = "refused"
+            }
+        }
+        let pending = item.isTickPending
+        let mine = pending && me != nil && item.tickPendingBy == me
+        // The ticker's name goes only to an admin or to the ticker (W12).
+        let pendingBy = pending && (isAdmin || mine) ? item.tickPendingName.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) } : nil
+        // The adder is shown on shared lists when known to be someone else: an unknown author stays unnamed.
+        let adder: String? = {
+            guard list.isSharedRemotely, let by = item.addedBy, !by.isEmpty,
+                  let author = item.addedByUserID, author.lowercased() != me else { return nil }
+            return ServerBounds.text(by, limit: ServerBounds.displayNameLength)
+        }()
+        return WidgetItemSnapshot(
+            id:        item.id.uuidString,
+            name:      item.name,
+            emoji:     ItemEmoji.shown(for: item) ?? "",
+            quantity:  ServerBounds.quantity(item.quantity),
+            unit:      item.unit,
+            isChecked: item.isChecked,
+            category:  item.category.rawValue,
+            isPending: pending ? true : nil,
+            tick:      tick,
+            pendingMine: mine ? true : nil,
+            pendingBy: pendingBy,
+            pendingAt: pending ? item.tickPendingAt : nil,
+            addedBy:   adder,
+            assignee:  item.assignedTo.flatMap { $0.isEmpty ? nil : ServerBounds.text($0, limit: ServerBounds.displayNameLength) },
+            assignedToMe: me != nil && item.assignedToUserID?.lowercased() == me ? true : nil,
+            dueAt:     item.dueDate
+        )
     }
 
     /// Writes list summaries (for Share Extension / AppIntent) and full snapshots
@@ -438,15 +508,21 @@ struct ContentView: View {
         }, accountScope: accountScope)
 
         // Full snapshots — widget rendering
-        let snapshots = Self.widgetSnapshots(of: allLists, accountScope: accountScope, groupNames: groupNamesByID())
+        let engine = SharedListSyncEngine.shared
+        let snapshots = Self.widgetSnapshots(of: allLists, accountScope: accountScope, groupNames: groupNamesByID(),
+                                             actor: { engine.itemActor(for: $0) }, me: engine.myUserIDForRules)
+        let allStored = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+        let groups = Self.widgetGroups(roots: Self.visibleGroups(in: allStored, accountScope: accountScope), lists: snapshots)
 
         // Grocery list ID — used by Siri intents and Watch to find the primary grocery list
         let primary = CompanionInboxApplier.primaryWritableList(in: allLists, preferredID: nativeGroceryListID)
         let primaryID = primary.flatMap { $0.listType == .grocery ? $0.id.uuidString : nil } ?? ""
 
+        // Each change reloads only the kinds it feeds (W14).
         let widgetChanged = AppGroupService.writeWidgetData(snapshots, accountScope: accountScope)
         let groceryChanged = AppGroupService.writeGroceryListID(primaryID, accountScope: accountScope)
-        if widgetChanged || groceryChanged { WidgetCenter.shared.reloadAllTimelines() }
+        let groupsChanged = AppGroupService.writeWidgetGroups(groups, accountScope: accountScope)
+        WidgetReloads.reload(widgetData: widgetChanged, groceryList: groceryChanged, groups: groupsChanged)
         // Compared with what the Watch last received, not with the App Group: an
         // intent's optimistic snapshot edit already reloaded widgets but not the Watch.
         WatchConnectivityService.shared.sendListsToWatch(snapshots, groceryListID: primaryID, accountScope: accountScope)

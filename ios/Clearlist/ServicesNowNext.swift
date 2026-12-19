@@ -401,12 +401,12 @@ final class NowNextService {
         self.publish = publish ?? { NowNextService.publishToWidget($0, accountScope: $1) }
     }
 
-    static let widgetKind = "TripNowNextWidget"
+    static let widgetKind = WidgetKinds.nowNext
 
     static func publishToWidget(_ entries: [NowNextEntry], accountScope: String) -> Bool {
         let changed = AppGroupService.writeNowNext(entries, accountScope: accountScope)
         #if canImport(WidgetKit)
-        if changed { WidgetCenter.shared.reloadTimelines(ofKind: widgetKind) }
+        if changed { WidgetReloads.reloadNowNext() }
         #endif
         return changed
     }

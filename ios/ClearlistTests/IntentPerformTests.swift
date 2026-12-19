@@ -53,7 +53,7 @@ final class IntentSandbox {
     }
 
     static func item(_ name: String, checked: Bool = false, emoji: String = "🛒") -> WidgetItemSnapshot {
-        WidgetItemSnapshot(id: "i-\(name)", name: name, emoji: emoji, quantity: 1, unit: "each", isChecked: checked)
+        WidgetItemSnapshot(id: "i-\(name)", name: name, emoji: emoji, quantity: 1, unit: "each", isChecked: checked, tick: "allowed")
     }
 
     static func list(_ name: String, id: String? = nil, readOnly: Bool = false, pinned: Bool = false,

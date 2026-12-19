@@ -133,6 +133,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				ModelsEnums.swift,
+				ModelsItemRules.swift,
 				UtilitiesAppGroup.swift,
 				UtilitiesExtensions.swift,
 				UtilitiesStyleCore.swift,
@@ -192,6 +193,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				AppIntentsToggleItemIntent.swift,
+				ModelsItemRules.swift,
 				ModelsShoppingActivity.swift,
 				UtilitiesAppGroup.swift,
 				UtilitiesCurrency.swift,
