@@ -337,6 +337,7 @@ class CompanionReviewsTest {
     fun `failures are sorted the way W18 says they are`() =
         runTest {
             val late = checkNotNull(runCatching { withTimeout(1.milliseconds) { delay(1_000) } }.exceptionOrNull())
+
             fun classify(error: Throwable) = ReviewFailure.classify(error)
             assertEquals(ReviewFailure.NETWORK, classify(IOException("offline")))
             assertEquals(ReviewFailure.NETWORK, classify(late))

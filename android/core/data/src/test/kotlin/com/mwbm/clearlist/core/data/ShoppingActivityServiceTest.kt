@@ -303,9 +303,17 @@ class ShoppingActivityServiceTest {
             assertEquals(0, notices.shopping?.state?.checkedCount)
         }
 
-    private fun nextId(): String? = notices.shopping?.state?.nextItem?.id
+    private fun nextId(): String? =
+        notices.shopping
+            ?.state
+            ?.nextItem
+            ?.id
 
-    private fun rowIds(): List<String>? = notices.shopping?.state?.currentAisleItems?.map { it.id }
+    private fun rowIds(): List<String>? =
+        notices.shopping
+            ?.state
+            ?.currentAisleItems
+            ?.map { it.id }
 
     @Test
     fun `after a live push the pulled list moves the notice's next item on`() =
