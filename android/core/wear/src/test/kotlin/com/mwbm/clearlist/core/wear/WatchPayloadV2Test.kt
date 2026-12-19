@@ -159,4 +159,32 @@ class WatchPayloadV2Test {
         outbox.activate("bob")
         assertEquals(AppStyle.NATIVE, cache.style())
     }
+
+    @Test
+    fun `the context carries v2 and keeps the old keys`() {
+        val nowNext = WatchNowNext.encode(listOf(plan("Colosseum")))
+        val map = PhoneListsContext("alice", byteArrayOf(1), "g", 2.0, version = 2, style = "soft", nowNext = nowNext).toMap()
+        assertEquals(2, map["v"])
+        assertEquals("soft", map["style"])
+        assertEquals("alice", map["accountScope"])
+        assertEquals("g", map["groceryListID"])
+        assertEquals(2.0, map["timestamp"])
+        assertTrue(map["lists"] is ByteArray && map["nowNext"] is ByteArray)
+    }
+
+    @Test
+    fun `keys with nothing to say are left out`() {
+        val map =
+            PhoneListsContext(
+                "alice",
+                byteArrayOf(1),
+                "",
+                2.0,
+                version = 2,
+                style = null,
+                nowNext = WatchNowNext.encode(emptyList()),
+            ).toMap()
+        assertTrue("style" !in map)
+        assertEquals("[]", (map["nowNext"] as ByteArray).toString(Charsets.UTF_8))
+    }
 }
