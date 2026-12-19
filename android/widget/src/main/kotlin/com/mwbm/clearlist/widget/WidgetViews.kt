@@ -101,7 +101,7 @@ internal fun fixed(points: Float): TextUnit {
     return (points / scale).sp
 }
 
-private fun weight(
+internal fun weight(
     bold: Boolean = false,
     medium: Boolean = false,
 ): FontWeight =
@@ -113,7 +113,7 @@ private fun weight(
 
 /** An SF Symbol as iOS sizes it beside text of [points] (the design system's Material Symbols box, 1.25 × the size). */
 @Composable
-private fun Symbol(
+internal fun Symbol(
     name: String,
     points: Float,
     tint: ColorProvider,
@@ -361,7 +361,7 @@ internal fun SmallWidget(
 
 /** The list's colour as a dot before its name (Native and Compact; "the list colour as a dot"). */
 @Composable
-private fun Marker(
+internal fun Marker(
     skin: WidgetSkin,
     context: Context,
 ) {
@@ -600,7 +600,7 @@ internal const val PLUS_TAG: String = "widget-plus"
 
 /** A name chip: the style's shape, a short name in `chipText` (iOS `WidgetChip`). */
 @Composable
-private fun Chip(
+internal fun Chip(
     skin: WidgetSkin,
     text: String,
     /** The gap before it, as padding on a box of its own, so it takes no background and the row's children stay few. */
@@ -631,7 +631,7 @@ private fun Chip(
 
 /** The header's rule: iOS `Divider()` (a hairline) or Ledger's 1 pt rule; Tint and Soft draw none. */
 @Composable
-private fun HeaderRule(skin: WidgetSkin) {
+internal fun HeaderRule(skin: WidgetSkin) {
     val color = skin.palette.headerRule ?: return
     val width = skin.metrics.headerRule
     if (width <= 0.dp) return
@@ -640,7 +640,7 @@ private fun HeaderRule(skin: WidgetSkin) {
 
 /** A hairline between rows, where the style draws them (Ledger, Compact). */
 @Composable
-private fun RowSeparator(skin: WidgetSkin) {
+internal fun RowSeparator(skin: WidgetSkin) {
     val color = skin.palette.rowSeparator ?: return
     if (!skin.metrics.rowSeparators) return
     Box(GlanceModifier.fillMaxWidth().height(0.5.dp).background(color)) {}
@@ -648,7 +648,7 @@ private fun RowSeparator(skin: WidgetSkin) {
 
 /** The rows' ground: Soft's `surface` panel, nesting in the widget's corner; the other styles draw none. */
 @Composable
-private fun RowsPanel(
+internal fun RowsPanel(
     skin: WidgetSkin,
     content: @Composable () -> Unit,
 ) {
@@ -684,9 +684,9 @@ private const val CHUNK = 4
 
 /** [rows] one under another, each drawn by [row] with its index. */
 @Composable
-private fun RowsColumn(
-    rows: List<WidgetRow>,
-    row: @Composable (index: Int, row: WidgetRow) -> Unit,
+internal fun <T> RowsColumn(
+    rows: List<T>,
+    row: @Composable (index: Int, row: T) -> Unit,
 ) {
     Column(GlanceModifier.fillMaxWidth()) {
         rows.withIndex().chunked(CHUNK).forEach { chunk ->
@@ -851,7 +851,7 @@ internal fun LargeWidget(
 
 /** The 4 pt bullet of a row the person can't change (S18), in a slot of [slot] points. */
 @Composable
-private fun Bullet(
+internal fun Bullet(
     skin: WidgetSkin,
     slot: Float,
 ) {
@@ -868,6 +868,37 @@ private const val BULLET_POINTS: Float = 4f
 
 /** A refused row's bullet. */
 internal const val BULLET_TAG: String = "widget-bullet"
+
+/**
+ * A row's leading glyph (iOS `WidgetCheckbox`) of [points]: a circle to tick, a tick, a clock while it waits for approval, or a
+ * bullet where the person can't change it (S18). The List, Today and Chores widgets draw it the same way.
+ */
+@Composable
+internal fun RowGlyph(
+    skin: WidgetSkin,
+    state: WidgetRowState,
+    points: Float,
+) {
+    val context = LocalContext.current
+    val p = skin.palette
+    val m = skin.metrics
+    val density = context.resources.displayMetrics.density
+    when (state) {
+        WidgetRowState.PENDING -> Symbol("clock", points, ColorProvider(skin.solid(context, p.pending)))
+        WidgetRowState.REFUSED -> Bullet(skin, points)
+        WidgetRowState.UNTICKED -> {
+            val outline = p.checkboxOutline.resolve(context)
+            val box = remember(outline, m, density, points) { shapeBitmap(m.checkboxShape, points, m.checkboxStroke, outline, density) }
+            Image(ImageProvider(box), contentDescription = null, modifier = GlanceModifier.size(points.dp))
+        }
+        WidgetRowState.TICKED -> {
+            val fill = p.checkboxTicked.resolve(context)
+            val knockout = p.container.resolve(context)
+            val ticked = remember(fill, knockout, m, density, points) { tickedBitmap(m.checkboxShape, points, fill, knockout, density) }
+            Image(ImageProvider(ticked), contentDescription = null, modifier = GlanceModifier.size(points.dp))
+        }
+    }
+}
 
 /**
  * One item (iOS `Button(intent: ToggleItemIntent(…))` where a tap does something): its glyph (a circle to tick, a tick, a clock
@@ -904,31 +935,8 @@ private fun LargeRow(
             base
         }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        val density = context.resources.displayMetrics.density
         // The glyph and the gaps are one child each (padding, not spacers): Glance draws at most ten children in a row.
-        Box(GlanceModifier.padding(end = 8.dp)) {
-            when (row.state) {
-                WidgetRowState.PENDING -> Symbol("clock", m.checkboxPoints, ColorProvider(skin.solid(context, p.pending)))
-                WidgetRowState.REFUSED -> Bullet(skin, m.checkboxPoints)
-                WidgetRowState.UNTICKED -> {
-                    val outline = p.checkboxOutline.resolve(context)
-                    val box =
-                        remember(outline, m, density) {
-                            shapeBitmap(m.checkboxShape, m.checkboxPoints, m.checkboxStroke, outline, density)
-                        }
-                    Image(ImageProvider(box), contentDescription = null, modifier = GlanceModifier.size(m.checkboxPoints.dp))
-                }
-                WidgetRowState.TICKED -> {
-                    val fill = p.checkboxTicked.resolve(context)
-                    val knockout = p.container.resolve(context)
-                    val ticked =
-                        remember(fill, knockout, m, density) {
-                            tickedBitmap(m.checkboxShape, m.checkboxPoints, fill, knockout, density)
-                        }
-                    Image(ImageProvider(ticked), contentDescription = null, modifier = GlanceModifier.size(m.checkboxPoints.dp))
-                }
-            }
-        }
+        Box(GlanceModifier.padding(end = 8.dp)) { RowGlyph(skin, row.state, m.checkboxPoints) }
         Text(
             hidden(row.item.emoji, hide),
             style = TextStyle(fontSize = fixed(m.largeEmoji)),

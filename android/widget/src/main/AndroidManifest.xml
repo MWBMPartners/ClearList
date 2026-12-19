@@ -17,6 +17,54 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/clearlist_widget_info" />
         </receiver>
+        <!-- The Today widget (iOS TodayWidget): the launcher sends its updates here; WidgetUpdates redraws it. -->
+        <receiver
+            android:name=".today.TodayWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_today_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/today_widget_info" />
+        </receiver>
+        <!-- The Group widget (iOS GroupWidget). -->
+        <receiver
+            android:name=".group.GroupWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_group_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/group_widget_info" />
+        </receiver>
+        <!-- The Chores widget (iOS ChoresWidget): Approve and a chore's tick are Glance actions that run in the app's process. -->
+        <receiver
+            android:name=".chores.ChoresWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_chores_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/chores_widget_info" />
+        </receiver>
+        <!-- The Smart Inbox widget (iOS InboxWidget): a count, never content. -->
+        <receiver
+            android:name=".inbox.InboxWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_inbox_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/inbox_widget_info" />
+        </receiver>
         <!--
             The Now and Next widget (iOS TripNowNextWidget): the launcher sends its updates here; NowNextWidgetUpdates redraws
             it at each leave-by and start.
@@ -42,6 +90,18 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:label="@string/widget_select_list"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <!-- Today's and the Smart Inbox's configuration: the Style row alone (SelectListActivity's screen). -->
+        <activity
+            android:name=".today.TodayConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/widget_today_name"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter>

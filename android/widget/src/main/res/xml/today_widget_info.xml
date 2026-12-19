@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The Today widget (iOS TodayWidget): small, medium or large by the space the launcher gives it, as the List widget is (TodayWidget.kt).
+    It starts small, 2 x 2. WidgetUpdates redraws it, so it never asks for a timer update. It may sit on a lock screen host (Android 15+
+    tablets, docs/widgets/DESIGN.md W24), where "Hide on Lock Screen" can redact its names (W25).
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.mwbm.clearlist.widget.today.TodayConfigActivity"
+    android:description="@string/widget_today_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:previewLayout="@layout/glance_default_loading_layout"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|keyguard"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

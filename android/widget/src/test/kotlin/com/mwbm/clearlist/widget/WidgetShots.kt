@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
@@ -24,7 +25,6 @@ import java.time.Instant
  * small, medium and large at 170 × 170, 364 × 170 and 364 × 382 on a 402 × 874 screen, drawn as the launcher draws them (Glance's
  * RemoteViews applied to views). Every screenshot test of the List widget draws through here.
  */
-@OptIn(ExperimentalGlanceRemoteViewsApi::class)
 internal fun captureWidgets(
     path: String,
     data: WidgetData,
@@ -32,6 +32,23 @@ internal fun captureWidgets(
     dark: Boolean,
     now: Instant = Instant.parse("2026-10-30T09:41:00Z"),
     hide: Boolean = false,
+) = captureBodies(path, dark) { WidgetBody(data, null, now, look, hide) }
+
+/** The three sizes (small, medium, large), as the gallery lays them out, and the small one alone. */
+internal val ALL_SIZES: List<DpSize> = listOf(DpSize(170.dp, 170.dp), DpSize(364.dp, 170.dp), DpSize(364.dp, 382.dp))
+internal val SMALL_ONLY: List<DpSize> = ALL_SIZES.take(1)
+
+/**
+ * A golden of any widget: [body] drawn at each of [sizes], stacked as iOS's gallery stacks them (20 apart, the widest 19 in, centred
+ * between the status bar and the home indicator), as the launcher draws them. The Today, Group, Chores and Smart Inbox goldens
+ * are made here.
+ */
+@OptIn(ExperimentalGlanceRemoteViewsApi::class)
+internal fun captureBodies(
+    path: String,
+    dark: Boolean,
+    sizes: List<DpSize> = ALL_SIZES,
+    body: @Composable () -> Unit,
 ) {
     if (dark) RuntimeEnvironment.setQualifiers("+night")
     ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
@@ -40,22 +57,13 @@ internal fun captureWidgets(
 
             fun px(dp: Int) = (dp * density).toInt()
             val screen = FrameLayout(activity).apply { setBackgroundColor(if (dark) Color.BLACK else 0xFFF2F2F7.toInt()) }
-            // iOS's gallery: the three tiles stacked 20 apart, the widest 19 in, centred between the status bar (62)
-            // and the home indicator (34).
             val top = 62 + (874 - 62 - 34 - 762) / 2
-            listOf(
-                Triple(DpSize(170.dp, 170.dp), 19, top),
-                Triple(DpSize(364.dp, 170.dp), 19, top + 190),
-                Triple(DpSize(364.dp, 382.dp), 19, top + 380),
-            ).forEach { (size, x, y) ->
-                val views =
-                    runBlocking {
-                        GlanceRemoteViews().compose(activity, size) { WidgetBody(data, null, now, look, hide) }.remoteViews
-                    }
+            sizes.forEachIndexed { index, size ->
+                val views = runBlocking { GlanceRemoteViews().compose(activity, size) { body() }.remoteViews }
                 val widget: View = views.apply(activity, screen)
                 val params = FrameLayout.LayoutParams(px(size.width.value.toInt()), px(size.height.value.toInt()))
-                params.leftMargin = px(x)
-                params.topMargin = px(y)
+                params.leftMargin = px(19)
+                params.topMargin = px(top + index * 190)
                 screen.addView(widget, params)
             }
             activity.setContentView(

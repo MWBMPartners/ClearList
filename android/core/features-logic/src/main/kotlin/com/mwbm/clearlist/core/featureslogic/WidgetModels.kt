@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.featureslogic
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 
 // The widget derivations of docs/widgets/DESIGN.md §4.4, line for line with iOS `UtilitiesWidgetModels.swift`. Each function is pure
 // and takes `now` and a time zone where the date matters. The List, Today, Group, Chores and Inbox widgets work out their content
@@ -47,6 +48,54 @@ public data class NowNextEntry(
 
 /** Where the next plan stands, read from dates (iOS `NowNextPhase`'s list rules). */
 public object NowNextEntries {
+    /**
+     * What Today reads of the Now and Next feed (iOS `NowNextService`'s entries): the plans [NowNext.snapshotPlans] holds that
+     * belong to a trip in [trips], each with its words at the plan's own time.
+     */
+    public fun of(
+        plans: List<NowNextPlan>,
+        trips: Map<String, NowNextTrip>,
+        now: Long,
+        locale: Locale = Locale.getDefault(),
+        use24Hour: Boolean? = null,
+    ): List<NowNextEntry> =
+        NowNext.snapshotPlans(plans, now).mapNotNull { plan ->
+            val trip = trips[plan.tripId] ?: return@mapNotNull null
+            val zone = NowNextText.zoneOf(plan)
+            NowNextEntry(
+                tripID = plan.tripId,
+                tripName = trip.name,
+                tripEmoji = trip.emoji,
+                accentColorHex = trip.accentColorHex,
+                stopID = plan.stopId,
+                day = plan.day,
+                planID = plan.id,
+                planName = plan.name,
+                start = Instant.ofEpochSecond(plan.start),
+                leaveBy = NowNext.leaveBy(plan)?.let(Instant::ofEpochSecond),
+                caption = NowNextText.caption(plan.name, plan.start, zone, locale, use24Hour),
+                startText = NowNextText.time(plan.start, zone, locale, use24Hour),
+                journey = NowNextText.journey(plan),
+                modeSymbol = null,
+            )
+        }
+
+    /** The words and countdown target of [entry] at [now] (iOS `NowNextPhase(start:leaveBy:now:)`). */
+    public fun phase(
+        entry: NowNextEntry,
+        now: Instant,
+    ): NowNext.Phase {
+        val leave = entry.leaveBy
+        if (leave != null) {
+            if (now < leave) return NowNext.Phase.LeaveIn(leave.epochSecond)
+            return if (now < entry.start) NowNext.Phase.TimeToLeave(entry.start.epochSecond) else NowNext.Phase.StartingNow
+        }
+        return if (now < entry.start) NowNext.Phase.StartsIn(entry.start.epochSecond) else NowNext.Phase.StartingNow
+    }
+
+    /** The link a Next row opens: the plan's day. */
+    public fun link(entry: NowNextEntry): String = TripDayLink.url(entry.tripID, entry.stopID, entry.day)
+
     /** The entry to show at [now]: the first whose start is after it. */
     public fun current(
         entries: List<NowNextEntry>,
@@ -438,5 +487,79 @@ public object LiveActivityRows {
         if (limit <= 0) return emptyList()
         val list = snapshot.firstOrNull { it.id == listId } ?: return emptyList()
         return list.items.filter { !it.isChecked && it.tick != ItemRules.TICK_REFUSED }.take(limit)
+    }
+}
+
+/** A failure line the Chores widget shows (iOS `WidgetNotice`, W18): it runs out at [until]. */
+public data class WidgetNotice(
+    /** "chores". */
+    val kind: String,
+    val text: String,
+    val until: Instant,
+) {
+    public companion object {
+        public const val CHORES: String = "chores"
+
+        /** How long a notice stays (W18). */
+        public val LIFETIME: Duration = Duration.ofHours(1)
+
+        /** The newest notice of [kind] that hasn't run out at [now], or null. */
+        public fun live(
+            notices: List<WidgetNotice>,
+            kind: String,
+            now: Instant,
+        ): WidgetNotice? = notices.filter { it.kind == kind && it.until > now }.maxByOrNull { it.until }
+    }
+}
+
+/** A review waiting for the app to send it (iOS `ReviewQueueItem`, W18, W19). */
+public data class ReviewQueueItem(
+    val listId: String,
+    val itemIds: List<String>,
+    /** "confirm" or "reject". */
+    val action: String,
+    val requestedAt: Instant,
+)
+
+/** The Chores widget's optimistic approvals (W18): items the person approved that the server hasn't answered for yet. */
+public object WidgetApprovals {
+    /**
+     * [data] with the items whose ids are in [approved] shown as approved: ticked, no longer waiting, and offered as allowed. The
+     * widget reads Room, so this stands where iOS writes the optimistic state to its snapshot file; it ends when the review is
+     * answered (or refused and put back) and the store holds the truth.
+     */
+    public fun show(
+        data: WidgetData,
+        approved: Set<String>,
+    ): WidgetData {
+        if (approved.isEmpty()) return data
+        val ids = approved.map { it.lowercase() }.toSet()
+        if (data.lists.none { list -> list.items.any { it.id.lowercase() in ids } }) return data
+        return data.copy(
+            lists =
+                data.lists.map { list ->
+                    if (list.items.none { it.id.lowercase() in ids }) {
+                        list
+                    } else {
+                        list.copy(
+                            items =
+                                list.items.map {
+                                    if (it.id.lowercase() !in ids) {
+                                        it
+                                    } else {
+                                        it.copy(
+                                            isChecked = true,
+                                            isPending = false,
+                                            tick = ItemRules.TICK_ALLOWED,
+                                            pendingMine = null,
+                                            pendingBy = null,
+                                            pendingAt = null,
+                                        )
+                                    }
+                                },
+                        )
+                    }
+                },
+        )
     }
 }
