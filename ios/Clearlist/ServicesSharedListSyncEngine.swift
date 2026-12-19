@@ -2861,6 +2861,13 @@ final class SharedListSyncEngine: ObservableObject {
             predicate: #Predicate<ClearList> { $0.id == listID }
         )
         let matches = (try? context.fetch(descriptor)) ?? []
+        #if DEBUG
+        // A gallery or UI-test list seeded for `uitest-votes` is shown while signed out (`ClearList.isVisible`), so the
+        // engine finds it too: a seeded transfer or leave then changes the list the sheet shows.
+        if let seeded = matches.first(where: { $0.isSharedRemotely && $0.isVisible(in: supabase.accountScope) && $0.sharedAccountScope == "uitest-votes" }) {
+            return seeded
+        }
+        #endif
         return matches.first { $0.isSharedRemotely && $0.sharedAccountScope == supabase.accountScope }
             ?? matches.first { !$0.isSharedRemotely && $0.backupAccountScope == supabase.accountScope }
     }
