@@ -67,8 +67,37 @@ public data class ListColors(
      * and on every lightened dark-mode base under 4.5:1.
      */
     public val onBase: Color,
+    /**
+     * Tint's widget wash, the container of a Tint widget: a colour white text reads on at 6:1 (no other shade of the list's
+     * colour carries white; DESIGN W6). Style-free.
+     */
+    public val widgetFill: Color,
+    /** Soft's widget ring and "+" fill: the list's colour washed toward white. Decoration only (DESIGN W6). Style-free. */
+    public val pastel: Color,
 ) {
     public companion object {
+        /** White text on [widgetFill] reads at this ratio in light mode (DESIGN W6). */
+        private const val WIDGET_FILL_CONTRAST = 6.0
+
+        /** The dark canvas of Tint, which [widgetFill] takes in dark mode. */
+        private val TINT_DARK_CANVAS = Rgb.fromHex("#121216")
+
+        /** Tint's wash for white text (iOS `WidgetColorMaths.widgetFill`, DESIGN W6): light, or 30% toward Tint's dark canvas. */
+        public fun widgetFill(
+            hex: String,
+            darkMode: Boolean,
+        ): Color {
+            val rgb = Rgb.fromHex(hex)
+            val light = Contrast.readable(Rgb.fromHex(rgb.mixed(Rgb.BLACK, 0.28).hex), Rgb.WHITE, WIDGET_FILL_CONTRAST)
+            return if (darkMode) light.mixed(TINT_DARK_CANVAS, 0.3).toColor() else light.toColor()
+        }
+
+        /** Soft's pastel (iOS `WidgetColorMaths.pastel`, DESIGN W6): 40% toward white, or 30% in dark mode. */
+        public fun pastel(
+            hex: String,
+            darkMode: Boolean,
+        ): Color = Rgb.fromHex(hex).mixed(Rgb.WHITE, if (darkMode) 0.3 else 0.4).toColor()
+
         public fun of(
             hex: String,
             style: ClearlistStyle,
@@ -88,6 +117,8 @@ public data class ListColors(
             val base = baseColor(hex, style, darkMode)
             val onTile = onTile(hex, style, darkMode)
             val onBase = onBase(hex, style, darkMode)
+            val widgetFill = widgetFill(hex, darkMode)
+            val pastel = pastel(hex, darkMode)
             val black = Rgb.BLACK
             val white = Rgb.WHITE
             return when (style) {
@@ -101,6 +132,8 @@ public data class ListColors(
                         title = mix(black to 0.3, white to 0.2),
                         onTile = onTile,
                         onBase = onBase,
+                        widgetFill = widgetFill,
+                        pastel = pastel,
                     )
                 // UtilitiesStyle.swift:296-301: the theme's own accent.
                 ClearlistStyle.LEDGER -> {
@@ -113,6 +146,8 @@ public data class ListColors(
                         title = text,
                         onTile = onTile,
                         onBase = onBase,
+                        widgetFill = widgetFill,
+                        pastel = pastel,
                     )
                 }
                 // UtilitiesStyle.swift:302-307
@@ -125,6 +160,8 @@ public data class ListColors(
                         title = fixed(0x17171C, 0xF2F2F5),
                         onTile = onTile,
                         onBase = onBase,
+                        widgetFill = widgetFill,
+                        pastel = pastel,
                     )
                 // UtilitiesStyle.swift:308-312
                 ClearlistStyle.SOFT ->
@@ -136,6 +173,8 @@ public data class ListColors(
                         title = fixed(0x1E1E24, 0xEFEFF2),
                         onTile = onTile,
                         onBase = onBase,
+                        widgetFill = widgetFill,
+                        pastel = pastel,
                     )
                 // UtilitiesStyle.swift:313-317
                 ClearlistStyle.COMPACT ->
@@ -147,6 +186,8 @@ public data class ListColors(
                         title = fixed(0x16161A, 0xECECEF),
                         onTile = onTile,
                         onBase = onBase,
+                        widgetFill = widgetFill,
+                        pastel = pastel,
                     )
             }
         }

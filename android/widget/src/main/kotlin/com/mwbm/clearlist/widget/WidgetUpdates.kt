@@ -16,15 +16,20 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.featureslogic.WidgetContent
 import com.mwbm.clearlist.core.featureslogic.WidgetData
+import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -57,6 +62,8 @@ public class WidgetUpdates(
             // The Now and Next widget follows its own feed (M9a); it is started here so one call keeps every widget in step.
             val graph = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
             NowNextWidgetUpdates(context, graph.nowNextFeed().data, clock).follow(this)
+            // A new app style redraws every widget (DESIGN W2): the ones set to Match App take it.
+            followStyle(this, graph.appSettings().flow(AppSetting.APP_STYLE)) { redrawStyled(context) }
             publishPreview()
             lists.data.debounce(SETTLE).collect { data ->
                 if (placed(context).isEmpty()) return@collect
@@ -89,6 +96,22 @@ public class WidgetUpdates(
 
         internal const val PERIODIC_WORK = "clearlist.widget.refresh"
         internal const val REDRAW_WORK = "clearlist.widget.redraw"
+
+        /** Calls [redraw] on each change of the app's style [style] after the one it starts with. */
+        internal fun followStyle(
+            scope: CoroutineScope,
+            style: Flow<AppStyle>,
+            redraw: suspend () -> Unit,
+        ): Job =
+            scope.launch {
+                style.distinctUntilChanged().drop(1).collect { redraw() }
+            }
+
+        /** Redraws every placed List and Now and Next widget, whatever changed about their look. */
+        internal suspend fun redrawStyled(context: Context) {
+            ClearlistWidget().updateAll(context)
+            TripNowNextWidget().updateAll(context)
+        }
 
         /** The widgets on the home screen now. */
         public suspend fun placed(context: Context): List<GlanceId> =

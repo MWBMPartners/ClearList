@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.widget
 
+import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.CompanionToggles
 import com.mwbm.clearlist.core.data.NowNextFeed
 import com.mwbm.clearlist.core.data.WidgetLists
@@ -20,6 +21,9 @@ public interface WidgetEntryPoint {
     public fun companionToggles(): CompanionToggles
 
     public fun clock(): Clock
+
+    /** The app's settings: the style widgets follow (`APP_STYLE`, DESIGN W2). */
+    public fun appSettings(): AppSettings
 
     /** What the Now and Next widget shows (M9a T6). */
     public fun nowNextFeed(): NowNextFeed

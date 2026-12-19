@@ -669,12 +669,12 @@ Content margins are the system's. On iOS that is 16 pt and `contentMarginsDisabl
 | Teal `#2DD4BF` | `#176E63` | `#16524C` | `#81E5D9` | `#6CE1D2` |
 | Coral `#FF6B6B` | `#A24444` | `#773536` | `#FFA6A6` | `#FF9797` |
 | Emerald `#34C759` | `#1D7032` | `#1A542A` | `#85DD9B` | `#71D88B` |
-| Blue `#007AFF` | `#0058B8` | `#054387` | `#66AFFF` | `#4CA2FF` |
+| Blue `#007AFF` | `#0058B8` | `#054387` | `#66AFFF` | `#4DA2FF` |
 | Indigo `#5856D6` | `#3F3E9A` | `#323172` | `#9B9AE6` | `#8A89E2` |
-| Amber `#FFCC00` | `#765E00` | `#584707` | `#FFE066` | `#FFDB4C` |
+| Amber `#FFCC00` | `#765E00` | `#584707` | `#FFE066` | `#FFDB4D` |
 | Rose `#FF2D55` | `#B8203D` | `#861C31` | `#FF8199` | `#FF6C88` |
 | Violet `#AF52DE` | `#7E3BA0` | `#5E2F77` | `#CF97EB` | `#C786E8` |
-| Orange `#FF9500` | `#905300` | `#6A4007` | `#FFBF66` | `#FFB54C` |
+| Orange `#FF9500` | `#905300` | `#6A4007` | `#FFBF66` | `#FFB54D` |
 | Slate `#636366` | `#474749` | `#37373A` | `#A1A1A3` | `#929294` |
 
 If an implementer's formula gives a different value, the formula in W6 wins. Fix the table in the same change.
@@ -1716,3 +1716,24 @@ Only one question has no safe default.
 | S90 per-style visual spec | §3 |
 | S91 SCOPE.md and this table | `SCOPE.md`, §14 |
 | S92 open questions | §13 |
+
+## Build notes (WA-1)
+
+What Android Phase 1 (P1-A1, P1-A2) did where the real code differed from the design. Read this before P2-A3, which draws on the same files.
+
+- **§3.5 table.** Four values were off by one in the last hex digit of `pastel` dark: Blue `#4DA2FF`, Amber `#FFDB4D`, Orange `#FFB54D`. The formula (W6: 30% toward white, then round half away from zero; 255 × 0.3 is exactly 76.5) wins, as the table's own rule says. The table is fixed. iOS's `WidgetStyleTokensTests` must pin the same values: Swift's `rounded()` gives the same bytes.
+- **`widgetFill` and `pastel` are style-free** and live on `ListColors` as two more fields (`ListColors.of(...).widgetFill`) and as the functions `ListColors.widgetFill(hex, dark)` and `pastel(hex, dark)`. The `readable` step is `Contrast.readable(Rgb, Rgb, minimum)`, a port of `AccentContrast.readable` that rounds each 2% step to bytes, as iOS's `hex` does.
+- **Shared package.** `WidgetLook.kt` holds `WidgetStyleChoice`, `WidgetStyleResolver`, `WidgetPalette`, `WidgetMetrics` and the state keys `clearlist.widget.style` and `clearlist.widget.hideLocked` (`WidgetStateKeys`). Palette roles are Glance `ColorProvider`s, so Material You can use `GlanceTheme.colors`; pieces drawn as bitmaps (ring, checkbox, dot) resolve them with `getColor(context)`. Image tints can't be translucent (SRC_ATOP darkens), so those use `flatten` over the container.
+- **Material You** needs `androidx.glance:glance-material3` (added to the version catalog, same version as Glance). The resolver turns Material You into Native below API 31 but the chooser still offers it, as W3 lists it; below 31 it draws Native. Goldens run at the Robolectric default SDK (the project's target), not a pinned API 34.
+- **WidgetColors.kt is deleted.** Native's container keeps `#EFEFF0` / `#1C1C1F`. The helpers that survived (`faded`, the flat blend, the budget ring's orange and red) moved to `WidgetLook.kt`.
+- **Native changed on purpose.** §3.1 specifies roles the old widget didn't have or draws with other tokens, so every Native golden moved: the list-colour dot before the name, the ring and checkbox in `ListColors.base` (the list's colour darkened 22% in light mode, lightened 15% in dark) in place of the raw hex, `textSecondary` for secondary text, and the header rule from the `separator` token.
+- **Content is unchanged.** P1 restyles; "N left", the mini ring and the chips come with P2-A3. The medium header keeps "2 of 8" and the large rows keep their ticking. The medium widget's accent line is drawn on Native and Material You only (§3.3).
+- **Row counts.** Compact shows 5 medium and 12 large rows. `WidgetContent.medium` and `large` take a `rowLimit` (default 4 and 8). Glance draws at most ten children in a column, so rows go in columns of four (`RowsColumn`).
+- **Checkbox and ring strokes** are drawn as bitmaps so §3.1's widths (1, 1.5 and 2 pt; Ledger's square) can be exact; the old `circle` symbol had one weight. Ledger's butt caps and Soft's pastel are in the ring bitmap.
+- **Glance weights.** Glance has Normal, Medium and Bold only, so "semibold" stays Bold and "medium" Medium as before; counts use `FontFamily.Monospace` in Ledger and Compact.
+- **Now and Next.** The big line is Ledger's ink or Tint's white; Native and Material You keep iOS's `readable(hex, on: black or white)`; Soft and Compact take readable against their own container. The widget gained a configuration activity (it had none) so the Style row can be offered: `trip_now_next_widget_info.xml` names `SelectListActivity`, `reconfigurable|configuration_optional`, and the activity shows the Style row alone when its widget is Now and Next. It closes on a pick, as that is the whole choice.
+- **The Hide switch** is stored (`clearlist.widget.hideLocked`) and shown only when the host category is the keyguard, which no Android widget declares yet (P2-A3 adds the category and draws the redaction). Its Roborazzi golden exists (`select-list-keyguard-*`).
+- **Copy (OWNER REVIEW).** New strings in `widget/res/values/strings.xml`: "Style", "Choose how the widget looks.", "Match App uses the style chosen in ClearList's settings.", the seven choice names and "Hide on Lock Screen". The footer states what Match App does and promises nothing else. Not yet translated, like the strings beside them.
+- **Goldens.** Native keeps every original state under its original name; the other looks (Ledger, Tint, Soft, Compact, Material You) are `<state>-<style>-<mode>.png` for the List widget in `widget`, `widget-countdown`, `widget-budget`, `widget-pending` and `widget-empty`, plus `widget-twelve-compact-*`; for Now and Next in `leave-in`, `starts-in` and `empty`. The chooser has `select-list-style-<choice>-<mode>` for each of the seven choices and `select-list-keyguard-<mode>`. The rest of §11.4's states belong to Phase 2 with their content. Classes: `WidgetScreenshotTest` and `TripNowNextWidgetScreenshotTest` (Native, unchanged apart from `awaitDrawn`), `WidgetLooksScreenshotTest`, `WidgetTwelveScreenshotTest`, `NowNextLooksScreenshotTest`, `SelectListStyleScreenshotTest`.
+- **Existing goldens that changed (all 34, each by the design's roles).** The 22 in `widget/` (`widget`, `-preview`, `-budget`, `-over`, `-countdown`, `-timer`, `-time`, `-viewonly`, `-done`, `-pending`, `-empty`, each light and dark): the dot, `ListColors.base` ring and checkboxes, `textSecondary`, the header rule, Native's medium accent line. The 8 in `now-next/`: secondary text and the empty state's colours. The 4 in `select-list/` (light, dark, group light, group dark): the Style section under the list.
+- **Capture timing.** Under load a Roborazzi view capture could come before the paused looper had drawn a frame and record a blank page, on some runs and not others. The screenshot tests now wait for one draw (`awaitDrawn`) before they capture.
