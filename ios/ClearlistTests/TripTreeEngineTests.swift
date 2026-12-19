@@ -634,6 +634,7 @@ extension TreeServer {
     /// `list_items` PATCHes answered as PostgREST does: `id=eq.` picks the row (with `deleted_at=is.null`, only a live
     /// one), its columns take the body's, and its id comes back (`select=id`); no such row, an empty reply. (The
     /// server's own answer to every PATCH is empty, so without this the engine follows each with a full-row upsert.)
+    /// The reply carries the stored `is_checked`, as the real one does for a tick.
     func answersItemPatches() {
         intercept = { [unowned self] request in
             guard request.httpMethod == "PATCH", request.url?.path == "/rest/v1/list_items" else { return nil }
@@ -648,7 +649,11 @@ extension TreeServer {
                 if params["deleted_at"] == "is.null", rows[index]["deleted_at"] is String { break }
                 for (key, value) in fields { self.items[list]?[index][key] = value }
                 self.items[list]?[index]["last_modified_by"] = self.userID
-                return self.reply(200, [["id": id]])
+                // The tick state it stored comes back too: a patch that carries `is_checked` reads it, and a reply
+                // without it reads as a tick the rules refused.
+                var stored: [String: Any] = ["id": id, "is_checked": self.items[list]?[index]["is_checked"] as? Bool ?? false]
+                if let by = self.items[list]?[index]["checked_by_id"] as? String { stored["checked_by_id"] = by }
+                return self.reply(200, [stored])
             }
             return self.reply(200, [[String: Any]]())
         }

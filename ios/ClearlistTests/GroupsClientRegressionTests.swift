@@ -246,10 +246,12 @@ private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 
         device.engine.pushItem(beer, listID: list.id)
         await settle()
-        await settle(device.relaunch())
+        let relaunched = device.relaunch()
+        await settle(relaunched)
 
         #expect(device.item(beerID) == nil, "The refused add is gone here too")
-        #expect(device.engine.itemNotice?.text == NotAddedNotice.text)
+        // The relaunched engine is the one whose pull sees the tombstone (the old one was let go), so it says so.
+        #expect(relaunched.itemNotice?.text == NotAddedNotice.text)
         #expect(itemWrites().filter { $0.hasPrefix("POST") }.count == 1, "It isn't sent again")
     }
 
@@ -271,6 +273,8 @@ private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
         row["group_id"] = lower(group.id)
         row["deleted_at"] = NSNull()
         device.server.lists[lower(newID)] = row
+        // Held only through the group: the server has no membership row of this account on the list itself.
+        device.server.members[lower(newID)] = []
         device.receive("grocery_lists", .insert, record: row, on: group.id)
         await settle()
 

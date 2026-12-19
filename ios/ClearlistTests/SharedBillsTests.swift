@@ -40,6 +40,9 @@ final class BillServer {
     let userID: String
     /// The probe's answer: true has the tables, false is a server without the migration, nil is a 503.
     var hasBills: Bool? = true
+    /// Whether the lists a test puts on the device are also on the server, with this device a member (RLS hides
+    /// them from someone who was removed).
+    var listsVisible = true
     var offline = false
     /// Writes fail with 503 (reads still work).
     var failsWrites = false
@@ -131,6 +134,7 @@ final class BillServer {
             let pair = part.split(separator: "=", maxSplits: 1).map(String.init)
             return (pair[0], pair.count > 1 ? pair[1] : "")
         }, uniquingKeysWith: { first, _ in first })
+        if method == "GET", let answer = listAnswer(table, params) { return answer }
         guard BillTables.names.contains(table) else {
             if table == "clearlist_profiles" { return reply(200, [["display_name": "Me"]]) }
             return reply(method == "GET" ? 200 : 201, [[String: Any]]())
@@ -141,6 +145,25 @@ final class BillServer {
         case "POST": return post(table, body, representation: representation)
         case "PATCH": return patch(table, params, body as? [String: Any] ?? [:], representation: representation)
         default: return reply(405, [String: Any]())
+        }
+    }
+
+    /// The list a bills test puts on the device is on the server too, with this device a member in `role`: the
+    /// engine revokes a shared copy whose list row or membership the server doesn't show.
+    private func listAnswer(_ table: String, _ params: [String: String]) -> (Data, URLResponse)? {
+        let id = params["id"]?.dropFirst(3) ?? params["list_id"]?.dropFirst(3)
+        guard listsVisible, let id, UUID(uuidString: String(id)) != nil else { return nil }
+        let owner = role == "owner" ? userID : samUser
+        switch table {
+        case "grocery_lists" where params["id"] != nil:
+            return reply(200, [["id": String(id), "user_id": owner, "name": "Dinner", "emoji": "🍽️", "list_type": "general",
+                                "accent_color_hex": "#2DD4BF", "updated_at": "2026-11-12T10:00:00.123456+00:00",
+                                "last_modified_by": owner, "deleted_at": NSNull()] as [String: Any]])
+        case "list_shares" where params["list_id"] != nil:
+            var rows: [[String: Any]] = [["id": "m-me", "list_id": String(id), "user_id": userID, "role": role]]
+            if role != "owner" { rows.append(["id": "m-owner", "list_id": String(id), "user_id": owner, "role": "owner"]) }
+            return reply(200, rows)
+        default: return nil
         }
     }
 
@@ -1723,6 +1746,7 @@ private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
         #expect(FileManager.default.fileExists(atPath: cache.path) && device.bills.outbox.count == 2)
 
         // The engine learns I'm off the list: its row is gone for me.
+        device.server.listsVisible = false
         let engine = SharedListSyncEngine(supabase: device.manager, realtime: RealtimeClient(), connectsRealtime: false, bills: device.bills)
         engine.configure(context: context)
         await engine.settle()
