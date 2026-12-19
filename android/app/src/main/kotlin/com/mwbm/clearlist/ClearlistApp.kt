@@ -11,7 +11,10 @@ import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.data.NowNextNotices
+import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.NowNextFeed
 import com.mwbm.clearlist.core.data.WatchCompanion
+import com.mwbm.clearlist.core.data.WatchLooks
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
@@ -55,6 +58,10 @@ class ClearlistApp : Application() {
     @Inject lateinit var watchCompanion: WatchCompanion
 
     @Inject lateinit var widgetLists: WidgetLists
+
+    @Inject lateinit var settings: AppSettings
+
+    @Inject lateinit var nowNextFeed: NowNextFeed
 
     // Built when the first upload runs, not at launch.
     @Inject lateinit var inboxUploader: Lazy<InboxUploader>
@@ -115,7 +122,7 @@ class ClearlistApp : Application() {
         // The launcher's shortcuts follow AI & Automation (iOS's intents refuse while it's off).
         launcherShortcuts.follow(scope)
         // A paired watch gets the widget's lists as they change (iOS sends the Watch its App Group snapshot).
-        watchCompanion.follow(widgetLists.scoped, scope)
+        watchCompanion.follow(widgetLists.scoped, scope, WatchLooks.flow(settings, nowNextFeed.data))
     }
 
     /** Android sets the default locale from the device's again before telling the application of a new configuration. */
