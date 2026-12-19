@@ -48,7 +48,7 @@ public object PushE2E {
         keyFor: (String) -> ByteArray?,
     ): Opened? {
         if (envelope["v"] != "1") return null
-        val cat = envelope["cat"]?.takeIf { it == "list" || it == "inbox" } ?: return null
+        val cat = envelope["cat"]?.takeIf { it == "list" || it == "inbox" || it == "live" } ?: return null
         val kid = envelope["kid"] ?: return null
         val id = envelope["id"] ?: return null
         val nonce = decode(envelope["n"])?.takeIf { it.size == 12 } ?: return null

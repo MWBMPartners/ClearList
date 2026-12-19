@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.platform.AndroidShoppingNotices
+import com.mwbm.clearlist.core.sync.ListAlerts
 import com.mwbm.clearlist.startup.ShoppingTapReceiver
 import dagger.Module
 import dagger.Provides
@@ -34,9 +35,16 @@ object ShoppingModule {
         @ApplicationContext context: Context,
         settings: AppSettings,
         auth: Provider<AuthClient>,
+        alerts: ListAlerts,
     ): ShoppingActivityService =
         ShoppingActivityService(
-            AndroidShoppingNotices(context, { settings[AppSetting.CURRENCY_CODE] }, ShoppingTapReceiver::class.java),
+            AndroidShoppingNotices(
+                context,
+                { settings[AppSetting.CURRENCY_CODE] },
+                ShoppingTapReceiver::class.java,
+                { settings[AppSetting.APP_STYLE].raw },
+            ),
+            alerts,
         ) { auth.get().accountScope }
 
     @Provides

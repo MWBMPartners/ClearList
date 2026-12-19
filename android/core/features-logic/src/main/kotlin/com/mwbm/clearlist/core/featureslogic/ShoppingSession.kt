@@ -337,6 +337,11 @@ public data class ShoppingLiveStart(
     val totalItems: Int,
     val accentColorHex: String,
     val mode: ShoppingMode,
+    /**
+     * The shared lists (lowercase ids) the trip shows that the person can edit: the device registers them for remote counts
+     * (docs/widgets/DESIGN.md W28, W30). Empty for a solo or combined trip with none, and for a receipt scan.
+     */
+    val sharedListIds: List<String> = emptyList(),
 ) {
     /** The starts iOS's `ShoppingActivityService` makes: `solo`, `combined` and `receiptScan` (ShoppingNotice.kt). */
     public companion object

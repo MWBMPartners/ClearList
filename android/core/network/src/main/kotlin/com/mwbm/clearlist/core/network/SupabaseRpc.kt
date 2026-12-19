@@ -42,6 +42,24 @@ public data class AcceptInviteResult(
     val joinedListId: UUID? get() = listId?.takeIf { success == true }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 }
 
+/** A join code as the server makes it (API_CONTRACT §3.43). */
+@Serializable
+public data class JoinCode(
+    /** `ABCDE-FGHJK`. */
+    val code: String,
+    /** `YYYY-MM-DDTHH:MM:SSZ`: 15 minutes on, or the invite's expiry if sooner. */
+    val expiresAt: String,
+)
+
+/** What a failed join-code call means (API_CONTRACT §3.43). */
+public object JoinCodes {
+    /**
+     * The server's switch for standalone watches is off (`0A000 join_codes_off`, matched on the error's code and not the
+     * status), or the server has no such function (404 `PGRST202`): either way the feature isn't there.
+     */
+    public fun isOff(error: SupabaseError.Http): Boolean = error.code == "0A000" || (error.status == 404 && error.code == "PGRST202")
+}
+
 /** RPCs and Edge functions (API_CONTRACT §3), as iOS calls them. */
 public class SupabaseRpc(
     private val config: SupabaseConfig,
@@ -53,6 +71,19 @@ public class SupabaseRpc(
     /** Joins a list. The server checks the token hash, expiry, revocation and use limit, then adds the membership. */
     public suspend fun acceptInvite(token: String): AcceptInviteResult =
         SupabaseRest.decode(rpc("accept_invite", buildJsonObject { put("p_token", token) }), AcceptInviteResult.serializer())
+
+    // Join codes (docs/widgets/DESIGN.md §7.6; API_CONTRACT §3.43)
+
+    /**
+     * Makes a one-time code for a watch to join through [inviteId] (`clearlist_create_join_code`, API_CONTRACT §3.43): ten
+     * symbols shown as `ABCDE-FGHJK`, good for 15 minutes. The code is shown once and never stored or logged. Fails with
+     * [SupabaseError.Http]; [JoinCodes.isOff] says whether the server's switch for standalone watches is off.
+     */
+    public suspend fun createJoinCode(inviteId: UUID): JoinCode =
+        SupabaseRest.decode(
+            rpc("clearlist_create_join_code", buildJsonObject { put("p_invite", Ids.wire(inviteId)) }),
+            JoinCode.serializer(),
+        )
 
     // Push and alerts
 
@@ -83,6 +114,36 @@ public class SupabaseRpc(
 
     public suspend fun unregisterPushDevice(token: String) {
         rpc("clearlist_unregister_push_device", buildJsonObject { put("p_token", token) })
+    }
+
+    /**
+     * Tells the server this device's ongoing shopping notice shows [listIds] (API_CONTRACT §3.4a): the FCM token and no activity
+     * token, so other members' ticks reach it as sealed `live` pushes. Every failure is the caller's to ignore: a server without
+     * the migration answers 404 `PGRST202`, and the notice still runs.
+     */
+    public suspend fun registerLiveActivity(
+        deviceToken: String,
+        listIds: List<UUID>,
+    ) {
+        rpc(
+            "clearlist_register_live_activity",
+            buildJsonObject {
+                put("p_device_token", deviceToken)
+                put("p_kind", "shopping")
+                put("p_lists", JsonArray(listIds.map { JsonPrimitive(Ids.wire(it)) }))
+            },
+        )
+    }
+
+    /** The shopping notice ended (API_CONTRACT §3.4a): idempotent, and only the caller's own row goes. */
+    public suspend fun endLiveActivity(deviceToken: String) {
+        rpc(
+            "clearlist_end_live_activity",
+            buildJsonObject {
+                put("p_device_token", deviceToken)
+                put("p_kind", "shopping")
+            },
+        )
     }
 
     public suspend fun fetchListAlertPrefs(): ListAlertPrefs =
@@ -507,4 +568,15 @@ public class SupabaseListAlertsHost(
     }
 
     override fun hasUnsentItems(listId: UUID): Boolean = unsentItems(listId)
+
+    override suspend fun registerLiveActivity(
+        token: String,
+        listIds: List<UUID>,
+    ) {
+        rpc.registerLiveActivity(token, listIds)
+    }
+
+    override suspend fun endLiveActivity(token: String) {
+        rpc.endLiveActivity(token)
+    }
 }

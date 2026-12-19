@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
+import com.mwbm.clearlist.core.sync.PushE2E
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -93,5 +94,79 @@ class SealedPushTest {
         // A tampered one is the same.
         val tampered = fcm(1) + ("c" to fcm(1).getValue("c").reversed())
         assertEquals("New activity", assertIs<SealedPushAlert.List>(SealedPushAlert.resolve(tampered, keyFor(1))).push.body)
+    }
+
+    // Category `live` (PUSH_E2E.md section 3.9): sealed here with the algorithm of section 2, as the server seals it.
+
+    private val key = ByteArray(32) { (it * 7 + 3).toByte() }
+    private val listA = "11111111-1111-4111-8111-111111111111"
+    private val listB = "22222222-2222-4222-8222-222222222222"
+
+    private fun seal(
+        cat: String,
+        plaintext: String,
+        id: String = "live-1",
+        aadCat: String = cat,
+    ): Map<String, String> {
+        val nonce = ByteArray(12) { it.toByte() }
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, nonce))
+        cipher.updateAAD("clearlist-push:1:$aadCat:$id".toByteArray())
+        val encoder = Base64.getEncoder()
+        return mapOf(
+            "v" to "1",
+            "kid" to PushE2E.kid(key),
+            "cat" to cat,
+            "id" to id,
+            "n" to encoder.encodeToString(nonce),
+            "c" to encoder.encodeToString(cipher.doFinal(plaintext.toByteArray())),
+        )
+    }
+
+    private fun liveJson(
+        checked: String = "7",
+        total: String = "12",
+        lists: String = "$listA,$listB",
+        live: String = "shopping",
+    ) = """{"title":"","body":"","thread":"live","data":{"live":"$live","listIDs":"$lists","checked":"$checked","total":"$total"}}"""
+
+    private val held: (String) -> ByteArray? = { kid -> key.takeIf { kid == PushE2E.kid(key) } }
+
+    @Test
+    fun `a live envelope opens to counts and the lists to pull, and is never an alert`() {
+        val alert = assertIs<SealedPushAlert.Live>(SealedPushAlert.resolve(seal("live", liveJson()), held))
+        assertEquals(7, alert.checked)
+        assertEquals(12, alert.total)
+        assertEquals(listOf(UUID.fromString(listA), UUID.fromString(listB)), alert.listIds)
+        assertTrue(SealedPushAlert.isSealed(seal("live", liveJson())))
+    }
+
+    @Test
+    fun `a live envelope that won't open is dropped, never a generic alert`() {
+        // No key, a tampered tag, or an unknown key id.
+        assertEquals(SealedPushAlert.Dropped, SealedPushAlert.resolve(seal("live", liveJson())) { null })
+        val tampered = seal("live", liveJson()).let { it + ("c" to it.getValue("c").reversed()) }
+        assertEquals(SealedPushAlert.Dropped, SealedPushAlert.resolve(tampered, held))
+        assertEquals(SealedPushAlert.Dropped, SealedPushAlert.resolve(seal("live", liveJson()) + ("kid" to "00000000"), held))
+    }
+
+    @Test
+    fun `the category is bound, so a live envelope relabelled as a list alert fails, and the reverse`() {
+        val relabelled = seal("live", liveJson()) + ("cat" to "list")
+        val alert = assertIs<SealedPushAlert.List>(SealedPushAlert.resolve(relabelled, held))
+        assertEquals("ClearList", alert.push.title)
+        assertEquals("New activity", alert.push.body)
+        assertEquals(SealedPushAlert.Dropped, SealedPushAlert.resolve(seal("list", liveJson()) + ("cat" to "live"), held))
+    }
+
+    @Test
+    fun `a live envelope with counts that make no sense is dropped`() {
+        for (bad in listOf(liveJson(checked = "x"), liveJson(total = "-1"), liveJson(checked = "9", total = "3"), liveJson(live = "trip"))) {
+            assertEquals(SealedPushAlert.Dropped, SealedPushAlert.resolve(seal("live", bad), held), bad)
+        }
+        val noLists = assertIs<SealedPushAlert.Live>(SealedPushAlert.resolve(seal("live", liveJson(lists = "")), held))
+        assertTrue(noLists.listIds.isEmpty())
+        val oneBad = assertIs<SealedPushAlert.Live>(SealedPushAlert.resolve(seal("live", liveJson(lists = "nope,$listA")), held))
+        assertEquals(listOf(UUID.fromString(listA)), oneBad.listIds)
     }
 }

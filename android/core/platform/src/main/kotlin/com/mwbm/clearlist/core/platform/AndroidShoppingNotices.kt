@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -12,10 +13,12 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.graphics.toColorInt
 import com.mwbm.clearlist.core.data.ShoppingNotices
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ListColors
 import com.mwbm.clearlist.core.featureslogic.LiveItem
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveStart
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
@@ -28,7 +31,8 @@ import org.json.JSONObject
  * The shopping notification (iOS's Live Activity, PLAN §6.3) on the `shopping` channel. From Android 16 it's a Live
  * Update: an ongoing notification asking to be promoted, with a [NotificationCompat.ProgressStyle] bar in the list's
  * colour and the count in its status-bar chip; before that, a standard ongoing notification with the same words, the
- * extra line and a progress bar. Both lead with "Next: …" and the next item's emoji in a ring of progress (iOS's
+ * extra line and a progress bar. Both read "🛒 Groceries · 3 left" over "Next: …" (docs/widgets/DESIGN.md §6.6, OWNER REVIEW), in the
+ * list's colour as the app's style draws it, and the next item's emoji in a ring of progress (iOS's
  * lock-screen ring), and carry up to three of the current aisle's rows as actions, each tap going to [tapReceiver]
  * with the row's list, item, state and the account it was shown for ([ShoppingTap]). After Done the last state shows
  * for five seconds; a receipt scan has a notice of its own. Each notice keeps what it shows in its extras, so a tap
@@ -39,6 +43,8 @@ public class AndroidShoppingNotices(
     /** Settings ▸ Currency, for the basket's "~£8.40". */
     private val currencyCode: () -> String,
     private val tapReceiver: Class<out BroadcastReceiver>,
+    /** The app's style (`AppStyle.raw`): the list's colour is the style's shade of it (docs/widgets/DESIGN.md §6.6). */
+    private val styleRaw: () -> String = { ClearlistStyle.NATIVE.raw },
 ) : ShoppingNotices {
     private val manager get() = context.getSystemService(NotificationManager::class.java)
 
@@ -69,16 +75,16 @@ public class AndroidShoppingNotices(
     /** The notification for [notice] (public for the tests, which read what it holds). */
     public fun build(notice: ShoppingNotices.Notice): android.app.Notification {
         val text = ShoppingNotice.of(notice.start, notice.state, currencyCode())
-        val accent = runCatching { text.accentColorHex.toColorInt() }.getOrDefault(DEFAULT_ACCENT)
-        val lines = listOfNotNull(text.detail, text.extra)
+        val accent = accent(text.accentColorHex)
+        val lines = listOfNotNull(text.text, text.subText, text.extra)
         val builder =
             NotificationCompat
                 .Builder(context, ClearlistNotifications.SHOPPING)
                 .setSmallIcon(R.drawable.ic_stat_clearlist)
                 .setColor(accent)
-                .setSubText(text.header)
-                .setContentTitle(text.headline)
-                .setContentText(text.detail)
+                .setSubText(text.subText)
+                .setContentTitle(text.title)
+                .setContentText(text.text)
                 .setLargeIcon(ring(text, accent))
                 .setTicker(text.accessibilityLabel)
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -110,6 +116,15 @@ public class AndroidShoppingNotices(
             text.rows.forEachIndexed { index, row -> builder.addAction(0, row.label, tap(row.item, notice.accountScope, index)) }
         }
         return builder.build()
+    }
+
+    /**
+     * The list's colour as the app's style draws it (`ListColors.of(hex, style, dark).base`, DESIGN §6.6): Ledger's ink, Tint's
+     * and Native's darkened or lightened shades. A colour that doesn't parse is the default blue.
+     */
+    private fun accent(hex: String): Int {
+        val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        return runCatching { ListColors.of(hex, ClearlistStyle.fromRaw(styleRaw()), night).base.toArgb() }.getOrDefault(DEFAULT_ACCENT)
     }
 
     /** A row's tap: the row's list and item, the state it showed and the account, to [tapReceiver]. */
@@ -204,6 +219,7 @@ public class AndroidShoppingNotices(
                     .put("totalItems", start.totalItems)
                     .put("accent", start.accentColorHex)
                     .put("mode", start.mode.name)
+                    .put("shared", JSONArray(start.sharedListIds))
                     .put("account", notice.accountScope)
                     .put("ending", notice.ending)
                     .put("checked", state.checkedCount)
@@ -245,6 +261,8 @@ public class AndroidShoppingNotices(
                         totalItems = json.getInt("totalItems"),
                         accentColorHex = json.getString("accent"),
                         mode = ShoppingMode.valueOf(json.getString("mode")),
+                        sharedListIds =
+                            json.optJSONArray("shared")?.let { array -> (0 until array.length()).map { array.getString(it) } }.orEmpty(),
                     )
                 val items =
                     json.optJSONArray("items")?.let { array ->

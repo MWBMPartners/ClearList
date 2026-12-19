@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.featureslogic.ShoppingLiveStart
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
 import com.mwbm.clearlist.core.featureslogic.ShoppingMode
 import com.mwbm.clearlist.core.featureslogic.receiptScan
+import com.mwbm.clearlist.core.sync.ListAlerts
 import java.util.UUID
 
 /**
@@ -52,6 +53,11 @@ public interface ShoppingNotices {
  */
 public class ShoppingActivityService(
     private val notices: ShoppingNotices,
+    /**
+     * Where a trip on shared lists registers this device for other members' counts (docs/widgets/DESIGN.md W28, W30, API_CONTRACT
+     * §3.4a); null in a build without push.
+     */
+    private val alerts: ListAlerts? = null,
     /** The account whose lists the notice's taps reach (iOS `AppGroupService.activeAccountScope()`). */
     private val accountScope: () -> String,
 ) {
@@ -62,6 +68,9 @@ public class ShoppingActivityService(
     private var receiptScan: ShoppingLiveStart? = null
 
     private var endedStale = false
+
+    /** This trip's shared lists were registered for remote counts, and not yet ended. */
+    private var liveRegistered = false
 
     /** A trip's notice is live in this process. */
     public val isShopping: Boolean get() = shopping != null
@@ -80,6 +89,41 @@ public class ShoppingActivityService(
         notices.dismiss(ShoppingNotices.Kind.SHOPPING)
         shopping = start
         notices.show(ShoppingNotices.Notice(start, state, accountScope()))
+        registerLive(start)
+    }
+
+    /** Tells the server which shared lists this notice shows (iOS `pushTokenUpdates`' register); the lists' ids only. */
+    private fun registerLive(start: ShoppingLiveStart) {
+        val ids = start.sharedListIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+        if (ids.isEmpty()) {
+            endLive()
+            return
+        }
+        alerts?.liveStarted(ids)
+        liveRegistered = alerts != null
+    }
+
+    private fun endLive() {
+        if (!liveRegistered) return
+        liveRegistered = false
+        alerts?.liveEnded()
+    }
+
+    /**
+     * A `live` push (PUSH_E2E.md section 3.9) brought another member's counts: the notice on show for those lists says [checked] of
+     * [total], with the names it already has. Nothing when no trip's notice shows, or it is for other lists. Never posts anything.
+     */
+    public fun remoteCounts(
+        checked: Int,
+        total: Int,
+        listIds: List<UUID>,
+    ) {
+        val shown = notices.shownShopping() ?: return
+        val mine = shown.start.sharedListIds
+        if (mine.isEmpty() || listIds.none { it.toString().lowercase() in mine }) return
+        val count = checked.coerceIn(0, maxOf(total, 0))
+        if (shown.state.checkedCount == count && shown.state.totalItems == total) return
+        notices.show(shown.copy(state = shown.state.copy(checkedCount = count, totalItems = total)))
     }
 
     /** The trip moved on (iOS `update`): only while its notice is live. */
@@ -95,6 +139,7 @@ public class ShoppingActivityService(
     ) {
         val start = shopping ?: return
         shopping = null
+        endLive()
         notices.show(
             ShoppingNotices.Notice(
                 start,
@@ -112,6 +157,7 @@ public class ShoppingActivityService(
     public fun endAll() {
         shopping = null
         receiptScan = null
+        endLive()
         notices.dismiss(ShoppingNotices.Kind.SHOPPING)
         notices.dismiss(ShoppingNotices.Kind.RECEIPT_SCAN)
     }
