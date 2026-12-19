@@ -16,26 +16,37 @@ final class WidgetGalleryUITests: XCTestCase {
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
     }
 
+    // One test per style: ten launches and sixty sections in one test outgrew the per-test time allowance once the Live
+    // Activities section was added (about 350 s against 300 s). Each style still draws every widget, light and dark.
+    @MainActor func testEveryWidgetDrawsInNativeLightAndDark() { drawEveryWidget(in: "native") }
+    @MainActor func testEveryWidgetDrawsInLedgerLightAndDark() { drawEveryWidget(in: "ledger") }
+    @MainActor func testEveryWidgetDrawsInTintLightAndDark() { drawEveryWidget(in: "tint") }
+    @MainActor func testEveryWidgetDrawsInSoftLightAndDark() { drawEveryWidget(in: "soft") }
+    @MainActor func testEveryWidgetDrawsInCompactLightAndDark() { drawEveryWidget(in: "compact") }
+
+    /// Each style in `styles` has its own test above: this keeps the list and the tests from drifting apart.
+    func testEveryStyleHasATest() {
+        XCTAssertEqual(styles, ["native", "ledger", "tint", "soft", "compact"])
+    }
+
     @MainActor
-    func testEveryWidgetDrawsInEveryStyleLightAndDark() {
-        for style in styles {
-            for scheme in ["light", "dark"] {
-                let app = XCUIApplication()
-                app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9",
-                                       "-ClearlistStyle", style, "-clearlist.colorScheme", scheme, "-ClearlistGallery", "widgets"]
-                app.launch()
-                let gallery = app.descendants(matching: .any)["widget-gallery"].firstMatch
-                XCTAssertTrue(gallery.waitForExistence(timeout: 30), "\(style) \(scheme): the widget gallery opens")
-                for widget in widgets {
-                    let header = app.descendants(matching: .any)["widget-gallery-\(widget)"].firstMatch
-                    XCTAssertTrue(header.waitForExistence(timeout: 10), "\(style) \(scheme): \(widget) has a section")
-                    bringIntoView(header, in: app)
-                    let tile = app.descendants(matching: .any)[tiles[widget]!].firstMatch
-                    XCTAssertTrue(tile.exists, "\(style) \(scheme): \(widget) draws its first tile")
-                    capture("\(widget) in \(style) \(scheme)", app: app)
-                }
-                app.terminate()
+    private func drawEveryWidget(in style: String) {
+        for scheme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9",
+                                   "-ClearlistStyle", style, "-clearlist.colorScheme", scheme, "-ClearlistGallery", "widgets"]
+            app.launch()
+            let gallery = app.descendants(matching: .any)["widget-gallery"].firstMatch
+            XCTAssertTrue(gallery.waitForExistence(timeout: 30), "\(style) \(scheme): the widget gallery opens")
+            for widget in widgets {
+                let header = app.descendants(matching: .any)["widget-gallery-\(widget)"].firstMatch
+                XCTAssertTrue(header.waitForExistence(timeout: 10), "\(style) \(scheme): \(widget) has a section")
+                bringIntoView(header, in: app)
+                let tile = app.descendants(matching: .any)[tiles[widget]!].firstMatch
+                XCTAssertTrue(tile.exists, "\(style) \(scheme): \(widget) draws its first tile")
+                capture("\(widget) in \(style) \(scheme)", app: app)
             }
+            app.terminate()
         }
     }
 
