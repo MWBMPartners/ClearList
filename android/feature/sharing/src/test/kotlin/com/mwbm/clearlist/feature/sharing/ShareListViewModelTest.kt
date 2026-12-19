@@ -9,6 +9,8 @@ import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TripAiCache
 import com.mwbm.clearlist.core.data.TripAiStore
+import com.mwbm.clearlist.core.data.WatchCodeResult
+import com.mwbm.clearlist.core.data.WatchCodes
 import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -104,6 +106,22 @@ class ShareListViewModelTest {
     private val alex = ListShareMember("m-2", party.id.toString(), "00000000-0000-4000-8000-0000000000bb", "editor", "Alex")
     private val invite = ShareInvite("inv-1", party.id.toString(), "editor", "2026-11-04T09:00:00+00:00")
 
+    /** "Code for a Watch" as a test scripts it: the app's switch, and what the server answers. */
+    private class FakeWatchCodes(
+        override var isOn: Boolean = true,
+        var answer: WatchCodeResult = WatchCodeResult.Made("ABCDE-FGHJK", Instant.parse("2026-10-28T09:15:00Z")),
+    ) : WatchCodes {
+        val asked = mutableListOf<UUID>()
+
+        override suspend fun create(inviteId: UUID): WatchCodeResult {
+            asked += inviteId
+            return answer
+        }
+    }
+
+    private val watchCodes = FakeWatchCodes()
+    private val inviteId = "00000000-0000-4000-8000-0000000000e1"
+
     private class Sheet(
         val vm: ShareListViewModel,
         val store: RoomListStore,
@@ -183,6 +201,7 @@ class ShareListViewModelTest {
                 InMemoryPreferenceStore(),
                 InviteSharing(tokens, outgoing, backgroundScope),
                 ai,
+                watchCodes,
             )
         runCurrent()
         return Sheet(vm, store, engine, ai)
@@ -334,6 +353,79 @@ class ShareListViewModelTest {
             runCurrent()
             assertEquals(listOf("inv-1"), sheet.state.invites.map { it.invite.id })
             assertTrue("revoke" in backend.requests())
+        }
+
+    // "Code for a Watch" (docs/widgets/DESIGN.md §8.6; API_CONTRACT §3.43)
+
+    @Test
+    fun `Code for a Watch asks for a code for the newest link and shows it, forgetting it when the dialog closes`() =
+        runTest {
+            backend.invite = invite.copy(id = inviteId)
+            val sheet = sheet(owned)
+            assertTrue(sheet.state.watchCode.available)
+            assertNull(sheet.state.watchCode.code)
+            sheet.vm.makeWatchCode()
+            runCurrent()
+            assertEquals(listOf(UUID.fromString(inviteId)), watchCodes.asked)
+            assertEquals("ABCDE-FGHJK", sheet.state.watchCode.code)
+            assertEquals(Instant.parse("2026-10-28T09:15:00Z"), sheet.state.watchCode.expiresAt)
+            assertFalse(sheet.state.watchCode.working)
+            assertNull(sheet.state.alert)
+            sheet.vm.dismissWatchCode()
+            runCurrent()
+            assertNull(sheet.state.watchCode.code)
+            assertTrue(sheet.state.watchCode.available)
+        }
+
+    @Test
+    fun `with the app's switch off Code for a Watch is not offered and asks nothing`() =
+        runTest {
+            watchCodes.isOn = false
+            backend.invite = invite.copy(id = inviteId)
+            val sheet = sheet(owned)
+            assertFalse(sheet.state.watchCode.available)
+            sheet.vm.makeWatchCode()
+            runCurrent()
+            assertTrue(watchCodes.asked.isEmpty())
+        }
+
+    @Test
+    fun `a member never has Code for a Watch`() =
+        runTest {
+            backend.members = listOf(me.copy(role = "owner", userId = "owner"), alex.copy(userId = account, role = "editor"))
+            assertFalse(sheet(joined).state.watchCode.available)
+        }
+
+    @Test
+    fun `when the server's switch is off the row goes and nothing is said`() =
+        runTest {
+            watchCodes.answer = WatchCodeResult.Off
+            backend.invite = invite.copy(id = inviteId)
+            val sheet = sheet(owned)
+            sheet.vm.makeWatchCode()
+            runCurrent()
+            assertFalse(sheet.state.watchCode.available)
+            assertNull(sheet.state.watchCode.code)
+            assertNull(sheet.state.alert)
+        }
+
+    @Test
+    fun `a link that no longer works says so, and any other failure is told in the server's words`() =
+        runTest {
+            watchCodes.answer = WatchCodeResult.InviteUnusable
+            backend.invite = invite.copy(id = inviteId)
+            val sheet = sheet(owned)
+            sheet.vm.makeWatchCode()
+            runCurrent()
+            assertEquals(SharingStep.WATCH_CODE, sheet.state.alert?.step)
+            assertEquals("This invite link no longer works. Make a new link, then try again.", sheet.state.alert?.message)
+            assertTrue("A fresh link makes a fresh code", sheet.state.watchCode.available)
+            sheet.vm.dismissAlert()
+            watchCodes.answer = WatchCodeResult.Failed(java.io.IOException("offline"))
+            sheet.vm.makeWatchCode()
+            runCurrent()
+            assertEquals(SharingStep.WATCH_CODE, sheet.state.alert?.step)
+            assertNull(sheet.state.watchCode.code)
         }
 
     /** F3 §5: a link just made is offered to the share sheet once; its row stays for sending again. */

@@ -11,6 +11,8 @@ import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TripAiAction
 import com.mwbm.clearlist.core.data.TripAiStore
+import com.mwbm.clearlist.core.data.WatchCodeResult
+import com.mwbm.clearlist.core.data.WatchCodes
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
 import com.mwbm.clearlist.core.featureslogic.MembershipRules
 import com.mwbm.clearlist.core.featureslogic.TripAiAdminRules
@@ -81,6 +83,9 @@ public enum class SharingStep {
 
     /** A leave or hand-over refused with `in_group`: it is done on the group (iOS "Do it on the group"). */
     IN_GROUP,
+
+    /** "Code for a Watch" couldn't make a code. */
+    WATCH_CODE,
 }
 
 /**
@@ -112,6 +117,20 @@ public data class TripAiShareUi(
     /** The "AI Planning Privacy" row, with Revoke, shows. */
     val showsPrivacy: Boolean get() = showsAdmins && TripAiAdminRules.showsPrivacyRow(isAvailable, state)
 }
+
+/**
+ * "Code for a Watch" (docs/widgets/DESIGN.md §8.6, W37): whether the row shows, and the code once made. The row shows only while the
+ * app's switch is on and the server hasn't said its own is off, for an owner with a link to make a code for.
+ */
+public data class WatchCodeUi(
+    val available: Boolean = false,
+    /** A code is being made. */
+    val working: Boolean = false,
+    /** The code on show, `ABCDE-FGHJK`; null when none is. */
+    val code: String? = null,
+    /** When it stops working; null when unknown. */
+    val expiresAt: Instant? = null,
+)
 
 /** What the Share List sheet draws (iOS `ShareListSheet`'s list, engine state and `@State`). */
 public data class ShareListState(
@@ -149,6 +168,8 @@ public data class ShareListState(
     val groupName: String? = null,
     /** The group's id, to open its People sheet ("Open {group}"). */
     val groupId: UUID? = null,
+    /** "Code for a Watch" (DESIGN §8.6): hidden unless the app's and the server's switches are on. */
+    val watchCode: WatchCodeUi = WatchCodeUi(),
 ) {
     /** What the member rows and the danger section decide from (`MembershipRules`). */
     val viewer: MembershipRules.Viewer
@@ -224,6 +245,10 @@ private data class Local(
     val toSend: String? = null,
     /** The server refused a leave with `sole_member`: this person is the last one, and leaving means deleting. */
     val soleMember: Boolean = false,
+    /** The server's switch for standalone watches is off: "Code for a Watch" is gone for this showing (API_CONTRACT §3.43). */
+    val watchCodesOff: Boolean = false,
+    val watchCodeWorking: Boolean = false,
+    val watchCode: WatchCodeResult.Made? = null,
 )
 
 /** The first four of what the state is made of (a `combine` takes five). */
@@ -264,6 +289,7 @@ public class ShareListViewModel
         prefs: PreferenceStore,
         private val inviteSharing: InviteSharing,
         private val ai: TripAiStore,
+        private val watchCodes: WatchCodes,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -398,6 +424,13 @@ public class ShareListViewModel
                     soleMemberRefused = chosen.soleMember,
                     groupName = groupName.value,
                     groupId = groupId.value,
+                    watchCode =
+                        WatchCodeUi(
+                            available = watchCodes.isOn && !chosen.watchCodesOff && list?.isOwnedHere == true && chosen.invites.isNotEmpty(),
+                            working = chosen.watchCodeWorking,
+                            code = chosen.watchCode?.code,
+                            expiresAt = chosen.watchCode?.expiresAt,
+                        ),
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ShareListState.LOADING)
 
@@ -495,6 +528,35 @@ public class ShareListViewModel
                     update { it.copy(isWorking = false) }
                 }
             }
+        }
+
+        /**
+         * "Code for a Watch": a one-time code for the newest link (API_CONTRACT §3.43), shown in a dialog with its countdown. If the
+         * server's switch is off (`join_codes_off`) the row goes and nothing is said; a link that no longer works says so.
+         */
+        public fun makeWatchCode() {
+            val invite = local.value.invites.firstOrNull() ?: return
+            if (!watchCodes.isOn || local.value.watchCodeWorking) return
+            update { it.copy(watchCodeWorking = true) }
+            work.launch {
+                try {
+                    val id = runCatching { UUID.fromString(invite.id) }.getOrNull() ?: return@launch
+                    when (val result = watchCodes.create(id)) {
+                        is WatchCodeResult.Made -> update { it.copy(watchCode = result) }
+                        WatchCodeResult.Off -> update { it.copy(watchCodesOff = true) }
+                        WatchCodeResult.InviteUnusable ->
+                            update { it.copy(alert = SharingAlert(WATCH_CODE_UNUSABLE, step = SharingStep.WATCH_CODE)) }
+                        is WatchCodeResult.Failed -> fail(SharingStep.WATCH_CODE, result.error)
+                    }
+                } finally {
+                    update { it.copy(watchCodeWorking = false) }
+                }
+            }
+        }
+
+        /** The code's dialog closed: the code is forgotten (it is shown once, and never stored). */
+        public fun dismissWatchCode() {
+            update { it.copy(watchCode = null) }
         }
 
         /** Swipe ▸ "Revoke": the link stops working. */
@@ -719,6 +781,11 @@ public class ShareListViewModel
                 return
             }
             update { it.copy(alert = SharingAlert(SharedListError.describe(error), step = step)) }
+        }
+
+        private companion object {
+            /** OWNER REVIEW: the link the code was for no longer works. */
+            const val WATCH_CODE_UNUSABLE: String = "This invite link no longer works. Make a new link, then try again."
         }
 
         override fun onCleared() {

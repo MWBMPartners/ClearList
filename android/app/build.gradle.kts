@@ -94,6 +94,9 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", signInSetting("clearlist.googleWebClientId"))
         // D3: a google-services.json was supplied, so Firebase is configured and FCM can hand over a token.
         buildConfigField("boolean", "PUSH_CONFIGURED", pushConfigured.toString())
+        // Child accounts on a standalone watch (docs/widgets/DESIGN.md §13) wait on the owner: while false, the share sheet has no
+        // "Code for a Watch". It flips with the watch apps' own switches, and with the server's (clearlist_watch_settings.standalone).
+        buildConfigField("boolean", "WATCH_STANDALONE", "false")
     }
     buildFeatures.buildConfig = true
     androidResources {
