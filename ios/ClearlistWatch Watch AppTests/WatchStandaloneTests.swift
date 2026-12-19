@@ -34,7 +34,7 @@ struct WatchJoinCodeTests {
     @Test func theCodeIsNormalisedAsTheServerDoes() {
         #expect(WatchJoinCode.normalize("abcde-fghjk") == "ABCDEFGHJK")
         #expect(WatchJoinCode.normalize(" ab cde-FGHJK ") == "ABCDEFGHJK")
-        #expect(WatchJoinCode.normalize("OIL0O") == "01101", "O is 0; I and L are 1")
+        #expect(WatchJoinCode.normalize("OIL0O") == "01100", "O is 0; I and L are 1")
     }
 
     @Test func tenSymbolsOfTheAlphabetAreWellFormed() {
@@ -214,7 +214,8 @@ struct WatchStandaloneClientTests {
         let request = transport.requests[0]
         #expect(request.httpMethod == "POST" && request.url?.path == "/rest/v1/list_items")
         #expect(request.value(forHTTPHeaderField: "Prefer") == "resolution=merge-duplicates,return=minimal")
-        let rows = try #require((try JSONSerialization.jsonObject(with: try #require(request.httpBody))) as? [[String: Any]])
+        let bodyData = try #require(request.httpBody)
+        let rows = try #require(try JSONSerialization.jsonObject(with: bodyData) as? [[String: Any]])
         let row = try #require(rows.first)
         #expect(row["id"] as? String == id.uuidString.lowercased() && row["list_id"] as? String == "list-1" && row["user_id"] as? String == "user-1")
         #expect(row["name"] as? String == "Eggs" && row["sort_order"] as? Int == 4 && row["source"] as? String == "manual")
