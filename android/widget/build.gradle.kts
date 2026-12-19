@@ -13,6 +13,8 @@ dependencies {
     implementation(project(":core:platform"))
     // Jetpack Glance (PLAN §2.2): the widget's views, its receiver and actions.
     implementation(libs.androidx.glance.appwidget)
+    // Material You: GlanceTheme.colors, the system's dynamic palette, for the widget's "Material You" style (DESIGN W8).
+    implementation(libs.androidx.glance.material3)
     // Each widget's chosen list is kept in Glance's Preferences state (the app's DataStore version, not Glance's older one).
     implementation(libs.androidx.datastore.preferences)
     // The periodic refresh and the redraw at the countdown's next change.

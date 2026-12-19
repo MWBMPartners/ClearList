@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.core.designsystem
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.mwbm.clearlist.core.model.AccentColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -231,5 +233,55 @@ class ListColorsTest {
                 assertEquals("#FFFFFF", ClearlistTokens.of(style, dark).onListColor.hex())
             }
         }
+    }
+
+    /** DESIGN §3.5: the widget wash and pastel of each preset, as the formulas in W6 give them. */
+    @Test
+    fun `widget fill and pastel pin the design's table`() {
+        // hex, widgetFill light, dark, pastel light, dark
+        val table =
+            listOf(
+                listOf("#2DD4BF", "#176E63", "#16524C", "#81E5D9", "#6CE1D2"),
+                listOf("#FF6B6B", "#A24444", "#773536", "#FFA6A6", "#FF9797"),
+                listOf("#34C759", "#1D7032", "#1A542A", "#85DD9B", "#71D88B"),
+                listOf("#007AFF", "#0058B8", "#054387", "#66AFFF", "#4DA2FF"),
+                listOf("#5856D6", "#3F3E9A", "#323172", "#9B9AE6", "#8A89E2"),
+                listOf("#FFCC00", "#765E00", "#584707", "#FFE066", "#FFDB4D"),
+                listOf("#FF2D55", "#B8203D", "#861C31", "#FF8199", "#FF6C88"),
+                listOf("#AF52DE", "#7E3BA0", "#5E2F77", "#CF97EB", "#C786E8"),
+                listOf("#FF9500", "#905300", "#6A4007", "#FFBF66", "#FFB54D"),
+                listOf("#636366", "#474749", "#37373A", "#A1A1A3", "#929294"),
+            )
+        for ((hex, fillLight, fillDark, pastelLight, pastelDark) in table) {
+            assertEquals(hex, fillLight, ListColors.widgetFill(hex, false).hex())
+            assertEquals(hex, fillDark, ListColors.widgetFill(hex, true).hex())
+            assertEquals(hex, pastelLight, ListColors.pastel(hex, false).hex())
+            assertEquals(hex, pastelDark, ListColors.pastel(hex, true).hex())
+            // Style-free, and carried by `of`.
+            for (style in ClearlistStyle.entries) {
+                assertEquals(fillLight, ListColors.of(hex, style, false).widgetFill.hex())
+                assertEquals(pastelDark, ListColors.of(hex, style, true).pastel.hex())
+            }
+        }
+    }
+
+    @Test
+    fun `white reads on the widget fill at 6 to 1 in light mode and its secondary text 4_88 to 1 in both`() {
+        for (preset in AccentColors.presets) {
+            val light = ListColors.widgetFill(preset.hex, false)
+            assertTrue(preset.hex, Contrast.ratio(Color.White, light) >= 6.0)
+            for (dark in listOf(false, true)) {
+                val fill = ListColors.widgetFill(preset.hex, dark)
+                // White at 85% over the fill (4.88:1 on Coral, the lowest; 4.87 leaves room for float rounding).
+                val secondary = lerp(fill, Color.White, 0.85f)
+                assertTrue("${preset.hex} dark=$dark", Contrast.ratio(secondary, fill) >= 4.87)
+            }
+        }
+    }
+
+    @Test
+    fun `readable leaves a colour that already reads alone`() {
+        val ink = Rgb.fromHex("#111111")
+        assertEquals(ink, Contrast.readable(ink, Rgb.WHITE, 6.0))
     }
 }
