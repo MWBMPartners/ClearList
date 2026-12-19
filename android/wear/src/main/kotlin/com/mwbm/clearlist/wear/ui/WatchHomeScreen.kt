@@ -53,9 +53,11 @@ fun WatchHomeScreen(
     onOpenList: (String) -> Unit,
     onOpenApprovals: () -> Unit = {},
     onOpenChores: () -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null,
+    onUseWithoutPhone: (() -> Unit)? = null,
 ) {
     if (state.lists.isEmpty()) {
-        WatchEmptyHome()
+        WatchEmptyHome(onUseWithoutPhone, onOpenSettings)
         return
     }
     val scroll = rememberTransformingLazyColumnState()
@@ -121,6 +123,12 @@ fun WatchHomeScreen(
                     }
                 }
             }
+            // A standalone watch's "Settings" row at the foot: Join with a Code, Sign Out (§8.6).
+            onOpenSettings?.let { open ->
+                item(key = "settings") {
+                    WatchSectionRow(stringResource(R.string.standalone_settings), "", Modifier.transformedHeight(this, spec).testTag("watch-home-settings"), SurfaceTransformation(spec), open)
+                }
+            }
         }
     }
 }
@@ -132,7 +140,10 @@ fun WatchHomeScreen(
  * screen showing).
  */
 @Composable
-private fun WatchEmptyHome() {
+private fun WatchEmptyHome(
+    onUseWithoutPhone: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
+) {
     val scroll = rememberScrollState()
     val crown = remember { FocusRequester() }
     ScreenScaffold(scrollState = scroll) { padding ->
@@ -143,7 +154,25 @@ private fun WatchEmptyHome() {
                     ListHeader(Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                     }
-                    WatchEmptyState(Modifier.fillMaxWidth())
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WatchEmptyState(Modifier.fillMaxWidth())
+                        // With the standalone switch on and no phone, the way out of "Open ClearList on your phone" (W42).
+                        onUseWithoutPhone?.let { use ->
+                            FilledTonalButton(
+                                onClick = use,
+                                modifier = Modifier.testTag("use-without-phone"),
+                                colors = LocalWatchLook.current.buttonColors(),
+                                label = { Text(stringResource(R.string.standalone_use_without_phone)) },
+                            )
+                        }
+                        onOpenSettings?.let { open ->
+                            FilledTonalButton(
+                                onClick = open,
+                                colors = LocalWatchLook.current.buttonColors(),
+                                label = { Text(stringResource(R.string.standalone_settings)) },
+                            )
+                        }
+                    }
                 },
                 modifier =
                     Modifier

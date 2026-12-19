@@ -9,7 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.mwbm.clearlist.wear.standalone.StandaloneUi
+import com.mwbm.clearlist.wear.standalone.WatchModeChoice
 import com.mwbm.clearlist.wear.ui.WatchApp
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -27,14 +30,36 @@ class WatchActivity : ComponentActivity() {
             if (savedInstanceState == null) WatchLaunchArguments.apply(intent.extras, graph)
         }
         if (savedInstanceState == null) requestedList = intent.getStringExtra(EXTRA_LIST_ID)
+        val standalone = (application as ClearlistWatchApp).standalone
         setContent {
             val state by graph.session.state.collectAsStateWithLifecycle()
+            val signedIn by (standalone?.signedIn ?: MutableStateFlow(true)).collectAsStateWithLifecycle()
             WatchApp(
                 state = state,
                 onToggle = { list, item -> lifecycleScope.launch { graph.session.toggleItem(list.id, item.id, item.isChecked) } },
                 onDismissError = graph.session::dismissSyncError,
                 onReview = { list, ids, action -> lifecycleScope.launch { graph.session.review(list.id, ids, action) } },
                 onAdd = { list, text -> lifecycleScope.launch { graph.session.addItem(list.id, text) } },
+                standalone =
+                    standalone?.let { runtime ->
+                        StandaloneUi(
+                            signedIn = signedIn,
+                            onSignIn = { runtime.signIn() },
+                            onSignOut = runtime::signOut,
+                            redeem = { code -> runtime.client.redeem(code) },
+                        )
+                    },
+                // With the build's switch on and no phone, the way to use the watch alone (W42); off, the empty Home is as it was.
+                onUseWithoutPhone =
+                    if (BuildConfig.WATCH_STANDALONE && standalone == null) {
+                        {
+                            WatchModeChoice(this).choseWithoutPhone = true
+                            (application as ClearlistWatchApp).graph = (application as ClearlistWatchApp).makeGraph()
+                            recreate()
+                        }
+                    } else {
+                        null
+                    },
                 openList = requestedList,
                 onListOpened = { requestedList = null },
             )

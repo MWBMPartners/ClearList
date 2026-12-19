@@ -28,11 +28,26 @@ licensee {
  */
 val watchStandalone = providers.gradleProperty("clearlist.watchStandalone").map { it.toBoolean() }.orElse(false).get()
 
+fun googleWebClientId(): String {
+    val local = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull
+    val fromLocal =
+        local
+            ?.lineSequence()
+            ?.map { it.trim() }
+            ?.firstOrNull { it.startsWith("clearlist.googleWebClientId=") }
+            ?.substringAfter('=')
+            ?.trim()
+    return (providers.gradleProperty("clearlist.googleWebClientId").orNull ?: fromLocal).orEmpty()
+}
+
 android {
     namespace = "com.mwbm.clearlist.wear"
     buildFeatures.buildConfig = true
     defaultConfig {
         buildConfigField("boolean", "WATCH_STANDALONE", watchStandalone.toString())
+        // The phone app's Google web client (owner decision D4): `-Pclearlist.googleWebClientId`, else local.properties, else empty,
+        // and then "Sign in with Google" says it isn't set up. Never committed.
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"" + googleWebClientId() + "\"")
         manifestPlaceholders["watchStandalone"] = watchStandalone.toString()
         // A manifest can't hold an `if`: while the switch is off the line asks for a normal permission the app already lives with.
         manifestPlaceholders["watchNetworkPermission"] =
@@ -88,4 +103,13 @@ dependencies {
     // Complications drawn as a watch face draws them (ComplicationDrawable), for their goldens.
     testImplementation(libs.androidx.wear.watchface.complications.rendering)
     debugImplementation(libs.androidx.wear.tiles.renderer)
+}
+
+// WatchLauncherIconTest reads the phone app's launcher resources and compares the copies byte for byte: an edit there reruns it.
+val phoneLauncherResources = rootProject.layout.projectDirectory.dir("app/src/main/res")
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(fileTree(phoneLauncherResources) { include("**/ic_launcher_*") })
+        .withPropertyName("phoneLauncherResources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
