@@ -39,7 +39,11 @@ final class StyleStore {
     @discardableResult
     static func mirrorToWidgets(_ style: AppStyle = StyleStore.shared.style) -> Bool {
         let changed = AppGroupService.writeWidgetStyle(style.rawValue)
-        if changed { WidgetCenter.shared.reloadAllTimelines() }
+        if changed {
+            WidgetCenter.shared.reloadAllTimelines()
+            // Running Live Activities draw again in the new style (W2, §6.5).
+            ShoppingActivityService.shared.restyle()
+        }
         return changed
     }
 

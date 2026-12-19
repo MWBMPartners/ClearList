@@ -1393,6 +1393,7 @@ final class SharedListSyncEngine: ObservableObject {
         }
         let delete = QueuedDelete(itemID: item.id.uuidString, listID: list.id.uuidString)
         let name = item.name, emoji = item.emoji
+        noteProgress(in: list, listID: list.id)
         identifierIndex.removeValue(forKey: item.persistentModelID)
         lastAppliedRemoteHash.removeValue(forKey: item.id)
         remotelyDeletedIDs.insert(item.id)   // didSave's delete pass must skip it
@@ -1422,12 +1423,25 @@ final class SharedListSyncEngine: ObservableObject {
         let fields = outgoingFields(item)
         let baseline = itemPushCoordinator.sentFields[itemID] ?? serverFields[itemID]
         noteAlerts(item, fields: fields, baseline: baseline, listID: listID)
+        noteProgress(item, listID: listID)
         itemJournal.record(itemID: itemID, listID: listID, fields: fields, baseline: baseline)
         // Journal before starting I/O: suspension or termination must not lose
         // edits merely because the request hasn't failed yet.
         enqueueUpsert(itemID)
         persistQueues()
         launch { [self] in await sendQueuedItem(itemID) }
+    }
+
+    /// A local edit on a shared list changes the counts a shopper's Live Activity shows (W28): `ListAlerts` asks the
+    /// server to send them once the list has been quiet for 3 s. Not for a viewer, and not for a trip's plans.
+    private func noteProgress(_ item: ListItem, listID: UUID) {
+        guard let list = item.list else { return }
+        noteProgress(in: list, listID: listID)
+    }
+
+    private func noteProgress(in list: ClearList, listID: UUID) {
+        guard list.isSharedRemotely, !list.isSharedViewer, !list.isTripNode else { return }
+        ListAlerts.shared.listChanged(listID: listID)
     }
 
     /// What this edit tells the list's other members: a tick, an item given
