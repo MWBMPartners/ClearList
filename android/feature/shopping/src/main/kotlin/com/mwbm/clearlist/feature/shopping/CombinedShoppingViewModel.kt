@@ -226,10 +226,12 @@ public class CombinedShoppingViewModel
          * null before the lists are read, while the summary is up and once shopping is over.
          */
         public val liveState: StateFlow<ShoppingLiveState?> =
-            state
-                .map { current ->
-                    current.content?.takeIf { !current.showsSummary && !current.isFinished }?.liveState(current.rememberedEmoji)
-                }.distinctUntilChanged()
+            combine(state, engine.membersState) { current, _ ->
+                current.content?.takeIf { !current.showsSummary && !current.isFinished }?.liveState(
+                    current.rememberedEmoji,
+                    engine::itemActor,
+                )
+            }.distinctUntilChanged()
                 .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
         /** The ongoing notification, named for the session as it stands (iOS `startCombined`). */

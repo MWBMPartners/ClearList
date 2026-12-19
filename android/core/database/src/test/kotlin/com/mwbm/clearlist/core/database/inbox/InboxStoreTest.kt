@@ -50,6 +50,7 @@ class InboxStoreTest {
         keys: InboxCaptureKeyManager? = null,
         clearSwitch: suspend () -> Unit = {},
         stop: suspend (String) -> Unit = {},
+        sent: MutableList<String>? = null,
     ) {
         val phone = InboxPhone(scope).also { phones += it }
         val outbox = InboxOutbox(directory("inbox-box"))
@@ -64,6 +65,7 @@ class InboxStoreTest {
                 phone.prefs,
                 keys,
                 pageSize,
+                drain = { sent?.add(it) },
                 clearSmartFiling = clearSwitch,
                 cancelUploads = stop,
             )
@@ -439,5 +441,24 @@ class InboxStoreTest {
             )
             assertTrue(again.rows.size == 1 && again.unresolvedCount == 1)
             assertFalse(again.state.value.isRefreshing)
+        }
+
+    // iOS `foregroundIfEnabled` (0f35c01ca): the app coming to the front reads the state and sends the outbox, but only once smart
+    // filing is on; off, the outbox is still sent and nothing else touches the network.
+    @Test
+    fun `coming to the foreground reads and sends only once smart filing is on`() =
+        runTest {
+            val sent = mutableListOf<String>()
+            val rig = Rig(this, sent = sent)
+            rig.phone.server.addImport("needs_review")
+
+            rig.store.foreground(smartFilingOn = false)
+            assertEquals(0, rig.phone.server.count("inbox_state"))
+            assertEquals(listOf(rig.phone.account), sent)
+
+            rig.store.foreground(smartFilingOn = true)
+            assertEquals(1, rig.phone.server.count("inbox_state"))
+            assertEquals(listOf(rig.phone.account, rig.phone.account), sent)
+            assertEquals(1, rig.store.rows.size)
         }
 }

@@ -3352,9 +3352,19 @@ public class SharedListSyncEngine(
             if (ownerId != null) setTreeOwnerId(ownerId, list)
             val role = ShareRole.fromRaw(own.role)?.takeIf { it != ShareRole.REVOKED }
             if (role != null && role != list.shareRole) setTreeShareRole(role, list)
+        } else if (heldOnlyThroughLiveGroup(list)) {
+            // Held only through its group (docs/groups/DESIGN.md §3.7; iOS 2145652ce): there is no row of our own on the list to
+            // lose. The group's pull lets go of the list once it is deleted or taken out.
+            return
         } else if (!stillOwnedBy(me, listId)) {
             handleRevocation(listId)
         }
+    }
+
+    /** A list in a group this account still holds live: with no membership row of its own, that is how it is held. */
+    private suspend fun heldOnlyThroughLiveGroup(list: ClearList): Boolean {
+        val group = list.groupId?.let { store.list(it, accountScope) } ?: return false
+        return group.isGroup && group.isSharedRemotely && group.shareRole != ShareRole.REVOKED
     }
 
     /** The list's row still names this account as its owner (a legacy list that never had an owner membership). */

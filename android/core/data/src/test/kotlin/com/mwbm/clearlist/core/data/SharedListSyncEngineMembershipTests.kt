@@ -278,6 +278,50 @@ class SharedListSyncEngineMembershipTests {
             assertEquals(ShareRole.REVOKED, store.lists.getValue(owned.id).shareRole)
         }
 
+    // iOS 2145652ce: a list held only through its group has no `list_shares` row of its own to lose.
+    @Test
+    fun aListHeldOnlyThroughItsGroupIsNotRevokedForLackingItsOwnRow() =
+        runTest {
+            val group =
+                ClearList(
+                    name = "Holiday",
+                    layout = com.mwbm.clearlist.core.model.GroupLayout.GROUP,
+                    isSharedRemotely = true,
+                    sharedAccountScope = me,
+                    shareRole = ShareRole.EDITOR,
+                    shareOwnerId = olive,
+                )
+            val inGroup = list(ShareRole.EDITOR).copy(groupId = group.id)
+            val loose = list(ShareRole.EDITOR)
+            store.put(group)
+            store.put(inGroup, milk)
+            store.put(loose, milk)
+            for (present in listOf(false, true)) {
+                val engine = started(present = present)
+                // With the RPCs the server refuses a read of a list this account holds only through its group.
+                backend.membershipRefusal = MembershipError(MembershipError.Reason.FORBIDDEN, 403, "42501", "forbidden")
+                // The members of the list: its owner and another member, and not this account (it holds the list through the group).
+                backend.members = listOf(row(inGroup, olive, "owner"), row(inGroup, ada, "editor"))
+                backend.remoteLists[inGroup.id] = serverRow(inGroup, olive)
+                engine.refreshMembers(inGroup.id)
+                assertEquals(ShareRole.EDITOR, store.lists.getValue(inGroup.id).shareRole, "present=$present: kept")
+
+                // The same absence on a list outside any group is a removal.
+                backend.members = listOf(row(loose, olive, "owner"), row(loose, ada, "editor"))
+                backend.remoteLists[loose.id] = serverRow(loose, olive)
+                engine.refreshMembers(loose.id)
+                assertEquals(ShareRole.REVOKED, store.lists.getValue(loose.id).shareRole, "present=$present: revoked")
+                store.put(store.lists.getValue(loose.id).copy(shareRole = ShareRole.EDITOR))
+            }
+
+            // Once the group itself is revoked, the list is no longer held through it.
+            store.put(store.lists.getValue(group.id).copy(shareRole = ShareRole.REVOKED))
+            val engine = started(present = false)
+            backend.members = listOf(row(inGroup, olive, "owner"))
+            engine.refreshMembers(inGroup.id)
+            assertEquals(ShareRole.REVOKED, store.lists.getValue(inGroup.id).shareRole)
+        }
+
     @Test
     fun forbiddenOnTheRpcPathRevokesToo() =
         runTest {

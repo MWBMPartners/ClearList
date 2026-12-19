@@ -169,14 +169,23 @@ public class InboxStore(
     /**
      * The app is in front: register a key if none is stored or the server refused it, send what the outbox holds, and read the
      * state. The upload worker calls [afterUpload] once it has sent something (they may have been received).
+     * With [smartFilingOn] false (iOS `foregroundIfEnabled`: someone who never turned it on sees no new network use) the key
+     * and the state are left alone and only what the outbox holds is sent.
      */
-    public suspend fun foreground(scope: String? = null) {
+    public suspend fun foreground(
+        scope: String? = null,
+        smartFilingOn: Boolean = true,
+    ) {
         val account = scope ?: scopeProvider()
         if (account == ClearList.GUEST_SCOPE) {
             activate(ClearList.GUEST_SCOPE)
             return
         }
         activate(account)
+        if (!smartFilingOn) {
+            drain(account)
+            return
+        }
         keys?.ensureRegistered(account)
         refresh()
         drain(account)
