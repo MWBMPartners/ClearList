@@ -27,6 +27,18 @@
 > - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
 > - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
 >
+> **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
+> - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
+> - Before the push:
+>   - main's suite on the migrated schema passed 1848/1862;
+>   - all 14 failures are deliberate or harness: the old schema-rebuild skips, D26 (no app hard-deletes shared items; apps tombstone), the delete rule, P2 (admins on plain lists), and the new item columns;
+>   - the groups branch passed 1926/1926.
+> - `list-notify` v13 (pending and reviewed kinds) was deployed straight after, at 03:27 UTC. It answers 401 without a session.
+> - Afterwards:
+>   - every new RPC (`clearlist_set_list_rules`, `_item_history`, `_review_ticks`, `_restore_items`, `_empty_item_history`, `_group_add_list`, `_group_remove_list`) answers 401 `42501` to anon;
+>   - today's `clearlist_register_push_device` calls still resolve.
+> - The widgets migrations (`20261220100000`, `20261220100100`) are NOT applied.
+>
 > **The changed Edge functions were deployed on 18 December 2026 at 18:48 UTC** (owner: "finish everything you can without me", after "deploy those functions next?").
 > - Deployed with `--use-api` from `claude/gdpr-sweep` at `387f00df`, which is `main` merged in, with PRs #24 and #27.
 > - Versions:
