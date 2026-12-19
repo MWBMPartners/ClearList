@@ -56,6 +56,17 @@ run_check() {
     fi
 }
 
+# The widget logic on macOS, with no simulator (docs/widgets/DESIGN.md W43): every case in ClearlistTests/WidgetVectors.json.
+run_check widget-logic bash "$ios_root/scripts/check-widgets.sh"
+
+# Every widget and Live Activity #Preview, and the in-app gallery, compile; no simulator is booted.
+run_check widget-debug-build xcodebuild \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
+    -configuration Debug -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath "$check_output/DerivedData" \
+    -resultBundlePath "$check_output/widget-debug-build.xcresult" \
+    build CODE_SIGNING_ALLOWED=NO
+
 run_check ios-tests xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
     -destination "platform=iOS Simulator,id=$selected_simulator" \

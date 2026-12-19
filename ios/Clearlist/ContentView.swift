@@ -457,18 +457,7 @@ struct ContentView: View {
                                    isAdmin: Bool, me: String?) -> WidgetItemSnapshot {
         let facts = item.ruleFacts
         // What a tap does now (W10): the tick outcome on an unticked item, `canUntick` on a ticked one.
-        let tick: String
-        if actor.isViewer {
-            tick = "refused"
-        } else if item.isChecked {
-            tick = ItemRules.canUntick(actor, rules, facts) ? "allowed" : "refused"
-        } else {
-            switch ItemRules.tick(actor, rules, facts) {
-            case .allowed: tick = "allowed"
-            case .pending: tick = "pending"
-            case .refused: tick = "refused"
-            }
-        }
+        let tick = ItemRules.widgetTick(actor, rules, facts)
         let pending = item.isTickPending
         let mine = pending && me != nil && item.tickPendingBy == me
         // The ticker's name goes only to an admin or to the ticker (W12).

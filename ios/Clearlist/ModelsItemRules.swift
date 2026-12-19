@@ -220,3 +220,17 @@ nonisolated enum ItemRules {
     }
 }
 
+extension ItemRules {
+    /// What a tap on an item does now, as the snapshot's `tick` field says it (docs/widgets/DESIGN.md W10): "allowed",
+    /// "pending" or "refused". An unticked item gives the `tick` outcome, a ticked one `canUntick`, and a viewer is
+    /// always refused.
+    static func widgetTick(_ actor: ItemActor, _ rules: ListRules, _ item: ItemFacts) -> String {
+        if actor.isViewer { return "refused" }
+        if item.isTicked { return canUntick(actor, rules, item) ? "allowed" : "refused" }
+        switch tick(actor, rules, item) {
+        case .allowed: return "allowed"
+        case .pending: return "pending"
+        case .refused: return "refused"
+        }
+    }
+}
