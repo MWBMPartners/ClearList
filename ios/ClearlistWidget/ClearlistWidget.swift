@@ -12,6 +12,9 @@ import AppIntents
 struct ClearlistEntry: TimelineEntry {
     let date:     Date
     let snapshot: WidgetListSnapshot?
+    /// The widget's "Style" option, and the app style mirrored to the App Group (docs/widgets/DESIGN.md W2, W3).
+    var style: WidgetStyleChoice = .matchApp
+    var appStyleRaw: String? = nil
 }
 
 // MARK: - Timeline Provider
@@ -23,7 +26,7 @@ struct ClearlistProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: SelectListIntent, in context: Context) async -> ClearlistEntry {
-        ClearlistEntry(date: .now, snapshot: resolveList(for: configuration))
+        entry(at: .now, snapshot: resolveList(for: configuration), configuration: configuration)
     }
 
     func timeline(for configuration: SelectListIntent, in context: Context) async -> Timeline<ClearlistEntry> {
@@ -31,7 +34,7 @@ struct ClearlistProvider: AppIntentTimelineProvider {
         let snapshot = resolveList(for: configuration)
         let nextDate = Calendar.current.date(byAdding: .minute, value: 15, to: now) ?? now
         let entries  = ([now] + Self.eventBoundaries(snapshot?.eventDate, after: now))
-            .map { ClearlistEntry(date: $0, snapshot: snapshot) }
+            .map { entry(at: $0, snapshot: snapshot, configuration: configuration) }
         return Timeline(entries: entries, policy: .after(nextDate))
     }
 
@@ -40,6 +43,11 @@ struct ClearlistProvider: AppIntentTimelineProvider {
     /// them, not just those before `nextDate`, as the system may reload late.
     static func eventBoundaries(_ eventDate: Date?, after now: Date) -> [Date] {
         EventPhase.boundaries(of: eventDate, after: now)
+    }
+
+    private func entry(at date: Date, snapshot: WidgetListSnapshot?, configuration: SelectListIntent) -> ClearlistEntry {
+        ClearlistEntry(date: date, snapshot: snapshot, style: configuration.style.choice,
+                       appStyleRaw: AppGroupService.readWidgetStyleRaw())
     }
 
     /// The configured list; if none is set, or it was deleted or archived, the primary list.
@@ -62,7 +70,6 @@ struct ClearlistWidget: Widget {
             provider: ClearlistProvider()
         ) { entry in
             ClearlistWidgetEntryView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
         }
         .configurationDisplayName("ClearList")
         .description("See your shopping list at a glance.")
