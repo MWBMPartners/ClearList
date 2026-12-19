@@ -904,6 +904,31 @@ listColorsExposeBothTokens = P ListColorsTest › widget fill and pastel pin the
 styleMirrorHoldsAValidStyle = N iOS App Group mirror of the app style; Android's widget reads AppSetting.APP_STYLE directly
 """
 
+# WR-1: CompanionReviewTests (the Chores widget's approvals, W17 to W19) against Android's CompanionReviewsTest and WidgetNoticesTest.
+MANUAL += """
+## CompanionReview
+anApprovalShowsAtOnceAndTheServerIsAskedToConfirm = P CompanionReviewsTest › an approval is sent with the app's session and clears the notices
+aLaterSuccessClearsTheEarlierNotice = P CompanionReviewsTest › an approval is sent with the app's session and clears the notices
+noNetworkQueuesTheReviewAndKeepsTheApproval = P CompanionReviewsTest › offline the review is queued and still shown approved
+noAnswerWithinTheLimitQueuesIt = P CompanionReviewsTest › a call that takes longer than the limit is queued
+aSignedOutServerRevertsAndAsksToSignIn = P CompanionReviewsTest › a 401 reverts and asks to sign in
+noSessionRevertsAndAsksToSignInWithoutCalling = P CompanionReviewsTest › no session reverts the approval and asks to sign in
+notAdminOnTheServerRevertsAndSaysSo = P CompanionReviewsTest › 42501 reverts and says the person can't approve there any more
+anyOtherErrorRevertsWithTheGenericLine = P CompanionReviewsTest › anything else reverts with the general notice
+aSnapshotWithoutAdminRightsStopsBeforeAnyCall = P CompanionReviewsTest › a person who doesn't approve on the list gets a notice and nothing is sent
+anUnknownListStopsWithoutAName = P CompanionReviewsTest › a list that is gone is refused the same way
+theQueueDrainsInOrderAndAcknowledgesWhatWasSent = P CompanionReviewsTest › the queue drains confirm and reject in order and acknowledges what was sent
+aNetworkErrorKeepsTheRestOfTheQueue = P CompanionReviewsTest › the queue drains in order once the app is online, and a repeat is harmless
+aDefiniteRefusalAcknowledgesItAndWritesANotice = P CompanionReviewsTest › a refusal while draining drops the entry and writes a notice
+aSignedOutDrainChangesNothing = P CompanionReviewsTest › a signed-out drain changes nothing
+aRefreshFromTheStoreKeepsAQueuedApprovalShown = P CompanionReviewsTest › the optimistic approval shows an item ticked, no longer waiting and allowed
+itemIdsAreLowercaseValidUniqueAndCapped = P CompanionReviewsTest › item ids are lowercase valid unique and capped
+noticesExpireAndTheNewestWins = P WidgetNoticesTest › the newest live notice is the one shown
+failuresAreSortedTheWayW18SaysTheyAre = P CompanionReviewsTest › failures are sorted the way W18 says they are
+theExtensionQueuesShowsAndNeverCallsTheServer = N iOS-only: an App Intents extension has no session, so it queues for the app to send; Android's Approve button is a Glance action callback that runs in the app's own process with the app's session (ApproveTicksAction), so there is no sessionless queue-only path; the queue it shares with the app is covered by the offline and drain cases above
+theExtensionQueuesNothingForAListThePersonDoesNotRun = N iOS-only extension queue (see theExtensionQueuesShowsAndNeverCallsTheServer); the admin check Android makes before anything is queued or sent is aSnapshotWithoutAdminRightsStopsBeforeAnyCall
+"""
+
 
 def tokens(name):
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)

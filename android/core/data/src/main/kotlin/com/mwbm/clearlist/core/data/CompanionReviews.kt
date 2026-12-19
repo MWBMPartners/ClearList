@@ -178,7 +178,8 @@ public class CompanionReviews(
         val list = lists().firstOrNull { it.id.equals(listId, ignoreCase = true) && it.accountScope == scope }
         val listUuid = Ids.parse(listId)
         if (list == null || list.isAdmin != true || listUuid == null) return stop(texts.notAdmin(list?.name), scope, now)
-        val items = itemIds.take(MAX_ITEMS).mapNotNull(Ids::parse)
+        // Valid and unique, then at most MAX_ITEMS (iOS `CompanionReviewSupport.parse`).
+        val items = itemIds.mapNotNull(Ids::parse).distinct().take(MAX_ITEMS)
         if (items.isEmpty()) return Outcome.Refused("")
         val keys = items.map { Ids.wire(it) }.toSet()
 

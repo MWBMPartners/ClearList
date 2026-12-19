@@ -308,4 +308,70 @@ class CompanionReviewsTest {
         assertTrue(shown[1].isPending)
         assertEquals(data, WidgetApprovals.show(data, emptySet()))
     }
+
+    @Test
+    fun `item ids are lowercase valid unique and capped`() =
+        runTest {
+            val many = (1..80).map { "11111111-0000-4000-8000-%012d".format(it) }
+            val rig = rig(lists = listOf(list().copy(items = emptyList())))
+            rig.reviews.perform(listId, listOf(first.uppercase(), first, "nope", "", second), scope)
+            assertEquals(
+                listOf(UUID.fromString(first), UUID.fromString(second)),
+                rig.backend.calls
+                    .single()
+                    .second,
+            )
+            rig.backend.calls.clear()
+            rig.reviews.perform(listId, many, scope)
+            assertEquals(
+                CompanionReviews.MAX_ITEMS,
+                rig.backend.calls
+                    .single()
+                    .second.size,
+            )
+            assertEquals(CompanionReviews.Outcome.Refused(""), rig.reviews.perform(listId, listOf("nope", ""), scope))
+        }
+
+    @Test
+    fun `failures are sorted the way W18 says they are`() {
+        fun classify(error: Throwable) = ReviewFailure.classify(error)
+        assertEquals(ReviewFailure.NETWORK, classify(IOException("offline")))
+        assertEquals(ReviewFailure.NETWORK, classify(kotlinx.coroutines.TimeoutCancellationException("late")))
+        assertEquals(ReviewFailure.SIGNED_OUT, classify(SupabaseError.NotAuthenticated()))
+        assertEquals(ReviewFailure.SIGNED_OUT, classify(SupabaseError.Http(401, "")))
+        assertEquals(ReviewFailure.SIGNED_OUT, classify(GroupError(GroupError.Reason.OTHER, 401, null, null)))
+        assertEquals(ReviewFailure.REFUSED, classify(GroupError(GroupError.Reason.NOT_ADMIN, 403, "42501", null)))
+        assertEquals(ReviewFailure.REFUSED, classify(GroupError(GroupError.Reason.FORBIDDEN, 403, null, null)))
+        assertEquals(ReviewFailure.REFUSED, classify(GroupError(GroupError.Reason.OTHER, 403, null, null)))
+        assertEquals(ReviewFailure.REFUSED, classify(SupabaseError.Http(400, "")))
+        assertEquals(ReviewFailure.NETWORK, classify(GroupError(GroupError.Reason.OTHER, 503, null, null)))
+        assertEquals(ReviewFailure.OTHER, classify(IllegalStateException("x")))
+    }
+
+    @Test
+    fun `a signed-out drain changes nothing`() =
+        runTest {
+            val backend = Backend().apply { failure = IOException("offline") }
+            val rig = rig(backend = backend)
+            rig.reviews.perform(listId, listOf(first), scope)
+            backend.calls.clear()
+            backend.session = false
+            rig.reviews.drain(scope)
+            assertTrue(backend.calls.isEmpty())
+            assertTrue(rig.reviews.hasQueued())
+        }
+
+    @Test
+    fun `the queue drains confirm and reject in order and acknowledges what was sent`() =
+        runTest {
+            val backend = Backend().apply { failure = IOException("offline") }
+            val rig = rig(backend = backend)
+            rig.reviews.perform(listId, listOf(first), scope)
+            rig.reviews.perform(listId, listOf(second), scope, ReviewAction.REJECT)
+            backend.failure = null
+            backend.calls.clear()
+            rig.reviews.drain(scope)
+            assertEquals(listOf(ReviewAction.CONFIRM, ReviewAction.REJECT), backend.calls.map { it.third })
+            assertFalse(rig.reviews.hasQueued())
+        }
 }
