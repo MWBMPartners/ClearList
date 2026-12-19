@@ -72,6 +72,18 @@ DO $$ DECLARE tab text; BEGIN
   END LOOP;
 END $$;
 
+-- Expired codes and attempts older than an hour go. It never waits: rows another transaction holds are left for the
+-- next sweep. Internal (the two RPCs call it last, after every lock they take, so it can't close a lock cycle).
+CREATE OR REPLACE FUNCTION public.clearlist_sweep_join_codes()
+RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
+  DELETE FROM public.clearlist_join_codes c WHERE c.code_hash IN (
+    SELECT x.code_hash FROM public.clearlist_join_codes x WHERE x.expires_at <= now() LIMIT 1000 FOR UPDATE SKIP LOCKED);
+  DELETE FROM public.clearlist_join_code_attempts a WHERE a.id IN (
+    SELECT x.id FROM public.clearlist_join_code_attempts x WHERE x.at <= now() - interval '1 hour' LIMIT 1000 FOR UPDATE SKIP LOCKED);
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_sweep_join_codes() FROM PUBLIC, anon, authenticated, service_role;
+
 -- Whether standalone watches may use join codes: the switch, false when its row is missing. Internal.
 CREATE OR REPLACE FUNCTION public.clearlist_watch_standalone()
 RETURNS boolean
@@ -283,8 +295,8 @@ BEGIN
     RAISE EXCEPTION 'invite_unusable' USING ERRCODE = '23514';
   END IF;
 
+  -- Under the invite's lock (a redemption takes it before it touches a code of this invite).
   DELETE FROM public.clearlist_join_codes c WHERE c.invite_id = p_invite AND c.created_by = v_uid;
-  DELETE FROM public.clearlist_join_codes c WHERE c.expires_at <= now();
 
   v_expires := least(now() + interval '15 minutes', v_invite.expires_at);
   -- 50 random bits: a clash with a live code is all but impossible; a fresh draw covers it.
@@ -303,6 +315,7 @@ BEGIN
   IF NOT COALESCE(v_stored, false) THEN
     RAISE EXCEPTION 'Could not create a join code' USING ERRCODE = '55000';
   END IF;
+  PERFORM public.clearlist_sweep_join_codes();
 
   RETURN json_build_object('code', substr(v_code, 1, 5) || '-' || substr(v_code, 6, 5),
     'expiresAt', to_char(v_expires AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'));
@@ -326,7 +339,10 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_uid uuid := auth.uid();
   v_code text;
+  v_hash bytea;
   v_invite uuid;
+  v_spent uuid;
+  v_reply json;
 BEGIN
   IF v_uid IS NULL OR NOT public.clearlist_account_active() THEN
     RAISE EXCEPTION 'NOT_AUTHENTICATED' USING ERRCODE = '42501';
@@ -344,23 +360,25 @@ BEGIN
 
   -- One account's attempts queue here, so ten can't race past the count.
   PERFORM pg_advisory_xact_lock(hashtextextended('join-code:' || v_uid::text, 0));
-  DELETE FROM public.clearlist_join_code_attempts a WHERE a.user_id = v_uid AND a.at <= now() - interval '1 hour';
-  -- Everyone's attempts older than an hour go too (skipping rows another redemption holds).
-  DELETE FROM public.clearlist_join_code_attempts a WHERE a.id IN (
-    SELECT x.id FROM public.clearlist_join_code_attempts x WHERE x.at <= now() - interval '1 hour'
-    LIMIT 1000 FOR UPDATE SKIP LOCKED);
   IF (SELECT count(*) FROM public.clearlist_join_code_attempts a WHERE a.user_id = v_uid AND a.at > now() - interval '1 hour') >= 10 THEN
     RAISE EXCEPTION 'rate_limited' USING ERRCODE = '42501', HINT = 'rate_limited';
   END IF;
   INSERT INTO public.clearlist_join_code_attempts (user_id) VALUES (v_uid);
 
-  DELETE FROM public.clearlist_join_codes c WHERE c.expires_at <= now();
-  DELETE FROM public.clearlist_join_codes c WHERE c.code_hash = extensions.digest(v_code, 'sha256')
-  RETURNING c.invite_id INTO v_invite;
-  IF v_invite IS NULL THEN
-    RETURN json_build_object('error', 'This code is not valid', 'code', 'invalid_code');
+  v_hash := extensions.digest(v_code, 'sha256');
+  SELECT c.invite_id INTO v_invite FROM public.clearlist_join_codes c WHERE c.code_hash = v_hash AND c.expires_at > now();
+  IF v_invite IS NOT NULL THEN
+    -- The invite's lock first, as clearlist_create_join_code takes it, then the code (one of two at once wins it).
+    PERFORM 1 FROM public.share_invites i WHERE i.id = v_invite FOR UPDATE;
+    DELETE FROM public.clearlist_join_codes c WHERE c.code_hash = v_hash AND c.expires_at > now() RETURNING c.invite_id INTO v_spent;
   END IF;
-  RETURN public.clearlist_accept_invite_row(v_invite, v_uid);
+  IF v_spent IS NULL THEN
+    v_reply := json_build_object('error', 'This code is not valid', 'code', 'invalid_code');
+  ELSE
+    v_reply := public.clearlist_accept_invite_row(v_spent, v_uid);
+  END IF;
+  PERFORM public.clearlist_sweep_join_codes();
+  RETURN v_reply;
 END;
 $$;
 

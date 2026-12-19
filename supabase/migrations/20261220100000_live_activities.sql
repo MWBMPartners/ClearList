@@ -190,14 +190,16 @@ BEGIN
   INSERT INTO public.clearlist_list_notifications (list_id, actor_id, kind) VALUES (p_list, p_actor, 'progress')
   ON CONFLICT (list_id, actor_id, kind) DO UPDATE SET sent_at = now();
 
-  DELETE FROM public.clearlist_live_activities a WHERE a.expires_at < now();
+  -- The sweep never waits: rows another transaction holds are left for the next one (and skipped below).
+  DELETE FROM public.clearlist_live_activities a WHERE a.id IN (
+    SELECT x.id FROM public.clearlist_live_activities x WHERE x.expires_at < now() LIMIT 1000 FOR UPDATE SKIP LOCKED);
 
   WITH targets AS (
     SELECT a.id, a.user_id, a.list_ids, a.activity_token, d.token AS device, d.platform, d.environment
     FROM public.clearlist_live_activities a
     -- The device must still be the activity holder's: a phone signed into another account hears nothing of theirs.
     JOIN public.clearlist_push_devices d ON d.token = a.device_token AND d.user_id = a.user_id
-    WHERE p_list = ANY(a.list_ids) AND a.user_id <> p_actor
+    WHERE p_list = ANY(a.list_ids) AND a.user_id <> p_actor AND a.expires_at >= now()
       AND public.clearlist_list_role(p_list, a.user_id) IS NOT NULL
       AND public.clearlist_user_active(a.user_id)
   )

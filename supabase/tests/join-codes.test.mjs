@@ -270,6 +270,7 @@ test("privileges: no client touches the tables; the RPCs are authenticated only;
       ["public.clearlist_create_join_code(uuid)", ["authenticated"], ['search_path=""']],
       ["public.clearlist_redeem_join_code(text)", ["authenticated"], ['search_path=""']],
       ["public.clearlist_accept_invite_row(uuid,uuid)", [], ['search_path=""']],
+      ["public.clearlist_sweep_join_codes()", [], ['search_path=""']],
       ["public.clearlist_watch_standalone()", ["service_role"], ['search_path=""']],
       // accept_invite keeps its grants and its search_path.
       ["public.accept_invite(text)", ["authenticated", "service_role"], ["search_path=public, pg_temp"]],
