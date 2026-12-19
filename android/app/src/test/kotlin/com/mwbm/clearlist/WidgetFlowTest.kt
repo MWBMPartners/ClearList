@@ -56,7 +56,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -185,7 +184,7 @@ class WidgetFlowTest {
     fun `a placed widget shows the primary list from Room, and a row's tap ticks its item`() {
         val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(place())
         drawn(glanceId).let {
-            assertTrue(it.toString(), it.containsAll(listOf("Groceries", "0 of 2", "Milk", "Sourdough")))
+            assertTrue(it.toString(), it.containsAll(listOf("Groceries", "2 left", "Milk", "Sourdough")))
         }
 
         val data = runBlocking { widgetLists.data.first() }
@@ -212,8 +211,9 @@ class WidgetFlowTest {
         runBlocking { tap.await() }
         waitFor("Milk ticked") { runBlocking { store.items(groceries.key) }.first { it.name == "Milk" }.isChecked }
         drawn(glanceId).let {
-            assertTrue(it.toString(), it.containsAll(listOf("1 of 2", "Sourdough")))
-            assertFalse(it.toString(), "Milk" in it)
+            assertTrue(it.toString(), it.containsAll(listOf("1 left", "Sourdough")))
+            // The ticked item stays, after the one still to get.
+            assertTrue(it.toString(), "Milk" in it)
         }
     }
 

@@ -1,6 +1,9 @@
 package com.mwbm.clearlist.widget
 
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -15,6 +18,7 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LocalAppWidgetOptions
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.glance.currentState
@@ -64,7 +68,9 @@ public class ClearlistWidget : GlanceAppWidget() {
             // Read on every redraw ([REDRAWN] changes for redraws that are only about time).
             state[REDRAWN]
             val look = WidgetStyleResolver.look(WidgetStyleChoice.fromRaw(state[WidgetStateKeys.STYLE]), appStyle.raw)
-            WidgetBody(data, state[LIST_ID], clock.instant(), look)
+            // Hide on Lock Screen applies on a keyguard host only (W25): names are then always drawn as dots.
+            val hide = state[WidgetStateKeys.HIDE_LOCKED] == true && isKeyguardHost(LocalAppWidgetOptions.current)
+            WidgetBody(data, state[LIST_ID], clock.instant(), look, hide)
         }
     }
 
@@ -77,6 +83,10 @@ public class ClearlistWidget : GlanceAppWidget() {
     }
 
     public companion object {
+        /** Whether the host that placed this widget is a lock screen (`OPTION_APPWIDGET_HOST_CATEGORY`, docs/widgets/DESIGN.md W25). */
+        internal fun isKeyguardHost(options: Bundle): Boolean =
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, -1) == AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
+
         /** The list Select List chose for this widget (iOS `SelectListIntent.list`); none: the primary list. */
         public val LIST_ID: Preferences.Key<String> = stringPreferencesKey("clearlist.widget.listID")
 
@@ -112,6 +122,7 @@ internal fun WidgetBody(
     configuredId: String?,
     now: Instant,
     look: WidgetLook = WidgetLook.NATIVE,
+    hide: Boolean = false,
 ) {
     val size = LocalSize.current
     // The amounts' numbers in the widget's own locale, as the launcher composes it.
@@ -124,11 +135,11 @@ internal fun WidgetBody(
             EmptyWidget(skin)
         } else {
             when (ClearlistWidget.family(size)) {
-                ClearlistWidget.Family.SMALL -> SmallWidget(skin, WidgetContent.small(snapshot))
+                ClearlistWidget.Family.SMALL -> SmallWidget(skin, WidgetContent.small(snapshot), hide)
                 ClearlistWidget.Family.MEDIUM ->
-                    MediumWidget(skin, WidgetContent.medium(snapshot, now, locale, rowLimit = metrics.mediumRows), now)
+                    MediumWidget(skin, WidgetContent.medium(snapshot, now, locale, rowLimit = metrics.mediumRows), now, hide)
                 ClearlistWidget.Family.LARGE ->
-                    LargeWidget(skin, WidgetContent.large(snapshot, now, locale, rowLimit = metrics.largeRows), now, size.width)
+                    LargeWidget(skin, WidgetContent.large(snapshot, now, locale, rowLimit = metrics.largeRows), now, size.width, hide)
             }
         }
     }

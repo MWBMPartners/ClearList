@@ -47,6 +47,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.mwbm.clearlist.R
 import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
@@ -201,6 +202,38 @@ fun ClearlistAppShell(
                                 closeSheets()
                                 inboxShown = true
                                 viewModel.inboxOpened()
+                            }
+                        }
+                        // The widget links that open a surface rather than a list (docs/widgets/DESIGN.md W21): the receipt
+                        // scanner, the Smart Inbox (only once smart filing is on, as iOS), and a group's page (the router has
+                        // already checked the account can read it).
+                        val scannerLink by viewModel.openReceiptScanner.collectAsStateWithLifecycle()
+                        val inboxLink by viewModel.openInboxLink.collectAsStateWithLifecycle()
+                        val groupLink by viewModel.openGroupId.collectAsStateWithLifecycle()
+                        LaunchedEffect(scannerLink) {
+                            if (scannerLink) {
+                                closeSheets()
+                                ShellTab.LISTS.select(navController)
+                                onScanReceipt()
+                                viewModel.widgetLinkHandled(AppSetting.OPEN_RECEIPT_SCANNER)
+                            }
+                        }
+                        LaunchedEffect(inboxLink, inboxChrome.shown) {
+                            if (inboxLink) {
+                                if (inboxChrome.shown) {
+                                    closeSheets()
+                                    ShellTab.LISTS.select(navController)
+                                    inboxShown = true
+                                }
+                                viewModel.widgetLinkHandled(AppSetting.OPEN_INBOX)
+                            }
+                        }
+                        LaunchedEffect(groupLink) {
+                            if (groupLink.isNotEmpty()) {
+                                closeSheets()
+                                ShellTab.LISTS.select(navController)
+                                navController.navigate(GroupRoute(groupLink)) { launchSingleTop = true }
+                                viewModel.widgetLinkHandled(AppSetting.OPEN_GROUP_ID)
                             }
                         }
                         MainShell(

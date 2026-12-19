@@ -38,8 +38,8 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <!--
-                The app's own links (iOS CFBundleURLSchemes "clearlist", Info.plist): joinList, list, addItems and
-                recipe. Android matches hosts case-sensitively, so every host comes here and the app reads it as iOS
+                The app's own links (iOS CFBundleURLSchemes "clearlist", Info.plist): joinList, list, addItems, recipe
+                and the widget links (add, shop, review, scan, inbox, group, directions). Android matches hosts case-sensitively, so every host comes here and the app reads it as iOS
                 does, ignoring case (DeepLink.parse).
             -->
             <intent-filter>

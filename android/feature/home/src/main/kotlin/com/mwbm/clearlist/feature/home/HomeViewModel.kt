@@ -285,6 +285,20 @@ public class HomeViewModel
                         if (settings[AppSetting.OPEN_LIST_ID] == id) clearOpenRequest()
                     }
                 }
+                // A widget link's request for the list's screen (add, shop, review) is dropped with it if that list never opens.
+                launch {
+                    settings.flow(AppSetting.OPEN_LIST_ACTION).collectLatest { stored ->
+                        if (stored.isEmpty()) return@collectLatest
+                        delay(OpenListRequest.EXPIRY)
+                        if (settings[AppSetting.OPEN_LIST_ACTION] == stored) {
+                            try {
+                                settings.set(AppSetting.OPEN_LIST_ACTION, "")
+                            } catch (_: IOException) {
+                                // Not saved: the next list that opens finds none for it.
+                            }
+                        }
+                    }
+                }
                 settings
                     .flow(AppSetting.OPEN_LIST_ID)
                     .flatMapLatest { id ->

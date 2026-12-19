@@ -108,6 +108,31 @@ class ShellViewModel
         val openListId: StateFlow<String> =
             settings.flow(AppSetting.OPEN_LIST_ID).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_LIST_ID])
 
+        /** `clearlist://scan` or a tile asked for the receipt scanner (docs/widgets/DESIGN.md W21; iOS `openReceiptScanner`). */
+        val openReceiptScanner: StateFlow<Boolean> =
+            settings
+                .flow(AppSetting.OPEN_RECEIPT_SCANNER)
+                .stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_RECEIPT_SCANNER])
+
+        /** `clearlist://inbox` asked for the Smart Inbox sheet. */
+        val openInboxLink: StateFlow<Boolean> =
+            settings.flow(AppSetting.OPEN_INBOX).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_INBOX])
+
+        /** A group's page `clearlist://group` asked for (its lowercase id). */
+        val openGroupId: StateFlow<String> =
+            settings.flow(AppSetting.OPEN_GROUP_ID).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_GROUP_ID])
+
+        /** Forgets a widget link's request once the shell has acted on it (each opens once). */
+        fun widgetLinkHandled(setting: AppSetting<*>) {
+            viewModelScope.launch {
+                try {
+                    settings.remove(setting)
+                } catch (_: java.io.IOException) {
+                    // Not saved: the next launch drops it with the other open requests.
+                }
+            }
+        }
+
         private val inboxRequests = InboxNotifyRequests()
 
         /** A tapped Smart Inbox digest or urgent alert asks for the inbox sheet (iOS `InboxNotifyRoute`, `openInbox`). */

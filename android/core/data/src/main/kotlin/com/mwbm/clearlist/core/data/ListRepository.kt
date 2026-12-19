@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.ListSchedule
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.featureslogic.PermanentListCycle
+import com.mwbm.clearlist.core.featureslogic.TickOutcome
 import com.mwbm.clearlist.core.featureslogic.ToggleRequest
 import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
 import com.mwbm.clearlist.core.featureslogic.assigned
@@ -449,8 +450,10 @@ public class ListRepository(
      * A tap on the shopping notification's row (iOS `ExtensionItemMutation.apply` on a queued `ToggleQueueItem`, which
      * `CompanionInboxApplier.processToggles` runs, ServicesExtensionItemMutation.swift): the item takes the tap's state,
      * ticked at the moment of the tap and, on a shared list, signed with the user's name once it has loaded, and the
-     * list is marked updated. On a shared list it goes as iOS's save observer sends such a change: after the pause, with
-     * nothing in the list's feed ([SharedListSyncEngine.itemEdited]). Returns the item before and after; null when
+     * list is marked updated. On a shared list it obeys the List Rules first (iOS bug 1.54, docs/widgets/DESIGN.md W11): a tick
+     * the rules refuse changes nothing (the caller still acknowledges it), one that needs approval is sent as an in-app tick is
+     * ([SharedListSyncEngine.pushItem]) and shows as waiting. An allowed change goes as iOS's save observer sends such a change:
+     * after the pause, with nothing in the list's feed ([SharedListSyncEngine.itemEdited]). Returns the item before and after; null when
      * nothing applies (another list's item, a view-only copy, gone).
      */
     public suspend fun applyCompanionToggle(
@@ -461,15 +464,20 @@ public class ListRepository(
             if (!isMine(list)) return@localEdit null
             val itemId = Ids.parse(toggle.itemId) ?: return@localEdit null
             val name = engine.myDisplayNameIfLoaded
+            // The List Rules decide first (docs/widgets/DESIGN.md W11): the tap is applied only as far as the person may do it.
+            val actor = engine.itemActor(list)
+            var holds = false
             val (written, change) =
                 store.edit(list.key) { current ->
                     val item = item(itemId) ?: return@edit null
-                    val (updated, touched) = CompanionToggle.apply(toggle, item, current, name, clock()) ?: return@edit null
+                    val (updated, touched) = CompanionToggle.apply(toggle, item, current, name, clock(), actor) ?: return@edit null
+                    holds = CompanionToggle.tickOutcome(toggle, item, current, actor) == TickOutcome.PENDING
                     val changed = updated.asStored(current)
                     saveItem(changed)
                     touched.asStored().also { saveList(it) } to (item to changed)
                 } ?: return@localEdit null
-            engine.itemEdited(change.second, written)
+            // A tick that waits for approval goes up as an in-app tick does, so it shows as waiting at once (no feed entry, as ever).
+            if (holds) engine.pushItem(change.second, written) else engine.itemEdited(change.second, written)
             engine.listEdited(written)
             change
         }

@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.ShareRole
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -27,6 +28,23 @@ public data class WidgetItemSnapshot(
     val category: String? = null,
     /** A tick waiting for an admin's approval (docs/groups/DESIGN.md D40): the item shows unticked, with a clock where the row has room. */
     val isPending: Boolean = false,
+    /**
+     * What a tap does now (docs/widgets/DESIGN.md W10, snapshot v2): "allowed", "pending" or "refused", worked out by the app with the
+     * List Rules ([ItemRules.widgetTick]). Null is "not offered" (iOS `tick`).
+     */
+    val tick: String? = null,
+    /** The waiting tick is the person's own (encoded only when true). */
+    val pendingMine: Boolean? = null,
+    /** Who ticked, only for an admin or the ticker (W12). */
+    val pendingBy: String? = null,
+    val pendingAt: Instant? = null,
+    /** Who added it, on a shared list, when it wasn't the person (a display name). */
+    val addedBy: String? = null,
+    /** Who it's for (a display name). */
+    val assignee: String? = null,
+    /** Given to the person (encoded only when true). */
+    val assignedToMe: Boolean? = null,
+    val dueAt: Instant? = null,
 ) {
     /** "" for one of something, else "2 kg" (iOS `quantityText`). */
     public fun quantityText(locale: Locale = Locale.getDefault()): String = QuantityFormat.text(quantity, unit, locale)
@@ -53,6 +71,18 @@ public data class WidgetListSnapshot(
     val isReadOnly: Boolean? = null,
     /** The group the list is in ("in {group}" under its name in the list picker, D40); null outside one, and in older snapshots. */
     val groupName: String? = null,
+    /** The group's id, lowercase; only with [groupName] (docs/widgets/DESIGN.md W13). */
+    val groupId: String? = null,
+    /** [ListType.raw]. */
+    val listType: String? = null,
+    /** `isSharedRemotely`. */
+    val isShared: Boolean? = null,
+    /** The person may add here (W10); null is "not offered", so no "+". */
+    val canAdd: Boolean? = null,
+    /** The person reviews ticks here (`ItemRules.canReview`); personal lists: true. */
+    val isAdmin: Boolean? = null,
+    /** Shared, with "Members' ticks need approval" on. */
+    val needsApproval: Boolean? = null,
 ) {
     /** A list whose items can be ticked from the widget; a snapshot that doesn't say can't (iOS `allowsChanges`). */
     val allowsChanges: Boolean get() = isReadOnly == false
@@ -86,7 +116,10 @@ public data class WidgetListSnapshot(
                 ?: candidates.firstOrNull()
         }
 
-        /** The widget's own sample (iOS `sampleData`, UtilitiesAppGroup.swift:565-583): its preview in the widget picker. */
+        /**
+         * The widget's own sample (iOS `sampleData`, UtilitiesAppGroup.swift:632-650): its preview in the widget picker. It offers
+         * everything (`canAdd`, and `tick` "allowed" on every row), as a personal list does.
+         */
         public val SAMPLE: WidgetListSnapshot =
             WidgetListSnapshot(
                 id = "preview",
@@ -105,7 +138,16 @@ public data class WidgetListSnapshot(
                         WidgetItemSnapshot("7", "Pasta", "🍝", 500.0, "g", isChecked = false, category = "cannedPantry"),
                         WidgetItemSnapshot("8", "Tomatoes", "🍅", 4.0, "each", isChecked = false, category = "produce"),
                     ),
-            )
+            ).let { sample ->
+                sample.copy(
+                    items = sample.items.map { it.copy(tick = ItemRules.TICK_ALLOWED) },
+                    canAdd = true,
+                    isAdmin = true,
+                    isShared = false,
+                    needsApproval = false,
+                    listType = ListType.GROCERY.raw,
+                )
+            }
     }
 }
 
@@ -133,6 +175,10 @@ public object WidgetSnapshots {
      * ([remembered], iOS `ItemEmoji.shown`). [nativeGroceryListId] is `clearlist.nativeGroceryListID`. Crossed-out items
      * are left out (decision D3), so the widget, the watch and the intents ignore them with no change to the snapshot
      * format (iOS `ContentView.widgetSnapshots`, ServicesCompanionInbox.swift).
+     *
+     * Snapshot v2 (docs/widgets/DESIGN.md §4.2, W10, W13): the app works out what the person may do with the List Rules, and the
+     * widget only reads it. [actor] is who the person is on a list ([ItemActor], as the list screen gets it); [me] is their account
+     * id. A group's name and id go only to a list whose group root this account can read (W13).
      */
     public fun of(
         lists: List<ClearList>,
@@ -140,6 +186,8 @@ public object WidgetSnapshots {
         remembered: Map<String, String>,
         accountScope: String,
         nativeGroceryListId: String,
+        actor: ((ClearList) -> ItemActor)? = null,
+        me: String? = null,
     ): WidgetData =
         build(
             lists.filter { !it.isGroup },
@@ -147,8 +195,54 @@ public object WidgetSnapshots {
             remembered,
             accountScope,
             nativeGroceryListId,
-            lists.filter { it.isGroup }.associate { it.id to it.name },
+            visibleGroups(lists, accountScope).associate { it.id to it.name },
+            actor ?: { list -> listActor(list, me?.lowercase()) },
+            me?.lowercase(),
         )
+
+    /**
+     * Who the person is on [list] when the members state isn't known (iOS `ClearList.itemActor(isAdmin: false, userID:)`): the owner of
+     * a list that isn't shared, else their share role, and an admin only as the owner.
+     */
+    public fun listActor(
+        list: ClearList,
+        me: String?,
+    ): ItemActor {
+        if (!list.isSharedRemotely) return ItemActor.owner(me)
+        val role = list.shareRole ?: ShareRole.EDITOR
+        return ItemActor(me, role, isAdmin = role == ShareRole.OWNER)
+    }
+
+    /** The group roots the account can read, live and not archived (W13; iOS `ContentView.visibleGroups`). */
+    public fun visibleGroups(
+        lists: List<ClearList>,
+        accountScope: String,
+    ): List<ClearList> = lists.filter { it.isGroup && !it.isArchived && it.isVisible(accountScope) }
+
+    /**
+     * The Group widget's groups with their lists, in Home order (W9, W13; iOS `ContentView.widgetGroups`): each group's
+     * visible lists that the widget reads, in the order [data] holds them.
+     */
+    public fun groups(
+        roots: List<ClearList>,
+        data: WidgetData,
+    ): List<WidgetGroupSnapshot> {
+        val known = data.lists.map { it.id }.toSet()
+        return roots.map { root ->
+            val id = root.id.toString()
+            WidgetGroupSnapshot(
+                id = id,
+                name = root.name,
+                emoji = root.emoji,
+                accentColorHex = root.accentColorHex,
+                listIDs =
+                    data.lists
+                        .filter { it.groupId == id }
+                        .map { it.id }
+                        .filter { it in known },
+            )
+        }
+    }
 
     // A group root holds no items (D4): the pickers, the widget and the watch leave it out (docs/groups/DESIGN.md D40).
     private fun build(
@@ -158,10 +252,16 @@ public object WidgetSnapshots {
         accountScope: String,
         nativeGroceryListId: String,
         groupNames: Map<UUID, String>,
+        actorOf: (ClearList) -> ItemActor,
+        me: String?,
     ): WidgetData {
         val snapshots =
             lists.map { list ->
                 val listItems = items[list.key].orEmpty()
+                val who = actorOf(list)
+                val rules = list.rules
+                val isAdmin = ItemRules.canReview(who)
+                val groupName = list.groupId?.let { groupNames[it] }
                 WidgetListSnapshot(
                     id = list.id.toString(),
                     name = list.name,
@@ -173,6 +273,8 @@ public object WidgetSnapshots {
                     eventDate = list.eventDate,
                     items =
                         ListDetail.orderedItems(listItems).filter { !it.isCrossedOut }.map { item ->
+                            val pending = item.isTickPending
+                            val mine = pending && me != null && item.tickPendingBy?.lowercase() == me
                             WidgetItemSnapshot(
                                 id = item.id.toString(),
                                 name = item.name,
@@ -181,12 +283,39 @@ public object WidgetSnapshots {
                                 unit = item.unit,
                                 isChecked = item.isChecked,
                                 category = item.category.raw,
-                                isPending = item.isTickPending,
+                                isPending = pending,
+                                // What a tap does now (W10): the tick outcome on an unticked item, canUntick on a ticked one.
+                                tick = ItemRules.widgetTick(item, who, rules),
+                                pendingMine = if (mine) true else null,
+                                // The ticker's name goes only to an admin or to the ticker (W12).
+                                pendingBy =
+                                    item.tickPendingName
+                                        ?.takeIf { pending && (isAdmin || mine) }
+                                        ?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+                                pendingAt = if (pending) item.tickPendingAt else null,
+                                // The adder, on a shared list, when known to be someone else: an unknown author stays unnamed.
+                                addedBy =
+                                    item.addedBy
+                                        ?.takeIf { list.isSharedRemotely && it.isNotEmpty() }
+                                        ?.takeIf { item.addedByUserId.let { author -> author != null && author.lowercase() != me } }
+                                        ?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+                                assignee =
+                                    item.assignedTo
+                                        ?.takeIf { it.isNotEmpty() }
+                                        ?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+                                assignedToMe = if (me != null && item.assignedToUserId?.lowercase() == me) true else null,
+                                dueAt = item.dueDate,
                             )
                         },
                     accountScope = accountScope,
                     isReadOnly = list.isSharedViewer,
-                    groupName = list.groupId?.let { groupNames[it] },
+                    groupName = groupName,
+                    groupId = if (groupName == null) null else list.groupId.toString(),
+                    listType = list.listType.raw,
+                    isShared = list.isSharedRemotely,
+                    canAdd = ItemRules.canAdd(who, rules),
+                    isAdmin = isAdmin,
+                    needsApproval = list.isSharedRemotely && rules.tickApproval,
                 )
             }
         // The grocery list Siri, the widget and the Watch use: the primary writable list when it's a grocery list.
@@ -343,23 +472,58 @@ public enum class WidgetRingColor {
     RED,
 }
 
-/** One unchecked item's row in the medium and large widgets. */
+/** One item's row in the medium and large widgets. */
 public data class WidgetRow(
     val listId: String,
     val accountScope: String,
     val item: WidgetItemSnapshot,
     val quantityText: String,
-)
+) {
+    /** Whether a tap on the row's checkbox is offered: its `tick` says a tap does something (docs/widgets/DESIGN.md W10, W16). */
+    val tapIsOffered: Boolean get() = ListWidgetModel.tapIsOffered(item)
 
-/** What each size of the widget shows for a list (iOS `SmallWidgetView`, `MediumWidgetView`, `LargeWidgetView`). */
+    /** What the row's leading glyph shows (iOS `rowState`): waiting, ticked, a tap that does something, or a row the person can't change. */
+    val state: WidgetRowState
+        get() =
+            when {
+                item.isPending -> WidgetRowState.PENDING
+                item.isChecked -> WidgetRowState.TICKED
+                tapIsOffered -> WidgetRowState.UNTICKED
+                else -> WidgetRowState.REFUSED
+            }
+
+    /** The assignee chip, then the adder chip. */
+    val chips: List<String> get() = ListWidgetModel.chips(item)
+}
+
+/** A row's leading glyph (iOS `WidgetCheckbox.State`). */
+public enum class WidgetRowState { UNTICKED, TICKED, PENDING, REFUSED }
+
+/**
+ * What each size of the widget shows for a list (iOS `SmallWidgetView`, `MediumWidgetView`, `LargeWidgetView`, as docs/widgets/DESIGN.md
+ * §5.1 has them): the rows are [ListWidgetModel.rows], unticked first (pending included) then ticked ones, and the count is
+ * [ListWidgetModel.leftText].
+ */
 public sealed interface WidgetContent {
     public val snapshot: WidgetListSnapshot
 
     /** The list's link, which a tap anywhere but a large widget's row opens (iOS `listURL`). */
     public val link: String get() = "clearlist://list?id=${snapshot.id}"
 
+    /** Items still to get; a pending tick counts as left (W12). */
+    public val left: Int get() = ListWidgetModel.left(snapshot)
+
+    /** "5 left", or "Done" with nothing left. */
+    public val leftText: String get() = ListWidgetModel.leftText(left)
+
+    /** `clearlist://add?list=`, the "+" button's link (W20, W21). */
+    public val addLink: String get() = "clearlist://add?list=${snapshot.id.lowercase()}"
+
+    /** "+" shows only where the person can add (W20). */
+    public val offersAdd: Boolean get() = snapshot.canAdd == true
+
     /**
-     * Small: the ring (the budget when the list has one, else check-off progress) with its count or percentage, then
+     * Small: the ring (the budget when the list has one, else check-off progress) with the count left or the budget percentage, then
      * the emoji and name.
      */
     public data class Small(
@@ -370,31 +534,29 @@ public sealed interface WidgetContent {
         /** "85%" of the budget, or null for the count. */
         val budgetPercent: String?,
     ) : WidgetContent {
-        /** "2", then "of 8" beneath it (the same words as the other sizes' "2 of 8"). */
-        val checkedText: String get() = "${snapshot.checkedCount}"
-        val totalText: String get() = "of ${snapshot.totalCount}"
+        /** A list with no items says where to add them. */
+        val isEmpty: Boolean get() = snapshot.items.isEmpty()
+
+        /** Everything is ticked: a check and "Done". */
+        val isDone: Boolean get() = !isEmpty && left == 0
     }
 
-    /** Medium: the name and "2 of 8", the countdown, up to four unchecked items (three with a countdown), an accent line. */
+    /** Medium: the name, the ring with "5 left" and "+", the countdown, up to four rows (three with a countdown), an accent line. */
     public data class Medium(
         override val snapshot: WidgetListSnapshot,
         val countdown: WidgetCountdown?,
         val rows: List<WidgetRow>,
-    ) : WidgetContent {
-        val countText: String get() = "${snapshot.checkedCount} of ${snapshot.totalCount}"
-    }
+    ) : WidgetContent
 
     /**
-     * Large: the name and "2 of 8", the countdown, up to eight unchecked items (seven with a countdown), each ticked
-     * from the widget unless the list is view-only ([interactive]), and the progress bar.
+     * Large: the name, the ring with "5 left" and "+", the countdown, up to eight rows (seven with a countdown), each ticked from the
+     * widget where its `tick` says a tap does something, and the progress bar.
      */
     public data class Large(
         override val snapshot: WidgetListSnapshot,
         val countdown: WidgetCountdown?,
         val rows: List<WidgetRow>,
     ) : WidgetContent {
-        val countText: String get() = "${snapshot.checkedCount} of ${snapshot.totalCount}"
-        val interactive: Boolean get() = snapshot.allowsChanges
         val progress: Double get() = snapshot.progress
     }
 
@@ -451,9 +613,8 @@ public sealed interface WidgetContent {
             limit: Int,
             locale: Locale,
         ): List<WidgetRow> =
-            snapshot.items
-                .filter { !it.isChecked }
-                .take(limit)
+            ListWidgetModel
+                .rows(snapshot, limit)
                 .map { WidgetRow(snapshot.id, snapshot.accountScope.orEmpty(), it, it.quantityText(locale)) }
 
         /**

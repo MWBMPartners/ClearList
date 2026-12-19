@@ -247,12 +247,46 @@ public data class ToggleRequest(
 public object CompanionToggle {
     private fun parse(text: String): UUID? = Ids.parse(text)
 
+    /** What the tick [toggle] asks for would do on [list] for [actor]; null for an untick, or on a list that isn't shared. */
+    public fun tickOutcome(
+        toggle: ToggleRequest,
+        item: ListItem,
+        list: ClearList,
+        actor: ItemActor,
+    ): TickOutcome? =
+        if (list.isSharedRemotely && toggle.targetChecked && !item.isChecked) ItemRules.tick(item, actor, list.rules) else null
+
+    private fun refusedByRules(
+        toggle: ToggleRequest,
+        item: ListItem,
+        list: ClearList,
+        actor: ItemActor,
+    ): Boolean {
+        if (!list.isSharedRemotely) return false
+        if (toggle.targetChecked && !item.isChecked) {
+            return when (ItemRules.tick(item, actor, list.rules)) {
+                TickOutcome.REFUSED -> true
+                // Already waiting: another tap changes nothing.
+                TickOutcome.PENDING -> item.isTickPending
+                TickOutcome.ALLOWED -> false
+            }
+        }
+        return !toggle.targetChecked && item.isChecked && !ItemRules.canUntick(item, actor, list.rules)
+    }
+
     /**
      * The item and list after [toggle], or null when it doesn't apply: another
      * item or list, a view-only list, or a watch tap older than one already
      * taken from that watch (taps from different sources keep arrival order).
      * On a shared list a tick is signed with the user's display name once it's
      * loaded, never a placeholder; a personal list never shows who.
+     *
+     * A companion tick obeys the List Rules like an in-app tick (docs/widgets/DESIGN.md W11; iOS bug 1.54): a snapshot can be older
+     * than a rules change, and an old widget or the watch may send a tick that is now refused or held. Given the person's [actor]
+     * on a shared list, a refused tick (or an untick the rules don't allow) is null, nothing changed; a tick that waits for approval
+     * and one that is allowed both tick the item, as an in-app tick does until the server's reply settles it ([tickOutcome] says
+     * which, for the caller that sends it); a second tap on an item already waiting changes nothing. Without an [actor] the tap is
+     * applied as it always was.
      */
     public fun apply(
         toggle: ToggleRequest,
@@ -260,8 +294,10 @@ public object CompanionToggle {
         list: ClearList,
         myDisplayName: String?,
         now: Instant = Instant.now(),
+        actor: ItemActor? = null,
     ): Pair<ListItem, ClearList>? {
         if (parse(toggle.itemId) != item.id || parse(toggle.listId) != list.id || list.isSharedViewer) return null
+        if (actor != null && refusedByRules(toggle, item, list, actor)) return null
         var sequences = item.extensionToggleSequences
         val source = toggle.sourceId
         val sequence = toggle.sourceSequence

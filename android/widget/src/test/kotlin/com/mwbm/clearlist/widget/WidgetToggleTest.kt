@@ -27,7 +27,9 @@ import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.GroupLayout
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
@@ -205,8 +207,9 @@ class WidgetToggleTest {
             assertNull(stored.checkedBy)
             assertEquals(listOf("milk"), world.purchases.all().map { it.itemName })
             val after = world.large("Groceries")
-            assertEquals("1 of 2", after.countText)
-            assertEquals(listOf("Sourdough"), after.rows.map { it.item.name })
+            assertEquals("1 left", after.leftText)
+            // The ticked item follows the one still to get.
+            assertEquals(listOf("Sourdough", "Milk"), after.rows.map { it.item.name })
         }
 
     @Test
@@ -232,7 +235,8 @@ class WidgetToggleTest {
             val viewing = party.copy(shareRole = ShareRole.VIEWER)
             val world = world(viewing to listOf(milk))
             val content = world.large("Party")
-            assertFalse(content.interactive)
+            assertTrue(content.rows.none { it.tapIsOffered })
+            assertFalse(content.offersAdd)
             assertNull(world.tap(content, milk))
             runCurrent()
             assertFalse(
@@ -255,6 +259,83 @@ class WidgetToggleTest {
                     .items(groceries.key)
                     .single()
                     .isChecked,
+            )
+        }
+    // Snapshot v2 from Room (docs/widgets/DESIGN.md §4.2, W10, W12, W13): what the person may do is worked out by the app.
+
+    @Test
+    fun `v2 fields say what the person may do on a list with approval`() =
+        runTest {
+            val chores = party.copy(rules = ListRules(tickApproval = true))
+            val pending =
+                bread.copy(id = testId(21), tickPendingBy = "someone-else", tickPendingAt = t0, tickPendingName = "Alex", addedBy = "Alex")
+            val world = world(chores to listOf(milk.copy(addedByUserId = "someone-else", addedBy = "Alex"), pending))
+            val list =
+                world.lists.data
+                    .first()
+                    .lists
+                    .single()
+            assertEquals(true, list.canAdd)
+            assertEquals(false, list.isAdmin)
+            assertEquals(true, list.needsApproval)
+            assertEquals(true, list.isShared)
+            assertEquals("grocery", list.listType)
+            // An editor's tick under approval waits; the waiting tick isn't theirs, so the name stays unseen (W12).
+            val tick = list.items.associate { it.name to it }
+            assertEquals("pending", tick.getValue("Milk").tick)
+            assertEquals("Alex", tick.getValue("Milk").addedBy)
+            assertNull(tick.getValue("Sourdough").pendingBy)
+            assertEquals(true, tick.getValue("Sourdough").isPending)
+            assertNull(tick.getValue("Sourdough").pendingMine)
+        }
+
+    @Test
+    fun `a viewer is offered nothing`() =
+        runTest {
+            val world = world(party.copy(shareRole = ShareRole.VIEWER) to listOf(milk))
+            val list =
+                world.lists.data
+                    .first()
+                    .lists
+                    .single()
+            assertEquals(false, list.canAdd)
+            assertEquals(false, list.isAdmin)
+            assertEquals("refused", list.items.single().tick)
+        }
+
+    @Test
+    fun `a list's group is named only when the account can read the group, and the groups flow says so`() =
+        runTest {
+            val root =
+                ClearList(id = testId(30), name = "Holiday", emoji = "🏖️", layout = GroupLayout.GROUP, createdAt = t0, updatedAt = t0)
+            val inGroup = groceries.copy(groupId = root.id)
+            val world = world(root to emptyList(), inGroup to listOf(milk))
+            val list =
+                world.lists.data
+                    .first()
+                    .lists
+                    .single()
+            assertEquals("Holiday", list.groupName)
+            assertEquals(root.id.toString(), list.groupId)
+            val group =
+                world.lists.groups
+                    .first()
+                    .single()
+            assertEquals(listOf(groceries.id.toString()), group.listIDs)
+            assertEquals("Holiday", group.name)
+            // A list-only member's device never stores the root: the list carries neither field.
+            val orphan = world(groceries.copy(groupId = testId(31)) to listOf(milk))
+            val bare =
+                orphan.lists.data
+                    .first()
+                    .lists
+                    .single()
+            assertNull(bare.groupName)
+            assertNull(bare.groupId)
+            assertTrue(
+                orphan.lists.groups
+                    .first()
+                    .isEmpty(),
             )
         }
 }

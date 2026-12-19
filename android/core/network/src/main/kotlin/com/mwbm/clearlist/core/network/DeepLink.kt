@@ -60,6 +60,45 @@ public sealed interface DeepLink {
         val parameters: Map<String, String>,
     ) : DeepLink
 
+    /**
+     * The widget links (docs/widgets/DESIGN.md W21; iOS `DeepLinkRoute`): `clearlist://add?list=`, `shop?list=`, `review?list=`
+     * ([listId], lowercase, a UUID), `scan`, `inbox`, `group?id=` and `directions?trip=&plan=`. A host without its
+     * parameter, or with an id that isn't a UUID, is no route.
+     */
+    public sealed interface Widget : DeepLink {
+        /** The list, with its add bar focused. */
+        public data class Add(
+            val listId: String,
+        ) : Widget
+
+        /** The list, then Shopping Mode. */
+        public data class Shop(
+            val listId: String,
+        ) : Widget
+
+        /** The list, then the Ticks to Approve sheet. */
+        public data class Review(
+            val listId: String,
+        ) : Widget
+
+        /** The receipt scanner. */
+        public data object Scan : Widget
+
+        /** The Smart Inbox sheet. */
+        public data object Inbox : Widget
+
+        /** The group's page ([groupId] lowercase). */
+        public data class Group(
+            val groupId: String,
+        ) : Widget
+
+        /** Directions to a plan's place ([tripId], [planId] lowercase). */
+        public data class Directions(
+            val tripId: String,
+            val planId: String,
+        ) : Widget
+    }
+
     public companion object {
         /** The route [link] names, or null for any other link (iOS ignores those). */
         public fun parse(link: String): DeepLink? {
@@ -91,6 +130,17 @@ public sealed interface DeepLink {
                             settlementId = Ids.parse(params["settlement"])?.let(Ids::wire),
                         )
                     }
+                "add" -> uuid(params["list"])?.let { Widget.Add(it) }
+                "shop" -> uuid(params["list"])?.let { Widget.Shop(it) }
+                "review" -> uuid(params["list"])?.let { Widget.Review(it) }
+                "group" -> uuid(params["id"])?.let { Widget.Group(it) }
+                "scan" -> Widget.Scan
+                "inbox" -> Widget.Inbox
+                "directions" -> {
+                    val trip = uuid(params["trip"]) ?: return null
+                    val plan = uuid(params["plan"]) ?: return null
+                    Widget.Directions(trip, plan)
+                }
                 "recipe" -> params["code"]?.takeIf { it.isNotEmpty() }?.let(::Recipe)
                 // One path segment, the intent (URI decodes it).
                 "shortcut" ->
@@ -101,6 +151,9 @@ public sealed interface DeepLink {
                 else -> null
             }
         }
+
+        /** A UUID, lowercase (iOS `UUID(uuidString:)`), else null. */
+        private fun uuid(text: String?): String? = Ids.parse(text)?.let(Ids::wire)
 
         /** `<stop lowercase>|<day>` for a UUID and a real `yyyy-MM-dd` (the same check as `TripDayLink.parse`, which core/network can't see). */
         private fun tripDay(

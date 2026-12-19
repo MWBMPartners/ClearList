@@ -31,7 +31,7 @@ import java.time.Instant
 class WidgetContentTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val now = Instant.parse("2026-10-30T09:41:00Z")
-    private val scope = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
+    private val scope = WidgetFixtures.SCOPE
     private val groceries =
         WidgetListSnapshot.SAMPLE.copy(
             id = "0a1b2c3d-0000-4000-8000-000000000001",
@@ -57,13 +57,13 @@ class WidgetContentTest {
     }
 
     @Test
-    fun `the small widget shows the count in its ring, the list's emoji and name, and opens the list`() =
+    fun `the small widget shows the count left in its ring, the list's emoji and name, and opens the list`() =
         runGlanceAppWidgetUnitTest {
             setContext(context)
             setAppWidgetSize(small)
             provideComposable { WidgetBody(data(groceries), null, now) }
-            onNode(hasText("2")).assertExists()
-            onNode(hasText("of 8")).assertExists()
+            onNode(hasText("6")).assertExists()
+            onNode(hasText("left")).assertExists()
             onNode(hasText("🛒")).assertExists()
             onNode(hasText("Groceries")).assertExists()
             onNode(hasTestTag(WIDGET_TAG)).assertHasStartActivityClickAction(open(groceries.id))
@@ -85,7 +85,7 @@ class WidgetContentTest {
             setContext(context)
             setAppWidgetSize(medium)
             provideComposable { WidgetBody(data(groceries), null, now) }
-            onNode(hasText("2 of 8")).assertExists()
+            onNode(hasText("6 left")).assertExists()
             listOf("Milk", "Broccoli", "Cheddar", "Orange Juice").forEach { onNode(hasText(it)).assertExists() }
             onNode(hasText("Pasta")).assertDoesNotExist()
             onNode(hasText("Eggs")).assertDoesNotExist()
@@ -131,8 +131,11 @@ class WidgetContentTest {
             setContext(context)
             setAppWidgetSize(large)
             provideComposable { WidgetBody(data(groceries), null, now) }
-            onNode(hasText("2 of 8")).assertExists()
-            listOf("Milk", "Broccoli", "Cheddar", "Orange Juice", "Pasta", "Tomatoes").forEach { onNode(hasText(it)).assertExists() }
+            onNode(hasText("6 left")).assertExists()
+            // The ones to get first, then the ticked ones.
+            listOf("Milk", "Broccoli", "Cheddar", "Orange Juice", "Pasta", "Tomatoes", "Eggs", "Sourdough").forEach {
+                onNode(hasText(it)).assertExists()
+            }
             onNode(hasTestTag(rowTag("1"))).assertHasRunCallbackClickAction<ToggleItemAction>(
                 actionParametersOf(
                     ToggleItemAction.LIST_ID to groceries.id,
@@ -178,14 +181,169 @@ class WidgetContentTest {
     }
 
     @Test
-    fun `a view-only list's rows can't be ticked, as iOS disables them`() =
+    fun `a view-only list's rows can't be ticked and show a bullet, and it offers no plus`() =
         runGlanceAppWidgetUnitTest {
             setContext(context)
             setAppWidgetSize(large)
-            provideComposable { WidgetBody(data(groceries.copy(isReadOnly = true)), null, now) }
+            val viewing = groceries.copy(isReadOnly = true, canAdd = false, items = groceries.items.map { it.copy(tick = "refused") })
+            provideComposable { WidgetBody(data(viewing), null, now) }
             onNode(hasText("Milk")).assertExists()
             onNode(hasTestTag(rowTag("1"))).assertHasNoClickAction()
+            // A bullet on each row that can't be ticked: the six unticked ones the large widget shows (ticked rows have their own glyph).
+            onAllNodes(hasTestTag(BULLET_TAG)).assertCountEquals(6)
+            onNode(hasTestTag(PLUS_TAG)).assertDoesNotExist()
         }
+
+    private val chores = WidgetFixtures.chores
+
+    @Test
+    fun `a large row ticks only where its tick says a tap does something`() =
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(large)
+            provideComposable { WidgetBody(data(chores), null, now) }
+            // Allowed, and a tick that asks for approval, are buttons.
+            onNode(hasTestTag(rowTag("1"))).assertHasRunCallbackClickAction<ToggleItemAction>(
+                actionParametersOf(
+                    ToggleItemAction.LIST_ID to chores.id,
+                    ToggleItemAction.ITEM_ID to "1",
+                    ToggleItemAction.IS_CHECKED to false,
+                    ToggleItemAction.ACCOUNT_SCOPE to scope,
+                ),
+            )
+            onNode(hasTestTag(rowTag("2"))).assertHasRunCallbackClickAction<ToggleItemAction>(
+                actionParametersOf(
+                    ToggleItemAction.LIST_ID to chores.id,
+                    ToggleItemAction.ITEM_ID to "2",
+                    ToggleItemAction.IS_CHECKED to false,
+                    ToggleItemAction.ACCOUNT_SCOPE to scope,
+                ),
+            )
+            // A tick waiting for approval has a clock and no tap target; a refused row a bullet and none.
+            onNode(hasTestTag(rowTag("3"))).assertHasNoClickAction()
+            onNode(hasTestTag(rowTag("4"))).assertHasNoClickAction()
+            onNode(hasTestTag(BULLET_TAG)).assertExists()
+        }
+
+    @Test
+    fun `chips name who it is for and who added it, short`() =
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(large)
+            provideComposable { WidgetBody(data(chores), null, now) }
+            // "You" for the person's own: the bins and the cat.
+            onAllNodes(hasText("You")).assertCountEquals(2)
+            onNode(hasText("Mia")).assertExists()
+            // The first word, cut to ten characters; the adder after a plus.
+            onNode(hasText("Alexandria")).assertExists()
+            onNode(hasText("+ Alex")).assertExists()
+            onNode(hasText("+ Bartholome")).assertExists()
+            onNode(hasText("+ Bartholomew")).assertDoesNotExist()
+        }
+
+    @Test
+    fun `the medium widget shows the assignee only, and the plus where the person can add`() =
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(medium)
+            provideComposable { WidgetBody(data(chores), null, now) }
+            onNode(hasText("Mia")).assertExists()
+            onNode(hasText("+ Alex")).assertDoesNotExist()
+            onNode(hasTestTag(PLUS_TAG)).assertHasStartActivityClickAction(
+                Intent(Intent.ACTION_VIEW, "clearlist://add?list=${chores.id}".toUri()).setPackage(context.packageName),
+            )
+        }
+
+    @Test
+    fun `no plus where the person can't add, or where the snapshot doesn't say`() {
+        for (canAdd in listOf(false, null)) {
+            runGlanceAppWidgetUnitTest {
+                setContext(context)
+                setAppWidgetSize(medium)
+                provideComposable { WidgetBody(data(groceries.copy(canAdd = canAdd)), null, now) }
+                onNode(hasTestTag(PLUS_TAG)).assertDoesNotExist()
+            }
+        }
+    }
+
+    @Test
+    fun `hidden names are dots, with the counts left, and a screen reader hears no name`() =
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(medium)
+            provideComposable { WidgetBody(data(chores), null, now, hide = true) }
+            onNode(hasText("Home chores")).assertDoesNotExist()
+            onNode(hasText("Take out bins")).assertDoesNotExist()
+            onNode(hasText("Mia")).assertDoesNotExist()
+            onNode(hasText("🧹")).assertDoesNotExist()
+            onAllNodes(hasText(HIDDEN_NAME))[0].assertExists()
+            // "5 left" is a count, not a name.
+            onNode(hasText("5 left")).assertExists()
+        }
+
+    @Test
+    fun `the small widget hides its emoji and name too`() =
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(small)
+            provideComposable { WidgetBody(data(groceries), null, now, hide = true) }
+            onNode(hasText("Groceries")).assertDoesNotExist()
+            onNode(hasText("🛒")).assertDoesNotExist()
+            onNode(hasText("6")).assertExists()
+        }
+
+    @Test
+    fun `only a lock screen host hides names`() {
+        val keyguard =
+            android.os.Bundle().apply {
+                putInt(
+                    android.appwidget.AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,
+                    android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD,
+                )
+            }
+        val home =
+            android.os.Bundle().apply {
+                putInt(
+                    android.appwidget.AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,
+                    android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+                )
+            }
+        assertEquals(true, ClearlistWidget.isKeyguardHost(keyguard))
+        assertEquals(false, ClearlistWidget.isKeyguardHost(home))
+        assertEquals(false, ClearlistWidget.isKeyguardHost(android.os.Bundle()))
+    }
+
+    @Test
+    fun `everything ticked reads Done, in the ring and in the header`() {
+        val done = groceries.copy(items = groceries.items.map { it.copy(isChecked = true) })
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(small)
+            provideComposable { WidgetBody(data(done), null, now) }
+            onNode(hasText("Done")).assertExists()
+        }
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(medium)
+            provideComposable { WidgetBody(data(done), null, now) }
+            onNode(hasText("Done")).assertExists()
+            // The ticked rows are still listed.
+            onNode(hasText("Milk")).assertExists()
+        }
+    }
+
+    @Test
+    fun `a list with no items says where to add them`() {
+        val empty = groceries.copy(items = emptyList())
+        for (size in listOf(small, medium, large)) {
+            runGlanceAppWidgetUnitTest {
+                setContext(context)
+                setAppWidgetSize(size)
+                provideComposable { WidgetBody(data(empty), null, now) }
+                onNode(hasText("Add items in ClearList")).assertExists()
+            }
+        }
+    }
 
     @Test
     fun `the chosen list is shown, and the primary list when it's gone`() {

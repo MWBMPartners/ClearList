@@ -528,6 +528,11 @@ class StringResourcesTest {
                 "widget_style_soft" to NEW_WIDGET_STYLE_COPY,
                 "widget_style_compact" to NEW_WIDGET_STYLE_COPY,
                 "widget_hide_on_lock_screen" to NEW_WIDGET_STYLE_COPY,
+                // Widgets P2 (docs/widgets/DESIGN.md W23, W25, §4.8; OWNER REVIEW): Android's own words.
+                "widget_hidden" to "what a screen reader hears for names hidden on a lock screen host (iOS: privacySensitive)",
+                "tile_add_item" to "Quick Settings tile label, W23 (iOS's Control says Add to List)",
+                "tile_start_shopping" to "Quick Settings tile label, W23",
+                "tile_open_clearlist" to "the unavailable Quick Settings tile's subtitle, W23",
                 "groups_list_count" to NEW_GROUPS_COPY,
                 "groups_card_collapse" to NEW_GROUPS_COPY,
                 "groups_card_expand" to NEW_GROUPS_COPY,

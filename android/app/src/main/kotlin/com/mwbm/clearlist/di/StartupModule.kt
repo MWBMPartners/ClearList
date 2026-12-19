@@ -1,20 +1,29 @@
 package com.mwbm.clearlist.di
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.mwbm.clearlist.core.data.AppLinkRouter
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.AppStartup
+import com.mwbm.clearlist.core.data.DirectionsLink
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.LinkedItemImports
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.ShortcutLinks
+import com.mwbm.clearlist.core.data.StoreWidgetLinks
+import com.mwbm.clearlist.core.data.WidgetLinks
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomStartupMaintenance
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.sync.PreferenceStore
@@ -22,6 +31,7 @@ import com.mwbm.clearlist.startup.AppStartupSteps
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import java.time.Clock
@@ -96,10 +106,32 @@ object StartupModule {
         outgoingShare: OutgoingShare,
         invites: InviteRedemption,
         imports: LinkedItemImports,
+        widgetLinks: WidgetLinks,
         shortcuts: ShortcutLinks,
-    ): AppLinkRouter = AppLinkRouter(settings, outgoingShare, invites, imports, shortcuts)
+    ): AppLinkRouter = AppLinkRouter(settings, outgoingShare, invites, imports, widgetLinks, shortcuts)
+
+    /** Group and directions links (docs/widgets/DESIGN.md W21): the store says what the account can open, and directions open in the maps app. */
+    @Provides
+    @Singleton
+    fun widgetLinks(
+        store: ListStore,
+        auth: AuthClient,
+        @ApplicationContext context: Context,
+    ): WidgetLinks = StoreWidgetLinks(store, auth) { place -> context.openDirections(place) }
 
     @Provides
     @ProcessLifecycle
     fun processLifecycle(): Lifecycle = ProcessLifecycleOwner.get().lifecycle
+}
+
+/** Walking directions in the maps app, else in a browser; nothing when neither opens (iOS `TravelOpener.openAppleMaps`). */
+private fun Context.openDirections(place: Place) {
+    for (uri in listOf(DirectionsLink.navigationUri(place), DirectionsLink.webUri(place))) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try the next.
+        }
+    }
 }

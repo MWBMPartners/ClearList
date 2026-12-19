@@ -19,6 +19,7 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.Dictation
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.LinkPreviews
+import com.mwbm.clearlist.core.data.ListOpenAction
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PlaceSearch
@@ -45,6 +46,7 @@ import com.mwbm.clearlist.core.featureslogic.EventForm
 import com.mwbm.clearlist.core.featureslogic.EventPlace
 import com.mwbm.clearlist.core.featureslogic.EventReplies
 import com.mwbm.clearlist.core.featureslogic.ItemActor
+import com.mwbm.clearlist.core.featureslogic.ItemRuleText
 import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
@@ -1723,6 +1725,29 @@ public class ListDetailViewModel
                     if (billsSource.sharedBill(id) == null) billsSource.clearOpenBill()
                 }
             }
+        }
+
+        private val openActionRequests = Channel<ListOpenAction>(Channel.BUFFERED)
+
+        /**
+         * What a widget link asked of this list once its screen is up (docs/widgets/DESIGN.md W21; iOS `ListOpenAction.consume`): add,
+         * shop or review, each once. A request for another list is left alone.
+         */
+        public val openActions: Flow<ListOpenAction> = openActionRequests.receiveAsFlow()
+
+        init {
+            viewModelScope.launch {
+                settings.flow(AppSetting.OPEN_LIST_ACTION).collect { stored ->
+                    val action = ListOpenAction.forList(stored, listId) ?: return@collect
+                    settings.set(AppSetting.OPEN_LIST_ACTION, "")
+                    openActionRequests.send(action)
+                }
+            }
+        }
+
+        /** Says why the person can't add here, as the add bar's refusal does (iOS `showTemplateToast(ItemRules.addRefusal)`). */
+        public fun showAddRefusal() {
+            showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = ItemRuleText.ONLY_ADMINS_ADD))
         }
 
         // The AI hint (iOS `AIHintBanner` under the header, ViewsListDetailView.swift:433-436)
