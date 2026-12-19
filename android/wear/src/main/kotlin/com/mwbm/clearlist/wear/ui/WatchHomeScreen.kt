@@ -223,7 +223,16 @@ fun WatchListRow(
         colors = look.buttonColors(list.accentColorHex),
         icon = { Text(list.emoji, fontSize = 20.sp) },
         label = { Text(list.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        secondaryLabel = { Text(stringResource(R.string.watch_remaining, list.uncheckedCount)) },
+        // iOS's `WatchCopy.left`: "N left", or "Done" when nothing is.
+        secondaryLabel = {
+            Text(
+                if (list.uncheckedCount > 0) {
+                    stringResource(R.string.watch_left, list.uncheckedCount)
+                } else {
+                    stringResource(R.string.complication_done)
+                },
+            )
+        },
     )
 }
 
