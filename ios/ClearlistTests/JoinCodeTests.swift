@@ -19,7 +19,7 @@ import Testing
         let reply = parse(200, #"{"code":"ABCDE-FGHJK","expiresAt":"2026-12-20T10:15:00Z"}"#)
         guard case .code(let code) = reply else { Issue.record("expected a code, got \(reply)"); return }
         #expect(code.code == "ABCDE-FGHJK")
-        #expect(code.expiresAt == Date(timeIntervalSince1970: 1_766_225_700))
+        #expect(code.expiresAt == Date(timeIntervalSince1970: 1_797_761_700))
     }
 
     @Test func malformedCodesAreFailures() {

@@ -36,7 +36,7 @@ nonisolated struct AppGroupExclusiveTrait: SuiteTrait, TestTrait, TestScoping {
     /// Applies to every test in the suite, and in suites nested inside it.
     var isRecursive: Bool { true }
 
-    nonisolated(nonsending) func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+    @concurrent func provideScope(for test: Test, testCase: Test.Case?, performing function: @concurrent @Sendable () async throws -> Void) async throws {
         // The suite's own scope has no test case: only the test cases take the gate (holding it for the whole suite
         // would make each test wait on its own suite).
         guard testCase != nil else { return try await function() }

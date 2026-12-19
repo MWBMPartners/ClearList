@@ -97,14 +97,15 @@ import ActivityKit
     // MARK: Now and Next: Directions
 
     @Test func aPlanWithAPlaceCarriesADirectionsLinkAndOneWithoutDoesNot() {
-        var plan = NowNextPlan(id: "p1", tripID: "t1", stopID: "s1", day: "2026-06-02", name: "Tower", placeName: "Tower of London",
+        let trip = "11111111-1111-1111-1111-111111111111", planID = "22222222-2222-2222-2222-222222222222"
+        var plan = NowNextPlan(id: planID, tripID: trip, stopID: "s1", day: "2026-06-02", name: "Tower", placeName: "Tower of London",
                                start: 1_780_000_000, zoneID: "Europe/London")
         #expect(NowNextText.state(plan).directionsLink == nil)
         plan.hasPlaceCoordinates = true
-        #expect(NowNextText.state(plan).directionsLink == "clearlist://directions?trip=t1&plan=p1")
+        #expect(NowNextText.state(plan).directionsLink == "clearlist://directions?trip=\(trip)&plan=\(planID)")
         let entry = NowNextText.entry(plan, trip: NowNextTrip(name: "Spring", emoji: "🧭", accentColorHex: "#2DD4BF"))
-        #expect(entry.directionsLink == "clearlist://directions?trip=t1&plan=p1")
-        #expect(DeepLinkRoute.parse(URL(string: entry.directionsLink!)!) == .directions(trip: "t1", plan: "p1"))
+        #expect(entry.directionsLink == "clearlist://directions?trip=\(trip)&plan=\(planID)")
+        #expect(DeepLinkRoute.parse(URL(string: entry.directionsLink!)!) == .directions(trip: trip, plan: planID))
     }
 
     @Test func olderSnapshotsAndStatesWithoutALinkStillDecode() throws {

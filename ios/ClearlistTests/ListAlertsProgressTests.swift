@@ -154,15 +154,14 @@ import Testing
         #expect(backend.notified.count == 1)
     }
 
-    @Test func theListsOwnEditsAreAllowedToUploadFirst() async {
+    @Test func theListsOwnEditsAreAllowedToUploadFirstButNotForever() async {
         let backend = StubBackend(), waits = Waits()
         backend.unsent = true
         let (alerts, _) = make(backend, waits)
         alerts.listChanged(listID: UUID())
-        await until { waits.recorded.count >= 2 }
-        #expect(backend.notified.isEmpty)
-        backend.unsent = false
         await until { !backend.notified.isEmpty }
+        // The first wait, then four more debounces while the edits were still uploading; then it sends anyway.
+        #expect(waits.recorded == [3, 3, 3, 3, 3])
         #expect(backend.notified.count == 1)
     }
 
