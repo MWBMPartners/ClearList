@@ -4,6 +4,7 @@ import android.content.Context
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.sync.PreferenceStore
@@ -41,9 +42,11 @@ object WidgetModule {
         emoji: RememberedEmoji,
         settings: AppSettings,
         auth: AuthClient,
+        engine: SharedListSyncEngine,
         @ApplicationScope scope: CoroutineScope,
         @IoDispatcher io: CoroutineDispatcher,
-    ): WidgetLists = WidgetLists(store, emoji, settings, auth.account.map { it.lease.scope }, sharing = scope + io)
+    ): WidgetLists =
+        WidgetLists(store, emoji, settings, auth.account.map { it.lease.scope }, sharing = scope + io, engine = engine, auth = auth)
 
     @Provides
     @Singleton

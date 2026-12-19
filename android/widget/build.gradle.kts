@@ -39,4 +39,5 @@ iosSourceInputs(
     "ClearlistWidget/SelectListIntent.swift",
     "ClearlistWidget/TripNowNextWidget.swift",
     "Clearlist/UtilitiesAppGroup.swift",
+    "ClearlistTests/WidgetVectors.json",
 )

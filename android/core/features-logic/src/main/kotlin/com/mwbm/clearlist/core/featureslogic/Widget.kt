@@ -27,6 +27,23 @@ public data class WidgetItemSnapshot(
     val category: String? = null,
     /** A tick waiting for an admin's approval (docs/groups/DESIGN.md D40): the item shows unticked, with a clock where the row has room. */
     val isPending: Boolean = false,
+    /**
+     * What a tap does now (docs/widgets/DESIGN.md W10, snapshot v2): "allowed", "pending" or "refused", worked out by the app with the
+     * List Rules ([ItemRules.widgetTick]). Null is "not offered" (iOS `tick`).
+     */
+    val tick: String? = null,
+    /** The waiting tick is the person's own (encoded only when true). */
+    val pendingMine: Boolean? = null,
+    /** Who ticked, only for an admin or the ticker (W12). */
+    val pendingBy: String? = null,
+    val pendingAt: Instant? = null,
+    /** Who added it, on a shared list, when it wasn't the person (a display name). */
+    val addedBy: String? = null,
+    /** Who it's for (a display name). */
+    val assignee: String? = null,
+    /** Given to the person (encoded only when true). */
+    val assignedToMe: Boolean? = null,
+    val dueAt: Instant? = null,
 ) {
     /** "" for one of something, else "2 kg" (iOS `quantityText`). */
     public fun quantityText(locale: Locale = Locale.getDefault()): String = QuantityFormat.text(quantity, unit, locale)
@@ -53,6 +70,18 @@ public data class WidgetListSnapshot(
     val isReadOnly: Boolean? = null,
     /** The group the list is in ("in {group}" under its name in the list picker, D40); null outside one, and in older snapshots. */
     val groupName: String? = null,
+    /** The group's id, lowercase; only with [groupName] (docs/widgets/DESIGN.md W13). */
+    val groupId: String? = null,
+    /** [ListType.raw]. */
+    val listType: String? = null,
+    /** `isSharedRemotely`. */
+    val isShared: Boolean? = null,
+    /** The person may add here (W10); null is "not offered", so no "+". */
+    val canAdd: Boolean? = null,
+    /** The person reviews ticks here (`ItemRules.canReview`); personal lists: true. */
+    val isAdmin: Boolean? = null,
+    /** Shared, with "Members' ticks need approval" on. */
+    val needsApproval: Boolean? = null,
 ) {
     /** A list whose items can be ticked from the widget; a snapshot that doesn't say can't (iOS `allowsChanges`). */
     val allowsChanges: Boolean get() = isReadOnly == false
@@ -133,6 +162,10 @@ public object WidgetSnapshots {
      * ([remembered], iOS `ItemEmoji.shown`). [nativeGroceryListId] is `clearlist.nativeGroceryListID`. Crossed-out items
      * are left out (decision D3), so the widget, the watch and the intents ignore them with no change to the snapshot
      * format (iOS `ContentView.widgetSnapshots`, ServicesCompanionInbox.swift).
+     *
+     * Snapshot v2 (docs/widgets/DESIGN.md §4.2, W10, W13): the app works out what the person may do with the List Rules, and the
+     * widget only reads it. [actor] is who the person is on a list ([ItemActor], as the list screen gets it); [me] is their account
+     * id. A group's name and id go only to a list whose group root this account can read (W13).
      */
     public fun of(
         lists: List<ClearList>,
@@ -140,6 +173,8 @@ public object WidgetSnapshots {
         remembered: Map<String, String>,
         accountScope: String,
         nativeGroceryListId: String,
+        actor: (ClearList) -> ItemActor = { ItemActor.owner() },
+        me: String? = null,
     ): WidgetData =
         build(
             lists.filter { !it.isGroup },
@@ -147,8 +182,41 @@ public object WidgetSnapshots {
             remembered,
             accountScope,
             nativeGroceryListId,
-            lists.filter { it.isGroup }.associate { it.id to it.name },
+            visibleGroups(lists, accountScope).associate { it.id to it.name },
+            actor,
+            me?.lowercase(),
         )
+
+    /** The group roots the account can read, live and not archived (W13; iOS `ContentView.visibleGroups`). */
+    public fun visibleGroups(
+        lists: List<ClearList>,
+        accountScope: String,
+    ): List<ClearList> = lists.filter { it.isGroup && !it.isArchived && it.isVisible(accountScope) }
+
+    /**
+     * The Group widget's groups with their lists, in Home order (W9, W13; iOS `ContentView.widgetGroups`): each group's
+     * visible lists that the widget reads, in the order [data] holds them.
+     */
+    public fun groups(
+        roots: List<ClearList>,
+        data: WidgetData,
+    ): List<WidgetGroupSnapshot> {
+        val known = data.lists.map { it.id }.toSet()
+        return roots.map { root ->
+            val id = root.id.toString()
+            WidgetGroupSnapshot(
+                id = id,
+                name = root.name,
+                emoji = root.emoji,
+                accentColorHex = root.accentColorHex,
+                listIDs =
+                    data.lists
+                        .filter { it.groupId == id }
+                        .map { it.id }
+                        .filter { it in known },
+            )
+        }
+    }
 
     // A group root holds no items (D4): the pickers, the widget and the watch leave it out (docs/groups/DESIGN.md D40).
     private fun build(
@@ -158,10 +226,16 @@ public object WidgetSnapshots {
         accountScope: String,
         nativeGroceryListId: String,
         groupNames: Map<UUID, String>,
+        actorOf: (ClearList) -> ItemActor,
+        me: String?,
     ): WidgetData {
         val snapshots =
             lists.map { list ->
                 val listItems = items[list.key].orEmpty()
+                val who = actorOf(list)
+                val rules = list.rules
+                val isAdmin = ItemRules.canReview(who)
+                val groupName = list.groupId?.let { groupNames[it] }
                 WidgetListSnapshot(
                     id = list.id.toString(),
                     name = list.name,
@@ -173,6 +247,8 @@ public object WidgetSnapshots {
                     eventDate = list.eventDate,
                     items =
                         ListDetail.orderedItems(listItems).filter { !it.isCrossedOut }.map { item ->
+                            val pending = item.isTickPending
+                            val mine = pending && me != null && item.tickPendingBy?.lowercase() == me
                             WidgetItemSnapshot(
                                 id = item.id.toString(),
                                 name = item.name,
@@ -181,12 +257,39 @@ public object WidgetSnapshots {
                                 unit = item.unit,
                                 isChecked = item.isChecked,
                                 category = item.category.raw,
-                                isPending = item.isTickPending,
+                                isPending = pending,
+                                // What a tap does now (W10): the tick outcome on an unticked item, canUntick on a ticked one.
+                                tick = ItemRules.widgetTick(item, who, rules),
+                                pendingMine = if (mine) true else null,
+                                // The ticker's name goes only to an admin or to the ticker (W12).
+                                pendingBy =
+                                    item.tickPendingName
+                                        ?.takeIf { pending && (isAdmin || mine) }
+                                        ?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+                                pendingAt = if (pending) item.tickPendingAt else null,
+                                // The adder, on a shared list, when known to be someone else: an unknown author stays unnamed.
+                                addedBy =
+                                    item.addedBy
+                                        ?.takeIf { list.isSharedRemotely && it.isNotEmpty() }
+                                        ?.takeIf { item.addedByUserId != null && item.addedByUserId?.lowercase() != me }
+                                        ?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+                                assignee =
+                                    item.assignedTo
+                                        ?.takeIf { it.isNotEmpty() }
+                                        ?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+                                assignedToMe = if (me != null && item.assignedToUserId?.lowercase() == me) true else null,
+                                dueAt = item.dueDate,
                             )
                         },
                     accountScope = accountScope,
                     isReadOnly = list.isSharedViewer,
-                    groupName = list.groupId?.let { groupNames[it] },
+                    groupName = groupName,
+                    groupId = if (groupName == null) null else list.groupId?.toString(),
+                    listType = list.listType.raw,
+                    isShared = list.isSharedRemotely,
+                    canAdd = ItemRules.canAdd(who, rules),
+                    isAdmin = isAdmin,
+                    needsApproval = list.isSharedRemotely && rules.tickApproval,
                 )
             }
         // The grocery list Siri, the widget and the Watch use: the primary writable list when it's a grocery list.

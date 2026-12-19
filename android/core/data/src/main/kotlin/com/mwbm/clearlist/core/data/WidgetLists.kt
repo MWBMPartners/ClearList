@@ -1,11 +1,15 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.ItemActor
 import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.WidgetData
+import com.mwbm.clearlist.core.featureslogic.WidgetGroupSnapshot
+import com.mwbm.clearlist.core.featureslogic.WidgetInboxSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetSnapshots
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.network.AuthClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +17,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 
@@ -38,6 +43,15 @@ public class WidgetLists(
     private val nativeGroceryListId: Flow<String>,
     /** The account's scope now, then each change. */
     private val accountScope: Flow<String>,
+    /**
+     * Who the person is on a list for the item rules ([SharedListSyncEngine.itemActor]), and a change to what that gives (the
+     * members state) so the widget follows a rules change (docs/widgets/DESIGN.md W10). Default: the owner of every list.
+     */
+    private val actors: Flow<(ClearList) -> ItemActor> = flowOf { _ -> ItemActor.owner() },
+    /** The person's account id now (iOS `myUserIDForRules`), for who added, ticked and was given what. */
+    private val me: () -> String? = { null },
+    /** The Smart Inbox widget's one fact (W26), from the inbox's badge count; until the inbox feeds it, "off". */
+    inbox: Flow<WidgetInboxSnapshot> = flowOf(WidgetInboxSnapshot(count = 0, enabled = false)),
     /** Where the shared reading runs while anything collects it; null: no sharing. */
     sharing: CoroutineScope? = null,
 ) {
@@ -47,12 +61,18 @@ public class WidgetLists(
         settings: AppSettings,
         accountScope: Flow<String>,
         sharing: CoroutineScope? = null,
+        engine: SharedListSyncEngine? = null,
+        auth: AuthClient? = null,
+        inbox: Flow<WidgetInboxSnapshot> = flowOf(WidgetInboxSnapshot(count = 0, enabled = false)),
     ) : this(
         store::activeLists,
         store::visibleItems,
         emoji.observe(),
         settings.flow(AppSetting.NATIVE_GROCERY_LIST_ID),
         accountScope,
+        engine?.let { e -> e.membersState.map { { list: ClearList -> e.itemActor(list) } } } ?: flowOf { _ -> ItemActor.owner() },
+        { auth?.currentUserId },
+        inbox,
         sharing,
     )
 
@@ -60,8 +80,10 @@ public class WidgetLists(
         accountScope
             .distinctUntilChanged()
             .flatMapLatest { scope ->
-                combine(lists(scope), items(scope), remembered, nativeGroceryListId) { lists, items, remembered, grocery ->
-                    ScopedWidgetData(scope, WidgetSnapshots.of(ListDetail.inHomeOrder(lists), items, remembered, scope, grocery))
+                combine(lists(scope), items(scope), remembered, nativeGroceryListId, actors) { lists, items, remembered, grocery, actor ->
+                    val ordered = ListDetail.inHomeOrder(lists)
+                    val data = WidgetSnapshots.of(ordered, items, remembered, scope, grocery, actor, me())
+                    ScopedWidgetData(scope, data, WidgetSnapshots.groups(WidgetSnapshots.visibleGroups(ordered, scope), data))
                 }
             }.distinctUntilChanged()
 
@@ -70,10 +92,21 @@ public class WidgetLists(
         sharing?.let { reading.shareIn(it, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1) } ?: reading
 
     public val data: Flow<WidgetData> = scoped.map { it.data }.distinctUntilChanged()
+
+    /**
+     * The groups the Group widget offers, and their visible lists in Home order (docs/widgets/DESIGN.md W9, W13): only group roots
+     * this account can read, so a list-only member never learns a group's name.
+     */
+    public val groups: Flow<List<WidgetGroupSnapshot>> = scoped.map { it.groups }.distinctUntilChanged()
+
+    /** The Smart Inbox widget's count and whether the account has the inbox (W26): counts only, never content. */
+    public val inbox: Flow<WidgetInboxSnapshot> = inbox.distinctUntilChanged()
 }
 
 /** [data] as read for the account [accountScope]. */
 public data class ScopedWidgetData(
     val accountScope: String,
     val data: WidgetData,
+    /** The Group widget's groups (W9). */
+    val groups: List<WidgetGroupSnapshot> = emptyList(),
 )
