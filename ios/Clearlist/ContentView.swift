@@ -102,7 +102,7 @@ struct ContentView: View {
         #endif
         .task {
             guard isCurrentAccount else { return }
-            if scenePhase == .active { endStaleLiveActivitiesOnce() }
+            if scenePhase == .active { endStaleLiveActivitiesOnce(); AppDelegate.inboxForeground() }
             guard !storeIsTemporary else { return }
             RememberedEmoji.shared.reload(from: modelContext)
             #if DEBUG
@@ -158,6 +158,7 @@ struct ContentView: View {
             guard isCurrentAccount else { return }
             if newPhase == .active {
                 endStaleLiveActivitiesOnce()
+                AppDelegate.inboxForeground()
                 guard !storeIsTemporary else { return }
                 activateAccountData(reportingFailure: false)
                 // Widget, Siri, Watch and Share Extension changes must land in
