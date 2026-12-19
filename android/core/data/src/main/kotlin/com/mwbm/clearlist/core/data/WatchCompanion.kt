@@ -90,9 +90,12 @@ public fun interface WatchReviewApplier {
  * ([AppIntentHelpers.splitItemNames], where iOS splits on the watch).
  */
 public class StoreWatchAdds(
-    private val shares: ShareImports,
     private val lists: suspend () -> List<WidgetListSnapshot>,
+    private val addItems: suspend (listId: String, scope: String, names: List<String>) -> ShareResult,
 ) : WatchAddApplier {
+    public constructor(shares: ShareImports, lists: suspend () -> List<WidgetListSnapshot>) :
+        this(lists, { listId, scope, names -> shares.addItems(listId, scope, names, null) })
+
     override suspend fun add(
         listId: String,
         text: String,
@@ -101,9 +104,10 @@ public class StoreWatchAdds(
         val list = lists().firstOrNull { it.id.equals(listId, ignoreCase = true) && it.accountScope == accountScope }
         if (list == null) throw WatchAddRefused(WatchInboxError.ACCOUNT_CHANGED.message)
         if (list.canAdd != true) throw WatchAddRefused(NO_ADD)
-        val names = AppIntentHelpers.splitItemNames(text)
-        if (names.isEmpty()) return
-        when (shares.addItems(list.id, accountScope, names, null)) {
+        // At most 20 names of at most 200 characters, as the phone takes a watch's add (iOS `maxAddNames`, `maxAddNameLength`).
+        val names = AppIntentHelpers.splitItemNames(text).take(MAX_NAMES).map { it.take(MAX_NAME_LENGTH) }
+        if (names.isEmpty()) throw WatchAddRefused(NOTHING)
+        when (addItems(list.id, accountScope, names)) {
             ShareResult.AccountChanged -> throw WatchAddRefused(WatchInboxError.ACCOUNT_CHANGED.message)
             ShareResult.NoList -> throw WatchAddRefused(NO_ADD)
             // The list went between the check and the add: the share path puts the items on the primary list, as it does for a share.
@@ -114,6 +118,11 @@ public class StoreWatchAdds(
     private companion object {
         /** The phone's own words for it (`ItemRules.addRefusal`). */
         const val NO_ADD = "Only admins can add items to this list."
+
+        /** iOS's "There was nothing to add." (OWNER REVIEW: the watch shows it). */
+        const val NOTHING = "There was nothing to add."
+        const val MAX_NAMES = 20
+        const val MAX_NAME_LENGTH = 200
     }
 }
 

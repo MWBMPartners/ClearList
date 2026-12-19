@@ -1,6 +1,8 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.featureslogic.ChoresModel
+import com.mwbm.clearlist.core.featureslogic.NowNextPlan
+import com.mwbm.clearlist.core.featureslogic.NowNextTrip
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetItemSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
@@ -12,11 +14,15 @@ import com.mwbm.clearlist.core.wear.WatchMessage
 import com.mwbm.clearlist.core.wear.WatchNowNext
 import com.mwbm.clearlist.core.wear.WatchReviewAction
 import com.mwbm.clearlist.core.wear.WatchSnapshotJson
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The phone's half of the watch's v2 (docs/widgets/DESIGN.md W32, W33, W39): adds and reviews by the rules, the style and plans, and parity of the watch's chores with the widget's. */
@@ -97,6 +103,9 @@ class WatchCompanionV2Test {
             companion.receive("w", WatchMessage.Review("groceries", listOf("c"), WatchReviewAction.CONFIRM, "alice", UUID.randomUUID()))
             assertEquals(listOf(true, true, false), receipts().map { it.accepted })
             assertEquals("You can't approve ticks on Groceries any more.", receipts()[2].message)
+            // Each answer names the operation and the account it is for, as iOS's reviewReply does.
+            assertEquals(listOf(ok.operationId, null), listOf(receipts()[0].operationId, null))
+            assertEquals(listOf("alice", "alice", "alice"), receipts().map { it.accountScope })
             assertEquals(listOf("groceries", listOf("b"), WatchReviewAction.REJECT, "alice"), reviewed[1])
         }
 
@@ -255,4 +264,64 @@ class WatchCompanionV2Test {
             )
         assertEquals(listOf(plan), WatchNowNext.decode(WatchNowNext.encode(listOf(plan))))
     }
+
+    @Test
+    fun `an add message is read`() {
+        val op = UUID.randomUUID()
+        val json = """{"type":"add","listID":"L1","text":"eggs, milk","accountScope":"alice","operationID":"$op"}"""
+        assertEquals(WatchMessage.Add("L1", "eggs, milk", "alice", op), WatchMessage.decode(json.toByteArray()))
+        assertNull(WatchMessage.decode(json.replace(""""text":"eggs, milk",""", "").toByteArray()), "no text")
+        assertNull(WatchMessage.decode(json.replace("$op", "nope").toByteArray()), "no real operation id")
+    }
+
+    @Test
+    fun `a review message needs a known action and real IDs`() {
+        val op = UUID.randomUUID()
+        val id = UUID.randomUUID().toString()
+        val json = """{"type":"review","listID":"L1","itemIDs":["$id"],"action":"reject","accountScope":"alice","operationID":"$op"}"""
+        assertEquals(WatchMessage.Review("L1", listOf(id), WatchReviewAction.REJECT, "alice", op), WatchMessage.decode(json.toByteArray()))
+        assertNull(WatchMessage.decode(json.replace("reject", "withdraw").toByteArray()), "only confirm and reject come from the watch")
+        assertNull(WatchMessage.decode(json.replace("$op", "nope").toByteArray()), "no real operation id")
+        // The ids themselves are cleaned where the review is made (lowercase, unique, valid, capped: CompanionReviewsTest's
+        // "item ids are lowercase valid unique and capped"), and a review left with none is refused, so the watch hears no.
+    }
+
+    @Test
+    fun `an add to a closed list is rejected with the rule`() =
+        runTest {
+            val closed = list("closed", admin = false, items = emptyList()).copy(canAdd = false)
+            val readOnly = list("readonly", admin = true, items = emptyList()).copy(isReadOnly = true, canAdd = false)
+            val open = list("open", admin = true, items = emptyList())
+            val taken = mutableListOf<List<String>>()
+            val adds =
+                StoreWatchAdds({ listOf(closed, readOnly, open) }) { _, _, names ->
+                    taken += names
+                    ShareResult.NoList
+                }
+            for (id in listOf("closed", "readonly")) {
+                val refused = assertFailsWith<WatchAddRefused> { adds.add(id, "eggs", "alice") }
+                assertEquals("Only admins can add items to this list.", refused.message)
+            }
+            assertFailsWith<WatchAddRefused> { adds.add("gone", "eggs", "alice") }
+            val nothing = assertFailsWith<WatchAddRefused> { adds.add("open", " , ", "alice") }
+            assertEquals("There was nothing to add.", nothing.message)
+            assertTrue(taken.isEmpty())
+        }
+
+    private fun settings() = InMemoryAppSettings()
+
+    private fun planAt(
+        id: String,
+        seconds: Long,
+    ) = NowNextPlan(id, "trip", "stop", "2026-12-01", id, null, now.epochSecond + seconds, "Europe/London")
+
+    @Test
+    fun `at most four plans that have not started go soonest first`() =
+        runTest {
+            val plans =
+                listOf(planAt("late", 5_000), planAt("past", -60), planAt("a", 100), planAt("b", 200), planAt("c", 300), planAt("d", 400))
+            val data = NowNextData(plans, mapOf("trip" to NowNextTrip("Trip", "🧭", "#2DD4BF")))
+            val look = WatchLooks.flow(settings(), flowOf(data)) { now }.first()
+            assertEquals(listOf("a", "b", "c", "d"), look.nowNext.map { it.planId })
+        }
 }
