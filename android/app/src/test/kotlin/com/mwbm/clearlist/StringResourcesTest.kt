@@ -518,6 +518,10 @@ class StringResourcesTest {
         private const val NEW_WATCH_CODE_COPY: String =
             "New copy for Code for a Watch, OWNER REVIEW (docs/widgets/DESIGN.md section 8.6); hidden while standalone watches are off"
 
+        /** The Wear OS app's new copy (docs/widgets/DESIGN.md §8, §9, W40-W42), OWNER REVIEW: iOS's Watch app has no strings for these yet. */
+        private const val NEW_WEAR_COPY: String =
+            "New Wear OS copy, OWNER REVIEW (docs/widgets/DESIGN.md section 9); iOS's Watch app has no string for it yet"
+
         /** The reason the widget's Style row copy is here: new copy awaiting the owner's review (docs/widgets/DESIGN.md §4.8), which iOS words the same in its own edit menu. */
         private const val NEW_WIDGET_STYLE_COPY: String =
             "New copy for the widget Style row and Hide on Lock Screen, OWNER REVIEW (docs/widgets/DESIGN.md section 4.8); iOS words them in its edit menu"
@@ -532,6 +536,58 @@ class StringResourcesTest {
                 "plan_copy_to_action" to "iOS builds it from the verb and the stop's name (ViewsPlanCard.swift:404, `ItemMove.verb`)",
                 // List groups, item rules, List Rules and the history (docs/groups/DESIGN.md §5.6): new copy, marked OWNER REVIEW in
                 // feature/groups/src/main/res/values/strings.xml, which iOS words the same once its screens are built in parallel.
+                "watch_to_approve" to NEW_WEAR_COPY,
+                "watch_my_chores" to NEW_WEAR_COPY,
+                "watch_next_stop" to NEW_WEAR_COPY,
+                "watch_tick_next" to NEW_WEAR_COPY,
+                "watch_shop" to NEW_WEAR_COPY,
+                "watch_add_item" to NEW_WEAR_COPY,
+                "watch_skip" to NEW_WEAR_COPY,
+                "watch_approve" to NEW_WEAR_COPY,
+                "watch_reject" to NEW_WEAR_COPY,
+                "watch_by" to NEW_WEAR_COPY,
+                "watch_approvals_title" to NEW_WEAR_COPY,
+                "watch_chores_title" to NEW_WEAR_COPY,
+                "watch_nothing_to_approve" to NEW_WEAR_COPY,
+                "watch_no_chores" to NEW_WEAR_COPY,
+                "watch_chores_left" to NEW_WEAR_COPY,
+                "watch_left" to NEW_WEAR_COPY,
+                "watch_left_caption" to NEW_WEAR_COPY,
+                "watch_waiting_for_approval" to NEW_WEAR_COPY,
+                "watch_not_tickable" to NEW_WEAR_COPY,
+                "watch_queued" to NEW_WEAR_COPY,
+                "watch_add_prompt" to NEW_WEAR_COPY,
+                "watch_leave_in" to NEW_WEAR_COPY,
+                "tile_tick" to NEW_WEAR_COPY,
+                "tile_approve" to NEW_WEAR_COPY,
+                "tile_to_approve" to NEW_WEAR_COPY,
+                "tile_chores_left" to NEW_WEAR_COPY,
+                "tile_chores_waiting" to NEW_WEAR_COPY,
+                "tile_all_chores_done" to NEW_WEAR_COPY,
+                "chores_tile_label" to NEW_WEAR_COPY,
+                "chores_tile_description" to NEW_WEAR_COPY,
+                "complication_list_ring" to NEW_WEAR_COPY,
+                "complication_next_items" to NEW_WEAR_COPY,
+                "complication_next_stop" to NEW_WEAR_COPY,
+                "complication_count" to NEW_WEAR_COPY,
+                "complication_left_text" to NEW_WEAR_COPY,
+                "complication_done" to NEW_WEAR_COPY,
+                "complication_none" to NEW_WEAR_COPY,
+                "standalone_sign_in_title" to NEW_WEAR_COPY,
+                "standalone_sign_in_body" to NEW_WEAR_COPY,
+                "standalone_sign_in" to NEW_WEAR_COPY,
+                "standalone_signing_in" to NEW_WEAR_COPY,
+                "standalone_sign_in_failed" to NEW_WEAR_COPY,
+                "standalone_sign_out" to NEW_WEAR_COPY,
+                "standalone_settings" to NEW_WEAR_COPY,
+                "standalone_use_without_phone" to NEW_WEAR_COPY,
+                "standalone_join_title" to NEW_WEAR_COPY,
+                "standalone_join_hint" to NEW_WEAR_COPY,
+                "standalone_join" to NEW_WEAR_COPY,
+                "standalone_join_invalid" to NEW_WEAR_COPY,
+                "standalone_join_rate_limited" to NEW_WEAR_COPY,
+                "standalone_join_off" to NEW_WEAR_COPY,
+                "standalone_join_failed" to NEW_WEAR_COPY,
                 "widget_style" to NEW_WIDGET_STYLE_COPY,
                 "widget_style_description" to NEW_WIDGET_STYLE_COPY,
                 "widget_style_footer" to NEW_WIDGET_STYLE_COPY,

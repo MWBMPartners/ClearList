@@ -40,14 +40,19 @@ public object WatchPayload {
         byteLimit: Int = BYTE_LIMIT,
     ): ByteArray? = WatchSnapshotJson.encode(lists).takeIf { it.size <= byteLimit }
 
-    /** The first candidate that fits, with its level (0 is everything); null when none does. */
+    /**
+     * The first candidate that fits, with its level (0 is everything); null when none does. [nowNext] is encoded first, so the
+     * lists' budget is [byteLimit] less its size (W39).
+     */
     public fun fitting(
         lists: List<WatchListSnapshot>,
         groceryListId: String,
         byteLimit: Int = BYTE_LIMIT,
+        nowNext: ByteArray? = null,
     ): Pair<Int, ByteArray>? {
+        val budget = byteLimit - (nowNext?.size ?: 0)
         candidates(lists, groceryListId).forEachIndexed { level, candidate ->
-            encoded(candidate, byteLimit)?.let { return level to it }
+            encoded(candidate, budget)?.let { return level to it }
         }
         return null
     }

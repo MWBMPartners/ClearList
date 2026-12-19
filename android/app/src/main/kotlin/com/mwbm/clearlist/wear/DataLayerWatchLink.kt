@@ -42,6 +42,10 @@ class DataLayerWatchLink(
             map.putString(PhoneListsContext.ACCOUNT_SCOPE, context.accountScope)
             map.putString(PhoneListsContext.GROCERY_LIST_ID, context.groceryListId)
             map.putDouble(PhoneListsContext.TIMESTAMP, context.timestamp)
+            // Version 2 (W39): the style the watch's look and icon follow, and the next plans.
+            if (context.version >= 2) map.putInt(PhoneListsContext.VERSION, context.version)
+            context.style?.let { map.putString(PhoneListsContext.STYLE, it) }
+            context.nowNext?.let { map.putByteArray(PhoneListsContext.NOW_NEXT, it) }
             data.putDataItem(request.asPutDataRequest().setUrgent()).await()
         }
     }

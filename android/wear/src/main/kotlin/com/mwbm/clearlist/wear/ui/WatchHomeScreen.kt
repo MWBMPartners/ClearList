@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -27,7 +28,6 @@ import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
-import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
@@ -50,9 +50,13 @@ import com.mwbm.clearlist.wear.R
 fun WatchHomeScreen(
     state: WatchState,
     onOpenList: (String) -> Unit,
+    onOpenApprovals: () -> Unit = {},
+    onOpenChores: () -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null,
+    onUseWithoutPhone: (() -> Unit)? = null,
 ) {
     if (state.lists.isEmpty()) {
-        WatchEmptyHome()
+        WatchEmptyHome(onUseWithoutPhone, onOpenSettings)
         return
     }
     val scroll = rememberTransformingLazyColumnState()
@@ -66,9 +70,46 @@ fun WatchHomeScreen(
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                 }
             }
+            // §8.1: "To Approve (n)" when approvals exist, then "My Chores (n left)", then the featured list, "Next", other lists.
+            val chores = state.chores
+            chores.approvals.firstOrNull()?.let { top ->
+                item(key = "approvals") {
+                    WatchSectionRow(
+                        stringResource(R.string.watch_to_approve, chores.approvals.size),
+                        listOfNotNull(top.item.name, top.item.pendingBy?.let { stringResource(R.string.watch_by, it) }).joinToString(" · "),
+                        Modifier.transformedHeight(this, spec).testTag("watch-home-approvals"),
+                        SurfaceTransformation(spec),
+                        onOpenApprovals,
+                    )
+                }
+            }
+            if (chores.mine.isNotEmpty()) {
+                item(key = "chores") {
+                    WatchSectionRow(
+                        stringResource(R.string.watch_my_chores, chores.left),
+                        chores.mine
+                            .first()
+                            .item.name,
+                        Modifier.transformedHeight(this, spec).testTag("watch-home-chores"),
+                        SurfaceTransformation(spec),
+                        onOpenChores,
+                    )
+                }
+            }
             grocery?.let { list ->
                 item(key = list.id) {
                     WatchListRow(list, Modifier.transformedHeight(this, spec), SurfaceTransformation(spec)) { onOpenList(list.id) }
+                }
+            }
+            state.nowNext.firstOrNull()?.let { next ->
+                item(key = "next-stop") {
+                    WatchSectionRow(
+                        stringResource(R.string.watch_next_stop),
+                        "${next.planName} · ${next.startText}",
+                        Modifier.transformedHeight(this, spec).testTag("watch-home-next"),
+                        SurfaceTransformation(spec),
+                        null,
+                    )
                 }
             }
             if (others.isNotEmpty()) {
@@ -83,6 +124,18 @@ fun WatchHomeScreen(
                     }
                 }
             }
+            // A standalone watch's "Settings" row at the foot: Join with a Code, Sign Out (§8.6).
+            onOpenSettings?.let { open ->
+                item(key = "settings") {
+                    WatchSectionRow(
+                        stringResource(R.string.standalone_settings),
+                        "",
+                        Modifier.transformedHeight(this, spec).testTag("watch-home-settings"),
+                        SurfaceTransformation(spec),
+                        open,
+                    )
+                }
+            }
         }
     }
 }
@@ -94,7 +147,10 @@ fun WatchHomeScreen(
  * screen showing).
  */
 @Composable
-private fun WatchEmptyHome() {
+private fun WatchEmptyHome(
+    onUseWithoutPhone: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
+) {
     val scroll = rememberScrollState()
     val crown = remember { FocusRequester() }
     ScreenScaffold(scrollState = scroll) { padding ->
@@ -105,7 +161,29 @@ private fun WatchEmptyHome() {
                     ListHeader(Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                     }
-                    WatchEmptyState(Modifier.fillMaxWidth())
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        WatchEmptyState(Modifier.fillMaxWidth())
+                        // With the standalone switch on and no phone, the way out of "Open ClearList on your phone" (W42).
+                        onUseWithoutPhone?.let { use ->
+                            FilledTonalButton(
+                                onClick = use,
+                                modifier = Modifier.testTag("use-without-phone"),
+                                colors = LocalWatchLook.current.buttonColors(),
+                                label = { Text(stringResource(R.string.standalone_use_without_phone)) },
+                            )
+                        }
+                        onOpenSettings?.let { open ->
+                            FilledTonalButton(
+                                onClick = open,
+                                colors = LocalWatchLook.current.buttonColors(),
+                                label = { Text(stringResource(R.string.standalone_settings)) },
+                            )
+                        }
+                    }
                 },
                 modifier =
                     Modifier
@@ -136,14 +214,38 @@ fun WatchListRow(
     transformation: SurfaceTransformation? = null,
     onClick: () -> Unit,
 ) {
+    val look = LocalWatchLook.current
     FilledTonalButton(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = with(look) { modifier.fillMaxWidth().ruled() },
         transformation = transformation,
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = WatchColors.row, secondaryContentColor = WatchColors.secondary),
+        shape = look.shape(),
+        colors = look.buttonColors(list.accentColorHex),
         icon = { Text(list.emoji, fontSize = 20.sp) },
         label = { Text(list.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         secondaryLabel = { Text(stringResource(R.string.watch_remaining, list.uncheckedCount)) },
+    )
+}
+
+/** A Home row that isn't a list: a section's title over what is first in it. Without [onClick] it is only read ("Next"). */
+@Composable
+fun WatchSectionRow(
+    title: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+    transformation: SurfaceTransformation? = null,
+    onClick: (() -> Unit)?,
+) {
+    val look = LocalWatchLook.current
+    FilledTonalButton(
+        onClick = onClick ?: {},
+        enabled = onClick != null,
+        modifier = with(look) { modifier.fillMaxWidth().ruled() },
+        transformation = transformation,
+        shape = look.shape(),
+        colors = look.buttonColors(),
+        label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        secondaryLabel = { Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis) },
     )
 }
 

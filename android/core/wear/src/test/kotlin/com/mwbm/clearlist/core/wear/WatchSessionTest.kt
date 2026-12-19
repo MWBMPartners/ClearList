@@ -327,4 +327,138 @@ class WatchSessionTest {
             second.activate(true, context(list()))
             assertTrue(second.checked("milk"))
         }
+
+    // --- v2: reviews, adds, held ticks (docs/widgets/DESIGN.md W16, W32, W33, §8.5) ---
+
+    private fun waiting(id: String) =
+        WatchItemSnapshot(id, "Item $id", "", 1.0, "each", false, isPending = true, tick = "allowed", pendingBy = "Sam", pendingAt = now)
+
+    private fun adminList() =
+        list(
+            items = listOf(waiting("a"), waiting("b"), item("c")),
+        ).copy(isAdmin = true, isShared = true, needsApproval = true, canAdd = true)
+
+    @Test
+    fun `a review leaves the approvals at once, is sent, and a refusal brings the rows back with the phone's words`() =
+        runTest {
+            val session = session()
+            session.activate(true, context(adminList()))
+            assertEquals(2, session.state.value.chores.approvals.size)
+            session.review("groceries", listOf("a"), WatchReviewAction.CONFIRM)
+            assertEquals(1, session.state.value.chores.approvals.size)
+            assertTrue(session.checked("c").not())
+            val sent = phone.sent.filterIsInstance<WatchMessage.Review>().single()
+            assertEquals(listOf("a"), sent.itemIds)
+            assertEquals(1, session.state.value.queued)
+
+            session.receive(WatchMessage.Receipt(false, sent.operationId, "alice", "You can't approve ticks on Groceries any more."))
+            assertEquals(2, session.state.value.chores.approvals.size)
+            assertEquals("You can't approve ticks on Groceries any more.", session.state.value.syncError)
+            assertEquals(0, session.state.value.queued)
+        }
+
+    @Test
+    fun `an accepted review stays shown approved over the phone's old lists until the new ones arrive`() =
+        runTest {
+            val session = session()
+            session.activate(true, context(adminList()))
+            session.review("groceries", listOf("a", "b"), WatchReviewAction.CONFIRM)
+            session.receive(context(adminList()))
+            assertTrue(
+                session.state.value.chores.approvals
+                    .isEmpty(),
+            )
+            val sent = phone.sent.filterIsInstance<WatchMessage.Review>().single()
+            session.receive(WatchMessage.Receipt(true, sent.operationId, "alice"))
+            assertEquals(0, session.state.value.queued)
+        }
+
+    @Test
+    fun `only an admin can review, and a review waits out of reach`() =
+        runTest {
+            val session = session()
+            session.activate(true, context(list()))
+            session.review("groceries", listOf("milk"), WatchReviewAction.CONFIRM)
+            assertTrue(phone.sent.filterIsInstance<WatchMessage.Review>().isEmpty())
+            assertEquals("This list is read-only. Open ClearList to refresh your access.", session.state.value.syncError)
+
+            val admin = session()
+            admin.activate(true, null)
+            admin.receive(context(adminList()))
+            phone.reachable = false
+            admin.review("groceries", listOf("a"), WatchReviewAction.REJECT)
+            assertTrue(phone.sent.filterIsInstance<WatchMessage.Review>().isEmpty())
+            phone.reachable = true
+            admin.reachabilityChanged(true)
+            assertEquals(1, phone.sent.filterIsInstance<WatchMessage.Review>().size)
+        }
+
+    @Test
+    fun `an add is queued, sent, and kept while the phone is away`() =
+        runTest {
+            val session = session()
+            session.activate(true, context(adminList()))
+            phone.reachable = false
+            session.addItem("groceries", "  milk and eggs ")
+            assertEquals(1, session.state.value.queued)
+            phone.reachable = true
+            session.reachabilityChanged(true)
+            val add = phone.sent.filterIsInstance<WatchMessage.Add>().single()
+            assertEquals("milk and eggs", add.text)
+            session.receive(WatchMessage.Receipt(true, add.operationId, "alice"))
+            assertEquals(0, session.state.value.queued)
+        }
+
+    @Test
+    fun `an add the phone refuses is dropped with its reason`() =
+        runTest {
+            val session = session()
+            session.activate(true, context(adminList()))
+            session.addItem("groceries", "milk")
+            val add = phone.sent.filterIsInstance<WatchMessage.Add>().single()
+            session.receive(WatchMessage.Receipt(false, add.operationId, "alice", "Only admins can add items to this list."))
+            assertEquals(0, session.state.value.queued)
+            assertEquals("Only admins can add items to this list.", session.state.value.syncError)
+        }
+
+    @Test
+    fun `no add where the rules do not offer one`() =
+        runTest {
+            val session = session()
+            session.activate(true, context(list()))
+            session.addItem("groceries", "milk")
+            assertTrue(phone.sent.filterIsInstance<WatchMessage.Add>().isEmpty())
+        }
+
+    @Test
+    fun `a tick that needs approval shows the clock at once, and a refused one does nothing`() =
+        runTest {
+            val held = list(items = listOf(item("a").copy(tick = "pending"), item("b").copy(tick = "refused")))
+            val session = session()
+            session.activate(true, context(held))
+            session.toggleItem("groceries", "a", currentlyChecked = false)
+            val a =
+                session.state.value.lists
+                    .single()
+                    .items
+                    .first { it.id == "a" }
+            assertTrue(a.isPending && !a.isChecked && a.pendingMine == true)
+            session.toggleItem("groceries", "b", currentlyChecked = false)
+            assertEquals(1, phone.toggles().size)
+            // A second tap on the waiting one asks for nothing more.
+            session.toggleItem("groceries", "a", currentlyChecked = false)
+            assertEquals(1, phone.toggles().size)
+        }
+
+    @Test
+    fun `the style and plans follow the phone's context and are kept for the next launch`() =
+        runTest {
+            val session = session()
+            val v2 = context(list()).copy(version = 2, style = "soft", nowNext = WatchNowNext.encode(emptyList()))
+            session.activate(true, v2)
+            assertEquals(com.mwbm.clearlist.core.model.AppStyle.SOFT, session.state.value.style)
+            val relaunched = session()
+            relaunched.load()
+            assertEquals(com.mwbm.clearlist.core.model.AppStyle.SOFT, relaunched.state.value.style)
+        }
 }

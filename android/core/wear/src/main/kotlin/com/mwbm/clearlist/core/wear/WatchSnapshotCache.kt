@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.wear
 
+import com.mwbm.clearlist.core.model.AppStyle
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -20,6 +21,8 @@ public class WatchSnapshotCache(
         val accountScope: String,
         val lists: List<WatchListSnapshot>,
         val groceryListId: String,
+        val style: String? = null,
+        val nowNext: List<WatchNowNext> = emptyList(),
     )
 
     /** The lists kept for the active account; none when there is none or they were another account's (iOS `readWidgetData`). */
@@ -33,6 +36,19 @@ public class WatchSnapshotCache(
         lists: List<WatchListSnapshot>,
         scope: String,
     ): Boolean = write(scope) { it.copy(lists = lists) }
+
+    /** The app's style as last received ([AppStyle.NATIVE] when none was kept; the look survives a restart). */
+    public fun style(): AppStyle = AppStyle.fromRaw(current()?.style) ?: AppStyle.NATIVE
+
+    /** The upcoming plans as last received. */
+    public fun nowNext(): List<WatchNowNext> = current()?.nowNext.orEmpty()
+
+    /** Keeps the style and the plans for [scope] if it's the active account. */
+    public fun writeLook(
+        style: String?,
+        nowNext: List<WatchNowNext>,
+        scope: String,
+    ): Boolean = write(scope) { it.copy(style = style, nowNext = nowNext.take(WatchNowNext.MAX)) }
 
     /** Keeps the grocery list's id for [scope] if it's the active account (iOS `writeGroceryListID`). */
     public fun writeGroceryListId(
@@ -76,6 +92,8 @@ public class WatchSnapshotCache(
                 accountScope = o.string("accountScope") ?: return null,
                 lists = lists.map { WatchSnapshotJson.readList(it) ?: return null },
                 groceryListId = o.string("groceryListID") ?: return null,
+                style = o.string("style"),
+                nowNext = WatchNowNext.decode(o["nowNext"]?.stringOrNull()?.toByteArray(Charsets.UTF_8)),
             )
         }.getOrNull()
 
@@ -85,6 +103,9 @@ public class WatchSnapshotCache(
                 "accountScope" to JsonPrimitive(stored.accountScope),
                 "groceryListID" to JsonPrimitive(stored.groceryListId),
                 "lists" to JsonArray(stored.lists.map(WatchSnapshotJson::list)),
-            ),
+            ).apply {
+                stored.style?.let { put("style", JsonPrimitive(it)) }
+                if (stored.nowNext.isNotEmpty()) put("nowNext", JsonPrimitive(WatchNowNext.encode(stored.nowNext).toString(Charsets.UTF_8)))
+            },
         ).toString().toByteArray(Charsets.UTF_8)
 }

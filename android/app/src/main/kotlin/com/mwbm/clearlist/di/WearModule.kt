@@ -1,13 +1,21 @@
 package com.mwbm.clearlist.di
 
 import android.content.Context
+import com.mwbm.clearlist.core.data.CompanionReviews
 import com.mwbm.clearlist.core.data.CompanionToggles
+import com.mwbm.clearlist.core.data.ShareImports
+import com.mwbm.clearlist.core.data.StoreWatchAdds
+import com.mwbm.clearlist.core.data.WatchAddApplier
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WatchLink
 import com.mwbm.clearlist.core.data.WatchOperationLog
+import com.mwbm.clearlist.core.data.WatchReviewApplier
 import com.mwbm.clearlist.core.data.WatchToggleApplier
+import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.ReviewAction
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.wear.WatchReviewAction
 import com.mwbm.clearlist.wear.DataLayerWatchLink
 import dagger.Module
 import dagger.Provides
@@ -15,6 +23,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.Clock
 import javax.inject.Provider
@@ -35,6 +44,9 @@ object WearModule {
         prefs: PreferenceStore,
         toggles: Provider<CompanionToggles>,
         auth: Provider<AuthClient>,
+        shares: Provider<ShareImports>,
+        reviews: Provider<CompanionReviews>,
+        lists: Provider<WidgetLists>,
         clock: Clock,
     ): WatchCompanion =
         WatchCompanion(
@@ -48,6 +60,28 @@ object WearModule {
                     withContext(Dispatchers.Main.immediate) { toggles.get().toggle(request, scope) }
                 },
             accountScope = { auth.get().accountScope },
+            // An add goes through the share path after the List Rules (W32); a review through the Chores widget's (W33).
+            adds =
+                WatchAddApplier { listId, text, scope ->
+                    withContext(Dispatchers.Main.immediate) {
+                        StoreWatchAdds(shares.get()) {
+                            lists
+                                .get()
+                                .data
+                                .first()
+                                .lists
+                        }.add(listId, text, scope)
+                    }
+                },
+            reviews =
+                WatchReviewApplier { listId, itemIds, action, scope ->
+                    reviews.get().perform(
+                        listId.lowercase(),
+                        itemIds.map { it.lowercase() },
+                        scope,
+                        if (action == WatchReviewAction.REJECT) ReviewAction.REJECT else ReviewAction.CONFIRM,
+                    )
+                },
             clock = clock::instant,
         )
 }

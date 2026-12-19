@@ -151,7 +151,12 @@ public class CompanionReviews(
 
     /** Reads the queue for the account now (a launch, or an account change): what it holds is shown approved. */
     public fun restore() {
-        queuedIds.value = readQueue(accountScope()).flatMap { it.itemIds }.map { it.lowercase() }.toSet()
+        queuedIds.value =
+            readQueue(accountScope())
+                .filter { it.action != "reject" }
+                .flatMap { it.itemIds }
+                .map { it.lowercase() }
+                .toSet()
         publish()
     }
 
@@ -164,6 +169,7 @@ public class CompanionReviews(
         listId: String,
         itemIds: List<String>,
         scope: String,
+        action: ReviewAction = ReviewAction.CONFIRM,
     ): Outcome {
         val now = clock()
         // 0. Only for the account the widget was drawn for (a stale widget after an account change does nothing).
@@ -176,14 +182,16 @@ public class CompanionReviews(
         if (items.isEmpty()) return Outcome.Refused("")
         val keys = items.map { Ids.wire(it) }.toSet()
 
-        // 2. Show the approval at once.
-        inFlight.value += keys
-        publish()
+        // 2. Show the approval at once (a rejection has nothing to show: the item just stops waiting once the server says so).
+        if (action == ReviewAction.CONFIRM) {
+            inFlight.value += keys
+            publish()
+        }
 
         // 3. Send it.
         if (!backend.hasSession) return revert(keys, texts.signIn, scope, now)
         return try {
-            withTimeout(timeout) { backend.review(listUuid, items, ReviewAction.CONFIRM) }
+            withTimeout(timeout) { backend.review(listUuid, items, action) }
             inFlight.value -= keys
             publish()
             notices.clear(scope)
@@ -196,7 +204,21 @@ public class CompanionReviews(
             }
             when (ReviewFailure.classify(error)) {
                 ReviewFailure.NETWORK -> {
-                    enqueue(ReviewQueueItem(listId.lowercase(), keys.toList(), "confirm", now), scope)
+                    enqueue(
+                        ReviewQueueItem(
+                            listId.lowercase(),
+                            keys.toList(),
+                            if (action ==
+                                ReviewAction.REJECT
+                            ) {
+                                "reject"
+                            } else {
+                                "confirm"
+                            },
+                            now,
+                        ),
+                        scope,
+                    )
                     inFlight.value -= keys
                     publish()
                     Outcome.Queued
@@ -310,7 +332,12 @@ public class CompanionReviews(
             )
         }
         if (scope == accountScope()) {
-            queuedIds.value = entries.flatMap { it.itemIds }.map { it.lowercase() }.toSet()
+            queuedIds.value =
+                entries
+                    .filter { it.action != "reject" }
+                    .flatMap { it.itemIds }
+                    .map { it.lowercase() }
+                    .toSet()
             publish()
         }
     }
