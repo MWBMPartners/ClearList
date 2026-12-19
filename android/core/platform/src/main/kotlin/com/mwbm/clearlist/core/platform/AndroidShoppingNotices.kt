@@ -110,7 +110,9 @@ public class AndroidShoppingNotices(
         if (notice.ending) {
             builder.setTimeoutAfter(ShoppingNotices.LINGER_MILLIS)
         } else {
-            text.rows.forEachIndexed { index, row -> builder.addAction(0, row.label, tap(row.item, notice.accountScope, index)) }
+            text.rows.forEachIndexed { index, row ->
+                if (row.item.isTickable) builder.addAction(0, row.label, tap(row.item, notice.accountScope, index))
+            }
         }
         return builder.build()
     }
@@ -232,6 +234,7 @@ public class AndroidShoppingNotices(
                                         .put("name", it.name)
                                         .put("emoji", it.emoji)
                                         .put("checked", it.isChecked)
+                                        .apply { it.canTick?.let { can -> put("canTick", can) } }
                                 },
                             )
                         },
@@ -265,6 +268,7 @@ public class AndroidShoppingNotices(
                                 item.getString("name"),
                                 item.getString("emoji"),
                                 item.getBoolean("checked"),
+                                item.optBoolean("canTick").takeIf { item.has("canTick") },
                             )
                         }
                     }

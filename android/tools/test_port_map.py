@@ -944,6 +944,35 @@ aReviewIsAnsweredByItsOutcome = P WatchCompanionV2Test › a review is sent by t
 anAddToAClosedListIsRejectedWithTheRule = P WatchCompanionV2Test › an add to a closed list is rejected with the rule
 """
 
+# WR-3: JoinCodeTests, ListAlertsProgressTests, LiveActivityRemoteStateTests and ShoppingActivityPushTests (docs/widgets/DESIGN.md
+# W27 to W30, §6.5, §8.6) against Android's JoinCodeTest, ListAlertsTest, ShoppingActivityServiceTest and the notice tests.
+MANUAL += """
+## JoinCode
+theButtonIsHiddenWhileTheAppSwitchIsOff = P ShareListViewModelTest › with the app's switch off Code for a Watch is not offered and asks nothing
+## ListAlertsProgress
+aBurstOfEditsSendsOneProgressReportWithNoItemIDs = P ListAlertsTest › a burst of edits reports counts once, three seconds after the last, with no item ids
+eachListHasItsOwnReport = P ListAlertsTest › each list has its own progress wait
+aReportIsNeverPersistedAndLeavesNothingWaiting = P ListAlertsTest › progress is not saved for a relaunch
+aTooSoonReplyIsRetriedOnceAfterTheServersWaitCappedAtTen = P ListAlertsTest › too soon retries once after the server's wait at most ten seconds, and nothing else is retried
+everyOtherReplyAndAnyNetworkErrorIsDropped = P ListAlertsTest › any other reply or a network error is dropped
+## ShoppingActivityPush
+aSharedListsActivityAsksForAPushTokenAndRegistersEachOne = P ListAlertsTest › the live registration sends the FCM token and the shared lists, once the device has a token
+atMostTwentyListsAreRegistered = P ListAlertsTest › a registration holds at most twenty lists and its failures are ignored
+endingTheActivityEndsTheRegistration = P ShoppingActivityServiceTest › a trip on a shared list registers it, and Done, closing or a trip with none ends it
+endAllAndTheSystemEndingItAlsoEndTheRegistration = P ShoppingActivityServiceTest › a trip on a shared list registers it, and Done, closing or a trip with none ends it
+personalListsSignedOutAndDevicesWithoutATokenKeepPushTypeNil = P ShoppingActivityServiceTest › personal lists, signed out and devices without a token register nothing
+aStyleChangeUpdatesEachRunningShoppingActivityButNotAReceiptScan = P ShoppingActivityServiceTest › a style change updates the running shopping notice but not a receipt scan
+## LiveActivityRemoteState
+aRemoteStateDecodesFromJustTheTwoCounts = P ShoppingActivityServiceTest › a live push's counts update the notice on show for those lists, with the names it already has
+aSoloRemoteStateDrawsTheFirstThreeUntickedRowsFromTheDevicesSnapshot = P ShoppingActivityServiceTest › after a live push the pulled list moves the notice's next item on
+otherStatesAreLeftAsTheyAre = P ShoppingActivityServiceTest › a live push for other lists, with no trip on show, or after Done changes nothing
+canTickReadsAsTrueWhenAnOlderStateHasNone = P ShoppingNoticeTest › can tick reads as true when an older state has none
+theLeftCountAndItsWords = P ShoppingNotificationsTest › on Android 16 it's a Live Update, ongoing and asking to be promoted, a bar in the list's colour and the count in its chip
+aPlanWithAPlaceCarriesADirectionsLinkAndOneWithoutDoesNot = P NowNextEntriesTest › a plan with a place with coordinates has a directions link
+olderSnapshotsAndStatesWithoutALinkStillDecode = N iOS Codable decoding of a stored snapshot or activity state; Android's NowNextEntry is built in process with directionsLink defaulting to null and nothing stored is decoded
+theIslandAccentFollowsW31 = N iOS Dynamic Island accent lifted to 3:1 on black; an Android notice is drawn by the system on its own surface in the list's style colour (NoticeColors)
+"""
+
 
 def tokens(name):
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)

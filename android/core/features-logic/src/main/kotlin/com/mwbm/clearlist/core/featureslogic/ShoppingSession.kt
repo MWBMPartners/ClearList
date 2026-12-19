@@ -35,6 +35,9 @@ public interface ShoppingRow {
 
     /** The list item and list a live-update tap toggles. */
     public val liveTarget: Pair<UUID, UUID>
+
+    /** False when this person's tap on the row would be refused (iOS `liveActivityCanTick`): the notice then draws it as text. */
+    public val liveCanTick: Boolean get() = true
 }
 
 /** A solo shopping row: one item on [listId]. */
@@ -327,7 +330,14 @@ public data class LiveItem(
     val name: String,
     val emoji: String,
     val isChecked: Boolean,
-)
+    /**
+     * False when this person's tap on the row would be refused (iOS `LiveActivityItem.canTick`, docs/widgets/DESIGN.md §6.1): the
+     * notice then draws it as text, not an action. Null, as in an older state, reads as true.
+     */
+    val canTick: Boolean? = null,
+) {
+    val isTickable: Boolean get() = canTick != false
+}
 
 /** What's fixed when shopping starts (iOS `ShoppingActivityAttributes`). */
 public data class ShoppingLiveStart(
@@ -434,6 +444,7 @@ public data class ShoppingLiveState(
                             row.name,
                             row.shownEmoji(remembered).orEmpty(),
                             row.isChecked,
+                            canTick = if (row.liveCanTick) null else false,
                         )
                     },
                 totalItems = rows.size,

@@ -160,4 +160,20 @@ class ShoppingNoticeTest {
         assertEquals("Scanning Receipt, Tesco, 7 items found", read.accessibilityLabel)
         assertNull(notice(ShoppingLiveState(checkedCount = 0), from = scan).detail)
     }
+
+    @Test
+    fun `can tick reads as true when an older state has none`() {
+        val old = live("Milk")
+        assertNull(old.canTick)
+        assertTrue(old.isTickable)
+        val refused = old.copy(canTick = false)
+        assertEquals(false, refused.isTickable)
+        assertTrue(old.copy(canTick = true).isTickable)
+        // A row this person can't tick is text, a bullet, not an action's circle.
+        assertEquals("• 🥭 Milk", ShoppingNotice.Row(refused, isNext = true).label)
+        assertEquals("○ 🥭 Milk", ShoppingNotice.Row(old, isNext = true).label)
+        // Rows say so through the row interface, and a plain row is tickable.
+        val row = SoloRow(ListItem(name = "Milk"), UUID.randomUUID())
+        assertTrue(row.liveCanTick)
+    }
 }

@@ -96,9 +96,20 @@ public data class ShoppingNotice(
         val item: LiveItem,
         val isNext: Boolean,
     ) {
-        /** "○ 🥭 Mango", "✓ 🍌 Bananas": iOS draws `circle` or `checkmark.circle.fill`, the emoji and the name. */
+        /**
+         * "○ 🥭 Mango", "✓ 🍌 Bananas": iOS draws `circle` or `checkmark.circle.fill`, the emoji and the name; a row this person can't
+         * tick is a bullet ("• 🥭 Mango") and no action.
+         */
         public val label: String
-            get() = listOf(if (item.isChecked) "✓" else "○", item.emoji.trim(), item.name).filter { it.isNotEmpty() }.joinToString(" ")
+            get() {
+                val mark =
+                    when {
+                        !item.isTickable -> "•"
+                        item.isChecked -> "✓"
+                        else -> "○"
+                    }
+                return listOf(mark, item.emoji.trim(), item.name).filter { it.isNotEmpty() }.joinToString(" ")
+            }
     }
 
     public companion object {
