@@ -1005,8 +1005,8 @@ extension JoinCode: Identifiable {
     var id: String { code }
 }
 
-/// The code on show: 34 pt monospaced, with a countdown to when it stops working (at most 15 minutes). It lives only
-/// in this view's state: never logged, never saved. OWNER REVIEW: all of the words.
+/// The code on show: 34 pt monospaced on the style's card and canvas, with a countdown to when it stops working (at most
+/// 15 minutes). It lives only in this view's state: never logged, never saved. OWNER REVIEW: all of the words.
 struct JoinCodeSheet: View {
     let code: JoinCode
     @Environment(\.dismiss) private var dismiss
@@ -1023,6 +1023,9 @@ struct JoinCodeSheet: View {
                     .textSelection(.disabled)
                     .accessibilityLabel("Code for a Watch, \(code.code.map(String.init).joined(separator: " "))")
                     .accessibilityIdentifier("join-code")
+                    .padding(.vertical, 16)
+                    .padding(.horizontal, 24)
+                    .styledCard()
                 Group {
                     if code.expiresAt > .now {
                         Text("Expires in \(Text(timerInterval: Date.now...code.expiresAt, countsDown: true))")
@@ -1036,6 +1039,8 @@ struct JoinCodeSheet: View {
                 Spacer()
             }
             .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .styledCanvas()
             .navigationTitle("Code for a Watch")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
