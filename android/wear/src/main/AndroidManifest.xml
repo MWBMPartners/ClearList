@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- A watch app: Play offers it to Wear OS devices only. -->
     <uses-feature android:name="android.hardware.type.watch" />
@@ -22,6 +23,7 @@
             DESIGN §13): false until the owner decides on child accounts, and flipped with BuildConfig.WATCH_STANDALONE.
         -->
         <meta-data
+            tools:ignore="WearStandaloneAppFlag"
             android:name="com.google.android.wearable.standalone"
             android:value="${watchStandalone}" />
 

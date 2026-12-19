@@ -118,3 +118,6 @@ tasks.withType<Test>().configureEach {
         .withPropertyName("phoneLauncherResources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// The watch's Robolectric and screenshot tests share one JVM; with the v2 screens, tiles and complications it needs more than the default heap.
+tasks.withType<Test>().configureEach { maxHeapSize = "3g" }

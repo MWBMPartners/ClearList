@@ -78,7 +78,7 @@
     <string name="complication_next_items">Next items</string>
     <string name="complication_next_stop">Next stop</string>
     <string name="complication_count">Items left</string>
-    <string name="complication_left_text">%1$d left</string>
+    <string name="complication_left_text" tools:ignore="PluralsCandidate">%1$d left</string>
     <string name="complication_done">Done</string>
     <string name="complication_none">No list yet</string>
 
