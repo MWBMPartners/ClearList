@@ -4,7 +4,7 @@ import Testing
 @testable import Clearlist
 
 @MainActor
-@Suite struct AccountLifecycleTests {
+@Suite(.appGroupExclusive) struct AccountLifecycleTests {
     @MainActor private final class SuspendedTransport {
         var requests: [URLRequest] = []
         var continuation: CheckedContinuation<(Data, URLResponse), Error>?
@@ -271,7 +271,7 @@ import Testing
 }
 
 @MainActor
-@Suite(.serialized) struct SessionRefreshTests {
+@Suite(.serialized, .appGroupExclusive) struct SessionRefreshTests {
     private let user = "00000000-0000-4000-8000-0000000000aa"
 
     /// A manager signed in as `user` whose access token lapses in `seconds` (inside the minute: refreshed on use).
@@ -401,7 +401,7 @@ import Testing
 }
 
 @MainActor
-@Suite(.serialized) struct ProfileNameTests {
+@Suite(.serialized, .appGroupExclusive) struct ProfileNameTests {
     private let user = "00000000-0000-4000-8000-0000000000ab"
     private static let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"   // 7 scalars, 1 character
 
@@ -790,7 +790,7 @@ private func holdsNothing(_ value: Any?) -> Bool {
 }
 
 @MainActor
-@Suite(.serialized) struct AccountDeletionTests {
+@Suite(.serialized, .appGroupExclusive) struct AccountDeletionTests {
     /// The proof and the bearer it goes with are stored before the request goes (here the request is held, then its
     /// connection lost, as when the app is killed): the next launch reads them back, still pending. While it's pending
     /// nothing is sent (no pull, no refresh), requests and sign-out are refused, and another deletion can't replace the
@@ -1054,7 +1054,7 @@ private func holdsNothing(_ value: Any?) -> Bool {
 /// `recoverLegacyCopies` is one of the one-time migrations owner decision 9 (IOS-S20) may remove; it still runs on the
 /// owner's devices, so it's pinned as it is.
 @MainActor
-@Suite(.serialized) struct AccountAdoptionTests {
+@Suite(.serialized, .appGroupExclusive) struct AccountAdoptionTests {
     private let alice = "00000000-0000-4000-8000-0000000000a1"
     private let bob = "00000000-0000-4000-8000-0000000000b1"
 

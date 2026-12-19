@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mwbm.clearlist.core.data.CountdownEvent
 import com.mwbm.clearlist.core.data.EventCountdownSurface
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import java.time.Instant
 import java.util.UUID
 
@@ -25,6 +26,8 @@ public class AndroidEventCountdown(
     private val context: Context,
     /** The receiver the T-60 alarm goes to: the app's own, which asks [com.mwbm.clearlist.core.data.EventCountdownNotices] to look again. */
     private val receiver: Class<out BroadcastReceiver>,
+    /** The app's style (`AppStyle.raw`): the list's colour is the style's shade of it (docs/widgets/DESIGN.md §6.3). */
+    private val styleRaw: () -> String = { ClearlistStyle.NATIVE.raw },
 ) : EventCountdownSurface {
     public companion object {
         public const val ACTION: String = "com.mwbm.clearlist.EVENT_COUNTDOWN"
@@ -45,7 +48,7 @@ public class AndroidEventCountdown(
                 .setSmallIcon(R.drawable.ic_stat_clearlist)
                 .setContentTitle(context.getString(R.string.event_countdown_title, event.name))
                 .setContentText(event.emoji)
-                .setColor(ClearlistNotifications.accentArgb(event.accentColorHex))
+                .setColor(NoticeColors.accent(context, event.accentColorHex, styleRaw(), 0))
                 .setWhen(event.date.toEpochMilli())
                 .setShowWhen(true)
                 .setUsesChronometer(true)

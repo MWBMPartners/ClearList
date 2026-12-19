@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The Smart Inbox widget (iOS InboxWidget): a count and one sentence in the small size, and nothing else (docs/widgets/DESIGN.md W26).
+    It has the Style row and, on a lock screen host, the Hide switch, for consistency with the others; there are no names to hide.
+    WidgetUpdates redraws it.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.mwbm.clearlist.widget.today.TodayConfigActivity"
+    android:description="@string/widget_inbox_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:previewLayout="@layout/glance_default_loading_layout"
+    android:resizeMode="none"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|keyguard"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

@@ -57,13 +57,16 @@ class AppLinksTest {
         val router: AppLinkRouter,
     )
 
-    private fun TestScope.app(signedIn: Boolean): App {
+    private fun TestScope.app(
+        signedIn: Boolean,
+        links: WidgetLinks = WidgetLinks.NONE,
+    ): App {
         val offline = HttpTransport { _, _ -> throw IllegalStateException("no network in this test") }
         val session = if (signedIn) SupabaseSession("jwt", "r", 4_102_444_800, "USER-A") else null
         val auth = AuthClient(SupabaseConfig("https://example.invalid", "anon"), offline, InMemorySessionStore(session), backgroundScope)
         val engine = SharedListSyncEngine(auth, backend, store, InMemoryPreferenceStore(), backgroundScope)
         val invites = InviteRedemption(auth, settings, engine, backgroundScope)
-        return App(auth, invites, AppLinkRouter(settings, outgoing, invites, imports) { shortcuts += it })
+        return App(auth, invites, AppLinkRouter(settings, outgoing, invites, imports, links) { shortcuts += it })
     }
 
     private val invite = "https://clearl1st.mwbm.io/join?token=abc123"
@@ -285,4 +288,133 @@ class AppLinksTest {
             // The fake's "accept failed" never shows: the alert reads as iOS's for a dropped connection (`ErrorText`).
             assertEquals(JoinNotice.Failed(ErrorText.CONNECTION), app.invites.notice.value)
         }
+    // The widget links (docs/widgets/DESIGN.md W21), a port of iOS DeepLinkRouteTests / `ContentView.handleRoute`.
+
+    private val listA = "00000000-0000-4000-a000-0000000000a1"
+    private val trip = "00000000-0000-4000-a000-0000000000b2"
+    private val plan = "00000000-0000-4000-a000-0000000000c3"
+    private val place =
+        com.mwbm.clearlist.core.model
+            .Place(name = "Torre de Belém", latitude = 38.6916, longitude = -9.2160)
+
+    private class Links(
+        val groups: Set<UUID> = emptySet(),
+        val target: DirectionsTarget = DirectionsTarget.None,
+    ) : WidgetLinks {
+        val opened = mutableListOf<com.mwbm.clearlist.core.model.Place>()
+
+        override suspend fun isVisibleGroup(id: UUID): Boolean = id in groups
+
+        override suspend fun directions(
+            trip: UUID,
+            plan: UUID,
+        ): DirectionsTarget = target
+
+        override fun openDirections(place: com.mwbm.clearlist.core.model.Place) {
+            opened += place
+        }
+    }
+
+    @Test
+    fun `add, shop and review open their list with the action stored for it first`() =
+        runTest {
+            val app = app(signedIn = false)
+            for ((link, action) in listOf("add" to ListOpenAction.ADD, "shop" to ListOpenAction.SHOP, "review" to ListOpenAction.REVIEW)) {
+                settings.set(AppSetting.OPEN_LIST_ID, "")
+                app.router.open("clearlist://$link?list=${listA.uppercase()}")
+                assertEquals(listA, settings[AppSetting.OPEN_LIST_ID])
+                assertEquals("$listA|${action.raw}", settings[AppSetting.OPEN_LIST_ACTION])
+                assertEquals(action, ListOpenAction.forList(settings[AppSetting.OPEN_LIST_ACTION], UUID.fromString(listA)))
+            }
+        }
+
+    @Test
+    fun `a request is for its own list only, and an unknown action is nothing`() {
+        val mine = UUID.fromString(listA)
+        assertNull(ListOpenAction.forList("$listA|add", UUID.fromString(trip)))
+        assertNull(ListOpenAction.forList("$listA|delete-everything", mine))
+        assertNull(ListOpenAction.forList("", mine))
+        assertNull(ListOpenAction.forList(null, mine))
+        assertEquals(ListOpenAction.REVIEW, ListOpenAction.forList("$listA|review", mine))
+    }
+
+    @Test
+    fun `scan and inbox raise their request, and a web page can ask for none of the widget links`() =
+        runTest {
+            val app = app(signedIn = false)
+            app.router.open("clearlist://scan")
+            app.router.open("clearlist://inbox")
+            assertTrue(settings[AppSetting.OPEN_RECEIPT_SCANNER])
+            assertTrue(settings[AppSetting.OPEN_INBOX])
+            settings.remove(AppSetting.OPEN_RECEIPT_SCANNER)
+            settings.remove(AppSetting.OPEN_INBOX)
+            app.router.open("clearlist://scan", fromBrowser = true)
+            app.router.open("clearlist://add?list=$listA", fromBrowser = true)
+            assertEquals(false, settings[AppSetting.OPEN_RECEIPT_SCANNER])
+            assertEquals("", settings[AppSetting.OPEN_LIST_ACTION])
+        }
+
+    @Test
+    fun `a group opens only when the account can read it`() =
+        runTest {
+            val group = UUID.fromString(listA)
+            val app = app(signedIn = false, links = Links(groups = setOf(group)))
+            app.router.open("clearlist://group?id=$listA")
+            assertEquals(listA, settings[AppSetting.OPEN_GROUP_ID])
+            settings.remove(AppSetting.OPEN_GROUP_ID)
+            app.router.open("clearlist://group?id=$trip")
+            assertEquals("", settings[AppSetting.OPEN_GROUP_ID])
+        }
+
+    @Test
+    fun `directions go to the maps app for a plan with a place, else to the trip's day, else nowhere`() =
+        runTest {
+            val maps = Links(target = DirectionsTarget.Maps(place))
+            app(signedIn = false, links = maps).router.open("clearlist://directions?trip=$trip&plan=$plan")
+            assertEquals(listOf(place), maps.opened)
+            assertEquals("", settings[AppSetting.OPEN_LIST_ID])
+
+            val stop = "00000000-0000-4000-a000-0000000000d4"
+            val day = Links(target = DirectionsTarget.Day(trip, stop, "2026-12-19"))
+            app(signedIn = false, links = day).router.open("clearlist://directions?trip=$trip&plan=$plan")
+            assertEquals(trip, settings[AppSetting.OPEN_LIST_ID])
+            assertEquals("$stop|2026-12-19", settings[AppSetting.OPEN_TRIP_DAY])
+
+            settings.set(AppSetting.OPEN_LIST_ID, "")
+            val unknownPlan = Links(target = DirectionsTarget.Day(trip, trip, null))
+            settings.remove(AppSetting.OPEN_TRIP_DAY)
+            app(signedIn = false, links = unknownPlan).router.open("clearlist://directions?trip=$trip&plan=$plan")
+            assertEquals(trip, settings[AppSetting.OPEN_LIST_ID])
+            assertEquals("", settings[AppSetting.OPEN_TRIP_DAY])
+
+            settings.set(AppSetting.OPEN_LIST_ID, "")
+            val none = Links()
+            app(signedIn = false, links = none).router.open("clearlist://directions?trip=$trip&plan=$plan")
+            assertEquals("", settings[AppSetting.OPEN_LIST_ID])
+            assertTrue(none.opened.isEmpty())
+        }
+
+    @Test
+    fun `what an open request does on the list's screen`() {
+        val open = OpenFacts(false, true, true, false, 3, true, true)
+        assertEquals(OpenOutcome.FOCUS_ADD, ListOpenAction.ADD.outcome(open))
+        assertEquals(OpenOutcome.REFUSE_ADD, ListOpenAction.ADD.outcome(open.copy(canAdd = false)))
+        assertEquals(OpenOutcome.NOTHING, ListOpenAction.ADD.outcome(open.copy(isViewOnly = true, canAdd = false)))
+        assertEquals(OpenOutcome.OPEN_SHOPPING, ListOpenAction.SHOP.outcome(open))
+        for (
+        closed in
+        listOf(open.copy(isGrocery = false), open.copy(isTemplate = true), open.copy(isViewOnly = true), open.copy(itemsLeft = 0))
+        ) {
+            assertEquals(OpenOutcome.NOTHING, ListOpenAction.SHOP.outcome(closed))
+        }
+        assertEquals(OpenOutcome.OPEN_REVIEW, ListOpenAction.REVIEW.outcome(open))
+        assertEquals(OpenOutcome.NOTHING, ListOpenAction.REVIEW.outcome(open.copy(canReview = false)))
+        assertEquals(OpenOutcome.NOTHING, ListOpenAction.REVIEW.outcome(open.copy(isSharedRemotely = false)))
+    }
+
+    @Test
+    fun `the maps links are walking directions`() {
+        assertEquals("google.navigation:q=38.6916,-9.216&mode=w", DirectionsLink.navigationUri(place))
+        assertTrue(DirectionsLink.webUri(place).endsWith("destination=38.6916,-9.216&travelmode=walking"))
+    }
 }

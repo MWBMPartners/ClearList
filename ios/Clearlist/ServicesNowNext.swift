@@ -123,6 +123,7 @@ enum NowNextCollector {
                             crossedOut: item.isCrossedOut, onDay: days.contains(item.dayDate ?? ""),
                             remindsHere: NowNext.remindsHere(tripIsShared: root.isSharedRemotely, assigneeKey: item.assigneeKey,
                                                              assigneeUserID: item.assignedToUserID, me: myUserID))
+                        plan.hasPlaceCoordinates = item.place != nil
                         if let fromID = legInto[item.id.uuidString], let from = byID[fromID],
                            let request = TravelRequests.gap(from: from, to: item, zone: zone) {
                             result.legs[planID] = NowNextLeg(slot: "now-next|\(from.id.uuidString.lowercased())|\(planID)", request: request)
@@ -401,13 +402,15 @@ final class NowNextService {
         self.publish = publish ?? { NowNextService.publishToWidget($0, accountScope: $1) }
     }
 
-    static let widgetKind = "TripNowNextWidget"
+    static let widgetKind = WidgetKinds.nowNext
 
     static func publishToWidget(_ entries: [NowNextEntry], accountScope: String) -> Bool {
         let changed = AppGroupService.writeNowNext(entries, accountScope: accountScope)
         #if canImport(WidgetKit)
-        if changed { WidgetCenter.shared.reloadTimelines(ofKind: widgetKind) }
+        if changed { WidgetReloads.reloadNowNext() }
         #endif
+        // The Watch's context carries the next plans (W32).
+        if changed { WatchConnectivityService.shared.sendListsToWatch() }
         return changed
     }
 

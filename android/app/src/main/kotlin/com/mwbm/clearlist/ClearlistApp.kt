@@ -6,15 +6,19 @@ import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.LocationService
+import com.mwbm.clearlist.core.data.NowNextFeed
 import com.mwbm.clearlist.core.data.NowNextNotices
 import com.mwbm.clearlist.core.data.WatchCompanion
+import com.mwbm.clearlist.core.data.WatchLooks
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
+import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.designsystem.AppLocales
@@ -56,6 +60,10 @@ class ClearlistApp : Application() {
 
     @Inject lateinit var widgetLists: WidgetLists
 
+    @Inject lateinit var settings: AppSettings
+
+    @Inject lateinit var nowNextFeed: NowNextFeed
+
     // Built when the first upload runs, not at launch.
     @Inject lateinit var inboxUploader: Lazy<InboxUploader>
 
@@ -93,7 +101,12 @@ class ClearlistApp : Application() {
         }
         // The app in front reads the inbox's state (iOS ContentView, scenePhase .active): register a key, send the outbox, poll.
         ProcessLifecycleOwner.get().lifecycle.addObserver(
-            LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) scope.launch { inboxStore.get().foreground() } },
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_START) {
+                    // Off, only the outbox is sent (iOS `foregroundIfEnabled`).
+                    scope.launch { inboxStore.get().foreground(smartFilingOn = InboxSmartFiling.isEnabled(settings)) }
+                }
+            },
         )
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
@@ -115,7 +128,7 @@ class ClearlistApp : Application() {
         // The launcher's shortcuts follow AI & Automation (iOS's intents refuse while it's off).
         launcherShortcuts.follow(scope)
         // A paired watch gets the widget's lists as they change (iOS sends the Watch its App Group snapshot).
-        watchCompanion.follow(widgetLists.scoped, scope)
+        watchCompanion.follow(widgetLists.scoped, scope, WatchLooks.flow(settings, nowNextFeed.data))
     }
 
     /** Android sets the default locale from the device's again before telling the application of a new configuration. */

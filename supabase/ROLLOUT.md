@@ -27,6 +27,18 @@
 > - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
 > - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
 >
+> **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
+> - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
+> - Before the push:
+>   - main's suite on the migrated schema passed 1848/1862;
+>   - all 14 failures are deliberate or harness: the old schema-rebuild skips, D26 (no app hard-deletes shared items; apps tombstone), the delete rule, P2 (admins on plain lists), and the new item columns;
+>   - the groups branch passed 1926/1926.
+> - `list-notify` v13 (pending and reviewed kinds) was deployed straight after, at 03:27 UTC. It answers 401 without a session.
+> - Afterwards:
+>   - every new RPC (`clearlist_set_list_rules`, `_item_history`, `_review_ticks`, `_restore_items`, `_empty_item_history`, `_group_add_list`, `_group_remove_list`) answers 401 `42501` to anon;
+>   - today's `clearlist_register_push_device` calls still resolve.
+> - The widgets migrations (`20261220100000`, `20261220100100`) are NOT applied.
+>
 > **The changed Edge functions were deployed on 18 December 2026 at 18:48 UTC** (owner: "finish everything you can without me", after "deploy those functions next?").
 > - Deployed with `--use-api` from `claude/gdpr-sweep` at `387f00df`, which is `main` merged in, with PRs #24 and #27.
 > - Versions:
@@ -231,7 +243,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has fifty-one files and no table
+Pending migrations go out in two pushes. Step A has fifty-five files and no table
 drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
 `20261217120000_membership_succession` (17 December).
@@ -254,8 +266,11 @@ The thirty-first, `20261217120000_membership_succession`, was applied on 17 Dece
 `20261218140000_push_e2e_keys` (GDPR sweep; see "End-to-end push alerts"), the forty-seventh to fiftieth,
 `20261218150000_gdpr_account_erasure`, `20261218150100_gdpr_inbox_minimise`, `20261218150200_gdpr_account_export` and
 `20261218150300_gdpr_personal_backup_prune` (GDPR sweep; see "GDPR erasure, minimisation and export"), and the fifty-first,
-`20261218160000_inbox_known_names` (GDPR sweep; see "Smart Inbox known names"). Step B, the one destructive
-file, waits for the legacy-table export. Forty-two step A files sort after the drop
+`20261218160000_inbox_known_names` (GDPR sweep; see "Smart Inbox known names"). The fifty-second and fifty-third,
+`20261219100000_list_groups` and `20261219100100_item_rules_history`, are not applied (see "List groups, item rules
+and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_live_activities` and
+`20261220100100_join_codes` (see "Live Activities and join codes").
+Step B, the one destructive file, waits for the legacy-table export. Forty-six step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -265,8 +280,8 @@ file, waits for the legacy-table export. Forty-two step A files sort after the d
 `20261218100300`, `20261218110000`, `20261218110100`, `20261218110200`,
 `20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
 `20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
-`20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`), so production applies
-them before it while a version-order bootstrap applies them after it; that is
+`20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`, `20261219100000`,
+`20261219100100`, `20261220100000`, `20261220100100`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -307,7 +322,9 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # 20261218120300_inbox_delete_my_data and 20261218130100_inbox_p1_lows, and the
 # GDPR sweep's 20261218140000_push_e2e_keys, 20261218150000_gdpr_account_erasure,
 # 20261218150100_gdpr_inbox_minimise, 20261218150200_gdpr_account_export,
-# 20261218150300_gdpr_personal_backup_prune and 20261218160000_inbox_known_names:
+# 20261218150300_gdpr_personal_backup_prune and 20261218160000_inbox_known_names, and the widgets
+# files 20261220100000_live_activities and 20261220100100_join_codes (NOT APPLIED: the owner
+# applies them, "Live Activities and join codes" below):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -361,6 +378,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261218160000_inbox_known_names
 #   20261219100000_list_groups
 #   20261219100100_item_rules_history
+#   20261220100000_live_activities
+#   20261220100100_join_codes
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -1031,6 +1050,58 @@ and no deadlock left unresolved.
 
 Rollback: none needed for the apps (every change is additive for them). To stop the purge only:
 `SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'purge-item-history';`.
+
+#### Live Activities and join codes (`20261220100000`, `20261220100100`)
+
+**NOT APPLIED.** `20261220100000_live_activities` (docs/widgets/DESIGN.md §7.1, P3-S1; API_CONTRACT §2.9, §3.4a,
+§3.12 kind `progress`, §12; tests `live-activities.test.mjs`, `list-notify-progress.test.mjs`, and the GDPR erasure,
+export, log and third-party tests) stays unapplied, and the `list-notify` that uses it undeployed, until the owner says so.
+Step A: non-destructive, re-runnable (`IF NOT EXISTS`, `CREATE OR REPLACE`, `DROP … IF EXISTS`), and safe under the
+apps released today, which never call any of it.
+
+What it adds: the server-only table `clearlist_live_activities` (one row per device and kind, at most 12 hours,
+cascading from the device row and the account), the client RPCs `clearlist_register_live_activity` and
+`clearlist_end_live_activity`, the service-role RPCs `clearlist_prepare_live_update` and
+`clearlist_forget_live_activities`, the kind `progress` in `clearlist_list_notifications`' CHECK, and one key,
+`live_activities`, in `clearlist_account_export`'s account block (never a token).
+
+Order:
+1. Apply it after `20261219100000` and `20261219100100` (it recreates the kind CHECK and the account export of
+   `20261219100100`; re-running `20261219100100` afterwards would drop `progress` from the CHECK and fail once a
+   `progress` row exists, so re-run this file after it).
+2. Deploy `list-notify` straight after (`supabase functions deploy list-notify`; DESIGN §7.2, P3-S2). It adds the
+   kind `progress`: APNs Live Activity updates (push-type `liveactivity`, topic `<APNS_BUNDLE_ID>.push-type.liveactivity`,
+   counts only) and sealed FCM `live` messages to devices with a push key. No new secret. Until it is deployed, the old
+   function answers 400 to `progress`; with the function deployed but the database not migrated, `progress` answers 500.
+   The apps drop both silently. Every other kind is unchanged byte for byte.
+3. Then the app builds that register activities. No client may require it: every failure, `404 PGRST202` included,
+   leaves the activity running without remote updates.
+4. Check on two devices that share a list, one with a shopping Live Activity: ticking on the other updates the
+   activity's counts within a few seconds (`APNs 200` is silent; failures log `APNs <status> <code>`). The APNs key
+   must allow the Live Activity topic: the same `.p8` serves it.
+
+After apply: `SELECT count(*) FROM clearlist_live_activities WHERE expires_at < now() - interval '1 day';` stays
+small (expired rows are swept lazily, by the next registration of the same person and by every progress
+preparation). Rollback for the apps: none needed (additive).
+
+**`20261220100100_join_codes` (NOT APPLIED;** DESIGN §7.6, P3-S3; API_CONTRACT §2.9, §3.1, §3.43, §3.44; test
+`join-codes.test.mjs`, and the GDPR erasure and export tests**).** Push it with, or after, `20261220100000`. Step A:
+non-destructive and re-runnable. It adds:
+- **The switch, OFF:** `clearlist_watch_settings` (one row, `standalone = false`). While it is off, the two join-code
+  RPCs refuse with `0A000 join_codes_off` and store nothing. It stays off until the owner decides on child accounts
+  on standalone watches (DESIGN §13 question 1: UK GDPR Article 8 and the Children's Code; the privacy text must cover
+  it first). Re-running the file never changes the owner's setting. To switch it on, only when the owner says so:
+  `UPDATE clearlist_watch_settings SET standalone = true, updated_at = now();` (service role). Off again: `false`.
+- `clearlist_join_codes` (a code's SHA-256 only, at most 15 minutes, single use) and `clearlist_join_code_attempts`
+  (an hour, 10 redemptions an hour per account), server only, cascading from the invite and the account.
+- `clearlist_create_join_code(p_invite)` and `clearlist_redeem_join_code(p_code)` (authenticated).
+- **`accept_invite` replaced in place:** its body moves, unchanged, into `clearlist_accept_invite_row(p_invite,
+  p_user)`, which no role may call. `accept_invite` keeps its signature, `SECURITY DEFINER`, `search_path`, grants and
+  every reply (the invite tests pass unchanged). Re-running `20261219100000` afterwards would put the old body back in
+  `accept_invite` (harmless: the same behaviour), but run this file again after it to keep the two in one place.
+
+After apply: `accept_invite` answers as before (`SELECT accept_invite('')` as a signed-in user gives
+`{"error":"This invite link is not valid"}`); `clearlist_create_join_code` answers `0A000 join_codes_off`.
 
 ### Step B: legacy-table drop (export-gated)
 

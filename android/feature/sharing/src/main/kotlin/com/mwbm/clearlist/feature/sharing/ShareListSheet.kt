@@ -106,6 +106,7 @@ import com.mwbm.clearlist.feature.auth.SignInSheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -164,6 +165,10 @@ public class ShareListActions(
     public val deleteList: () -> Unit = {},
     public val dismissDeletePrompt: () -> Unit = {},
     public val dismissAlert: () -> Unit = {},
+    /** "Code for a Watch": makes a one-time code for the newest invite link (DESIGN §8.6). */
+    public val makeWatchCode: () -> Unit = {},
+    /** The code's dialog closed. */
+    public val dismissWatchCode: () -> Unit = {},
 )
 
 /**
@@ -222,6 +227,8 @@ public fun ShareListSheet(
                 deleteList = viewModel::deleteList,
                 dismissDeletePrompt = viewModel::dismissDeletePrompt,
                 dismissAlert = viewModel::dismissAlert,
+                makeWatchCode = viewModel::makeWatchCode,
+                dismissWatchCode = viewModel::dismissWatchCode,
             )
         }
     // A link just made goes straight to the share sheet, as its row's send button does (iOS `send(_:)`, F3 §5); the row
@@ -475,6 +482,9 @@ internal fun ShareListSheet(
             tag = "trip-ai-revoke-confirm",
         )
     }
+    state.watchCode.code?.let { code ->
+        WatchCodeDialog(code, state.watchCode.expiresAt, now, onNewCode = actions.makeWatchCode, onDismiss = actions.dismissWatchCode)
+    }
     state.alert?.let { alert ->
         AlertDialog(
             onDismissRequest = actions.dismissAlert,
@@ -515,6 +525,7 @@ private fun SharingStep.title(trip: Boolean): String =
         SharingStep.TRANSFER -> MembershipText.TRANSFER_ERROR
         SharingStep.DELETE -> MembershipText.deleteError(trip)
         SharingStep.IN_GROUP -> GroupAdminText.DO_IT_ON_THE_GROUP
+        SharingStep.WATCH_CODE -> stringResource(R.string.share_error_watch_code)
     }
 
 /** Now, moving on each minute while the sheet shows, so "expires in 6 days" and "2 min ago" stay true. */
@@ -796,14 +807,21 @@ private fun InviteSection(
     zone: ZoneId,
     first: Boolean,
 ) {
-    val rows: List<@Composable (RowPosition) -> Unit> =
+    val links: List<@Composable (RowPosition) -> Unit> =
         state.invites.map<
             InviteRow,
             @Composable (
                 RowPosition,
             ) -> Unit,
-        > { invite -> { position -> InviteRowView(invite, position, state, actions, now, zone) } } +
-            listOf { position -> NewInviteLink(position, enabled = !state.isWorking, trip = state.isTrip, onCreate = actions.createInvite) }
+        > { invite -> { position -> InviteRowView(invite, position, state, actions, now, zone) } }
+    val newLink: @Composable (RowPosition) -> Unit = { position ->
+        NewInviteLink(position, enabled = !state.isWorking, trip = state.isTrip, onCreate = actions.createInvite)
+    }
+    // "Code for a Watch" only while the app's and the server's switches are on (DESIGN §8.6, §13).
+    val watchCode: @Composable (RowPosition) -> Unit = { position ->
+        CodeForWatchRow(position, enabled = !state.isWorking && !state.watchCode.working, onClick = actions.makeWatchCode)
+    }
+    val rows = links + newLink + listOfNotNull(watchCode.takeIf { state.watchCode.available })
     GroupedSection(
         header = stringResource(R.string.share_invite_links),
         first = first,
@@ -936,6 +954,108 @@ private fun NewInviteLink(
                 ),
         )
     }
+}
+
+/**
+ * "Code for a Watch" (docs/widgets/DESIGN.md §8.6, W37; OWNER REVIEW): a short one-time code for a watch with no phone to type in
+ * and join through the newest invite link.
+ */
+@Composable
+private fun CodeForWatchRow(
+    position: RowPosition,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val tokens = ClearlistTheme.tokens
+    GroupedRow(position, Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag("share-watch-code")) {
+        Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+            Symbol("number", 15f, if (enabled) tokens.system.gray else tokens.system.gray4)
+        }
+        BasicText(
+            stringResource(R.string.share_code_for_watch),
+            style = appText(15f, if (enabled) colors.text else colors.textTertiary, FontWeight.Medium),
+        )
+    }
+}
+
+/**
+ * The code, in 34 pt monospace with the minutes and seconds it has left (DESIGN §8.6). When it runs out it says so and offers a
+ * new one. [now] is the clock to count from; without one it ticks each second.
+ */
+@Composable
+internal fun WatchCodeDialog(
+    code: String,
+    expiresAt: Instant?,
+    now: Instant?,
+    onNewCode: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val clock = now ?: tickingSeconds()
+    val left = expiresAt?.let { Duration.between(clock, it) }
+    val expired = left != null && (left.isNegative || left.isZero)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.share_code_for_watch)) },
+        text = {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BasicText(
+                    code,
+                    Modifier.testTag("share-watch-code-value"),
+                    style = appText(34f, if (expired) colors.textTertiary else colors.text, FontWeight.Medium, FontDesign.MONOSPACED),
+                )
+                val detail =
+                    when {
+                        expired -> stringResource(R.string.share_watch_code_expired)
+                        left != null ->
+                            stringResource(
+                                R.string.share_watch_code_expires,
+                                "%d:%02d".format(
+                                    left.toMinutes(),
+                                    left.seconds % 60,
+                                ),
+                            )
+                        else -> null
+                    }
+                detail?.let {
+                    BasicText(
+                        it,
+                        Modifier.testTag("share-watch-code-expires"),
+                        style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+                    )
+                }
+                BasicText(
+                    stringResource(R.string.share_watch_code_note),
+                    style = appText(13f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+                )
+            }
+        },
+        confirmButton = { TextButton(onDismiss, Modifier.testTag("share-watch-code-done")) { Text(stringResource(R.string.share_done)) } },
+        dismissButton =
+            if (expired) {
+                { TextButton(onNewCode, Modifier.testTag("share-watch-code-new")) { Text(stringResource(R.string.share_watch_code_new)) } }
+            } else {
+                null
+            },
+    )
+}
+
+/** The clock, each second, for a countdown. */
+@Composable
+private fun tickingSeconds(): Instant {
+    var now by remember { mutableStateOf(Clock.systemUTC().instant()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            now = Clock.systemUTC().instant()
+        }
+    }
+    return now
 }
 
 /** "Members" (:382-415): "Loading members…" until they arrive (unless loading failed), then each member. */

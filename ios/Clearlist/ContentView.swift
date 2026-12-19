@@ -31,6 +31,8 @@ struct ContentView: View {
 
     /// Written here, observed by HomeView to trigger list navigation from widgets.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
+    /// A Control's or a widget link's "Scan Receipt" (docs/widgets/DESIGN.md W22); HomeView opens the scanner and clears it.
+    @AppStorage(ListOpenAction.scannerKey) private var openReceiptScanner = false
 
     /// A join or recipe link that failed, or a notice about queued imports.
     @State private var notice: (title: String, message: String)?
@@ -102,7 +104,7 @@ struct ContentView: View {
         #endif
         .task {
             guard isCurrentAccount else { return }
-            if scenePhase == .active { endStaleLiveActivitiesOnce() }
+            if scenePhase == .active { endStaleLiveActivitiesOnce(); AppDelegate.inboxForeground() }
             guard !storeIsTemporary else { return }
             RememberedEmoji.shared.reload(from: modelContext)
             #if DEBUG
@@ -148,7 +150,10 @@ struct ContentView: View {
         }
         .onChange(of: supabase.isAuthenticated) { _, isAuthed in
             // Signed in from AuthView / Settings → redeem any waiting invite.
-            if isAuthed { redeemPendingInviteIfPossible() }
+            if isAuthed {
+                redeemPendingInviteIfPossible()
+                drainReviewQueue()
+            }
         }
         .onChange(of: supabase.hasPendingAccountDeletion) { _, pending in
             guard !pending, isCurrentAccount, !storeIsTemporary else { return }
@@ -158,6 +163,7 @@ struct ContentView: View {
             guard isCurrentAccount else { return }
             if newPhase == .active {
                 endStaleLiveActivitiesOnce()
+                AppDelegate.inboxForeground()
                 guard !storeIsTemporary else { return }
                 activateAccountData(reportingFailure: false)
                 // Widget, Siri, Watch and Share Extension changes must land in
@@ -166,6 +172,7 @@ struct ContentView: View {
                 keptBookings.removeAll()
                 #endif
                 applyExtensionQueues()
+                drainReviewQueue()
                 SharedListSyncEngine.shared.handleScenePhaseActive()
                 seedOrSettleStarterList()
                 archiveEndedPermanentTrips()
@@ -227,6 +234,7 @@ struct ContentView: View {
             // publish once.
             applyExtensionQueues()
             scheduleCompanionRefresh()
+            drainReviewQueue()
         }
         .onChange(of: openListID, initial: true) {
             // Widgets, Siri, deep links, joins and notifications open lists on the Lists tab.
@@ -384,10 +392,27 @@ struct ContentView: View {
         AIExportService.write(lists: aiLists, sections: aiReceiptSections, accountScope: accountScope)
     }
 
+    /// Group roots the account can read, live and not archived (W13): a list-only member's device never stores the root
+    /// (D8), so it has none, and a list there carries neither `groupName` nor `groupID`.
+    static func visibleGroups(in all: [ClearList], accountScope: String) -> [ClearList] {
+        all.filter { $0.isGroup && !$0.isDeleted && !$0.isArchived && $0.isVisible(in: accountScope) }
+    }
+
     /// Group roots' names by id, for the "in {group}" line under a list in companion pickers.
     private func groupNamesByID() -> [UUID: String] {
         let all = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
-        return Dictionary(all.filter { $0.isGroup && !$0.isDeleted }.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return Dictionary(Self.visibleGroups(in: all, accountScope: accountScope).map { ($0.id, $0.name) },
+                          uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The Group widget's groups and their visible lists, in Home order (W9, W13).
+    static func widgetGroups(roots: [ClearList], lists: [WidgetListSnapshot]) -> [WidgetGroupSnapshot] {
+        let known = Set(lists.map(\.id))
+        return ClearList.inHomeOrder(roots).map { root in
+            let id = root.id.uuidString.lowercased()
+            let ids = lists.filter { $0.groupID == id }.map(\.id).filter { known.contains($0) }
+            return WidgetGroupSnapshot(id: id, name: root.name, emoji: root.emoji, accentColorHex: root.accentColorHex, listIDs: ids)
+        }
     }
 
     private func activeLists() -> [ClearList] {
@@ -397,10 +422,20 @@ struct ContentView: View {
     /// What widgets, the Watch and Siri see of `lists`, in list order. Crossed-out
     /// items are left out (decision D3), so every companion row and count ignores
     /// them with no change to the snapshot format or to older Watch builds.
+    ///
+    /// Snapshot v2 (docs/widgets/DESIGN.md §4.2): the app works out what the person may do, with the List Rules and
+    /// `actor`, and the extensions only read it (W10). `groupNames` holds only groups visible to the account (W13).
     static func widgetSnapshots(of lists: [ClearList], accountScope: String,
-                                groupNames: [UUID: String] = [:]) -> [WidgetListSnapshot] {
-        lists.map { list in
-            WidgetListSnapshot(
+                                groupNames: [UUID: String] = [:],
+                                actor: ((ClearList) -> ItemActor)? = nil,
+                                me: String? = nil) -> [WidgetListSnapshot] {
+        let me = me?.lowercased()
+        return lists.map { list in
+            let who = actor?(list) ?? list.itemActor(isAdmin: false, userID: me)
+            let rules = list.rules
+            let isAdmin = ItemRules.canReview(who)
+            let groupName = list.groupID.flatMap { groupNames[$0] }
+            return WidgetListSnapshot(
                 id:             list.id.uuidString,
                 name:           list.name,
                 emoji:          list.emoji,
@@ -411,22 +446,54 @@ struct ContentView: View {
                 estimatedSpend: ServerBounds.amount(list.estimatedTotal),
                 eventDate:      list.eventDate,
                 items:          list.orderedItems.filter { !$0.isCrossedOut }.map { item in
-                    WidgetItemSnapshot(
-                        id:        item.id.uuidString,
-                        name:      item.name,
-                        emoji:     ItemEmoji.shown(for: item) ?? "",
-                        quantity:  ServerBounds.quantity(item.quantity),
-                        unit:      item.unit,
-                        isChecked: item.isChecked,
-                        category:  item.category.rawValue,
-                        isPending: item.isTickPending ? true : nil
-                    )
+                    widgetItem(item, list: list, actor: who, rules: rules, isAdmin: isAdmin, me: me)
                 },
                 accountScope: accountScope,
                 isReadOnly: list.isSharedViewer,
-                groupName: list.groupID.flatMap { groupNames[$0] }
+                groupName: groupName,
+                groupID: groupName == nil ? nil : list.groupID?.uuidString.lowercased(),
+                listType: list.listType.rawValue,
+                isShared: list.isSharedRemotely,
+                canAdd: ItemRules.canAdd(who, rules),
+                isAdmin: isAdmin,
+                needsApproval: list.isSharedRemotely && rules.tickApproval
             )
         }
+    }
+
+    private static func widgetItem(_ item: ListItem, list: ClearList, actor: ItemActor, rules: ListRules,
+                                   isAdmin: Bool, me: String?) -> WidgetItemSnapshot {
+        let facts = item.ruleFacts
+        // What a tap does now (W10): the tick outcome on an unticked item, `canUntick` on a ticked one.
+        let tick = ItemRules.widgetTick(actor, rules, facts)
+        let pending = item.isTickPending
+        let mine = pending && me != nil && item.tickPendingBy == me
+        // The ticker's name goes only to an admin or to the ticker (W12).
+        let pendingBy = pending && (isAdmin || mine) ? item.tickPendingName.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) } : nil
+        // The adder is shown on shared lists when known to be someone else: an unknown author stays unnamed.
+        let adder: String? = {
+            guard list.isSharedRemotely, let by = item.addedBy, !by.isEmpty,
+                  let author = item.addedByUserID, author.lowercased() != me else { return nil }
+            return ServerBounds.text(by, limit: ServerBounds.displayNameLength)
+        }()
+        return WidgetItemSnapshot(
+            id:        item.id.uuidString,
+            name:      item.name,
+            emoji:     ItemEmoji.shown(for: item) ?? "",
+            quantity:  ServerBounds.quantity(item.quantity),
+            unit:      item.unit,
+            isChecked: item.isChecked,
+            category:  item.category.rawValue,
+            isPending: pending ? true : nil,
+            tick:      tick,
+            pendingMine: mine ? true : nil,
+            pendingBy: pendingBy,
+            pendingAt: pending ? item.tickPendingAt : nil,
+            addedBy:   adder,
+            assignee:  item.assignedTo.flatMap { $0.isEmpty ? nil : ServerBounds.text($0, limit: ServerBounds.displayNameLength) },
+            assignedToMe: me != nil && item.assignedToUserID?.lowercased() == me ? true : nil,
+            dueAt:     item.dueDate
+        )
     }
 
     /// Writes list summaries (for Share Extension / AppIntent) and full snapshots
@@ -438,15 +505,25 @@ struct ContentView: View {
         }, accountScope: accountScope)
 
         // Full snapshots — widget rendering
-        let snapshots = Self.widgetSnapshots(of: allLists, accountScope: accountScope, groupNames: groupNamesByID())
+        let engine = SharedListSyncEngine.shared
+        // A Chores-widget approval the server hasn't heard yet stays shown, so this write doesn't undo it (W18, W19).
+        let queuedReviews = ((try? AppGroupService.readReviewQueue(accountScope: accountScope)) ?? []).map(\.payload)
+        let snapshots = CompanionReviewSupport.overlay(
+            Self.widgetSnapshots(of: allLists, accountScope: accountScope, groupNames: groupNamesByID(),
+                                 actor: { engine.itemActor(for: $0) }, me: engine.myUserIDForRules),
+            queue: queuedReviews)
+        let allStored = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+        let groups = Self.widgetGroups(roots: Self.visibleGroups(in: allStored, accountScope: accountScope), lists: snapshots)
 
         // Grocery list ID — used by Siri intents and Watch to find the primary grocery list
         let primary = CompanionInboxApplier.primaryWritableList(in: allLists, preferredID: nativeGroceryListID)
         let primaryID = primary.flatMap { $0.listType == .grocery ? $0.id.uuidString : nil } ?? ""
 
+        // Each change reloads only the kinds it feeds (W14).
         let widgetChanged = AppGroupService.writeWidgetData(snapshots, accountScope: accountScope)
         let groceryChanged = AppGroupService.writeGroceryListID(primaryID, accountScope: accountScope)
-        if widgetChanged || groceryChanged { WidgetCenter.shared.reloadAllTimelines() }
+        let groupsChanged = AppGroupService.writeWidgetGroups(groups, accountScope: accountScope)
+        WidgetReloads.reload(widgetData: widgetChanged, groceryList: groceryChanged, groups: groupsChanged)
         // Compared with what the Watch last received, not with the App Group: an
         // intent's optimistic snapshot edit already reloaded widgets but not the Watch.
         WatchConnectivityService.shared.sendListsToWatch(snapshots, groceryListID: primaryID, accountScope: accountScope)
@@ -484,6 +561,13 @@ struct ContentView: View {
         guard accountDataReady else { return }
         drainCompanionInbox()
         presentBookingImports()
+    }
+
+    /// Sends the Chores widget's approvals that couldn't reach the server (W19). The engine's reconnect does the same.
+    private func drainReviewQueue() {
+        guard accountDataReady, isCurrentAccount, !storeIsTemporary else { return }
+        let scope = accountScope
+        Task { await CompanionReview.drain(accountScope: scope) }
     }
 
     private func drainCompanionInbox() {
@@ -547,12 +631,70 @@ struct ContentView: View {
             let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else { return }
 
+        // The widget links (W21): add, shop, scan, inbox, review, group and directions.
+        if let route = DeepLinkRoute.parse(url) {
+            handleRoute(route)
+            return
+        }
         switch url.host?.lowercased() {
         case "additems": handleAddItemsLink(comps)
         case "list":     handleOpenListLink(comps)
         case "recipe":   handleRecipeLink(comps)
         default: break
         }
+    }
+
+    /// Acts on a widget link. An unknown or invisible id opens nothing, so the person stays on Home (HomeView drops
+    /// the request after 30 seconds, whether or not the list ever arrives).
+    private func handleRoute(_ route: DeepLinkRoute) {
+        switch route {
+        case .add(let list): openList(list, then: .add)
+        case .shop(let list): openList(list, then: .shop)
+        case .review(let list): openList(list, then: .review)
+        case .scan:
+            selectedTab = 0
+            openReceiptScanner = true
+        case .inbox:
+            // The inbox is a Smart Filing surface: with filing off the link lands on Home.
+            guard InboxSmartFiling.isEnabled else { return }
+            selectedTab = 0
+            UserDefaults.standard.set(true, forKey: InboxNotifyRoute.openKey)
+        case .group(let id):
+            let groups = Self.visibleGroups(in: (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? [], accountScope: accountScope)
+            guard groups.contains(where: { $0.id.uuidString.lowercased() == id }) else { return }
+            openListID = id
+        case .directions(let trip, let plan):
+            switch Self.directionsTarget(trip: trip, plan: plan, in: modelContext, accountScope: accountScope) {
+            case .maps(let url): TravelOpener.openAppleMaps(url)
+            case .day(let trip, let stop, let day):
+                _ = TripDayLink.record(stop: stop, day: day)
+                openListID = trip
+            case .none: break
+            }
+        }
+    }
+
+    /// Opens `id` and asks its screen to do `action` once it is up.
+    private func openList(_ id: String, then action: ListOpenAction) {
+        ListOpenAction.request(action)
+        openListID = id
+    }
+
+    /// Where `clearlist://directions` goes: Apple Maps when the plan has a place, else the trip's day, else Home (W21).
+    static func directionsTarget(trip: String, plan: String, in context: ModelContext, accountScope: String) -> DirectionsTarget {
+        guard let tripID = UUID(uuidString: trip), let planID = UUID(uuidString: plan) else { return .none }
+        let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        guard all.contains(where: { $0.id == tripID && $0.parentListID == nil && !$0.isDeleted && !$0.isArchived && $0.isVisible(in: accountScope) })
+        else { return .none }
+        let items = (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == planID }))) ?? []
+        guard let item = items.first, let list = item.list, list.treeRootID == tripID, list.isVisible(in: accountScope) else {
+            return .day(trip: trip, stop: trip, day: nil)
+        }
+        if let place = item.place,
+           let url = DayMap.appleMaps(to: TravelPoint(lat: place.latitude, lng: place.longitude), mode: .walk) {
+            return .maps(url)
+        }
+        return .day(trip: trip, stop: list.id.uuidString.lowercased(), day: item.dayDate)
     }
 
     /// A local trip's accepted AI suggestions become plans on this device, once each (AI trips I2).

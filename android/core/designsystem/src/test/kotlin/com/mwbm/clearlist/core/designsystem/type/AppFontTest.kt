@@ -90,7 +90,7 @@ class AppFontTest {
             assertEquals(listOf(names[0], names[0], names[0], names[1], names[2], names[3], names[4], names[4], names[4]), byWeight)
         }
         // The Swift source names the same files.
-        val swift = iosSource("Clearlist/UtilitiesStyle.swift").readText()
+        val swift = iosSource("Clearlist/UtilitiesStyleTokens.swift").readText()
         val swiftNames = Regex("""(light|regular|medium|semibold|bold): "([\w-]+)"""").findAll(swift).map { it.groupValues[2] }.toSet()
         assertEquals(swiftNames, expected.values.flatten().toSet())
     }

@@ -91,7 +91,8 @@ final class MembershipUITests: XCTestCase {
         let confirm = element(app, "share-leave-confirm")
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Leave “Lisbon trip”?"].exists)
-        XCTAssertTrue(app.staticTexts["Mia will become the owner and can manage everyone on it. The trip will be removed from your device. Invite links you've sent will stop working."].exists,
+        // (Not by subscript: an identifier query is capped at 128 characters, and this sentence is longer.)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "Mia will become the owner and can manage everyone on it. The trip will be removed from your device. Invite links you've sent will stop working.")).firstMatch.exists,
                       "The dialog names the successor")
         XCTAssertEqual(confirm.label, "Leave Trip")
         confirm.tap()

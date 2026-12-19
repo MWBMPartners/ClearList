@@ -2,7 +2,8 @@
 <!--
     iOS's widget comes in three families (small, medium, large) the person picks in the gallery; Android's is one widget
     the launcher resizes, drawn small, medium or large by the space it's given (ClearlistWidget.family). It starts
-    small, 2 × 2, iOS's small family. It never asks to be updated on a timer: WidgetUpdates redraws it.
+    small, 2 × 2, iOS's small family. It never asks to be updated on a timer: WidgetUpdates redraws it. It may also sit on a
+    lock screen host (Android 15+ tablets, docs/widgets/DESIGN.md W24), where "Hide on Lock Screen" can redact its names (W25).
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:configure="com.mwbm.clearlist.widget.SelectListActivity"
@@ -17,5 +18,5 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
-    android:widgetCategory="home_screen"
+    android:widgetCategory="home_screen|keyguard"
     android:widgetFeatures="reconfigurable|configuration_optional" />

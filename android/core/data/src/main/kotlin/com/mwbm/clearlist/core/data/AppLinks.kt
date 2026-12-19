@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DeepLink
 import com.mwbm.clearlist.core.network.OutgoingShare
@@ -135,6 +136,7 @@ public class AppLinkRouter(
     private val outgoingShare: OutgoingShare,
     private val invites: InviteRedemption,
     private val imports: LinkedItemImports = LinkedItemImports.NOT_YET,
+    private val widgetLinks: WidgetLinks = WidgetLinks.NONE,
     private val shortcuts: ShortcutLinks = ShortcutLinks.NONE,
 ) {
     /** On the sign-in screen (signed out, not skipped). */
@@ -160,9 +162,51 @@ public class AppLinkRouter(
                 route.settlementId?.let { settings.set(AppSetting.OPEN_SETTLEMENT_ID, it) }
                 settings.set(AppSetting.OPEN_LIST_ID, route.listId)
             }
+            // The widget links (docs/widgets/DESIGN.md W21). A web page can't ask for any of them, as with shortcuts.
+            is DeepLink.Widget -> if (!fromBrowser) openWidgetLink(route)
             is DeepLink.AddItems -> imports.addItems(route)
             is DeepLink.Recipe -> imports.importRecipe(route)
             is DeepLink.Shortcut -> if (!fromBrowser) shortcuts.run(route)
         }
+    }
+
+    /**
+     * Acts on a widget link. An unknown or invisible id opens nothing, so the person stays on Home (Home drops the request
+     * after 30 seconds, whether or not the list ever arrives).
+     */
+    private suspend fun openWidgetLink(route: DeepLink.Widget) {
+        when (route) {
+            is DeepLink.Widget.Add -> openList(route.listId, ListOpenAction.ADD)
+            is DeepLink.Widget.Shop -> openList(route.listId, ListOpenAction.SHOP)
+            is DeepLink.Widget.Review -> openList(route.listId, ListOpenAction.REVIEW)
+            DeepLink.Widget.Scan -> settings.set(AppSetting.OPEN_RECEIPT_SCANNER, true)
+            // The shell opens the sheet only when the inbox is on; with it off the link lands on Home.
+            DeepLink.Widget.Inbox -> settings.set(AppSetting.OPEN_INBOX, true)
+            is DeepLink.Widget.Group -> {
+                val id = Ids.parse(route.groupId) ?: return
+                if (widgetLinks.isVisibleGroup(id)) settings.set(AppSetting.OPEN_GROUP_ID, route.groupId)
+            }
+            is DeepLink.Widget.Directions -> {
+                val trip = Ids.parse(route.tripId) ?: return
+                val plan = Ids.parse(route.planId) ?: return
+                when (val target = widgetLinks.directions(trip, plan)) {
+                    is DirectionsTarget.Maps -> widgetLinks.openDirections(target.place)
+                    is DirectionsTarget.Day -> {
+                        dayLinkFor(target)?.let { settings.set(AppSetting.OPEN_TRIP_DAY, it) }
+                        settings.set(AppSetting.OPEN_LIST_ID, target.tripId)
+                    }
+                    DirectionsTarget.None -> Unit
+                }
+            }
+        }
+    }
+
+    /** Opens [listId] and asks its screen to do [action] once it is up (the action first, so a screen that sees the list sees it). */
+    private suspend fun openList(
+        listId: String,
+        action: ListOpenAction,
+    ) {
+        settings.set(AppSetting.OPEN_LIST_ACTION, action.stored(listId))
+        settings.set(AppSetting.OPEN_LIST_ID, listId)
     }
 }

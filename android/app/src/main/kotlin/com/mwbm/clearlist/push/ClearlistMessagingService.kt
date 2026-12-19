@@ -2,11 +2,16 @@ package com.mwbm.clearlist.push
 
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SealedPushAlert
 import com.mwbm.clearlist.core.data.SharedListPush
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyDisplay
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
+import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.core.sync.PushKeyRing
 import com.mwbm.clearlist.di.ApplicationScope
@@ -30,6 +35,15 @@ class ClearlistMessagingService : FirebaseMessagingService() {
 
     /** The device's end-to-end push keys (docs/gdpr/PUSH_E2E.md): they open a sealed alert here, as iOS's extension does. */
     @Inject lateinit var pushKeys: PushKeyRing
+
+    /** The ongoing shopping notice a `live` push updates (docs/widgets/DESIGN.md W30), and the engine that pulls the lists it names. */
+    @Inject lateinit var shoppingActivities: ShoppingActivityService
+
+    @Inject lateinit var engine: SharedListSyncEngine
+
+    @Inject lateinit var store: ListStore
+
+    @Inject lateinit var auth: AuthClient
 
     @Inject
     @ApplicationScope
@@ -67,6 +81,28 @@ class ClearlistMessagingService : FirebaseMessagingService() {
         when (val alert = SealedPushAlert.resolve(message.data) { pushKeys.key(it) }) {
             is SealedPushAlert.Inbox -> ClearlistNotifications.postSmartInbox(this, alert.route, alert.count, tag, alert.generic)
             is SealedPushAlert.List -> ClearlistNotifications.postSharedList(this, alert.push, tag)
+            is SealedPushAlert.Live -> applyLive(alert)
+            // A `live` envelope that won't open is dropped: never a generic alert (PUSH_E2E.md section 5).
+            SealedPushAlert.Dropped -> Unit
+        }
+    }
+
+    /**
+     * Another member's counts for the ongoing shopping notice: the notice shows them at once and the lists are pulled, after which its rows (and its "Next" item) follow them. It never
+     * posts a notification. The main thread is the notice's and the engine's, so this hops there.
+     */
+    private fun applyLive(live: SealedPushAlert.Live) {
+        scope.launch {
+            shoppingActivities.remoteCounts(live.checked, live.total, live.listIds)
+            // The counts came with the push; the names are the device's, so once a list is pulled the notice's rows follow it.
+            for (listId in live.listIds) {
+                launch {
+                    engine.reconcile(listId)
+                    val account = auth.accountScope
+                    val items = store.items(ListKey(listId, account))
+                    shoppingActivities.listPulled(listId, items.associate { it.id.toString() to it.isChecked })
+                }
+            }
         }
     }
 }

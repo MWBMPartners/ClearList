@@ -6,7 +6,7 @@
         widget's name all read it. The Wear OS app, an APK of its own, has its own copy (wear/…/strings.xml).
     -->
     <string name="app_name" translatable="false">ClearList</string>
-    <!-- The five styles' names and summaries (iOS AppStyle, UtilitiesStyle.swift:25-43). -->
+    <!-- The five styles' names and summaries (iOS AppStyle, UtilitiesStyleCore.swift:20-36). -->
     <string name="style_native">Native</string>
     <string name="style_native_summary">Clean, familiar lists</string>
     <string name="style_ledger">Ledger</string>

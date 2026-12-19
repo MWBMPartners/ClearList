@@ -13,6 +13,7 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -148,6 +149,13 @@ class NowNextFeedTest {
         val leg = data.legs.getValue(second.id)
         assertEquals("now-next|${a.id.toString().lowercase()}|${second.id}", leg.slot)
         assertEquals(asked.single(), leg.request)
+    }
+
+    @Test
+    fun `a plan with a place says so, so Directions has somewhere to go`() {
+        val data = collect(rows(listOf(item("Museum", 600, at = place("Museum", 51.5194, -0.127)), item("Walk", 780, order = 1))))
+        assertTrue(data.plans.first { it.name == "Museum" }.hasCoordinates)
+        assertFalse(data.plans.first { it.name == "Walk" }.hasCoordinates)
     }
 
     @Test

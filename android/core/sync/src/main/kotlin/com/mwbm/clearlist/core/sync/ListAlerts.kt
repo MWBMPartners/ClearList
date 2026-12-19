@@ -18,6 +18,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** The two kinds of shared-list alert a member can turn off (`rpc/clearlist_notification_prefs`). */
@@ -65,6 +66,18 @@ public interface ListAlertsHost {
 
     /** Whether the list still has queued item upserts; the server counts only edits that have landed. */
     public fun hasUnsentItems(listId: UUID): Boolean
+
+    /**
+     * `rpc/clearlist_register_live_activity` for this device's ongoing shopping notice (API_CONTRACT §3.4a): the FCM token and
+     * the shared lists it shows, no activity token. A host without it does nothing.
+     */
+    public suspend fun registerLiveActivity(
+        token: String,
+        listIds: List<UUID>,
+    ) {}
+
+    /** `rpc/clearlist_end_live_activity` for the shopping kind. A host without it does nothing. */
+    public suspend fun endLiveActivity(token: String) {}
 }
 
 /**
@@ -86,6 +99,8 @@ public class ListAlerts(
     private val environment: String = "production",
     /** The end-to-end push keys; null in a build or test without them (registrations then carry none). */
     private val keys: PushKeyRing? = null,
+    /** The clock for the progress reporter's 5 s gap; tests pass the virtual one. */
+    private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     /**
      * What's still to be reported, for one account. Saved, so a report cut
@@ -116,7 +131,7 @@ public class ListAlerts(
             when (kind) {
                 ListAlertKind.GIVEN -> given[listId].orEmpty()
                 ListAlertKind.NOTED -> noted[listId].orEmpty()
-                ListAlertKind.COLLECTED, ListAlertKind.SHOPPING, ListAlertKind.REVIEWED -> emptySet()
+                ListAlertKind.COLLECTED, ListAlertKind.SHOPPING, ListAlertKind.REVIEWED, ListAlertKind.PROGRESS -> emptySet()
             }
 
         /** The batch without what was sent; an emptied list's entry goes. */
@@ -129,7 +144,7 @@ public class ListAlerts(
                 ListAlertKind.COLLECTED -> copy(collected = collected - listId)
                 ListAlertKind.GIVEN -> copy(given = given.subtracting(listId, sent))
                 ListAlertKind.NOTED -> copy(noted = noted.subtracting(listId, sent))
-                ListAlertKind.SHOPPING, ListAlertKind.REVIEWED -> this
+                ListAlertKind.SHOPPING, ListAlertKind.REVIEWED, ListAlertKind.PROGRESS -> this
             }
 
         private fun Map<UUID, Set<UUID>>.subtracting(
@@ -174,7 +189,11 @@ public class ListAlerts(
         // A new or changed token starts a new push key (PUSH_E2E.md section 4.1).
         if (store.getString(TOKEN_KEY) != token) store.putString(ROTATE_KEY, "1")
         store.putString(TOKEN_KEY, token)
-        scope.launch { uploadToken() }
+        scope.launch {
+            uploadToken()
+            val lists = liveLists
+            if (lists != null && host.isAuthenticated) registerLive(token, lists)
+        }
     }
 
     public suspend fun uploadToken() {
@@ -280,6 +299,117 @@ public class ListAlerts(
         }
     }
 
+    // Live shopping notice (docs/widgets/DESIGN.md W28, W30; API_CONTRACT §3.4a, §3.12 kind `progress`)
+
+    private val progressTimers = HashMap<UUID, Job>()
+
+    /** The shared lists the running shopping notice is registered for; null with none. Not saved. */
+    private var liveLists: List<UUID>? = null
+
+    /** When each list's last progress report went out ([nowMillis]), for the 5 s gap. */
+    private val lastProgress = HashMap<UUID, Long>()
+
+    /**
+     * The person ticked, unticked, added, removed or crossed out an item on a shared list they can edit: once they pause for
+     * [PROGRESS_PAUSE], `list-notify` is told so other members' ongoing shopping notices get the counts. Counts only: the
+     * request holds the list's id and the kind, never a name. Not saved: a report cut short by the app closing is not sent.
+     */
+    public fun listChanged(listId: UUID) {
+        if (!host.isAuthenticated) return
+        progressTimers.remove(listId)?.cancel()
+        progressTimers[listId] =
+            scope.launch {
+                delay(progressDelay(listId))
+                reportProgress(listId, coroutineContext.job)
+            }
+    }
+
+    /** [PROGRESS_PAUSE], or the rest of [PROGRESS_MIN_GAP] when this list's last report was a moment ago (the server answers one per list every 5 s). */
+    private fun progressDelay(listId: UUID): Duration {
+        val last = lastProgress[listId] ?: return PROGRESS_PAUSE
+        val rest = PROGRESS_MIN_GAP - (nowMillis() - last).milliseconds
+        return if (rest > PROGRESS_PAUSE) rest else PROGRESS_PAUSE
+    }
+
+    private suspend fun reportProgress(
+        listId: UUID,
+        self: Job,
+    ) {
+        var waits = 0
+        // The server counts only edits that have landed: wait a few times for them (a new edit starts over), then report anyway.
+        while (host.isAuthenticated && waits < PROGRESS_UPLOAD_WAITS && host.hasUnsentItems(listId)) {
+            waits++
+            delay(progressDelay(listId))
+        }
+        // Detach before reporting, so a new edit doesn't cancel the report it is part of.
+        if (progressTimers[listId] === self) progressTimers.remove(listId)
+        if (!host.isAuthenticated) return
+        lastProgress[listId] = nowMillis()
+        val reply =
+            try {
+                host.notifyList(listId, ListAlertKind.PROGRESS, emptyList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return
+            }
+        // A 429 retries once after min(retryAfter, 10) s; every other reply is dropped (an older server answers 400 or 500).
+        if (reply.status != 429) return
+        delay((retryAfter(reply.body) ?: 5L).coerceIn(1L, PROGRESS_RETRY_CAP).seconds)
+        if (!host.isAuthenticated) return
+        lastProgress[listId] = nowMillis()
+        try {
+            host.notifyList(listId, ListAlertKind.PROGRESS, emptyList())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Dropped.
+        }
+    }
+
+    /**
+     * The ongoing shopping notice started on [listIds] (the shared ones among its lists): this device tells the server, so other
+     * members' ticks reach it as `live` pushes. Without a push token or a shared list nothing is sent. Failures are ignored.
+     */
+    public fun liveStarted(listIds: List<UUID>) {
+        if (listIds.isEmpty() || !host.isAuthenticated) return
+        val lists = listIds.distinct().take(MAX_LIVE_LISTS)
+        // Kept (in memory only) so a push token that arrives or changes while the notice runs registers it too.
+        liveLists = lists
+        val token = deviceToken ?: return
+        scope.launch { registerLive(token, lists) }
+    }
+
+    private suspend fun registerLive(
+        token: String,
+        lists: List<UUID>,
+    ) {
+        try {
+            host.registerLiveActivity(token, lists)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The notice still runs, without remote counts.
+        }
+    }
+
+    /** The ongoing shopping notice ended (or the account is going): the server forgets it. Failures are ignored. */
+    public fun liveEnded() {
+        // A token that arrives after the end registers nothing.
+        liveLists = null
+        val token = deviceToken ?: return
+        if (!host.isAuthenticated) return
+        scope.launch {
+            try {
+                host.endLiveActivity(token)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The server's 12-hour expiry cleans up.
+            }
+        }
+    }
+
     /** Leaving the app (or opening it with reports left over): report now. */
     public fun reportNow(): Job? {
         if (pending.isEmpty) return null
@@ -300,6 +430,9 @@ public class ListAlerts(
     private fun reset(scope: String) {
         timers.values.forEach { it.cancel() }
         timers.clear()
+        progressTimers.values.forEach { it.cancel() }
+        progressTimers.clear()
+        lastProgress.clear()
         pending = Pending(scope)
         save()
     }
@@ -413,6 +546,21 @@ public class ListAlerts(
         /** Sooner when the whole list is ticked: "…Everything's done". */
         public val FINISHED_PAUSE: Duration = 5.seconds
         public val GIVEN_PAUSE: Duration = 20.seconds
+
+        /** A pause in edits after which a list's counts are reported for other members' shopping notices (W28). */
+        public val PROGRESS_PAUSE: Duration = 3.seconds
+
+        /** The server answers one `progress` per list and actor every 5 s; the app never calls sooner. */
+        public val PROGRESS_MIN_GAP: Duration = 5.seconds
+
+        /** A 429 is retried once, after `min(retryAfter, 10)` seconds. */
+        public const val PROGRESS_RETRY_CAP: Long = 10
+
+        /** While the list's own edits are still uploading the server can't count them: wait this many times, then report anyway. */
+        public const val PROGRESS_UPLOAD_WAITS: Int = 4
+
+        /** A live registration holds 1 to 20 lists (API_CONTRACT §3.4a). */
+        public const val MAX_LIVE_LISTS: Int = 20
 
         /** While the list's own edits are still uploading, the server can't count them. */
         public val UPLOAD_WAIT: Duration = 10.seconds

@@ -140,29 +140,6 @@ enum MinorUnits {
     }
 }
 
-/// A small lookup cache safe to use from any thread.
-nonisolated final class LookupCache<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var values: [String: Value] = [:]
-
-    /// The cached value for `key`, computing and storing it on first use.
-    func value(for key: String, compute: () -> Value) -> Value {
-        lock.lock()
-        if let cached = values[key] {
-            lock.unlock()
-            return cached
-        }
-        lock.unlock()
-        let computed = compute()
-        lock.lock()
-        // Keys (locales, codes, list colours) are few, but never let a long session grow it unbounded.
-        if values.count > 256 { values.removeAll() }
-        values[key] = computed
-        lock.unlock()
-        return computed
-    }
-}
-
 extension Sequence where Element == Double {
     /// Sums rounded minor units without overflowing an integer accumulator.
     /// Ignore malformed or unrepresentable legacy/synced prices so one bad

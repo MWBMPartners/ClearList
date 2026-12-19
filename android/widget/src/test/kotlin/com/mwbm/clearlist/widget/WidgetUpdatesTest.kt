@@ -15,6 +15,7 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
+import com.mwbm.clearlist.core.model.AppStyle
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,8 +29,8 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /**
- * When placed widgets are drawn again for time alone (iOS's timeline: reload after 15 minutes, and entries at the
- * countdown's changes): the 15-minute refresh while a widget is placed, and a one-off redraw at the next change of
+ * When placed widgets are drawn again for time alone (iOS's timeline: reload after 60 minutes, W14, and entries at the
+ * countdown's changes): the 60-minute refresh while a widget is placed, and a one-off redraw at the next change of
  * the list each widget shows, replaced as the lists change and dropped when nothing counts down.
  */
 @RunWith(AndroidJUnit4::class)
@@ -65,12 +66,12 @@ class WidgetUpdatesTest {
     }
 
     @Test
-    fun `the 15-minute refresh runs while a widget is placed`() {
+    fun `the 60-minute refresh runs while a widget is placed`() {
         WidgetUpdates.schedulePeriodic(context)
         WidgetUpdates.schedulePeriodic(context)
         val periodic = infos(WidgetUpdates.PERIODIC_WORK).single()
         assertEquals(WorkInfo.State.ENQUEUED, periodic.state)
-        assertEquals(TimeUnit.MINUTES.toMillis(15), periodic.periodicityInfo?.repeatIntervalMillis)
+        assertEquals(TimeUnit.MINUTES.toMillis(60), periodic.periodicityInfo?.repeatIntervalMillis)
         WidgetUpdates.cancel(context)
         assertTrue(infos(WidgetUpdates.PERIODIC_WORK).all { it.state == WorkInfo.State.CANCELLED })
     }
@@ -119,5 +120,24 @@ class WidgetUpdatesTest {
         runBlocking {
             WidgetUpdates.scheduleNextRedraw(context, WidgetData(listOf(sample.copy(eventDate = now.plusSeconds(60))), ""), now)
             assertTrue(infos(WidgetUpdates.REDRAW_WORK).none { it.state == WorkInfo.State.ENQUEUED })
+        }
+
+    @Test
+    fun `a change of the app's style redraws the widgets, and the style it starts with does not`() =
+        runBlocking {
+            val style = kotlinx.coroutines.flow.MutableStateFlow(AppStyle.NATIVE)
+            var drawn = 0
+            val job = WidgetUpdates.followStyle(this, style) { drawn++ }
+            kotlinx.coroutines.yield()
+            assertEquals(0, drawn)
+            style.value = AppStyle.LEDGER
+            kotlinx.coroutines.yield()
+            assertEquals(1, drawn)
+            // The same style again is no change.
+            style.value = AppStyle.LEDGER
+            style.value = AppStyle.SOFT
+            kotlinx.coroutines.yield()
+            assertEquals(2, drawn)
+            job.cancel()
         }
 }

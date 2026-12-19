@@ -35,12 +35,27 @@ public interface ShoppingRow {
 
     /** The list item and list a live-update tap toggles. */
     public val liveTarget: Pair<UUID, UUID>
+
+    /** False when this person's tap on the row would be refused (iOS `liveActivityCanTick`): the notice then draws it as text. */
+    public val liveCanTick: Boolean get() = true
+}
+
+/** Whether a live-update tap would be accepted (iOS `ListItem.liveActivityCanTick`, docs/widgets/DESIGN.md §6.1). */
+public object ShoppingTick {
+    /** A list that isn't shared is always tickable; else the widgets' rule: anything but "refused" (a pending tick is accepted). */
+    public fun canTick(
+        item: ListItem,
+        list: ClearList,
+        actor: ItemActor,
+    ): Boolean = !list.isSharedRemotely || ItemRules.widgetTick(item, actor, list.rules) != ItemRules.TICK_REFUSED
 }
 
 /** A solo shopping row: one item on [listId]. */
 public data class SoloRow(
     val item: ListItem,
     val listId: UUID,
+    /** False when the List Rules would refuse this person's tap (see [ShoppingTick.canTick]); a solo shop sets it from the actor. */
+    val canTick: Boolean = true,
 ) : ShoppingRow {
     override val name: String get() = item.name
     override val category: AisleCategory get() = item.category
@@ -52,6 +67,7 @@ public data class SoloRow(
     override val shoppingSubtitle: String? get() = item.notes
     override val basketPrices: List<Double> get() = listOfNotNull(item.estimatedPrice)
     override val liveTarget: Pair<UUID, UUID> get() = item.id to listId
+    override val liveCanTick: Boolean get() = canTick
 }
 
 /** The lists and items as they are now (from Room), for a combined session to read. */
@@ -101,6 +117,12 @@ public data class CombinedItem(
             val (item, list) = sources.firstOrNull { it.first.isChecked == isChecked } ?: sources.first()
             return item.id to list.id
         }
+
+    /** What the rules say about the source a tap would toggle; set by [CombinedShoppingContent.liveState]. */
+    public fun liveCanTickFor(actor: (ClearList) -> ItemActor): Boolean {
+        val (item, list) = sources.firstOrNull { it.first.isChecked == isChecked } ?: sources.firstOrNull() ?: return true
+        return ShoppingTick.canTick(item, list, actor(list))
+    }
 }
 
 /**
@@ -247,12 +269,46 @@ public data class ToggleRequest(
 public object CompanionToggle {
     private fun parse(text: String): UUID? = Ids.parse(text)
 
+    /** What the tick [toggle] asks for would do on [list] for [actor]; null for an untick, or on a list that isn't shared. */
+    public fun tickOutcome(
+        toggle: ToggleRequest,
+        item: ListItem,
+        list: ClearList,
+        actor: ItemActor,
+    ): TickOutcome? =
+        if (list.isSharedRemotely && toggle.targetChecked && !item.isChecked) ItemRules.tick(item, actor, list.rules) else null
+
+    private fun refusedByRules(
+        toggle: ToggleRequest,
+        item: ListItem,
+        list: ClearList,
+        actor: ItemActor,
+    ): Boolean {
+        if (!list.isSharedRemotely) return false
+        if (toggle.targetChecked && !item.isChecked) {
+            return when (ItemRules.tick(item, actor, list.rules)) {
+                TickOutcome.REFUSED -> true
+                // Already waiting: another tap changes nothing.
+                TickOutcome.PENDING -> item.isTickPending
+                TickOutcome.ALLOWED -> false
+            }
+        }
+        return !toggle.targetChecked && item.isChecked && !ItemRules.canUntick(item, actor, list.rules)
+    }
+
     /**
      * The item and list after [toggle], or null when it doesn't apply: another
      * item or list, a view-only list, or a watch tap older than one already
      * taken from that watch (taps from different sources keep arrival order).
      * On a shared list a tick is signed with the user's display name once it's
      * loaded, never a placeholder; a personal list never shows who.
+     *
+     * A companion tick obeys the List Rules like an in-app tick (docs/widgets/DESIGN.md W11; iOS bug 1.54): a snapshot can be older
+     * than a rules change, and an old widget or the watch may send a tick that is now refused or held. Given the person's [actor]
+     * on a shared list, a refused tick (or an untick the rules don't allow) is null, nothing changed; a tick that waits for approval
+     * and one that is allowed both tick the item, as an in-app tick does until the server's reply settles it ([tickOutcome] says
+     * which, for the caller that sends it); a second tap on an item already waiting changes nothing. Without an [actor] the tap is
+     * applied as it always was.
      */
     public fun apply(
         toggle: ToggleRequest,
@@ -260,8 +316,10 @@ public object CompanionToggle {
         list: ClearList,
         myDisplayName: String?,
         now: Instant = Instant.now(),
+        actor: ItemActor? = null,
     ): Pair<ListItem, ClearList>? {
         if (parse(toggle.itemId) != item.id || parse(toggle.listId) != list.id || list.isSharedViewer) return null
+        if (actor != null && refusedByRules(toggle, item, list, actor)) return null
         var sequences = item.extensionToggleSequences
         val source = toggle.sourceId
         val sequence = toggle.sourceSequence
@@ -291,7 +349,14 @@ public data class LiveItem(
     val name: String,
     val emoji: String,
     val isChecked: Boolean,
-)
+    /**
+     * False when this person's tap on the row would be refused (iOS `LiveActivityItem.canTick`, docs/widgets/DESIGN.md §6.1): the
+     * notice then draws it as text, not an action. Null, as in an older state, reads as true.
+     */
+    val canTick: Boolean? = null,
+) {
+    val isTickable: Boolean get() = canTick != false
+}
 
 /** What's fixed when shopping starts (iOS `ShoppingActivityAttributes`). */
 public data class ShoppingLiveStart(
@@ -301,6 +366,11 @@ public data class ShoppingLiveStart(
     val totalItems: Int,
     val accentColorHex: String,
     val mode: ShoppingMode,
+    /**
+     * The shared lists (lowercase ids) the trip shows that the person can edit: the device registers them for remote counts
+     * (docs/widgets/DESIGN.md W28, W30). Empty for a solo or combined trip with none, and for a receipt scan.
+     */
+    val sharedListIds: List<String> = emptyList(),
 ) {
     /** The starts iOS's `ShoppingActivityService` makes: `solo`, `combined` and `receiptScan` (ShoppingNotice.kt). */
     public companion object
@@ -370,6 +440,7 @@ public data class ShoppingLiveState(
             allRows: List<R>,
             currentAisle: Pair<AisleCategory, List<R>>?,
             remembered: Map<String, String> = emptyMap(),
+            canTick: (R) -> Boolean = { it.liveCanTick },
         ): ShoppingLiveState {
             val rows = allRows.filter { !it.isCrossedOut }
             val currentSection = currentAisle?.let { (category, items) -> category to items.filter { !it.isCrossedOut } }
@@ -393,6 +464,7 @@ public data class ShoppingLiveState(
                             row.name,
                             row.shownEmoji(remembered).orEmpty(),
                             row.isChecked,
+                            canTick = if (canTick(row)) null else false,
                         )
                     },
                 totalItems = rows.size,

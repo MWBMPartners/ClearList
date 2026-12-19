@@ -177,6 +177,8 @@ struct HomeView: View {
     @AppStorage("clearlist.openSettingsRequest") private var openSettingsRequest = false
     /// A tapped Smart Inbox digest or urgent alert (`InboxNotifyRoute`) asks for the inbox sheet.
     @AppStorage(InboxNotifyRoute.openKey) private var openInboxRequest = false
+    /// A Control's or a widget link's "Scan Receipt" (docs/widgets/DESIGN.md W21, W22).
+    @AppStorage(ListOpenAction.scannerKey) private var openReceiptScanner = false
 
     // MARK: Body
 
@@ -360,6 +362,8 @@ struct HomeView: View {
                 galleryPage = GalleryPage(id: screen)
             case _ where GroupGallery.keys.contains(screen):
                 galleryPage = GalleryPage(id: screen)
+            case WidgetGallery.key:
+                galleryPage = GalleryPage(id: screen)
             default: break
             }
         }
@@ -376,6 +380,7 @@ struct HomeView: View {
                 case "rangecalendar": GalleryRangeCalendar()
                 case "tripaiedit": GalleryTripAIEdit()
                 case _ where GroupGallery.keys.contains(page.id): GroupGalleryScreen(key: page.id)
+                case WidgetGallery.key: WidgetGalleryScreen()
                 default: BasketTrackerView()
                 }
             }
@@ -425,6 +430,11 @@ struct HomeView: View {
             showInbox = true
             Task { await InboxStore.shared.refresh() }
         }
+        .onChange(of: openReceiptScanner, initial: true) {
+            guard openReceiptScanner else { return }
+            openReceiptScanner = false
+            showReceiptScanner = true
+        }
         .onChange(of: openSettingsRequest, initial: true) {
             guard openSettingsRequest else { return }
             openSettingsRequest = false
@@ -435,7 +445,10 @@ struct HomeView: View {
             // retries, and an unresolved request expires rather than lingering.
             guard !openListID.isEmpty else { return }
             try? await Task.sleep(for: .seconds(30))
-            if !Task.isCancelled { openListID = "" }
+            if !Task.isCancelled {
+                openListID = ""
+                ListOpenAction.clear()
+            }
         }
         .task {
             guard travelEnabled, travelService.hasCalendarAccess() else { return }
@@ -1583,6 +1596,8 @@ struct HomeView: View {
     private func openRequestedList() {
         guard let list = Self.requestedList(openListID, in: modelContext) else { return }
         openListID = ""
+        // A widget link may also ask for something once the list is up (add bar, Shopping Mode, approvals; W21).
+        ListOpenAction.handOff(listID: list.id)
         selectedList = list
     }
 

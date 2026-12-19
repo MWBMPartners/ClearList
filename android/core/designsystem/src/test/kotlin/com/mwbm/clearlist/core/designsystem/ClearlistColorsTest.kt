@@ -190,7 +190,7 @@ class ClearlistColorsTest {
      */
     @Test
     fun `every token matches the iOS source`() {
-        val swift = iosSource("Clearlist/UtilitiesStyle.swift").readText()
+        val swift = iosSource("Clearlist/UtilitiesStyleTokens.swift").readText()
         val faces =
             mapOf(
                 ".plexSans" to "IBMPlexSans",

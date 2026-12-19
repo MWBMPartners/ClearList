@@ -76,7 +76,13 @@ public class SharedListAccountTransitions(
          * ServicesSupabaseManager.swift `forgetOpenRequests`).
          */
         public suspend fun forgetOpenRequests(stored: AppSettings) {
-            for (setting in listOf(AppSetting.OPEN_LIST_ID, AppSetting.OPEN_BILL_ID, AppSetting.OPEN_SETTLEMENT_ID)) {
+            for (setting in listOf(
+                AppSetting.OPEN_LIST_ID,
+                AppSetting.OPEN_LIST_ACTION,
+                AppSetting.OPEN_BILL_ID,
+                AppSetting.OPEN_SETTLEMENT_ID,
+                AppSetting.OPEN_GROUP_ID,
+            )) {
                 try {
                     stored.remove(setting)
                 } catch (_: IOException) {

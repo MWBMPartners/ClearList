@@ -852,6 +852,127 @@ MANUAL += """
 theGroupsOwnRowPullsTheGroupEvenOnOurOwnEcho = P GroupRealtimeTest › the group's own row pulls the group even when this account wrote it
 """
 
+# Widgets Phase 2 part A (docs/widgets/DESIGN.md "Build notes (WA-2a)"): the iOS suites of WI-1 and WI-2a.
+MANUAL += """
+## CompanionRules
+theIntentOffersATapOnlyWhenTheSnapshotSaysSo = P WidgetTest › a row offers a tap only where its tick says a tap does something
+
+## DeepLinkRoute
+everyRouteParses = P DeepLinkTest › every widget route parses
+idsComeBackLowercaseAndAnyParameterOrderWorks = P DeepLinkTest › widget ids come back lowercase and any parameter order works
+aLinkWithoutItsParameterOrWithAnIdThatIsNotAUUIDIsNotARoute = P DeepLinkTest › a widget link without its parameter or with an id that is not a UUID is no route
+otherSchemesAndHostsAreLeftToTheirOwnHandlers = P DeepLinkTest › other hosts and schemes are left to their own handlers
+aRouteBuildsTheURLTheWidgetsLinkTo = P WidgetContentTest › the medium widget shows the assignee only, and the plus where the person can add
+aRequestIsHandedToTheListThatOpensAndConsumedOnce = P ListDetailOpenActionsViewModelTest › a request for this list is delivered once and cleared
+eachActionRoundTripsAndAnUnknownOneIsDropped = P AppLinksTest › a request is for its own list only, and an unknown action is nothing
+aHandOffWithNoRequestAttachesNothing = N Android binds the request to its list when the link is handled (clearlist.openListAction is "<list>|<action>"), so there is no hand-off step to skip
+clearingEndsAWaitingRequest = P HomeViewModelTest › a widget link's request for a list that never opens is dropped with it
+theControlsKeysAreTheOnesTheDesignNames = N the keys are iOS UserDefaults routes for Controls; Android's are AppSetting keys, listed in AppSettings and cleared in forgetOpenRequests
+aPlanWithAPlaceOpensAppleMapsWalking = P WidgetLinksRoomTest › a plan with a place goes to the maps app
+aPlanWithoutAPlaceOpensTheTripsDay = P WidgetLinksRoomTest › a plan without a place opens the trip's day
+anUnknownPlanOpensTheTripAndAnUnknownTripOpensHome = P WidgetLinksRoomTest › an unknown plan opens the trip, an unknown or archived trip opens Home
+aPlanOfAnotherTripDoesNotLeakItsPlace = P WidgetLinksRoomTest › a plan of another trip does not leak its place
+anArchivedTripOpensHome = P WidgetLinksRoomTest › an unknown plan opens the trip, an unknown or archived trip opens Home
+aGroupRequestOpensOnlyAVisibleGroup = P AppLinksTest › a group opens only when the account can read it
+
+## WidgetModels
+everySharedVectorHolds = P WidgetVectorsTest › every case of WidgetVectors json gives the same answer as iOS
+theKindsAreDistinctAndTheSnapshotFeedsFour = N iOS WidgetKit kind strings; Android's widgets are Glance classes with their own receivers
+
+## WidgetSnapshotV2
+aListOnlyMembersSnapshotHasNeitherGroupField = P WidgetToggleTest › a list's group is named only when the account can read the group, and the groups flow says so
+groupNameAndIDReachTheSnapshotAndItsEncoding = P WidgetToggleTest › a list's group is named only when the account can read the group, and the groups flow says so
+onlyReadableLiveGroupsAreListed = P WidgetTest › only readable live groups are listed, with their visible lists in order
+theGroupsKeyListsTheVisibleListsOfEachGroup = P WidgetTest › only readable live groups are listed, with their visible lists in order
+anOlderSnapshotDecodesWithNothingOffered = P WidgetTest › a snapshot from before v2 offers nothing
+v2FieldsRoundTripAndTheFlagsAreWrittenOnlyWhenTrue = N Android has no snapshot file or encoding: the widget reads the v2 fields from Room (WidgetLists)
+
+## WidgetStyleResolver
+matchAppFollowsTheMirroredStyle = P WidgetLookTest › Match App takes the app's style, and unknown is Native
+anUnknownOrMissingMirrorIsNative = P WidgetLookTest › Match App takes the app's style, and unknown is Native
+aFixedStyleIgnoresTheApp = P WidgetLookTest › a fixed style ignores the app's
+fillsOnlyInFullColourWithTheBackground = P WidgetLookTest › Android always fills, and Ledger's and Compact's counts are monospace
+accessoryFamiliesUseTheSystemFont = N Android has no accessory families (docs/widgets/DESIGN.md section 3.6); the vector cases still run in WidgetVectorsTest
+styleChoicesMatchTheAppEnumsRawValues = P WidgetLookTest › a saved choice reads back, and none or an unknown one is Match App
+
+## WidgetStyleTokens
+widgetFillMatchesThePinnedTable = P ListColorsTest › widget fill and pastel pin the design's table
+pastelMatchesThePinnedTable = P ListColorsTest › widget fill and pastel pin the design's table
+whiteReadsOnWidgetFillAtSixToOne = P ListColorsTest › white reads on the widget fill at 6 to 1 in light mode and its secondary text 4_88 to 1 in both
+pastelIsLightenedDarkEqualsSoftsDarkBase = P ListColorsTest › widget fill and pastel pin the design's table
+listColorsExposeBothTokens = P ListColorsTest › widget fill and pastel pin the design's table
+styleMirrorHoldsAValidStyle = N iOS App Group mirror of the app style; Android's widget reads AppSetting.APP_STYLE directly
+"""
+
+# WR-1: CompanionReviewTests (the Chores widget's approvals, W17 to W19) against Android's CompanionReviewsTest and WidgetNoticesTest.
+MANUAL += """
+## CompanionReview
+anApprovalShowsAtOnceAndTheServerIsAskedToConfirm = P CompanionReviewsTest › an approval is sent with the app's session and clears the notices
+aLaterSuccessClearsTheEarlierNotice = P CompanionReviewsTest › an approval is sent with the app's session and clears the notices
+noNetworkQueuesTheReviewAndKeepsTheApproval = P CompanionReviewsTest › offline the review is queued and still shown approved
+noAnswerWithinTheLimitQueuesIt = P CompanionReviewsTest › a call that takes longer than the limit is queued
+aSignedOutServerRevertsAndAsksToSignIn = P CompanionReviewsTest › a 401 reverts and asks to sign in
+noSessionRevertsAndAsksToSignInWithoutCalling = P CompanionReviewsTest › no session reverts the approval and asks to sign in
+notAdminOnTheServerRevertsAndSaysSo = P CompanionReviewsTest › 42501 reverts and says the person can't approve there any more
+anyOtherErrorRevertsWithTheGenericLine = P CompanionReviewsTest › anything else reverts with the general notice
+aSnapshotWithoutAdminRightsStopsBeforeAnyCall = P CompanionReviewsTest › a person who doesn't approve on the list gets a notice and nothing is sent
+anUnknownListStopsWithoutAName = P CompanionReviewsTest › a list that is gone is refused the same way
+theQueueDrainsInOrderAndAcknowledgesWhatWasSent = P CompanionReviewsTest › the queue drains confirm and reject in order and acknowledges what was sent
+aNetworkErrorKeepsTheRestOfTheQueue = P CompanionReviewsTest › the queue drains in order once the app is online, and a repeat is harmless
+aDefiniteRefusalAcknowledgesItAndWritesANotice = P CompanionReviewsTest › a refusal while draining drops the entry and writes a notice
+aSignedOutDrainChangesNothing = P CompanionReviewsTest › a signed-out drain changes nothing
+aRefreshFromTheStoreKeepsAQueuedApprovalShown = P CompanionReviewsTest › the optimistic approval shows an item ticked, no longer waiting and allowed
+itemIdsAreLowercaseValidUniqueAndCapped = P CompanionReviewsTest › item ids are lowercase valid unique and capped
+noticesExpireAndTheNewestWins = P WidgetNoticesTest › the newest live notice is the one shown
+failuresAreSortedTheWayW18SaysTheyAre = P CompanionReviewsTest › failures are sorted the way W18 says they are
+theExtensionQueuesShowsAndNeverCallsTheServer = N iOS-only: an App Intents extension has no session, so it queues for the app to send; Android's Approve button is a Glance action callback that runs in the app's own process with the app's session (ApproveTicksAction), so there is no sessionless queue-only path; the queue it shares with the app is covered by the offline and drain cases above
+theExtensionQueuesNothingForAListThePersonDoesNotRun = N iOS-only extension queue (see theExtensionQueuesShowsAndNeverCallsTheServer); the admin check Android makes before anything is queued or sent is aSnapshotWithoutAdminRightsStopsBeforeAnyCall
+"""
+
+
+# WR-2: WatchPayloadV2PhoneTests (Watch context v2 and the add and review messages, W32/W33/W39) against Android's wear and data tests.
+MANUAL += """
+## WatchPayloadV2Phone
+theContextCarriesV2AndKeepsTheOldKeys = P WatchPayloadV2Test › the context carries v2 and keeps the old keys
+keysWithNothingToSayAreLeftOut = P WatchPayloadV2Test › keys with nothing to say are left out
+atMostFourPlansThatHaveNotStartedGoSoonestFirst = P WatchCompanionV2Test › at most four plans that have not started go soonest first
+theNowNextDataComesOffTheListsBudget = P WatchPayloadV2Test › nowNext is encoded first, so the lists' budget shrinks by its size
+complicationTransfersAreRationed = N iOS-only: WatchConnectivity gives transferCurrentComplicationUserInfo a daily budget, so the phone rations it (20 minutes apart, more than 5 left). Wear OS has no such transfer or budget: the phone's one Data Layer put reaches the watch app, which asks its complications to refresh itself (ComplicationDataSourceUpdateRequester) when the lists change
+anAddMessageIsRead = P WatchCompanionV2Test › an add message is read
+aReviewMessageNeedsAKnownActionAndRealIDs = P WatchCompanionV2Test › a review message needs a known action and real IDs
+aReviewIsAnsweredByItsOutcome = P WatchCompanionV2Test › a review is sent by the phone, queued counts as taken and a refusal carries its notice
+anAddToAClosedListIsRejectedWithTheRule = P WatchCompanionV2Test › an add to a closed list is rejected with the rule
+"""
+
+# WR-3: JoinCodeTests, ListAlertsProgressTests, LiveActivityRemoteStateTests and ShoppingActivityPushTests (docs/widgets/DESIGN.md
+# W27 to W30, §6.5, §8.6) against Android's JoinCodeTest, ListAlertsTest, ShoppingActivityServiceTest and the notice tests.
+MANUAL += """
+## JoinCode
+theButtonIsHiddenWhileTheAppSwitchIsOff = P ShareListViewModelTest › with the app's switch off Code for a Watch is not offered and asks nothing
+## ListAlertsProgress
+aBurstOfEditsSendsOneProgressReportWithNoItemIDs = P ListAlertsTest › a burst of edits reports counts once, three seconds after the last, with no item ids
+eachListHasItsOwnReport = P ListAlertsTest › each list has its own progress wait
+aReportIsNeverPersistedAndLeavesNothingWaiting = P ListAlertsTest › progress is not saved for a relaunch
+aTooSoonReplyIsRetriedOnceAfterTheServersWaitCappedAtTen = P ListAlertsTest › too soon retries once after the server's wait at most ten seconds, and nothing else is retried
+everyOtherReplyAndAnyNetworkErrorIsDropped = P ListAlertsTest › any other reply or a network error is dropped
+## ShoppingActivityPush
+aSharedListsActivityAsksForAPushTokenAndRegistersEachOne = P ListAlertsTest › the live registration sends the FCM token and the shared lists, once the device has a token
+atMostTwentyListsAreRegistered = P ListAlertsTest › a registration holds at most twenty lists and its failures are ignored
+endingTheActivityEndsTheRegistration = P ShoppingActivityServiceTest › a trip on a shared list registers it, and Done, closing or a trip with none ends it
+endAllAndTheSystemEndingItAlsoEndTheRegistration = P ShoppingActivityServiceTest › a trip on a shared list registers it, and Done, closing or a trip with none ends it
+personalListsSignedOutAndDevicesWithoutATokenKeepPushTypeNil = P ShoppingActivityServiceTest › personal lists, signed out and devices without a token register nothing
+aStyleChangeUpdatesEachRunningShoppingActivityButNotAReceiptScan = P ShoppingActivityServiceTest › a style change updates the running shopping notice but not a receipt scan
+## LiveActivityRemoteState
+aRemoteStateDecodesFromJustTheTwoCounts = P ShoppingActivityServiceTest › a live push's counts update the notice on show for those lists, with the names it already has
+aSoloRemoteStateDrawsTheFirstThreeUntickedRowsFromTheDevicesSnapshot = P ShoppingActivityServiceTest › after a live push the pulled list moves the notice's next item on
+otherStatesAreLeftAsTheyAre = P ShoppingActivityServiceTest › a live push for other lists, with no trip on show, or after Done changes nothing
+canTickReadsAsTrueWhenAnOlderStateHasNone = P ShoppingNoticeTest › can tick reads as true when an older state has none
+theLeftCountAndItsWords = P ShoppingNotificationsTest › on Android 16 it's a Live Update, ongoing and asking to be promoted, a bar in the list's colour and the count in its chip
+aPlanWithAPlaceCarriesADirectionsLinkAndOneWithoutDoesNot = P NowNextEntriesTest › a plan with a place with coordinates has a directions link
+olderSnapshotsAndStatesWithoutALinkStillDecode = N iOS Codable decoding of a stored snapshot or activity state; Android's NowNextEntry is built in process with directionsLink defaulting to null and nothing stored is decoded
+theIslandAccentFollowsW31 = N iOS Dynamic Island accent lifted to 3:1 on black; an Android notice is drawn by the system on its own surface in the list's style colour (NoticeColors)
+"""
+
 
 def tokens(name):
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)

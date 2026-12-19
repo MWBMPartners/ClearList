@@ -34,4 +34,24 @@ public object Contrast {
      * 4.58:1).
      */
     public fun textOn(fill: Color): Color = if (1.05 / (luminance(fill) + 0.05) >= AA_TEXT) Color.White else Color.Black
+
+    /**
+     * [color], or the nearest mix toward black (a light [background]) or white (a dark one), in 2% steps, that reaches
+     * [minimum] against [background] (iOS `AccentContrast.readable`, ModelsShoppingActivity.swift). Each step is rounded to
+     * whole bytes, as iOS's `hex` rounds it, so both platforms land on the same shade.
+     */
+    public fun readable(
+        color: Rgb,
+        background: Rgb,
+        minimum: Double,
+    ): Rgb {
+        fun ratio(candidate: Rgb) = ratio(candidate.toColor(), background.toColor())
+        if (ratio(color) >= minimum) return color
+        val target = if (luminance(background.toColor()) > 0.5) Rgb.BLACK else Rgb.WHITE
+        for (step in 1..50) {
+            val candidate = Rgb.fromHex(color.mixed(target, step * 0.02).hex)
+            if (ratio(candidate) >= minimum) return candidate
+        }
+        return target
+    }
 }

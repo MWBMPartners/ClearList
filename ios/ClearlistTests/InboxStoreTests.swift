@@ -32,7 +32,7 @@ private final class StoreRig {
 }
 
 @MainActor
-@Suite struct InboxStoreTests {
+@Suite(.appGroupExclusive) struct InboxStoreTests {
     // S1-L7: sign-out (normal or forced) and account deletion leave nothing of the account behind.
     @Test func forgettingAnAccountClearsItsOutboxCacheAndCaptureKey() async throws {
         let phone = try InboxPhone()

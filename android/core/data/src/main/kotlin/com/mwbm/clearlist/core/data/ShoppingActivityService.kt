@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.featureslogic.ShoppingLiveStart
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
 import com.mwbm.clearlist.core.featureslogic.ShoppingMode
 import com.mwbm.clearlist.core.featureslogic.receiptScan
+import com.mwbm.clearlist.core.sync.ListAlerts
 import java.util.UUID
 
 /**
@@ -52,6 +53,11 @@ public interface ShoppingNotices {
  */
 public class ShoppingActivityService(
     private val notices: ShoppingNotices,
+    /**
+     * Where a trip on shared lists registers this device for other members' counts (docs/widgets/DESIGN.md W28, W30, API_CONTRACT
+     * §3.4a); null in a build without push.
+     */
+    private val alerts: ListAlerts? = null,
     /** The account whose lists the notice's taps reach (iOS `AppGroupService.activeAccountScope()`). */
     private val accountScope: () -> String,
 ) {
@@ -62,6 +68,9 @@ public class ShoppingActivityService(
     private var receiptScan: ShoppingLiveStart? = null
 
     private var endedStale = false
+
+    /** This trip's shared lists were registered for remote counts, and not yet ended. */
+    private var liveRegistered = false
 
     /** A trip's notice is live in this process. */
     public val isShopping: Boolean get() = shopping != null
@@ -80,12 +89,82 @@ public class ShoppingActivityService(
         notices.dismiss(ShoppingNotices.Kind.SHOPPING)
         shopping = start
         notices.show(ShoppingNotices.Notice(start, state, accountScope()))
+        registerLive(start)
+    }
+
+    /** Tells the server which shared lists this notice shows (iOS `pushTokenUpdates`' register); the lists' ids only. */
+    private fun registerLive(start: ShoppingLiveStart) {
+        val ids = start.sharedListIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+        if (ids.isEmpty()) {
+            endLive()
+            return
+        }
+        alerts?.liveStarted(ids)
+        liveRegistered = alerts != null
+    }
+
+    private fun endLive() {
+        if (!liveRegistered) return
+        liveRegistered = false
+        alerts?.liveEnded()
+    }
+
+    /**
+     * A `live` push (PUSH_E2E.md section 3.9) brought another member's counts: the notice on show for those lists says [checked] of
+     * [total], with the names it already has. Nothing when no trip's notice shows, or it is for other lists. Never posts anything.
+     */
+    public fun remoteCounts(
+        checked: Int,
+        total: Int,
+        listIds: List<UUID>,
+    ) {
+        val shown = notices.shownShopping() ?: return
+        val mine = shown.start.sharedListIds
+        if (mine.isEmpty() || listIds.none { it.toString().lowercase() in mine }) return
+        val count = checked.coerceIn(0, maxOf(total, 0))
+        if (shown.state.checkedCount == count && shown.state.totalItems == total) return
+        notices.show(shown.copy(state = shown.state.copy(checkedCount = count, totalItems = total)))
+    }
+
+    /**
+     * A `live` push brought only counts, so the rows the notice shows (and its "Next: X") are the device's own and may name an item
+     * someone else has just ticked. Once list [listId] has been pulled, the shown rows of that list follow it: [checked] holds
+     * the items it has now, by id (lowercase or not), with whether each is ticked. A row ticked meanwhile is ticked here and the
+     * next item moves on; a row whose item is gone is dropped. The counts stay the push's. Nothing when no trip's notice shows,
+     * it is for other lists, or no row changes. While a shopping screen runs, its own update follows the same list and wins.
+     */
+    public fun listPulled(
+        listId: UUID,
+        checked: Map<String, Boolean>,
+    ) {
+        val shown = notices.shownShopping() ?: return
+        val mine = listId.toString().lowercase()
+        if (mine !in shown.start.sharedListIds) return
+        val rows = shown.state.currentAisleItems ?: return
+        val now = checked.mapKeys { it.key.lowercase() }
+        val followed =
+            rows.mapNotNull { row ->
+                if (!row.listId.equals(mine, ignoreCase = true)) return@mapNotNull row
+                val isChecked = now[row.id.lowercase()] ?: return@mapNotNull null
+                if (isChecked == row.isChecked) row else row.copy(isChecked = isChecked)
+            }
+        if (followed == rows) return
+        notices.show(shown.copy(state = shown.state.copy(currentAisleItems = followed)))
     }
 
     /** The trip moved on (iOS `update`): only while its notice is live. */
     public fun update(state: ShoppingLiveState) {
         val start = shopping ?: return
         notices.show(ShoppingNotices.Notice(start, state, accountScope()))
+    }
+
+    /**
+     * The app's style changed (iOS `restyle()`, docs/widgets/DESIGN.md §6.6): the trip's notice on show is drawn again with its own
+     * content, in the new style. A receipt scan's notice and one already ending are left as they are.
+     */
+    public fun restyle() {
+        val shown = notices.shownShopping() ?: return
+        notices.show(shown)
     }
 
     /** Done Shopping (iOS `end(checkedCount:total:)`): the last count shows for five seconds, then the notice goes. */
@@ -95,6 +174,7 @@ public class ShoppingActivityService(
     ) {
         val start = shopping ?: return
         shopping = null
+        endLive()
         notices.show(
             ShoppingNotices.Notice(
                 start,
@@ -112,6 +192,7 @@ public class ShoppingActivityService(
     public fun endAll() {
         shopping = null
         receiptScan = null
+        endLive()
         notices.dismiss(ShoppingNotices.Kind.SHOPPING)
         notices.dismiss(ShoppingNotices.Kind.RECEIPT_SCAN)
     }

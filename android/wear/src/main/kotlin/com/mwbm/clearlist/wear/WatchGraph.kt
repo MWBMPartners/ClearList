@@ -7,9 +7,11 @@ import com.mwbm.clearlist.core.wear.WatchMessage
 import com.mwbm.clearlist.core.wear.WatchOutbox
 import com.mwbm.clearlist.core.wear.WatchSession
 import com.mwbm.clearlist.core.wear.WatchSnapshotCache
+import com.mwbm.clearlist.wear.standalone.StandaloneWatchPhone
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -26,10 +28,12 @@ class WatchGraph(
     listsStorage: BlobStore,
     val phone: WatchPhone,
     private val scope: CoroutineScope,
+    /** The server in the phone's place on a standalone watch (W42): pulled at start and every 15 minutes while the app lives. */
+    private val standalone: StandaloneWatchPhone? = null,
     private val tilesChanged: () -> Unit = {},
 ) {
     private val outbox = WatchOutbox(outboxStorage)
-    val session: WatchSession = WatchSession(outbox, WatchSnapshotCache(listsStorage, outbox), phone)
+    val session: WatchSession = WatchSession(outbox, WatchSnapshotCache(listsStorage, outbox), phone).also { standalone?.attach(it) }
 
     private val start: Deferred<Unit> by lazy {
         val started = CompletableDeferred<Unit>()
@@ -38,13 +42,21 @@ class WatchGraph(
                 session.load()
                 val available = phone.isAvailable()
                 session.activate(available, if (available) phone.lastLists() else null)
+                standalone?.let { server ->
+                    scope.launch {
+                        while (true) {
+                            server.refresh()
+                            delay(StandaloneWatchPhone.REFRESH_MILLIS)
+                        }
+                    }
+                }
             } finally {
                 started.complete(Unit)
             }
         }
         scope.launch {
             session.state
-                .map { it.lists to it.groceryListId }
+                .map { listOf(it.lists, it.groceryListId, it.style, it.nowNext) }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { tilesChanged() }

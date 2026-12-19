@@ -5,6 +5,7 @@ import { DeletionError, sha256, verifyAppleToken } from "../functions/delete-acc
 import { editor, id, other, owner, p1, pR, pT, R, S1, T1, TREE, tripFixture, viewer, XR, XS } from "./trips-fixture.mjs";
 import { ec, encode, jwk, signToken } from "./deletion-fixtures.mjs";
 import { billFixture, editor2, L } from "./bills-fixture.mjs";
+import { alice, bob, carol, fcmToken, list, sharedList, token as pushToken } from "./scan-fixture.mjs";
 
 const config = { clientID: "com.example.test", teamID: "TESTTEAM", keyID: "TESTKEY", privateKey: ec.pem };
 const nonce = "fresh-test-nonce-with-entropy";
@@ -368,6 +369,31 @@ test("an account deletion clears the person's payment handles and releases their
     assert.equal(await f.row("clearlist_profiles", editor2, "id"), undefined);
     // The templates stay with the list (paused until a manager gives them a payer and whole shares).
     assert.equal((await f.db.query("SELECT count(*)::int AS n FROM bill_recurrences WHERE list_id=$1", [L])).rows[0].n, 2);
+  } finally { await f.db.close(); }
+});
+
+// Live Activities (20261220100000, docs/widgets/DESIGN.md §7.1): what delete-account's SQL steps and the Auth delete do
+// to a person's registered activities. Their device rows go with the account, and the activities with them; a row on a
+// phone that has since signed into someone else's account goes through user_id. Nobody else's is touched.
+test("an account deletion removes the person's Live Activities, through the device and through the account", async () => {
+  const f = await sharedList();
+  try {
+    const register = (uid, device, activity) => f.as(uid, "SELECT clearlist_register_live_activity($1,'shopping',$2,$3)", [device, [list], activity]);
+    await f.register(bob, pushToken("b"));
+    await f.register(bob, pushToken("d"));
+    await f.register(alice, pushToken("a"));
+    await f.register(carol, fcmToken("c"), "production", "fcm");
+    await register(bob, pushToken("b"), "1".repeat(64));
+    await register(bob, pushToken("d"), "2".repeat(64));
+    await register(alice, pushToken("a"), "3".repeat(64));
+    await f.as(carol, "SELECT clearlist_register_live_activity($1,'shopping',$2)", [fcmToken("c"), [list]]);
+    await f.register(alice, pushToken("d"));   // one of Bob's phones now signs into Alice
+    await f.db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES ($1,$2,'apple_revoked')", ["7".repeat(64), bob]);
+    await f.service("SELECT clearlist_handover_shared_items($1)", [bob]);
+    await f.service("SELECT clearlist_release_bills($1)", [bob]);
+    await f.db.query("DELETE FROM auth.users WHERE id=$1", [bob]);
+    const left = (await f.db.query("SELECT user_id, activity_token FROM clearlist_live_activities ORDER BY user_id")).rows;
+    assert.deepEqual(left, [{ user_id: alice, activity_token: "3".repeat(64) }, { user_id: carol, activity_token: null }]);
   } finally { await f.db.close(); }
 });
 

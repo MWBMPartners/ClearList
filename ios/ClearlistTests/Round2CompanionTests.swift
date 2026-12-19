@@ -5,7 +5,7 @@ import Testing
 /// Round 2 (B3): companions — Siri splitting, Watch mirroring and payload size,
 /// Live Activity taps, share defaults and travel parsing, crash-safe numbers.
 @MainActor
-@Suite struct Round2CompanionTests {
+@Suite(.appGroupExclusive) struct Round2CompanionTests {
 
     private func item(_ id: String, checked: Bool = false, quantity: Double = 1) -> WidgetItemSnapshot {
         WidgetItemSnapshot(id: id, name: "Item \(id)", emoji: "🛒", quantity: quantity, unit: "each", isChecked: checked)
@@ -227,7 +227,7 @@ import Testing
 /// On a sandboxed App Group (`IntentSandbox`, IntentPerformTests.swift: a temp inbox, "alice" active, the shared
 /// defaults put back after); no Watch session.
 @MainActor
-@Suite(.serialized) struct WatchToggleReceiptTests {
+@Suite(.serialized, .appGroupExclusive) struct WatchToggleReceiptTests {
     private var milk: WidgetListSnapshot { IntentSandbox.list("Groceries", items: [IntentSandbox.item("Milk")]) }
 
     private func tick(_ checked: Bool = true) -> ToggleQueueItem {

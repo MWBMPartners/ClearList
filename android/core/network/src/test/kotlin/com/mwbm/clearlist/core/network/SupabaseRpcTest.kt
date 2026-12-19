@@ -160,6 +160,61 @@ class SupabaseRpcTest {
         }
 
     @Test
+    fun `the live shopping registration sends the FCM token and the lists, and ending it names the kind`() =
+        runBlocking<Unit> {
+            repeat(2) { reply() }
+            val other = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000BBBB")
+            rpc.registerLiveActivity("fcm:Token_1-abc", listOf(list, other))
+            rpc.endLiveActivity("fcm:Token_1-abc")
+            // API_CONTRACT §3.4a: no `p_activity_token` for Android; lowercase list ids.
+            take().assertRpc(
+                "clearlist_register_live_activity",
+                """{"p_device_token":"fcm:Token_1-abc","p_kind":"shopping","p_lists":["$listId","0e8d2c4a-0000-4000-8000-00000000bbbb"]}""",
+            )
+            take().assertRpc("clearlist_end_live_activity", """{"p_device_token":"fcm:Token_1-abc","p_kind":"shopping"}""")
+        }
+
+    @Test
+    fun `a server without the live migration fails with PGRST202 for the caller to ignore`() =
+        runBlocking<Unit> {
+            reply("""{"code":"PGRST202","message":"Could not find the function"}""", code = 404)
+            val missing = assertFailsWith<SupabaseError.Http> { rpc.registerLiveActivity("t", listOf(list)) }
+            assertEquals(404, missing.status)
+            assertEquals("PGRST202", missing.code)
+        }
+
+    @Test
+    fun `progress asks list-notify for counts with no item ids`() =
+        runBlocking<Unit> {
+            reply("""{"sent":1}""")
+            val response = rpc.notifyList(list, ListAlertKind.PROGRESS, emptyList())
+            assertEquals(200, response.status)
+            val request = take()
+            assertEquals("/functions/v1/list-notify", request.url.encodedPath)
+            assertEquals(json("""{"listId":"$listId","kind":"progress"}"""), request.json())
+        }
+
+    @Test
+    fun `a join code is made for an invite, and the switch being off is told apart from other failures`() =
+        runBlocking<Unit> {
+            val invite = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000CCCC")
+            reply("""{"code":"ABCDE-FGHJK","expiresAt":"2026-12-20T10:15:00Z"}""")
+            assertEquals(JoinCode("ABCDE-FGHJK", "2026-12-20T10:15:00Z"), rpc.createJoinCode(invite))
+            take().assertRpc("clearlist_create_join_code", """{"p_invite":"0e8d2c4a-0000-4000-8000-00000000cccc"}""")
+
+            // The switch is off (matched on the error's code, whatever the HTTP status), or the migration isn't there.
+            reply("""{"code":"0A000","message":"join_codes_off","hint":"join_codes_off"}""", code = 400)
+            assertTrue(JoinCodes.isOff(assertFailsWith { rpc.createJoinCode(invite) }))
+            reply("""{"code":"PGRST202","message":"Could not find the function"}""", code = 404)
+            assertTrue(JoinCodes.isOff(assertFailsWith { rpc.createJoinCode(invite) }))
+            // Anything else is not "off".
+            reply("""{"code":"23514","message":"invite_unusable"}""", code = 400)
+            assertFalse(JoinCodes.isOff(assertFailsWith { rpc.createJoinCode(invite) }))
+            reply("""{"code":"42501","message":"forbidden"}""", code = 403)
+            assertFalse(JoinCodes.isOff(assertFailsWith { rpc.createJoinCode(invite) }))
+        }
+
+    @Test
     fun `alert preferences, mute and RSVPs`() =
         runBlocking<Unit> {
             reply("""{"itemsGiven":true,"itemsCollected":false}""")

@@ -373,6 +373,9 @@ nonisolated struct NowNextEntry: Codable, Equatable {
     /// "14 min walking".
     let journey: String?
     let modeSymbol: String?
+    /// `clearlist://directions?trip=<id>&plan=<id>`, when the plan has a place with coordinates (§4.5). Older
+    /// snapshots have none.
+    var directionsLink: String? = nil
 
     /// clearlist://list?id=<tripID>&stop=<stopID>&day=<day>
     var link: URL? {
@@ -486,6 +489,21 @@ struct WidgetListSnapshot: Codable, Equatable {
     /// The group the list is in ("in {group}" under its name in pickers; docs/groups/DESIGN.md D40); nil outside one. Older
     /// snapshots and builds carry none.
     var groupName: String? = nil
+
+    // Snapshot v2 (docs/widgets/DESIGN.md §4.2). All optional: a missing field means "not offered" (W10), and builds
+    // from before v2 ignore the keys they don't know.
+    /// The group's id, lowercase; written only with `groupName` (W13).
+    var groupID: String? = nil
+    /// `ListType` raw value.
+    var listType: String? = nil
+    /// `isSharedRemotely`.
+    var isShared: Bool? = nil
+    /// `ItemRules.canAdd` for this person; nil hides "+" (W10).
+    var canAdd: Bool? = nil
+    /// `ItemRules.canReview`; personal lists are true. Nil hides approvals.
+    var isAdmin: Bool? = nil
+    /// A shared list whose rules hold ticks for approval.
+    var needsApproval: Bool? = nil
     /// Old snapshots carry no permissions; wait for a fresh phone snapshot.
     var allowsChanges: Bool { isReadOnly == false }
 
@@ -548,6 +566,14 @@ struct WidgetListSnapshot: Codable, Equatable {
         try container.encode(items, forKey: .items)
         try container.encodeIfPresent(accountScope, forKey: .accountScope)
         try container.encodeIfPresent(isReadOnly, forKey: .isReadOnly)
+        // The group name was never written before v2, so "in {group}" never showed (iOS bug 1.53).
+        try container.encodeIfPresent(groupName, forKey: .groupName)
+        try container.encodeIfPresent(groupID, forKey: .groupID)
+        try container.encodeIfPresent(listType, forKey: .listType)
+        try container.encodeIfPresent(isShared, forKey: .isShared)
+        try container.encodeIfPresent(canAdd, forKey: .canAdd)
+        try container.encodeIfPresent(isAdmin, forKey: .isAdmin)
+        try container.encodeIfPresent(needsApproval, forKey: .needsApproval)
     }
 }
 
@@ -563,6 +589,22 @@ struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
     /// builds and snapshots have none.
     var isPending: Bool? = nil
 
+    // Snapshot v2 (docs/widgets/DESIGN.md §4.2).
+    /// What a tap does now: "allowed", "pending" or "refused" (W10). Nil means not offered.
+    var tick: String? = nil
+    /// The pending tick is this person's own; encoded only when true.
+    var pendingMine: Bool? = nil
+    /// Who ticked it; written only for admins or the ticker (W12).
+    var pendingBy: String? = nil
+    var pendingAt: Date? = nil
+    /// Shared lists, when the adder isn't this person: their display name.
+    var addedBy: String? = nil
+    /// `assignedTo`, as a display name.
+    var assignee: String? = nil
+    /// The item is assigned to this person; encoded only when true.
+    var assignedToMe: Bool? = nil
+    var dueAt: Date? = nil
+
     var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
 
     /// A non-finite quantity is written as 1 (see `WidgetListSnapshot.encode(to:)`).
@@ -576,13 +618,22 @@ struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
         try container.encode(isChecked, forKey: .isChecked)
         try container.encodeIfPresent(category, forKey: .category)
         try container.encodeIfPresent(isPending == true ? true : nil, forKey: .isPending)
+        try container.encodeIfPresent(tick, forKey: .tick)
+        try container.encodeIfPresent(pendingMine == true ? true : nil, forKey: .pendingMine)
+        try container.encodeIfPresent(pendingBy, forKey: .pendingBy)
+        try container.encodeIfPresent(pendingAt, forKey: .pendingAt)
+        try container.encodeIfPresent(addedBy, forKey: .addedBy)
+        try container.encodeIfPresent(assignee, forKey: .assignee)
+        try container.encodeIfPresent(assignedToMe == true ? true : nil, forKey: .assignedToMe)
+        try container.encodeIfPresent(dueAt, forKey: .dueAt)
     }
 }
 
 extension WidgetListSnapshot {
-    /// Realistic sample data used by widget previews and the placeholder timeline entry.
+    /// Realistic sample data used by widget previews and the placeholder timeline entry. It offers everything (`canAdd`,
+    /// and `tick: "allowed"` on every row), as a personal list does.
     static var sampleData: WidgetListSnapshot {
-        WidgetListSnapshot(
+        var list = WidgetListSnapshot(
             id: "preview", name: "Groceries", emoji: "🛒",
             accentColorHex: "#34C759", isPinned: true,
             items: [
@@ -596,7 +647,49 @@ extension WidgetListSnapshot {
                 WidgetItemSnapshot(id: "8", name: "Tomatoes",     emoji: "🍅", quantity: 4,   unit: "each", isChecked: false, category: "produce"),
             ]
         )
+        list.canAdd = true; list.isAdmin = true; list.isShared = false; list.needsApproval = false; list.listType = "grocery"
+        list.items = list.items.map { var item = $0; item.tick = "allowed"; return item }
+        return list
     }
+}
+
+// MARK: - Snapshot v2 types (docs/widgets/DESIGN.md §4.3)
+
+/// A group the account can read, and its lists (`clearlist.widgetGroups`). Built only from group roots in the local
+/// store that are visible to the account, so a list-only member's device has none (W13).
+nonisolated struct WidgetGroupSnapshot: Codable, Equatable {
+    let id: String, name: String, emoji: String, accentColorHex: String
+    /// The group's visible lists in Home order; ids present in `widgetData`.
+    let listIDs: [String]
+}
+
+/// The Smart Inbox's count and nothing else (W26).
+nonisolated struct WidgetInboxSnapshot: Codable, Equatable {
+    let count: Int
+    let enabled: Bool
+}
+
+/// A short failure line a widget shows until `until` (W18).
+nonisolated struct WidgetNotice: Codable, Equatable {
+    let kind: String
+    let text: String
+    let until: Date
+}
+
+/// An approval that couldn't reach the server yet (W18, W19).
+nonisolated struct ReviewQueueItem: Codable, Equatable {
+    let listID: String, itemIDs: [String]
+    /// "confirm" or "reject".
+    let action: String
+    let requestedAt: Date
+}
+
+/// An item the Watch asked the phone to add (docs/widgets/DESIGN.md W32). One name per operation; the phone splits
+/// `text` again, so a name that holds a separator can never turn into more than the Watch showed.
+nonisolated struct WatchAddQueueItem: Codable, Equatable {
+    let listID: String
+    let text: String
+    let requestedAt: Date
 }
 
 // MARK: - Toggle Queue Type
@@ -960,6 +1053,21 @@ enum AppGroupService {
     private static let createListQueueKey = "clearlist.createListQueue"
     private static let aiExportKey       = "clearlist.aiExport"
     private static let tripNowNextKey    = "clearlist.tripNowNext"
+    /// The chosen app style's raw value. A device setting, so it is not scoped to an account and account
+    /// removal leaves it alone (docs/widgets/DESIGN.md W2).
+    private static let widgetStyleKey    = "clearlist.widgetStyle"
+    private static let widgetGroupsKey   = "clearlist.widgetGroups"
+    private static let widgetInboxKey    = "clearlist.widgetInbox"
+    private static let widgetNoticesKey  = "clearlist.widgetNotices"
+    private static let reviewQueueKey    = "clearlist.reviewQueue"
+    /// The Watch's own outbox kinds (docs/widgets/DESIGN.md W32). Used on the Watch only; the phone queues what it
+    /// accepts in `importQueue` and `reviewQueue`.
+    private static let watchAddQueueKey    = "clearlist.watchAddQueue"
+    private static let watchReviewQueueKey = "clearlist.watchReviewQueue"
+    /// The scoped keys `removeAccountData` and `deactivateAccountScope` clear. `widgetStyle` is a device setting and
+    /// stays (W2).
+    private static let scopedSnapshotKeys = [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey,
+                                             tripNowNextKey, widgetGroupsKey, widgetInboxKey, widgetNoticesKey]
 
     // MARK: List sync (main app → shared store)
 
@@ -974,8 +1082,10 @@ enum AppGroupService {
 
     // MARK: Import queue (Share Extension / AppIntent → main app)
 
-    static func enqueue(_ item: ImportQueueItem, accountScope: String) throws {
-        try inbox.enqueue(item, kind: queueKey, scope: accountScope)
+    /// `operationID` is the sender's own ID when it may redeliver (the Watch's `add`); returns false for a repeat.
+    @discardableResult
+    static func enqueue(_ item: ImportQueueItem, accountScope: String, operationID: UUID? = nil) throws -> Bool {
+        try inbox.enqueue(item, kind: queueKey, scope: accountScope, id: operationID)
     }
 
     static func readQueue(accountScope: String) throws -> [InboxEntry<ImportQueueItem>] {
@@ -1117,6 +1227,101 @@ enum AppGroupService {
         readSnapshot([NowNextEntry].self, key: tripNowNextKey) ?? []
     }
 
+    // MARK: Widget style mirror (main app → widgets, Live Activities, Watch)
+
+    /// Stores the app style's raw value for the extensions. Returns whether it changed. Raw strings, since the
+    /// share and Safari extensions compile this file without the style tokens; `WidgetStyleResolver` reads it.
+    @discardableResult
+    static func writeWidgetStyle(_ raw: String) -> Bool {
+        guard let defaults = sharedDefaults, defaults.string(forKey: widgetStyleKey) != raw else { return false }
+        defaults.set(raw, forKey: widgetStyleKey)
+        return true
+    }
+
+    static func readWidgetStyleRaw() -> String? {
+        sharedDefaults?.string(forKey: widgetStyleKey)
+    }
+
+    // MARK: Groups, inbox count and notices (docs/widgets/DESIGN.md §4.1)
+
+    @discardableResult
+    static func writeWidgetGroups(_ groups: [WidgetGroupSnapshot], accountScope: String? = nil) -> Bool {
+        writeSnapshot(groups, key: widgetGroupsKey, accountScope: accountScope)
+    }
+
+    static func readWidgetGroups() -> [WidgetGroupSnapshot] {
+        readSnapshot([WidgetGroupSnapshot].self, key: widgetGroupsKey) ?? []
+    }
+
+    @discardableResult
+    static func writeWidgetInbox(_ snapshot: WidgetInboxSnapshot, accountScope: String? = nil) -> Bool {
+        writeSnapshot(snapshot, key: widgetInboxKey, accountScope: accountScope)
+    }
+
+    static func readWidgetInbox() -> WidgetInboxSnapshot? {
+        readSnapshot(WidgetInboxSnapshot.self, key: widgetInboxKey)
+    }
+
+    /// At most 5, the oldest dropped.
+    @discardableResult
+    static func writeWidgetNotices(_ notices: [WidgetNotice], accountScope: String? = nil) -> Bool {
+        writeSnapshot(Array(notices.suffix(5)), key: widgetNoticesKey, accountScope: accountScope)
+    }
+
+    static func readWidgetNotices() -> [WidgetNotice] {
+        readSnapshot([WidgetNotice].self, key: widgetNoticesKey) ?? []
+    }
+
+    // MARK: Review queue (CompanionReview, docs/widgets/DESIGN.md W19)
+
+    @discardableResult
+    static func enqueueReview(_ item: ReviewQueueItem, accountScope: String, operationID: UUID? = nil) throws -> Bool {
+        try inbox.enqueue(item, kind: reviewQueueKey, scope: accountScope, id: operationID)
+    }
+
+    static func readReviewQueue(accountScope: String) throws -> [InboxEntry<ReviewQueueItem>] {
+        try inbox.read(ReviewQueueItem.self, kind: reviewQueueKey, scope: accountScope)
+    }
+
+    static func clearReviewQueue(processedIDs: Set<UUID>, accountScope: String) throws {
+        try inbox.acknowledge(ids: processedIDs, kind: reviewQueueKey, scope: accountScope)
+    }
+
+    // MARK: Watch outbox: adds and reviews (docs/widgets/DESIGN.md W32)
+
+    @discardableResult
+    static func enqueueWatchAdd(_ item: WatchAddQueueItem, accountScope: String, operationID: UUID = UUID()) throws -> Bool {
+        try inbox.enqueue(item, kind: watchAddQueueKey, scope: accountScope, id: operationID)
+    }
+
+    static func readWatchAddQueue(accountScope: String) throws -> [InboxEntry<WatchAddQueueItem>] {
+        try inbox.read(WatchAddQueueItem.self, kind: watchAddQueueKey, scope: accountScope)
+    }
+
+    static func clearWatchAddQueue(processedIDs: Set<UUID>, accountScope: String) throws {
+        try inbox.acknowledge(ids: processedIDs, kind: watchAddQueueKey, scope: accountScope)
+    }
+
+    @discardableResult
+    static func enqueueWatchReview(_ item: ReviewQueueItem, accountScope: String, operationID: UUID = UUID()) throws -> Bool {
+        try inbox.enqueue(item, kind: watchReviewQueueKey, scope: accountScope, id: operationID)
+    }
+
+    static func readWatchReviewQueue(accountScope: String) throws -> [InboxEntry<ReviewQueueItem>] {
+        try inbox.read(ReviewQueueItem.self, kind: watchReviewQueueKey, scope: accountScope)
+    }
+
+    static func clearWatchReviewQueue(processedIDs: Set<UUID>, accountScope: String) throws {
+        try inbox.acknowledge(ids: processedIDs, kind: watchReviewQueueKey, scope: accountScope)
+    }
+
+    /// Watch only: forgets the add and review outbox kinds for every account but `scope`, as `discardToggles` does.
+    @discardableResult
+    static func discardWatchOutbox(exceptScope scope: String) throws -> Int {
+        try inbox.discardOperations(kind: watchAddQueueKey, exceptScope: scope)
+            + inbox.discardOperations(kind: watchReviewQueueKey, exceptScope: scope)
+    }
+
     // MARK: Queue draining (main app)
 
     static func clearQueue(processedIDs: Set<UUID>, accountScope: String) throws {
@@ -1198,17 +1403,13 @@ enum AppGroupService {
         let wasActive = (try? activeAccountScope()) == scope
         try inbox.removeAccountData(scope: scope)
         if wasActive {
-            for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey, tripNowNextKey] {
-                sharedDefaults?.removeObject(forKey: key)
-            }
+            for key in scopedSnapshotKeys { sharedDefaults?.removeObject(forKey: key) }
         }
     }
 
     static func deactivateAccountScope() throws {
         try inbox.deactivate()
-        for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey, tripNowNextKey] {
-            sharedDefaults?.removeObject(forKey: key)
-        }
+        for key in scopedSnapshotKeys { sharedDefaults?.removeObject(forKey: key) }
     }
 
     /// Tests point the queues at a folder of their own; nil (always, in the app) means the App Group container.

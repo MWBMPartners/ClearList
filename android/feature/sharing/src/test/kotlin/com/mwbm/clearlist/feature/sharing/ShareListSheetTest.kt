@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -63,6 +64,8 @@ class ShareListSheetTest {
             stopSharing = { calls += "stop" },
             leave = { calls += "leave" },
             dismissAlert = { calls += "ok" },
+            makeWatchCode = { calls += "watch code" },
+            dismissWatchCode = { calls += "watch code closed" },
         )
 
     private fun show(
@@ -338,4 +341,41 @@ class ShareListSheetTest {
 
     /** A confirmation's button, not the sheet's control with the same words. */
     private fun inDialog(label: String) = compose.onNode(hasText(label) and hasClickAction() and hasAnyAncestor(isDialog()))
+
+    // "Code for a Watch" (docs/widgets/DESIGN.md §8.6): hidden unless the switches are on.
+
+    @Test
+    fun `Code for a Watch is not in the sheet while its switch is off`() {
+        show(ShareListSamples.owner())
+        compose.onNodeWithText("Invite Links").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Code for a Watch").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `with the switches on it shows beside the invite links and asks for a code`() {
+        show(ShareListSamples.owner().copy(watchCode = WatchCodeUi(available = true)))
+        button("Code for a Watch").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(listOf("watch code"), calls)
+    }
+
+    @Test
+    fun `the code shows large with the time it has left, and Done closes it`() {
+        val expires = ShareListSamples.now.plusSeconds(14 * 60 + 32)
+        show(ShareListSamples.owner().copy(watchCode = WatchCodeUi(available = true, code = "ABCDE-FGHJK", expiresAt = expires)))
+        compose.onNodeWithText("ABCDE-FGHJK").assertIsDisplayed()
+        compose.onNodeWithText("Expires in 14:32").assertIsDisplayed()
+        compose.onNodeWithText("Type this code on the watch. It works once.").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("New Code").fetchSemanticsNodes().size)
+        compose.onNodeWithTag("share-watch-code-done").performClick()
+        assertEquals(listOf("watch code closed"), calls)
+    }
+
+    @Test
+    fun `a code that has run out says so and offers a new one`() {
+        val expires = ShareListSamples.now.minusSeconds(1)
+        show(ShareListSamples.owner().copy(watchCode = WatchCodeUi(available = true, code = "ABCDE-FGHJK", expiresAt = expires)))
+        compose.onNodeWithText("This code has expired.").assertIsDisplayed()
+        button("New Code").performClick()
+        assertEquals(listOf("watch code"), calls)
+    }
 }

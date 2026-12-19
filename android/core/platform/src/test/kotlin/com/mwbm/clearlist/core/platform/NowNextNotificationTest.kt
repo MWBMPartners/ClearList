@@ -10,11 +10,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.LeaveAlarm
 import com.mwbm.clearlist.core.data.NowNextPost
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ListColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,7 +32,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Now and next as Android shows it (holiday plan M9a §2.4, §2.6): the ongoing "Next · ..." notification over a countdown, the alarms that
+ * Now and next as Android shows it (holiday plan M9a §2.4, §2.6): the ongoing "Next: ..." notification over a countdown, the alarms that
  * change it, and the "Leave in 10 min for ..." reminder at delivery (iOS's Live Activity and local notification).
  */
 @RunWith(AndroidJUnit4::class)
@@ -58,13 +61,17 @@ class NowNextNotificationTest {
             rootId = root,
             stopId = stop,
             day = "2026-06-02",
-            title = "Next · Tower of London · 11:00",
+            title = "Next: Tower of London 11:00",
             text = "Leave by 10:42 · 14 min walking",
             countdownTo = Instant.ofEpochMilli(now + countdownIn),
             accentColorHex = "#2DD4BF",
             start = Instant.ofEpochMilli(now + startIn),
+            directionsLink = directions,
         )
     }
+
+    private val tripId = root
+    private val directions: String? = "clearlist://directions?trip=$root&plan=p1"
 
     private fun leave(
         fireIn: Long = 600,
@@ -95,12 +102,13 @@ class NowNextNotificationTest {
         assertEquals(6, shown.id)
         val posted = shown.notification
         assertEquals(ClearlistNotifications.TRIP_NOW_NEXT, posted.channelId)
-        assertEquals("Next · Tower of London · 11:00", posted.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("Next: Tower of London 11:00", posted.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals("Leave by 10:42 · 14 min walking", posted.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         assertEquals(post.countdownTo.toEpochMilli(), posted.`when`)
         assertTrue(posted.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertTrue(posted.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
-        assertEquals(0xFF2DD4BF.toInt(), posted.color)
+        // The trip's colour as the app's style (Native here) draws it.
+        assertEquals(ListColors.of("#2DD4BF", ClearlistStyle.NATIVE, darkMode = false).base.toArgb(), posted.color)
         assertTrue(posted.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertEquals(NotificationCompat.CATEGORY_EVENT, posted.category)
         assertTrue(posted.timeoutAfter in 1..(30 * 60_000L))
@@ -115,6 +123,57 @@ class NowNextNotificationTest {
         )
         surface.cancel()
         assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun `the colour follows the app's style`() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        for (style in ClearlistStyle.entries) {
+            AndroidNowNext(context, Receiver::class.java) { style.raw }.post(post())
+            val posted = manager.activeNotifications.single().notification
+            assertEquals(style.raw, ListColors.of("#2DD4BF", style, darkMode = false).base.toArgb(), posted.color)
+        }
+        // Ledger draws every list in its own ink.
+        assertTrue(
+            ListColors.of("#2DD4BF", ClearlistStyle.LEDGER, false).base != ListColors.of("#2DD4BF", ClearlistStyle.NATIVE, false).base,
+        )
+    }
+
+    @Test
+    fun `a plan with a place offers Directions, which opens the app on the directions link`() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        surface.post(post())
+        val action =
+            manager.activeNotifications
+                .single()
+                .notification.actions
+                .single()
+        assertEquals("Directions", action.title.toString())
+        val intent = shadowOf(action.actionIntent).savedIntent
+        assertEquals("clearlist://directions?trip=$tripId&plan=p1", intent.dataString)
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(context.packageName, intent.`package`)
+        // The tap on the notice itself still opens the day, not the directions.
+        assertEquals(
+            "clearlist://list?id=$root&stop=$stop&day=2026-06-02",
+            shadowOf(
+                manager.activeNotifications
+                    .single()
+                    .notification.contentIntent,
+            ).savedIntent.dataString,
+        )
+    }
+
+    @Test
+    fun `a plan with no place has no Directions action`() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        surface.post(post().copy(directionsLink = null))
+        assertTrue(
+            manager.activeNotifications
+                .single()
+                .notification.actions
+                .isNullOrEmpty(),
+        )
     }
 
     @Test

@@ -479,6 +479,9 @@ protocol ShoppingModeItem: Identifiable {
     var basketPrices: [Double] { get }
     /// The list item and list a Live Activity row toggles.
     var liveActivityIDs: (item: String, list: String) { get }
+    /// False when this person's tap on the row would be refused (docs/widgets/DESIGN.md §6.1); the island then draws
+    /// it as text, not a button.
+    var liveActivityCanTick: Bool { get }
 }
 
 extension ListItem: ShoppingModeItem {
@@ -486,6 +489,10 @@ extension ListItem: ShoppingModeItem {
     var shoppingSubtitle: String? { notes }
     var basketPrices: [Double] { estimatedPrice.map { [$0] } ?? [] }
     var liveActivityIDs: (item: String, list: String) { (id.uuidString, list?.id.uuidString ?? "") }
+    var liveActivityCanTick: Bool {
+        guard let list else { return true }
+        return ItemRules.widgetTick(SharedListSyncEngine.shared.itemActor(for: list), list.rules, ruleFacts) != "refused"
+    }
 }
 
 enum ShoppingLiveActivity {
@@ -505,7 +512,8 @@ enum ShoppingLiveActivity {
                     listID: item.liveActivityIDs.list,
                     name: item.name,
                     emoji: item.shownEmoji ?? "",
-                    isChecked: item.isChecked
+                    isChecked: item.isChecked,
+                    canTick: item.liveActivityCanTick
                 )
             }
         }

@@ -1313,6 +1313,30 @@ final class SupabaseManager: ObservableObject {
                                      body: ["p_token": token])
     }
 
+    /// Tells the server which shared lists this device's shopping Live Activity shows, and the activity's push token,
+    /// so other members' ticks reach it as counts (API_CONTRACT §3.4a). `deviceToken` and `activityToken` are
+    /// lowercase hex; `lists` are the shared lists only, 1 to 20. Callers ignore every failure, `PGRST202` included.
+    func registerLiveActivity(deviceToken: String, lists: [UUID], activityToken: String) async throws {
+        _ = try await sharingRequest(path: "/rest/v1/rpc/clearlist_register_live_activity", method: "POST",
+                                     body: ["p_device_token": deviceToken, "p_kind": "shopping",
+                                            "p_lists": lists.map { $0.uuidString.lowercased() },
+                                            "p_activity_token": activityToken])
+    }
+
+    /// `clearlist_create_join_code(p_invite)` for the share sheet's "Code for a Watch" (API_CONTRACT §3.43): the raw
+    /// answer, whatever its status, for `JoinCodeReply.parse`.
+    func joinCodeRequest(inviteID: String) async throws -> (status: Int, data: Data) {
+        let (data, http) = try await sharingResponse(path: "/rest/v1/rpc/clearlist_create_join_code", method: "POST",
+                                                     body: ["p_invite": inviteID.lowercased()], prefer: nil, timeout: 30)
+        return (http.statusCode, data)
+    }
+
+    /// Ends the registration above (idempotent; only the caller's own row).
+    func endLiveActivity(deviceToken: String) async throws {
+        _ = try await sharingRequest(path: "/rest/v1/rpc/clearlist_end_live_activity", method: "POST",
+                                     body: ["p_device_token": deviceToken, "p_kind": "shopping"])
+    }
+
     func fetchListAlertPrefs() async throws -> ListAlertPrefs {
         let data = try await sharingRequest(path: "/rest/v1/rpc/clearlist_notification_prefs", method: "POST",
                                             body: [String: String]())

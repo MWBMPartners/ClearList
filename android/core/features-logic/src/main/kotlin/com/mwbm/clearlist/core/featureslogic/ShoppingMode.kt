@@ -59,14 +59,20 @@ public data class ShoppingModeContent(
      * rows, with the first aisle that still has something to get as the current one; a row still flashing never
      * holds it on a finished aisle, nor a crossed-out row (the notification leaves them out).
      */
-    public fun liveState(remembered: Map<String, String> = emptyMap()): ShoppingLiveState {
+    public fun liveState(
+        remembered: Map<String, String> = emptyMap(),
+        actor: ItemActor? = null,
+    ): ShoppingLiveState {
         val rows = rows.filter { !it.isCrossedOut }
+
+        // A row the List Rules would refuse this person is drawn as text, not a button (iOS `liveActivityCanTick`).
+        fun solo(item: ListItem) = SoloRow(item, list.id, canTick = actor == null || ShoppingTick.canTick(item, list, actor))
         val current =
             ShoppingItemOrdering
                 .sections(rows, emptySet(), aisleOrder, BY_LIST_ORDER)
                 .firstOrNull()
-                ?.let { section -> section.category to section.items.map { SoloRow(it, list.id) } }
-        return ShoppingLiveState.of(rows.map { SoloRow(it, list.id) }, current, remembered)
+                ?.let { section -> section.category to section.items.map(::solo) }
+        return ShoppingLiveState.of(rows.map(::solo), current, remembered)
     }
 
     public companion object {

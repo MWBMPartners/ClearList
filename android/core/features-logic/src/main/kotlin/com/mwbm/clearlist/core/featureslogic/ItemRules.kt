@@ -35,7 +35,7 @@ public object ItemRules {
     private fun mine(
         item: ListItem,
         actor: ItemActor,
-    ): Boolean = actor.userId != null && item.addedByUserId == actor.userId.lowercase()
+    ): Boolean = actor.userId != null && item.addedByUserId?.lowercase() == actor.userId.lowercase()
 
     /** An item whose author this device hasn't read yet is treated as not mine; the delete is offered and the server decides (§5.1). */
     private fun authorUnknown(item: ListItem): Boolean = item.addedByUserId == null
@@ -114,6 +114,29 @@ public object ItemRules {
         actor: ItemActor,
         rules: ListRules,
     ): Boolean = actor.canEdit && (actor.isAdmin || rules.membersTick || mine(item, actor))
+
+    /**
+     * What a tap on [item] does now, as a widget's snapshot says it (docs/widgets/DESIGN.md W10; iOS `ItemRules.widgetTick`): on an
+     * unticked item the tick outcome, on a ticked one `allowed` if the person may untick it and else `refused`, and `refused`
+     * for a viewer.
+     */
+    public fun widgetTick(
+        item: ListItem,
+        actor: ItemActor,
+        rules: ListRules,
+    ): String {
+        if (!actor.canEdit) return TICK_REFUSED
+        if (item.isChecked) return if (canUntick(item, actor, rules)) TICK_ALLOWED else TICK_REFUSED
+        return when (tick(item, actor, rules)) {
+            TickOutcome.ALLOWED -> TICK_ALLOWED
+            TickOutcome.PENDING -> TICK_PENDING
+            TickOutcome.REFUSED -> TICK_REFUSED
+        }
+    }
+
+    public const val TICK_ALLOWED: String = "allowed"
+    public const val TICK_PENDING: String = "pending"
+    public const val TICK_REFUSED: String = "refused"
 
     /** Withdrawing a pending tick: the ticker, or an admin who reviews it. */
     public fun canWithdraw(

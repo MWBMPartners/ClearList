@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
@@ -36,10 +35,19 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.NowNextData
+import com.mwbm.clearlist.core.designsystem.Contrast
+import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.featureslogic.NowNext
 import com.mwbm.clearlist.core.featureslogic.NowNextWidgetContent
 import com.mwbm.clearlist.core.platform.AppEntry
+import com.mwbm.clearlist.widget.theme.LookStyle
+import com.mwbm.clearlist.widget.theme.WidgetLook
+import com.mwbm.clearlist.widget.theme.WidgetStateKeys
+import com.mwbm.clearlist.widget.theme.WidgetStyleChoice
+import com.mwbm.clearlist.widget.theme.WidgetStyleResolver
+import com.mwbm.clearlist.widget.theme.resolve
 import dagger.hilt.android.EntryPointAccessors
 import java.time.Instant
 import java.util.Locale
@@ -68,13 +76,17 @@ public class TripNowNextWidget : GlanceAppWidget() {
         val graph = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
         val feed = graph.nowNextFeed().data
         val clock = graph.clock()
+        val settings = graph.appSettings()
         val initial = graph.nowNextFeed().current()
         provideContent {
             val data by feed.collectAsState(initial)
+            val appStyle by settings.flow(AppSetting.APP_STYLE).collectAsState(settings[AppSetting.APP_STYLE])
+            val state = currentState<Preferences>()
             // Read on every redraw ([ClearlistWidget.REDRAWN] changes for redraws that are only about time).
-            currentState<Preferences>()[ClearlistWidget.REDRAWN]
+            state[ClearlistWidget.REDRAWN]
             val now = clock.instant()
-            NowNextBody(nowNextContent(data, now), now)
+            val look = WidgetStyleResolver.look(WidgetStyleChoice.fromRaw(state[WidgetStateKeys.STYLE]), appStyle.raw)
+            NowNextBody(nowNextContent(data, now), now, look)
         }
     }
 
@@ -137,28 +149,20 @@ internal const val NOW_NEXT_TIMER_TAG: String = "now-next-timer"
 internal fun NowNextBody(
     content: NowNextWidgetContent?,
     now: Instant,
+    look: WidgetLook = WidgetLook.NATIVE,
 ) {
     val medium = LocalSize.current.width >= ClearlistWidget.WIDE
-    WidgetFrame {
-        if (content == null) NowNextEmpty() else NowNextFilled(content, now, medium)
+    val skin = rememberSkin(look, content?.accentColorHex ?: NOW_NEXT_EMPTY_HEX)
+    WidgetFrame(skin) {
+        if (content == null) NowNextEmpty(skin) else NowNextFilled(skin, content, now, medium)
     }
 }
 
+/** What the empty widget colours itself with when there's no trip: Indigo, the app's own colour. */
+private const val NOW_NEXT_EMPTY_HEX = "#5856D6"
+
 private fun Context.isNight(): Boolean =
     resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-
-/** WCAG contrast of two colours. */
-private fun contrast(
-    a: Color,
-    b: Color,
-): Double {
-    fun channel(v: Float): Double = v.toDouble().let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
-
-    fun luminance(c: Color) = 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
-    val x = luminance(a)
-    val y = luminance(b)
-    return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
-}
 
 /**
  * The trip's colour as readable text on the widget (iOS `AccentContrast.readable(hex, on: black or white)`): mixed toward
@@ -167,27 +171,45 @@ private fun contrast(
 internal fun readableAccent(
     hex: String,
     dark: Boolean,
-): Color {
-    val accent = WidgetColors.accent(hex)
-    val background = if (dark) Color.Black else Color.White
-    if (contrast(accent, background) >= 3.0) return accent
-    val toward = if (dark) Color.White else Color.Black
-    for (step in 1..50) {
-        val candidate = lerp(accent, toward, step * 0.02f)
-        if (contrast(candidate, background) >= 3.0) return candidate
+): Color = readableAccent(hex, if (dark) Color.Black else Color.White)
+
+/** The trip's colour as text on [background]: the same steps, toward black on a light ground and white on a dark one. */
+internal fun readableAccent(
+    hex: String,
+    background: Color,
+): Color =
+    Contrast
+        .readable(
+            Rgb.fromHex(hex),
+            Rgb(background.red.toDouble(), background.green.toDouble(), background.blue.toDouble()),
+            3.0,
+        ).toColor()
+
+/**
+ * The big line's colour: Ledger's ink and Tint's white (no list colour is drawn on them), Native's and Material You's trip
+ * colour readable on black or white as iOS draws it, Soft's and Compact's readable on their own container.
+ */
+private fun bigColor(
+    skin: WidgetSkin,
+    context: Context,
+    hex: String,
+): Color =
+    when (skin.look.style) {
+        LookStyle.LEDGER, LookStyle.TINT -> skin.palette.text.resolve(context)
+        LookStyle.NATIVE, LookStyle.MATERIAL_YOU -> readableAccent(hex, context.isNight())
+        LookStyle.SOFT, LookStyle.COMPACT -> readableAccent(hex, skin.palette.container.resolve(context))
     }
-    return toward
-}
 
 @Composable
 private fun NowNextFilled(
+    skin: WidgetSkin,
     content: NowNextWidgetContent,
     now: Instant,
     medium: Boolean,
 ) {
     val context = LocalContext.current
-    val accent = readableAccent(content.accentColorHex, context.isNight())
-    val secondary = TextStyle(color = WidgetColors.secondary, fontSize = fixed(12f))
+    val accent = bigColor(skin, context, content.accentColorHex)
+    val secondary = TextStyle(color = skin.palette.textSecondary, fontSize = fixed(12f))
     Column(modifier = GlanceModifier.fillMaxSize().semantics { testTag = NOW_NEXT_TAG }.clickable(openList(context, content.link))) {
         Text(
             "${content.tripEmoji} ${content.caption}",
@@ -196,7 +218,7 @@ private fun NowNextFilled(
             modifier = GlanceModifier.semantics { testTag = NOW_NEXT_CAPTION_TAG },
         )
         Spacer(GlanceModifier.height(4.dp))
-        BigLine(content, now, accent, stacked = !medium)
+        BigLine(skin, content, now, accent, stacked = !medium)
         content.journey?.let {
             Spacer(GlanceModifier.height(4.dp))
             Text(it, style = secondary, maxLines = 1, modifier = GlanceModifier.semantics { testTag = NOW_NEXT_JOURNEY_TAG })
@@ -206,7 +228,7 @@ private fun NowNextFilled(
                 Spacer(GlanceModifier.defaultWeight())
                 Text(
                     context.getString(R.string.now_next_then, it.planName, it.startText),
-                    style = TextStyle(color = WidgetColors.secondary, fontSize = fixed(13f)),
+                    style = TextStyle(color = skin.palette.textSecondary, fontSize = fixed(13f)),
                     maxLines = 1,
                     modifier = GlanceModifier.fillMaxWidth().semantics { testTag = NOW_NEXT_THEN_TAG },
                 )
@@ -221,13 +243,14 @@ private fun NowNextFilled(
  */
 @Composable
 private fun BigLine(
+    skin: WidgetSkin,
     content: NowNextWidgetContent,
     now: Instant,
     accent: Color,
     stacked: Boolean,
 ) {
     val context = LocalContext.current
-    val style = TextStyle(color = ColorProvider(accent), fontSize = fixed(22f), fontWeight = FontWeight.Bold)
+    val style = skin.countStyle(ColorProvider(accent), fixed(22f))
     val until = content.countdownTo
     val words =
         when (content.phase) {
@@ -258,19 +281,19 @@ private fun BigLine(
 
 /** Nothing coming up (iOS's empty state): the two lines, opening the app. */
 @Composable
-private fun NowNextEmpty() {
+private fun NowNextEmpty(skin: WidgetSkin) {
     val context = LocalContext.current
     val open = startActivity(AppEntry.launchIntent(context) ?: android.content.Intent())
     Column(modifier = GlanceModifier.fillMaxSize().semantics { testTag = NOW_NEXT_TAG }.clickable(open)) {
         Text(
             context.getString(R.string.now_next_empty),
-            style = TextStyle(color = WidgetColors.label, fontSize = fixed(17f), fontWeight = FontWeight.Bold),
+            style = TextStyle(color = skin.palette.text, fontSize = fixed(17f), fontWeight = FontWeight.Bold),
             maxLines = 2,
         )
         Spacer(GlanceModifier.height(4.dp))
         Text(
             context.getString(R.string.now_next_empty_caption),
-            style = TextStyle(color = WidgetColors.secondary, fontSize = fixed(12f)),
+            style = TextStyle(color = skin.palette.textSecondary, fontSize = fixed(12f)),
         )
     }
 }

@@ -40,8 +40,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// Smart Inbox: each time the app comes to the foreground it sends what the outbox is holding and reads the
-    /// inbox's state (only once smart filing is on).
-    func applicationDidBecomeActive(_ application: UIApplication) {
+    /// inbox's state (only once smart filing is on). A SwiftUI app has scenes, so UIKit never calls
+    /// `applicationDidBecomeActive`; `ContentView` calls this when its scene phase turns active.
+    static func inboxForeground() {
         let scope = try? AppGroupService.activeAccountScope()
         InboxUploader.drainOnForeground(scope: scope)
         InboxStore.foregroundIfEnabled(scope: scope)
@@ -160,6 +161,7 @@ struct ClearlistApp: App {
     init() {
         AppFonts.register()
         Theme.applyChrome()
+        StyleStore.mirrorToWidgets()
         #if DEBUG && canImport(UIKit)
         UITestLinkPreviewSeed.seedIfRequested()
         #endif

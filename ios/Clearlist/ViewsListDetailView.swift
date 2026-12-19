@@ -366,6 +366,7 @@ struct ListDetailView: View {
             if list.isSharedRemotely { SharedBills.shared.open(listID: list.id) }
         }
         .task(id: openBillID) { await openRequestedBill() }
+        .task(id: list.id) { await runOpenAction() }
         #if DEBUG
         .task {
             guard StyleGallery.screen != nil else { return }
@@ -2067,6 +2068,28 @@ struct ListDetailView: View {
             syncEngine.pushItem(item, listID: list.id)
         } else {
             Task { try? await syncEngine.reviewTicks([item], in: list, action: .withdraw) }
+        }
+    }
+
+    // MARK: Open actions (widget links, docs/widgets/DESIGN.md W21)
+
+    /// What `clearlist://add`, `shop` or `review` asked for once this list is up: the add bar with the keyboard (or the
+    /// refusal, when the rules no longer let the person add), Shopping Mode, or the Ticks to Approve sheet (admins).
+    private func runOpenAction() async {
+        guard let action = ListOpenAction.consume(for: list.id) else { return }
+        // After the push settles: a focus or a sheet asked for during a navigation transition is dropped.
+        do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        switch action {
+        case .add:
+            guard !isReadOnlyShare else { return }
+            if canAddItems { focusAddBar = true } else { showTemplateToast(ItemRules.addRefusal) }
+        case .shop:
+            guard list.listType == .grocery, !list.isTemplate, !isReadOnlyShare, list.uncheckedCount > 0 else { return }
+            showShoppingMode = true
+        case .review:
+            guard list.isSharedRemotely, ItemRules.canReview(ruleActor) else { return }
+            showPendingSheet = true
         }
     }
 

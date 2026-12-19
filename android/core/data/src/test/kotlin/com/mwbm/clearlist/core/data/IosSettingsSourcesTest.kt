@@ -167,6 +167,21 @@ class IosSettingsSourcesTest {
             // UtilitiesAppGroup.swift (M9a): the widget's snapshot of upcoming plans in the App Group; Android's widget reads
             // NowNextFeed in-process (PLAN §2.3).
             "clearlist.tripNowNext" to "App Group snapshot, not ported",
+            // Widgets P2 (docs/widgets/DESIGN.md section 4.1): App Group snapshots and queues; Android's widgets read Room in-process.
+            "clearlist.widgetStyle" to "App Group snapshot, not ported",
+            "clearlist.widgetGroups" to "App Group snapshot, not ported",
+            "clearlist.widgetInbox" to "App Group snapshot, not ported",
+            "clearlist.widgetNotices" to "App Group snapshot, not ported",
+            "clearlist.reviewQueue" to "App Group inbox",
+            // Watch Phase 3 (docs/widgets/DESIGN.md W32, W33): the phone's App Group queues for a Watch's adds and reviews, and the
+            // fingerprint and time of the last complication transfer. Android's phone applies a watch's add or review in-process
+            // (StoreWatchAdds, CompanionReviews), and Wear OS has no complication transfer to ration.
+            "clearlist.watchAddQueue" to "App Group inbox",
+            "clearlist.watchReviewQueue" to "App Group inbox",
+            "clearlist.watch.complicationFingerprint" to "WatchConnectivity complication transfer, not on Wear OS",
+            "clearlist.watch.complicationSentAt" to "WatchConnectivity complication transfer, not on Wear OS",
+            // The list a link opened gets its request handed off by HomeView; Android binds it to the list in clearlist.openListAction.
+            "clearlist.listActionHandOff" to "UserDefaults hand-off, not ported",
             // ServicesTripSeed.swift, ViewsLeavePromptCard.swift (M9a T2b): iOS UI-test launch flags.
             "clearlist.uiTestSeedTripToday" to "iOS UI-test launch flag",
             "clearlist.uiTestLeavePrompt" to "iOS UI-test launch flag",
@@ -198,6 +213,12 @@ class IosSettingsSourcesTest {
             "clearlist.supabaseSessionRefreshed" to "notification name",
         )
 
+    /**
+     * Settings Android keeps that iOS has no key for: iOS opens a group by writing the group's id to `clearlist.openListID`, where
+     * Android's group page is its own route (docs/widgets/DESIGN.md W21), so `clearlist://group` leaves its request here; the inbox's push-tap request is ShellViewModel's, so `clearlist://inbox` leaves its own flag.
+     */
+    private val androidOnly: Set<String> = setOf("clearlist.openGroupID", "clearlist.openInboxLink")
+
     /** Every `"clearlist.…` literal: a whole key, or the fixed start of one built with `\(…)`. */
     private val iosKeys: Set<String> by lazy {
         sources.values.flatMapTo(sortedSetOf()) { text -> KEY_LITERAL.findAll(text).map { it.groupValues[1] } }
@@ -208,7 +229,7 @@ class IosSettingsSourcesTest {
         val settings = AppSetting.ALL.map { it.key }.toSet()
         val placed = settings + keptElsewhere.keys + iosOnly.keys
         assertEquals(emptySet(), iosKeys - placed, "iOS keys with no Android decision")
-        assertEquals(emptySet(), placed - iosKeys, "listed here but not used by iOS")
+        assertEquals(emptySet(), placed - iosKeys - androidOnly, "listed here but not used by iOS")
         assertEquals(emptySet(), settings.intersect(keptElsewhere.keys + iosOnly.keys))
     }
 

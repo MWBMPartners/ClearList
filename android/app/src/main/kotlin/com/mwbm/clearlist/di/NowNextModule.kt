@@ -58,7 +58,7 @@ object NowNextModule {
         clock: Clock,
         @ProcessLifecycle lifecycle: Lifecycle,
     ): NowNextNotices {
-        val platform = AndroidNowNext(context, NowNextReceiver::class.java)
+        val platform = AndroidNowNext(context, NowNextReceiver::class.java) { settings[AppSetting.APP_STYLE].raw }
         return NowNextNotices(
             feed = feed.data,
             surface = platform,

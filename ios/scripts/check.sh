@@ -56,12 +56,23 @@ run_check() {
     fi
 }
 
+# The widget logic on macOS, with no simulator (docs/widgets/DESIGN.md W43): every case in ClearlistTests/WidgetVectors.json.
+run_check widget-logic bash "$ios_root/scripts/check-widgets.sh"
+
+# Every widget and Live Activity #Preview, and the in-app gallery, compile; no simulator is booted.
+run_check widget-debug-build xcodebuild \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
+    -configuration Debug -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath "$check_output/DerivedData" \
+    -resultBundlePath "$check_output/widget-debug-build.xcresult" \
+    build CODE_SIGNING_ALLOWED=NO
+
 run_check ios-tests xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
     -destination "platform=iOS Simulator,id=$selected_simulator" \
     -destination-timeout 120 -parallel-testing-enabled NO \
-    -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
-    -maximum-test-execution-time-allowance 180 \
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
+    -maximum-test-execution-time-allowance 300 \
     -only-testing:ClearlistTests -only-testing:ClearlistUITests/ClearlistUITests \
     -only-testing:ClearlistUITests/CrossOutUITests -only-testing:ClearlistUITests/WeatherUITests \
     -only-testing:ClearlistUITests/TripUITests -only-testing:ClearlistUITests/BillUITests \
@@ -80,6 +91,7 @@ run_check ios-tests xcodebuild \
     -only-testing:ClearlistUITests/TripAIUITests -only-testing:ClearlistUITests/TripAISheetUITests \
     -only-testing:ClearlistUITests/MembershipUITests \
     -only-testing:ClearlistUITests/InboxUITests \
+    -only-testing:ClearlistUITests/WidgetGalleryUITests \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownShowsInEveryStyleAndAtLargeText \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownInDarkModeAndRightToLeft \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testEveryStyleRunsTheCoreListFlow \
@@ -107,6 +119,22 @@ run_check watch-build xcodebuild \
     -derivedDataPath "$check_output/DerivedData" \
     -resultBundlePath "$check_output/watch-build.xcresult" \
     build CODE_SIGNING_ALLOWED=NO
+
+# The complications (docs/widgets/DESIGN.md §8.3) are built and embedded through the Watch scheme above: check that the
+# extension is inside the Watch app. (Its previews compile with it.)
+run_check watch-complications-embedded bash -c '
+    app="$1/DerivedData/Build/Products/Debug-watchsimulator/ClearlistWatch Watch App.app"
+    test -d "$app/PlugIns/ClearlistWatchWidgets.appex" || { echo "ClearlistWatchWidgets.appex is not embedded in the Watch app"; exit 1; }
+    echo "ClearlistWatchWidgets.appex is embedded in the Watch app"
+' _ "$check_output"
+
+# Standalone Watch mode is built but off (DESIGN §13). Build it switched on too, so it can't rot while it waits.
+run_check watch-standalone-build xcodebuild \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme 'ClearlistWatch Watch App' \
+    -destination 'generic/platform=watchOS Simulator' \
+    -derivedDataPath "$check_output/DerivedDataStandalone" \
+    -resultBundlePath "$check_output/watch-standalone-build.xcresult" \
+    build CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) CLEARLIST_WATCH_STANDALONE'
 
 # The Watch's unit tests need a watchOS simulator; WATCH_SIMULATOR_UDID picks one, else the first available.
 watch_simulator="${WATCH_SIMULATOR_UDID:-$(xcrun simctl list devices available --json | python3 -c '

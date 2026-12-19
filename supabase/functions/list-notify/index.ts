@@ -8,7 +8,8 @@
  *   "James is at the shop. Add anything you need now."
  *   "James on Cake: “the gluten-free one”"
  * The database decides what happened and who hears it, at most once a minute
- * per person, list and kind (see 20261018120000_shared_list_push). Handler:
+ * per person, list and kind (see 20261018120000_shared_list_push), and every
+ * 5 s for a Live Activity's counts (kind "progress", 20261220100000). Handler:
  * ./handler.ts, Apple: ./apns.ts, Android: ./fcm.ts.
  *
  * REQUEST  (POST /functions/v1/list-notify)
@@ -29,6 +30,12 @@
  *       "Alex says they paid you £23.40" (to the one who confirms it) / "Sam confirmed your £23.40" /
  *       "Sam hasn't received your £23.40 yet" (to the payer); once per step of a payment, from its recorder
  *       or the one who answered it (clearlist_prepare_settlement_notification, 20261107170000)
+ *   { "listId": "<uuid>", "kind": "progress" }
+ *       A shopping Live Activity's counts, not an alert: every other member who has a live activity on the list
+ *       (clearlist_register_live_activity, 20261220100000) gets {checkedCount, totalItems} for its lists. iPhone:
+ *       an APNs Live Activity update by the activity's token (push-type liveactivity, priority 10 when the list is
+ *       done, else 5); Android: a sealed FCM data message, category "live", only to a device with a push key.
+ *       No name or id in clear. At most once per 5 s per list and actor (clearlist_prepare_live_update).
  *
  * RESPONSES
  *   200 { "sent": <alerts delivered> }   (0 when there was nothing new)

@@ -392,6 +392,8 @@ final class SharedListSyncEngine: ObservableObject {
                 await self.supabase.refreshIfNeeded()
                 await self.reconcileAllShared()
                 await self.flushQueues()
+                // The Chores widget's queued approvals (W19).
+                await CompanionReview.drain(accountScope: self.supabase.accountScope)
                 await self.catchUpBills()
                 await self.catchUpVotes()
             }
@@ -505,11 +507,17 @@ final class SharedListSyncEngine: ObservableObject {
         state.canTransfer = false
         membersStateByList[listID] = state
         membersByList[listID] = state.shareMembers
-        if let list = fetchList(listID) {
+        if let list = fetchList(listID) ?? seededList(listID) {
             setTreeShareRole("editor", of: list)
             noteOwner(target, of: list)
         }
         dropInviteLinks(of: listID)
+    }
+
+    /// A list the gallery seeded for the UI tests' signed-out account (`uitest-votes`): `fetchList` only finds the
+    /// signed-in account's, so a seeded transfer looks here too and the sheet's own list changes with it.
+    private func seededList(_ listID: UUID) -> ClearList? {
+        allLists().first { $0.id == listID && $0.isSharedRemotely && $0.sharedAccountScope == "uitest-votes" }
     }
 
     private func seedChangeMember(path: String, body: [String: Any], member: ListShareMember, listID: UUID) {
@@ -1391,6 +1399,7 @@ final class SharedListSyncEngine: ObservableObject {
         }
         let delete = QueuedDelete(itemID: item.id.uuidString, listID: list.id.uuidString)
         let name = item.name, emoji = item.emoji
+        noteProgress(in: list, listID: list.id)
         identifierIndex.removeValue(forKey: item.persistentModelID)
         lastAppliedRemoteHash.removeValue(forKey: item.id)
         remotelyDeletedIDs.insert(item.id)   // didSave's delete pass must skip it
@@ -1420,12 +1429,25 @@ final class SharedListSyncEngine: ObservableObject {
         let fields = outgoingFields(item)
         let baseline = itemPushCoordinator.sentFields[itemID] ?? serverFields[itemID]
         noteAlerts(item, fields: fields, baseline: baseline, listID: listID)
+        noteProgress(item, listID: listID)
         itemJournal.record(itemID: itemID, listID: listID, fields: fields, baseline: baseline)
         // Journal before starting I/O: suspension or termination must not lose
         // edits merely because the request hasn't failed yet.
         enqueueUpsert(itemID)
         persistQueues()
         launch { [self] in await sendQueuedItem(itemID) }
+    }
+
+    /// A local edit on a shared list changes the counts a shopper's Live Activity shows (W28): `ListAlerts` asks the
+    /// server to send them once the list has been quiet for 3 s. Not for a viewer, and not for a trip's plans.
+    private func noteProgress(_ item: ListItem, listID: UUID) {
+        guard let list = item.list else { return }
+        noteProgress(in: list, listID: listID)
+    }
+
+    private func noteProgress(in list: ClearList, listID: UUID) {
+        guard list.isSharedRemotely, !list.isSharedViewer, !list.isTripNode else { return }
+        ListAlerts.shared.listChanged(listID: listID)
     }
 
     /// What this edit tells the list's other members: a tick, an item given
@@ -2567,6 +2589,11 @@ final class SharedListSyncEngine: ObservableObject {
                 // The owner changed our role: apply it now, not at the next
                 // foreground (a demoted editor would keep queuing refused writes).
                 applyOwnRole(own.role, of: list, ownerID: ownerID)
+            } else if let groupID = list.groupID, !ownShareListIDs.contains(listID),
+                      let group = fetchList(groupID), group.isSharedRemotely, group.shareRole != "revoked" {
+                // Held only through its group (§3.7): there is no row of our own on the list to lose. The group's
+                // pull lets go of the list once it is deleted or taken out.
+                return
             } else if list.shareRole != "owner" {
                 // Our own row vanished and we're not the owner: we've been removed.
                 handleRevocation(listID: listID)
@@ -3287,6 +3314,14 @@ final class SharedListSyncEngine: ObservableObject {
             launch { [self] in _ = try? await supabase.notifyList(listID: listID, kind: "reviewed", itemIDs: []) }
         }
         await refreshActivity(listID: list.id)
+    }
+
+    /// A review made outside a list screen (the Chores widget, docs/widgets/DESIGN.md W18): pull the list's items, and tell
+    /// the people who ticked, as `reviewTicks` does.
+    func refreshItemsAfterCompanionReview(listID: UUID, handled: Int) async {
+        if let list = fetchList(listID) { await refreshItems(of: list) }
+        if handled > 0 { _ = try? await supabase.notifyList(listID: listID, kind: "reviewed", itemIDs: []) }
+        await refreshActivity(listID: listID)
     }
 
     /// A full pull of one list's items (after a restore, a review, or a refusal).

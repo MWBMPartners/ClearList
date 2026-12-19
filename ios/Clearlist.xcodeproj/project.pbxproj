@@ -15,6 +15,9 @@
 		874810032F4F0DFB00A4B6CF /* ClearlistWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 87480FF12F4F0DF900A4B6CF /* ClearlistWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		87A0000A2F6000000A4B6C03 /* ClearlistSafari.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 87A0000A2F6000000A4B6C02 /* ClearlistSafari.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		87B0000A2F6100000A4B6C03 /* ClearlistNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 87B0000A2F6100000A4B6C02 /* ClearlistNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		87D0000A2F8000000A4B6C03 /* ClearlistWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 87D0000A2F8000000A4B6C02 /* ClearlistWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		87D0000A2F8000000A4B6C11 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 87480FF32F4F0DF900A4B6CF /* WidgetKit.framework */; };
+		87D0000A2F8000000A4B6C12 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 87480FF52F4F0DF900A4B6CF /* SwiftUI.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -81,6 +84,13 @@
 			remoteGlobalIDString = 87B0000A2F6100000A4B6C01;
 			remoteInfo = ClearlistNotificationService;
 		};
+		87D0000A2F8000000A4B6C0C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 87480F3E2F4E339B00A4B6CF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 87D0000A2F8000000A4B6C01;
+			remoteInfo = ClearlistWatchWidgets;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -109,6 +119,17 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		87D0000A2F8000000A4B6C04 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				87D0000A2F8000000A4B6C03 /* ClearlistWatchWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -126,6 +147,7 @@
 		874810112F4F129100A4B6CF /* ClearlistWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClearlistWidgetExtension.entitlements; sourceTree = "<group>"; };
 		87A0000A2F6000000A4B6C02 /* ClearlistSafari.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClearlistSafari.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		87B0000A2F6100000A4B6C02 /* ClearlistNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClearlistNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		87D0000A2F8000000A4B6C02 /* ClearlistWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClearlistWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -133,8 +155,12 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				ModelsEnums.swift,
+				ModelsItemRules.swift,
 				UtilitiesAppGroup.swift,
 				UtilitiesExtensions.swift,
+				UtilitiesStyleCore.swift,
+				UtilitiesStyleTokens.swift,
+				UtilitiesWidgetModels.swift,
 			);
 			target = 8734136E2F51E477004CCE74 /* ClearlistWatch Watch App */;
 		};
@@ -186,14 +212,61 @@
 			);
 			target = 87480FF02F4F0DF900A4B6CF /* ClearlistWidgetExtension */;
 		};
+		87C0000A2F7000000A4B6C01 /* Exceptions for "ClearlistWidget" folder in "Clearlist" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ChoresWidget.swift,
+				ClearlistWidget.swift,
+				ClearlistWidgetViews.swift,
+				EventCountdownActivityWidget.swift,
+				GroupWidget.swift,
+				InboxWidget.swift,
+				SelectGroupIntent.swift,
+				SelectListIntent.swift,
+				ShoppingActivityViews.swift,
+				TodayWidget.swift,
+				TripNowNextLiveActivity.swift,
+				TripNowNextWidget.swift,
+				WidgetComponents.swift,
+				WidgetLook.swift,
+				WidgetSections.swift,
+			);
+			target = 87480F452F4E339B00A4B6CF /* Clearlist */;
+		};
 		8748100F2F4F0E3900A4B6CF /* Exceptions for "Clearlist" folder in "ClearlistWidgetExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				AppIntentsApproveTicksIntent.swift,
+				AppIntentsControlIntents.swift,
 				AppIntentsToggleItemIntent.swift,
+				ModelsItemRules.swift,
 				ModelsShoppingActivity.swift,
 				UtilitiesAppGroup.swift,
 				UtilitiesCurrency.swift,
+				UtilitiesDeepLinkRoute.swift,
 				UtilitiesExtensions.swift,
+				UtilitiesStyleCore.swift,
+				UtilitiesStyleTokens.swift,
+				UtilitiesWidgetModels.swift,
+				Fonts/DMSans-Bold.ttf,
+				Fonts/DMSans-Medium.ttf,
+				Fonts/DMSans-Regular.ttf,
+				Fonts/DMSans-SemiBold.ttf,
+				Fonts/Figtree-Bold.ttf,
+				Fonts/Figtree-Medium.ttf,
+				Fonts/Figtree-Regular.ttf,
+				Fonts/Figtree-SemiBold.ttf,
+				Fonts/IBMPlexMono-Medium.ttf,
+				Fonts/IBMPlexMono-Regular.ttf,
+				Fonts/IBMPlexSans-Medium.ttf,
+				Fonts/IBMPlexSans-Regular.ttf,
+				Fonts/IBMPlexSans-SemiBold.ttf,
+				Fonts/JetBrainsMono-Medium.ttf,
+				Fonts/JetBrainsMono-Regular.ttf,
+				Fonts/Manrope-Bold.ttf,
+				Fonts/Manrope-Medium.ttf,
+				Fonts/Manrope-Regular.ttf,
+				Fonts/Manrope-SemiBold.ttf,
 			);
 			target = 87480FF02F4F0DF900A4B6CF /* ClearlistWidgetExtension */;
 		};
@@ -239,6 +312,34 @@
 			);
 			target = 87B0000A2F6100000A4B6C01 /* ClearlistNotificationService */;
 		};
+		87D0000A2F8000000A4B6C09 /* Exceptions for "ClearlistWatchWidgets" folder in "ClearlistWatchWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ClearlistWatchWidgets.entitlements,
+				Info.plist,
+			);
+			target = 87D0000A2F8000000A4B6C01 /* ClearlistWatchWidgets */;
+		};
+		87D0000A2F8000000A4B6C0A /* Exceptions for "Clearlist" folder in "ClearlistWatchWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ModelsItemRules.swift,
+				UtilitiesAppGroup.swift,
+				UtilitiesExtensions.swift,
+				UtilitiesStyleCore.swift,
+				UtilitiesStyleTokens.swift,
+				UtilitiesWidgetModels.swift,
+			);
+			target = 87D0000A2F8000000A4B6C01 /* ClearlistWatchWidgets */;
+		};
+		87D0000A2F8000000A4B6C0B /* Exceptions for "ClearlistWatch Watch App" folder in "ClearlistWatchWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				WatchLook.swift,
+				WatchModels.swift,
+			);
+			target = 87D0000A2F8000000A4B6C01 /* ClearlistWatchWidgets */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -246,6 +347,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				873413A12F51E4A5004CCE74 /* Exceptions for "ClearlistWatch Watch App" folder in "ClearlistWatch Watch App" target */,
+				87D0000A2F8000000A4B6C0B /* Exceptions for "ClearlistWatch Watch App" folder in "ClearlistWatchWidgets" target */,
 			);
 			path = "ClearlistWatch Watch App";
 			sourceTree = "<group>";
@@ -269,6 +371,7 @@
 				87B0000A2F6100000A4B6C07 /* Exceptions for "Clearlist" folder in "ClearlistNotificationService" target */,
 				8748100F2F4F0E3900A4B6CF /* Exceptions for "Clearlist" folder in "ClearlistWidgetExtension" target */,
 				8734139B2F51E4A5004CCE74 /* Exceptions for "Clearlist" folder in "ClearlistWatch Watch App" target */,
+				87D0000A2F8000000A4B6C0A /* Exceptions for "Clearlist" folder in "ClearlistWatchWidgets" target */,
 			);
 			path = Clearlist;
 			sourceTree = "<group>";
@@ -295,6 +398,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				874810072F4F0DFB00A4B6CF /* Exceptions for "ClearlistWidget" folder in "ClearlistWidgetExtension" target */,
+				87C0000A2F7000000A4B6C01 /* Exceptions for "ClearlistWidget" folder in "Clearlist" target */,
 			);
 			path = ClearlistWidget;
 			sourceTree = "<group>";
@@ -313,6 +417,14 @@
 				87B0000A2F6100000A4B6C06 /* Exceptions for "ClearlistNotificationService" folder in "ClearlistNotificationService" target */,
 			);
 			path = ClearlistNotificationService;
+			sourceTree = "<group>";
+		};
+		87D0000A2F8000000A4B6C08 /* ClearlistWatchWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				87D0000A2F8000000A4B6C09 /* Exceptions for "ClearlistWatchWidgets" folder in "ClearlistWatchWidgets" target */,
+			);
+			path = ClearlistWatchWidgets;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -391,6 +503,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		87D0000A2F8000000A4B6C06 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				87D0000A2F8000000A4B6C11 /* WidgetKit.framework in Frameworks */,
+				87D0000A2F8000000A4B6C12 /* SwiftUI.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -405,6 +526,7 @@
 				87A0000A2F6000000A4B6C08 /* ClearlistSafari */,
 				87B0000A2F6100000A4B6C08 /* ClearlistNotificationService */,
 				87480FF72F4F0DF900A4B6CF /* ClearlistWidget */,
+				87D0000A2F8000000A4B6C08 /* ClearlistWatchWidgets */,
 				873413702F51E477004CCE74 /* ClearlistWatch Watch App */,
 				8734137E2F51E478004CCE74 /* ClearlistWatch Watch AppTests */,
 				873413882F51E479004CCE74 /* ClearlistWatch Watch AppUITests */,
@@ -422,6 +544,7 @@
 				87480FD62F4F050800A4B6CF /* ClearlistShare.appex */,
 				87A0000A2F6000000A4B6C02 /* ClearlistSafari.appex */,
 				87B0000A2F6100000A4B6C02 /* ClearlistNotificationService.appex */,
+				87D0000A2F8000000A4B6C02 /* ClearlistWatchWidgets.appex */,
 				87480FF12F4F0DF900A4B6CF /* ClearlistWidgetExtension.appex */,
 				8734136F2F51E477004CCE74 /* ClearlistWatch Watch App.app */,
 				8734137B2F51E478004CCE74 /* ClearlistWatch Watch AppTests.xctest */,
@@ -450,10 +573,12 @@
 				8734136B2F51E477004CCE74 /* Sources */,
 				8734136C2F51E477004CCE74 /* Frameworks */,
 				8734136D2F51E477004CCE74 /* Resources */,
+				87D0000A2F8000000A4B6C04 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				87D0000A2F8000000A4B6C0D /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				873413702F51E477004CCE74 /* ClearlistWatch Watch App */,
@@ -675,6 +800,28 @@
 			productReference = 87B0000A2F6100000A4B6C02 /* ClearlistNotificationService.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		87D0000A2F8000000A4B6C01 /* ClearlistWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 87D0000A2F8000000A4B6C0E /* Build configuration list for PBXNativeTarget "ClearlistWatchWidgets" */;
+			buildPhases = (
+				87D0000A2F8000000A4B6C05 /* Sources */,
+				87D0000A2F8000000A4B6C06 /* Frameworks */,
+				87D0000A2F8000000A4B6C07 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				87D0000A2F8000000A4B6C08 /* ClearlistWatchWidgets */,
+			);
+			name = ClearlistWatchWidgets;
+			packageProductDependencies = (
+			);
+			productName = ClearlistWatchWidgets;
+			productReference = 87D0000A2F8000000A4B6C02 /* ClearlistWatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -736,6 +883,7 @@
 				87A0000A2F6000000A4B6C01 /* ClearlistSafari */,
 				87B0000A2F6100000A4B6C01 /* ClearlistNotificationService */,
 				87480FF02F4F0DF900A4B6CF /* ClearlistWidgetExtension */,
+				87D0000A2F8000000A4B6C01 /* ClearlistWatchWidgets */,
 				8734136E2F51E477004CCE74 /* ClearlistWatch Watch App */,
 				8734137A2F51E478004CCE74 /* ClearlistWatch Watch AppTests */,
 				873413842F51E478004CCE74 /* ClearlistWatch Watch AppUITests */,
@@ -808,6 +956,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		87B0000A2F6100000A4B6C0B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		87D0000A2F8000000A4B6C07 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -910,6 +1065,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		87D0000A2F8000000A4B6C05 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -958,6 +1120,11 @@
 			target = 87B0000A2F6100000A4B6C01 /* ClearlistNotificationService */;
 			targetProxy = 87B0000A2F6100000A4B6C04 /* PBXContainerItemProxy */;
 		};
+		87D0000A2F8000000A4B6C0D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 87D0000A2F8000000A4B6C01 /* ClearlistWatchWidgets */;
+			targetProxy = 87D0000A2F8000000A4B6C0C /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -995,7 +1162,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 9.6;
+				WATCHOS_DEPLOYMENT_TARGET = 26.2;
 			};
 			name = Debug;
 		};
@@ -1034,7 +1201,7 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				VALIDATE_PRODUCT = YES;
-				WATCHOS_DEPLOYMENT_TARGET = 9.6;
+				WATCHOS_DEPLOYMENT_TARGET = 26.2;
 			};
 			name = Release;
 		};
@@ -1710,6 +1877,69 @@
 			};
 			name = Release;
 		};
+		87D0000A2F8000000A4B6C0F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClearlistWatchWidgets/ClearlistWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 15;
+				DEVELOPMENT_TEAM = Y5XK559SV9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ClearlistWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mwbm.Clearlist.watchkitapp.WatchWidgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.2;
+			};
+			name = Debug;
+		};
+		87D0000A2F8000000A4B6C10 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClearlistWatchWidgets/ClearlistWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 15;
+				DEVELOPMENT_TEAM = Y5XK559SV9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ClearlistWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ClearList;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mwbm.Clearlist.watchkitapp.WatchWidgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 26.2;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1808,6 +2038,15 @@
 			buildConfigurations = (
 				87B0000A2F6100000A4B6C0C /* Debug */,
 				87B0000A2F6100000A4B6C0D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		87D0000A2F8000000A4B6C0E /* Build configuration list for PBXNativeTarget "ClearlistWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				87D0000A2F8000000A4B6C0F /* Debug */,
+				87D0000A2F8000000A4B6C10 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

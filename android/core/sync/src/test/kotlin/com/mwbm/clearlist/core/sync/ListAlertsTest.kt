@@ -18,6 +18,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** Ports of iOS ListAlertsTests and CollaborationExtrasTests.noteBatchesRemoveOnlyWhatWasSent, plus the batching timers (SYNC_SPEC §8.3). */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -64,12 +65,28 @@ class ListAlertsTest {
         }
 
         override fun hasUnsentItems(listId: UUID): Boolean = listId in unsent
+
+        val live = mutableListOf<Pair<String, List<UUID>>>()
+        val liveEnded = mutableListOf<String>()
+
+        override suspend fun registerLiveActivity(
+            token: String,
+            listIds: List<UUID>,
+        ) {
+            live += token to listIds
+            if (fail) throw IOException("offline")
+        }
+
+        override suspend fun endLiveActivity(token: String) {
+            liveEnded += token
+            if (fail) throw IOException("offline")
+        }
     }
 
     private fun TestScope.alerts(
         host: FakeHost = FakeHost(),
         store: PreferenceStore = InMemoryPreferenceStore(),
-    ) = ListAlerts(store, host, backgroundScope)
+    ) = ListAlerts(store, host, backgroundScope, nowMillis = { testScheduler.currentTime })
 
     @Test
     fun `replies decide whether a batch is done, retried, dropped or kept`() {
@@ -397,5 +414,254 @@ class ListAlertsTest {
             assertEquals(ListAlerts.Outcome.Drop, alerts.tellShopping(list))
             assertEquals(2, host.calls.size)
             assertTrue(alerts.waiting.isEmpty)
+        }
+
+    // The progress reporter and the live registration (docs/widgets/DESIGN.md W28, W30)
+
+    @Test
+    fun `a burst of edits reports counts once, three seconds after the last, with no item ids`() =
+        runTest {
+            val host = FakeHost()
+            val alerts = alerts(host)
+            val list = UUID.randomUUID()
+            alerts.listChanged(list)
+            advanceTimeBy(2_000)
+            alerts.listChanged(list)
+            advanceTimeBy(2_999)
+            runCurrent()
+            assertTrue(host.calls.isEmpty())
+            advanceTimeBy(1)
+            runCurrent()
+            val call = host.calls.single()
+            assertEquals(ListAlertKind.PROGRESS, call.kind)
+            assertEquals(list, call.listId)
+            // Counts only: no item ids cross the network for progress.
+            assertTrue(call.itemIds.isEmpty())
+            assertTrue(alerts.waiting.isEmpty)
+        }
+
+    @Test
+    fun `each list has its own progress wait`() =
+        runTest {
+            val host = FakeHost()
+            val alerts = alerts(host)
+            val first = UUID.randomUUID()
+            val second = UUID.randomUUID()
+            alerts.listChanged(first)
+            alerts.listChanged(second)
+            advanceTimeBy(3_001)
+            runCurrent()
+            assertEquals(setOf(first, second), host.calls.map { it.listId }.toSet())
+        }
+
+    @Test
+    fun `too soon retries once after the server's wait at most ten seconds, and nothing else is retried`() =
+        runTest {
+            val host = FakeHost().apply { reply = { NotifyReply(429, """{"retryAfter":4}""") } }
+            val alerts = alerts(host)
+            alerts.listChanged(UUID.randomUUID())
+            advanceTimeBy(3_001)
+            runCurrent()
+            assertEquals(1, host.calls.size)
+            advanceTimeBy(4_001)
+            runCurrent()
+            // The retry also hears 429: it is not retried again.
+            assertEquals(2, host.calls.size)
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(2, host.calls.size)
+
+            val long = FakeHost().apply { reply = { NotifyReply(429, """{"retryAfter":99}""") } }
+            val other = alerts(long)
+            other.listChanged(UUID.randomUUID())
+            advanceTimeBy(3_000 + 9_999)
+            runCurrent()
+            assertEquals(1, long.calls.size)
+            advanceTimeBy(2)
+            runCurrent()
+            assertEquals(2, long.calls.size)
+        }
+
+    @Test
+    fun `any other reply or a network error is dropped`() =
+        runTest {
+            for (status in listOf(400, 403, 500, 503)) {
+                val host = FakeHost().apply { reply = { NotifyReply(status, "") } }
+                alerts(host).listChanged(UUID.randomUUID())
+                advanceTimeBy(100_000)
+                runCurrent()
+                assertEquals(1, host.calls.size, "$status")
+            }
+            val offline = FakeHost().apply { reply = { throw IOException("offline") } }
+            alerts(offline).listChanged(UUID.randomUUID())
+            advanceTimeBy(100_000)
+            runCurrent()
+            assertEquals(1, offline.calls.size)
+        }
+
+    @Test
+    fun `the limits are the designs`() {
+        assertEquals(3.seconds, ListAlerts.PROGRESS_PAUSE)
+        assertEquals(5.seconds, ListAlerts.PROGRESS_MIN_GAP)
+        assertEquals(10L, ListAlerts.PROGRESS_RETRY_CAP)
+    }
+
+    @Test
+    fun `the lists own edits are allowed to upload first but not forever`() =
+        runTest {
+            val list = UUID.randomUUID()
+            val host = FakeHost().apply { unsent += list }
+            val alerts = alerts(host)
+            alerts.listChanged(list)
+            advanceTimeBy(3_001)
+            runCurrent()
+            assertTrue(host.calls.isEmpty())
+            host.unsent.clear()
+            advanceTimeBy(3_001)
+            runCurrent()
+            assertEquals(1, host.calls.size)
+
+            // Still uploading: the first wait, then four more, and it reports anyway (iOS ListProgressTiming.uploadWaits).
+            val stuck = FakeHost().apply { unsent += list }
+            alerts(stuck).listChanged(list)
+            advanceTimeBy(3_000 * 4 + 1)
+            runCurrent()
+            assertTrue(stuck.calls.isEmpty())
+            advanceTimeBy(3_000)
+            runCurrent()
+            assertEquals(1, stuck.calls.size)
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals(1, stuck.calls.size)
+        }
+
+    @Test
+    fun `a short retry after is kept`() =
+        runTest {
+            val host = FakeHost().apply { reply = { NotifyReply(429, """{"retryAfter":4}""") } }
+            alerts(host).listChanged(UUID.randomUUID())
+            advanceTimeBy(3_000)
+            runCurrent()
+            assertEquals(1, host.calls.size)
+            advanceTimeBy(3_999)
+            runCurrent()
+            assertEquals(1, host.calls.size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(2, host.calls.size)
+        }
+
+    @Test
+    fun `a second report waits out the five second gap`() =
+        runTest {
+            val host = FakeHost()
+            val alerts = alerts(host)
+            val list = UUID.randomUUID()
+            alerts.listChanged(list)
+            advanceTimeBy(3_000)
+            runCurrent()
+            assertEquals(1, host.calls.size)
+            // Sent a moment ago, so the next wait is the rest of the 5 s gap, not the 3 s debounce.
+            alerts.listChanged(list)
+            advanceTimeBy(4_999)
+            runCurrent()
+            assertEquals(1, host.calls.size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(2, host.calls.size)
+        }
+
+    @Test
+    fun `a signed-out device reports nothing and nothing is saved`() =
+        runTest {
+            val store = InMemoryPreferenceStore()
+            val host = FakeHost().apply { isAuthenticated = false }
+            alerts(host, store).listChanged(UUID.randomUUID())
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertTrue(host.calls.isEmpty())
+            assertNull(store.getString(ListAlerts.PENDING_KEY))
+        }
+
+    @Test
+    fun `a signed-out device reports no progress`() =
+        runTest {
+            val host = FakeHost().apply { isAuthenticated = false }
+            alerts(host).listChanged(UUID.randomUUID())
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertTrue(host.calls.isEmpty())
+        }
+
+    @Test
+    fun `progress is not saved for a relaunch`() =
+        runTest {
+            val store = InMemoryPreferenceStore()
+            alerts(FakeHost(), store).listChanged(UUID.randomUUID())
+            assertTrue(alerts(FakeHost(), store).waiting.isEmpty)
+            assertTrue(store.getString(ListAlerts.PENDING_KEY) == null)
+        }
+
+    @Test
+    fun `the live registration sends the FCM token and the shared lists, once the device has a token`() =
+        runTest {
+            val host = FakeHost()
+            val alerts = alerts(host)
+            val list = UUID.randomUUID()
+            alerts.liveStarted(listOf(list))
+            runCurrent()
+            assertTrue(host.live.isEmpty(), "no token yet")
+            // The token arrives while the notice runs: it registers then (iOS: each token update registers).
+            alerts.didRegister("token-token-token-token-token-token")
+            runCurrent()
+            assertEquals(listOf("token-token-token-token-token-token" to listOf(list)), host.live)
+            // Duplicates fold.
+            alerts.liveStarted(listOf(list, list))
+            runCurrent()
+            assertEquals(2, host.live.size)
+            assertEquals(listOf(list), host.live.last().second)
+            // A changed token registers again.
+            alerts.didRegister("other-token-other-token-other-token")
+            runCurrent()
+            assertEquals("other-token-other-token-other-token", host.live.last().first)
+            alerts.liveStarted(emptyList())
+            runCurrent()
+            assertEquals(3, host.live.size)
+            alerts.liveEnded()
+            runCurrent()
+            assertEquals(listOf("other-token-other-token-other-token"), host.liveEnded)
+        }
+
+    @Test
+    fun `a token that arrives after the end registers nothing`() =
+        runTest {
+            val host = FakeHost()
+            val alerts = alerts(host)
+            alerts.liveStarted(listOf(UUID.randomUUID()))
+            alerts.liveEnded()
+            alerts.didRegister("late-token-late-token-late-token")
+            runCurrent()
+            assertTrue(host.live.isEmpty())
+        }
+
+    @Test
+    fun `a registration holds at most twenty lists and its failures are ignored`() =
+        runTest {
+            val host = FakeHost()
+            val alerts = alerts(host)
+            alerts.didRegister("token-token-token-token-token-token")
+            runCurrent()
+            host.fail = true
+            alerts.liveStarted(List(25) { UUID.randomUUID() })
+            runCurrent()
+            assertEquals(
+                20,
+                host.live
+                    .single()
+                    .second.size,
+            )
+            alerts.liveEnded()
+            runCurrent()
+            assertEquals(1, host.liveEnded.size)
         }
 }

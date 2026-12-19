@@ -1,0 +1,4031 @@
+{
+ "about": "Widget logic (docs/widgets/DESIGN.md §4.4, §11.3). Read by ClearlistTests/WidgetModelsTests.swift and scripts/check-widgets.sh; Android's WidgetVectorsTest must give the same answers (a failing case is fixed in both apps in one change). Every case that depends on the date fixes `now` (UTC, ISO 8601 with Z) and `tz`, an IANA zone; 'today' and 'tomorrow' are days in that zone. Snapshots (`list`, `lists`) are the App Group's WidgetListSnapshot JSON with dates as ISO 8601 strings; `nowNext` entries are NowNextEntry JSON with ISO dates. Items are named by `id`, rows by '<listID>/<itemID>'. rules: actor {role, isAdmin, userID}, rules {membersAdd, membersTick, tickApproval, membersClear, membersDeleteOwn}, item {addedBy, isTicked, isPending} give canAdd, isAdmin (ItemRules.canReview) and tick (W10: on an unticked item the tick outcome, on a ticked item allowed or refused by canUntick, refused for a viewer). listModel: rows (ids, unticked first then ticked, cut to limit) and left. leftText: '5 left' or 'Done'. chips: the assignee chip ('You' or the first word cut to 10 characters) then the adder chip ('+ ' and the first word). today: next (planID or null), due, yours (rows) and shopping (list ids). chores: pane (approvals, mine, nothingToApprove or noChores), approvals and mine (rows), done, waiting, total. group: rows [listID, emoji, name, accentColorHex, left, total] and totalLeft. inboxText: snapshot {count, enabled} or null. timelines: kind 'list' (eventDate, dueDates) or 'today' (nowNext); dates are the entries, reloadAt (today only) the policy date. relevance: the Today model's inputs, then score and durationSeconds (null for a score of 0). look: WidgetStyleResolver.look; appStyle is the mirrored raw value or null. liveRows: LiveActivityRows.fallback. tokens: WidgetColorMaths.widgetFill and pastel, light and dark.",
+ "rules": [
+  {
+   "name": "owner may do everything",
+   "actor": {
+    "role": "owner",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000001"
+   },
+   "rules": {
+    "membersAdd": false,
+    "membersTick": false,
+    "tickApproval": true,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000001",
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": true,
+   "tick": "allowed"
+  },
+  {
+   "name": "delegated admin ticks under approval",
+   "actor": {
+    "role": "editor",
+    "isAdmin": true,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": true,
+    "tickApproval": true,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000001",
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": true,
+   "tick": "allowed"
+  },
+  {
+   "name": "editor ticks another's item",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": true,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000001",
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "allowed"
+  },
+  {
+   "name": "editor ticks under approval",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": true,
+    "tickApproval": true,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000001",
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "pending"
+  },
+  {
+   "name": "editor cannot tick another's item",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": false,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000001",
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "refused"
+  },
+  {
+   "name": "editor ticks their own item when members cannot",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": false,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000002",
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "allowed"
+  },
+  {
+   "name": "their own item still waits under approval",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": false,
+    "tickApproval": true,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000002",
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "pending"
+  },
+  {
+   "name": "unknown author is not mine",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": false,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": null,
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "refused"
+  },
+  {
+   "name": "a ticked item can be unticked",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": true,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000001",
+    "isTicked": true,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "allowed"
+  },
+  {
+   "name": "a ticked item cannot be unticked by a member who may not tick",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": false,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000001",
+    "isTicked": true,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "refused"
+  },
+  {
+   "name": "a member may untick their own",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": false,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000002",
+    "isTicked": true,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "allowed"
+  },
+  {
+   "name": "under approval a ticked item can be unticked",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": true,
+    "tickApproval": true,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000001",
+    "isTicked": true,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "allowed"
+  },
+  {
+   "name": "a viewer is refused everything",
+   "actor": {
+    "role": "viewer",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": true,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000002",
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": false,
+   "isAdmin": false,
+   "tick": "refused"
+  },
+  {
+   "name": "a viewer cannot untick",
+   "actor": {
+    "role": "viewer",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": true,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000002",
+    "isTicked": true,
+    "isPending": false
+   },
+   "canAdd": false,
+   "isAdmin": false,
+   "tick": "refused"
+  },
+  {
+   "name": "a viewer is not an admin even if flagged",
+   "actor": {
+    "role": "viewer",
+    "isAdmin": true,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": true,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": null,
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": false,
+   "isAdmin": false,
+   "tick": "refused"
+  },
+  {
+   "name": "members may not add",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": false,
+    "membersTick": true,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-a000-000000000002",
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": false,
+   "isAdmin": false,
+   "tick": "allowed"
+  },
+  {
+   "name": "an admin may add when members may not",
+   "actor": {
+    "role": "editor",
+    "isAdmin": true,
+    "userID": "00000000-0000-4000-a000-000000000002"
+   },
+   "rules": {
+    "membersAdd": false,
+    "membersTick": true,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": null,
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": true,
+   "tick": "allowed"
+  },
+  {
+   "name": "user ids compare in lower case",
+   "actor": {
+    "role": "editor",
+    "isAdmin": false,
+    "userID": "00000000-0000-4000-A000-000000000002"
+   },
+   "rules": {
+    "membersAdd": true,
+    "membersTick": false,
+    "tickApproval": false,
+    "membersClear": true,
+    "membersDeleteOwn": true
+   },
+   "item": {
+    "addedBy": "00000000-0000-4000-A000-000000000002",
+    "isTicked": false,
+    "isPending": false
+   },
+   "canAdd": true,
+   "isAdmin": false,
+   "tick": "allowed"
+  }
+ ],
+ "listModel": [
+  {
+   "name": "unticked first, pending included",
+   "list": {
+    "id": "l1",
+    "name": "Mixed",
+    "emoji": "📝",
+    "accentColorHex": "#34C759",
+    "isPinned": false,
+    "items": [
+     {
+      "id": "a",
+      "name": "a",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false
+     },
+     {
+      "id": "b",
+      "name": "b",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": true
+     },
+     {
+      "id": "c",
+      "name": "c",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false,
+      "isPending": true,
+      "tick": "pending"
+     },
+     {
+      "id": "d",
+      "name": "d",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false
+     },
+     {
+      "id": "e",
+      "name": "e",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": true
+     }
+    ]
+   },
+   "limit": 3,
+   "rows": [
+    "a",
+    "c",
+    "d"
+   ],
+   "left": 3
+  },
+  {
+   "name": "ticked fill the rest in order",
+   "list": {
+    "id": "l1",
+    "name": "Mixed",
+    "emoji": "📝",
+    "accentColorHex": "#34C759",
+    "isPinned": false,
+    "items": [
+     {
+      "id": "a",
+      "name": "a",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false
+     },
+     {
+      "id": "b",
+      "name": "b",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": true
+     },
+     {
+      "id": "c",
+      "name": "c",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false,
+      "isPending": true,
+      "tick": "pending"
+     },
+     {
+      "id": "d",
+      "name": "d",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false
+     },
+     {
+      "id": "e",
+      "name": "e",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": true
+     }
+    ]
+   },
+   "limit": 4,
+   "rows": [
+    "a",
+    "c",
+    "d",
+    "b"
+   ],
+   "left": 3
+  },
+  {
+   "name": "a limit past the end",
+   "list": {
+    "id": "l1",
+    "name": "Mixed",
+    "emoji": "📝",
+    "accentColorHex": "#34C759",
+    "isPinned": false,
+    "items": [
+     {
+      "id": "a",
+      "name": "a",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false
+     },
+     {
+      "id": "b",
+      "name": "b",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": true
+     },
+     {
+      "id": "c",
+      "name": "c",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false,
+      "isPending": true,
+      "tick": "pending"
+     },
+     {
+      "id": "d",
+      "name": "d",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false
+     },
+     {
+      "id": "e",
+      "name": "e",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": true
+     }
+    ]
+   },
+   "limit": 10,
+   "rows": [
+    "a",
+    "c",
+    "d",
+    "b",
+    "e"
+   ],
+   "left": 3
+  },
+  {
+   "name": "a limit of zero",
+   "list": {
+    "id": "l1",
+    "name": "Mixed",
+    "emoji": "📝",
+    "accentColorHex": "#34C759",
+    "isPinned": false,
+    "items": [
+     {
+      "id": "a",
+      "name": "a",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false
+     },
+     {
+      "id": "b",
+      "name": "b",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": true
+     },
+     {
+      "id": "c",
+      "name": "c",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false,
+      "isPending": true,
+      "tick": "pending"
+     },
+     {
+      "id": "d",
+      "name": "d",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": false
+     },
+     {
+      "id": "e",
+      "name": "e",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": true
+     }
+    ]
+   },
+   "limit": 0,
+   "rows": [],
+   "left": 3
+  },
+  {
+   "name": "all ticked",
+   "list": {
+    "id": "l2",
+    "name": "Done",
+    "emoji": "📝",
+    "accentColorHex": "#34C759",
+    "isPinned": false,
+    "items": [
+     {
+      "id": "x",
+      "name": "x",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": true
+     },
+     {
+      "id": "y",
+      "name": "y",
+      "emoji": "",
+      "quantity": 1,
+      "unit": "each",
+      "isChecked": true
+     }
+    ]
+   },
+   "limit": 5,
+   "rows": [
+    "x",
+    "y"
+   ],
+   "left": 0
+  },
+  {
+   "name": "no items",
+   "list": {
+    "id": "l3",
+    "name": "Empty",
+    "emoji": "📝",
+    "accentColorHex": "#34C759",
+    "isPinned": false,
+    "items": []
+   },
+   "limit": 5,
+   "rows": [],
+   "left": 0
+  }
+ ],
+ "leftText": [
+  {
+   "n": 5,
+   "text": "5 left"
+  },
+  {
+   "n": 1,
+   "text": "1 left"
+  },
+  {
+   "n": 0,
+   "text": "Done"
+  },
+  {
+   "n": -1,
+   "text": "Done"
+  }
+ ],
+ "chips": [
+  {
+   "name": "my own",
+   "item": {
+    "assignedToMe": true,
+    "assignee": "Sam Jones"
+   },
+   "chips": [
+    "You"
+   ]
+  },
+  {
+   "name": "someone else's first name",
+   "item": {
+    "assignee": "Sam Jones"
+   },
+   "chips": [
+    "Sam"
+   ]
+  },
+  {
+   "name": "assignee then adder",
+   "item": {
+    "assignee": "Sam Jones",
+    "addedBy": "Alex Smith"
+   },
+   "chips": [
+    "Sam",
+    "+ Alex"
+   ]
+  },
+  {
+   "name": "adder alone",
+   "item": {
+    "addedBy": "Alex Smith"
+   },
+   "chips": [
+    "+ Alex"
+   ]
+  },
+  {
+   "name": "no names",
+   "item": {},
+   "chips": []
+  },
+  {
+   "name": "a long first name is cut to 10",
+   "item": {
+    "assignee": "Bartholomew Jones"
+   },
+   "chips": [
+    "Bartholome"
+   ]
+  },
+  {
+   "name": "a first name of exactly 10 stays",
+   "item": {
+    "assignee": "Alexandria Montgomery"
+   },
+   "chips": [
+    "Alexandria"
+   ]
+  },
+  {
+   "name": "a long adder is cut after the plus",
+   "item": {
+    "addedBy": "Bartholomew Jones"
+   },
+   "chips": [
+    "+ Bartholome"
+   ]
+  },
+  {
+   "name": "blank names are none",
+   "item": {
+    "assignee": "   ",
+    "addedBy": ""
+   },
+   "chips": []
+  },
+  {
+   "name": "accents stay",
+   "item": {
+    "assignee": "Zoë Ångström"
+   },
+   "chips": [
+    "Zoë"
+   ]
+  },
+  {
+   "name": "mine and an adder",
+   "item": {
+    "assignedToMe": true,
+    "addedBy": "Alex"
+   },
+   "chips": [
+    "You",
+    "+ Alex"
+   ]
+  },
+  {
+   "name": "not mine and nobody",
+   "item": {
+    "assignedToMe": false
+   },
+   "chips": []
+  }
+ ],
+ "today": [
+  {
+   "name": "every section",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "g1",
+     "name": "Groceries",
+     "emoji": "🛒",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "milk",
+       "name": "milk",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-19T17:00:00Z",
+       "assignedToMe": true
+      },
+      {
+       "id": "eggs",
+       "name": "eggs",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true
+      },
+      {
+       "id": "bread",
+       "name": "bread",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-20T00:00:00Z"
+      }
+     ],
+     "listType": "grocery"
+    },
+    {
+     "id": "c1",
+     "name": "Chores",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "bins",
+       "name": "bins",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-18T08:00:00Z"
+      },
+      {
+       "id": "dishes",
+       "name": "dishes",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true
+      },
+      {
+       "id": "post",
+       "name": "post",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "dueAt": "2026-12-19T12:00:00Z",
+       "assignedToMe": true
+      }
+     ],
+     "listType": "todo"
+    },
+    {
+     "id": "p1",
+     "name": "Packing",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "passport",
+       "name": "passport",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-19T06:00:00Z"
+      }
+     ],
+     "listType": "packing"
+    },
+    {
+     "id": "g2",
+     "name": "Done shop",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a",
+       "name": "a",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true
+      }
+     ],
+     "listType": "grocery"
+    },
+    {
+     "id": "g3",
+     "name": "Corner shop",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "tea",
+       "name": "tea",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      }
+     ],
+     "listType": "grocery"
+    }
+   ],
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "e1",
+     "planName": "E1",
+     "start": "2026-12-19T09:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · e1",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "e2",
+     "planName": "E2",
+     "start": "2026-12-19T11:00:00Z",
+     "leaveBy": "2026-12-19T10:40:00Z",
+     "caption": "Next · e2",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "e3",
+     "planName": "E3",
+     "start": "2026-12-19T15:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · e3",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "groceryID": "g3",
+   "next": "e2",
+   "due": [
+    "c1/bins",
+    "p1/passport",
+    "g1/milk"
+   ],
+   "yours": [
+    "c1/dishes"
+   ],
+   "shopping": [
+    "g3",
+    "g1"
+   ]
+  },
+  {
+   "name": "shopping follows list order without a grocery id",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "g1",
+     "name": "Groceries",
+     "emoji": "🛒",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "milk",
+       "name": "milk",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-19T17:00:00Z",
+       "assignedToMe": true
+      },
+      {
+       "id": "eggs",
+       "name": "eggs",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true
+      },
+      {
+       "id": "bread",
+       "name": "bread",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-20T00:00:00Z"
+      }
+     ],
+     "listType": "grocery"
+    },
+    {
+     "id": "g3",
+     "name": "Corner shop",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "tea",
+       "name": "tea",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      }
+     ],
+     "listType": "grocery"
+    }
+   ],
+   "nowNext": [],
+   "groceryID": null,
+   "next": null,
+   "due": [
+    "g1/milk"
+   ],
+   "yours": [],
+   "shopping": [
+    "g1",
+    "g3"
+   ]
+  },
+  {
+   "name": "nothing at all",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [],
+   "nowNext": [],
+   "groceryID": null,
+   "next": null,
+   "due": [],
+   "yours": [],
+   "shopping": []
+  },
+  {
+   "name": "a plan that has started is not next",
+   "now": "2026-12-19T15:00:00Z",
+   "tz": "Europe/London",
+   "lists": [],
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "e1",
+     "planName": "E1",
+     "start": "2026-12-19T09:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · e1",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "e2",
+     "planName": "E2",
+     "start": "2026-12-19T11:00:00Z",
+     "leaveBy": "2026-12-19T10:40:00Z",
+     "caption": "Next · e2",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "e3",
+     "planName": "E3",
+     "start": "2026-12-19T15:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · e3",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "groceryID": null,
+   "next": null,
+   "due": [],
+   "yours": [],
+   "shopping": []
+  },
+  {
+   "name": "tomorrow begins at local midnight in summer time",
+   "now": "2026-03-29T12:00:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "d",
+     "name": "Due",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "in",
+       "name": "in",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-03-29T22:59:00Z"
+      },
+      {
+       "id": "out",
+       "name": "out",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-03-29T23:00:00Z"
+      }
+     ]
+    }
+   ],
+   "nowNext": [],
+   "groceryID": null,
+   "next": null,
+   "due": [
+    "d/in"
+   ],
+   "yours": [],
+   "shopping": []
+  },
+  {
+   "name": "the zone decides the day",
+   "now": "2026-12-19T03:00:00Z",
+   "tz": "America/New_York",
+   "lists": [
+    {
+     "id": "d",
+     "name": "Due",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "in",
+       "name": "in",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-19T04:59:00Z"
+      },
+      {
+       "id": "out",
+       "name": "out",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-19T05:00:00Z"
+      }
+     ]
+    }
+   ],
+   "nowNext": [],
+   "groceryID": null,
+   "next": null,
+   "due": [
+    "d/in"
+   ],
+   "yours": [],
+   "shopping": []
+  },
+  {
+   "name": "a ticked item is not due and a pending one is",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "d",
+     "name": "Due",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "t",
+       "name": "t",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "dueAt": "2026-12-19T10:00:00Z"
+      },
+      {
+       "id": "p",
+       "name": "p",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "dueAt": "2026-12-19T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "nowNext": [],
+   "groceryID": null,
+   "next": null,
+   "due": [
+    "d/p"
+   ],
+   "yours": [],
+   "shopping": []
+  },
+  {
+   "name": "a due item that is also yours appears once",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "d",
+     "name": "Due",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "m",
+       "name": "m",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true,
+       "dueAt": "2026-12-19T10:00:00Z"
+      },
+      {
+       "id": "n",
+       "name": "n",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true
+      }
+     ]
+    }
+   ],
+   "nowNext": [],
+   "groceryID": null,
+   "next": null,
+   "due": [
+    "d/m"
+   ],
+   "yours": [
+    "d/n"
+   ],
+   "shopping": []
+  },
+  {
+   "name": "equal due dates keep list order",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "a",
+     "name": "A",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "x",
+       "name": "x",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-19T10:00:00Z"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "name": "B",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "y",
+       "name": "y",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-19T10:00:00Z"
+      },
+      {
+       "id": "z",
+       "name": "z",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-19T09:00:00Z"
+      }
+     ]
+    }
+   ],
+   "nowNext": [],
+   "groceryID": null,
+   "next": null,
+   "due": [
+    "b/z",
+    "a/x",
+    "b/y"
+   ],
+   "yours": [],
+   "shopping": []
+  }
+ ],
+ "chores": [
+  {
+   "name": "automatic prefers approvals, oldest first, nameless last",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Rota",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "x",
+       "name": "x",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T08:00:00Z"
+      },
+      {
+       "id": "y",
+       "name": "y",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T07:00:00Z"
+      },
+      {
+       "id": "z",
+       "name": "z",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T06:00:00Z",
+       "pendingMine": true
+      },
+      {
+       "id": "w",
+       "name": "w",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "n",
+       "name": "n",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam"
+      }
+     ],
+     "isShared": true,
+     "isAdmin": true,
+     "needsApproval": true
+    },
+    {
+     "id": "b",
+     "name": "Kid chores",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "c1",
+       "name": "c1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true,
+       "dueAt": "2026-12-20T09:00:00Z"
+      },
+      {
+       "id": "c2",
+       "name": "c2",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "c3",
+       "name": "c3",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignee": "Mia"
+      },
+      {
+       "id": "c4",
+       "name": "c4",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "assignedToMe": true
+      },
+      {
+       "id": "c5",
+       "name": "c5",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T09:00:00Z",
+       "pendingMine": true,
+       "assignedToMe": true
+      },
+      {
+       "id": "c6",
+       "name": "c6",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true,
+       "dueAt": "2026-12-19T12:00:00Z"
+      }
+     ],
+     "isShared": true,
+     "isAdmin": false,
+     "needsApproval": true
+    },
+    {
+     "id": "c",
+     "name": "Personal",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "p1",
+       "name": "p1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true
+      }
+     ],
+     "isShared": false,
+     "isAdmin": true,
+     "needsApproval": false
+    }
+   ],
+   "mode": "automatic",
+   "pane": "approvals",
+   "approvals": [
+    "a/y",
+    "a/x",
+    "a/n"
+   ],
+   "mine": [
+    "b/c6",
+    "b/c1",
+    "b/c5",
+    "b/c2"
+   ],
+   "done": 1,
+   "waiting": 1,
+   "total": 5
+  },
+  {
+   "name": "automatic falls to my chores",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "b",
+     "name": "Kid chores",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "c1",
+       "name": "c1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true,
+       "dueAt": "2026-12-20T09:00:00Z"
+      },
+      {
+       "id": "c2",
+       "name": "c2",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "c3",
+       "name": "c3",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignee": "Mia"
+      },
+      {
+       "id": "c4",
+       "name": "c4",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "assignedToMe": true
+      },
+      {
+       "id": "c5",
+       "name": "c5",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T09:00:00Z",
+       "pendingMine": true,
+       "assignedToMe": true
+      },
+      {
+       "id": "c6",
+       "name": "c6",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true,
+       "dueAt": "2026-12-19T12:00:00Z"
+      }
+     ],
+     "isShared": true,
+     "isAdmin": false,
+     "needsApproval": true
+    }
+   ],
+   "mode": "automatic",
+   "pane": "mine",
+   "approvals": [],
+   "mine": [
+    "b/c6",
+    "b/c1",
+    "b/c5",
+    "b/c2"
+   ],
+   "done": 1,
+   "waiting": 1,
+   "total": 5
+  },
+  {
+   "name": "an admin with nothing waiting",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "aq",
+     "name": "Quiet rota",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "q",
+       "name": "q",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      }
+     ],
+     "isShared": true,
+     "isAdmin": true,
+     "needsApproval": true
+    }
+   ],
+   "mode": "automatic",
+   "pane": "nothingToApprove",
+   "approvals": [],
+   "mine": [],
+   "done": 0,
+   "waiting": 0,
+   "total": 0
+  },
+  {
+   "name": "no approval lists at all",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "c",
+     "name": "Personal",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "p1",
+       "name": "p1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true
+      }
+     ],
+     "isShared": false,
+     "isAdmin": true,
+     "needsApproval": false
+    }
+   ],
+   "mode": "automatic",
+   "pane": "noChores",
+   "approvals": [],
+   "mine": [],
+   "done": 0,
+   "waiting": 0,
+   "total": 0
+  },
+  {
+   "name": "a list that is not shared has no approvals",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "an",
+     "name": "Not shared",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "u",
+       "name": "u",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T05:00:00Z"
+      }
+     ],
+     "isShared": false,
+     "isAdmin": true,
+     "needsApproval": false
+    }
+   ],
+   "mode": "automatic",
+   "pane": "noChores",
+   "approvals": [],
+   "mine": [],
+   "done": 0,
+   "waiting": 0,
+   "total": 0
+  },
+  {
+   "name": "forced to approve with nothing to approve",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "b",
+     "name": "Kid chores",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "c1",
+       "name": "c1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true,
+       "dueAt": "2026-12-20T09:00:00Z"
+      },
+      {
+       "id": "c2",
+       "name": "c2",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "c3",
+       "name": "c3",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignee": "Mia"
+      },
+      {
+       "id": "c4",
+       "name": "c4",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "assignedToMe": true
+      },
+      {
+       "id": "c5",
+       "name": "c5",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T09:00:00Z",
+       "pendingMine": true,
+       "assignedToMe": true
+      },
+      {
+       "id": "c6",
+       "name": "c6",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true,
+       "dueAt": "2026-12-19T12:00:00Z"
+      }
+     ],
+     "isShared": true,
+     "isAdmin": false,
+     "needsApproval": true
+    }
+   ],
+   "mode": "toApprove",
+   "pane": "nothingToApprove",
+   "approvals": [],
+   "mine": [
+    "b/c6",
+    "b/c1",
+    "b/c5",
+    "b/c2"
+   ],
+   "done": 1,
+   "waiting": 1,
+   "total": 5
+  },
+  {
+   "name": "forced to approve with something",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Rota",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "x",
+       "name": "x",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T08:00:00Z"
+      },
+      {
+       "id": "y",
+       "name": "y",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T07:00:00Z"
+      },
+      {
+       "id": "z",
+       "name": "z",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T06:00:00Z",
+       "pendingMine": true
+      },
+      {
+       "id": "w",
+       "name": "w",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "n",
+       "name": "n",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam"
+      }
+     ],
+     "isShared": true,
+     "isAdmin": true,
+     "needsApproval": true
+    }
+   ],
+   "mode": "toApprove",
+   "pane": "approvals",
+   "approvals": [
+    "a/y",
+    "a/x",
+    "a/n"
+   ],
+   "mine": [],
+   "done": 0,
+   "waiting": 0,
+   "total": 0
+  },
+  {
+   "name": "forced to my chores",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Rota",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "x",
+       "name": "x",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T08:00:00Z"
+      },
+      {
+       "id": "y",
+       "name": "y",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T07:00:00Z"
+      },
+      {
+       "id": "z",
+       "name": "z",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T06:00:00Z",
+       "pendingMine": true
+      },
+      {
+       "id": "w",
+       "name": "w",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "n",
+       "name": "n",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam"
+      }
+     ],
+     "isShared": true,
+     "isAdmin": true,
+     "needsApproval": true
+    },
+    {
+     "id": "b",
+     "name": "Kid chores",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "c1",
+       "name": "c1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true,
+       "dueAt": "2026-12-20T09:00:00Z"
+      },
+      {
+       "id": "c2",
+       "name": "c2",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "c3",
+       "name": "c3",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignee": "Mia"
+      },
+      {
+       "id": "c4",
+       "name": "c4",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "assignedToMe": true
+      },
+      {
+       "id": "c5",
+       "name": "c5",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T09:00:00Z",
+       "pendingMine": true,
+       "assignedToMe": true
+      },
+      {
+       "id": "c6",
+       "name": "c6",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true,
+       "dueAt": "2026-12-19T12:00:00Z"
+      }
+     ],
+     "isShared": true,
+     "isAdmin": false,
+     "needsApproval": true
+    }
+   ],
+   "mode": "myChores",
+   "pane": "mine",
+   "approvals": [
+    "a/y",
+    "a/x",
+    "a/n"
+   ],
+   "mine": [
+    "b/c6",
+    "b/c1",
+    "b/c5",
+    "b/c2"
+   ],
+   "done": 1,
+   "waiting": 1,
+   "total": 5
+  },
+  {
+   "name": "forced to my chores with none",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Rota",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "x",
+       "name": "x",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T08:00:00Z"
+      },
+      {
+       "id": "y",
+       "name": "y",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T07:00:00Z"
+      },
+      {
+       "id": "z",
+       "name": "z",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T06:00:00Z",
+       "pendingMine": true
+      },
+      {
+       "id": "w",
+       "name": "w",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "n",
+       "name": "n",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam"
+      }
+     ],
+     "isShared": true,
+     "isAdmin": true,
+     "needsApproval": true
+    }
+   ],
+   "mode": "myChores",
+   "pane": "noChores",
+   "approvals": [
+    "a/y",
+    "a/x",
+    "a/n"
+   ],
+   "mine": [],
+   "done": 0,
+   "waiting": 0,
+   "total": 0
+  },
+  {
+   "name": "every chore ticked: automatic has none",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "b2",
+     "name": "Done chores",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "d1",
+       "name": "d1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "assignedToMe": true
+      },
+      {
+       "id": "d2",
+       "name": "d2",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true
+      }
+     ],
+     "isShared": true,
+     "isAdmin": false,
+     "needsApproval": true
+    }
+   ],
+   "mode": "automatic",
+   "pane": "noChores",
+   "approvals": [],
+   "mine": [],
+   "done": 2,
+   "waiting": 0,
+   "total": 2
+  },
+  {
+   "name": "every chore ticked: forced shows the done pane",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "b2",
+     "name": "Done chores",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "d1",
+       "name": "d1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "assignedToMe": true
+      },
+      {
+       "id": "d2",
+       "name": "d2",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true
+      }
+     ],
+     "isShared": true,
+     "isAdmin": false,
+     "needsApproval": true
+    }
+   ],
+   "mode": "myChores",
+   "pane": "mine",
+   "approvals": [],
+   "mine": [],
+   "done": 2,
+   "waiting": 0,
+   "total": 2
+  },
+  {
+   "name": "an admin's own pending tick is not an approval",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "a2",
+     "name": "Rota",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "m",
+       "name": "m",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "isPending": true,
+       "tick": "pending",
+       "pendingBy": "Sam",
+       "pendingAt": "2026-12-19T06:00:00Z",
+       "pendingMine": true
+      }
+     ],
+     "isShared": true,
+     "isAdmin": true,
+     "needsApproval": true
+    }
+   ],
+   "mode": "automatic",
+   "pane": "nothingToApprove",
+   "approvals": [],
+   "mine": [],
+   "done": 0,
+   "waiting": 0,
+   "total": 0
+  }
+ ],
+ "group": [
+  {
+   "name": "rows follow the group's order and skip missing lists",
+   "group": {
+    "id": "grp",
+    "name": "Holiday",
+    "emoji": "🏖️",
+    "accentColorHex": "#007AFF",
+    "listIDs": [
+     "a",
+     "gone",
+     "b",
+     "c"
+    ]
+   },
+   "lists": [
+    {
+     "id": "c",
+     "name": "Done",
+     "emoji": "✅",
+     "accentColorHex": "#111111",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "c0",
+       "name": "c0",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true
+      },
+      {
+       "id": "c1",
+       "name": "c1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "name": "Packing",
+     "emoji": "🧳",
+     "accentColorHex": "#222222",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a0",
+       "name": "a0",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "a1",
+       "name": "a1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "a2",
+       "name": "a2",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "name": "Shopping",
+     "emoji": "🛍️",
+     "accentColorHex": "#333333",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "b0",
+       "name": "b0",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      }
+     ]
+    },
+    {
+     "id": "z",
+     "name": "Other",
+     "emoji": "🔥",
+     "accentColorHex": "#444444",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "z0",
+       "name": "z0",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      }
+     ]
+    }
+   ],
+   "rows": [
+    [
+     "a",
+     "🧳",
+     "Packing",
+     "#222222",
+     2,
+     3
+    ],
+    [
+     "b",
+     "🛍️",
+     "Shopping",
+     "#333333",
+     1,
+     1
+    ],
+    [
+     "c",
+     "✅",
+     "Done",
+     "#111111",
+     0,
+     2
+    ]
+   ],
+   "totalLeft": 3
+  },
+  {
+   "name": "an empty group",
+   "group": {
+    "id": "g",
+    "name": "Empty",
+    "emoji": "📁",
+    "accentColorHex": "#007AFF",
+    "listIDs": []
+   },
+   "lists": [
+    {
+     "id": "a",
+     "name": "Packing",
+     "emoji": "🧳",
+     "accentColorHex": "#222222",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a0",
+       "name": "a0",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "a1",
+       "name": "a1",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "a2",
+       "name": "a2",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true
+      }
+     ]
+    }
+   ],
+   "rows": [],
+   "totalLeft": 0
+  },
+  {
+   "name": "none of its lists are known",
+   "group": {
+    "id": "g",
+    "name": "Lost",
+    "emoji": "📁",
+    "accentColorHex": "#007AFF",
+    "listIDs": [
+     "q"
+    ]
+   },
+   "lists": [],
+   "rows": [],
+   "totalLeft": 0
+  }
+ ],
+ "inboxText": [
+  {
+   "name": "nothing",
+   "snapshot": {
+    "count": 0,
+    "enabled": true
+   },
+   "text": "Nothing needs you"
+  },
+  {
+   "name": "one",
+   "snapshot": {
+    "count": 1,
+    "enabled": true
+   },
+   "text": "1 item needs you"
+  },
+  {
+   "name": "several",
+   "snapshot": {
+    "count": 7,
+    "enabled": true
+   },
+   "text": "7 items need you"
+  },
+  {
+   "name": "off",
+   "snapshot": {
+    "count": 3,
+    "enabled": false
+   },
+   "text": "Smart Inbox is off"
+  },
+  {
+   "name": "never written",
+   "snapshot": null,
+   "text": "Nothing needs you"
+  },
+  {
+   "name": "a negative count reads as none",
+   "snapshot": {
+    "count": -2,
+    "enabled": true
+   },
+   "text": "Nothing needs you"
+  }
+ ],
+ "timelines": [
+  {
+   "name": "nothing to wait for",
+   "kind": "list",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "eventDate": null,
+   "dueDates": [],
+   "dates": [
+    "2026-12-19T09:30:00Z"
+   ]
+  },
+  {
+   "name": "an event next week",
+   "kind": "list",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "eventDate": "2026-12-25T10:00:00Z",
+   "dueDates": [],
+   "dates": [
+    "2026-12-19T09:30:00Z",
+    "2026-12-24T10:00:00Z",
+    "2026-12-25T10:00:00Z",
+    "2026-12-25T11:00:00Z"
+   ]
+  },
+  {
+   "name": "the final day already began",
+   "kind": "list",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "eventDate": "2026-12-20T09:00:00Z",
+   "dueDates": [],
+   "dates": [
+    "2026-12-19T09:30:00Z",
+    "2026-12-20T09:00:00Z",
+    "2026-12-20T10:00:00Z"
+   ]
+  },
+  {
+   "name": "something due today adds midnight",
+   "kind": "list",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "eventDate": null,
+   "dueDates": [
+    "2026-12-19T17:00:00Z"
+   ],
+   "dates": [
+    "2026-12-19T09:30:00Z",
+    "2026-12-20T00:00:00Z"
+   ]
+  },
+  {
+   "name": "something due tomorrow adds midnight",
+   "kind": "list",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "eventDate": null,
+   "dueDates": [
+    "2026-12-20T08:00:00Z"
+   ],
+   "dates": [
+    "2026-12-19T09:30:00Z",
+    "2026-12-20T00:00:00Z"
+   ]
+  },
+  {
+   "name": "due in three days adds nothing",
+   "kind": "list",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "eventDate": null,
+   "dueDates": [
+    "2026-12-22T08:00:00Z"
+   ],
+   "dates": [
+    "2026-12-19T09:30:00Z"
+   ]
+  },
+  {
+   "name": "overdue adds nothing",
+   "kind": "list",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "eventDate": null,
+   "dueDates": [
+    "2026-12-18T08:00:00Z"
+   ],
+   "dates": [
+    "2026-12-19T09:30:00Z"
+   ]
+  },
+  {
+   "name": "event and midnight are in order",
+   "kind": "list",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "eventDate": "2026-12-19T22:00:00Z",
+   "dueDates": [
+    "2026-12-19T17:00:00Z"
+   ],
+   "dates": [
+    "2026-12-19T09:30:00Z",
+    "2026-12-19T22:00:00Z",
+    "2026-12-19T23:00:00Z",
+    "2026-12-20T00:00:00Z"
+   ]
+  },
+  {
+   "name": "midnight in summer time",
+   "kind": "list",
+   "now": "2026-03-29T12:00:00Z",
+   "tz": "Europe/London",
+   "eventDate": null,
+   "dueDates": [
+    "2026-03-29T15:00:00Z"
+   ],
+   "dates": [
+    "2026-03-29T12:00:00Z",
+    "2026-03-29T23:00:00Z"
+   ]
+  },
+  {
+   "name": "midnight in another zone",
+   "kind": "list",
+   "now": "2026-12-19T03:00:00Z",
+   "tz": "America/New_York",
+   "eventDate": null,
+   "dueDates": [
+    "2026-12-19T04:00:00Z"
+   ],
+   "dates": [
+    "2026-12-19T03:00:00Z",
+    "2026-12-19T05:00:00Z"
+   ]
+  },
+  {
+   "name": "today with nothing planned",
+   "kind": "today",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "nowNext": [],
+   "dates": [
+    "2026-12-19T09:30:00Z",
+    "2026-12-20T00:00:00Z"
+   ],
+   "reloadAt": "2026-12-19T10:30:00Z"
+  },
+  {
+   "name": "today with plans",
+   "kind": "today",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "e1",
+     "planName": "E1",
+     "start": "2026-12-19T09:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · e1",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "e2",
+     "planName": "E2",
+     "start": "2026-12-19T11:00:00Z",
+     "leaveBy": "2026-12-19T10:40:00Z",
+     "caption": "Next · e2",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "e3",
+     "planName": "E3",
+     "start": "2026-12-19T15:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · e3",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "dates": [
+    "2026-12-19T09:30:00Z",
+    "2026-12-19T10:40:00Z",
+    "2026-12-19T11:00:00Z",
+    "2026-12-19T15:00:00Z",
+    "2026-12-20T00:00:00Z"
+   ],
+   "reloadAt": "2026-12-19T10:30:00Z"
+  },
+  {
+   "name": "today reloads at midnight when it is near",
+   "kind": "today",
+   "now": "2026-12-19T23:40:00Z",
+   "tz": "Europe/London",
+   "nowNext": [],
+   "dates": [
+    "2026-12-19T23:40:00Z",
+    "2026-12-20T00:00:00Z"
+   ],
+   "reloadAt": "2026-12-20T00:00:00Z"
+  },
+  {
+   "name": "today keeps sixteen boundaries",
+   "kind": "today",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m0",
+     "planName": "M0",
+     "start": "2026-12-19T09:40:00Z",
+     "leaveBy": null,
+     "caption": "Next · m0",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m1",
+     "planName": "M1",
+     "start": "2026-12-19T09:50:00Z",
+     "leaveBy": null,
+     "caption": "Next · m1",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m2",
+     "planName": "M2",
+     "start": "2026-12-19T10:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · m2",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m3",
+     "planName": "M3",
+     "start": "2026-12-19T10:10:00Z",
+     "leaveBy": null,
+     "caption": "Next · m3",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m4",
+     "planName": "M4",
+     "start": "2026-12-19T10:20:00Z",
+     "leaveBy": null,
+     "caption": "Next · m4",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m5",
+     "planName": "M5",
+     "start": "2026-12-19T10:30:00Z",
+     "leaveBy": null,
+     "caption": "Next · m5",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m6",
+     "planName": "M6",
+     "start": "2026-12-19T10:40:00Z",
+     "leaveBy": null,
+     "caption": "Next · m6",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m7",
+     "planName": "M7",
+     "start": "2026-12-19T10:50:00Z",
+     "leaveBy": null,
+     "caption": "Next · m7",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m8",
+     "planName": "M8",
+     "start": "2026-12-19T11:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · m8",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m9",
+     "planName": "M9",
+     "start": "2026-12-19T11:10:00Z",
+     "leaveBy": null,
+     "caption": "Next · m9",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m10",
+     "planName": "M10",
+     "start": "2026-12-19T11:20:00Z",
+     "leaveBy": null,
+     "caption": "Next · m10",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m11",
+     "planName": "M11",
+     "start": "2026-12-19T11:30:00Z",
+     "leaveBy": null,
+     "caption": "Next · m11",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m12",
+     "planName": "M12",
+     "start": "2026-12-19T11:40:00Z",
+     "leaveBy": null,
+     "caption": "Next · m12",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m13",
+     "planName": "M13",
+     "start": "2026-12-19T11:50:00Z",
+     "leaveBy": null,
+     "caption": "Next · m13",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m14",
+     "planName": "M14",
+     "start": "2026-12-19T12:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · m14",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m15",
+     "planName": "M15",
+     "start": "2026-12-19T12:10:00Z",
+     "leaveBy": null,
+     "caption": "Next · m15",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m16",
+     "planName": "M16",
+     "start": "2026-12-19T12:20:00Z",
+     "leaveBy": null,
+     "caption": "Next · m16",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m17",
+     "planName": "M17",
+     "start": "2026-12-19T12:30:00Z",
+     "leaveBy": null,
+     "caption": "Next · m17",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m18",
+     "planName": "M18",
+     "start": "2026-12-19T12:40:00Z",
+     "leaveBy": null,
+     "caption": "Next · m18",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    },
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "m19",
+     "planName": "M19",
+     "start": "2026-12-19T12:50:00Z",
+     "leaveBy": null,
+     "caption": "Next · m19",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "dates": [
+    "2026-12-19T09:30:00Z",
+    "2026-12-19T09:40:00Z",
+    "2026-12-19T09:50:00Z",
+    "2026-12-19T10:00:00Z",
+    "2026-12-19T10:10:00Z",
+    "2026-12-19T10:20:00Z",
+    "2026-12-19T10:30:00Z",
+    "2026-12-19T10:40:00Z",
+    "2026-12-19T10:50:00Z",
+    "2026-12-19T11:00:00Z",
+    "2026-12-19T11:10:00Z",
+    "2026-12-19T11:20:00Z",
+    "2026-12-19T11:30:00Z",
+    "2026-12-19T11:40:00Z",
+    "2026-12-19T11:50:00Z",
+    "2026-12-19T12:00:00Z",
+    "2026-12-19T12:10:00Z",
+    "2026-12-20T00:00:00Z"
+   ],
+   "reloadAt": "2026-12-19T10:30:00Z"
+  },
+  {
+   "name": "today reloads at its last boundary when that is sooner",
+   "kind": "today",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "s",
+     "planName": "S",
+     "start": "2026-12-19T09:50:00Z",
+     "leaveBy": null,
+     "caption": "Next · s",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "dates": [
+    "2026-12-19T09:30:00Z",
+    "2026-12-19T09:50:00Z",
+    "2026-12-20T00:00:00Z"
+   ],
+   "reloadAt": "2026-12-19T09:50:00Z"
+  }
+ ],
+ "relevance": [
+  {
+   "name": "leave soon",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "d",
+     "name": "Due",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a",
+       "name": "a",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-19T17:00:00Z"
+      }
+     ]
+    }
+   ],
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "a",
+     "planName": "A",
+     "start": "2026-12-19T10:40:00Z",
+     "leaveBy": "2026-12-19T10:10:00Z",
+     "caption": "Next · a",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "groceryID": null,
+   "score": 100,
+   "durationSeconds": 4200
+  },
+  {
+   "name": "starting within 90 minutes without travel",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [],
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "a",
+     "planName": "A",
+     "start": "2026-12-19T10:50:00Z",
+     "leaveBy": null,
+     "caption": "Next · a",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "groceryID": null,
+   "score": 100,
+   "durationSeconds": 4800
+  },
+  {
+   "name": "exactly 90 minutes",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [],
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "a",
+     "planName": "A",
+     "start": "2026-12-19T11:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · a",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "groceryID": null,
+   "score": 100,
+   "durationSeconds": 5400
+  },
+  {
+   "name": "leave-by is near though the start is not",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [],
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "a",
+     "planName": "A",
+     "start": "2026-12-19T11:10:00Z",
+     "leaveBy": "2026-12-19T10:55:00Z",
+     "caption": "Next · a",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "groceryID": null,
+   "score": 100,
+   "durationSeconds": 6000
+  },
+  {
+   "name": "leave-by passed, start near",
+   "now": "2026-12-19T10:30:00Z",
+   "tz": "Europe/London",
+   "lists": [],
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "a",
+     "planName": "A",
+     "start": "2026-12-19T10:50:00Z",
+     "leaveBy": "2026-12-19T10:10:00Z",
+     "caption": "Next · a",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "groceryID": null,
+   "score": 100,
+   "durationSeconds": 1200
+  },
+  {
+   "name": "a plan two hours off falls back to due items",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "d",
+     "name": "Due",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a",
+       "name": "a",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "dueAt": "2026-12-19T17:00:00Z"
+      }
+     ]
+    }
+   ],
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "a",
+     "planName": "A",
+     "start": "2026-12-19T11:30:00Z",
+     "leaveBy": null,
+     "caption": "Next · a",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "groceryID": null,
+   "score": 70,
+   "durationSeconds": 52200
+  },
+  {
+   "name": "yours counts as due",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "y",
+     "name": "Y",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a",
+       "name": "a",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "assignedToMe": true
+      }
+     ]
+    }
+   ],
+   "nowNext": [],
+   "groceryID": null,
+   "score": 70,
+   "durationSeconds": 52200
+  },
+  {
+   "name": "shopping alone",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "s",
+     "name": "Shop",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a",
+       "name": "a",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      }
+     ],
+     "listType": "grocery"
+    }
+   ],
+   "nowNext": [],
+   "groceryID": null,
+   "score": 40,
+   "durationSeconds": 10800
+  },
+  {
+   "name": "a far plan and shopping",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [
+    {
+     "id": "s",
+     "name": "Shop",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a",
+       "name": "a",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      }
+     ],
+     "listType": "grocery"
+    }
+   ],
+   "nowNext": [
+    {
+     "tripID": "t1",
+     "tripName": "Lisbon",
+     "tripEmoji": "🇵🇹",
+     "accentColorHex": "#007AFF",
+     "stopID": "s1",
+     "day": "2026-12-19",
+     "planID": "a",
+     "planName": "A",
+     "start": "2026-12-19T14:00:00Z",
+     "leaveBy": null,
+     "caption": "Next · a",
+     "startText": "11:00",
+     "journey": null,
+     "modeSymbol": null
+    }
+   ],
+   "groceryID": null,
+   "score": 40,
+   "durationSeconds": 10800
+  },
+  {
+   "name": "nothing",
+   "now": "2026-12-19T09:30:00Z",
+   "tz": "Europe/London",
+   "lists": [],
+   "nowNext": [],
+   "groceryID": null,
+   "score": 0,
+   "durationSeconds": null
+  }
+ ],
+ "look": [
+  {
+   "name": "match app follows the mirror",
+   "option": "matchApp",
+   "appStyle": "ledger",
+   "isFullColor": true,
+   "showsContainerBackground": true,
+   "isAccessory": false,
+   "style": "ledger",
+   "fills": true,
+   "typeface": "bundled"
+  },
+  {
+   "name": "match app with no mirror",
+   "option": "matchApp",
+   "appStyle": null,
+   "isFullColor": true,
+   "showsContainerBackground": true,
+   "isAccessory": false,
+   "style": "native",
+   "fills": true,
+   "typeface": "bundled"
+  },
+  {
+   "name": "match app with an unknown mirror",
+   "option": "matchApp",
+   "appStyle": "neon",
+   "isFullColor": true,
+   "showsContainerBackground": true,
+   "isAccessory": false,
+   "style": "native",
+   "fills": true,
+   "typeface": "bundled"
+  },
+  {
+   "name": "a fixed style ignores the app",
+   "option": "native",
+   "appStyle": "soft",
+   "isFullColor": true,
+   "showsContainerBackground": true,
+   "isAccessory": false,
+   "style": "native",
+   "fills": true,
+   "typeface": "bundled"
+  },
+  {
+   "name": "tinted rendering drops fills",
+   "option": "tint",
+   "appStyle": "native",
+   "isFullColor": false,
+   "showsContainerBackground": true,
+   "isAccessory": false,
+   "style": "tint",
+   "fills": false,
+   "typeface": "bundled"
+  },
+  {
+   "name": "StandBy without a container drops fills",
+   "option": "soft",
+   "appStyle": "native",
+   "isFullColor": true,
+   "showsContainerBackground": false,
+   "isAccessory": false,
+   "style": "soft",
+   "fills": false,
+   "typeface": "bundled"
+  },
+  {
+   "name": "accessory uses the system font and no fills",
+   "option": "compact",
+   "appStyle": "native",
+   "isFullColor": false,
+   "showsContainerBackground": false,
+   "isAccessory": true,
+   "style": "compact",
+   "fills": false,
+   "typeface": "system"
+  },
+  {
+   "name": "accessory in full colour still has no fills",
+   "option": "ledger",
+   "appStyle": "native",
+   "isFullColor": true,
+   "showsContainerBackground": true,
+   "isAccessory": true,
+   "style": "ledger",
+   "fills": false,
+   "typeface": "system"
+  }
+ ],
+ "liveRows": [
+  {
+   "name": "refused and ticked rows are left out",
+   "listID": "l",
+   "lists": [
+    {
+     "id": "l",
+     "name": "Live",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a",
+       "name": "a",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "allowed"
+      },
+      {
+       "id": "b",
+       "name": "b",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "tick": "allowed"
+      },
+      {
+       "id": "c",
+       "name": "c",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "refused"
+      },
+      {
+       "id": "d",
+       "name": "d",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "e",
+       "name": "e",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "pending",
+       "isPending": true
+      },
+      {
+       "id": "f",
+       "name": "f",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "allowed"
+      }
+     ]
+    }
+   ],
+   "limit": 3,
+   "items": [
+    "a",
+    "d",
+    "e"
+   ]
+  },
+  {
+   "name": "a longer limit",
+   "listID": "l",
+   "lists": [
+    {
+     "id": "l",
+     "name": "Live",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a",
+       "name": "a",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "allowed"
+      },
+      {
+       "id": "b",
+       "name": "b",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "tick": "allowed"
+      },
+      {
+       "id": "c",
+       "name": "c",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "refused"
+      },
+      {
+       "id": "d",
+       "name": "d",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "e",
+       "name": "e",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "pending",
+       "isPending": true
+      },
+      {
+       "id": "f",
+       "name": "f",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "allowed"
+      }
+     ]
+    }
+   ],
+   "limit": 10,
+   "items": [
+    "a",
+    "d",
+    "e",
+    "f"
+   ]
+  },
+  {
+   "name": "an unknown list",
+   "listID": "q",
+   "lists": [
+    {
+     "id": "l",
+     "name": "Live",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a",
+       "name": "a",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "allowed"
+      },
+      {
+       "id": "b",
+       "name": "b",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "tick": "allowed"
+      },
+      {
+       "id": "c",
+       "name": "c",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "refused"
+      },
+      {
+       "id": "d",
+       "name": "d",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "e",
+       "name": "e",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "pending",
+       "isPending": true
+      },
+      {
+       "id": "f",
+       "name": "f",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "allowed"
+      }
+     ]
+    }
+   ],
+   "limit": 3,
+   "items": []
+  },
+  {
+   "name": "a limit of zero",
+   "listID": "l",
+   "lists": [
+    {
+     "id": "l",
+     "name": "Live",
+     "emoji": "📝",
+     "accentColorHex": "#34C759",
+     "isPinned": false,
+     "items": [
+      {
+       "id": "a",
+       "name": "a",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "allowed"
+      },
+      {
+       "id": "b",
+       "name": "b",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": true,
+       "tick": "allowed"
+      },
+      {
+       "id": "c",
+       "name": "c",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "refused"
+      },
+      {
+       "id": "d",
+       "name": "d",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false
+      },
+      {
+       "id": "e",
+       "name": "e",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "pending",
+       "isPending": true
+      },
+      {
+       "id": "f",
+       "name": "f",
+       "emoji": "",
+       "quantity": 1,
+       "unit": "each",
+       "isChecked": false,
+       "tick": "allowed"
+      }
+     ]
+    }
+   ],
+   "limit": 0,
+   "items": []
+  }
+ ],
+ "tokens": [
+  {
+   "name": "Teal",
+   "hex": "#2DD4BF",
+   "widgetFill": {
+    "light": "#176E63",
+    "dark": "#16524C"
+   },
+   "pastel": {
+    "light": "#81E5D9",
+    "dark": "#6CE1D2"
+   }
+  },
+  {
+   "name": "Coral",
+   "hex": "#FF6B6B",
+   "widgetFill": {
+    "light": "#A24444",
+    "dark": "#773536"
+   },
+   "pastel": {
+    "light": "#FFA6A6",
+    "dark": "#FF9797"
+   }
+  },
+  {
+   "name": "Emerald",
+   "hex": "#34C759",
+   "widgetFill": {
+    "light": "#1D7032",
+    "dark": "#1A542A"
+   },
+   "pastel": {
+    "light": "#85DD9B",
+    "dark": "#71D88B"
+   }
+  },
+  {
+   "name": "Blue",
+   "hex": "#007AFF",
+   "widgetFill": {
+    "light": "#0058B8",
+    "dark": "#054387"
+   },
+   "pastel": {
+    "light": "#66AFFF",
+    "dark": "#4DA2FF"
+   }
+  },
+  {
+   "name": "Indigo",
+   "hex": "#5856D6",
+   "widgetFill": {
+    "light": "#3F3E9A",
+    "dark": "#323172"
+   },
+   "pastel": {
+    "light": "#9B9AE6",
+    "dark": "#8A89E2"
+   }
+  },
+  {
+   "name": "Amber",
+   "hex": "#FFCC00",
+   "widgetFill": {
+    "light": "#765E00",
+    "dark": "#584707"
+   },
+   "pastel": {
+    "light": "#FFE066",
+    "dark": "#FFDB4D"
+   }
+  },
+  {
+   "name": "Rose",
+   "hex": "#FF2D55",
+   "widgetFill": {
+    "light": "#B8203D",
+    "dark": "#861C31"
+   },
+   "pastel": {
+    "light": "#FF8199",
+    "dark": "#FF6C88"
+   }
+  },
+  {
+   "name": "Violet",
+   "hex": "#AF52DE",
+   "widgetFill": {
+    "light": "#7E3BA0",
+    "dark": "#5E2F77"
+   },
+   "pastel": {
+    "light": "#CF97EB",
+    "dark": "#C786E8"
+   }
+  },
+  {
+   "name": "Orange",
+   "hex": "#FF9500",
+   "widgetFill": {
+    "light": "#905300",
+    "dark": "#6A4007"
+   },
+   "pastel": {
+    "light": "#FFBF66",
+    "dark": "#FFB54D"
+   }
+  },
+  {
+   "name": "Slate",
+   "hex": "#636366",
+   "widgetFill": {
+    "light": "#474749",
+    "dark": "#37373A"
+   },
+   "pastel": {
+    "light": "#A1A1A3",
+    "dark": "#929294"
+   }
+  }
+ ]
+}

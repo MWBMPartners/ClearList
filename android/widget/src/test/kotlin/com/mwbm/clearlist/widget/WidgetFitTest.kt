@@ -5,7 +5,6 @@ import android.content.pm.ApplicationInfo
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -74,35 +73,6 @@ class WidgetFitTest {
             scenario.onActivity { activity -> check(frame, activity) }
         }
     }
-
-    private fun texts(view: View): List<TextView> =
-        when (view) {
-            is TextView -> listOf(view)
-            is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
-            else -> emptyList()
-        }
-
-    private fun shown(frame: ViewGroup) = texts(frame).filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
-
-    /** Every line whole: nothing ended in "…", no line wider than its box, and no more lines than the box holds. */
-    private fun problems(frame: ViewGroup): List<String> =
-        shown(frame).flatMap { view ->
-            val layout = view.layout ?: return@flatMap listOf("\"${view.text}\" has no layout")
-            val room = view.width - view.totalPaddingLeft - view.totalPaddingRight
-            buildList {
-                for (line in 0 until layout.lineCount) {
-                    if (layout.getEllipsisCount(line) > 0) add("\"${view.text}\" ends in an ellipsis")
-                    if (layout.getLineWidth(line) >
-                        room + 1f
-                    ) {
-                        add("\"${view.text}\" is wider than its box (${layout.getLineWidth(line)} > $room)")
-                    }
-                }
-                // As TextFit allows: more than half a line below its box is cut off.
-                val line = layout.height / layout.lineCount.coerceAtLeast(1)
-                if (layout.height - view.height > line / 2) add("\"${view.text}\" is cut off below (${layout.height} in ${view.height})")
-            }
-        }
 
     private fun at(
         frame: ViewGroup,

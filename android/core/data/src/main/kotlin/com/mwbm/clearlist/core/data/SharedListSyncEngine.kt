@@ -636,6 +636,7 @@ public class SharedListSyncEngine(
             pullCursor.restart(list.id)
             return
         }
+        alerts?.listChanged(list.id)
         val delete = QueuedDelete(item.id.toString(), list.id.toString())
         itemJournal.removeItem(item.id)
         queuedUpsertItemIds.remove(item.id.toString())
@@ -660,6 +661,7 @@ public class SharedListSyncEngine(
             pullCursor.restart(list.id)
             return
         }
+        alerts?.listChanged(list.id)
         val deletes = items.map { QueuedDelete(it.id.toString(), list.id.toString()) }
         for ((item, delete) in items.zip(deletes)) {
             itemJournal.removeItem(item.id)
@@ -683,6 +685,8 @@ public class SharedListSyncEngine(
         val fields = SyncedItemFields.from(item.fitServerBounds())
         val baseline = itemPushCoordinator.sentFields[item.id] ?: serverFields[item.id]
         noteAlerts(item, list, fields, baseline)
+        // Other members' shopping notices follow the counts (W28).
+        alerts?.listChanged(list.id)
         // Under approval a member's tick shows as waiting at once, until the server's reply settles it (§5.2 "Ticks").
         if (fields.isChecked && baseline?.isChecked != true && list.rules.tickApproval && !itemActor(list).isAdmin) {
             optimisticPending.value = optimisticPending.value + item.id
@@ -702,6 +706,7 @@ public class SharedListSyncEngine(
         list: ClearList,
     ) {
         if (!syncs(list) || list.isSharedViewer) return
+        alerts?.listChanged(list.id)
         itemJournal.record(
             item.id,
             list.id,
@@ -753,7 +758,7 @@ public class SharedListSyncEngine(
                     launch { alerts.itemCollected(list.id, ListStats(store.items(list.id, list.copyScope), null).allCollected) }
                 ListAlertKind.GIVEN -> alerts.itemGiven(item.id, list.id)
                 ListAlertKind.NOTED -> alerts.itemNoted(item.id, list.id)
-                ListAlertKind.SHOPPING, ListAlertKind.REVIEWED -> Unit
+                ListAlertKind.SHOPPING, ListAlertKind.REVIEWED, ListAlertKind.PROGRESS -> Unit
             }
         }
     }
@@ -3347,9 +3352,19 @@ public class SharedListSyncEngine(
             if (ownerId != null) setTreeOwnerId(ownerId, list)
             val role = ShareRole.fromRaw(own.role)?.takeIf { it != ShareRole.REVOKED }
             if (role != null && role != list.shareRole) setTreeShareRole(role, list)
+        } else if (heldOnlyThroughLiveGroup(list)) {
+            // Held only through its group (docs/groups/DESIGN.md §3.7; iOS 2145652ce): there is no row of our own on the list to
+            // lose. The group's pull lets go of the list once it is deleted or taken out.
+            return
         } else if (!stillOwnedBy(me, listId)) {
             handleRevocation(listId)
         }
+    }
+
+    /** A list in a group this account still holds live: with no membership row of its own, that is how it is held. */
+    private suspend fun heldOnlyThroughLiveGroup(list: ClearList): Boolean {
+        val group = list.groupId?.let { store.list(it, accountScope) } ?: return false
+        return group.isGroup && group.isSharedRemotely && group.shareRole != ShareRole.REVOKED
     }
 
     /** The list's row still names this account as its owner (a legacy list that never had an owner membership). */

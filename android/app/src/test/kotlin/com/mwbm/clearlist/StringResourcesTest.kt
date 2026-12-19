@@ -396,6 +396,13 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // The Today widget's summary joins its parts with " · " (TodayWidget.swift:104).
+                "widget_today_summary" to "joined(separator: \" · \")",
+                // The Chores row's screen-reader label ends with the waiting count (ChoresWidget.swift:428).
+                "widget_chores_waiting" to "\\(waiting) waiting for approval",
+                // The not-admin notice names the list, or "this list" (AppIntentsApproveTicksIntent.swift:76).
+                "widget_notice_not_admin" to "\"You can't approve ticks on \\(list ?? \"this list\") any more.\"",
+                "widget_this_list" to "list ?? \"this list\"",
                 // A-04: Delete Smart Inbox Data's message is iOS's word for word but for "this iPhone" (ViewsInboxSettingsSection.swift:31).
                 "inbox_settings_delete_message" to
                     "on our servers and on this iPhone: what you sent, what ClearList read, proposals and learned rules. " +
@@ -504,6 +511,21 @@ class StringResourcesTest {
             "New copy for list groups and item rules, OWNER REVIEW (docs/groups/DESIGN.md section 5.6); iOS's screens are built in parallel"
 
         /**
+         * "Code for a Watch" in the share sheet (docs/widgets/DESIGN.md §8.6, W37): new copy awaiting the owner's review, which iOS's
+         * twin (P3-I4) words in its own file. The button is hidden while the switch for standalone watches is off (DESIGN §13).
+         */
+        private const val NEW_WATCH_CODE_COPY: String =
+            "New copy for Code for a Watch, OWNER REVIEW (docs/widgets/DESIGN.md section 8.6); hidden while standalone watches are off"
+
+        /** The Wear OS app's new copy (docs/widgets/DESIGN.md §8, §9, W40-W42), OWNER REVIEW: iOS's Watch app has no strings for these yet. */
+        private const val NEW_WEAR_COPY: String =
+            "New Wear OS copy, OWNER REVIEW (docs/widgets/DESIGN.md section 9); iOS's Watch app has no string for it yet"
+
+        /** The reason the widget's Style row copy is here: new copy awaiting the owner's review (docs/widgets/DESIGN.md §4.8), which iOS words the same in its own edit menu. */
+        private const val NEW_WIDGET_STYLE_COPY: String =
+            "New copy for the widget Style row and Hide on Lock Screen, OWNER REVIEW (docs/widgets/DESIGN.md section 4.8); iOS words them in its edit menu"
+
+        /**
          * Strings iOS doesn't have, each with its reason: Android's names for Android's own things (its notification
          * channels, Google Assistant where iOS has Siri, Google's sign-in, words iOS's system controls say for
          * themselves), and owner decisions recorded in STATUS.md where they were made.
@@ -513,6 +535,83 @@ class StringResourcesTest {
                 "plan_copy_to_action" to "iOS builds it from the verb and the stop's name (ViewsPlanCard.swift:404, `ItemMove.verb`)",
                 // List groups, item rules, List Rules and the history (docs/groups/DESIGN.md §5.6): new copy, marked OWNER REVIEW in
                 // feature/groups/src/main/res/values/strings.xml, which iOS words the same once its screens are built in parallel.
+                "watch_to_approve" to NEW_WEAR_COPY,
+                "watch_my_chores" to NEW_WEAR_COPY,
+                "watch_next_stop" to NEW_WEAR_COPY,
+                "watch_tick_next" to NEW_WEAR_COPY,
+                "watch_shop" to NEW_WEAR_COPY,
+                "watch_add_item" to NEW_WEAR_COPY,
+                "watch_skip" to NEW_WEAR_COPY,
+                "watch_approve" to NEW_WEAR_COPY,
+                "watch_reject" to NEW_WEAR_COPY,
+                "watch_by" to NEW_WEAR_COPY,
+                "watch_approvals_title" to NEW_WEAR_COPY,
+                "watch_chores_title" to NEW_WEAR_COPY,
+                "watch_nothing_to_approve" to NEW_WEAR_COPY,
+                "watch_no_chores" to NEW_WEAR_COPY,
+                "watch_chores_left" to NEW_WEAR_COPY,
+                "watch_left" to NEW_WEAR_COPY,
+                "watch_left_caption" to NEW_WEAR_COPY,
+                "watch_waiting_for_approval" to NEW_WEAR_COPY,
+                "watch_not_tickable" to NEW_WEAR_COPY,
+                "watch_queued" to NEW_WEAR_COPY,
+                "watch_add_prompt" to NEW_WEAR_COPY,
+                "watch_leave_in" to NEW_WEAR_COPY,
+                "tile_tick" to NEW_WEAR_COPY,
+                "tile_approve" to NEW_WEAR_COPY,
+                "tile_to_approve" to NEW_WEAR_COPY,
+                "tile_chores_left" to NEW_WEAR_COPY,
+                "tile_chores_waiting" to NEW_WEAR_COPY,
+                "tile_all_chores_done" to NEW_WEAR_COPY,
+                "chores_tile_label" to NEW_WEAR_COPY,
+                "chores_tile_description" to NEW_WEAR_COPY,
+                "complication_list_ring" to NEW_WEAR_COPY,
+                "complication_next_items" to NEW_WEAR_COPY,
+                "complication_next_stop" to NEW_WEAR_COPY,
+                "complication_count" to NEW_WEAR_COPY,
+                "complication_left_text" to NEW_WEAR_COPY,
+                "complication_done" to NEW_WEAR_COPY,
+                "complication_none" to NEW_WEAR_COPY,
+                "standalone_sign_in_title" to NEW_WEAR_COPY,
+                "standalone_sign_in_body" to NEW_WEAR_COPY,
+                "standalone_sign_in" to NEW_WEAR_COPY,
+                "standalone_signing_in" to NEW_WEAR_COPY,
+                "standalone_sign_in_failed" to NEW_WEAR_COPY,
+                "standalone_sign_out" to NEW_WEAR_COPY,
+                "standalone_settings" to NEW_WEAR_COPY,
+                "standalone_use_without_phone" to NEW_WEAR_COPY,
+                "standalone_join_title" to NEW_WEAR_COPY,
+                "standalone_join_hint" to NEW_WEAR_COPY,
+                "standalone_join" to NEW_WEAR_COPY,
+                "standalone_join_invalid" to NEW_WEAR_COPY,
+                "standalone_join_rate_limited" to NEW_WEAR_COPY,
+                "standalone_join_off" to NEW_WEAR_COPY,
+                "standalone_join_failed" to NEW_WEAR_COPY,
+                "widget_style" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_description" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_footer" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_match_app" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_material_you" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_native" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_ledger" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_tint" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_soft" to NEW_WIDGET_STYLE_COPY,
+                "widget_style_compact" to NEW_WIDGET_STYLE_COPY,
+                "widget_hide_on_lock_screen" to NEW_WIDGET_STYLE_COPY,
+                "share_code_for_watch" to NEW_WATCH_CODE_COPY,
+                "share_watch_code_note" to NEW_WATCH_CODE_COPY,
+                "share_watch_code_expires" to NEW_WATCH_CODE_COPY,
+                "share_watch_code_expired" to NEW_WATCH_CODE_COPY,
+                "share_watch_code_new" to NEW_WATCH_CODE_COPY,
+                "share_error_watch_code" to NEW_WATCH_CODE_COPY,
+                // Widgets P2 (docs/widgets/DESIGN.md W23, W25, §4.8; OWNER REVIEW): Android's own words.
+                "widget_today_next_line" to "iOS draws the plan's name and its phase in one row (TodayWidget.swift:274, :277)",
+                "widget_chores_approve_item" to
+                    "a screen reader's label; iOS builds it from the verb and the item's name (ChoresWidget.swift:305)",
+                "widget_hidden" to "what a screen reader hears for names hidden on a lock screen host (iOS: privacySensitive)",
+                "tile_add_item" to "Quick Settings tile label, W23 (iOS's Control says Add to List)",
+                "tile_start_shopping" to "Quick Settings tile label, W23",
+                "tile_open_clearlist" to "the unavailable Quick Settings tile's subtitle, W23",
                 "groups_list_count" to NEW_GROUPS_COPY,
                 "groups_card_collapse" to NEW_GROUPS_COPY,
                 "groups_card_expand" to NEW_GROUPS_COPY,

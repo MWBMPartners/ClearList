@@ -71,7 +71,7 @@ const KNOWN_RAW_INTERPOLATIONS = new Set([]);
 
 test("console inventory: the calls are the reviewed ones, and none interpolates anything but codes", () => {
   const calls = consoleCalls();
-  assert.equal(calls.length, 53, "a console call was added or removed: review it, then update this count and BASELINE_3P_LOGS.md");
+  assert.equal(calls.length, 59, "a console call was added or removed: review it, then update this count and BASELINE_3P_LOGS.md");
   const raw = new Set();
   for (const [file, args] of calls) {
     for (const m of args.matchAll(/\$\{([^}]*)\}/g)) if (!SAFE_INTERPOLATIONS.has(m[1].trim())) raw.add(`${file}: ${m[1].trim()}`);
@@ -205,6 +205,36 @@ const DRIVERS = {
     const throwing = createNotifyHandler({ async user() { return { id: id(2) }; }, async prepare() { throw boom(); }, async forget() {} }, keys, async () => new Response(null, { status: 200 }));
     await throwing(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer bob-session" }, body: JSON.stringify({ listId: id(5), kind: "collected", itemIds: [id(21)] }) }));
     await throwing(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer bob-session" }, body: `{"note":"${ECHO}` }));
+  },
+
+  // Kind "progress" (docs/widgets/DESIGN.md §7.2): Live Activity tokens and device tokens must never be printed, nor a
+  // count. Every provider fails with an echo, the forgets and the key lookup throw with tokens and canaries in their
+  // messages, and the preparation itself throws.
+  async "list-notify (progress)"() {
+    const { createNotifyHandler } = await import("../functions/list-notify/handler.ts");
+    const pk = await (await import("./notify-fixtures.mjs")).pushKeys();
+    const activity = "e".repeat(64);
+    const targets = [{ platform: "apns", environment: "production", token: activity, device: iphone.token, checked: 3, total: 7 },
+      { platform: "apns", environment: "sandbox", token: "d".repeat(64), device: iphone.token, checked: 7, total: 7 },
+      { platform: "fcm", environment: "production", token: null, device: android.token, lists: [id(5)], checked: 3, total: 7 }];
+    const leaky = () => { throw new Error(`gone ${activity} ${android.token} ${ECHO}`); };
+    const lookups = [async () => new Map([[android.token, PUSH_TEST_KEYS[1]]]), async () => { throw new Error(`keys ${PUSH_TEST_KEYS.join(" ")} ${ECHO}`); }];
+    for (const keys of lookups) {
+      for (const provider of [() => Response.json({ reason: ECHO }, { status: 400 }), () => new Response(null, { status: 410 }), () => { throw boom(); },
+        () => new Response(ECHO, { status: 500 }), () => Response.json({ error: { status: ECHO, details: [{ errorCode: "UNREGISTERED" }] } }, { status: 404 })]) {
+        (await import("../functions/list-notify/apns.ts")).resetProviderToken(); (await import("../functions/list-notify/fcm.ts")).resetFcmAccessToken();
+        const handler = createNotifyHandler({ async user() { return { id: id(2) }; }, async prepareLive() { return { status: "send", targets }; },
+          async forget() { leaky(); }, async forgetLive() { leaky(); }, keys }, pk,
+          async url => url.includes("oauth2") ? Response.json({ access_token: "fcm-token", expires_in: 3600 }) : provider());
+        await handler(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer bob-session" }, body: JSON.stringify({ listId: id(5), kind: "progress" }) }));
+      }
+    }
+    const broken = createNotifyHandler({ async user() { return { id: id(2) }; }, async prepareLive() { throw boom(); } }, pk, async () => new Response(null, { status: 200 }));
+    await broken(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer bob-session" }, body: JSON.stringify({ listId: id(5), kind: "progress" }) }));
+    const noGoogle = createNotifyHandler({ async user() { return { id: id(2) }; }, async prepareLive() { return { status: "send", targets }; },
+      async forget() {}, async forgetLive() {}, keys: lookups[0] }, pk, async url => url.includes("oauth2") ? new Response(ECHO, { status: 500 }) : new Response(null, { status: 200 }));
+    (await import("../functions/list-notify/fcm.ts")).resetFcmAccessToken();
+    await noGoogle(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer bob-session" }, body: JSON.stringify({ listId: id(5), kind: "progress" }) }));
   },
 
   // End-to-end push (docs/gdpr/PUSH_E2E.md): devices with keys, every provider failing with an echo, a key lookup that
@@ -341,7 +371,7 @@ test("logs: no canary, credential or raw body in anything the Edge functions pri
     if (lines.some(line => line.length >= 400)) found.add(`${name}: long-line`);
   }
   // The drivers must reach the code that logs, or this test proves nothing.
-  for (const name of ["parse-receipt", "fx", "places", "weather", "link-preview", "list-notify", "push (end-to-end keys)", "delete-account", "trip-ai (errors)", "_shared (http, kick)", "inbox-worker (notify)", "inbox-worker (handler)", "inbox-ingest and inbox-api"]) {
+  for (const name of ["parse-receipt", "fx", "places", "weather", "link-preview", "list-notify", "list-notify (progress)", "push (end-to-end keys)", "delete-account", "trip-ai (errors)", "_shared (http, kick)", "inbox-worker (notify)", "inbox-worker (handler)", "inbox-ingest and inbox-api"]) {
     assert.ok(printed[name] > 0, `${name} printed nothing: the driver no longer reaches its logging`);
   }
   ratchet(found, KNOWN_LEAKS, "logs");

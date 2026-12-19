@@ -62,6 +62,11 @@ struct ShareListSheet: View {
     /// A leave or hand-over the server sent to the group (`in_group`): its words, and the group's own sheet to open.
     @State private var inGroupMessage: String?
     @State private var groupSheet: ClearList?
+    /// "Code for a Watch": the code on show (held in memory only), the invite being asked about, and whether the
+    /// server said its join codes are off (the button then goes, with no message).
+    @State private var watchCode: JoinCode?
+    @State private var watchCodeInvite: String?
+    @State private var joinCodesOff = false
 
     private struct AdminChange: Identifiable {
         let member: ListShareMember
@@ -149,6 +154,7 @@ struct ShareListSheet: View {
             Text(inGroupMessage ?? "")
         }
         .sheet(item: $groupSheet) { group in ShareListSheet(list: group, onLeave: { dismiss(); onLeave() }) }
+        .sheet(item: $watchCode) { code in JoinCodeSheet(code: code) }
         .alert(errorTitle, isPresented: .init(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -395,6 +401,19 @@ struct ShareListSheet: View {
             .accessibilityLabel("\(kind) invite link")
             .accessibilityValue(detail)
             Spacer()
+            if showsWatchCode(for: invite) {
+                Button {
+                    makeWatchCode(for: invite)
+                } label: {
+                    Image(systemName: "applewatch")
+                        .font(.app(size: 15, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.borderless)
+                .disabled(watchCodeInvite != nil)
+                // OWNER REVIEW: the name.
+                .accessibilityLabel("Code for a Watch")
+            }
             if invite.joinURLString != nil {
                 Button {
                     send(invite)
@@ -429,6 +448,38 @@ struct ShareListSheet: View {
                 }
             } label: {
                 Label("Revoke", systemImage: "xmark.circle")
+            }
+        }
+    }
+
+    // ── Code for a Watch (§8.6) ────────────────────────────────────────────
+
+    /// Admins see it (the sheet's invite section is the owner's), while the app's switch and the server's are on.
+    private func showsWatchCode(for invite: ShareInvite) -> Bool {
+        WatchStandalone.isEnabled && !joinCodesOff && isOwner && list.isSharedRemotely
+    }
+
+    private func makeWatchCode(for invite: ShareInvite) {
+        guard ListViewSafety.isAvailable(list, in: modelContext), watchCodeInvite == nil else { return }
+        watchCodeInvite = invite.id
+        Task {
+            defer { watchCodeInvite = nil }
+            let reply: JoinCodeReply
+            do {
+                let raw = try await supabase.joinCodeRequest(inviteID: invite.id)
+                reply = JoinCodeReply.parse(status: raw.status, data: raw.data)
+            } catch {
+                reply = .failed
+            }
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            switch reply {
+            case .code(let code): watchCode = code
+            case .off: joinCodesOff = true
+            case .forbidden: fail("Couldn't Make a Code", "Only the person who made the link, or an admin, can make a code for it.")
+            case .inviteUnusable:
+                fail("Couldn't Make a Code", "That link no longer works. Make a new invite link and try again.")
+            case .signedOut: showAuthSheet = true
+            case .failed: fail("Couldn't Make a Code", ErrorText.tryAgain)
             }
         }
     }
@@ -946,4 +997,56 @@ enum ShareInviteList {
 #Preview {
     ShareListSheet(list: ClearList(name: "Groceries", emoji: "🛒", listType: .grocery))
         .modelContainer(.preview)
+}
+
+// MARK: - Code for a Watch
+
+extension JoinCode: Identifiable {
+    var id: String { code }
+}
+
+/// The code on show: 34 pt monospaced on the style's card and canvas, with a countdown to when it stops working (at most
+/// 15 minutes). It lives only in this view's state: never logged, never saved. OWNER REVIEW: all of the words.
+struct JoinCodeSheet: View {
+    let code: JoinCode
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Text("On the Watch, choose Join with a Code and type this.")
+                    .appFont(size: 15)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Text(code.code)
+                    .font(.system(size: 34, weight: .semibold, design: .monospaced))
+                    .textSelection(.disabled)
+                    .accessibilityLabel("Code for a Watch, \(code.code.map(String.init).joined(separator: " "))")
+                    .accessibilityIdentifier("join-code")
+                    .padding(.vertical, 16)
+                    .padding(.horizontal, 24)
+                    .styledCard()
+                Group {
+                    if code.expiresAt > .now {
+                        Text("Expires in \(Text(timerInterval: Date.now...code.expiresAt, countsDown: true))")
+                    } else {
+                        Text("This code has expired.")
+                    }
+                }
+                .appFont(size: 14)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                Spacer()
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .styledCanvas()
+            .navigationTitle("Code for a Watch")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium])
+    }
 }

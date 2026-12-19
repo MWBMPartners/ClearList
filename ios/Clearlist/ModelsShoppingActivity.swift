@@ -70,6 +70,23 @@ nonisolated struct ShoppingActivityAttributes: ActivityAttributes {
         var nextItemIndex: Int? { currentAisleItems?.firstIndex { !$0.isChecked } }
         var nextItem: LiveActivityItem? { nextItemIndex.flatMap { currentAisleItems?[$0] } }
 
+        /// The state as a remote count update leaves it (W27): a `.solo` activity whose pushed state has no rows, with
+        /// items left, draws the first `limit` unticked rows of its list from this device's own snapshot. Names never
+        /// come from the push. Any other state is returned as it is.
+        func fillingRemoteRows(_ attributes: ShoppingActivityAttributes, snapshot: [WidgetListSnapshot],
+                               limit: Int = 3) -> Self {
+            let total = max(totalItems ?? attributes.totalItems, 0)
+            guard attributes.mode == .solo, currentAisleItems == nil, checkedCount < total else { return self }
+            let rows = LiveActivityRows.fallback(listID: attributes.listID, snapshot: snapshot, limit: limit)
+            guard !rows.isEmpty else { return self }
+            var filled = self
+            filled.currentAisleItems = rows.map {
+                LiveActivityItem(id: $0.id, listID: attributes.listID, name: $0.name, emoji: $0.emoji,
+                                 isChecked: false, canTick: true)
+            }
+            return filled
+        }
+
         /// Up to `limit` shown rows with their positions, moved along so the next item
         /// stays tappable after taps ticked the rows above it.
         func islandRows(limit: Int) -> [(index: Int, item: LiveActivityItem)] {
@@ -99,6 +116,10 @@ nonisolated struct ShoppingActivityPresentation {
     }
 
     var isComplete: Bool { total > 0 && collected == total }
+    /// Items still to collect.
+    var left: Int { max(total - collected, 0) }
+    /// "5 left", under the ring (OWNER REVIEW).
+    var leftText: String { isComplete ? "Done" : "\(left) left" }
     var fraction: Double { total > 0 ? Double(collected) / Double(total) : 0 }
     var countText: String { "\(collected)/\(total)" }
 
@@ -131,6 +152,11 @@ nonisolated struct LiveActivityItem: Codable, Hashable {
     let name: String
     let emoji: String
     var isChecked: Bool
+    /// False when this person's tap on the row would be refused (a viewer, or "only the adder ticks"): the island draws
+    /// a bullet, not a button. Nil, as in states an older build wrote, reads as true (docs/widgets/DESIGN.md §6.1).
+    var canTick: Bool? = nil
+
+    var isTickable: Bool { canTick != false }
 }
 
 /// The final-hour countdown to a list's event (the flight out, the party). Shared with the
@@ -170,6 +196,9 @@ nonisolated struct TripNowNextAttributes: ActivityAttributes {
         var journey: String?
         /// TravelText.symbol(mode): figure.walk / car.fill / tram.fill.
         var modeSymbol: String?
+        /// `clearlist://directions?trip=<id>&plan=<id>` when the plan has a place with coordinates (§4.5). Older
+        /// states have none.
+        var directionsLink: String? = nil
     }
 }
 
@@ -177,74 +206,6 @@ extension NowNextPhase {
     /// The phase of a Live Activity's state at `now`.
     init(state: TripNowNextAttributes.ContentState, now: Date) {
         self.init(start: state.start, leaveBy: state.leaveBy, now: now)
-    }
-}
-
-/// Keeps an accent readable: the lowest-contrast list colours (Amber on white, navy on black)
-/// are mixed toward black or white, in 2% steps, until they reach `minimum` against the
-/// background. Pure maths on "#RRGGBB" strings, shared with the widget extension.
-nonisolated enum AccentContrast {
-    /// WCAG's bar for large text and graphics.
-    static let minimum = 3.0
-
-    private static func channels(_ hex: String) -> (Double, Double, Double) {
-        let digits = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return (0.5, 0.5, 0.5) }
-        return (Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
-    }
-
-    private static func luminance(_ c: (Double, Double, Double)) -> Double {
-        func lin(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-        return 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2)
-    }
-
-    /// WCAG contrast ratio, 1...21.
-    static func ratio(_ a: String, _ b: String) -> Double {
-        let la = luminance(channels(a)), lb = luminance(channels(b))
-        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-    }
-
-    /// The lowest contrast `hex` has against any of `backgrounds`.
-    static func ratio(_ hex: String, onAll backgrounds: [String]) -> Double {
-        backgrounds.map { ratio(hex, $0) }.min() ?? .infinity
-    }
-
-    /// `hex` laid over `background` at `opacity`, as the colour the eye sees.
-    static func composited(_ hex: String, opacity: Double, over background: String) -> String {
-        let a = channels(hex), b = channels(background)
-        return Self.hex((b.0 + (a.0 - b.0) * opacity, b.1 + (a.1 - b.1) * opacity, b.2 + (a.2 - b.2) * opacity))
-    }
-
-    /// `hex` with `fraction` of black laid over it, as the flip clock's bottom half (7%).
-    static func darkened(_ hex: String, by fraction: Double) -> String {
-        let c = channels(hex)
-        return Self.hex((c.0 * (1 - fraction), c.1 * (1 - fraction), c.2 * (1 - fraction)))
-    }
-
-    static func hex(_ c: (Double, Double, Double)) -> String {
-        func byte(_ v: Double) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
-        return String(format: "#%02X%02X%02X", byte(c.0), byte(c.1), byte(c.2))
-    }
-
-    /// `hex`, or the nearest mix toward black (light background) or white (dark one) that
-    /// reaches `minimum` against `background`.
-    static func readable(_ hex: String, on background: String, minimum: Double = AccentContrast.minimum) -> String {
-        readable(hex, onAll: [background], minimum: minimum)
-    }
-
-    /// `hex`, or the nearest mix that reaches `minimum` against every one of `backgrounds` (a card and its
-    /// darker half). The mix goes toward black when the first background is light, white when dark.
-    static func readable(_ hex: String, onAll backgrounds: [String], minimum: Double = AccentContrast.minimum) -> String {
-        if ratio(hex, onAll: backgrounds) >= minimum { return hex }
-        let c = channels(hex)
-        let target: Double = luminance(channels(backgrounds.first ?? "#FFFFFF")) > 0.5 ? 0 : 1
-        for step in 1...50 {
-            let t = Double(step) * 0.02
-            let mixed = (c.0 + (target - c.0) * t, c.1 + (target - c.1) * t, c.2 + (target - c.2) * t)
-            let candidate = Self.hex(mixed)
-            if ratio(candidate, onAll: backgrounds) >= minimum { return candidate }
-        }
-        return Self.hex((target, target, target))
     }
 }
 

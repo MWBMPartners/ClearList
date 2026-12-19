@@ -112,7 +112,7 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
 // MARK: - Import queue (Share sheet, Siri, App Intents)
 
 @MainActor
-@Suite struct CompanionImportTests {
+@Suite(.appGroupExclusive) struct CompanionImportTests {
     @Test func importAddsItemsAfterExistingOnesInQueueOrderAndAcknowledgesTheBatch() throws {
         let f = try Fixture()
         let list = f.list("Groceries", type: .grocery)
@@ -262,7 +262,7 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
 // MARK: - Toggle queue (widget, Watch, Siri, Live Activity)
 
 @MainActor
-@Suite struct CompanionToggleTests {
+@Suite(.appGroupExclusive) struct CompanionToggleTests {
     private func toggle(_ item: ListItem, checked: Bool) -> ToggleQueueItem {
         ToggleQueueItem(listID: item.list?.id.uuidString ?? "", itemID: item.id.uuidString, targetChecked: checked, requestedAt: .now)
     }
@@ -336,7 +336,7 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
 // MARK: - Travel and create-list queues
 
 @MainActor
-@Suite struct CompanionCreationTests {
+@Suite(.appGroupExclusive) struct CompanionCreationTests {
     @Test func travelImportMakesATripAndItsPackingListOnce() throws {
         let f = try Fixture()
         let start = Date(timeIntervalSince1970: 1_800_000_000)
@@ -407,7 +407,7 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
 // MARK: - Finishing an undo-delete the app was killed during
 
 @MainActor
-@Suite(.serialized) struct OrphanedItemDeleteTests {
+@Suite(.serialized, .appGroupExclusive) struct OrphanedItemDeleteTests {
     private func clean() { PendingItemDelete.clear() }
 
     @Test func recordedOrphanDeletedButListedItemKept() throws {
@@ -446,7 +446,7 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
 // MARK: - Deep links that add items (clearlist://addItems, clearlist://recipe)
 
 @MainActor
-@Suite struct DeepLinkAddItemsTests {
+@Suite(.appGroupExclusive) struct DeepLinkAddItemsTests {
     @Test func addItemsTrimsDropsBlanksKeepsOrderAndStampsTheRecipe() throws {
         let f = try Fixture()
         let list = f.list("Groceries", type: .grocery)
@@ -524,7 +524,7 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
 // MARK: - The app's default paths: remembered amounts, saved emoji, Home order
 
 @MainActor
-@Suite struct CompanionDefaultsTests {
+@Suite(.appGroupExclusive) struct CompanionDefaultsTests {
     private func queued(_ name: String, quantity: Double = 1, unit: String = "each", to list: ClearList) -> ImportQueueItem {
         ImportQueueItem(listID: list.id.uuidString, items: [ImportItem(name: name, quantity: quantity, unit: unit)],
                         recipeSource: nil, addedAt: .now)
@@ -607,7 +607,7 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
 // MARK: - The default queues are the real ones, wired to the right App Group calls
 
 @MainActor
-@Suite(.serialized) struct CompanionDefaultQueuesTests {
+@Suite(.serialized, .appGroupExclusive) struct CompanionDefaultQueuesTests {
     @Test func theDefaultChannelsReadAndAcknowledgeTheirOwnQueue() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("CompanionDefaultQueues-\(UUID().uuidString)")
         defer {
@@ -648,7 +648,7 @@ private func importing(_ names: [String], to list: ClearList, recipe: String? = 
 // MARK: - What ContentView does with a drain
 
 @MainActor
-@Suite struct ContentViewDrainTests {
+@Suite(.appGroupExclusive) struct ContentViewDrainTests {
     @Test func theStuckImportsComeBackSoTheAlertShowsOncePerBatch() throws {
         let f = try Fixture()
         let archived = f.list("Old", archived: true)

@@ -178,7 +178,8 @@ abstract class ItemDetailTestBase {
                 authenticated = { auth.isAuthenticated },
                 scope = { auth.accountScope },
                 unsent = { engine.hasUnsentItems(it) },
-                onNotify = { listId, kind, itemIds -> notified += Triple(listId, kind, itemIds) },
+                // The counts report for other members' shopping notices (W28) isn't what these tests are about.
+                onNotify = { listId, kind, itemIds -> if (kind != ListAlertKind.PROGRESS) notified += Triple(listId, kind, itemIds) },
             )
         val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
         engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope, alerts = alerts)

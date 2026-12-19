@@ -21,6 +21,7 @@ public fun ShoppingLiveStart.Companion.solo(
         totalItems = totalItems,
         accentColorHex = list.accentColorHex,
         mode = ShoppingMode.SOLO,
+        sharedListIds = if (list.isSharedRemotely && !list.isSharedViewer) listOf(list.id.toString().lowercase()) else emptyList(),
     )
 
 /** The start of combined shopping's notification (iOS `startCombined`): the session's name, emoji, size and colour. */
@@ -36,6 +37,7 @@ public fun ShoppingLiveStart.Companion.combined(
         totalItems = session.totalCount(snapshot),
         accentColorHex = session.accentColorHex(snapshot),
         mode = ShoppingMode.COMBINED,
+        sharedListIds = session.sourceLists(snapshot).filter { it.isSharedRemotely }.map { it.id.toString().lowercase() },
     )
 
 /** A receipt scan's notification (iOS `startReceiptScan`), named by [scanId]. */
@@ -79,15 +81,35 @@ public data class ShoppingNotice(
     val rows: List<Row>,
     /** What TalkBack says for it (iOS's headline label). */
     val accessibilityLabel: String,
+    /**
+     * The notification's title (docs/widgets/DESIGN.md §6.6): "🛒 Groceries · 9 left" for shopping (OWNER REVIEW); a scan keeps its
+     * [headline].
+     */
+    val title: String = headline,
+    /** The notification's text: "Next: Mango" for shopping, a scan's [detail]. */
+    val text: String? = detail,
+    /** The line beside the app's name: shopping's "1 of 4 items · 🍎 Produce", a scan's [header]. */
+    val subText: String? = header,
 ) {
     /** One tappable row: a tap ticks it, or unticks it once collected (iOS `ToggleItemIntent` with `!isChecked`). */
     public data class Row(
         val item: LiveItem,
         val isNext: Boolean,
     ) {
-        /** "○ 🥭 Mango", "✓ 🍌 Bananas": iOS draws `circle` or `checkmark.circle.fill`, the emoji and the name. */
+        /**
+         * "○ 🥭 Mango", "✓ 🍌 Bananas": iOS draws `circle` or `checkmark.circle.fill`, the emoji and the name; a row this person can't
+         * tick is a bullet ("• 🥭 Mango") and no action.
+         */
         public val label: String
-            get() = listOf(if (item.isChecked) "✓" else "○", item.emoji.trim(), item.name).filter { it.isNotEmpty() }.joinToString(" ")
+            get() {
+                val mark =
+                    when {
+                        !item.isTickable -> "•"
+                        item.isChecked -> "✓"
+                        else -> "○"
+                    }
+                return listOf(mark, item.emoji.trim(), item.name).filter { it.isNotEmpty() }.joinToString(" ")
+            }
     }
 
     public companion object {
@@ -140,6 +162,9 @@ public data class ShoppingNotice(
                 indeterminate = false,
                 rows = state.islandRows(ROWS).map { (index, item) -> Row(item, isNext = index == next) },
                 accessibilityLabel = shown.accessibilityLabel,
+                title = "${start.listEmoji.trim()} ${start.listName}".trim() + " · " + leftText(shown),
+                text = shown.headline,
+                subText = "${shown.collected} of ${shown.total} ${itemWord(shown.total)}" + state.currentAisle?.let { " · $it" }.orEmpty(),
             )
         }
 
@@ -165,6 +190,10 @@ public data class ShoppingNotice(
                         .joinToString(", "),
             )
         }
+
+        /** "9 left", or "Done" once everything is collected (OWNER REVIEW). */
+        private fun leftText(shown: ShoppingPresentation): String =
+            if (shown.isComplete) "Done" else "${shown.total - shown.collected} left"
 
         /** The noun agrees with [count], as iOS's `^[\(n) item](inflect: true)` does ("1 item", "2 items"). */
         private fun itemWord(count: Int): String = if (count == 1) "item" else "items"

@@ -32,6 +32,8 @@ public data class NowNextPlan(
     /** The M6 leg into this plan, from the cache (fresh or stale); null when there's no leg or no value. */
     val travelSeconds: Long? = null,
     val travelMode: TravelMode? = null,
+    /** The plan has a place with coordinates, so "Directions" has somewhere to go (docs/widgets/DESIGN.md §4.5). */
+    val hasCoordinates: Boolean = false,
 )
 
 /** The trip a plan belongs to, as the surfaces show it. */
@@ -359,6 +361,25 @@ public object NowNextText {
         locale: Locale = Locale.getDefault(),
         use24Hour: Boolean? = null,
     ): String = "Next · $name · ${time(start, zone, locale, use24Hour)}"
+
+    /** "Next: Tower of London 11:00": the ongoing notice's title (docs/widgets/DESIGN.md §6.2, OWNER REVIEW). */
+    public fun nextTitle(
+        name: String,
+        start: Long,
+        zone: ZoneId,
+        locale: Locale = Locale.getDefault(),
+        use24Hour: Boolean? = null,
+    ): String = "Next: $name ${time(start, zone, locale, use24Hour)}"
+
+    /** The label of the notice's action that opens directions (OWNER REVIEW). */
+    public const val DIRECTIONS: String = "Directions"
+
+    /**
+     * `clearlist://directions?trip=<id>&plan=<id>` (docs/widgets/DESIGN.md §4.5, W21), for a plan with a place that has
+     * coordinates; null otherwise. The ids are lowercase, as the plan holds them.
+     */
+    public fun directionsLink(plan: NowNextPlan): String? =
+        if (plan.hasCoordinates) "clearlist://directions?trip=${plan.tripId}&plan=${plan.id}" else null
 
     /** "11:00" in the stop's zone. */
     public fun time(
