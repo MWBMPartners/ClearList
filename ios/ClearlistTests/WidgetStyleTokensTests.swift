@@ -45,7 +45,7 @@ import SwiftUI
         // §W6: the dark pastel is Soft's dark base (30% toward white).
         for preset in presets {
             let soft = ListColors.baseShades(RGB(hex: preset.hex), style: .soft)
-            #expect(WidgetColorMaths.pastel(hex: preset.hex).dark == soft?.dark.hex, preset.name)
+            #expect(WidgetColorMaths.pastel(hex: preset.hex).dark == soft?.dark.hex, "\(preset.name)")
         }
     }
 
