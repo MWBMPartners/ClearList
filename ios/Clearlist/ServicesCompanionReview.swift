@@ -98,8 +98,10 @@ enum CompanionReview {
 
     /// W18. `listID` and `itemIDs` are lowercase.
     @discardableResult
-    static func perform(listID: String, itemIDs: [String], accountScope: String, backend: ReviewBackend = SupabaseReviewBackend(),
+    static func perform(listID: String, itemIDs: [String], accountScope: String, action: GroupWire.ReviewAction = .confirm,
+                        backend: ReviewBackend = SupabaseReviewBackend(),
                         timeout: Duration = CompanionReview.timeout, now: Date = .now) async -> Outcome {
+        let actionName = action == .reject ? "reject" : "confirm"
         // 1. The snapshot must show this person approving on the list.
         let lists = AppGroupService.readWidgetData()
         let list = lists.first { $0.id.lowercased() == listID && $0.accountScope == accountScope }
@@ -111,7 +113,7 @@ enum CompanionReview {
         guard !items.isEmpty else { return .refused(notice: "") }
 
         // 2. Show the approval at once.
-        let saved = CompanionReviewSupport.showApproved(listID: listID, itemIDs: itemIDs, accountScope: accountScope)
+        let saved = CompanionReviewSupport.showReviewed(listID: listID, itemIDs: itemIDs, action: actionName, accountScope: accountScope)
         WidgetReloads.reloadSnapshotKinds()
 
         // 3. Send it.
@@ -120,7 +122,7 @@ enum CompanionReview {
             return stop(CompanionReviewSupport.signInNotice, accountScope: accountScope, now: now)
         }
         do {
-            let reply = try await withTimeout(timeout) { try await backend.review(listID: listUUID, items: items, action: .confirm) }
+            let reply = try await withTimeout(timeout) { try await backend.review(listID: listUUID, items: items, action: action) }
             await backend.didReview(listID: listUUID, handled: reply.handled)
             CompanionReviewSupport.clearNotices(accountScope: accountScope, now: now)
             NotificationCenter.default.post(name: .companionInboxChanged, object: nil)
@@ -130,7 +132,7 @@ enum CompanionReview {
             switch CompanionReviewFailure.classify(error) {
             case .network:
                 let queued = (try? AppGroupService.enqueueReview(
-                    ReviewQueueItem(listID: listID, itemIDs: itemIDs, action: "confirm", requestedAt: now),
+                    ReviewQueueItem(listID: listID, itemIDs: itemIDs, action: actionName, requestedAt: now),
                     accountScope: accountScope)) != nil
                 if queued {
                     NotificationCenter.default.post(name: .companionInboxChanged, object: nil)

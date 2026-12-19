@@ -681,6 +681,14 @@ nonisolated struct ReviewQueueItem: Codable, Equatable {
     let requestedAt: Date
 }
 
+/// An item the Watch asked the phone to add (docs/widgets/DESIGN.md W32). One name per operation; the phone splits
+/// `text` again, so a name that holds a separator can never turn into more than the Watch showed.
+nonisolated struct WatchAddQueueItem: Codable, Equatable {
+    let listID: String
+    let text: String
+    let requestedAt: Date
+}
+
 // MARK: - Toggle Queue Type
 
 /// A widget-initiated toggle request consumed by the main app on next foreground.
@@ -1049,6 +1057,10 @@ enum AppGroupService {
     private static let widgetInboxKey    = "clearlist.widgetInbox"
     private static let widgetNoticesKey  = "clearlist.widgetNotices"
     private static let reviewQueueKey    = "clearlist.reviewQueue"
+    /// The Watch's own outbox kinds (docs/widgets/DESIGN.md W32). Used on the Watch only; the phone queues what it
+    /// accepts in `importQueue` and `reviewQueue`.
+    private static let watchAddQueueKey    = "clearlist.watchAddQueue"
+    private static let watchReviewQueueKey = "clearlist.watchReviewQueue"
     /// The scoped keys `removeAccountData` and `deactivateAccountScope` clear. `widgetStyle` is a device setting and
     /// stays (W2).
     private static let scopedSnapshotKeys = [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey,
@@ -1067,8 +1079,10 @@ enum AppGroupService {
 
     // MARK: Import queue (Share Extension / AppIntent → main app)
 
-    static func enqueue(_ item: ImportQueueItem, accountScope: String) throws {
-        try inbox.enqueue(item, kind: queueKey, scope: accountScope)
+    /// `operationID` is the sender's own ID when it may redeliver (the Watch's `add`); returns false for a repeat.
+    @discardableResult
+    static func enqueue(_ item: ImportQueueItem, accountScope: String, operationID: UUID? = nil) throws -> Bool {
+        try inbox.enqueue(item, kind: queueKey, scope: accountScope, id: operationID)
     }
 
     static func readQueue(accountScope: String) throws -> [InboxEntry<ImportQueueItem>] {
@@ -1268,6 +1282,41 @@ enum AppGroupService {
 
     static func clearReviewQueue(processedIDs: Set<UUID>, accountScope: String) throws {
         try inbox.acknowledge(ids: processedIDs, kind: reviewQueueKey, scope: accountScope)
+    }
+
+    // MARK: Watch outbox: adds and reviews (docs/widgets/DESIGN.md W32)
+
+    @discardableResult
+    static func enqueueWatchAdd(_ item: WatchAddQueueItem, accountScope: String, operationID: UUID = UUID()) throws -> Bool {
+        try inbox.enqueue(item, kind: watchAddQueueKey, scope: accountScope, id: operationID)
+    }
+
+    static func readWatchAddQueue(accountScope: String) throws -> [InboxEntry<WatchAddQueueItem>] {
+        try inbox.read(WatchAddQueueItem.self, kind: watchAddQueueKey, scope: accountScope)
+    }
+
+    static func clearWatchAddQueue(processedIDs: Set<UUID>, accountScope: String) throws {
+        try inbox.acknowledge(ids: processedIDs, kind: watchAddQueueKey, scope: accountScope)
+    }
+
+    @discardableResult
+    static func enqueueWatchReview(_ item: ReviewQueueItem, accountScope: String, operationID: UUID = UUID()) throws -> Bool {
+        try inbox.enqueue(item, kind: watchReviewQueueKey, scope: accountScope, id: operationID)
+    }
+
+    static func readWatchReviewQueue(accountScope: String) throws -> [InboxEntry<ReviewQueueItem>] {
+        try inbox.read(ReviewQueueItem.self, kind: watchReviewQueueKey, scope: accountScope)
+    }
+
+    static func clearWatchReviewQueue(processedIDs: Set<UUID>, accountScope: String) throws {
+        try inbox.acknowledge(ids: processedIDs, kind: watchReviewQueueKey, scope: accountScope)
+    }
+
+    /// Watch only: forgets the add and review outbox kinds for every account but `scope`, as `discardToggles` does.
+    @discardableResult
+    static func discardWatchOutbox(exceptScope scope: String) throws -> Int {
+        try inbox.discardOperations(kind: watchAddQueueKey, exceptScope: scope)
+            + inbox.discardOperations(kind: watchReviewQueueKey, exceptScope: scope)
     }
 
     // MARK: Queue draining (main app)
