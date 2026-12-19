@@ -100,6 +100,13 @@ nonisolated enum CompanionReviewSupport {
     /// its `tick` becomes `allowed`. Returns what was there, or nil when nothing changed.
     @discardableResult
     static func showApproved(listID: String, itemIDs: [String], accountScope: String) -> Saved? {
+        showReviewed(listID: listID, itemIDs: itemIDs, action: "confirm", accountScope: accountScope)
+    }
+
+    /// `showApproved` for either action: `confirm` ticks the waiting items, `reject` clears the wait and leaves them
+    /// unticked (the Watch's Reject, W32).
+    @discardableResult
+    static func showReviewed(listID: String, itemIDs: [String], action: String, accountScope: String) -> Saved? {
         var lists = AppGroupService.readWidgetData()
         guard let index = lists.firstIndex(where: { $0.id.lowercased() == listID && $0.accountScope == accountScope }) else { return nil }
         let ids = Set(itemIDs)
@@ -107,11 +114,19 @@ nonisolated enum CompanionReviewSupport {
         lists[index].items = lists[index].items.map { item in
             guard ids.contains(item.id.lowercased()), item.isPending == true else { return item }
             before.append(item)
-            return approved(item)
+            return action == "confirm" ? approved(item) : rejected(item)
         }
         guard !before.isEmpty else { return nil }
         guard AppGroupService.writeWidgetData(lists, accountScope: accountScope) else { return nil }
         return Saved(listID: lists[index].id, items: before)
+    }
+
+    /// One waiting item as a rejection leaves it: unticked, no longer waiting.
+    static func rejected(_ item: WidgetItemSnapshot) -> WidgetItemSnapshot {
+        var cleared = item
+        cleared.isPending = nil; cleared.pendingMine = nil; cleared.pendingBy = nil; cleared.pendingAt = nil
+        cleared.tick = "allowed"
+        return cleared
     }
 
     /// Puts back what `showApproved` changed (the server said no). Only those items are touched.
@@ -145,11 +160,7 @@ nonisolated enum CompanionReviewSupport {
             let ids = Set(entry.itemIDs.map { $0.lowercased() })
             lists[index].items = lists[index].items.map { item in
                 guard ids.contains(item.id.lowercased()), item.isPending == true else { return item }
-                if entry.action == "confirm" { return approved(item) }
-                var cleared = item
-                cleared.isPending = nil; cleared.pendingMine = nil; cleared.pendingBy = nil; cleared.pendingAt = nil
-                cleared.tick = "allowed"
-                return cleared
+                return entry.action == "confirm" ? approved(item) : rejected(item)
             }
         }
         return lists

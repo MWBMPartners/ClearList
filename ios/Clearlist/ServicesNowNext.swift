@@ -408,6 +408,8 @@ final class NowNextService {
         #if canImport(WidgetKit)
         if changed { WidgetReloads.reloadNowNext() }
         #endif
+        // The Watch's context carries the next plans (W32).
+        if changed { WatchConnectivityService.shared.sendListsToWatch() }
         return changed
     }
 

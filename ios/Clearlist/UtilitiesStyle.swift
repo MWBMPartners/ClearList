@@ -39,7 +39,11 @@ final class StyleStore {
     @discardableResult
     static func mirrorToWidgets(_ style: AppStyle = StyleStore.shared.style) -> Bool {
         let changed = AppGroupService.writeWidgetStyle(style.rawValue)
-        if changed { WidgetCenter.shared.reloadAllTimelines() }
+        if changed {
+            WidgetCenter.shared.reloadAllTimelines()
+            // The Watch follows the style too (W32): its context carries it.
+            WatchConnectivityService.shared.sendListsToWatch()
+        }
         return changed
     }
 

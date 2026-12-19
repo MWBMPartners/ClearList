@@ -2,17 +2,31 @@
 //  WatchHomeView.swift
 //  ClearlistWatch
 //
-//  Displays the user's lists. Grocery list pinned at top.
-//  Tapping a list navigates to WatchListDetailView for check-off.
+//  Home (docs/widgets/DESIGN.md §8.1), in the app's style: "To Approve (n)" when there are ticks to approve, "My Chores
+//  (n left)" when the person has chores, the featured list, "Next" (the next plan), then the other lists. Tapping a
+//  list opens WatchListDetailView.
 //
 
 import SwiftUI
 
+/// Where a row on Home, or a button in a list, goes.
+enum WatchRoute: Hashable {
+    case list(String)
+    case shopping(String)
+    case approvals
+    case chores
+    case settings
+}
+
 struct WatchHomeView: View {
     @EnvironmentObject var connectivity: WatchConnectivityManager
+    @EnvironmentObject var standalone: WatchStandaloneController
+    @State private var path = NavigationPath()
+
+    private var look: WatchLook { WatchLook(styleRaw: connectivity.appStyleRaw) }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if connectivity.lists.isEmpty {
                     emptyState
@@ -21,8 +35,20 @@ struct WatchHomeView: View {
                 }
             }
             .navigationTitle("ClearList")
-            .navigationDestination(for: String.self) { listID in
-                WatchListDetailView(listID: listID)
+            .onChange(of: standalone.joinedListID) { _, id in
+                // Join with a Code opened a list (W37).
+                guard let id else { return }
+                standalone.joinedListID = nil
+                path = NavigationPath([WatchRoute.list(id)])
+            }
+            .navigationDestination(for: WatchRoute.self) { route in
+                switch route {
+                case .list(let id): WatchListDetailView(listID: id)
+                case .shopping(let id): WatchShoppingView(listID: id)
+                case .approvals: WatchApprovalsView()
+                case .chores: WatchChoresView()
+                case .settings: WatchSettingsView()
+                }
             }
         }
         .alert("Couldn't Sync Changes", isPresented: .init(
@@ -35,40 +61,84 @@ struct WatchHomeView: View {
     // MARK: - List Content
 
     private var listContent: some View {
-        List {
-            // Grocery list featured at top
-            if let grocery = connectivity.groceryList {
-                Section {
-                    NavigationLink(value: grocery.id) {
-                        WatchListRow(snapshot: grocery)
-                    }
+        let look = look
+        let model = WatchHomeModel.make(lists: connectivity.lists, groceryID: connectivity.groceryListID,
+                                        nowNext: connectivity.nowNext, now: .now)
+        return List {
+            if model.approvals > 0 {
+                NavigationLink(value: WatchRoute.approvals) {
+                    Label(WatchCopy.toApprove(model.approvals), systemImage: "checkmark.circle")
+                        .font(look.font(look.rowSize, weight: .semibold)).foregroundStyle(look.text)
                 }
+                .watchRow(look)
             }
-
-            // Other lists
-            let others = connectivity.lists.filter {
-                $0.id != connectivity.groceryList?.id
+            if let left = model.choresLeft {
+                NavigationLink(value: WatchRoute.chores) {
+                    Label(WatchCopy.myChores(left: left), systemImage: "list.bullet.clipboard")
+                        .font(look.font(look.rowSize, weight: .semibold)).foregroundStyle(look.text)
+                }
+                .watchRow(look)
             }
-            if !others.isEmpty {
-                Section("Other Lists") {
-                    ForEach(others, id: \.id) { snap in
-                        NavigationLink(value: snap.id) {
-                            WatchListRow(snapshot: snap)
+            if let featured = model.featured {
+                NavigationLink(value: WatchRoute.list(featured.id)) {
+                    WatchListRow(snapshot: featured, look: WatchLook(styleRaw: connectivity.appStyleRaw, listHex: featured.accentColorHex))
+                }
+                .watchRow(WatchLook(styleRaw: connectivity.appStyleRaw, listHex: featured.accentColorHex))
+            }
+            if let next = model.next {
+                nextRow(next, look: look)
+            }
+            if !model.others.isEmpty {
+                Section(look.label(WatchCopy.otherLists)) {
+                    ForEach(model.others, id: \.id) { snap in
+                        let rowLook = WatchLook(styleRaw: connectivity.appStyleRaw, listHex: snap.accentColorHex)
+                        NavigationLink(value: WatchRoute.list(snap.id)) {
+                            WatchListRow(snapshot: snap, look: rowLook)
                         }
+                        .watchRow(rowLook)
                     }
                 }
+            }
+            if standalone.isStandalone {
+                NavigationLink(value: WatchRoute.settings) {
+                    Label(WatchCopy.settings, systemImage: "gearshape").font(look.font(look.rowSize)).foregroundStyle(look.secondaryText)
+                }
+                .watchRow(look)
             }
         }
+    }
+
+    /// "Next": the next plan, its start and how long until then. Plans open on the phone.
+    private func nextRow(_ next: NowNextEntry, look: WatchLook) -> some View {
+        let phase = NowNextPhase(start: next.start, leaveBy: next.leaveBy, now: .now)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(look.label(WatchCopy.next)).font(look.font(11, weight: .semibold)).foregroundStyle(look.secondaryText)
+            Text("\(next.tripEmoji) \(next.planName)").font(look.font(look.rowSize, weight: .semibold)).foregroundStyle(look.text).lineLimit(2)
+            HStack(spacing: 4) {
+                Text(next.startText)
+                if let date = phase.countdownTo {
+                    Text("· \(phase.words)\(Text(date, style: .timer))")
+                } else {
+                    Text("· \(phase.words)")
+                }
+            }
+            .font(look.countFont(12)).foregroundStyle(look.secondaryText).lineLimit(1)
+        }
+        .watchRow(look)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Empty State
 
     private var emptyState: some View {
         VStack(spacing: 12) {
+            if standalone.isStandalone {
+                NavigationLink(value: WatchRoute.settings) { Label(WatchCopy.settings, systemImage: "gearshape") }
+            }
             Image(systemName: "iphone.and.arrow.forward")
                 .font(.system(size: 32))
                 .foregroundStyle(.secondary)
-            Text("Open ClearList on your iPhone to sync")
+            Text(WatchCopy.emptyHome)
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
@@ -80,10 +150,9 @@ struct WatchHomeView: View {
 
 struct WatchListRow: View {
     let snapshot: WidgetListSnapshot
+    let look: WatchLook
 
-    private var uncheckedCount: Int {
-        snapshot.items.filter { !$0.isChecked }.count
-    }
+    private var uncheckedCount: Int { ListWidgetModel.left(snapshot) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -92,11 +161,12 @@ struct WatchListRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(snapshot.name)
-                    .font(.headline)
+                    .font(look.font(look.rowSize, weight: .semibold))
+                    .foregroundStyle(look.text)
                     .lineLimit(2)
-                Text("\(uncheckedCount) remaining")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                Text(WatchCopy.left(uncheckedCount))
+                    .font(look.countFont(12))
+                    .foregroundStyle(look.secondaryText)
             }
         }
     }
