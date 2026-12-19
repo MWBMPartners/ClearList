@@ -162,7 +162,7 @@ class WatchAppTest {
     fun `the debug gallery hands the session the gallery's lists as the phone would`() {
         phone.last = null
         launch(Intent(app, WatchActivity::class.java).putExtra(WatchLaunchArguments.GALLERY, "lists"))
-        waitFor { shows("Groceries") && shows("3 remaining") }
+        waitFor { shows("Groceries") && shows("3 left") }
         assertTrue(app.graph.session.state.value.isReadyForChanges)
     }
 

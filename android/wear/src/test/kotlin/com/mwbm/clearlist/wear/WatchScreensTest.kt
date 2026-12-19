@@ -83,9 +83,9 @@ class WatchScreensTest {
     fun `Home features the grocery list, then Other Lists, each with what's still to get`() {
         show(WatchGallery.state())
         compose.onNode(hasText("ClearList") and isHeading()).assertExists()
-        compose.onNodeWithText("3 remaining").assertExists()
+        compose.onNodeWithText("3 left").assertExists()
         compose.onNode(hasText("Other Lists") and isHeading()).assertExists()
-        compose.onNodeWithText("8 remaining").assertExists()
+        compose.onNodeWithText("8 left").assertExists()
         compose.onNodeWithText("0 remaining").assertExists()
         // Groceries first though it's second in the phone's order, then the others in the phone's order.
         assertTrue(top("Groceries") < top("Other Lists"))

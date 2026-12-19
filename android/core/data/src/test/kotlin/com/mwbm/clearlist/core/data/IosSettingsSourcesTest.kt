@@ -173,6 +173,13 @@ class IosSettingsSourcesTest {
             "clearlist.widgetInbox" to "App Group snapshot, not ported",
             "clearlist.widgetNotices" to "App Group snapshot, not ported",
             "clearlist.reviewQueue" to "App Group inbox",
+            // Watch Phase 3 (docs/widgets/DESIGN.md W32, W33): the phone's App Group queues for a Watch's adds and reviews, and the
+            // fingerprint and time of the last complication transfer. Android's phone applies a watch's add or review in-process
+            // (StoreWatchAdds, CompanionReviews), and Wear OS has no complication transfer to ration.
+            "clearlist.watchAddQueue" to "App Group inbox",
+            "clearlist.watchReviewQueue" to "App Group inbox",
+            "clearlist.watch.complicationFingerprint" to "WatchConnectivity complication transfer, not on Wear OS",
+            "clearlist.watch.complicationSentAt" to "WatchConnectivity complication transfer, not on Wear OS",
             // The list a link opened gets its request handed off by HomeView; Android binds it to the list in clearlist.openListAction.
             "clearlist.listActionHandOff" to "UserDefaults hand-off, not ported",
             // ServicesTripSeed.swift, ViewsLeavePromptCard.swift (M9a T2b): iOS UI-test launch flags.
