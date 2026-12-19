@@ -960,6 +960,9 @@ enum AppGroupService {
     private static let createListQueueKey = "clearlist.createListQueue"
     private static let aiExportKey       = "clearlist.aiExport"
     private static let tripNowNextKey    = "clearlist.tripNowNext"
+    /// The chosen app style's raw value. A device setting, so it is not scoped to an account and account
+    /// removal leaves it alone (docs/widgets/DESIGN.md W2).
+    private static let widgetStyleKey    = "clearlist.widgetStyle"
 
     // MARK: List sync (main app → shared store)
 
@@ -1115,6 +1118,21 @@ enum AppGroupService {
 
     static func readNowNext() -> [NowNextEntry] {
         readSnapshot([NowNextEntry].self, key: tripNowNextKey) ?? []
+    }
+
+    // MARK: Widget style mirror (main app → widgets, Live Activities, Watch)
+
+    /// Stores the app style's raw value for the extensions. Returns whether it changed. Raw strings, since the
+    /// share and Safari extensions compile this file without the style tokens; `WidgetStyleResolver` reads it.
+    @discardableResult
+    static func writeWidgetStyle(_ raw: String) -> Bool {
+        guard let defaults = sharedDefaults, defaults.string(forKey: widgetStyleKey) != raw else { return false }
+        defaults.set(raw, forKey: widgetStyleKey)
+        return true
+    }
+
+    static func readWidgetStyleRaw() -> String? {
+        sharedDefaults?.string(forKey: widgetStyleKey)
     }
 
     // MARK: Queue draining (main app)

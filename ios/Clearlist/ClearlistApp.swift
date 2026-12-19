@@ -160,6 +160,7 @@ struct ClearlistApp: App {
     init() {
         AppFonts.register()
         Theme.applyChrome()
+        StyleStore.mirrorToWidgets()
         #if DEBUG && canImport(UIKit)
         UITestLinkPreviewSeed.seedIfRequested()
         #endif
