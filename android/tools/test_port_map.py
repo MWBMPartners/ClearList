@@ -930,6 +930,21 @@ theExtensionQueuesNothingForAListThePersonDoesNotRun = N iOS-only extension queu
 """
 
 
+# WR-2: WatchPayloadV2PhoneTests (Watch context v2 and the add and review messages, W32/W33/W39) against Android's wear and data tests.
+MANUAL += """
+## WatchPayloadV2Phone
+theContextCarriesV2AndKeepsTheOldKeys = P WatchPayloadV2Test › the context carries v2 and keeps the old keys
+keysWithNothingToSayAreLeftOut = P WatchPayloadV2Test › keys with nothing to say are left out
+atMostFourPlansThatHaveNotStartedGoSoonestFirst = P WatchCompanionV2Test › at most four plans that have not started go soonest first
+theNowNextDataComesOffTheListsBudget = P WatchPayloadV2Test › nowNext is encoded first, so the lists' budget shrinks by its size
+complicationTransfersAreRationed = N iOS-only: WatchConnectivity gives transferCurrentComplicationUserInfo a daily budget, so the phone rations it (20 minutes apart, more than 5 left). Wear OS has no such transfer or budget: the phone's one Data Layer put reaches the watch app, which asks its complications to refresh itself (ComplicationDataSourceUpdateRequester) when the lists change
+anAddMessageIsRead = P WatchCompanionV2Test › an add message is read
+aReviewMessageNeedsAKnownActionAndRealIDs = P WatchCompanionV2Test › a review message needs a known action and real IDs
+aReviewIsAnsweredByItsOutcome = P WatchCompanionV2Test › a review is sent by the phone, queued counts as taken and a refusal carries its notice
+anAddToAClosedListIsRejectedWithTheRule = P WatchCompanionV2Test › an add to a closed list is rejected with the rule
+"""
+
+
 def tokens(name):
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
     return [t for t in re.split(r"[^A-Za-z0-9]+", name.lower()) if t]
