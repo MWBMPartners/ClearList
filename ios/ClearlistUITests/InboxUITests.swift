@@ -27,6 +27,13 @@ final class InboxUITests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
+    /// The row's status text. The header is read as one element ("Kettle, Needs Review, Safari · 5 minutes ago"),
+    /// which carries the status identifier too (iOS 27), so the status itself is the last element with it.
+    private func status(_ app: XCUIApplication, _ importID: String) -> XCUIElement {
+        let matches = app.descendants(matching: .any).matching(identifier: "inbox-status-\(importID)").allElementsBoundByIndex
+        return matches.last ?? element(app, "inbox-status-\(importID)")
+    }
+
     @MainActor
     private func waitUntil(timeout: TimeInterval = 20, _ condition: @escaping () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -78,7 +85,7 @@ final class InboxUITests: XCTestCase {
         XCTAssertTrue(element(app, "inbox-sheet").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "inbox-row-\(linkImport)").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "inbox-confirm-\(linkAction)").exists && element(app, "inbox-dismiss-\(linkAction)").exists)
-        XCTAssertEqual(element(app, "inbox-status-\(linkImport)").label, "Needs Review")
+        XCTAssertEqual(status(app, linkImport).label, "Needs Review")
         element(app, "inbox-done").tap()
         XCTAssertTrue(waitUntil { !self.element(app, "inbox-sheet").exists })
     }
@@ -90,7 +97,7 @@ final class InboxUITests: XCTestCase {
         element(app, "inbox-confirm-\(linkAction)").tap()
         XCTAssertTrue(waitUntil { self.element(app, "inbox-undo-\(self.linkAction)").exists }, "A confirmed item can be undone")
         XCTAssertFalse(element(app, "inbox-confirm-\(linkAction)").exists)
-        XCTAssertEqual(element(app, "inbox-status-\(linkImport)").label, "Organised")
+        XCTAssertEqual(status(app, linkImport).label, "Organised")
         element(app, "inbox-done").tap()
         XCTAssertTrue(waitUntil { self.badge(app) == "1 needs you" })
     }
