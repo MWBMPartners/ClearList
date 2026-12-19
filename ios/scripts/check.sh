@@ -120,6 +120,22 @@ run_check watch-build xcodebuild \
     -resultBundlePath "$check_output/watch-build.xcresult" \
     build CODE_SIGNING_ALLOWED=NO
 
+# The complications (docs/widgets/DESIGN.md §8.3) are built and embedded through the Watch scheme above: check that the
+# extension is inside the Watch app. (Its previews compile with it.)
+run_check watch-complications-embedded bash -c '
+    app="$1/DerivedData/Build/Products/Debug-watchsimulator/ClearlistWatch Watch App.app"
+    test -d "$app/PlugIns/ClearlistWatchWidgets.appex" || { echo "ClearlistWatchWidgets.appex is not embedded in the Watch app"; exit 1; }
+    echo "ClearlistWatchWidgets.appex is embedded in the Watch app"
+' _ "$check_output"
+
+# Standalone Watch mode is built but off (DESIGN §13). Build it switched on too, so it can't rot while it waits.
+run_check watch-standalone-build xcodebuild \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme 'ClearlistWatch Watch App' \
+    -destination 'generic/platform=watchOS Simulator' \
+    -derivedDataPath "$check_output/DerivedDataStandalone" \
+    -resultBundlePath "$check_output/watch-standalone-build.xcresult" \
+    build CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) CLEARLIST_WATCH_STANDALONE'
+
 # The Watch's unit tests need a watchOS simulator; WATCH_SIMULATOR_UDID picks one, else the first available.
 watch_simulator="${WATCH_SIMULATOR_UDID:-$(xcrun simctl list devices available --json | python3 -c '
 import json, sys
