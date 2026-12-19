@@ -9,6 +9,9 @@
  *  transition); once it is off, such a device gets the generic text with today's routing ids. A failed key lookup never
  *  falls back to plaintext: every device of that send gets the generic text.
  *
+ *  Category "live" (list-notify's kind "progress", docs/widgets/DESIGN.md §7.3) carries a shopping Live Activity's counts to an
+ *  Android device: sealed for a device with a key, and nothing at all for one without (no plaintext, no generic alert).
+ *
  *  Keys are held in memory for one send only and never logged, returned or put in an error message. */
 
 import { FCM_CHANNEL, INBOX_FCM_CHANNEL } from "./fcm.ts";
@@ -29,13 +32,18 @@ export const TITLE_MAX_BYTES = 512;
 /** How long APNs and FCM hold an undelivered alert (`apns-expiration`, FCM `ttl`): one day. */
 export const PUSH_TTL_SECONDS = 24 * 60 * 60;
 
-/** The clear category: which kind of alert, and so which Android channel. Content-free. */
-export type PushCategory = "list" | "inbox";
-const CATEGORIES: readonly string[] = ["list", "inbox"];
+/** The clear category: which kind of message, and so which Android channel. Content-free. "live" is a shopping Live
+ *  Activity's counts (docs/widgets/DESIGN.md §7.3): a device never shows a notification for it, and it is only ever sent
+ *  sealed. */
+export type PushCategory = "list" | "inbox" | "live";
+/** The categories a person sees as an alert. */
+export type AlertCategory = Exclude<PushCategory, "live">;
+const CATEGORIES: readonly string[] = ["list", "inbox", "live"];
 
-/** One alert as a person sees it and as the apps route it: the same for APNs and FCM, sealed or not. */
-export interface AlertContent {
-  category: PushCategory;
+/** One alert as a person sees it and as the apps route it: the same for APNs and FCM, sealed or not. `AlertContent<"live">`
+ *  (or `AlertContent<PushCategory>`) is a Live Activity's counts: title and body empty, the counts in `data`, sealed only. */
+export interface AlertContent<C extends PushCategory = AlertCategory> {
+  category: C;
   title: string;
   body: string;
   /** Today's APNs thread-id: the list's id, or "inbox". */
@@ -158,8 +166,8 @@ function largest(max: number, fits: (n: number) => boolean): number {
 
 /** The alert to seal, cut to [MAX_PLAINTEXT_BYTES] once padded: the title to [TITLE_MAX_GRAPHEMES] and [TITLE_MAX_BYTES]
  *  first, then the body, then (never in practice) the title again, each by graphemes with an ellipsis. Most alerts are far
- *  below the limit and come back unchanged. */
-export function fitAlert(content: AlertContent): OpenedAlert {
+ *  below the limit and come back unchanged; so is an empty title (a "live" message has one). */
+export function fitAlert(content: AlertContent<PushCategory>): OpenedAlert {
   const thread = wellFormed(content.thread);
   const data = Object.fromEntries(Object.entries(content.data).map(([k, v]) => [wellFormed(k), wellFormed(v)]));
   const fits = (title: string, body: string) => padded(byteLength(sealedJSON({ title, body, thread, data }))) <= MAX_PLAINTEXT_BYTES;
@@ -188,7 +196,7 @@ export function plaintextBytes(alert: OpenedAlert): Uint8Array<ArrayBuffer> {
 // ── Sealing and opening ─────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Seals [content] for the device holding [key]. [id] and [nonce] are for the test vectors only: a send draws fresh ones. */
-export async function sealAlert(key: Uint8Array, content: AlertContent,
+export async function sealAlert(key: Uint8Array, content: AlertContent<PushCategory>,
   fixed: { id?: string; nonce?: Uint8Array } = {}): Promise<Envelope> {
   const id = fixed.id ?? crypto.randomUUID();
   const nonce = new Uint8Array(fixed.nonce ?? crypto.getRandomValues(new Uint8Array(12)));
@@ -334,8 +342,14 @@ export async function apnsPayloadFor(content: AlertContent, delivery: Delivery):
   return apnsAlertPayload(content, delivery.mode === "legacy" ? content : GENERIC_ALERT);
 }
 
-/** The FCM message for one device. */
-export async function fcmMessageFor(content: AlertContent, delivery: Delivery): Promise<FcmMessage> {
+/** The FCM message for one device. A "live" message goes sealed or not at all: null for a device without a usable key
+ *  (no plaintext and no generic alert, so nothing is sent). */
+export async function fcmMessageFor(content: AlertContent, delivery: Delivery): Promise<FcmMessage>;
+export async function fcmMessageFor(content: AlertContent<PushCategory>, delivery: Delivery): Promise<FcmMessage | null>;
+export async function fcmMessageFor(content: AlertContent<PushCategory>, delivery: Delivery): Promise<FcmMessage | null> {
   if (delivery.mode === "sealed") return fcmSealedMessage(await sealAlert(delivery.key, content));
+  if (!isAlert(content)) return null;
   return fcmAlertMessage(content, delivery.mode === "legacy" ? content : GENERIC_ALERT);
 }
+
+const isAlert = (content: AlertContent<PushCategory>): content is AlertContent => content.category !== "live";

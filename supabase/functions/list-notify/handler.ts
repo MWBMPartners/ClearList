@@ -1,15 +1,18 @@
 import { error, json, postHandler } from "../_shared/http.ts";
 import { logCode } from "../_shared/log.ts";
 import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
-import { isDeadToken, providerToken, sendPush, type ApnsConfig, type ApnsEnvironment, type Device, type PushResult } from "./apns.ts";
+import {
+  isDeadActivityToken, isDeadToken, liveActivityPayload, providerToken, sendLiveActivityPush, sendPush,
+  type ApnsConfig, type ApnsEnvironment, type Device, type PushResult,
+} from "./apns.ts";
 import { cleanText, graphemes } from "../_shared/notice-text.ts";
 import { moneyText } from "../_shared/money.ts";
 import { fcmAccessToken, isDeadFcmToken, sendFcmMessage, type FcmConfig } from "./fcm.ts";
 import { isObject } from "../_shared/json.ts";
 import { type AlertContent, apnsPayloadFor, deliveryFor, fcmMessageFor, lookupKeys, parseKeys, type PushPolicy } from "../_shared/push-e2e.ts";
 
-export type Kind = "collected" | "given" | "shopping" | "noted" | "bill" | "settlement" | "pending" | "reviewed";
-const KINDS: readonly string[] = ["collected", "given", "shopping", "noted", "bill", "settlement", "pending", "reviewed"];
+export type Kind = "collected" | "given" | "shopping" | "noted" | "bill" | "settlement" | "pending" | "reviewed" | "progress";
+const KINDS: readonly string[] = ["collected", "given", "shopping", "noted", "bill", "settlement", "pending", "reviewed", "progress"];
 /** The kinds clearlist_prepare_list_notification prepares (and may answer with in its "kind"). */
 const LIST_KINDS: readonly string[] = ["collected", "given", "shopping", "noted", "pending", "reviewed"];
 
@@ -69,6 +72,27 @@ export type Prepared =
   | { status: "forbidden" }
   | { status: "wait"; retry_after: number };
 
+/** Kind "progress" (clearlist_prepare_live_update, 20261220100000): one registered Live Activity (iPhone) or ongoing
+ *  shopping notice (Android) of another member, and the counts it shows. Never a name. */
+export interface LiveTarget {
+  platform: Platform;
+  environment: ApnsEnvironment;
+  /** APNs: the activity's own push token. FCM: null (the device is reached by its token). */
+  token: string | null;
+  /** The device's push token (FCM: where the sealed message goes). */
+  device: string;
+  /** FCM: the activity's lists the holder still reaches, for the app to pull. APNs: empty. */
+  lists: string[];
+  checked: number;
+  total: number;
+}
+
+export type LivePrepared =
+  | { status: "send"; targets: LiveTarget[] }
+  | { status: "nothing" }
+  | { status: "forbidden" }
+  | { status: "wait"; retry_after: number };
+
 // Structural dependency boundary, as in parse-receipt: tests run the real
 // handler without remote SDK imports; index.ts supplies the client.
 export interface NotifyStore {
@@ -79,6 +103,10 @@ export interface NotifyStore {
   /** Kind "settlement": once per step of a payment, from its recorder or the one who answers it, to the other side. */
   prepareSettlement(listID: string, settlementID: string, actorID: string): Promise<Prepared>;
   forget(tokens: string[]): Promise<void>;
+  /** Kind "progress": the other members' Live Activities on the list and their counts, at most every 5 s per actor. */
+  prepareLive(listID: string, actorID: string): Promise<LivePrepared>;
+  /** APNs said these Live Activity tokens are gone. */
+  forgetLive(tokens: string[]): Promise<void>;
   /** The devices' end-to-end keys (`clearlist_push_keys_for`): token to base64 key, for the tokens that have one. A store
    *  without it has no keys, so every device gets today's alert (or the generic text once plaintext is off). */
   keys?(tokens: string[]): Promise<Map<string, string>>;
@@ -138,6 +166,33 @@ function prepared(value: unknown): Prepared {
   };
 }
 
+const COUNT = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+
+/** clearlist_prepare_live_update's answer. A target that isn't well formed is left out (as a malformed device is). */
+export function livePrepared(value: unknown): LivePrepared {
+  const p: Record<string, unknown> = isObject(value) ? value : {};
+  if (p.status === "nothing") return { status: "nothing" };
+  if (p.status === "forbidden") return { status: "forbidden" };
+  if (p.status === "wait" && typeof p.retry_after === "number") return { status: "wait", retry_after: p.retry_after };
+  if (p.status !== "send" || !Array.isArray(p.targets)) throw new Error("Invalid live update");
+  const targets = p.targets.flatMap((raw): LiveTarget[] => {
+    const t: Record<string, unknown> = isObject(raw) ? raw : {};
+    const environment = t.environment === "production" || t.environment === "sandbox" ? t.environment as ApnsEnvironment : null;
+    if (!environment || typeof t.device !== "string" || !COUNT(t.checked) || !COUNT(t.total) || t.checked > t.total) return [];
+    if (t.platform === "apns") {
+      return typeof t.token === "string" && TOKENS.apns.test(t.token) && TOKENS.apns.test(t.device)
+        ? [{ platform: "apns", environment, token: t.token, device: t.device, lists: [], checked: t.checked, total: t.total }] : [];
+    }
+    if (t.platform === "fcm" && TOKENS.fcm.test(t.device) && Array.isArray(t.lists) && t.lists.length > 0 && t.lists.length <= 20
+        && t.lists.every(id => typeof id === "string" && UUID.test(id))) {
+      return [{ platform: "fcm", environment, token: null, device: t.device, lists: (t.lists as string[]).map(id => id.toLowerCase()),
+        checked: t.checked, total: t.total }];
+    }
+    return [];
+  });
+  return { status: "send", targets };
+}
+
 /** A once-per-record preparation (a bill or a payment): the database must answer for the record that was asked about. */
 function prepareOne(client: ServiceClient, rpc: string, idArg: string, answeredID: (sent: Extract<Prepared, { status: "send" }>) => string | undefined) {
   return async (listID: string, id: string, actorID: string): Promise<Prepared> => {
@@ -163,6 +218,15 @@ export function supabaseNotifyStore(client: ServiceClient): NotifyStore {
     async forget(tokens) {
       const { error } = await client.rpc("clearlist_forget_push_devices", { p_tokens: tokens });
       if (error) throw new Error("Could not forget push devices");
+    },
+    async prepareLive(listID, actorID) {
+      const { data, error } = await client.rpc("clearlist_prepare_live_update", { p_list: listID, p_actor: actorID });
+      if (error) throw new Error("Live update failed");
+      return livePrepared(data);
+    },
+    async forgetLive(tokens) {
+      const { error } = await client.rpc("clearlist_forget_live_activities", { p_tokens: tokens });
+      if (error) throw new Error("Could not forget live activities");
     },
     async keys(tokens) {
       const { data, error } = await client.rpc("clearlist_push_keys_for", { p_tokens: tokens });
@@ -251,13 +315,69 @@ function readBody(raw: unknown): { listID: string; kind: Kind; itemIDs: string[]
     if (typeof id !== "string" || !UUID.test(id) || !Array.isArray(itemIDs) || itemIDs.length > 0) return null;
     return { listID: b.listId.toLowerCase(), kind, itemIDs: [], [kind === "bill" ? "billID" : "settlementID"]: id.toLowerCase() };
   }
+  // A progress report names no item: the database counts.
+  if (kind === "progress") return Array.isArray(itemIDs) && itemIDs.length === 0 ? { listID: b.listId.toLowerCase(), kind, itemIDs: [] } : null;
   if (!Array.isArray(itemIDs) || itemIDs.length > 500 || !itemIDs.every(id => typeof id === "string" && UUID.test(id))) return null;
   if ((kind === "given" || kind === "noted") && itemIDs.length === 0) return null;
   return { listID: b.listId.toLowerCase(), kind, itemIDs: itemIDs.map(id => (id as string).toLowerCase()) };
 }
 
-/** POST { listId, kind: "collected" | "shopping" | "pending" | "reviewed" | "given" | "noted", itemIds? }, { listId, kind: "bill", billId } or
- *  { listId, kind: "settlement", settlementId } as the acting member. */
+// ── Kind "progress": Live Activity counts (docs/widgets/DESIGN.md §7.2) ──────────────────────────────────────────
+
+/** The sealed FCM content of a target's counts: never shown as a notification; every value a string. */
+export function liveContent(target: LiveTarget): AlertContent<"live"> {
+  return { category: "live", title: "", body: "", thread: "live",
+    data: { live: "shopping", listIDs: target.lists.join(","), checked: String(target.checked), total: String(target.total) } };
+}
+
+/** Sends every target its counts. APNs: a Live Activity update by the activity's token (push-type liveactivity),
+ *  priority 10 when the list is done, else 5. FCM: a sealed "live" message to a device with a key; a device without
+ *  one, or every device after a failed key lookup, gets nothing. Dead activity tokens and dead FCM devices are
+ *  forgotten. Logs status codes only. */
+async function sendProgress(store: NotifyStore, config: PushConfig, fetcher: typeof fetch, targets: LiveTarget[]): Promise<number> {
+  const now = Math.floor(Date.now() / 1000);
+  const apnsConfig = config.apns, fcmConfig = config.fcm;
+  const iphones = targets.filter((t): t is LiveTarget & { token: string } => t.platform === "apns" && t.token !== null);
+  const apns = apnsConfig && iphones.length ? { config: apnsConfig, jwt: await providerToken(apnsConfig) } : null;
+  const androids = fcmConfig ? targets.filter(t => t.platform === "fcm") : [];
+  const keys = await lookupKeys(store.keys?.bind(store), androids.map(t => t.device), () => console.error("Push keys lookup failed"));
+  const sealed = (await Promise.all(androids.map(async t =>
+    ({ device: t.device, message: await fcmMessageFor(liveContent(t), deliveryFor(t.device, keys, config.policy)) }))))
+    .flatMap(({ device, message }) => message ? [{ device, message }] : []);
+  // Google unreachable: Android updates fail this round, iPhone ones still go.
+  const fcm = fcmConfig && sealed.length
+    ? await fcmAccessToken(fcmConfig, fetcher).then(token => ({ config: fcmConfig, token }),
+        () => { console.error("FCM access token failed"); return null; })
+    : null;
+
+  const sends: Promise<[Platform, PushResult]>[] = [];
+  if (apns) {
+    for (const t of iphones) {
+      const payload = liveActivityPayload({ checkedCount: t.checked, totalItems: t.total }, now);
+      sends.push(sendLiveActivityPush(fetcher, apns.config, apns.jwt, t.token, t.environment, payload, t.checked === t.total ? 10 : 5, now)
+        .then((r): [Platform, PushResult] => ["apns", r]));
+    }
+  }
+  if (fcm) {
+    for (const s of sealed) {
+      sends.push(sendFcmMessage(fetcher, fcm.config, fcm.token, s.device, s.message).then((r): [Platform, PushResult] => ["fcm", r]));
+    }
+  }
+  const results = await Promise.all(sends);
+  const dead = ([platform, r]: [Platform, PushResult]) => platform === "apns" ? isDeadActivityToken(r) : isDeadFcmToken(r);
+  const deadActivities = results.filter(r => r[0] === "apns" && dead(r)).map(([, r]) => r.token);
+  const deadDevices = results.filter(r => r[0] === "fcm" && dead(r)).map(([, r]) => r.token);
+  if (deadActivities.length) await store.forgetLive(deadActivities).catch(() => console.error("Could not forget live activities"));
+  if (deadDevices.length) await store.forget(deadDevices).catch(() => console.error("Could not forget push devices"));
+  for (const result of results) {
+    const [platform, r] = result;
+    if (r.status !== 200 && !dead(result)) console.error(`${platform === "apns" ? "APNs" : "FCM"} ${r.status} ${logCode(r.reason)}`);
+  }
+  return results.filter(([, r]) => r.status === 200).length;
+}
+
+/** POST { listId, kind: "collected" | "shopping" | "pending" | "reviewed" | "given" | "noted", itemIds? }, { listId, kind: "bill", billId },
+ *  { listId, kind: "settlement", settlementId } or { listId, kind: "progress" } as the acting member. */
 export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetcher: typeof fetch = fetch) {
   return postHandler(async req => {
     const user = await authenticate(req, jwt => store.user(jwt));
@@ -267,6 +387,20 @@ export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetc
 
     const body = readBody(await req.json().catch(() => null));
     if (!body) return error(400, "Invalid notification request");
+
+    if (body.kind === "progress") {
+      let live: LivePrepared;
+      try {
+        live = await store.prepareLive(body.listID, user.id);
+      } catch {
+        console.error("Live update failed");
+        return error(500, "Could not prepare notifications");
+      }
+      if (live.status === "forbidden") return error(403, "Not a member who can edit this list");
+      if (live.status === "wait") return json({ error: "Too soon", retryAfter: live.retry_after }, 429);
+      if (live.status === "nothing") return json({ sent: 0 });
+      return json({ sent: await sendProgress(store, config, fetcher, live.targets) });
+    }
 
     let batch: Prepared;
     try {

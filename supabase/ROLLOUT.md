@@ -1040,7 +1040,8 @@ Rollback: none needed for the apps (every change is additive for them). To stop 
 #### Live Activities and join codes (`20261220100000`)
 
 **NOT APPLIED.** `20261220100000_live_activities` (docs/widgets/DESIGN.md §7.1, P3-S1; API_CONTRACT §2.9, §3.4a,
-§12; test `live-activities.test.mjs`, and the GDPR erasure and export tests) stays unapplied until the owner says so.
+§3.12 kind `progress`, §12; tests `live-activities.test.mjs`, `list-notify-progress.test.mjs`, and the GDPR erasure,
+export, log and third-party tests) stays unapplied, and the `list-notify` that uses it undeployed, until the owner says so.
 Step A: non-destructive, re-runnable (`IF NOT EXISTS`, `CREATE OR REPLACE`, `DROP … IF EXISTS`), and safe under the
 apps released today, which never call any of it.
 
@@ -1054,8 +1055,16 @@ Order:
 1. Apply it after `20261219100000` and `20261219100100` (it recreates the kind CHECK and the account export of
    `20261219100100`; re-running `20261219100100` afterwards would drop `progress` from the CHECK and fail once a
    `progress` row exists, so re-run this file after it).
-2. Then the app builds that register activities. No client may require it: every failure, `404 PGRST202` included,
+2. Deploy `list-notify` straight after (`supabase functions deploy list-notify`; DESIGN §7.2, P3-S2). It adds the
+   kind `progress`: APNs Live Activity updates (push-type `liveactivity`, topic `<APNS_BUNDLE_ID>.push-type.liveactivity`,
+   counts only) and sealed FCM `live` messages to devices with a push key. No new secret. Until it is deployed, the old
+   function answers 400 to `progress`; with the function deployed but the database not migrated, `progress` answers 500.
+   The apps drop both silently. Every other kind is unchanged byte for byte.
+3. Then the app builds that register activities. No client may require it: every failure, `404 PGRST202` included,
    leaves the activity running without remote updates.
+4. Check on two devices that share a list, one with a shopping Live Activity: ticking on the other updates the
+   activity's counts within a few seconds (`APNs 200` is silent; failures log `APNs <status> <code>`). The APNs key
+   must allow the Live Activity topic: the same `.p8` serves it.
 
 After apply: `SELECT count(*) FROM clearlist_live_activities WHERE expires_at < now() - interval '1 day';` stays
 small (expired rows are swept lazily, by the next registration of the same person and by every progress

@@ -1501,6 +1501,26 @@ Notifications delivered:
 - Audiences include the members of the list's group; mutes on the root or the group count.
 - `collected` leaves out items whose server-recorded ticker (`checked_by_id`) is someone else.
 
+**Kind `progress`: Live Activity counts (Live Activities, `20261220100000` and list-notify, **NOT APPLIED / NOT DEPLOYED**; docs/widgets/DESIGN.md §7.2, §7.3, §10.3).**
+- **Request:** `{"listId":"<uuid>","kind":"progress"}`. `itemIds` must be absent, `null` or `[]`; anything else is 400 `Invalid notification request`. `listId` is lowercased. 503 `push_unconfigured` is answered before the body is read, as for every kind.
+- **Replies:** as the other kinds: 200 `{"sent":N}` (N may be 0), 400, 401, 403 `{"error":"Not a member who can edit this list"}` (not an owner or editor of the live list, or an account being deleted), 429 `{"error":"Too soon","retryAfter":<s>}`, 500, 503.
+- **The gap:** one preparation per (list, actor) every **5 s** (`clearlist_list_notifications` kind `progress`, recorded whether or not anyone hears it).
+- **When clients call it:** 3 s after the last local tick, untick, add, remove or cross-out on a shared list where they aren't a viewer.
+  - It isn't persisted.
+  - A 429 retries once after `min(retryAfter, 10)` s.
+  - Everything else is dropped silently (an older function answers 400, an older database 500: both are dropped).
+- **What the server sends** (`clearlist_prepare_live_update`, service role) to every other member who has a live activity on that list (§3.4a), while they still have a role on it and an active account, on a device still registered to them:
+  - **APNs:** to `https://<host>/3/device/<activity token>` with `apns-push-type: liveactivity`, `apns-topic: <bundle>.push-type.liveactivity`, `apns-expiration` now + 900 and the body `{"aps":{"timestamp":<s>,"event":"update","content-state":{"checkedCount":<n>,"totalItems":<n>},"stale-date":<timestamp + 14400>}}`.
+    - `apns-priority` is 10 when every item is ticked (`checkedCount == totalItems`), else 5.
+    - There is no alert and no other key.
+  - **FCM:** a sealed data message, category `live` (§3.12's end-to-end rules, PUSH_E2E §3.9), only to devices with a push key. Its plaintext `data` is `{"live":"shopping","listIDs":"<id>,<id>","checked":"<n>","total":"<n>"}`. A device without a key, or every device after a failed key lookup, gets nothing.
+- **The counts:** live items that aren't crossed out, across the activity's lists that are live and that its holder still reaches, and those of them ticked. A pending tick (List Rules approval) isn't ticked.
+- **Never in a payload:** names or ids in clear.
+- **Dead tokens:** an APNs 410, or 400 `BadDeviceToken` / `ExpiredToken`, deletes that activity's row (`clearlist_forget_live_activities`); a dead FCM token deletes the device as for every kind (and its activities with it).
+- **What the client does:**
+  - **iOS:** the Live Activity redraws counts from the push, and names from its local snapshot.
+  - **Android:** it updates its ongoing notice, and then pulls those lists. It never shows a notification for `live`.
+
 ### 3.13 Retired or legacy functions
 
 | Function | Behaviour |
