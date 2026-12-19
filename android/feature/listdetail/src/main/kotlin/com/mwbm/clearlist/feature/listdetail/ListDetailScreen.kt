@@ -69,7 +69,10 @@ import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.data.OpenFacts
+import com.mwbm.clearlist.core.data.OpenOutcome
 import com.mwbm.clearlist.core.data.PlaceSearch
+import com.mwbm.clearlist.core.data.outcome
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
@@ -427,6 +430,34 @@ public fun ListDetailScreen(
     LaunchedEffect(viewModel) { viewModel.requestedBill.collect { openBill = it.toString() } }
     val currentListId by rememberUpdatedState(state.content?.list?.id)
     val currentFilter by rememberUpdatedState(state.content?.filter ?: PersonFilter.Everyone)
+    // What a widget link asked of this list (add, shop, review; docs/widgets/DESIGN.md W21), once the screen has settled.
+    val openFacts by rememberUpdatedState(state)
+    LaunchedEffect(viewModel) {
+        viewModel.openActions.collect { action ->
+            // After the screen's entrance settles: a focus or a sheet asked for during a transition is dropped (iOS waits 500 ms).
+            delay(OPEN_ACTION_DELAY_MILLIS)
+            val content = openFacts.content ?: return@collect
+            val list = content.list
+            val rules = openFacts.itemRules
+            val facts =
+                OpenFacts(
+                    isViewOnly = content.isReadOnly,
+                    canAdd = !rules.enforced || ItemRules.canAdd(rules.actor, rules.rules),
+                    isGrocery = list.listType == ListType.GROCERY,
+                    isTemplate = list.isTemplate,
+                    itemsLeft = content.items.count { it.isOpen },
+                    isSharedRemotely = list.isSharedRemotely,
+                    canReview = ItemRules.canReview(rules.actor),
+                )
+            when (action.outcome(facts)) {
+                OpenOutcome.FOCUS_ADD -> focusAddBar = true
+                OpenOutcome.REFUSE_ADD -> viewModel.showAddRefusal()
+                OpenOutcome.OPEN_SHOPPING -> shoppingListId = list.id.toString()
+                OpenOutcome.OPEN_REVIEW -> showingReview = true
+                OpenOutcome.NOTHING -> Unit
+            }
+        }
+    }
     val actions =
         remember(viewModel) {
             ListDetailActions(
@@ -1550,6 +1581,9 @@ internal const val RENAME_LIST_FIELD_TAG: String = "list-rename-name"
 
 /** A new list's add bar asks for the keyboard once its screen's push has settled (iOS `AddItemPanel`'s 450 ms). */
 private const val FRESH_FOCUS_DELAY_MILLIS = 450L
+
+/** A widget link's request waits for the screen's entrance to settle, as iOS's does (500 ms). */
+private const val OPEN_ACTION_DELAY_MILLIS = 500L
 
 /**
  * "Set Budget" (ViewsListDetailView.swift:496-517): the amount (iOS's decimal pad), Save, Remove Budget when there is

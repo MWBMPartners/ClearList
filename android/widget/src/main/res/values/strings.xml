@@ -48,4 +48,8 @@
     <!-- iOS TripNowNextWidget.swift: the empty state (TripNowNextWidget.swift:127, :129). -->
     <string name="now_next_empty">No plans coming up</string>
     <string name="now_next_empty_caption">During a trip, your next plan shows here.</string>
+    <!-- Quick Settings tiles (docs/widgets/DESIGN.md W23, §4.8; OWNER REVIEW). Labels as iOS's Controls; the subtitle is the list's name. -->
+    <string name="tile_add_item">Add Item</string>
+    <string name="tile_start_shopping">Start Shopping</string>
+    <string name="tile_open_clearlist">Open ClearList</string>
 </resources>

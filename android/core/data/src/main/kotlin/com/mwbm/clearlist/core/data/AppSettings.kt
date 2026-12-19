@@ -171,6 +171,22 @@ public class AppSetting<T> private constructor(
         public val OPEN_LIST_ID: AppSetting<String> = text("clearlist.openListID", "", backedUp = false)
 
         /**
+         * What a widget link asks of the list it opens (docs/widgets/DESIGN.md W21; iOS `clearlist.openListAction`):
+         * `<list id lowercase>|<add, shop or review>` ([ListOpenAction.stored]), written before [OPEN_LIST_ID], consumed once by
+         * that list's screen and dropped after 30 s if the list never opens. One-shot, this device only.
+         */
+        public val OPEN_LIST_ACTION: AppSetting<String> = text("clearlist.openListAction", "", backedUp = false)
+
+        /** A widget link or Quick Settings tile asked for the receipt scanner (iOS `clearlist.openReceiptScanner`); the shell opens it once. */
+        public val OPEN_RECEIPT_SCANNER: AppSetting<Boolean> = bool("clearlist.openReceiptScanner", false, backedUp = false)
+
+        /** `clearlist://inbox` asked for the Smart Inbox sheet; the shell opens it once, when the inbox is on. */
+        public val OPEN_INBOX: AppSetting<Boolean> = bool("clearlist.openInbox", false, backedUp = false)
+
+        /** `clearlist://group` asked for this group's page (its lowercase id); the shell opens it once. */
+        public val OPEN_GROUP_ID: AppSetting<String> = text("clearlist.openGroupID", "", backedUp = false)
+
+        /**
          * The bill a bill alert's tap opens (holiday plan M7 §4.3; ClearlistApp.swift:45-53): its lowercase id, written before
          * [OPEN_LIST_ID]; the list's screen opens it once that list's bills are loaded, then clears it. One-shot, this device only.
          */
@@ -292,6 +308,10 @@ public class AppSetting<T> private constructor(
                 SKIPPED_AUTH,
                 PENDING_INVITE_TOKEN,
                 OPEN_LIST_ID,
+                OPEN_LIST_ACTION,
+                OPEN_RECEIPT_SCANNER,
+                OPEN_INBOX,
+                OPEN_GROUP_ID,
                 OPEN_BILL_ID,
                 OPEN_TRIP_DAY,
                 OPEN_SETTLEMENT_ID,

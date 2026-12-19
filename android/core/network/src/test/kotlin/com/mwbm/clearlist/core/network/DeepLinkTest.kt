@@ -106,4 +106,58 @@ class DeepLinkTest {
         assertNull(DeepLink.parse("not a link"))
         assertNull(DeepLink.parse(""))
     }
+    // The widget links (docs/widgets/DESIGN.md W21), a port of iOS DeepLinkRouteTests.
+
+    private val listId = "00000000-0000-4000-a000-0000000000a1"
+    private val tripId = "00000000-0000-4000-a000-0000000000b2"
+    private val planId = "00000000-0000-4000-a000-0000000000c3"
+
+    @Test
+    fun `every widget route parses`() {
+        assertEquals(DeepLink.Widget.Add(listId), DeepLink.parse("clearlist://add?list=$listId"))
+        assertEquals(DeepLink.Widget.Shop(listId), DeepLink.parse("clearlist://shop?list=$listId"))
+        assertEquals(DeepLink.Widget.Review(listId), DeepLink.parse("clearlist://review?list=$listId"))
+        assertEquals(DeepLink.Widget.Group(listId), DeepLink.parse("clearlist://group?id=$listId"))
+        assertEquals(DeepLink.Widget.Scan, DeepLink.parse("clearlist://scan"))
+        assertEquals(DeepLink.Widget.Inbox, DeepLink.parse("clearlist://inbox"))
+        assertEquals(DeepLink.Widget.Directions(tripId, planId), DeepLink.parse("clearlist://directions?trip=$tripId&plan=$planId"))
+    }
+
+    @Test
+    fun `widget ids come back lowercase and any parameter order works`() {
+        assertEquals(DeepLink.Widget.Add(listId), DeepLink.parse("clearlist://add?list=${listId.uppercase()}"))
+        assertEquals(
+            DeepLink.Widget.Directions(tripId, planId),
+            DeepLink.parse("clearlist://directions?plan=$planId&trip=$tripId&extra=1"),
+        )
+        assertEquals(DeepLink.Widget.Add(listId), DeepLink.parse("CLEARLIST://ADD?list=$listId"))
+    }
+
+    @Test
+    fun `a widget link without its parameter or with an id that is not a UUID is no route`() {
+        for (
+        text in
+        listOf(
+            "clearlist://add",
+            "clearlist://add?list=",
+            "clearlist://add?list=groceries",
+            "clearlist://shop?id=$listId",
+            "clearlist://review?list=12345",
+            "clearlist://group?list=$listId",
+            "clearlist://directions?trip=$tripId",
+            "clearlist://directions?plan=$planId",
+            "clearlist://directions?trip=x&plan=y",
+        )
+        ) {
+            assertNull(DeepLink.parse(text), text)
+        }
+    }
+
+    @Test
+    fun `other hosts and schemes are left to their own handlers`() {
+        assertNull(DeepLink.parse("https://clearlist.app/add?list=$listId"))
+        assertNull(DeepLink.parse("clearlist://unknown"))
+        assertNull(DeepLink.parse("clearlist://"))
+        assertEquals(DeepLink.OpenList(listId), DeepLink.parse("clearlist://list?id=$listId"))
+    }
 }

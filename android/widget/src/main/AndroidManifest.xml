@@ -48,6 +48,30 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+        <!--
+            The Quick Settings tiles (iOS's Add to List and Start Shopping Controls, docs/widgets/DESIGN.md W23): each opens the app
+            at a clearlist:// link. Android binds them with the system's permission only.
+        -->
+        <service
+            android:name=".tiles.AddItemTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_add"
+            android:label="@string/tile_add_item"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".tiles.StartShoppingTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_cart"
+            android:label="@string/tile_start_shopping"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>
