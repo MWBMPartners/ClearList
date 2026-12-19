@@ -362,6 +362,8 @@ struct HomeView: View {
                 galleryPage = GalleryPage(id: screen)
             case _ where GroupGallery.keys.contains(screen):
                 galleryPage = GalleryPage(id: screen)
+            case WidgetGallery.key:
+                galleryPage = GalleryPage(id: screen)
             default: break
             }
         }
@@ -378,6 +380,7 @@ struct HomeView: View {
                 case "rangecalendar": GalleryRangeCalendar()
                 case "tripaiedit": GalleryTripAIEdit()
                 case _ where GroupGallery.keys.contains(page.id): GroupGalleryScreen(key: page.id)
+                case WidgetGallery.key: WidgetGalleryScreen()
                 default: BasketTrackerView()
                 }
             }

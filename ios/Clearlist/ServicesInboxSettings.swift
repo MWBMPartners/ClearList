@@ -104,7 +104,7 @@ final class InboxSettingsModel {
     @ObservationIgnored private let api: InboxSettingsAPI
     @ObservationIgnored private let setDevice: (Bool) -> Void
 
-    init(api: InboxSettingsAPI? = nil, setDevice: @escaping (Bool) -> Void = { InboxSmartFiling.setEnabled($0) }) {
+    init(api: InboxSettingsAPI? = nil, setDevice: @escaping (Bool) -> Void = { InboxSmartFiling.setEnabled($0); Task { @MainActor in InboxStore.shared.publishWidgetSnapshot() } }) {
         self.api = api ?? .live
         self.setDevice = setDevice
     }

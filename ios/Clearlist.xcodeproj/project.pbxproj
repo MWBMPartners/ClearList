@@ -189,9 +189,29 @@
 			);
 			target = 87480FF02F4F0DF900A4B6CF /* ClearlistWidgetExtension */;
 		};
+		87C0000A2F7000000A4B6C01 /* Exceptions for "ClearlistWidget" folder in "Clearlist" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ChoresWidget.swift,
+				ClearlistWidget.swift,
+				ClearlistWidgetViews.swift,
+				GroupWidget.swift,
+				InboxWidget.swift,
+				SelectGroupIntent.swift,
+				SelectListIntent.swift,
+				TodayWidget.swift,
+				TripNowNextWidget.swift,
+				WidgetComponents.swift,
+				WidgetLook.swift,
+				WidgetSections.swift,
+			);
+			target = 87480F452F4E339B00A4B6CF /* Clearlist */;
+		};
 		8748100F2F4F0E3900A4B6CF /* Exceptions for "Clearlist" folder in "ClearlistWidgetExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				AppIntentsApproveTicksIntent.swift,
+				AppIntentsControlIntents.swift,
 				AppIntentsToggleItemIntent.swift,
 				ModelsItemRules.swift,
 				ModelsShoppingActivity.swift,
@@ -322,6 +342,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				874810072F4F0DFB00A4B6CF /* Exceptions for "ClearlistWidget" folder in "ClearlistWidgetExtension" target */,
+				87C0000A2F7000000A4B6C01 /* Exceptions for "ClearlistWidget" folder in "Clearlist" target */,
 			);
 			path = ClearlistWidget;
 			sourceTree = "<group>";

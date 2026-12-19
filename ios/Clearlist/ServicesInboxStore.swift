@@ -423,6 +423,7 @@ final class InboxStore {
         guard scope != "guest" else {
             rows = []
             unresolvedCount = 0
+            publishWidgetSnapshot()
             return
         }
         let live = Dictionary(grouping: actions.values.filter { $0.isLive && $0.accountScope == scope }, by: \.importID)
@@ -456,6 +457,17 @@ final class InboxStore {
         }
         rows = built.sorted { $0.sort > $1.sort }.map(\.row)
         unresolvedCount = serverUnresolved + localUnresolved
+        publishWidgetSnapshot()
+    }
+
+    /// The count the Smart Inbox widget shows, and nothing else (docs/widgets/DESIGN.md W26): the number on the Home
+    /// toolbar badge, and whether that button shows. Written under the active account; a change reloads the widget.
+    func publishWidgetSnapshot() {
+        let defaults = UserDefaults(suiteName: AppGroup.identifier)
+        let enabled = InboxSheetModel.showsToolbarButton(smartFilingEnabled: InboxSmartFiling.isEnabled(in: defaults), rowCount: rows.count)
+        if AppGroupService.writeWidgetInbox(WidgetInboxSnapshot(count: unresolvedCount, enabled: enabled)) {
+            WidgetReloads.reload([WidgetKinds.inbox])
+        }
     }
 
     /// The original, or nil for `null` (purged, or never kept).

@@ -91,6 +91,7 @@ run_check ios-tests xcodebuild \
     -only-testing:ClearlistUITests/TripAIUITests -only-testing:ClearlistUITests/TripAISheetUITests \
     -only-testing:ClearlistUITests/MembershipUITests \
     -only-testing:ClearlistUITests/InboxUITests \
+    -only-testing:ClearlistUITests/WidgetGalleryUITests \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownShowsInEveryStyleAndAtLargeText \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownInDarkModeAndRightToLeft \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testEveryStyleRunsTheCoreListFlow \

@@ -36,7 +36,12 @@ Scope: screens added or substantially changed since `main` on this branch (Smart
 | 27 | Bulk-clear undo toast | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsListDetailView.swift (`ToastBar`); gallery `-ClearlistGallery cleartoast` | UndoBar with `cleared_toast` (clear-toast) |
 | 28 | Archive with groups: an archived group and its lists, a live group's archived lists (GI-02) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsArchivedListsView.swift (`styledList`, `StyleSectionTitle`, the existing row); gallery `-ClearlistGallery archivegroup` | ArchiveSheet.kt (`ArchivedRow`, `ArchivedGroupHeading`; goldens `feature/home/src/test/screenshots/archive`: groups) |
 | 29 | People sheet of a list in a group: "Through {group}" and the note to use the group (GI-02) | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ViewsShareListSheet.swift (the sheet's own chrome); gallery `-ClearlistGallery grouppeoplelist` | ShareListSheet.kt (`ThroughGroupSection`, the leave-via-group note; goldens `feature/sharing/src/test/screenshots/share`: share-in-group-owner, share-in-group-listonly, and the group's own sheet share-group-owner) |
-| Total | | 145 of 145 | 145 of 145 | | |
+| 30 | Today widget: small, medium, large and the Lock Screen rectangular | ✓ ✓ ✓ ✓ ✓ | — | ClearlistWidget/TodayWidget.swift (`WidgetLook`); gallery `-ClearlistGallery widgets` | Android P2-A3 |
+| 31 | Group widget: small, medium, large | ✓ ✓ ✓ ✓ ✓ | — | ClearlistWidget/GroupWidget.swift (`WidgetLook`); gallery `-ClearlistGallery widgets` | Android P2-A4 |
+| 32 | Chores widget: approvals, a child's chores and the notice line | ✓ ✓ ✓ ✓ ✓ | — | ClearlistWidget/ChoresWidget.swift (`WidgetLook`, `WidgetNoticeLine`); gallery `-ClearlistGallery widgets` | Android P2-A5 |
+| 33 | Smart Inbox widget: small, Lock Screen circular and inline | ✓ ✓ ✓ ✓ ✓ | — | ClearlistWidget/InboxWidget.swift (`WidgetLook`; the accessory families use the system's own look); gallery `-ClearlistGallery widgets` | Android P2-A6 |
+| 34 | List widget: the P2-I5 families and states, drawn again in the gallery | ✓ ✓ ✓ ✓ ✓ | ✓ ✓ ✓ ✓ ✓ | ClearlistWidget/ClearlistWidgetViews.swift; gallery `-ClearlistGallery widgets` | `android/widget` goldens |
+| Total | | 170 of 170 | 150 of 150 (rows 30-33 have no Android widget yet) | | |
 
 Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 in the other four styles); Android 14 of 70 (the inbox toolbar in all five styles, and Native on nine screens; the others had no per-style golden and four drew a fixed 12 dp card).
 
@@ -62,3 +67,10 @@ Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 i
 - **Android layout differs by design.** iOS draws the inbox rows as list rows (Tint's row fill is its field grey); Android draws cards straight on the canvas, so in Tint the hairline carries the card edge. Native on both is unchanged.
 - **Range calendar day tiles** keep a 10 pt radius in every style, as the existing event-sheet and stop-sheet goldens pin.
 - **Not verified on screen.** The simulator is blocked, so the iOS look in the four other styles is compile-checked only.
+
+## Widgets, phase 2 on iOS (rows 30-34, WI-2b)
+
+- **iOS.** Every widget draws through `WidgetLook` (the five styles' palette, type and shapes, `docs/widgets/DESIGN.md` §3) and `WidgetStyled`, so each follows Match App or a fixed style, light and dark, and the tinted and clear Home Screen rendering. Each file has a `#Preview` per style and family, and per state (empty, notice, hidden).
+- **Gallery.** `-ClearlistGallery widgets` (`UtilitiesWidgetGallery.swift`, Debug only) draws every widget at each family's point size in the style `-ClearlistStyle` names; `WidgetGalleryUITests.testEveryWidgetDrawsInEveryStyleLightAndDark` attaches a screenshot per widget, style and scheme. Nothing compares the images.
+- **Compile-checked only.** The simulator is blocked, so none of rows 30-34 has been looked at on screen, in the canvas or on a device. The accessory families (circular, rectangular, inline) use the system's own look in every style, as `W4` says.
+- **Android.** Rows 30-33 have no Android widget yet (P2-A3 and after).
