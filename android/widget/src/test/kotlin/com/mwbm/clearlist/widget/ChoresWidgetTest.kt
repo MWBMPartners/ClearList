@@ -130,17 +130,12 @@ class ChoresWidgetTest {
     }
 
     @Test
-    fun `Approve All is on the large widget from two ticks, and sends one review for each list`() {
-        draw(large, WidgetFixtures.approvalsTwoLists) {
+    fun `Approve All is on the large widget from two ticks on one list, and sends one review of up to fifty items`() {
+        draw(large, WidgetFixtures.approvalLists) {
             val all =
                 actionParametersOf(
                     ApproveTicksAction.REQUESTS to
-                        ApproveTicksAction.encode(
-                            mapOf(
-                                list.id to listOf("a1", "a2", "a3", "a5", "a6", "a7"),
-                                "0a1b2c3d-0000-4000-8000-00000000000a" to listOf("b1"),
-                            ),
-                        ),
+                        ApproveTicksAction.encode(mapOf(list.id to listOf("a1", "a2", "a3", "a5", "a6", "a7"))),
                     ApproveTicksAction.ACCOUNT_SCOPE to WidgetFixtures.SCOPE,
                 )
             onNode(hasTestTag(CHORES_APPROVE_ALL_TAG)).assertHasRunCallbackClickAction<ApproveTicksAction>(all)
@@ -148,6 +143,19 @@ class ChoresWidgetTest {
         // One waiting tick needs no "Approve All".
         draw(large, listOf(list.copy(items = list.items.take(1)))) {
             onNode(hasTestTag(CHORES_APPROVE_ALL_TAG)).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `with ticks on several lists there is no Approve All and each row has its own Approve`() {
+        draw(large, WidgetFixtures.approvalsTwoLists) {
+            onNode(hasTestTag(CHORES_APPROVE_ALL_TAG)).assertDoesNotExist()
+            val own =
+                actionParametersOf(
+                    ApproveTicksAction.REQUESTS to ApproveTicksAction.encode(mapOf(list.id to listOf("a1"))),
+                    ApproveTicksAction.ACCOUNT_SCOPE to WidgetFixtures.SCOPE,
+                )
+            onNode(hasTestTag(approveTag("a1"))).assertHasRunCallbackClickAction<ApproveTicksAction>(own)
         }
     }
 

@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
  * with [CompanionReviews], which runs here, in the app's own process (Glance starts it if it isn't running), with the app's own
  * session. The widget holds none and nothing it draws can send a review by itself. The approval shows at once (the widget reads the
  * app's store with the approved items laid over it), a network failure queues it and a refusal writes a notice
- * ([com.mwbm.clearlist.widget.WidgetNotices]). "Approve All" is one action over every list the waiting ticks are on: one review per list.
+ * ([com.mwbm.clearlist.widget.WidgetNotices]). "Approve All" shows only when every waiting tick is on one list, so it is one review (at most 50 items), as on iOS.
  */
 public class ApproveTicksAction : ActionCallback {
     override suspend fun onAction(

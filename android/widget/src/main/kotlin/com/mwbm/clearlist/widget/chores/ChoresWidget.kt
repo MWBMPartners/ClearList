@@ -205,7 +205,11 @@ private fun ChoresEmpty(
     }
 }
 
-/** The approve action for [rows] (by list): what the Approve button sends, and what "Approve All" sends for all of them. */
+/** Whether "Approve All" shows: every waiting tick on one list, two or more of them (iOS `sameList`, `approvals.count >= 2`). */
+internal fun showsApproveAll(approvals: List<WidgetListedItem>): Boolean =
+    approvals.size >= 2 && approvals.map { it.list.id }.distinct().size == 1
+
+/** The approve action for [rows] (by list): what the Approve button sends, and what "Approve All" sends for all of them (on one list, at most 50 items). */
 @Composable
 private fun approveAction(rows: List<WidgetListedItem>): Action {
     val requests = rows.groupBy({ it.list.id }, { it.item.id })
@@ -288,8 +292,9 @@ private fun ApprovalRows(
     ) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SectionLabel(skin, ticksToApprove(approvals.size), GlanceModifier.defaultWeight())
-            // Approve All: one review for each list the waiting ticks are on, from the second tick on (W17).
-            if (large && approvals.size >= 2) {
+            // Approve All (iOS `ChoresWidget.rows`): shown only when every waiting tick is on one list and there are two or more;
+            // with ticks on several lists each row has its own Approve. Up to 50 items go in the one review.
+            if (large && showsApproveAll(approvals)) {
                 PillButton(
                     skin,
                     context.getString(R.string.widget_chores_approve_all),
