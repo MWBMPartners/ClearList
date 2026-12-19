@@ -19,6 +19,7 @@ import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.mwbm.clearlist.core.wear.WatchItemSnapshot
 import com.mwbm.clearlist.core.wear.WatchListSnapshot
+import com.mwbm.clearlist.core.wear.WatchReviewAction
 import com.mwbm.clearlist.core.wear.WatchState
 import com.mwbm.clearlist.wear.R
 
@@ -31,6 +32,8 @@ fun WatchApp(
     state: WatchState,
     onToggle: (list: WatchListSnapshot, item: WatchItemSnapshot) -> Unit,
     onDismissError: () -> Unit,
+    onReview: (list: WatchListSnapshot, itemIds: List<String>, action: WatchReviewAction) -> Unit = { _, _, _ -> },
+    onAdd: (list: WatchListSnapshot, text: String) -> Unit = { _, _ -> },
     openList: String? = null,
     onListOpened: () -> Unit = {},
     navController: NavHostController = rememberSwipeDismissableNavController(),
@@ -40,16 +43,34 @@ fun WatchApp(
     // Read inside the destinations: the navigation graph is built once, so they mustn't keep the first state.
     val current by rememberUpdatedState(state)
     val toggle by rememberUpdatedState(onToggle)
-    WatchTheme {
+    val review by rememberUpdatedState(onReview)
+    val add by rememberUpdatedState(onAdd)
+    WatchTheme(state.style) {
         AppScaffold(timeText = timeText) {
             SwipeDismissableNavHost(navController = navController, startDestination = HOME) {
-                composable(HOME) { WatchHomeScreen(current, onOpenList = { navController.navigate(listRoute(it)) }) }
+                composable(HOME) {
+                    WatchHomeScreen(
+                        current,
+                        onOpenList = { navController.navigate(listRoute(it)) },
+                        onOpenApprovals = { navController.navigate(APPROVALS) },
+                        onOpenChores = { navController.navigate(CHORES) },
+                    )
+                }
+                composable(APPROVALS) {
+                    WatchApprovalsScreen(current) { listed, action -> review(listed.list, listOf(listed.item.id), action) }
+                }
+                composable(CHORES) { WatchChoresScreen(current) { list, item -> toggle(list, item) } }
+                composable("$SHOP/{$LIST_ID}") { entry ->
+                    WatchShoppingScreen(current, entry.arguments?.getString(LIST_ID).orEmpty(), { list, item -> toggle(list, item) }, animate)
+                }
                 composable("$LIST/{$LIST_ID}") { entry ->
                     WatchListDetailScreen(
                         current,
                         entry.arguments?.getString(LIST_ID).orEmpty(),
                         { list, item -> toggle(list, item) },
                         animate,
+                        onShop = { navController.navigate("$SHOP/${android.net.Uri.encode(it.id)}") },
+                        onAdd = { list, text -> add(list, text) },
                     )
                 }
             }
@@ -87,6 +108,9 @@ fun SyncErrorDialog(
 
 private const val HOME = "home"
 private const val LIST = "list"
+private const val SHOP = "shop"
+private const val APPROVALS = "approvals"
+private const val CHORES = "chores"
 private const val LIST_ID = "id"
 
 private fun listRoute(id: String) = "$LIST/${android.net.Uri.encode(id)}"

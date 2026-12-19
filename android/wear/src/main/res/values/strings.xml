@@ -36,4 +36,66 @@
     <string name="watch_is_complete">%1$s is complete</string>
     <!-- The Tile's description in the picker: iOS's widget's (ClearlistWidget.swift:74). -->
     <string name="tile_description">Your list at a glance, with ticking.</string>
+
+    <!--
+        New in the widgets redesign (docs/widgets/DESIGN.md §8, §9; OWNER REVIEW, none of it a promise). Where the Android
+        widgets already have the words they are those ("To Approve", "My Chores", "Approve", "Nothing to approve",
+        "No chores", "Add Item"); iOS's Watch app has no strings for these yet.
+    -->
+    <string name="watch_to_approve">To Approve (%1$d)</string>
+    <string name="watch_my_chores" tools:ignore="PluralsCandidate">My Chores (%1$d left)</string>
+    <string name="watch_next_stop">Next</string>
+    <string name="watch_tick_next">Tick Next</string>
+    <string name="watch_shop">Shop</string>
+    <string name="watch_add_item">Add Item</string>
+    <string name="watch_skip">Skip</string>
+    <string name="watch_approve">Approve</string>
+    <string name="watch_reject">Reject</string>
+    <string name="watch_by">by %1$s</string>
+    <string name="watch_approvals_title">To Approve</string>
+    <string name="watch_chores_title">My Chores</string>
+    <string name="watch_nothing_to_approve">Nothing to approve</string>
+    <string name="watch_no_chores">No chores</string>
+    <string name="watch_chores_left" tools:ignore="PluralsCandidate">%1$d chores left</string>
+    <string name="watch_left" tools:ignore="PluralsCandidate">%1$d left</string>
+    <string name="watch_left_caption">left</string>
+    <string name="watch_waiting_for_approval">Waiting for approval</string>
+    <string name="watch_not_tickable">Can\'t be ticked</string>
+    <string name="watch_queued" tools:ignore="PluralsCandidate">%1$d waiting to send</string>
+    <string name="watch_add_prompt">Add an item</string>
+    <string name="watch_leave_in">Leave in</string>
+
+    <!-- Tiles and complications (W40, §9.3). -->
+    <string name="tile_tick">Tick</string>
+    <string name="tile_approve">Approve</string>
+    <string name="tile_to_approve" tools:ignore="PluralsCandidate">%1$d to approve</string>
+    <string name="tile_chores_left" tools:ignore="PluralsCandidate">%1$d left</string>
+    <string name="tile_chores_waiting" tools:ignore="PluralsCandidate">%1$d waiting for approval</string>
+    <string name="tile_all_chores_done">All chores done</string>
+    <string name="chores_tile_label">Chores</string>
+    <string name="chores_tile_description">Ticks to approve, or your chores.</string>
+    <string name="complication_list_ring">List progress</string>
+    <string name="complication_next_items">Next items</string>
+    <string name="complication_next_stop">Next stop</string>
+    <string name="complication_count">Items left</string>
+    <string name="complication_left_text">%1$d left</string>
+    <string name="complication_done">Done</string>
+    <string name="complication_none">No list yet</string>
+
+    <!-- Standalone mode and Join with a Code (W42; behind the build switch, OFF). -->
+    <string name="standalone_sign_in_title">Sign in</string>
+    <string name="standalone_sign_in_body">Sign in with Google to see your lists on this watch.</string>
+    <string name="standalone_sign_in">Sign in with Google</string>
+    <string name="standalone_signing_in">Signing in...</string>
+    <string name="standalone_sign_in_failed">Couldn\'t sign in. Try again.</string>
+    <string name="standalone_sign_out">Sign Out</string>
+    <string name="standalone_settings">Settings</string>
+    <string name="standalone_use_without_phone">Use Without a Phone</string>
+    <string name="standalone_join_title">Join with a Code</string>
+    <string name="standalone_join_hint">Enter the 10-character code</string>
+    <string name="standalone_join">Join</string>
+    <string name="standalone_join_invalid">That code didn\'t work. Ask for a new one.</string>
+    <string name="standalone_join_rate_limited">Too many tries. Wait an hour.</string>
+    <string name="standalone_join_off">Joining with a code isn\'t available yet.</string>
+    <string name="standalone_join_failed">Couldn\'t join. Try again.</string>
 </resources>

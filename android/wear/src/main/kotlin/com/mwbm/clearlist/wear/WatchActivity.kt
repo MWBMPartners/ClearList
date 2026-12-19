@@ -33,10 +33,22 @@ class WatchActivity : ComponentActivity() {
                 state = state,
                 onToggle = { list, item -> lifecycleScope.launch { graph.session.toggleItem(list.id, item.id, item.isChecked) } },
                 onDismissError = graph.session::dismissSyncError,
+                onReview = { list, ids, action -> lifecycleScope.launch { graph.session.review(list.id, ids, action) } },
+                onAdd = { list, text -> lifecycleScope.launch { graph.session.addItem(list.id, text) } },
                 openList = requestedList,
                 onListOpened = { requestedList = null },
             )
         }
+    }
+
+    /**
+     * Leaving the screen is when the launcher icon follows the phone's style (W41): the received style, if it isn't the one applied.
+     * Some launchers restart an app whose icon changes, so never while it's showing.
+     */
+    override fun onStop() {
+        super.onStop()
+        val style = watchGraph.session.state.value.style
+        if (style != WatchLauncherIcon.appliedStyle()) WatchLauncherIcon.apply(this, style)
     }
 
     /** A Tile's tap while the app runs (singleTop). Public so tests can deliver one as the system does. */

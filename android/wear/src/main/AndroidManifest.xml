@@ -4,6 +4,9 @@
     <!-- A watch app: Play offers it to Wear OS devices only. -->
     <uses-feature android:name="android.hardware.type.watch" />
 
+    <!-- Network state, until the standalone switch is on (then INTERNET): see wear/build.gradle.kts. -->
+    <uses-permission android:name="${watchNetworkPermission}" />
+
     <application
         android:name=".ClearlistWatchApp"
         android:icon="@mipmap/ic_launcher"
@@ -15,23 +18,85 @@
 
         <!--
             The phone app's companion, as iOS's Watch app needs its iPhone app (WKCompanionAppBundleIdentifier): it
-            shows what the phone sends and does nothing without it.
+            shows what the phone sends and does nothing without it. `watchStandalone` is the build's switch (W42,
+            DESIGN §13): false until the owner decides on child accounts, and flipped with BuildConfig.WATCH_STANDALONE.
         -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
-            android:value="false" />
+            android:value="${watchStandalone}" />
 
         <!-- singleTop: the Tile's tap on a running app comes to it (onNewIntent), opening the list it shows. -->
         <activity
             android:name=".WatchActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:taskAffinity="">
+            android:taskAffinity="" />
+
+        <!--
+            The launcher icon follows the style chosen on the phone (W41; the same five as the phone app): one alias per
+            style, exactly one enabled, switched by WatchLauncherIcon. The default is Native's, which is also the
+            application icon above.
+        -->
+        <activity-alias
+            android:name=".launcher.Native"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher"
+            android:targetActivity=".WatchActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".launcher.Ledger"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ledger"
+            android:roundIcon="@mipmap/ic_launcher_ledger"
+            android:targetActivity=".WatchActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".launcher.Tint"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_tint"
+            android:roundIcon="@mipmap/ic_launcher_tint"
+            android:targetActivity=".WatchActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".launcher.Soft"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_soft"
+            android:roundIcon="@mipmap/ic_launcher_soft"
+            android:targetActivity=".WatchActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".launcher.Compact"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_compact"
+            android:roundIcon="@mipmap/ic_launcher_compact"
+            android:targetActivity=".WatchActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!--
             The phone's lists (a data item, iOS's application context), its answers to the watch's ticks (messages), and
@@ -77,6 +142,91 @@
             <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
                 android:resource="@drawable/tile_preview" />
+        </service>
+
+        <!-- The Chores Tile (W40): "N to approve" for an admin, or the child's ring and top chore. -->
+        <service
+            android:name=".tile.ChoresTileService"
+            android:description="@string/chores_tile_description"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/chores_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/tile_preview" />
+        </service>
+
+        <!--
+            Complications (W40, §9.3): pushed when the lists change (ComplicationDataSourceUpdateRequester), so
+            UPDATE_PERIOD_SECONDS is 0. The list is the primary list; there is no configuration activity.
+        -->
+        <service
+            android:name=".complication.ListRingComplicationService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/complication_list_ring"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="RANGED_VALUE,SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="0" />
+        </service>
+        <service
+            android:name=".complication.NextItemsComplicationService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/complication_next_items"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="LONG_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="0" />
+        </service>
+        <service
+            android:name=".complication.NextStopComplicationService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/complication_next_stop"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="LONG_TEXT,SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="0" />
+        </service>
+        <service
+            android:name=".complication.CountComplicationService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/complication_count"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="0" />
         </service>
     </application>
 </manifest>

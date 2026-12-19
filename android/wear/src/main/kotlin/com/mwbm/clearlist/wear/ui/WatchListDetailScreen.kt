@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
+import androidx.wear.compose.material3.FilledTonalIconButton
+import com.mwbm.clearlist.core.model.AppStyle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -62,6 +67,8 @@ fun WatchListDetailScreen(
     listId: String,
     onToggle: (list: WatchListSnapshot, item: WatchItemSnapshot) -> Unit,
     animate: Boolean = true,
+    onShop: (WatchListSnapshot) -> Unit = {},
+    onAdd: (WatchListSnapshot, String) -> Unit = { _, _ -> },
 ) {
     val scroll = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
@@ -94,6 +101,21 @@ fun WatchListDetailScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = WatchColors.secondary,
                     )
+                }
+            }
+            // W35 and §8.1: "Tick Next" for the first item a tap would tick, and Shop and Add Item (v2 lists only; a snapshot from
+            // before v2 offers none of them).
+            val next = list.nextTickable.takeIf { enabled && list.items.any { it.tick != null } }
+            if (next != null) {
+                item(key = "tick-next") {
+                    WatchTickNext(next, Modifier.transformedHeight(this, spec), SurfaceTransformation(spec)) { onToggle(list, next) }
+                }
+            }
+            val canShop = enabled && list.listType == "grocery" && list.items.any { it.isTickable }
+            val canAdd = state.isReadyForChanges && list.canAdd == true
+            if (canShop || canAdd) {
+                item(key = "list-actions") {
+                    WatchListActions(canShop, canAdd, { onShop(list) }, { text -> onAdd(list, text) }, Modifier.transformedHeight(this, spec))
                 }
             }
             when {
@@ -144,21 +166,26 @@ fun WatchProgressRow(
     list: WatchListSnapshot,
     modifier: Modifier = Modifier,
 ) {
+    val look = LocalWatchLook.current
     Row(
         modifier =
-            modifier
-                .fillMaxWidth()
-                .background(WatchColors.row, RoundedCornerShape(26.dp))
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+            with(look) {
+                modifier
+                    .fillMaxWidth()
+                    .background(look.rowFill(list.accentColorHex), look.progressShape())
+                    .ruled()
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             stringResource(R.string.watch_progress, list.checkedCount, list.totalCount),
             style = MaterialTheme.typography.bodySmall,
-            color = WatchColors.secondary,
+            fontFamily = if (look.monoDigits) FontFamily.Monospace else null,
+            color = look.onRowSecondary,
         )
         Spacer(Modifier.weight(1f))
-        val accent = WatchColors.list(list.accentColorHex)
+        val accent = look.ring(list.accentColorHex)
         LinearProgressIndicator(
             progress = { list.progress.toFloat() },
             modifier = Modifier.width(60.dp),
@@ -180,34 +207,54 @@ fun WatchItemRow(
     transformation: SurfaceTransformation? = null,
     onToggle: () -> Unit,
 ) {
+    val look = LocalWatchLook.current
+    // W10, W12 and W16: a tick waiting for approval shows a clock, one the rules refuse a bullet, and neither has a tap target.
+    // A snapshot from before v2 says nothing (tick is null) and keeps offering the tap.
+    val waiting = item.isPending && !item.isChecked
+    val refused = !waiting && item.tick == WatchItemSnapshot.TICK_REFUSED
+    val tappable = enabled && !waiting && !refused
+    val dim = !enabled && !waiting && !refused
     FilledTonalButton(
         onClick = onToggle,
-        enabled = enabled,
+        enabled = tappable,
         transformation = transformation,
+        shape = look.shape(),
         modifier =
-            modifier.fillMaxWidth().semantics {
-                role = Role.Checkbox
-                toggleableState = ToggleableState(item.isChecked)
+            with(look) {
+                modifier.fillMaxWidth().ruled()
+            }.semantics {
+                if (waiting) {
+                    stateDescription = WAITING
+                } else {
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState(item.isChecked)
+                }
             },
-        colors =
-            ButtonDefaults.filledTonalButtonColors(
-                containerColor = WatchColors.row,
-                contentColor = Color.White,
-                disabledContainerColor = WatchColors.row,
-                disabledContentColor = Color.White,
-            ),
+        colors = look.buttonColors(accentHex),
     ) {
         // iOS dims a disabled row's content.
         Row(
-            modifier = Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA),
+            modifier = Modifier.alpha(if (dim) DISABLED_ALPHA else 1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painterResource(if (item.isChecked) R.drawable.ic_watch_checkmark_circle else R.drawable.ic_watch_circle),
+                painterResource(
+                    when {
+                        waiting -> R.drawable.ic_watch_clock
+                        refused -> R.drawable.ic_watch_bullet
+                        item.isChecked -> R.drawable.ic_watch_checkmark_circle
+                        else -> R.drawable.ic_watch_circle
+                    },
+                ),
                 contentDescription = null,
-                tint = if (item.isChecked) WatchColors.green else WatchColors.list(accentHex),
-                modifier = Modifier.size(20.dp),
+                tint =
+                    when {
+                        waiting || refused -> look.onRowSecondary
+                        item.isChecked -> if (look.style == AppStyle.NATIVE) WatchColors.green else look.ring(accentHex)
+                        else -> look.ring(accentHex)
+                    },
+                modifier = Modifier.size(if (refused) 8.dp else 20.dp),
             )
             if (item.emoji.isNotEmpty()) Text(item.emoji, fontSize = 14.sp)
             Column(Modifier.weight(1f)) {
@@ -218,14 +265,63 @@ fun WatchItemRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (item.isChecked) TextDecoration.LineThrough else null,
-                    color = if (item.isChecked) WatchColors.secondary else Color.White,
+                    color = if (item.isChecked) look.onRowSecondary else look.onRow,
                 )
                 val quantity = item.quantityText()
-                if (quantity.isNotEmpty()) Text(quantity, fontSize = 11.sp, color = WatchColors.secondary)
+                if (quantity.isNotEmpty()) Text(quantity, fontSize = 11.sp, color = look.onRowSecondary)
             }
         }
     }
 }
+
+/** What a screen reader hears of a tick waiting for approval (W12). */
+private const val WAITING = "Waiting for approval"
+
+/** "Tick Next" (W35): the first item a tap would tick, in snapshot order. The first control on the screen, so the crown and one tap reach it. */
+@Composable
+fun WatchTickNext(
+    item: WatchItemSnapshot,
+    modifier: Modifier = Modifier,
+    transformation: SurfaceTransformation? = null,
+    onClick: () -> Unit,
+) {
+    val look = LocalWatchLook.current
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = with(look) { modifier.fillMaxWidth().testTag("watch-tick-next") },
+        transformation = transformation,
+        shape = look.shape(),
+        colors = look.buttonColors(),
+        icon = { Icon(painterResource(R.drawable.ic_watch_check), contentDescription = null, modifier = Modifier.size(20.dp)) },
+        label = { Text(stringResource(R.string.watch_tick_next)) },
+        secondaryLabel = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    )
+}
+
+/** Shop (a grocery list with items left) and Add Item (where the rules offer it), side by side (§8.1's toolbar). */
+@Composable
+fun WatchListActions(
+    canShop: Boolean,
+    canAdd: Boolean,
+    onShop: () -> Unit,
+    onAdd: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalWatchLook.current
+    val askForText = rememberWatchTextInput(stringResource(R.string.watch_add_prompt), onAdd)
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        if (canShop) {
+            FilledTonalIconButton(
+                onClick = onShop,
+                modifier = Modifier.testTag("watch-shop").semantics { contentDescription = SHOP },
+                colors = look.iconButtonColors(),
+            ) { Icon(painterResource(R.drawable.ic_watch_cart), contentDescription = null, modifier = Modifier.size(20.dp)) }
+        }
+        if (canAdd) WatchAddItemButton(askForText, Modifier.testTag("watch-add"))
+    }
+}
+
+private const val SHOP = "Shop"
 
 /** How far iOS dims a disabled row (SwiftUI's disabled buttons, measured on the simulator). */
 private const val DISABLED_ALPHA = 0.4f

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +51,8 @@ import com.mwbm.clearlist.wear.R
 fun WatchHomeScreen(
     state: WatchState,
     onOpenList: (String) -> Unit,
+    onOpenApprovals: () -> Unit = {},
+    onOpenChores: () -> Unit = {},
 ) {
     if (state.lists.isEmpty()) {
         WatchEmptyHome()
@@ -66,9 +69,44 @@ fun WatchHomeScreen(
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                 }
             }
+            // §8.1: "To Approve (n)" when approvals exist, then "My Chores (n left)", then the featured list, "Next", other lists.
+            val chores = state.chores
+            chores.approvals.firstOrNull()?.let { top ->
+                item(key = "approvals") {
+                    WatchSectionRow(
+                        stringResource(R.string.watch_to_approve, chores.approvals.size),
+                        listOfNotNull(top.item.name, top.item.pendingBy?.let { stringResource(R.string.watch_by, it) }).joinToString(" · "),
+                        Modifier.transformedHeight(this, spec).testTag("watch-home-approvals"),
+                        SurfaceTransformation(spec),
+                        onOpenApprovals,
+                    )
+                }
+            }
+            if (chores.mine.isNotEmpty()) {
+                item(key = "chores") {
+                    WatchSectionRow(
+                        stringResource(R.string.watch_my_chores, chores.left),
+                        chores.mine.first().item.name,
+                        Modifier.transformedHeight(this, spec).testTag("watch-home-chores"),
+                        SurfaceTransformation(spec),
+                        onOpenChores,
+                    )
+                }
+            }
             grocery?.let { list ->
                 item(key = list.id) {
                     WatchListRow(list, Modifier.transformedHeight(this, spec), SurfaceTransformation(spec)) { onOpenList(list.id) }
+                }
+            }
+            state.nowNext.firstOrNull()?.let { next ->
+                item(key = "next-stop") {
+                    WatchSectionRow(
+                        stringResource(R.string.watch_next_stop),
+                        "${next.planName} · ${next.startText}",
+                        Modifier.transformedHeight(this, spec).testTag("watch-home-next"),
+                        SurfaceTransformation(spec),
+                        null,
+                    )
                 }
             }
             if (others.isNotEmpty()) {
@@ -136,14 +174,38 @@ fun WatchListRow(
     transformation: SurfaceTransformation? = null,
     onClick: () -> Unit,
 ) {
+    val look = LocalWatchLook.current
     FilledTonalButton(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = with(look) { modifier.fillMaxWidth().ruled() },
         transformation = transformation,
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = WatchColors.row, secondaryContentColor = WatchColors.secondary),
+        shape = look.shape(),
+        colors = look.buttonColors(list.accentColorHex),
         icon = { Text(list.emoji, fontSize = 20.sp) },
         label = { Text(list.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         secondaryLabel = { Text(stringResource(R.string.watch_remaining, list.uncheckedCount)) },
+    )
+}
+
+/** A Home row that isn't a list: a section's title over what is first in it. Without [onClick] it is only read ("Next"). */
+@Composable
+fun WatchSectionRow(
+    title: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+    transformation: SurfaceTransformation? = null,
+    onClick: (() -> Unit)?,
+) {
+    val look = LocalWatchLook.current
+    FilledTonalButton(
+        onClick = onClick ?: {},
+        enabled = onClick != null,
+        modifier = with(look) { modifier.fillMaxWidth().ruled() },
+        transformation = transformation,
+        shape = look.shape(),
+        colors = look.buttonColors(),
+        label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        secondaryLabel = { Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis) },
     )
 }
 

@@ -11,7 +11,7 @@ licensee {
     allow("MIT")
     allow("BSD-3-Clause")
     allowUrl("https://developer.android.com/studio/terms.html") {
-        because("Google Play services' Wearable (the Data Layer): the Android Software Development Kit License")
+        because("Google Play services' Wearable (the Data Layer) and Google ID: the Android Software Development Kit License")
     }
 }
 
@@ -20,9 +20,23 @@ licensee {
  * applicationId, as Play requires for a watch app released with its phone app (on the Wear OS form factor's own
  * release track), and the same signing key, which the Data Layer needs before the two can talk.
  */
+/**
+ * The standalone watch's switch (docs/widgets/DESIGN.md W42, §13): off, a watch with no phone shows "Open ClearList on your phone to
+ * sync", the manifest says `standalone = false` and asks for no network permission. The owner's answer on child accounts (UK GDPR
+ * Article 8) decides it; `-Pclearlist.watchStandalone=true` builds the other way. `BuildConfig.WATCH_STANDALONE`, the manifest flag
+ * and the permission all come from this one value.
+ */
+val watchStandalone = providers.gradleProperty("clearlist.watchStandalone").map { it.toBoolean() }.orElse(false).get()
+
 android {
     namespace = "com.mwbm.clearlist.wear"
+    buildFeatures.buildConfig = true
     defaultConfig {
+        buildConfigField("boolean", "WATCH_STANDALONE", watchStandalone.toString())
+        manifestPlaceholders["watchStandalone"] = watchStandalone.toString()
+        // A manifest can't hold an `if`: while the switch is off the line asks for a normal permission the app already lives with.
+        manifestPlaceholders["watchNetworkPermission"] =
+            if (watchStandalone) "android.permission.INTERNET" else "android.permission.ACCESS_NETWORK_STATE"
         applicationId = "com.mwbm.clearlist"
         // Wear OS 3 and later (the Data Layer, Compose for Wear OS Material 3 and Tiles all run there).
         minSdk = 30
@@ -53,6 +67,15 @@ dependencies {
     // The Data Layer (iOS WatchConnectivity).
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
+    // Add Item: voice, keyboard and handwriting through the system's input (RemoteInputIntentHelper).
+    implementation(libs.androidx.wear.input)
+    // Complications (W40): SuspendingComplicationDataSourceService.
+    implementation(libs.androidx.wear.watchface.complications.data.source.ktx)
+    // Standalone sign-in (W42): Credential Manager and Google's ID token option, as the phone app signs in.
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.robolectric)
     // InMemoryBlobStore.
     testImplementation(testFixtures(project(":core:wear")))
@@ -62,5 +85,7 @@ dependencies {
     // The Tile as Wear OS asks for it, and drawn as a watch draws it: the renderer's own resources reach the unit
     // tests only from the debug build (as Compose's test manifest does), never a release.
     testImplementation(libs.androidx.wear.tiles.testing)
+    // Complications drawn as a watch face draws them (ComplicationDrawable), for their goldens.
+    testImplementation(libs.androidx.wear.watchface.complications.rendering)
     debugImplementation(libs.androidx.wear.tiles.renderer)
 }
