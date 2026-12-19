@@ -129,7 +129,9 @@ struct PhotoRedactionTests {
                               bottomRight: CGPoint(x: x + w * dx - h * dy, y: y + w * dy + h * dx),
                               bottomLeft: CGPoint(x: x - h * dy, y: y + h * dx))
         }
-        let a = tilted(0, 0, 300), price = tilted(400, 0, 60), b = tilted(0, 40, 300)
+        // On a page tilted by 0.2 rad, the first run's printed row climbs by tan(0.2) per point across, so the
+        // price 400 points along it sits 400 * tan(0.2) lower on the photo, not at y = 0.
+        let a = tilted(0, 0, 300), price = tilted(400, 400 * tan(0.2), 60), b = tilted(0, 40, 300)
         let lines = OcrLayout.lines([OcrFragment(text: "ITEM ONE", confidence: 1, quad: a),
                                      OcrFragment(text: "ITEM TWO", confidence: 1, quad: b),
                                      OcrFragment(text: "1.99", confidence: 1, quad: price)])

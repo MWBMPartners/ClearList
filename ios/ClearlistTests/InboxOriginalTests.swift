@@ -44,7 +44,7 @@ import Testing
         let file = try await f.fetch(URL(string: "https://abc.supabase.co/x?token=t")!)
         defer { f.removeAll() }
         #expect(file.pathExtension == "pdf" && FileManager.default.fileExists(atPath: file.path))
-        #expect(file.deletingLastPathComponent() == f.directory)
+        #expect(file.deletingLastPathComponent().path == f.directory.path)
     }
 
     @Test func refusalsLeaveNoFile() async {

@@ -1199,6 +1199,13 @@ final class ClearlistUITests: XCTestCase {
         let remove = app.buttons["Remove from List"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5), "Manage Jo opens its menu")
         for choice in ["Can add & check items", "View only", "Remove from List"] {
+            // At this size the menu is taller than the screen and scrolls: a choice below its edge is reached by
+            // scrolling the menu, as a person would, and only a choice that scrolling can't bring in fails.
+            var scrolls = 0
+            while !app.buttons[choice].firstMatch.isHittable, scrolls < 4 {
+                app.buttons["View only"].firstMatch.swipeUp()
+                scrolls += 1
+            }
             XCTAssertTrue(app.buttons[choice].firstMatch.isHittable, "\(choice) can be reached")
         }
     }

@@ -80,8 +80,11 @@ final class TripAIUITests: XCTestCase {
         XCTAssertTrue(market.label.hasSuffix(", not confirmed"), market.label)
         let id = market.identifier.replacingOccurrences(of: "trip-ai-suggestion-", with: "")
         XCTAssertFalse(planCard(app, "Tate Modern").exists, "A draft is not a plan: \(planCard(app, "Tate Modern").identifier) \(planCard(app, "Tate Modern").label)")
-        element(app, "trip-ai-accept-\(id)").tap()
-        XCTAssertTrue(waitUntil { !self.element(app, "trip-ai-suggestion-\(id)").exists }, "The card is gone")
+        // The card is on screen, but its buttons may sit under the tab bar: bring Accept clear of the bottom first.
+        let accept = element(app, "trip-ai-accept-\(id)")
+        for _ in 0..<10 where !(accept.isHittable && accept.frame.maxY < height - 140) { nudge(app) }
+        accept.tap()
+        XCTAssertTrue(waitUntil(timeout: 10) { !self.element(app, "trip-ai-suggestion-\(id)").exists }, "The card is gone")
         // The run gave it the first day of the scope, so the accepted plan sits on that day (an Idea has no day).
         app.showStopDay(day(0))
         let plan = planCard(app, "Tate Modern")

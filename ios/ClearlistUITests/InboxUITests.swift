@@ -27,6 +27,13 @@ final class InboxUITests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
+    /// The row's status text. The header is read as one element ("Kettle, Needs Review, Safari · 5 minutes ago"),
+    /// which carries the status identifier too (iOS 27), so the status itself is the last element with it.
+    private func status(_ app: XCUIApplication, _ importID: String) -> XCUIElement {
+        let matches = app.descendants(matching: .any).matching(identifier: "inbox-status-\(importID)").allElementsBoundByIndex
+        return matches.last ?? element(app, "inbox-status-\(importID)")
+    }
+
     @MainActor
     private func waitUntil(timeout: TimeInterval = 20, _ condition: @escaping () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -78,7 +85,7 @@ final class InboxUITests: XCTestCase {
         XCTAssertTrue(element(app, "inbox-sheet").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "inbox-row-\(linkImport)").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "inbox-confirm-\(linkAction)").exists && element(app, "inbox-dismiss-\(linkAction)").exists)
-        XCTAssertEqual(element(app, "inbox-status-\(linkImport)").label, "Needs Review")
+        XCTAssertEqual(status(app, linkImport).label, "Needs Review")
         element(app, "inbox-done").tap()
         XCTAssertTrue(waitUntil { !self.element(app, "inbox-sheet").exists })
     }
@@ -88,9 +95,10 @@ final class InboxUITests: XCTestCase {
         let app = launch(seeded: true)
         openSheet(app)
         element(app, "inbox-confirm-\(linkAction)").tap()
-        XCTAssertTrue(waitUntil { self.element(app, "inbox-undo-\(self.linkAction)").exists }, "A confirmed item can be undone")
+        // Another finding can sit above the row, so the row's buttons may be below the fold of the half-height sheet.
+        reveal(element(app, "inbox-undo-\(linkAction)"), in: app)
         XCTAssertFalse(element(app, "inbox-confirm-\(linkAction)").exists)
-        XCTAssertEqual(element(app, "inbox-status-\(linkImport)").label, "Organised")
+        XCTAssertEqual(status(app, linkImport).label, "Organised")
         element(app, "inbox-done").tap()
         XCTAssertTrue(waitUntil { self.badge(app) == "1 needs you" })
     }
@@ -112,7 +120,7 @@ final class InboxUITests: XCTestCase {
         openSheet(app)
         element(app, "inbox-confirm-\(linkAction)").tap()
         let undo = element(app, "inbox-undo-\(linkAction)")
-        XCTAssertTrue(undo.waitForExistence(timeout: 20))
+        reveal(undo, in: app)
         undo.tap()
         XCTAssertTrue(waitUntil { !self.element(app, "inbox-row-\(self.linkImport)").exists }, "An undone item leaves the inbox")
         XCTAssertTrue(element(app, "inbox-row-\(receiptImport)").exists, "The other item is untouched")
@@ -125,7 +133,7 @@ final class InboxUITests: XCTestCase {
         XCTAssertFalse(element(app, "inbox-rules-always-\(linkAction)").exists, "Nothing to make a rule from until the item is confirmed")
         element(app, "inbox-confirm-\(linkAction)").tap()
         let always = element(app, "inbox-rules-always-\(linkAction)")
-        XCTAssertTrue(always.waitForExistence(timeout: 20), "A confirmed item offers Always Do This")
+        reveal(always, in: app)
         always.tap()
         XCTAssertTrue(element(app, "inbox-rules-saved-\(linkAction)").waitForExistence(timeout: 20), "The rule's explanation shows")
         XCTAssertFalse(always.exists, "The offer goes once the rule is made")

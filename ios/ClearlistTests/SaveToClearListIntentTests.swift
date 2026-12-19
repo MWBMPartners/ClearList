@@ -31,7 +31,10 @@ struct SaveToClearListIntentTests {
             .file(file, name: "booking.pdf", type: .pdf),
         ])
         #expect(result.savedCount == 3)
-        let items = try box.pendingUpload(scope: "alice")
+        // A PDF is held until the app has read its text on the phone, so it is not yet pending upload.
+        #expect(try box.pendingUpload(scope: "alice").count == 2)
+        #expect(try box.heldItems(scope: "alice").count == 1)
+        let items = try box.items(scope: "alice")
         #expect(items.count == 3)
         #expect(items.allSatisfy { $0.channel == "ios_shortcut" && $0.status == .localPending })
         #expect(Set(items.map(\.kind)).count == 3)

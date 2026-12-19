@@ -507,11 +507,17 @@ final class SharedListSyncEngine: ObservableObject {
         state.canTransfer = false
         membersStateByList[listID] = state
         membersByList[listID] = state.shareMembers
-        if let list = fetchList(listID) {
+        if let list = fetchList(listID) ?? seededList(listID) {
             setTreeShareRole("editor", of: list)
             noteOwner(target, of: list)
         }
         dropInviteLinks(of: listID)
+    }
+
+    /// A list the gallery seeded for the UI tests' signed-out account (`uitest-votes`): `fetchList` only finds the
+    /// signed-in account's, so a seeded transfer looks here too and the sheet's own list changes with it.
+    private func seededList(_ listID: UUID) -> ClearList? {
+        allLists().first { $0.id == listID && $0.isSharedRemotely && $0.sharedAccountScope == "uitest-votes" }
     }
 
     private func seedChangeMember(path: String, body: [String: Any], member: ListShareMember, listID: UUID) {
@@ -2583,6 +2589,11 @@ final class SharedListSyncEngine: ObservableObject {
                 // The owner changed our role: apply it now, not at the next
                 // foreground (a demoted editor would keep queuing refused writes).
                 applyOwnRole(own.role, of: list, ownerID: ownerID)
+            } else if let groupID = list.groupID, !ownShareListIDs.contains(listID),
+                      let group = fetchList(groupID), group.isSharedRemotely, group.shareRole != "revoked" {
+                // Held only through its group (§3.7): there is no row of our own on the list to lose. The group's
+                // pull lets go of the list once it is deleted or taken out.
+                return
             } else if list.shareRole != "owner" {
                 // Our own row vanished and we're not the owner: we've been removed.
                 handleRevocation(listID: listID)
