@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!--
-        iOS ClearlistWidget.swift: the gallery name and description (OWNER REVIEW, docs/widgets/DESIGN.md §4.8: "List", "Your list at a
-        glance, with ticking."), which the receiver's label and the provider's description read.
-    -->
+    <!-- The gallery name and description (OWNER REVIEW, docs/widgets/DESIGN.md §4.8), which the receiver's label and the provider's description read: ClearlistWidget.swift:73. -->
     <string name="widget_list_name">List</string>
+    <!-- ClearlistWidget.swift:74 -->
     <string name="widget_description">Your list at a glance, with ticking.</string>
     <!-- iOS SelectListIntent.swift: the configuration's title, description and its one parameter (SelectListIntent.swift:18, :49, :50). -->
     <string name="widget_select_list">Select List</string>
@@ -30,15 +28,15 @@
     <string name="widget_budget">budget</string>
     <!-- A row whose tick waits for an admin to approve it, read out with the item (ClearlistWidgetViews.swift:145; docs/groups/DESIGN.md D40). OWNER REVIEW -->
     <string name="widget_pending">Waiting for approval</string>
-    <!--
-        The improved List widget's copy (docs/widgets/DESIGN.md §4.4, §5.1; OWNER REVIEW, as iOS's ListWidgetCopy). None of it promises
-        anything. "5 left" and "Done" in the headers come from ListWidgetModel.leftText.
-    -->
+    <!-- The improved List widget's copy (docs/widgets/DESIGN.md §4.4, §5.1; OWNER REVIEW, none of it a promise): ClearlistWidgetViews.swift:101 -->
     <string name="widget_left">left</string>
+    <!-- ClearlistWidgetViews.swift:94 -->
     <string name="widget_done">Done</string>
+    <!-- ClearlistWidgetViews.swift:520 -->
     <string name="widget_no_items">Add items in ClearList</string>
+    <!-- The "+" button's label: ClearlistWidgetViews.swift:286 -->
     <string name="widget_add_item">Add Item</string>
-    <!-- What a screen reader says for a widget whose names are hidden on the lock screen (docs/widgets/DESIGN.md W25; OWNER REVIEW). -->
+    <!-- What a screen reader says for a widget whose names are hidden on the lock screen (docs/widgets/DESIGN.md W25; OWNER REVIEW, Android's own). -->
     <string name="widget_hidden">Hidden on the lock screen</string>
     <!-- What a screen reader says for a widget's header (UtilitiesAppGroup.swift:506-514, WidgetListSnapshot.spokenSummary). -->
     <string name="widget_summary_count" tools:ignore="PluralsCandidate">%1$s, %2$d of %3$d collected</string>

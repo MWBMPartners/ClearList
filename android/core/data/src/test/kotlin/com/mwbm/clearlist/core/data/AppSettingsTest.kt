@@ -75,6 +75,11 @@ class AppSettingsTest {
             "clearlist.openListID" to Row("", StoredValue.Text::class, backedUp = false),
             // M7: ClearlistApp.swift:53, ViewsListDetailView.swift:178 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
             // (the dismissed pick banners, a string array on iOS).
+            // Widgets P2 (docs/widgets/DESIGN.md W21): what a widget link asks of the list it opens, and the surfaces it opens; one-shot.
+            "clearlist.openListAction" to Row("", StoredValue.Text::class, backedUp = false),
+            "clearlist.openReceiptScanner" to Row(false, StoredValue.Bool::class, backedUp = false),
+            "clearlist.openInboxLink" to Row(false, StoredValue.Bool::class, backedUp = false),
+            "clearlist.openGroupID" to Row("", StoredValue.Text::class, backedUp = false),
             "clearlist.openBillID" to Row("", StoredValue.Text::class, backedUp = false),
             // M9a: ServicesNowNext.swift:28, ClearlistApp.swift (a reminder's tap) and ContentView.swift (a link's): the trip day to open.
             "clearlist.openTripDay" to Row("", StoredValue.Text::class, backedUp = false),
@@ -244,6 +249,11 @@ class AppSettingsTest {
             setOf(
                 "clearlist.pendingInviteToken",
                 "clearlist.openListID",
+                // Widgets P2: what a widget link asks of the list it opens, and the surfaces it opens, one-shot.
+                "clearlist.openListAction",
+                "clearlist.openReceiptScanner",
+                "clearlist.openInboxLink",
+                "clearlist.openGroupID",
                 // The bill a bill alert opens (M7), one-shot as the list is.
                 "clearlist.openBillID",
                 // M9a: the trip day a tap opens, one-shot; the "Know when to leave" card's dismissal, for this device.

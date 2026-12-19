@@ -297,7 +297,7 @@ public object WidgetSnapshots {
                                 addedBy =
                                     item.addedBy
                                         ?.takeIf { list.isSharedRemotely && it.isNotEmpty() }
-                                        ?.takeIf { item.addedByUserId != null && item.addedByUserId?.lowercase() != me }
+                                        ?.takeIf { item.addedByUserId.let { author -> author != null && author.lowercase() != me } }
                                         ?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
                                 assignee =
                                     item.assignedTo
@@ -310,7 +310,7 @@ public object WidgetSnapshots {
                     accountScope = accountScope,
                     isReadOnly = list.isSharedViewer,
                     groupName = groupName,
-                    groupId = if (groupName == null) null else list.groupId?.toString(),
+                    groupId = if (groupName == null) null else list.groupId.toString(),
                     listType = list.listType.raw,
                     isShared = list.isSharedRemotely,
                     canAdd = ItemRules.canAdd(who, rules),

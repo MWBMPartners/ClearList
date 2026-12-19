@@ -181,7 +181,7 @@ public class AppSetting<T> private constructor(
         public val OPEN_RECEIPT_SCANNER: AppSetting<Boolean> = bool("clearlist.openReceiptScanner", false, backedUp = false)
 
         /** `clearlist://inbox` asked for the Smart Inbox sheet; the shell opens it once, when the inbox is on. */
-        public val OPEN_INBOX: AppSetting<Boolean> = bool("clearlist.openInbox", false, backedUp = false)
+        public val OPEN_INBOX: AppSetting<Boolean> = bool("clearlist.openInboxLink", false, backedUp = false)
 
         /** `clearlist://group` asked for this group's page (its lowercase id); the shell opens it once. */
         public val OPEN_GROUP_ID: AppSetting<String> = text("clearlist.openGroupID", "", backedUp = false)

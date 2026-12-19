@@ -141,7 +141,9 @@ public abstract class ClearlistTileService : TileService() {
         if (isLocked) unlockAndRun(start) else start()
     }
 
+    // Below API 34 only (the branch above uses a PendingIntent from there on).
     @Suppress("DEPRECATION")
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     private fun open(link: String) {
         val intent = QuickSettingsTiles.intent(this, link)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
