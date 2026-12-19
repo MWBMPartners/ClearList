@@ -31,6 +31,8 @@ struct ContentView: View {
 
     /// Written here, observed by HomeView to trigger list navigation from widgets.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
+    /// A Control's or a widget link's "Scan Receipt" (docs/widgets/DESIGN.md W22); HomeView opens the scanner and clears it.
+    @AppStorage(ListOpenAction.scannerKey) private var openReceiptScanner = false
 
     /// A join or recipe link that failed, or a notice about queued imports.
     @State private var notice: (title: String, message: String)?
@@ -612,12 +614,70 @@ struct ContentView: View {
             let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else { return }
 
+        // The widget links (W21): add, shop, scan, inbox, review, group and directions.
+        if let route = DeepLinkRoute.parse(url) {
+            handleRoute(route)
+            return
+        }
         switch url.host?.lowercased() {
         case "additems": handleAddItemsLink(comps)
         case "list":     handleOpenListLink(comps)
         case "recipe":   handleRecipeLink(comps)
         default: break
         }
+    }
+
+    /// Acts on a widget link. An unknown or invisible id opens nothing, so the person stays on Home (HomeView drops
+    /// the request after 30 seconds, whether or not the list ever arrives).
+    private func handleRoute(_ route: DeepLinkRoute) {
+        switch route {
+        case .add(let list): openList(list, then: .add)
+        case .shop(let list): openList(list, then: .shop)
+        case .review(let list): openList(list, then: .review)
+        case .scan:
+            selectedTab = 0
+            openReceiptScanner = true
+        case .inbox:
+            // The inbox is a Smart Filing surface: with filing off the link lands on Home.
+            guard InboxSmartFiling.isEnabled else { return }
+            selectedTab = 0
+            UserDefaults.standard.set(true, forKey: InboxNotifyRoute.openKey)
+        case .group(let id):
+            let groups = Self.visibleGroups(in: (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? [], accountScope: accountScope)
+            guard groups.contains(where: { $0.id.uuidString.lowercased() == id }) else { return }
+            openListID = id
+        case .directions(let trip, let plan):
+            switch Self.directionsTarget(trip: trip, plan: plan, in: modelContext, accountScope: accountScope) {
+            case .maps(let url): TravelOpener.openAppleMaps(url)
+            case .day(let trip, let stop, let day):
+                _ = TripDayLink.record(stop: stop, day: day)
+                openListID = trip
+            case .none: break
+            }
+        }
+    }
+
+    /// Opens `id` and asks its screen to do `action` once it is up.
+    private func openList(_ id: String, then action: ListOpenAction) {
+        ListOpenAction.request(action)
+        openListID = id
+    }
+
+    /// Where `clearlist://directions` goes: Apple Maps when the plan has a place, else the trip's day, else Home (W21).
+    static func directionsTarget(trip: String, plan: String, in context: ModelContext, accountScope: String) -> DirectionsTarget {
+        guard let tripID = UUID(uuidString: trip), let planID = UUID(uuidString: plan) else { return .none }
+        let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        guard all.contains(where: { $0.id == tripID && $0.parentListID == nil && !$0.isDeleted && !$0.isArchived && $0.isVisible(in: accountScope) })
+        else { return .none }
+        let items = (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == planID }))) ?? []
+        guard let item = items.first, let list = item.list, list.treeRootID == tripID, list.isVisible(in: accountScope) else {
+            return .day(trip: trip, stop: trip, day: nil)
+        }
+        if let place = item.place,
+           let url = DayMap.appleMaps(to: TravelPoint(lat: place.latitude, lng: place.longitude), mode: .walk) {
+            return .maps(url)
+        }
+        return .day(trip: trip, stop: list.id.uuidString.lowercased(), day: item.dayDate)
     }
 
     /// A local trip's accepted AI suggestions become plans on this device, once each (AI trips I2).
