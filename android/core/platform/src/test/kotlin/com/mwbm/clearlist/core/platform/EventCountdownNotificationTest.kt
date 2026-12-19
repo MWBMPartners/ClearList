@@ -8,9 +8,12 @@ import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.CountdownEvent
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ListColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -50,13 +53,24 @@ class EventCountdownNotificationTest {
         assertEquals(event.date.toEpochMilli(), posted.`when`)
         assertTrue(posted.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertTrue(posted.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
-        assertEquals(0xFFFF2D55.toInt(), posted.color)
+        assertEquals(ListColors.of("#FF2D55", ClearlistStyle.NATIVE, darkMode = false).base.toArgb(), posted.color)
         assertEquals(ClearlistNotifications.EVENT_COUNTDOWN, posted.channelId)
         assertTrue(posted.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertNotNull(posted.contentIntent)
         assertTrue(posted.timeoutAfter in 1..(20 * 60_000L))
         surface.cancel(id)
         assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun `the colour follows the app's style, the words stay as they were`() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        for (style in ClearlistStyle.entries) {
+            AndroidEventCountdown(context, Receiver::class.java) { style.raw }.post(event(20 * 60_000L))
+            val posted = manager.activeNotifications.single().notification
+            assertEquals(style.raw, ListColors.of("#FF2D55", style, darkMode = false).base.toArgb(), posted.color)
+            assertEquals("Starts soon · Date night", posted.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        }
     }
 
     @Test

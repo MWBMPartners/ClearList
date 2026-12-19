@@ -77,6 +77,7 @@ public object NowNextEntries {
                 startText = NowNextText.time(plan.start, zone, locale, use24Hour),
                 journey = NowNextText.journey(plan),
                 modeSymbol = null,
+                directionsLink = NowNextText.directionsLink(plan),
             )
         }
 

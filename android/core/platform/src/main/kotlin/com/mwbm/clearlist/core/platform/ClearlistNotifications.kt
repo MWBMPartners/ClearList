@@ -377,6 +377,19 @@ public object ClearlistNotifications {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+    /** A tap that opens [link] (a `clearlist://` link) in the app; [requestCode] tells one notice's links from another's. */
+    internal fun openLinkPending(
+        context: Context,
+        link: String,
+        requestCode: String,
+    ): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            requestCode.hashCode(),
+            openLinkIntent(context, link),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
     private fun openLinkIntent(
         context: Context,
         link: String,
@@ -397,9 +410,6 @@ public object ClearlistNotifications {
         context: Context,
         listId: UUID,
     ): PendingIntent = openList(context, listId)
-
-    /** A list's colour (`#RRGGBB`) as Android's notification accent. */
-    internal fun accentArgb(hex: String): Int = runCatching { android.graphics.Color.parseColor(hex) }.getOrDefault(0)
 
     private fun openList(
         context: Context,

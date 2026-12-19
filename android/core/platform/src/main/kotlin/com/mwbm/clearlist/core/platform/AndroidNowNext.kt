@@ -12,15 +12,18 @@ import com.mwbm.clearlist.core.data.LeaveAlarm
 import com.mwbm.clearlist.core.data.LeaveAlarms
 import com.mwbm.clearlist.core.data.NowNextPost
 import com.mwbm.clearlist.core.data.NowNextSurface
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.featureslogic.LeaveNotices
+import com.mwbm.clearlist.core.featureslogic.NowNextText
 import com.mwbm.clearlist.core.featureslogic.TripText
 import java.time.Instant
 
 /**
  * Now and next on Android's notification manager and AlarmManager (holiday plan M9a §2.4, §2.6; iOS's Live Activity and its local
  * "Leave in 10 min" notification, ServicesNowNext.swift):
- * - [post] the ongoing "Next · Tower of London · 11:00" notification over a chronometer counting down to leave-by (or the start): ongoing,
- *   silent, updated in place (tag "now-next", id 6), promoted like the shopping Live Update, its tap opening the plan's day;
+ * - [post] the ongoing "Next: Tower of London 11:00" notification (docs/widgets/DESIGN.md §6.2) over a chronometer counting down to leave-by
+ *   (or the start), in the trip's colour as the app's style draws it: ongoing, silent, updated in place (tag "now-next", id 6), promoted like
+ *   the shopping Live Update, its tap opening the plan's day and, for a plan with a place, a "Directions" action;
  * - [arm] and [disarm] the alarms that bring the app back to change it ("open", "leave", "start"), and [arm] and [cancel] the leave
  *   reminders' alarms, exact when the app may set one, else a window of ten minutes (the due-reminder policy: a leave reminder's window is
  *   centred on its minute, so its minutes are worked out when it goes off);
@@ -31,6 +34,8 @@ import java.time.Instant
 public class AndroidNowNext(
     private val context: Context,
     private val receiver: Class<out BroadcastReceiver>,
+    /** The app's style (`AppStyle.raw`): the trip's colour is the style's shade of it (docs/widgets/DESIGN.md §6.2). */
+    private val styleRaw: () -> String = { ClearlistStyle.NATIVE.raw },
 ) : NowNextSurface,
     LeaveAlarms {
     public companion object {
@@ -130,7 +135,7 @@ public class AndroidNowNext(
                 .setSmallIcon(R.drawable.ic_stat_clearlist)
                 .setContentTitle(post.title)
                 .setContentText(post.text)
-                .setColor(ClearlistNotifications.accentArgb(post.accentColorHex))
+                .setColor(NoticeColors.accent(context, post.accentColorHex, styleRaw(), 0))
                 .setWhen(post.countdownTo.toEpochMilli())
                 .setShowWhen(true)
                 .setUsesChronometer(true)
@@ -145,7 +150,12 @@ public class AndroidNowNext(
                 .setShortCriticalText(minutes)
                 .setTimeoutAfter(remaining)
                 .setContentIntent(ClearlistNotifications.openTripDayPending(context, post.rootId, post.stopId, post.day))
-                .build()
+                // "Directions" opens `clearlist://directions?trip=&plan=` (W21) for a plan with a place that has coordinates.
+                .apply {
+                    post.directionsLink?.let {
+                        addAction(0, NowNextText.DIRECTIONS, ClearlistNotifications.openLinkPending(context, it, post.planId))
+                    }
+                }.build()
         try {
             NotificationManagerCompat.from(context).notify(TAG, ClearlistNotifications.TRIP_NOW_NEXT_NOTIFICATION, notification)
         } catch (_: SecurityException) {

@@ -54,6 +54,16 @@ class NowNextEntriesTest {
         assertEquals(first.start.minusSeconds(14 * 60), first.leaveBy)
         assertNull(entries[1].leaveBy)
         assertEquals("clearlist://list?id=$trip&stop=$stop&day=2026-06-02", NowNextEntries.link(first))
+        assertNull(first.directionsLink, "No place with coordinates")
+    }
+
+    @Test
+    fun `a plan with a place with coordinates has a directions link`() {
+        val withPlace = plan("a", 3_600).copy(hasCoordinates = true)
+        val entries = NowNextEntries.of(listOf(withPlace, plan("b", 7_200)), trips, now.epochSecond, Locale.UK, true)
+        assertEquals("clearlist://directions?trip=$trip&plan=a", entries[0].directionsLink)
+        assertNull(entries[1].directionsLink)
+        assertEquals("Next: Plan a 11:00", NowNextText.nextTitle("Plan a", withPlace.start, java.time.ZoneId.of("Europe/London"), Locale.UK, true))
     }
 
     @Test

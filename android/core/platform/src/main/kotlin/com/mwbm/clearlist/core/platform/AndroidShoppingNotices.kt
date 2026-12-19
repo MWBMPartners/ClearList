@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -13,12 +12,10 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mwbm.clearlist.core.data.ShoppingNotices
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
-import com.mwbm.clearlist.core.designsystem.ListColors
 import com.mwbm.clearlist.core.featureslogic.LiveItem
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveStart
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
@@ -118,14 +115,8 @@ public class AndroidShoppingNotices(
         return builder.build()
     }
 
-    /**
-     * The list's colour as the app's style draws it (`ListColors.of(hex, style, dark).base`, DESIGN §6.6): Ledger's ink, Tint's
-     * and Native's darkened or lightened shades. A colour that doesn't parse is the default blue.
-     */
-    private fun accent(hex: String): Int {
-        val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        return runCatching { ListColors.of(hex, ClearlistStyle.fromRaw(styleRaw()), night).base.toArgb() }.getOrDefault(DEFAULT_ACCENT)
-    }
+    /** The list's colour as the app's style draws it (DESIGN §6.6); a colour that doesn't parse is the default blue. */
+    private fun accent(hex: String): Int = NoticeColors.accent(context, hex, styleRaw(), DEFAULT_ACCENT)
 
     /** A row's tap: the row's list and item, the state it showed and the account, to [tapReceiver]. */
     private fun tap(

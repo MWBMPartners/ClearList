@@ -114,6 +114,7 @@ public class NowNextFeed(
                                         day = day,
                                         name = item.name,
                                         placeName = item.place?.name,
+                                        hasCoordinates = item.place != null,
                                         start = start.epochSecond,
                                         zoneId = zone.id,
                                         checked = item.isChecked,
