@@ -168,7 +168,7 @@ struct AppGroupInboxTests {
 /// On a sandboxed App Group (`IntentSandbox`, IntentPerformTests.swift: a temp inbox, "alice" active, the shared
 /// defaults put back after; the Now and Next key, which it doesn't hold, is put back here).
 @MainActor
-@Suite(.serialized) struct AppGroupSnapshotTests {
+@Suite(.serialized, .appGroupExclusive) struct AppGroupSnapshotTests {
     @Test func widgetSnapshotRoundTripsAndOtherScopeReadsEmpty() throws {
         let sandbox = try IntentSandbox()
         let shared = try #require(UserDefaults(suiteName: AppGroup.identifier))
@@ -234,7 +234,7 @@ struct AppGroupInboxTests {
 /// and Next key, which it doesn't hold, is put back here). The inbox is switched between accounts directly
 /// (`AppGroupInbox.activate`), as the app's activation would, without its pre-upgrade migration.
 @MainActor
-@Suite(.serialized) struct AppGroupAccountRemovalTests {
+@Suite(.serialized, .appGroupExclusive) struct AppGroupAccountRemovalTests {
     /// The shared keys the companions read: the lists Siri names, the widget's lists, spending, the grocery list, the
     /// AI export, Now and Next.
     private let snapshotKeys = ["clearlist.sharedLists", "clearlist.widgetData", "clearlist.spendingSummary",

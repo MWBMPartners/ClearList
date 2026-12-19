@@ -80,7 +80,7 @@ private func said(_ result: some ProvidesDialog) -> String {
 }
 
 @MainActor
-@Suite(.serialized) struct IntentPerformTests {
+@Suite(.serialized, .appGroupExclusive) struct IntentPerformTests {
 
     private func sandbox(ai: Bool = true) throws -> IntentSandbox { try IntentSandbox(ai: ai) }
 

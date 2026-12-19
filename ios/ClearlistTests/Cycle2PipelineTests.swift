@@ -13,7 +13,7 @@ import Testing
 @testable import Clearlist
 
 @MainActor
-@Suite struct Cycle2PipelineTests {
+@Suite(.appGroupExclusive) struct Cycle2PipelineTests {
 
     private func makeContext() throws -> (ModelContainer, ModelContext) {
         let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)

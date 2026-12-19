@@ -4,7 +4,7 @@ import SwiftUI
 @testable import Clearlist
 
 /// docs/widgets/DESIGN.md §3.5: the two widget list colours, pinned for the ten presets, plus the style mirror (W2).
-@Suite struct WidgetStyleTokensTests {
+@Suite(.appGroupExclusive) struct WidgetStyleTokensTests {
     private let presets: [(name: String, hex: String, fill: (String, String), pastel: (String, String))] = [
         ("Teal", "#2DD4BF", ("#176E63", "#16524C"), ("#81E5D9", "#6CE1D2")),
         ("Coral", "#FF6B6B", ("#A24444", "#773536"), ("#FFA6A6", "#FF9797")),
