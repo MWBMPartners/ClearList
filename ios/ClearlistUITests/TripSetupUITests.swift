@@ -328,6 +328,8 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertTrue(element(app, "stay-stop-confirmed").label.contains("Paris"), element(app, "stay-stop-confirmed").label)
         capture("A confirmed stop, with Undo", app: app)
         undo.tap()
+        // The footer sits under the calendar, and a list builds only the rows on screen: scroll to it first.
+        app.reveal(element(app, "stay-note"))
         XCTAssertTrue(element(app, "stay-stop-suggested").waitForExistence(timeout: 5), "The suggestion is back")
         XCTAssertFalse(add.isEnabled, "And waits for a tap again")
         XCTAssertFalse(element(app, "stay-stop-undo").exists)
