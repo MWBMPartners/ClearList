@@ -17,16 +17,22 @@ import AppIntents
 
 /// The Chores widget's "Show" parameter. OWNER REVIEW: the names.
 enum ChoresShowOption: String, AppEnum {
-    case automatic, toApprove, myChores
+    case automatic, approvals, chores
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Show"
     static let caseDisplayRepresentations: [ChoresShowOption: DisplayRepresentation] = [
         .automatic: "Automatic",
-        .toApprove: "To Approve",
-        .myChores: "My Chores",
+        .approvals: "To Approve",
+        .chores: "My Chores",
     ]
 
-    var mode: ChoresModel.Mode { ChoresModel.Mode(rawValue: rawValue) ?? .automatic }
+    var mode: ChoresModel.Mode {
+        switch self {
+        case .automatic: return .automatic
+        case .approvals: return .toApprove
+        case .chores: return .myChores
+        }
+    }
 }
 
 struct ChoresWidgetIntent: WidgetConfigurationIntent {
