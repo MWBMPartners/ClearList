@@ -11,6 +11,7 @@ struct ClearlistWidgetBundle: WidgetBundle {
     var body: some Widget {
         ClearlistWidget()
         TripNowNextWidget()
+        TodayWidget()
         #if canImport(ActivityKit)
         ShoppingLiveActivity()
         EventCountdownLiveActivity()
