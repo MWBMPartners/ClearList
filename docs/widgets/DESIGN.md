@@ -1187,7 +1187,7 @@ CREATE INDEX clearlist_join_code_attempts_user ON public.clearlist_join_code_att
 2. **`clearlist_redeem_join_code(p_code text) RETURNS json`** (`authenticated`).
    1. **Normalise:** upper-case, strip spaces and dashes, then map `O` to `0` and `I` and `L` to `1`. It must be exactly 10 symbols from the alphabet. Otherwise: 22023 `invalid_code`.
    2. **Count the attempt.** It deletes the caller's attempts older than an hour. With 10 or more left, it raises 42501, hint `rate_limited`. Otherwise it inserts an attempt.
-   3. It looks up the hash with `expires_at > now()`. Missing or expired gives 23514 `invalid_code` (the same reply either way).
+   3. It looks up the hash with `expires_at > now()`. Missing or expired gives `invalid_code` (the same reply either way). **As built (P3-S3):** a reply, `{"error":"This code is not valid","code":"invalid_code"}`, not a 23514 exception, because an exception rolls back step 2's attempt and the rate limit would never count a wrong guess (API_CONTRACT §3.44).
    4. It deletes the code row, then returns `clearlist_accept_invite_row(invite_id, auth.uid())`.
 - **Tests** go in `join-codes.test.mjs`:
   - generation (alphabet, length, hash only);
@@ -1403,7 +1403,7 @@ Add:
 - **Create:** `{"code":"ABCDE-FGHJK","expiresAt":"<Z>"}`. Errors: 42501 `forbidden`, 23514 `invite_unusable`.
 - **Redeem:** the reply of §3.1 `accept_invite`. Errors:
   - 22023 `invalid_code` (malformed);
-  - 23514 `invalid_code` (unknown or expired);
+  - `invalid_code` (unknown or expired): as built, the reply `{"error":"This code is not valid","code":"invalid_code"}`, not 23514 (§7.6 step 2.3);
   - 42501, hint `rate_limited` (10 tries an hour per account).
 - **Normalisation:** upper-case; drop spaces and dashes; `O` becomes `0`; `I` and `L` become `1`.
 
@@ -1615,6 +1615,7 @@ Only one question has no safe default.
      - While they are off, `WKRunsIndependentlyOfCompanionApp` stays `NO` and `com.google.android.wearable.standalone` stays `false`.
      - A watch with no phone shows today's "Open ClearList on your iPhone to sync" (or Wear's equivalent), and nothing else changes.
      - The join-code server functions (P3-S3) and the phones' "Code for a Watch" (P3-I4, P3-A3) are built too, and the phones' button is hidden while the switch is off.
+     - **The server has its own switch, also off (P3-S3):** `clearlist_watch_settings.standalone = false`. While it is off, both join-code RPCs refuse with `0A000 join_codes_off` and store nothing (API_CONTRACT §3.43, §3.44; ROLLOUT "Live Activities and join codes").
    - **What the owner decides:** whether to switch it on, and the privacy wording that goes with it.
 
 ---

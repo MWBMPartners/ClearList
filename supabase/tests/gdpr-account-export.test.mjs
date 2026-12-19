@@ -45,6 +45,9 @@ test("the account export holds the caller's own data and points at the inbox exp
     assert.equal(pages[0].user_id, AVA.userId);
     assert.deepEqual([account.profile.id, account.profile.display_name, account.auth.email], [AVA.userId, AVA.displayName, AVA.canaries[1].value]);
     assert.deepEqual(account.push_devices.map(d => d.platform), ["apns"]);
+    // Her Live Activity (20261220100000), without its device or activity token.
+    assert.deepEqual(account.live_activities.map(a => [a.kind, a.list_ids, Object.keys(a).sort().join()]),
+      [["shopping", [ids.shared], "created_at,expires_at,id,kind,list_ids,user_id"]]);
     assert.deepEqual(account.inbox, { rpc: "inbox_export", api: { function: "inbox-api", op: "export" }, imports: 4 });
     // Her lists, her trip and its stop; her memberships with the list's name; her items, Kai's two she last changed and his plan assigned to her.
     assert.deepEqual(rows.lists.map(l => l.id).sort(), [ids.trip, ids.stop, ids.mine].sort());
@@ -87,13 +90,13 @@ test("no secrets: no token, token hash, keyed hash, capture-key hash or push key
   try {
     const all = await exportAll(w, AVA.userId);
     const text = JSON.stringify(all);
-    const secrets = [compact(AVA.deviceId).repeat(2), sha("ava-invite"), sha("kai-invite"), sha("ava-key"), sha("snap"), sha("X7K9QZ"), "07".repeat(32),
+    const secrets = [compact(AVA.deviceId).repeat(2), compact(AVA.userId).repeat(2), sha("ava-invite"), sha("kai-invite"), sha("ava-key"), sha("snap"), sha("X7K9QZ"), "07".repeat(32),
       Buffer.from("07".repeat(32), "hex").toString("base64")];
     for (const s of secrets) assert.equal(text.toLowerCase().includes(s.toLowerCase()), false, `secret ${s.slice(0, 12)}…`);
     const keys = new Set();
     const walk = v => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { keys.add(k); walk(x); } };
     walk(all.pages);
-    assert.deepEqual(["token", "token_hash", "key_hash", "ref_hash", "snapshot_hash", "key", "last_modified_by"].filter(k => keys.has(k)), []);
+    assert.deepEqual(["token", "token_hash", "key_hash", "ref_hash", "snapshot_hash", "key", "last_modified_by", "device_token", "activity_token"].filter(k => keys.has(k)), []);
   } finally { await w.db.close(); }
 });
 

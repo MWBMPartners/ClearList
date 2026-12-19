@@ -64,7 +64,7 @@ UTF-8 JSON, serialised in this order (only the server's tests depend on the orde
 | --- | --- |
 | `v` | `1` (a number on APNs, the string `"1"` on FCM) |
 | `kid` | the key id (8 hex digits) |
-| `cat` | `list` (shared-list, bill and settlement alerts) or `inbox` (Smart Inbox digest and urgent alerts) |
+| `cat` | `list` (shared-list, bill and settlement alerts), `inbox` (Smart Inbox digest and urgent alerts) or `live` (a shopping Live Activity's counts, Android only; §3.9) |
 | `id` | a fresh random UUID per message per device |
 | `n` | the nonce, base64 (16 characters) |
 | `c` | ciphertext followed by the tag, base64 |
@@ -124,6 +124,39 @@ For a sealed alert, `fitAlert` cuts before sealing:
 
 Each cut is by graphemes, never inside one, ending with `…`. The routing ids are never cut. Lone UTF-16 surrogates become U+FFFD, so every JSON parser accepts the plaintext.
 
+### 3.9 Category `live` (Live Activity counts; docs/widgets/DESIGN.md §7.3, not deployed yet)
+
+list-notify's kind `progress` (API_CONTRACT §3.12) tells another member's ongoing shopping notice on Android how far the
+list has got. It goes as a sealed FCM data message, with `cat` `live`, exactly as §3.5 shows. The plaintext is:
+
+```json
+{"title":"","body":"","thread":"live","data":{"live":"shopping","listIDs":"<id>,<id>","checked":"7","total":"12"}}
+```
+
+- Every `data` value is a string. `listIDs` are the lists of the device's registration that the person still reaches,
+  sorted and comma-separated, for the app to pull. Padding and size are §3.1 and §3.8's (an empty title is left alone).
+- **The client never shows a notification for it.** It updates its ongoing shopping notice, if one is showing, and
+  pulls those lists.
+- **A device without a key gets nothing:** no plaintext and no generic alert, whatever `PUSH_LEGACY_PLAINTEXT` says.
+  So does every device after a failed key lookup, or with a stored key that won't decode.
+- **The AAD binds `live`**: a `live` envelope relabelled as `list` (or the reverse) fails its tag.
+- It is never sent through APNs: an iPhone gets §3.10's update instead.
+
+### 3.10 APNs Live Activity updates can't be sealed (W27)
+
+An iPhone's shopping Live Activity is updated by an APNs push of type `liveactivity`, sent to the activity's own push
+token with topic `<bundle id>.push-type.liveactivity`. The system decodes that push itself and hands its
+`content-state` to the activity; no Notification Service Extension runs, so nothing can open an envelope. It therefore
+carries counts and nothing else:
+
+```json
+{"aps":{"timestamp":1766102400,"event":"update","content-state":{"checkedCount":7,"totalItems":12},"stale-date":1766116800}}
+```
+
+No alert, no sound, no name, no list id and no person: Apple learns that some activity on this device moved to 7 of 12.
+The activity draws names from its own local snapshot. Priority is 10 when every item is ticked (the update that finishes
+the list), else 5; `apns-expiration` is now + 15 minutes.
+
 ## 4. Key lifecycle
 
 ### 4.1 On the device
@@ -162,7 +195,7 @@ No view, trigger, realtime publication or export reads it. `push-e2e-sql.test.mj
 Input: the APNs `e2e` object or the FCM `data` map, and the device's keys (current and up to 7 days of superseded ones).
 
 1. Read `v`. On APNs it is a number; on FCM it is a string, so parse it. If it isn't `1`, stop and show the generic alert.
-2. Check `cat` is `list` or `inbox`, and that `kid`, `id`, `n` and `c` are strings. If not, stop: generic alert.
+2. Check `cat` is `list`, `inbox` or `live`, and that `kid`, `id`, `n` and `c` are strings. If not, stop: generic alert. (A `live` envelope that fails any later step is dropped silently: never a generic alert, §3.9.)
 3. Base64-decode `n` (it must be 12 bytes) and `c` (at least 16 bytes). If either fails, stop: generic alert.
 4. Find the key whose kid equals `kid`. If there is none, stop: generic alert.
 5. Decrypt `c` with AES-256-GCM: the key, nonce `n`, a 128-bit tag (the last 16 bytes of `c`), and AAD = the UTF-8 of `clearlist-push:1:<cat>:<id>`. If the tag fails, stop: generic alert.
@@ -227,7 +260,8 @@ let plain = try AES.GCM.open(box, using: SymmetricKey(data: key),
 **`ClearlistMessagingService.onMessageReceived`.** If `message.data["v"]` is present, it is a sealed alert. Open it with section 5:
 - `cat == "inbox"`: build `InboxNotifyRoute.of(opened.data)` and post with `ClearlistNotifications.postSmartInbox`, with the count from `opened.body`.
 - `cat == "list"`: build `SharedListPush.of(opened.data, opened.title, opened.body)` and post with `ClearlistNotifications.postSharedList`.
-- On failure, post "ClearList" / "New activity" on the category's channel (`smart_inbox` or `shared_lists`). A tap opens the inbox for `inbox`, or the app for `list`.
+- `cat == "live"` (§3.9): update the ongoing shopping notice from `opened.data` (`checked`, `total`) if one is showing, then pull the lists in `listIDs`. Never post a notification.
+- On failure, post "ClearList" / "New activity" on the category's channel (`smart_inbox` or `shared_lists`). A tap opens the inbox for `inbox`, or the app for `list`. A `live` message that fails to open is dropped silently.
 
 Without `v`, keep today's path: older servers, and devices without a key. Data messages reach `onMessageReceived` in the background too, so there is nothing for FCM to show on its own.
 
@@ -267,6 +301,7 @@ val kid = MessageDigest.getInstance("SHA-256").digest(key).take(4).joinToString(
 | The server's key lookup failed | generic text, today's routing ids, no envelope | the generic alert; the tap routes |
 | No key (older app), transition | today's plaintext | today's alert |
 | No key, `PUSH_LEGACY_PLAINTEXT=off` | generic text, today's routing ids | the generic alert; the tap routes |
+| Category `live` (§3.9): no key, a failed lookup, or an envelope that fails to open | nothing is sent, or the message is dropped | nothing; the ongoing notice keeps its last counts |
 
 The server logs one fixed line, `Push keys lookup failed` (list-notify), or the event `notify_keys_failed` (inbox-worker). Neither ever carries a key, a token or any text.
 

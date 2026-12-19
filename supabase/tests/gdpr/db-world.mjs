@@ -74,6 +74,10 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
   await put("clearlist_push_devices", { token: compact(KAI.deviceId).repeat(2), user_id: k, environment: "production", platform: "apns" });
   // Ava's sealed-push key (20261218140000): it must go with her device row.
   await q("INSERT INTO clearlist_push_device_keys(token, key) VALUES ($1, decode(repeat('07', 32), 'hex'))", [compact(AVA.deviceId).repeat(2)]);
+  // Ava's shopping Live Activity on her phone (20261220100000), its APNs activity token carrying her user id: it must go
+  // with her device row and her account. The list ids have no foreign key; the shared list is created below.
+  await put("clearlist_live_activities", { user_id: a, device_token: compact(AVA.deviceId).repeat(2), activity_token: compact(a).repeat(2), kind: "shopping",
+    list_ids: [ids.shared], expires_at: new Date(Date.now() + 36e5).toISOString() });
   await put("clearlist_api_usage", { user_id: a, endpoint: "parse-receipt", model: "claude-sonnet-5-5", input_tokens: 900, output_tokens: 120, latency_ms: 800,
     success: false, error_code: `bad_ocr ${email}` });
   await put("clearlist_api_usage", { user_id: k, endpoint: "parse-receipt", model: "claude-sonnet-5-5", input_tokens: 10, output_tokens: 10, latency_ms: 90, success: true });
@@ -102,7 +106,11 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
   // The feed rows Kai's actions wrote about Ava: the triggers copy her display name into target_name.
   await put("list_activity", { list_id: ids.trip, user_id: k, user_name: KAI.displayName, action: "assigned", item_name: "Lunch", target_name: name });
   await put("list_activity", { list_id: ids.trip, user_id: k, user_name: KAI.displayName, action: "admin_added", target_name: name });
-  await put("share_invites", { list_id: ids.trip, invited_by: a, token_hash: sha("ava-invite"), role: "editor", expires_at: new Date(Date.now() + 864e5).toISOString() });
+  const avaInvite = await put("share_invites", { list_id: ids.trip, invited_by: a, token_hash: sha("ava-invite"), role: "editor", expires_at: new Date(Date.now() + 864e5).toISOString() });
+  // Join codes (20261220100100): a code Ava made for her invite (its hash only), and her own redemption attempts.
+  await q("INSERT INTO clearlist_join_codes(code_hash, invite_id, created_by, expires_at) VALUES (digest('AVAJ0INC0D', 'sha256'), $1, $2, now() + interval '10 minutes')",
+    [avaInvite.id, a]);
+  await q("INSERT INTO clearlist_join_code_attempts(user_id) VALUES ($1), ($1)", [a]);
   await put("clearlist_list_notifications", { list_id: ids.trip, actor_id: a, kind: "given" }).catch(e => w.skipped.push(e.message));
   await put("trip_admins", { trip_id: ids.trip, user_id: k, granted_by: a });
 

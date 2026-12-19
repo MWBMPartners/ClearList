@@ -172,6 +172,36 @@ test("padding and freshness: short alerts are the same length to Apple and Googl
   assert.deepEqual(Object.keys(again).sort(), ["c", "cat", "id", "kid", "n", "v"]);
 });
 
+// ── Category live (docs/widgets/DESIGN.md §7.3; PUSH_E2E §3.9) ──────────────────────────────────────────────────
+
+test("category live: seals and opens with the reference opener; its AAD binds live; never plaintext or a generic alert", async () => {
+  const key = bytes(newKey());
+  const content = { category: "live", title: "", body: "", thread: "live",
+    data: { live: "shopping", listIDs: `${id(5)},${id(6)}`, checked: "7", total: "12" } };
+  // Empty titles and bodies are left alone; the padding is a list alert's.
+  assert.deepEqual(fitAlert(content), { title: "", body: "", thread: "live", data: content.data });
+  const envelope = await sealAlert(key, content);
+  assert.equal(envelope.cat, "live");
+  assert.equal(bytes(envelope.c).length, PAD_BLOCK + 16);
+  assert.deepEqual(await openAlert([key], envelope), { title: "", body: "", thread: "live", data: content.data });
+  // The AAD binds the category: the same envelope relabelled as list (or inbox) opens to nothing, and the AADs differ.
+  assert.notEqual(aadText("live", envelope.id), aadText("list", envelope.id));
+  for (const cat of ["list", "inbox", "lives"]) assert.equal(await openAlert([key], { ...envelope, cat }), null, cat);
+  // A list alert relabelled as live opens to nothing either.
+  const list = await sealAlert(key, { category: "list", title: "🎉 Party", body: "Bob collected Cake", thread: id(5), data: { listID: id(5) } });
+  assert.equal(await openAlert([key], { ...list, cat: "live" }), null);
+  // FCM: sealed for a device with a key; null (nothing is sent) for a device without one, under either policy.
+  const sealed = await fcmMessageFor(content, { mode: "sealed", key });
+  assert.equal(sealed.notification, undefined);
+  assert.equal(sealed.data.cat, "live");
+  assert.deepEqual(await openAlert([key], sealed.data), { title: "", body: "", thread: "live", data: content.data });
+  assert.equal(await fcmMessageFor(content, { mode: "generic" }), null);
+  assert.equal(await fcmMessageFor(content, { mode: "legacy" }), null);
+  // A list alert is unchanged by it.
+  assert.deepEqual((await fcmMessageFor({ category: "list", title: "T", body: "B", thread: id(5), data: { listID: id(5) } }, { mode: "legacy" })).notification,
+    { title: "T", body: "B" });
+});
+
 // ── list-notify ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const iphoneKeyed = { token: token("a"), environment: "production", platform: "apns" };
