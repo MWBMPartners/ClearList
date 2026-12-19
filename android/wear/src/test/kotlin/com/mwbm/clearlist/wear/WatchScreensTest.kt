@@ -86,7 +86,7 @@ class WatchScreensTest {
         compose.onNodeWithText("3 left").assertExists()
         compose.onNode(hasText("Other Lists") and isHeading()).assertExists()
         compose.onNodeWithText("8 left").assertExists()
-        compose.onNodeWithText("0 remaining").assertExists()
+        compose.onNodeWithText("Done").assertExists()
         // Groceries first though it's second in the phone's order, then the others in the phone's order.
         assertTrue(top("Groceries") < top("Other Lists"))
         assertTrue(top("Other Lists") < top("Things to do with the LOML"))
