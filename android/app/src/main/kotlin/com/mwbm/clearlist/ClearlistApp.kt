@@ -18,6 +18,7 @@ import com.mwbm.clearlist.core.data.WatchLooks
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
+import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.designsystem.AppLocales
@@ -100,7 +101,12 @@ class ClearlistApp : Application() {
         }
         // The app in front reads the inbox's state (iOS ContentView, scenePhase .active): register a key, send the outbox, poll.
         ProcessLifecycleOwner.get().lifecycle.addObserver(
-            LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) scope.launch { inboxStore.get().foreground() } },
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_START) {
+                    // Off, only the outbox is sent (iOS `foregroundIfEnabled`).
+                    scope.launch { inboxStore.get().foreground(smartFilingOn = InboxSmartFiling.isEnabled(settings)) }
+                }
+            },
         )
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
