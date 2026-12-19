@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
+import com.mwbm.clearlist.widget.theme.WidgetStyleChoice
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -74,6 +75,65 @@ class SelectListScreenTest {
     }
 
     @Test
+    fun `the Style row offers Match App, Material You and the five styles, the chosen one ticked, and a tap chooses one`() {
+        var chosen: WidgetStyleChoice? = null
+        compose.setContent {
+            ClearlistTheme(ClearlistStyle.NATIVE, darkMode = false) {
+                SelectListScreen(lists, "groceries", style = WidgetStyleChoice.TINT, onStyle = { chosen = it }) {}
+            }
+        }
+        compose.onNodeWithText("Style").assertExists()
+        for (label in listOf("Match App", "Material You", "Native", "Ledger", "Tint", "Soft", "Compact")) {
+            compose.onNodeWithText(label).assertExists()
+        }
+        compose.onNodeWithTag(styleTag(WidgetStyleChoice.TINT)).assert(selected)
+        compose.onNodeWithTag(styleTag(WidgetStyleChoice.MATCH_APP)).assert(notSelected)
+        compose.onNodeWithTag(styleTag(WidgetStyleChoice.SOFT)).performClick()
+        assertEquals(WidgetStyleChoice.SOFT, chosen)
+    }
+
+    @Test
+    fun `a widget with no choice reads as Match App`() {
+        compose.setContent { ClearlistTheme(ClearlistStyle.NATIVE, darkMode = false) { SelectListScreen(lists, "groceries") {} } }
+        compose.onNodeWithTag(styleTag(WidgetStyleChoice.MATCH_APP)).assert(selected)
+    }
+
+    @Test
+    fun `the Hide switch is absent unless the host is a lock screen`() {
+        compose.setContent {
+            ClearlistTheme(ClearlistStyle.NATIVE, darkMode = false) { SelectListScreen(lists, "groceries") {} }
+        }
+        compose.onNodeWithTag(HIDE_ON_LOCK_SCREEN_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `on a lock screen host the Hide switch is offered and toggles`() {
+        var hidden: Boolean? = null
+        compose.setContent {
+            ClearlistTheme(ClearlistStyle.NATIVE, darkMode = false) {
+                SelectListScreen(lists, "groceries", showHideOnLockScreen = true, hideOnLockScreen = false, onHideOnLockScreen = {
+                    hidden =
+                        it
+                }) {}
+            }
+        }
+        compose.onNodeWithText("Hide on Lock Screen").assertExists()
+        compose.onNodeWithTag(HIDE_ON_LOCK_SCREEN_TAG).performClick()
+        assertEquals(true, hidden)
+    }
+
+    @Test
+    fun `Now and Next offers the style alone`() {
+        compose.setContent {
+            ClearlistTheme(ClearlistStyle.NATIVE, darkMode = false) { SelectListScreen(lists, null, nowNext = true) {} }
+        }
+        compose.onNodeWithText("Now and Next").assertExists()
+        compose.onNodeWithText("Choose how the widget looks.").assertExists()
+        compose.onNodeWithTag(selectListTag("groceries")).assertDoesNotExist()
+        compose.onNodeWithTag(styleTag(WidgetStyleChoice.MATCH_APP)).assert(selected)
+    }
+
+    @Test
     fun light() = capture(false)
 
     @Test
@@ -84,6 +144,22 @@ class SelectListScreenTest {
 
     @Test
     fun groupDark() = captureGroup(true)
+
+    @Test
+    fun keyguardLight() = captureKeyguard(false)
+
+    @Test
+    fun keyguardDark() = captureKeyguard(true)
+
+    /** A lock screen host's chooser: the Style row and the Hide switch. */
+    private fun captureKeyguard(dark: Boolean) {
+        compose.setContentForCapture {
+            ClearlistTheme(ClearlistStyle.NATIVE, darkMode = dark) {
+                SelectListScreen(lists, "groceries", showHideOnLockScreen = true) {}
+            }
+        }
+        compose.captureRoot("src/test/screenshots/select-list/select-list-keyguard-${if (dark) "dark" else "light"}.png")
+    }
 
     private fun captureGroup(dark: Boolean) {
         compose.setContentForCapture {

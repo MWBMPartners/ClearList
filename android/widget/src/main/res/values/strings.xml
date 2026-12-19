@@ -11,6 +11,19 @@
     <string name="widget_list">List</string>
     <!-- iOS SelectListIntent.swift:25, the subtitle under a list in a group (OWNER REVIEW). -->
     <string name="widget_in_group">in %1$s</string>
+    <!-- The widget's Style row, offered beside the list (docs/widgets/DESIGN.md W3, §4.8; OWNER REVIEW). -->
+    <string name="widget_style">Style</string>
+    <string name="widget_style_description">Choose how the widget looks.</string>
+    <string name="widget_style_footer">Match App uses the style chosen in ClearList\'s settings.</string>
+    <string name="widget_style_match_app">Match App</string>
+    <string name="widget_style_material_you">Material You</string>
+    <string name="widget_style_native">Native</string>
+    <string name="widget_style_ledger">Ledger</string>
+    <string name="widget_style_tint">Tint</string>
+    <string name="widget_style_soft">Soft</string>
+    <string name="widget_style_compact">Compact</string>
+    <!-- Offered on a lock screen host only (docs/widgets/DESIGN.md W25, §4.8; OWNER REVIEW). -->
+    <string name="widget_hide_on_lock_screen">Hide on Lock Screen</string>
     <!-- iOS ClearlistWidgetViews.swift (ClearlistWidgetViews.swift:55, :228). -->
     <string name="widget_empty">Open ClearList to sync lists</string>
     <string name="widget_budget">budget</string>
