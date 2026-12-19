@@ -11,33 +11,44 @@
 
 import WidgetKit
 import SwiftUI
+import AppIntents
 
 struct TripNowNextEntry: TimelineEntry {
     let date: Date
     let current: NowNextEntry?
     let following: NowNextEntry?
+    /// The widget's "Style" option, and the app style mirrored to the App Group (docs/widgets/DESIGN.md W2, W3).
+    var style: WidgetStyleChoice = .matchApp
+    var appStyleRaw: String? = nil
 }
 
-struct TripNowNextProvider: TimelineProvider {
+struct TripNowNextProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> TripNowNextEntry {
         TripNowNextEntry(date: .now, current: Self.sample, following: nil)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (TripNowNextEntry) -> Void) {
+    func snapshot(for configuration: WidgetLookConfigurationIntent, in context: Context) async -> TripNowNextEntry {
         let slots = NowNextTimeline.slots(AppGroupService.readNowNext(), now: .now).slots
-        completion(context.isPreview ? placeholder(in: context) : Self.entry(slots[0]))
+        return context.isPreview ? styled(placeholder(in: context), configuration) : styled(Self.entry(slots[0]), configuration)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<TripNowNextEntry>) -> Void) {
+    func timeline(for configuration: WidgetLookConfigurationIntent, in context: Context) async -> Timeline<TripNowNextEntry> {
         let result = NowNextTimeline.slots(AppGroupService.readNowNext(), now: .now)
-        completion(Timeline(entries: result.slots.map(Self.entry), policy: .after(result.reloadAt)))
+        return Timeline(entries: result.slots.map { styled(Self.entry($0), configuration) }, policy: .after(result.reloadAt))
+    }
+
+    private func styled(_ entry: TripNowNextEntry, _ configuration: WidgetLookConfigurationIntent) -> TripNowNextEntry {
+        var entry = entry
+        entry.style = configuration.style.choice
+        entry.appStyleRaw = AppGroupService.readWidgetStyleRaw()
+        return entry
     }
 
     private static func entry(_ slot: NowNextTimeline.Slot) -> TripNowNextEntry {
         TripNowNextEntry(date: slot.date, current: slot.entry, following: slot.following)
     }
 
-    private static var sample: NowNextEntry {
+    static var sample: NowNextEntry {
         let start = Date.now.addingTimeInterval(3_600)
         return NowNextEntry(tripID: "00000000-0000-0000-0000-000000000000", tripName: "Spring tour", tripEmoji: "🧭",
                             accentColorHex: "#2DD4BF", stopID: "00000000-0000-0000-0000-000000000001", day: "2026-06-02",
@@ -51,10 +62,10 @@ struct TripNowNextWidget: Widget {
     let kind = "TripNowNextWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: TripNowNextProvider()) { entry in
+        AppIntentConfiguration(kind: kind, intent: WidgetLookConfigurationIntent.self,
+                               provider: TripNowNextProvider()) { entry in
             TripNowNextWidgetView(entry: entry)
                 .widgetURL(NowNextTimeline.link(entry.current))
-                .containerBackground(.fill.tertiary, for: .widget)
         }
         .configurationDisplayName("Now and Next")
         .description("Your trip's next plan and when to leave.")
@@ -65,22 +76,20 @@ struct TripNowNextWidget: Widget {
 private struct TripNowNextWidgetView: View {
     let entry: TripNowNextEntry
     @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        if let plan = entry.current {
-            filled(plan)
-        } else {
-            empty
+        WidgetStyled(option: entry.style, appStyleRaw: entry.appStyleRaw,
+                     listHex: entry.current?.accentColorHex ?? "#5856D6") { look in
+            if let plan = entry.current {
+                filled(plan, look)
+            } else {
+                empty(look)
+            }
         }
     }
 
-    private func accent(_ plan: NowNextEntry) -> Color {
-        Color(hex: AccentContrast.readable(plan.accentColorHex, on: colorScheme == .dark ? "#000000" : "#FFFFFF"))
-    }
-
     @ViewBuilder
-    private func filled(_ plan: NowNextEntry) -> some View {
+    private func filled(_ plan: NowNextEntry, _ look: WidgetLook) -> some View {
         let phase = NowNextPhase(start: plan.start, leaveBy: plan.leaveBy, now: entry.date)
         switch family {
         case .accessoryRectangular:
@@ -93,17 +102,17 @@ private struct TripNowNextWidgetView: View {
         default:
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(plan.tripEmoji) \(plan.caption)")
-                    .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                    .font(look.font(12)).foregroundStyle(look.secondaryText).lineLimit(2)
                 bigLine(phase, from: entry.date)
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .foregroundStyle(accent(plan)).lineLimit(1).minimumScaleFactor(0.7)
+                    .font(look.countFont(look.pt(22, compact: 20)))
+                    .foregroundStyle(look.accentText).widgetAccentable().lineLimit(1).minimumScaleFactor(0.7)
                 if let journey = plan.journey {
-                    Text(journey).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(journey).font(look.font(12)).foregroundStyle(look.secondaryText).lineLimit(1)
                 }
                 if family == .systemMedium, let next = entry.following {
                     Spacer(minLength: 0)
                     Text("Then · \(next.planName) · \(next.startText)")
-                        .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                        .font(look.font(look.pt(13, compact: 12))).foregroundStyle(look.secondaryText).lineLimit(1)
                 }
                 if family != .systemMedium { Spacer(minLength: 0) }
             }
@@ -122,14 +131,34 @@ private struct TripNowNextWidgetView: View {
         }
     }
 
-    private var empty: some View {
+    private func empty(_ look: WidgetLook) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("No plans coming up").font(.headline).lineLimit(2)
+            Text("No plans coming up").font(family == .accessoryRectangular ? .headline : look.font(15, weight: .semibold)).lineLimit(2)
             if family != .accessoryRectangular {
-                Text("During a trip, your next plan shows here.").font(.caption).foregroundStyle(.secondary)
+                Text("During a trip, your next plan shows here.").font(look.font(12)).foregroundStyle(look.secondaryText)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .combine)
     }
 }
+
+// MARK: - Previews
+
+private func tripEntry(_ style: WidgetStyleChoice) -> TripNowNextEntry {
+    var entry = TripNowNextEntry(date: .now, current: TripNowNextProvider.sample, following: TripNowNextProvider.sample)
+    entry.style = style
+    return entry
+}
+
+#Preview("Native small", as: .systemSmall) { TripNowNextWidget() } timeline: { tripEntry(.native) }
+#Preview("Native medium", as: .systemMedium) { TripNowNextWidget() } timeline: { tripEntry(.native) }
+#Preview("Ledger small", as: .systemSmall) { TripNowNextWidget() } timeline: { tripEntry(.ledger) }
+#Preview("Ledger medium", as: .systemMedium) { TripNowNextWidget() } timeline: { tripEntry(.ledger) }
+#Preview("Tint small", as: .systemSmall) { TripNowNextWidget() } timeline: { tripEntry(.tint) }
+#Preview("Tint medium", as: .systemMedium) { TripNowNextWidget() } timeline: { tripEntry(.tint) }
+#Preview("Soft small", as: .systemSmall) { TripNowNextWidget() } timeline: { tripEntry(.soft) }
+#Preview("Soft medium", as: .systemMedium) { TripNowNextWidget() } timeline: { tripEntry(.soft) }
+#Preview("Compact small", as: .systemSmall) { TripNowNextWidget() } timeline: { tripEntry(.compact) }
+#Preview("Compact medium", as: .systemMedium) { TripNowNextWidget() } timeline: { tripEntry(.compact) }
+#Preview("Accessory", as: .accessoryRectangular) { TripNowNextWidget() } timeline: { tripEntry(.matchApp) }

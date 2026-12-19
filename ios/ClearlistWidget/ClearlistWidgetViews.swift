@@ -2,7 +2,9 @@
 //  ClearlistWidgetViews.swift
 //  ClearlistWidget
 //
-//  All three widget size views plus shared helpers and WidgetKit previews.
+//  All three widget size views plus shared helpers and WidgetKit previews, drawn in the chosen style
+//  (docs/widgets/DESIGN.md §3): the colours, type, radii and row counts come from `WidgetLook`, the parts from
+//  WidgetComponents.swift.
 //
 
 import WidgetKit
@@ -16,13 +18,18 @@ struct ClearlistWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        switch family {
-        case .systemSmall:  SmallWidgetView(entry: entry)
-        case .systemMedium: MediumWidgetView(entry: entry)
-        case .systemLarge:  LargeWidgetView(entry: entry)
-        default:            SmallWidgetView(entry: entry)
+        WidgetStyled(option: entry.style, appStyleRaw: entry.appStyleRaw,
+                     listHex: entry.snapshot?.accentColorHex ?? Self.fallbackHex) { look in
+            switch family {
+            case .systemMedium: MediumWidgetView(entry: entry, look: look)
+            case .systemLarge:  LargeWidgetView(entry: entry, look: look)
+            default:            SmallWidgetView(entry: entry, look: look)
+            }
         }
     }
+
+    /// The app's own indigo, for the empty state.
+    private static let fallbackHex = "#5856D6"
 }
 
 // MARK: - Small Widget
@@ -31,6 +38,7 @@ struct ClearlistWidgetEntryView: View {
 
 struct SmallWidgetView: View {
     let entry: ClearlistEntry
+    let look: WidgetLook
 
     var body: some View {
         if let s = entry.snapshot {
@@ -39,39 +47,35 @@ struct SmallWidgetView: View {
                 // budgetUsageRatio is finite; clamping keeps the ring and the Int below in range.
                 let ratio = s.budgetUsageRatio.map { min(max($0, 0), 9.99) }
                 let ringValue = ratio.map { min($0, 1) } ?? s.progress
-                ZStack {
-                    Circle()
-                        .stroke(ringColor(s).opacity(0.18), lineWidth: 7)
-
-                    Circle()
-                        .trim(from: 0, to: ringValue)
-                        .stroke(ringColor(s), style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-
+                WidgetRing(look: look, progress: ringValue, diameter: look.pt(82, compact: 76),
+                           lineWidth: look.smallRingStroke, progressColor: budgetColor(s)) {
                     VStack(spacing: 0) {
                         if let ratio {
                             Text("\(Int((ratio * 100).rounded()))%")
-                                .font(.system(size: 22, weight: .bold, design: .rounded))
+                                .font(look.countFont(look.pt(22, compact: 20)))
                             Text("budget")
-                                .font(.system(size: 10, weight: .medium, design: .rounded))
-                                .foregroundStyle(.secondary)
+                                .font(look.font(10, weight: .medium))
+                                .foregroundStyle(look.secondaryText)
                         } else {
                             Text("\(s.checkedCount)")
-                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                                .font(look.countFont(look.style == .tint ? 26 : look.pt(24, compact: 22)))
+                                .widgetAccentable()
                             Text("of \(s.totalCount)")
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundStyle(.secondary)
+                                .font(look.font(11, weight: .medium))
+                                .foregroundStyle(look.secondaryText)
                         }
                     }
                 }
-                .frame(width: 82, height: 82)
 
                 // List label
                 HStack(spacing: 4) {
+                    if let marker = look.markerSize {
+                        Circle().fill(look.markerColor).frame(width: marker, height: marker).widgetAccentable()
+                    }
                     Text(s.emoji)
                         .font(.system(size: 13))
                     Text(s.name)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(look.font(12, weight: .semibold))
                         .lineLimit(1)
                 }
             }
@@ -80,168 +84,157 @@ struct SmallWidgetView: View {
             .accessibilityLabel(s.spokenSummary)
             .widgetURL(listURL(s))
         } else {
-            WidgetEmptyStateView()
+            WidgetEmptyStateView(look: look)
         }
     }
 }
 
 // MARK: - Medium Widget
 //
-// Header (emoji, name, progress text) · up to 4 unchecked items · accent line
+// Header (emoji, name, progress text) · up to 4 [5] unchecked items · Native's accent line
 
 struct MediumWidgetView: View {
     let entry: ClearlistEntry
+    let look: WidgetLook
 
     var body: some View {
         if let s = entry.snapshot {
             let event = liveEvent(s, at: entry.date)
             // The countdown row takes one item row's place.
-            let unchecked = s.items.filter { !$0.isChecked }.prefix(event == nil ? 4 : 3)
+            let rows = look.isCompact ? 5 : 4
+            let unchecked = Array(s.items.filter { !$0.isChecked }.prefix(event == nil ? rows : rows - 1))
             VStack(alignment: .leading, spacing: 0) {
 
                 // ── Header ──────────────────────────────────────────────
-                HStack(spacing: 5) {
-                    Text(s.emoji).font(.system(size: 15))
-                    Text(s.name)
-                        .font(.system(size: 15, weight: .bold))
-                        .lineLimit(1)
-                    Spacer()
-                    Text("\(s.checkedCount) of \(s.totalCount)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(s.spokenSummary)
-                .padding(.bottom, 6)
+                WidgetHeader(look: look, emoji: s.emoji, name: s.name, trailing: "\(s.checkedCount) of \(s.totalCount)",
+                             emojiSize: 15, nameSize: look.pt(15, compact: 13), trailingSize: 12, spoken: s.spokenSummary)
+                    .padding(.bottom, 6)
 
                 if let event {
-                    WidgetEventCountdown(eventDate: event, now: entry.date, color: accent(s))
+                    WidgetEventCountdown(look: look, eventDate: event, now: entry.date)
                         .padding(.bottom, 5)
                 }
 
-                Divider().padding(.bottom, 5)
+                WidgetHeaderRule(look: look).padding(.bottom, 5)
 
                 // ── Item rows ────────────────────────────────────────────
-                ForEach(Array(unchecked)) { item in
-                    HStack(spacing: 6) {
-                        Text(item.emoji).font(.system(size: 15))
-                        Text(item.name)
-                            .font(.system(size: 13))
-                            .lineLimit(1)
-                        Spacer()
-                        if item.isPending == true {
-                            // Waiting for an admin's approval (OWNER REVIEW).
-                            Image(systemName: "clock").font(.system(size: 11)).foregroundStyle(.secondary)
-                        }
-                        if !item.quantityText.isEmpty {
-                            Text(item.quantityText)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                WidgetPanel(look: look) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(unchecked.enumerated()), id: \.element.id) { index, item in
+                            if index > 0 { WidgetRowSeparator(look: look) }
+                            HStack(spacing: 6) {
+                                if item.isPending == true {
+                                    // Waiting for an admin's approval (OWNER REVIEW).
+                                    Image(systemName: "clock").font(.system(size: 11)).foregroundStyle(look.pendingTint)
+                                }
+                                Text(item.emoji).font(.system(size: look.pt(15, compact: 13)))
+                                Text(item.name)
+                                    .font(look.font(look.pt(13, compact: 12)))
+                                    .lineLimit(1)
+                                Spacer()
+                                if !item.quantityText.isEmpty {
+                                    Text(item.quantityText)
+                                        .font(look.font(look.pt(11, compact: 10)))
+                                        .foregroundStyle(look.secondaryText)
+                                }
+                            }
+                            .padding(.vertical, look.pt(2, compact: 1))
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(item.quantityText.isEmpty ? "\(item.emoji) \(item.name)" : "\(item.emoji) \(item.name), \(item.quantityText)")
+                            .accessibilityValue(item.isPending == true ? "Waiting for approval" : "")
                         }
                     }
-                    .padding(.vertical, 2)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(item.quantityText.isEmpty ? "\(item.emoji) \(item.name)" : "\(item.emoji) \(item.name), \(item.quantityText)")
-                    .accessibilityValue(item.isPending == true ? "Waiting for approval" : "")
                 }
 
                 Spacer(minLength: 4)
 
-                // ── Accent line ──────────────────────────────────────────
-                accent(s)
-                    .frame(height: 3)
-                    .clipShape(Capsule())
-                    .opacity(0.65)
+                // ── Accent line (Native) ─────────────────────────────────
+                if let line = look.footLine {
+                    line
+                        .frame(height: 3)
+                        .clipShape(Capsule())
+                        .opacity(0.65)
+                        .widgetAccentable()
+                }
             }
             .widgetURL(listURL(s))
         } else {
-            WidgetEmptyStateView()
+            WidgetEmptyStateView(look: look)
         }
     }
 }
 
 // MARK: - Large Widget
 //
-// Header · up to 8 unchecked items with interactive checkboxes · progress bar
+// Header · up to 8 [12] unchecked items with interactive checkboxes · progress bar
 
 struct LargeWidgetView: View {
     let entry: ClearlistEntry
+    let look: WidgetLook
 
     var body: some View {
         if let s = entry.snapshot {
             let event = liveEvent(s, at: entry.date)
-            let unchecked = s.items.filter { !$0.isChecked }.prefix(event == nil ? 8 : 7)
+            let rows = look.isCompact ? 12 : 8
+            let unchecked = Array(s.items.filter { !$0.isChecked }.prefix(event == nil ? rows : rows - 1))
             VStack(alignment: .leading, spacing: 0) {
 
                 // ── Header ──────────────────────────────────────────────
-                HStack(spacing: 5) {
-                    Text(s.emoji).font(.system(size: 17))
-                    Text(s.name)
-                        .font(.system(size: 17, weight: .bold))
-                        .lineLimit(1)
-                    Spacer()
-                    Text("\(s.checkedCount) of \(s.totalCount)")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(s.spokenSummary)
-                .padding(.bottom, 8)
+                WidgetHeader(look: look, emoji: s.emoji, name: s.name, trailing: "\(s.checkedCount) of \(s.totalCount)",
+                             emojiSize: 17, nameSize: look.pt(17, compact: 15), trailingSize: 13, spoken: s.spokenSummary)
+                    .padding(.bottom, 8)
 
                 if let event {
-                    WidgetEventCountdown(eventDate: event, now: entry.date, color: accent(s))
+                    WidgetEventCountdown(look: look, eventDate: event, now: entry.date)
                         .padding(.bottom, 6)
                 }
 
-                Divider().padding(.bottom, 6)
+                WidgetHeaderRule(look: look).padding(.bottom, 6)
 
                 // ── Interactive item rows ────────────────────────────────
-                ForEach(Array(unchecked)) { item in
-                    Button(intent: ToggleItemIntent(listID: s.id, itemID: item.id, isChecked: item.isChecked, accountScope: s.accountScope ?? "")) {
-                        HStack(spacing: 8) {
-                            Image(systemName: item.isPending == true ? "clock" : "circle")
-                                .font(.system(size: 15))
-                                .foregroundStyle(accent(s).opacity(0.6))
+                WidgetPanel(look: look) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(unchecked.enumerated()), id: \.element.id) { index, item in
+                            if index > 0 { WidgetRowSeparator(look: look) }
+                            Button(intent: ToggleItemIntent(listID: s.id, itemID: item.id, isChecked: item.isChecked, accountScope: s.accountScope ?? "")) {
+                                HStack(spacing: 8) {
+                                    WidgetCheckbox(look: look,
+                                                   state: item.isPending == true ? .pending : (s.allowsChanges ? .unticked : .refused),
+                                                   size: look.pt(15, compact: 13))
 
-                            Text(item.emoji).font(.system(size: 14))
+                                    Text(item.emoji).font(.system(size: look.pt(14, compact: 12)))
 
-                            Text(item.name)
-                                .font(.system(size: 14))
-                                .lineLimit(1)
+                                    Text(item.name)
+                                        .font(look.font(look.pt(14, compact: 13)))
+                                        .lineLimit(1)
 
-                            Spacer()
+                                    Spacer()
 
-                            if !item.quantityText.isEmpty {
-                                Text(item.quantityText)
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
+                                    if !item.quantityText.isEmpty {
+                                        Text(item.quantityText)
+                                            .font(look.font(look.pt(12, compact: 11)))
+                                            .foregroundStyle(look.secondaryText)
+                                    }
+                                }
+                                .padding(.vertical, look.pt(4, compact: 1.5))
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(item.quantityText.isEmpty ? "\(item.emoji) \(item.name)" : "\(item.emoji) \(item.name), \(item.quantityText)")
+                            .accessibilityHint(item.isPending == true ? "Waiting for approval" : "Collects it")
+                            .disabled(!s.allowsChanges || item.isPending == true)
                         }
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.quantityText.isEmpty ? "\(item.emoji) \(item.name)" : "\(item.emoji) \(item.name), \(item.quantityText)")
-                    .accessibilityHint(item.isPending == true ? "Waiting for approval" : "Collects it")
-                    .disabled(!s.allowsChanges || item.isPending == true)
                 }
 
                 Spacer(minLength: 6)
 
                 // ── Progress bar ────────────────────────────────────────
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.quaternary)
-                        Capsule()
-                            .fill(accent(s))
-                            .frame(width: max(0, geo.size.width * s.progress))
-                    }
-                }
-                .frame(height: 5)
+                WidgetProgressBar(look: look, progress: s.progress)
             }
             .widgetURL(listURL(s))
         } else {
-            WidgetEmptyStateView()
+            WidgetEmptyStateView(look: look)
         }
     }
 }
@@ -251,9 +244,9 @@ struct LargeWidgetView: View {
 /// The list's event: "2 days, 14 hours" far out, a ticking timer in its final
 /// day, then "It's time!". The provider adds timeline entries at each change.
 private struct WidgetEventCountdown: View {
+    let look: WidgetLook
     let eventDate: Date
     let now: Date
-    let color: Color
 
     var body: some View {
         HStack(spacing: 4) {
@@ -270,8 +263,9 @@ private struct WidgetEventCountdown: View {
                 Text("It's time!")
             }
         }
-        .font(.system(size: 12, weight: .semibold, design: .rounded))
-        .foregroundStyle(color)
+        .font(look.font(12, weight: .semibold))
+        .foregroundStyle(look.accentText)
+        .widgetAccentable()
         .lineLimit(1)
     }
 }
@@ -279,14 +273,16 @@ private struct WidgetEventCountdown: View {
 // MARK: - Empty State
 
 private struct WidgetEmptyStateView: View {
+    let look: WidgetLook
+
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: "checklist")
                 .font(.system(size: 30))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(look.secondaryText)
             Text("Open ClearList to sync lists")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .font(look.font(12))
+                .foregroundStyle(look.secondaryText)
                 .multilineTextAlignment(.center)
         }
     }
@@ -304,35 +300,38 @@ private func liveEvent(_ s: WidgetListSnapshot, at now: Date) -> Date? {
     s.liveEvent(at: now)
 }
 
-/// Accent color from the list's hex string.
-private func accent(_ s: WidgetListSnapshot) -> Color {
-    Color(hex: s.accentColorHex)
-}
-
-/// Budget ring goes orange near the limit and red once spend passes it.
-private func ringColor(_ s: WidgetListSnapshot) -> Color {
-    guard let ratio = s.budgetUsageRatio else { return accent(s) }
+/// The budget ring goes orange near the limit and red once spend passes it; nil keeps the style's own colour.
+private func budgetColor(_ s: WidgetListSnapshot) -> Color? {
+    guard let ratio = s.budgetUsageRatio else { return nil }
     if ratio >= 1 { return .red }
     if ratio >= 0.8 { return .orange }
-    return accent(s)
+    return nil
 }
 
 // MARK: - Previews
 
-#Preview("Small", as: .systemSmall) {
-    ClearlistWidget()
-} timeline: {
-    ClearlistEntry(date: .now, snapshot: .sampleData)
+private extension ClearlistEntry {
+    static func sample(_ style: WidgetStyleChoice) -> ClearlistEntry {
+        ClearlistEntry(date: .now, snapshot: .sampleData, style: style, appStyleRaw: nil)
+    }
 }
 
-#Preview("Medium", as: .systemMedium) {
-    ClearlistWidget()
-} timeline: {
-    ClearlistEntry(date: .now, snapshot: .sampleData)
-}
+#Preview("Native small", as: .systemSmall) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.native) }
+#Preview("Native medium", as: .systemMedium) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.native) }
+#Preview("Native large", as: .systemLarge) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.native) }
 
-#Preview("Large", as: .systemLarge) {
-    ClearlistWidget()
-} timeline: {
-    ClearlistEntry(date: .now, snapshot: .sampleData)
-}
+#Preview("Ledger small", as: .systemSmall) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.ledger) }
+#Preview("Ledger medium", as: .systemMedium) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.ledger) }
+#Preview("Ledger large", as: .systemLarge) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.ledger) }
+
+#Preview("Tint small", as: .systemSmall) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.tint) }
+#Preview("Tint medium", as: .systemMedium) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.tint) }
+#Preview("Tint large", as: .systemLarge) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.tint) }
+
+#Preview("Soft small", as: .systemSmall) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.soft) }
+#Preview("Soft medium", as: .systemMedium) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.soft) }
+#Preview("Soft large", as: .systemLarge) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.soft) }
+
+#Preview("Compact small", as: .systemSmall) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.compact) }
+#Preview("Compact medium", as: .systemMedium) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.compact) }
+#Preview("Compact large", as: .systemLarge) { ClearlistWidget() } timeline: { ClearlistEntry.sample(.compact) }

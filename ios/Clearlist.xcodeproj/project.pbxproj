@@ -135,6 +135,8 @@
 				ModelsEnums.swift,
 				UtilitiesAppGroup.swift,
 				UtilitiesExtensions.swift,
+				UtilitiesStyleCore.swift,
+				UtilitiesStyleTokens.swift,
 			);
 			target = 8734136E2F51E477004CCE74 /* ClearlistWatch Watch App */;
 		};
@@ -194,6 +196,28 @@
 				UtilitiesAppGroup.swift,
 				UtilitiesCurrency.swift,
 				UtilitiesExtensions.swift,
+				UtilitiesStyleCore.swift,
+				UtilitiesStyleTokens.swift,
+				UtilitiesWidgetModels.swift,
+				Fonts/DMSans-Bold.ttf,
+				Fonts/DMSans-Medium.ttf,
+				Fonts/DMSans-Regular.ttf,
+				Fonts/DMSans-SemiBold.ttf,
+				Fonts/Figtree-Bold.ttf,
+				Fonts/Figtree-Medium.ttf,
+				Fonts/Figtree-Regular.ttf,
+				Fonts/Figtree-SemiBold.ttf,
+				Fonts/IBMPlexMono-Medium.ttf,
+				Fonts/IBMPlexMono-Regular.ttf,
+				Fonts/IBMPlexSans-Medium.ttf,
+				Fonts/IBMPlexSans-Regular.ttf,
+				Fonts/IBMPlexSans-SemiBold.ttf,
+				Fonts/JetBrainsMono-Medium.ttf,
+				Fonts/JetBrainsMono-Regular.ttf,
+				Fonts/Manrope-Bold.ttf,
+				Fonts/Manrope-Medium.ttf,
+				Fonts/Manrope-Regular.ttf,
+				Fonts/Manrope-SemiBold.ttf,
 			);
 			target = 87480FF02F4F0DF900A4B6CF /* ClearlistWidgetExtension */;
 		};

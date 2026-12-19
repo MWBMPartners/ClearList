@@ -1717,6 +1717,25 @@ Only one question has no safe default.
 | S91 SCOPE.md and this table | `SCOPE.md`, §14 |
 | S92 open questions | §13 |
 
+---
+
+## Build notes (WI-1)
+
+Where the real code differed from this design, or the design left a choice. Phase 1, iOS (P1-I1 to P1-I3).
+
+- **`LookupCache` and the isolation markers.** The app builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. `AppStyle`, `RGB` and the new `WidgetColorMaths` are marked `nonisolated` so the pure core is callable from any thread and from the extension; their code is otherwise moved verbatim. `LookupCache` moved to `UtilitiesStyleTokens.swift` as written.
+- **`Theme.current` stays in `UtilitiesStyle.swift`** (as `extension Theme`), because it reads `StyleStore`. The `Theme` struct and everything else in W1's "moves" list is in the tokens file. `AppFonts` (it reads `Bundle.main`) also stays.
+- **Mirror writes.** `StyleStore.mirrorToWidgets()` writes `clearlist.widgetStyle` and calls `WidgetCenter.shared.reloadAllTimelines()` only when the value changed, from `didSet` and from `ClearlistApp.init`. W2 also lists redrawing running Live Activities and a Watch application context; those belong to P3-I1/P3-W1 and are not done here. `writeWidgetStyle` takes the raw string, returns whether it changed, and is unscoped (not in `removeAccountData`).
+- **`WidgetStyleChoice` and `TypefaceKind`.** The pure resolver takes a Foundation-only `WidgetStyleChoice` (same raw values as the `WidgetStyleOption` AppEnum, which lives in `WidgetLook.swift`), so `UtilitiesWidgetModels.swift` and its unit tests need no AppIntents. `Context` is `(isFullColor, showsContainerBackground, isAccessory)`. `typeface` is `.system` for accessory families, else `.bundled`.
+- **`WidgetStyled`.** Each widget's entry view wraps itself in `WidgetStyled`, which builds the `WidgetLook` from the environment (`widgetRenderingMode`, `showsWidgetContainerBackground`, `widgetFamily`) and applies `containerBackground`. The widgets' `.containerBackground(.fill.tertiary)` calls were removed from `ClearlistWidget` and `TripNowNextWidget`. When fills are off, the container is the system `.fill.tertiary`, so the system draws its own tinted background.
+- **Fonts.** The 19 faces are added to the extension through its membership list in the synchronized-folder exception set (`Fonts/<name>.ttf`), and `UIAppFonts` lists them by file name. The two IBM Plex Light faces stay app-only (W5 lists 19; `Theme.adjusted` never asks for light in a widget).
+- **Phase 1 keeps today's content.** Both widgets show what they showed before (small: "checked of total"; medium and large: unticked rows, "N of M" in the header). Only the look changed. The ring "5 left" caption, chips, the pending glyph's leading position on large rows and the "+" are phase 2 (P2-I5). The components for them (`WidgetPlus`, `WidgetApproveGlyph`, `WidgetChip`, `WidgetNoticeLine`) exist and are used from phase 2. Rows that cannot be changed (`allowsChanges == false`) draw the refused bullet.
+- **Compact row counts.** Medium shows 5 rows (4 with an event countdown), large 12 (11 with one), as §3.3 gives.
+- **`hideOnLockScreen`** is an intent parameter on `SelectListIntent` and `WidgetLookConfigurationIntent` and is stored only; the `privacySensitive` behaviour is P2 (W25).
+- **Now and Next** keeps its kind (`TripNowNextWidget`) and moves to `AppIntentConfiguration` with `WidgetLookConfigurationIntent` (the design's `WidgetLookIntent`). The accessory rectangular family keeps system styles.
+- **Previews.** 15 timeline previews for the List widget (5 styles × small, medium, large) and 11 for Now and Next. Dark mode and tinted rendering use Xcode's preview controls; the `widgetRenderingMode` environment can't be set from a `#Preview`.
+- **New copy, all OWNER REVIEW:** the option names ("Match App", "Native", "Ledger", "Tint", "Soft", "Compact"), the parameter titles "Style" and "Hide on Lock Screen", and the intent description "Choose how the widget looks." None of it is a privacy promise.
+
 ## Build notes (WA-1)
 
 What Android Phase 1 (P1-A1, P1-A2) did where the real code differed from the design. Read this before P2-A3, which draws on the same files.

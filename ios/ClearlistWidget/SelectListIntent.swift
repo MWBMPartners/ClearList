@@ -55,4 +55,12 @@ struct SelectListIntent: WidgetConfigurationIntent {
 
     @Parameter(title: "List")
     var list: ListEntity?
+
+    // OWNER REVIEW: the option titles (docs/widgets/DESIGN.md W3). Existing widgets read the defaults.
+    @Parameter(title: "Style", default: .matchApp)
+    var style: WidgetStyleOption
+
+    /// Stored now; the redaction itself arrives with phase 2 (W25).
+    @Parameter(title: "Hide on Lock Screen", default: false)
+    var hideOnLockScreen: Bool
 }
