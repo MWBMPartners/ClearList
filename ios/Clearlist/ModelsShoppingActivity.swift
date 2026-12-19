@@ -70,6 +70,23 @@ nonisolated struct ShoppingActivityAttributes: ActivityAttributes {
         var nextItemIndex: Int? { currentAisleItems?.firstIndex { !$0.isChecked } }
         var nextItem: LiveActivityItem? { nextItemIndex.flatMap { currentAisleItems?[$0] } }
 
+        /// The state as a remote count update leaves it (W27): a `.solo` activity whose pushed state has no rows, with
+        /// items left, draws the first `limit` unticked rows of its list from this device's own snapshot. Names never
+        /// come from the push. Any other state is returned as it is.
+        func fillingRemoteRows(_ attributes: ShoppingActivityAttributes, snapshot: [WidgetListSnapshot],
+                               limit: Int = 3) -> Self {
+            let total = max(totalItems ?? attributes.totalItems, 0)
+            guard attributes.mode == .solo, currentAisleItems == nil, checkedCount < total else { return self }
+            let rows = LiveActivityRows.fallback(listID: attributes.listID, snapshot: snapshot, limit: limit)
+            guard !rows.isEmpty else { return self }
+            var filled = self
+            filled.currentAisleItems = rows.map {
+                LiveActivityItem(id: $0.id, listID: attributes.listID, name: $0.name, emoji: $0.emoji,
+                                 isChecked: false, canTick: true)
+            }
+            return filled
+        }
+
         /// Up to `limit` shown rows with their positions, moved along so the next item
         /// stays tappable after taps ticked the rows above it.
         func islandRows(limit: Int) -> [(index: Int, item: LiveActivityItem)] {
@@ -99,6 +116,10 @@ nonisolated struct ShoppingActivityPresentation {
     }
 
     var isComplete: Bool { total > 0 && collected == total }
+    /// Items still to collect.
+    var left: Int { max(total - collected, 0) }
+    /// "5 left", under the ring (OWNER REVIEW).
+    var leftText: String { isComplete ? "Done" : "\(left) left" }
     var fraction: Double { total > 0 ? Double(collected) / Double(total) : 0 }
     var countText: String { "\(collected)/\(total)" }
 
@@ -131,6 +152,11 @@ nonisolated struct LiveActivityItem: Codable, Hashable {
     let name: String
     let emoji: String
     var isChecked: Bool
+    /// False when this person's tap on the row would be refused (a viewer, or "only the adder ticks"): the island draws
+    /// a bullet, not a button. Nil, as in states an older build wrote, reads as true (docs/widgets/DESIGN.md §6.1).
+    var canTick: Bool? = nil
+
+    var isTickable: Bool { canTick != false }
 }
 
 /// The final-hour countdown to a list's event (the flight out, the party). Shared with the
@@ -170,6 +196,9 @@ nonisolated struct TripNowNextAttributes: ActivityAttributes {
         var journey: String?
         /// TravelText.symbol(mode): figure.walk / car.fill / tram.fill.
         var modeSymbol: String?
+        /// `clearlist://directions?trip=<id>&plan=<id>` when the plan has a place with coordinates (§4.5). Older
+        /// states have none.
+        var directionsLink: String? = nil
     }
 }
 

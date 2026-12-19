@@ -58,11 +58,14 @@ struct WidgetLook {
     let list: ListColors
     private let listHex: String
 
-    init(option: WidgetStyleChoice, appStyleRaw: String?, listHex: String, context: WidgetStyleResolver.Context) {
+    /// `typeface` overrides the resolver's choice for surfaces that are full colour but draw in the system font
+    /// (the Dynamic Island and the Watch, W5).
+    init(option: WidgetStyleChoice, appStyleRaw: String?, listHex: String, context: WidgetStyleResolver.Context,
+         typeface forced: TypefaceKind? = nil) {
         let resolved = WidgetStyleResolver.look(option: option, appStyleRaw: appStyleRaw, context: context)
         style = resolved.style
         fills = resolved.fills
-        typeface = resolved.typeface
+        typeface = forced ?? resolved.typeface
         theme = Theme.theme(for: resolved.style)
         list = ListColors(hex: listHex, style: resolved.style)
         self.listHex = listHex
@@ -298,6 +301,45 @@ struct WidgetLook {
         case .compact: return 6
         default: return .infinity
         }
+    }
+}
+
+// MARK: - Live Activities (W31)
+
+extension WidgetLook {
+    /// The look of a Live Activity or the Dynamic Island: the app's own style in full colour. An activity has no
+    /// widget configuration, so it always follows the app (`clearlist.widgetStyle`, read when it renders).
+    static func activity(listHex: String, appStyleRaw: String? = AppGroupService.readWidgetStyleRaw()) -> WidgetLook {
+        WidgetLook(option: .matchApp, appStyleRaw: appStyleRaw, listHex: listHex,
+                   context: .init(isFullColor: true, showsContainerBackground: true, isAccessory: false))
+    }
+
+    /// The same for the Dynamic Island and the Watch's Smart Stack: the style's shapes and count face, in the
+    /// system font (W5).
+    static func island(listHex: String, appStyleRaw: String? = AppGroupService.readWidgetStyleRaw()) -> WidgetLook {
+        WidgetLook(option: .matchApp, appStyleRaw: appStyleRaw, listHex: listHex,
+                   context: .init(isFullColor: true, showsContainerBackground: true, isAccessory: false),
+                   typeface: .system)
+    }
+
+    /// The Lock Screen card's `activityBackgroundTint`: the style's container colour. Native keeps the system background.
+    var activityTint: Color {
+        switch style {
+        case .native: return .systemBackground
+        case .ledger, .soft: return theme.canvas
+        case .tint: return list.widgetFill
+        case .compact: return theme.surface
+        }
+    }
+
+    /// The island's accent. The island is always black, so it is the dark base of the list's colours made readable
+    /// on black (Native, Tint, Soft and Compact), or Ledger's `#EDEDED`.
+    var islandAccent: Color { Color(hex: Self.islandAccentHex(listHex: listHex, style: style)) }
+
+    static func islandAccentHex(listHex: String, style: AppStyle) -> String {
+        if style == .ledger { return "#EDEDED" }
+        let darkBase = ListColors.baseShades(RGB(hex: listHex), style: style)?.dark.hex ?? listHex
+        return AccentContrast.readable(darkBase, on: "#000000")
     }
 }
 

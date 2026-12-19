@@ -20,6 +20,7 @@ enum WidgetGallery {
     /// The sections, top to bottom: the identifier `widget-gallery-<name>` and the title.
     static let widgets: [(name: String, title: String)] = [
         ("list", "List"), ("today", "Today"), ("group", "Group"), ("chores", "Chores"), ("inbox", "Smart Inbox"),
+        ("activities", "Live Activities"),
     ]
 
     /// A family's size in points (§11.1).
@@ -59,6 +60,21 @@ private struct WidgetGalleryTile<Content: View>: View {
             .background(accessory ? AnyShapeStyle(Color.gray.opacity(0.25)) : look.container,
                         in: RoundedRectangle(cornerRadius: accessory ? 12 : 24, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: accessory ? 12 : 24, style: .continuous))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(id)
+    }
+}
+
+/// A Live Activity's Lock Screen card on its container, as the Lock Screen draws it (about 364 pt wide).
+private struct ActivityGalleryTile<Content: View>: View {
+    let id: String
+    let look: WidgetLook
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .frame(width: 364)
+            .background(look.activityTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(id)
     }
@@ -114,11 +130,35 @@ struct WidgetGalleryScreen: View {
                         }
                     }
                 }
+                section("activities") { activities }
             }
             .padding(16)
         }
         .accessibilityIdentifier("widget-gallery")
         .navigationTitle("Widgets")
+    }
+
+    /// The Live Activities' Lock Screen cards and the island, in the app's current style (§6, W31).
+    @ViewBuilder private var activities: some View {
+        let styleRaw = Theme.current.style.rawValue
+        let shopping = WidgetLook.activity(listHex: ShoppingActivityAttributes.preview.accentColorHex, appStyleRaw: styleRaw)
+        let trip = WidgetLook.activity(listHex: TripNowNextAttributes.preview.accentColorHex, appStyleRaw: styleRaw)
+        let event = WidgetLook.activity(listHex: EventCountdownAttributes.preview.accentColorHex, appStyleRaw: styleRaw)
+        ActivityGalleryTile(id: "widget-gallery-activities-shopping", look: shopping) {
+            ShoppingCardView(attributes: .preview, state: .nextUp, look: shopping)
+        }
+        ActivityGalleryTile(id: "widget-gallery-activities-shopping-done", look: shopping) {
+            ShoppingCardView(attributes: .preview, state: .allCollected, look: shopping)
+        }
+        ActivityGalleryTile(id: "widget-gallery-activities-trip", look: trip) {
+            TripCardView(attributes: .preview, state: .sample, look: trip)
+        }
+        ActivityGalleryTile(id: "widget-gallery-activities-event", look: event) {
+            EventCountdownCardView(attributes: .preview, state: .sample, look: event)
+        }
+        IslandSample(attributes: .preview, state: .nextUp,
+                     look: .island(listHex: ShoppingActivityAttributes.preview.accentColorHex, appStyleRaw: styleRaw))
+            .accessibilityIdentifier("widget-gallery-activities-island")
     }
 
     private func section<Content: View>(_ name: String, @ViewBuilder _ tiles: () -> Content) -> some View {

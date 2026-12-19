@@ -5,10 +5,11 @@ import XCTest
 /// a person to look at. Nothing compares the images (W43). It needs a simulator.
 final class WidgetGalleryUITests: XCTestCase {
     private let styles = ["native", "ledger", "tint", "soft", "compact"]
-    private let widgets = ["list", "today", "group", "chores", "inbox"]
+    private let widgets = ["list", "today", "group", "chores", "inbox", "activities"]
     /// One tile per widget that must be on screen, by identifier, to know the section drew.
     private let tiles = ["list": "widget-gallery-list-small", "today": "widget-gallery-today-small", "group": "widget-gallery-group-small",
-                         "chores": "widget-gallery-chores-approve-small", "inbox": "widget-gallery-inbox-small"]
+                         "chores": "widget-gallery-chores-approve-small", "inbox": "widget-gallery-inbox-small",
+                         "activities": "widget-gallery-activities-shopping"]
 
     override func setUpWithError() throws {
         continueAfterFailure = false
