@@ -164,7 +164,7 @@ test("a classifier reply needs a quote from the excerpt it saw; a sensitive verd
   assert.equal(readClassification(reply({}), excerpt).domain, "recipe");
   assert.equal(readClassification(reply({ evidence: "Boarding pass gate 12" }), excerpt).domain, "unknown");
   assert.equal(readClassification(reply({ domain: "booking", evidence: "" }), excerpt).domain, "unknown");
-  assert.equal(readClassification(reply({ evidence: "Ingredients" }).replace("}", ',"extra":1}'), excerpt).domain, "unknown");
+  assert.equal(readClassification(JSON.stringify({ ...JSON.parse(reply({ evidence: "Ingredients" })), extra: 1 }), excerpt).domain, "unknown");
   assert.equal(readClassification("Sure! It's a recipe.", excerpt).domain, "unknown");
   assert.deepEqual(readClassification(reply({ sensitive: "health", evidence: "nonsense" }), excerpt).sensitive, "health");
 });

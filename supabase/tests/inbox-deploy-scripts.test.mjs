@@ -206,7 +206,7 @@ test("deploy: dry run with a ref runs link and a dry-run push, and no mutating c
   const stage = calls.find(l => /--workdir \S+ link/.test(l)).match(/--workdir (\S+)/)[1];
   assert.ok(!existsSync(join(stage, "supabase", "migrations", DROP)), "stage is cleaned up or has no drop file");
   assert.ok(existsSync(join(c.repo, "supabase", "migrations", DROP)), "the checkout keeps its drop file");
-  assert.doesNotMatch(out(r), new RegExp(DROP.replace(/\./g, "\\.") + "(?!.*excluded)"), "the drop file is not listed");
+  assert.doesNotMatch(out(r), new RegExp(DROP.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?!.*excluded)"), "the drop file is not listed");
 }));
 
 test("deploy: --also and --since add functions; a bad name is refused", withCheckout({}, c => {
