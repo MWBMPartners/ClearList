@@ -412,7 +412,7 @@ private func json(_ object: Any) -> Data {
 // MARK: - The picture loader's limits (IOS-T35)
 
 /// Answers every request from a table keyed by URL; a URL not in the table fails, so nothing reaches a server.
-private final class ImageStub: URLProtocol, @unchecked Sendable {
+private final class ImageStub: URLProtocol {
     struct Reply {
         var status = 200
         var headers: [String: String] = [:]

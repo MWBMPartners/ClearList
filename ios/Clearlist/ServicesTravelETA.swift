@@ -225,7 +225,7 @@ final class TravelETAStore {
     private static let origin = ContinuousClock.now
 
     /// Milliseconds since the first call, on `ContinuousClock` (not changed by the wall clock being set).
-    static let monotonicMilliseconds: @MainActor () -> Int = {
+    nonisolated static let monotonicMilliseconds: @MainActor () -> Int = {
         let parts = origin.duration(to: ContinuousClock.now).components
         return Int(parts.seconds) * 1_000 + Int(parts.attoseconds / 1_000_000_000_000_000)
     }

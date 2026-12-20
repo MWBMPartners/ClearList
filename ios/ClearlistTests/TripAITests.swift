@@ -541,7 +541,7 @@ struct TripAITests {
         for c in SnapshotVectors.cases {
             let trip = UUID(uuidString: c["trip"] as! String)!
             let built = TripAISnapshot.build(trip: trip, lists: SnapshotVectors.nodeRows(c), plans: SnapshotVectors.planRows(c))
-            #expect(sameJSON(built.json, c["expected"]!), "\(c["name"] as! String)")
+            #expect(sameJSON(built.json, c["expected"]!), "\(c["name"] as? String ?? "")")
         }
     }
 
@@ -551,7 +551,7 @@ struct TripAITests {
             let (root, lists) = SnapshotVectors.models(c, in: context)
             let expected = c["expected"] as! [String: Any]
             // Rows that are deleted aren't on the device, so the models start from the live rows only.
-            #expect(sameJSON(TripAISnapshot.make(root: root, lists: lists), expected), "\(c["name"] as! String)")
+            #expect(sameJSON(TripAISnapshot.make(root: root, lists: lists), expected), "\(c["name"] as? String ?? "")")
         }
     }
 

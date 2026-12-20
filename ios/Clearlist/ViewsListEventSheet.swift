@@ -139,7 +139,7 @@ enum EventPlaceLink {
 /// while the system asks for low-frequency updates), then at `date` and once more
 /// when the celebration ends. Anchored to `date`, so it's the same schedule
 /// whenever the parent redraws.
-struct CountdownSchedule: TimelineSchedule {
+nonisolated struct CountdownSchedule: TimelineSchedule {
     let date: Date
 
     func entries(from startDate: Date, mode: Mode) -> AnyIterator<Date> {

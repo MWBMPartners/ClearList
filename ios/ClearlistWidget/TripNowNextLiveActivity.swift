@@ -167,12 +167,12 @@ struct TripCardView: View {
         let lead = Text("Next: \(state.planName) \(state.startText) · ")
         if !isStale {
             switch phase {
-            case .leaveIn(let date) where date > now: return lead + Text("leave in ") + Text(date, style: .relative)
-            case .startsIn(let date) where date > now: return lead + Text("starts in ") + Text(date, style: .relative)
+            case .leaveIn(let date) where date > now: return Text("\(lead)leave in \(Text(date, style: .relative))")
+            case .startsIn(let date) where date > now: return Text("\(lead)starts in \(Text(date, style: .relative))")
             default: break
             }
         }
-        return lead + Text(phase.fallback.words)
+        return Text("\(lead)\(phase.fallback.words)")
     }
 }
 
@@ -251,7 +251,7 @@ struct NowNextBigLine: View {
         // One reading of the clock, so the range checked is the range drawn (a later `now` past `to` would trap).
         Group {
             if let to = phase.countdownTo, to > now, !isStale {
-                Text(phase.words) + Text(timerInterval: now...to, pauseTime: to, countsDown: true).monospacedDigit()
+                Text("\(phase.words)\(Text(timerInterval: now...to, pauseTime: to, countsDown: true).monospacedDigit())")
             } else {
                 Text(phase.fallback.words)
             }

@@ -125,8 +125,8 @@ struct PlacesMatrixProvider: TravelMatrixProviding {
 /// Whole seconds, counted when sent.
 @MainActor
 final class EtaCallQuota {
-    static let perHour = 100
-    static let perDay = 500
+    nonisolated static let perHour = 100
+    nonisolated static let perDay = 500
     private static let hourSeconds = 3_600
     private static let daySeconds = 86_400
 
@@ -348,7 +348,7 @@ extension OptimisePlan {
 
 // MARK: - Words (§4.6)
 
-enum OptimiseText {
+nonisolated enum OptimiseText {
     static let title = "Optimise Day"
     static let loading = "Checking travel times…"
     static let newOrder = "New Order"

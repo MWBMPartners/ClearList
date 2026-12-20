@@ -41,7 +41,7 @@ private final class TravelVectorsBundleToken {}
                            endsElsewhere: $0["endsElsewhere"] as? Bool ?? false)
             }
             let expected = (row["expect"] as! [[String]]).map { TravelPair(from: $0[0], to: $0[1]) }
-            #expect(TravelGaps.pairs(plans) == expected, "\(row["name"] as! String)")
+            #expect(TravelGaps.pairs(plans) == expected, "\(row["name"] as? String ?? "")")
         }
     }
 
@@ -73,7 +73,7 @@ private final class TravelVectorsBundleToken {}
             case "leaveBy": expected = .leaveBy(epoch: expect["value"] as! Int)
             default: expected = .none
             }
-            #expect(verdict == expected, "\(row["name"] as! String)")
+            #expect(verdict == expected, "\(row["name"] as? String ?? "")")
         }
     }
 
@@ -88,7 +88,7 @@ private final class TravelVectorsBundleToken {}
         for row in TravelVectors.root["coordinate"] as! [[Any]] { #expect(TravelKey.coordinate(row[0] as! Double) == row[1] as! String, "\(row[0])") }
         for row in TravelVectors.rows("hourOfWeek") {
             #expect(TravelKey.hourOfWeek(epoch: row["epoch"] as! Int, zone: TimeZone(identifier: row["zone"] as! String)!) == row["expect"] as! Int,
-                    "\(row["name"] as! String)")
+                    "\(row["name"] as? String ?? "")")
         }
         for row in TravelVectors.rows("key") {
             let key = TravelKey.key(from: TravelVectors.point(row["from"]!), to: TravelVectors.point(row["to"]!),
@@ -104,7 +104,7 @@ private final class TravelVectorsBundleToken {}
                 TravelRequest(key: $0["id"] as! String, from: TravelVectors.point($0["from"]!), to: TravelPoint(lat: 0, lng: 0),
                               mode: TravelMode(rawValue: $0["mode"] as! String)!, departure: $0["departure"] as? Int)
             }
-            #expect(TravelBatcher.batches(requests).map { $0.map(\.key) } == row["expect"] as! [[String]], "\(row["name"] as! String)")
+            #expect(TravelBatcher.batches(requests).map { $0.map(\.key) } == row["expect"] as! [[String]], "\(row["name"] as? String ?? "")")
         }
     }
 

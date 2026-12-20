@@ -92,7 +92,7 @@ enum CompanionReview {
     }
 
     /// How long a call waits before it is queued (W18).
-    static let timeout: Duration = .seconds(10)
+    nonisolated static let timeout: Duration = .seconds(10)
 
     private static var isDraining = false
 

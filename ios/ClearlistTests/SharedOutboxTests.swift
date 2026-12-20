@@ -567,7 +567,7 @@ private func refreshed(_ user: String, token: String) -> (Data, URLResponse) {
     }
 
     @Test func aVote401RefreshesTheSessionOnceAndSendsAgain() async throws {
-        try await keepingTheStoredSession {
+        await keepingTheStoredSession {
             let device = VoteDevice()
             defer { device.remove() }
             await device.start()

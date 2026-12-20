@@ -84,7 +84,7 @@ protocol LiveActivityTapReflecting {
 // MARK: - Per-kind reloads (docs/widgets/DESIGN.md W14)
 
 /// Each change reloads only the kinds it affects, not every widget.
-enum WidgetReloads {
+nonisolated enum WidgetReloads {
     /// A change to the snapshot a tick edits: List, Today, Group and Chores.
     static func reloadSnapshotKinds() {
         reload(WidgetKinds.snapshotFed)
@@ -117,7 +117,7 @@ enum CompanionInbox {
     /// Lets a running app apply the inbox now (ContentView observes the notification;
     /// posting it in an extension is harmless) and redraws the list widget when the
     /// intent optimistically edited its snapshot.
-    static func didEnqueue(snapshotChanged: Bool = false) {
+    nonisolated static func didEnqueue(snapshotChanged: Bool = false) {
         NotificationCenter.default.post(name: .companionInboxChanged, object: nil)
         if snapshotChanged { WidgetReloads.reloadSnapshotKinds() }
     }

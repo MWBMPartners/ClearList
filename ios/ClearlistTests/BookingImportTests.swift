@@ -149,7 +149,7 @@ private func same(_ a: Any, _ b: Any) -> Bool { (a as AnyObject).isEqual(b) }
         for row in BookingVectors.rows("placeQuery") {
             let place = BookingVectors.place(row["place"])
             let query = BookingText.placeQuery(place, kind: BookingKind(rawValue: row["kind"] as! String)!)
-            #expect(query == row["expect"] as? String, "placeQuery: \(row["name"] as! String)")
+            #expect(query == row["expect"] as? String, "placeQuery: \(row["name"] as? String ?? "")")
         }
         for row in BookingVectors.rows("cityQuery") {
             #expect(BookingText.cityQuery(BookingVectors.place(row["place"])) == row["expect"] as? String, "cityQuery \(row)")
@@ -160,7 +160,7 @@ private func same(_ a: Any, _ b: Any) -> Bool { (a as AnyObject).isEqual(b) }
         for row in BookingVectors.rows("bounded") {
             let bounded = BookingVectors.entry(row["input"] as! [String: Any]).bounded()
             let expected: Any = (row["expect"] as? [String: Any]).map { BookingVectors.json(BookingVectors.entry($0)) } ?? NSNull()
-            #expect(same(BookingVectors.json(bounded), expected), "bounded: \(row["name"] as! String)\n\(BookingVectors.dump(BookingVectors.json(bounded)))")
+            #expect(same(BookingVectors.json(bounded), expected), "bounded: \(row["name"] as? String ?? "")\n\(BookingVectors.dump(BookingVectors.json(bounded)))")
         }
         for c in BookingVectors.rows("cases") {
             let name = c["name"] as! String
@@ -189,7 +189,7 @@ private func same(_ a: Any, _ b: Any) -> Bool { (a as AnyObject).isEqual(b) }
             let expected = expect["drafts"] as! [[String: Any]]
             #expect(drafts.count == expected.count, "\(name): draft count\n\(BookingVectors.dump(drafts))")
             for (actual, want) in zip(drafts, expected) {
-                #expect(same(actual, want), "\(name): \(want["name"] as! String)\nactual \(BookingVectors.dump(actual))\nwanted \(BookingVectors.dump(want))")
+                #expect(same(actual, want), "\(name): \(want["name"] as? String ?? "")\nactual \(BookingVectors.dump(actual))\nwanted \(BookingVectors.dump(want))")
             }
         }
     }
@@ -1096,7 +1096,7 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
     // MARK: The inbox hand-off
 
     private func shared(_ item: BookingImportItem, directory: URL? = nil, ack: @escaping (UUID) -> Void = { _ in },
-                        file: @escaping (BookingImportItem) -> Void = { _ in }, stub: BookingStub) -> BookingImportModel {
+                        file: @escaping @MainActor (BookingImportItem) -> Void = { _ in }, stub: BookingStub) -> BookingImportModel {
         BookingImportModel(target: .shared(InboxEntry(id: UUID(), accountScope: "alice", payload: item)), backend: stub.backend,
                            zone: flowLondon, locale: flowGB, inboxDirectory: directory ?? URL(fileURLWithPath: "/nonexistent"),
                            acknowledge: { ack($0.id) }, discardFile: file)

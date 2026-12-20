@@ -263,7 +263,7 @@ struct RecipeImportService {
     }
 
     /// Convert ISO 8601 duration (e.g., "PT30M", "PT1H15M") to human-readable string.
-    static func formatISODuration(_ iso: String?) -> String? {
+    nonisolated static func formatISODuration(_ iso: String?) -> String? {
         guard let iso = iso, iso.hasPrefix("PT") else { return iso }
         let str = String(iso.dropFirst(2))
 

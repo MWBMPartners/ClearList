@@ -110,8 +110,8 @@ import UIKit
         let system = ZoneBox(london)
         let probe = ZoneProbe()
         let host = UIHostingController(rootView: ZoneProbeView(probe: probe).modifier(FollowsDeviceZone(system: { system.zone })))
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: .zero)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 240, height: 80)
         window.rootViewController = host
         window.isHidden = false

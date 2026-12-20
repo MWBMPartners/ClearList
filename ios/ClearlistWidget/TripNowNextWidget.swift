@@ -125,7 +125,7 @@ private struct TripNowNextWidgetView: View {
     @ViewBuilder
     private func bigLine(_ phase: NowNextPhase, from date: Date) -> some View {
         if let to = phase.countdownTo {
-            Text(phase.words) + Text(timerInterval: date...to, pauseTime: to, countsDown: true).monospacedDigit()
+            Text("\(phase.words)\(Text(timerInterval: date...to, pauseTime: to, countsDown: true).monospacedDigit())")
         } else {
             Text(phase.words)
         }

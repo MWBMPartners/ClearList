@@ -80,7 +80,7 @@ private func plan(_ id: String, at point: TravelPoint? = TravelPoint(lat: 51.5, 
             var pins = DayMapVectors.pins
             if row["allChecked"] as? Bool == true { pins = pins.map { var pin = $0; pin.checked = true; return pin } }
             let result = DayMap.nextStop(pins, isToday: row["isToday"] as! Bool, now: row["now"] as! Int)
-            #expect(result == row["result"] as? String, "\(row["case"] as! String)")
+            #expect(result == row["result"] as? String, "\(row["case"] as? String ?? "")")
         }
         #expect(DayMap.nextStop([], isToday: true, now: 0) == nil)
     }

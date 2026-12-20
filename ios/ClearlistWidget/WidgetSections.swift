@@ -61,7 +61,7 @@ struct WidgetPhaseText: View {
     var body: some View {
         let phase = NowNextPhase(start: plan.start, leaveBy: plan.leaveBy, now: date)
         if let to = phase.countdownTo {
-            Text(phase.words) + Text(timerInterval: date...to, pauseTime: to, countsDown: true).monospacedDigit()
+            Text("\(phase.words)\(Text(timerInterval: date...to, pauseTime: to, countsDown: true).monospacedDigit())")
         } else {
             Text(phase.words)
         }

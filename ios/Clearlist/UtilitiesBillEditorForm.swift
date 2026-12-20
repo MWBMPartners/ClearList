@@ -154,7 +154,7 @@ struct BillEditorForm: Equatable {
         lines = draft.lines.map {
             Line(id: $0.id, name: $0.name, quantity: Int($0.quantity),
                  totalText: BillAmountText.plain($0.totalMinor, code: draft.currency, locale: locale),
-                 unitPriceMinor: $0.unitPriceMinor, assigned: $0.claimants.map(Person.Key.init))
+                 unitPriceMinor: $0.unitPriceMinor, assigned: $0.claimants.map { Person.Key($0) })
         }
         serviceText = BillAmountText.plain(draft.service.amountMinor, code: draft.currency, locale: locale, blankZero: true)
         tipText = BillAmountText.plain(draft.tip.amountMinor, code: draft.currency, locale: locale, blankZero: true)

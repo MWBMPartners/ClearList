@@ -126,7 +126,7 @@ private struct TripDayContent: View {
 
     @ViewBuilder
     private var buttons: some View {
-        if TripFeatures.dayMap, DayMap.isAvailable(TripPlanEdits.plans(of: stop, on: current).map(DayMapPlan.init)) {
+        if TripFeatures.dayMap, DayMap.isAvailable(TripPlanEdits.plans(of: stop, on: current).map { DayMapPlan($0) }) {
             Button { showMap = true } label: { BarIcon("Map", systemImage: "map") }
                 .accessibilityLabel("Map")
                 .accessibilityIdentifier("day-map")
@@ -239,7 +239,7 @@ private struct DayPage: View {
                         .listRowBackground(Color.clear)
                 }
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone,
-                              pins: DayMap.pins(plans.map(DayMapPlan.init), defaultMode: TravelDefaults.mode))
+                              pins: DayMap.pins(plans.map { DayMapPlan($0) }, defaultMode: TravelDefaults.mode))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
@@ -300,7 +300,7 @@ private struct DayPage: View {
                     }
                 }
                 .modifier(PlanDraggable(id: item.id, enabled: access.allowsDrag))
-                .dropDestination(for: String.self) { payloads, _ in reorder(payloads, before: offset, in: plans) }
+                .dropDestination(for: String.self) { payloads, _ in _ = reorder(payloads, before: offset, in: plans) }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))

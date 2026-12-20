@@ -32,7 +32,7 @@ enum CrossOutGesture: String, CaseIterable, Identifiable {
 /// single tap at once (it opens that row), then starts its own wait.
 /// The window is Android's double-tap timeout (`combinedClickable`, 300 ms).
 @MainActor final class RowTapGate {
-    static let window: TimeInterval = 0.3
+    nonisolated static let window: TimeInterval = 0.3
     /// UI tests only (`-clearlist.uiTestTapWindow <seconds>`): XCUITest can't land two taps in 300 ms
     /// (its double tap is one touch, which a Button fires once), so the test widens the window.
     static var configuredWindow: TimeInterval {
@@ -100,7 +100,7 @@ enum RowFade {
 /// Cross Out setting and the row's state. Double Tap mode defers the row's tap,
 /// so VoiceOver / Voice Control / Switch Control get an activate that opens at
 /// once; every other row keeps the Button's own activation.
-enum RowActivation: Equatable {
+nonisolated enum RowActivation: Equatable {
     /// The Button's own activation (an accessibilityAction(.default) would replace it).
     case buttonDefault
     /// Double Tap mode: the tap waits, so assistive activation opens the item directly.
