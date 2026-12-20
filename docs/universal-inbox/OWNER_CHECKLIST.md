@@ -45,7 +45,7 @@ Status: updated by the Part 1 gate (S2-19; first draft S2-17). Built from `BLOCK
 
 ## D. Privacy wording (B7)
 
-8. **Review and approve the privacy wording.** Read `PRIVACY_REVIEW.md` (a draft, not legal certification). Approve or change: the consent sheet text, the Privacy Policy update, the App Store privacy answers and the privacy manifests. Review the strings marked OWNER REVIEW in `ViewsInboxSettingsSection.swift` and `UtilitiesInboxSheetModel.swift` (PROGRESS, S1-12 row).
+8. **Review and approve the privacy wording. DONE, 20 Dec 2026:** the owner approved the refined Smart Inbox section of the Privacy Policy (published, `web/src/pages/Legal.tsx` `#smart-inbox`) and the consent notice on both apps (it names Anthropic, says details may still be shared, asks explicitly about sensitive details, and says where to withdraw). Anthropic's terms, processor role, UK transfer safeguard and 30-day deletion were checked on Anthropic's own pages that day. A solicitor's review is still recommended, and the policy's general sections (rights, lawful basis, transfers, retention, children, controller details) are still drafts. Read `PRIVACY_REVIEW.md` (a draft, not legal certification). Approve or change: the consent sheet text, the Privacy Policy update, the App Store privacy answers and the privacy manifests. Review the strings marked OWNER REVIEW in `ViewsInboxSettingsSection.swift` and `UtilitiesInboxSheetModel.swift` (PROGRESS, S1-12 row).
    - *Unblocks:* turning AI processing on for anyone who is not a tester (the brief §5 privacy gate).
 
 ## E. Decisions (B8, and PLAN §0)

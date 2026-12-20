@@ -33,9 +33,9 @@
     <!-- ViewsInboxSettingsSection.swift:122-123 -->
     <string name="inbox_settings_footer_on">Things you send to ClearList are read and proposed for you to confirm. Automatic filing only covers low-risk items, and you can undo any of it.</string>
     <string name="inbox_settings_footer_off">Send a booking, receipt, recipe or link to ClearList and have it filed for you. Off by default.</string>
-    <!-- ViewsInboxSettingsSection.swift:27-28 (OWNER REVIEW there), :127 -->
+    <!-- ViewsInboxSettingsSection.swift:29-30 (approved by the owner on 20 Dec 2026, with the Privacy Policy #smart-inbox), :123 -->
     <string name="inbox_settings_consent_title">Let ClearList Read What You Send?</string>
-    <string name="inbox_settings_consent_message">To file a booking, receipt, recipe or link you send, ClearList reads it with an AI service. It keeps the original for 30 days, and nothing is filed until you confirm it, unless you turn on automatic filing. You can withdraw this at any time.</string>
+    <string name="inbox_settings_consent_message">ClearList sends what you share with Smart Inbox to Anthropic, our AI provider, to read and sort it. We remove the personal details we can, but some may still be shared, including any health or other sensitive details. Nothing is filed until you confirm it, unless you turn on automatic filing. By agreeing, you consent to this. You can change this in Settings.</string>
     <string name="inbox_settings_consent_agree">Agree and Turn On</string>
     <!-- ViewsInboxSettingsSection.swift:135, :31 -->
     <string name="inbox_settings_delete_title">Delete Smart Inbox Data?</string>

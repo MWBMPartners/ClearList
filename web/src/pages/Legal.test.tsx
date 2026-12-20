@@ -25,6 +25,27 @@ describe("draft policy", () => {
     expect(deletion).toBeGreaterThan(backup);
     expect(html).toContain("permissions the owner chose");
   });
+  it("publishes the approved Smart Inbox section with every UK GDPR element it needs (owner-approved 20 Dec 2026)", () => {
+    const html = renderToString(<MemoryRouter><PrivacyPage /></MemoryRouter>);
+    expect(html).toContain('id="smart-inbox"');
+    for (const phrase of [
+      "Anthropic, our AI provider",
+      "some personal information may still be shared with Anthropic",
+      "don&#x27;t allow Anthropic to train its models",
+      "within 30 days",
+      "UK International Data Transfer Addendum to the EU Standard Contractual Clauses",
+      "Article 6(1)(b)", "Article 6(1)(a)", "Article 9(2)(a)", "Article 6(1)(f)",
+      "You can withdraw in Settings at any time",
+      "legal or similarly significant effects",
+      "Information Commissioner&#x27;s Office",
+      "we will reply within one month",
+      "aged 18 and over",
+    ]) {
+      expect(html, phrase).toContain(phrase);
+    }
+    // The no-promises rule (owner, 18 Dec 2026): never claim every personal detail is removed before the AI provider.
+    expect(html).not.toMatch(/all (personal )?details are removed|never reach(es)? Anthropic|blacked out before/i);
+  });
   it("keeps the unapproved wording in source so it can be approved later", () => {
     expect(legalSource).toContain("<DraftPolicy>");
     expect(legalSource).toContain("If you import a booking");
