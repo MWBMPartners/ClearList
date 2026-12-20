@@ -6,12 +6,12 @@ Nothing on this branch has been looked at on a real phone or watch. The simulato
 
 ## Production (each a separate yes, in this order)
 
-1. **Migrations.** Apply `20261220100000_live_activities.sql` and `20261220100100_join_codes.sql`. They aren't applied anywhere yet.
+1. **Migrations. DONE on 20 Dec 2026 at 03:22 UTC** (owner's yes), right after the day's backup; see `supabase/ROLLOUT.md`. Apply `20261220100000_live_activities.sql` and `20261220100100_join_codes.sql`.
    - Both are additive and safe to re-run, and today's apps never call anything in them.
    - They go after the list-groups migrations, which are already live.
    - Before the push, the same compatibility check as on 18 and 19 Dec runs: the live code's test suite on the migrated schema. The push uses the day's 03:22 UTC backup as its fallback.
    - Details: `supabase/ROLLOUT.md`, "Live Activities and join codes".
-2. **The `list-notify` function.** Deploy it straight after the migrations.
+2. **The `list-notify` function. DONE: v14 deployed on 20 Dec 2026 at 03:22 UTC.** Deploy it straight after the migrations.
    - It adds the kind `progress`: other members' ticks update a shopping Live Activity (iPhone) or the ongoing shopping notice (Android) with counts only, never item names.
    - It needs no new secret. The existing APNs `.p8` key also serves the Live Activity topic.
    - `inbox-worker` bundles the same changed push code, but its behaviour doesn't change. It can wait for its next deploy.
@@ -30,12 +30,12 @@ Nothing on this branch has been looked at on a real phone or watch. The simulato
      - the privacy wording;
      - the Watch's Sign in with Apple entitlement;
      - device tests of sign-in, join with a code, and a child's tick waiting for approval.
-5. **The minimum watchOS is now 26.2** (it was 9.6), as the design set out for complications, double-tap and the new layouts. Watches that can't run watchOS 26.2 stop getting Watch app updates.
+5. **The minimum watchOS is now 26.2** (it was 9.6), as the design set out for complications, double-tap and the new layouts. Watches that can't run watchOS 26.2 stop getting Watch app updates. **Accepted by the owner on 20 Dec 2026** ("I'm okay with only supporting the current watchOS").
 6. **The Watch app icon stays the same in every style.** watchOS has no way to change an app's icon (checked in the watchOS 27.3 SDK). The Wear launcher icon does follow the phone's style.
 
 ## Privacy text
 
-7. **The privacy policy should mention Live Activity push tokens.**
+7. **The privacy policy should mention Live Activity push tokens.** **Done in the repo on 20 Dec 2026, at the owner's request:** `web/src/pages/Legal.tsx`, the published paragraph `#live-updates` under Notifications. It reaches the live site only when the website is published, which needs the "Deploy website" workflow; that is blocked while GitHub Actions can't start because of billing.
    - While a shopping Live Activity or notice runs on a shared list, ClearList keeps the device's push token, the activity's token (iPhone) and the list ids for at most 12 hours.
    - Apple and Google carry counts only.
    - The account export lists the registrations, never the tokens.

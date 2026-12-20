@@ -27,6 +27,19 @@
 > - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
 > - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
 >
+> **The widgets migrations were applied to production on 20 December 2026 at 03:22 UTC** (owner: "Yes apply the new database migrations and deploy updated list notify function"; PR #29 merged at `35b50c6c6`).
+> - Migrations: `20261220100000_live_activities` and `20261220100100_join_codes`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, seconds after the day's 03:22 UTC backup completed (03:22:26). The dry run listed exactly these two, and the history now matches all 77 versions.
+> - Before the push:
+>   - the live code's (`caab46956`) suite on the migrated schema passed 1922/1926;
+>   - the 4 failures are harness: two exploit replays whose skip lists predate the new `accept_invite` (`main`'s tests add `20261220100100` to them), the rollout list, and the GDPR seeding of the new table;
+>   - `main` passed 1958/1958.
+> - `list-notify` v14 (kind `progress`) was deployed straight after, at 03:22:35 UTC. It answers 401 without a session.
+> - Afterwards:
+>   - `clearlist_register_live_activity`, `clearlist_end_live_activity`, `clearlist_create_join_code`, `clearlist_redeem_join_code` and the service-role `clearlist_prepare_live_update` answer 401 `42501` to anon;
+>   - `accept_invite` still answers 401 `42501`, and an unknown function answers 404 `PGRST202`.
+> - The standalone-watch switch stays off (`clearlist_watch_settings.standalone = false`), so both join-code RPCs refuse with `0A000 join_codes_off`.
+> - Only step B (export-gated) is pending.
+>
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
 > - Before the push:
@@ -37,7 +50,7 @@
 > - Afterwards:
 >   - every new RPC (`clearlist_set_list_rules`, `_item_history`, `_review_ticks`, `_restore_items`, `_empty_item_history`, `_group_add_list`, `_group_remove_list`) answers 401 `42501` to anon;
 >   - today's `clearlist_register_push_device` calls still resolve.
-> - The widgets migrations (`20261220100000`, `20261220100100`) are NOT applied.
+> - The widgets migrations followed on 20 December (above).
 >
 > **The changed Edge functions were deployed on 18 December 2026 at 18:48 UTC** (owner: "finish everything you can without me", after "deploy those functions next?").
 > - Deployed with `--use-api` from `claude/gdpr-sweep` at `387f00df`, which is `main` merged in, with PRs #24 and #27.
@@ -311,8 +324,8 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. All but the last twenty-two are live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
-# 20261219100000_list_groups and 20261219100100_item_rules_history (NOT APPLIED: the owner
-# applies them, "List groups" below), the Smart Inbox files
+# 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
+# see "List groups" below), the Smart Inbox files
 # 20261218100000_inbox_core, 20261218100100_inbox_queue_ledger,
 # 20261218100200_inbox_device_rpcs, 20261218100300_inbox_worker,
 # 20261218110000_inbox_rules, 20261218110100_inbox_reconcile,
@@ -323,8 +336,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # GDPR sweep's 20261218140000_push_e2e_keys, 20261218150000_gdpr_account_erasure,
 # 20261218150100_gdpr_inbox_minimise, 20261218150200_gdpr_account_export,
 # 20261218150300_gdpr_personal_backup_prune and 20261218160000_inbox_known_names, and the widgets
-# files 20261220100000_live_activities and 20261220100100_join_codes (NOT APPLIED: the owner
-# applies them, "Live Activities and join codes" below):
+# files 20261220100000_live_activities and 20261220100100_join_codes (applied on 20 Dec 2026,
+# see "Live Activities and join codes" below):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -986,11 +999,10 @@ l.id HAVING count(*) > 1 OR bool_and(s.user_id <> l.user_id);` returns nothing).
 
 #### List groups, item rules and the history (`20261219100000`, `20261219100100`)
 
-**NOT APPLIED.** `20261219100000_list_groups` and `20261219100100_item_rules_history`
+**APPLIED on 19 December 2026 at 03:25 UTC, with `list-notify` v13 (see the top of this file).** `20261219100000_list_groups` and `20261219100100_item_rules_history`
 (docs/groups/DESIGN.md §3; API_CONTRACT §2.1, §2.2, §2.5, §3.1, §3.2, §3.12, §3.28, §3.31–§3.42, §5.3,
 §5.7, §5.23, §8, §12; tests `groups-*.test.mjs`, `item-rules.test.mjs`, `list-rules.test.mjs`,
-`history-purge.test.mjs`, `list-notify-groups.test.mjs`) stay unapplied until the owner says so (scope
-37). Both are step A: non-destructive, re-runnable, safe under the apps released today.
+`history-purge.test.mjs`, `list-notify-groups.test.mjs`) were applied together (scope 37). Both are step A: non-destructive, re-runnable, safe under the apps released today.
 
 **Edited in place on 19 December 2026 (GB-02), before any apply.** `20261219100000_list_groups` gained
 `grocery_lists_group_touch`: a list joining or leaving a live group now touches the group's row in the same
@@ -1053,9 +1065,9 @@ Rollback: none needed for the apps (every change is additive for them). To stop 
 
 #### Live Activities and join codes (`20261220100000`, `20261220100100`)
 
-**NOT APPLIED.** `20261220100000_live_activities` (docs/widgets/DESIGN.md §7.1, P3-S1; API_CONTRACT §2.9, §3.4a,
+**APPLIED on 20 December 2026 at 03:22 UTC, with `list-notify` v14 (see the top of this file).** `20261220100000_live_activities` (docs/widgets/DESIGN.md §7.1, P3-S1; API_CONTRACT §2.9, §3.4a,
 §3.12 kind `progress`, §12; tests `live-activities.test.mjs`, `list-notify-progress.test.mjs`, and the GDPR erasure,
-export, log and third-party tests) stays unapplied, and the `list-notify` that uses it undeployed, until the owner says so.
+export, log and third-party tests) went first, and the `list-notify` that uses it straight after.
 Step A: non-destructive, re-runnable (`IF NOT EXISTS`, `CREATE OR REPLACE`, `DROP … IF EXISTS`), and safe under the
 apps released today, which never call any of it.
 
@@ -1084,7 +1096,7 @@ After apply: `SELECT count(*) FROM clearlist_live_activities WHERE expires_at < 
 small (expired rows are swept lazily, by the next registration of the same person and by every progress
 preparation). Rollback for the apps: none needed (additive).
 
-**`20261220100100_join_codes` (NOT APPLIED;** DESIGN §7.6, P3-S3; API_CONTRACT §2.9, §3.1, §3.43, §3.44; test
+**`20261220100100_join_codes` (APPLIED 20 Dec 2026;** DESIGN §7.6, P3-S3; API_CONTRACT §2.9, §3.1, §3.43, §3.44; test
 `join-codes.test.mjs`, and the GDPR erasure and export tests**).** Push it with, or after, `20261220100000`. Step A:
 non-destructive and re-runnable. It adds:
 - **The switch, OFF:** `clearlist_watch_settings` (one row, `standalone = false`). While it is off, the two join-code
