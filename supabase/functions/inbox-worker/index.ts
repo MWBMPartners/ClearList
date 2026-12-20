@@ -11,7 +11,8 @@
  *     'inbox_worker_secret' is used until the cron secret exists);
  *   - inbox-ingest and inbox-api after an import joins the instant lane (_shared/inbox/kick.ts);
  *   - the app, when it comes to the foreground, through inbox-api {"op":"kick"}.
- * SECRETS   INBOX_WORKER_SECRET (the kick secret of inbox-ingest and inbox-api) and INBOX_CRON_SECRET (pg_cron's): at least one
+ * SECRETS   INBOX_REF_KEY (at least 32 characters; the reference hashes' HMAC key, P1-L14): without it every call is 503.
+ *           INBOX_WORKER_SECRET (the kick secret of inbox-ingest and inbox-api) and INBOX_CRON_SECRET (pg_cron's): at least one
  *           is required, or every call is 503 unconfigured. Once INBOX_CRON_SECRET is set, INBOX_WORKER_SECRET starts
  *           `instant` passes only (S1-M2 step 3); until then it starts any mode.
  *           INBOX_MODEL_MODE=live and ANTHROPIC_API_KEY (optional, both needed): live model calls, only once budget B4 is
@@ -39,6 +40,7 @@ import { createWorkerHandler } from "./handler.ts";
 import { createThrottledNotify, supabaseNotifyStore } from "./notify.ts";
 import { pushPolicy } from "../_shared/push-e2e.ts";
 import { WorkerStore } from "./store.ts";
+import { configureRefKey, MIN_REF_KEY_LENGTH } from "../_shared/inbox/reconcile.ts";
 
 // Deno's types don't declare EdgeRuntime; Supabase's runtime defines it. Without it (local serve) the pass runs unawaited.
 const edge = (globalThis as unknown as { EdgeRuntime?: { waitUntil(task: Promise<unknown>): void } }).EdgeRuntime;
@@ -59,9 +61,16 @@ const notify = createThrottledNotify(() => ({
   log: line => console.log(JSON.stringify(line)),
 }));
 
+// INBOX_REF_KEY (P1-L14): reconciliation keys every reference hash with it. Without it, or too short, the handler gets no
+// secrets, so every call answers 503 "not configured" and no import is processed.
+const refKeySecret = Deno.env.get("INBOX_REF_KEY") ?? "";
+const refKeyReady = refKeySecret.length >= MIN_REF_KEY_LENGTH;
+if (refKeyReady) configureRefKey(refKeySecret);
+else console.error("inbox-worker: INBOX_REF_KEY is not set or too short; every call answers 503");
+
 Deno.serve(createWorkerHandler({
-  secret: Deno.env.get("INBOX_WORKER_SECRET") ?? "",
-  cronSecret: Deno.env.get("INBOX_CRON_SECRET") ?? "",
+  secret: refKeyReady ? Deno.env.get("INBOX_WORKER_SECRET") ?? "" : "",
+  cronSecret: refKeyReady ? Deno.env.get("INBOX_CRON_SECRET") ?? "" : "",
   background: start => { const task = start(); if (edge) edge.waitUntil(task); },
   worker: () => ({
     store: new WorkerStore(serviceAdapter),

@@ -57,7 +57,7 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
 | P1-L11 | Low | Deploy scripts | An option given last loops forever; credentials on argv; a Vault literal | Fixed (loop S2-18; argv and Vault S2-22) |
 | P1-L12 | Low | Worker secrets | Nothing stops the cron secret equalling the kick secret | Fixed (S2-22) |
 | P1-L13 | Low | SQL | A service-role writer can store `approved` with policy `review` | Fixed (S2-22), in the writer |
-| P1-L14 | Low | Reconcile | The "keyed" reference hashes have no key | Open: owner decision, with P1-M3 |
+| P1-L14 | Low | Reconcile | The "keyed" reference hashes have no key | Fixed (20 Dec 2026, owner's choice): HMAC under `INBOX_REF_KEY` |
 | P1-L15 | Low | Notifier | Only the first 200 owners by id are ever notified | Fixed (S2-22) |
 | P1-L16 | Low | Safari, intents | Guest-mode captures are kept on the device and never sent | Fixed (S2-22): refused, and any left are purged |
 | P1-I1 to P1-I11 | Info | | See "Information" | |
@@ -208,6 +208,7 @@ Batch S2-18, 18 December 2026, worktree `local/inbox-sec2` (from `claude/smart-i
   - A booking reference has about 31 bits (6 characters). Anyone with a database copy recovers it in seconds from the hash and the owner id. The same holds for a receipt's merchant, day and total.
   - So the hashes don't keep references private after the body purge, as the docs imply. They are service-role only and never exported.
   - **Fix (owner decision, with P1-M3):** an HMAC with a server secret (`INBOX_REF_KEY`). Every hash would change, so it must ship before the inbox does, or come with a re-key.
+  **Fixed (20 Dec 2026, the owner chose to key them before launch):** `keyedHash` is HMAC-SHA256 under the function secret `INBOX_REF_KEY` (label `clearlist-inbox-ref-v2`, at least 32 characters). Without the key it refuses, and `inbox-worker` answers 503 to every call, so nothing is ever hashed the old way. The inbox held no data, so no re-key was needed. Tests: `inbox-ref-hmac.test.mjs` and the updated stored-hash check in `inbox-reconcile.test.mjs`.
 - **P1-L15. Only the first 200 owners by id are ever notified.** `inbox_notify_owners` orders by `owner_id` and cuts at `p_limit` (200) before it filters (`20261218120100:62-71`). With more eligible accounts, those with later ids never get a digest or an urgent alert. It isn't a leak, but it does break alerts. **Fix (backend follow-up):** a cursor that rotates, or `ORDER BY` the last notification.
   **Fixed (S2-22):** `inbox_notify_owners` filters to accounts that want a digest or an alert before it cuts at `p_limit`, starts after the last account the previous call returned (`inbox_notify_cursor`, one row) and wraps around, so every eligible account is reached over successive passes. Tests: `inbox-p1-lows.test.mjs`.
 - **P1-L16. Guest-mode captures are kept on the device and never sent.** In guest mode (sign-in skipped), the Safari extension, the intent and the share path save under `guest`. The popup says "Saved on device. ClearList sends it when it can.", but nothing ever sends or removes them (`forget` skips guest, `ServicesSupabaseManager.swift:913`). **Fix (iOS, with P1-M2):** refuse captures for `guest`, with a "Sign in to use Smart Inbox" answer.

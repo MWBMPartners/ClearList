@@ -2,6 +2,7 @@
 // 20261218120000_inbox_s1_fixes): one regression test per finding fixed here, each of which fails on the code before its
 // fix. The end-to-end cases (Free after 4, the consent resume, an amendment through reconcile) are in inbox-e2e.test.mjs.
 // PGlite, no network, no secrets, no real model.
+import "./inbox-test-ref-key.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";

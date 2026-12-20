@@ -106,10 +106,11 @@ if [ -n "$REF" ]; then
     # The two worker secrets must differ (P1-L12): the digests are compared and never printed.
     DIG_W="$(printf '%s\n' "$SL" | awk -F'|' 'NF>=2 { n=$1; d=$2; gsub(/[[:space:]]/,"",n); gsub(/[[:space:]]/,"",d); if (n == "INBOX_WORKER_SECRET") print d }')"
     DIG_C="$(printf '%s\n' "$SL" | awk -F'|' 'NF>=2 { n=$1; d=$2; gsub(/[[:space:]]/,"",n); gsub(/[[:space:]]/,"",d); if (n == "INBOX_CRON_SECRET") print d }')"
-    for want in INBOX_WORKER_SECRET INBOX_CRON_SECRET INBOX_MODEL_MODE ANTHROPIC_API_KEY; do
+    for want in INBOX_WORKER_SECRET INBOX_CRON_SECRET INBOX_REF_KEY INBOX_MODEL_MODE ANTHROPIC_API_KEY; do
       if printf '%s\n' "$NAMES" | grep -qx "$want"; then echo "  set      $want"; else
         case "$want" in
           INBOX_WORKER_SECRET) bad "INBOX_WORKER_SECRET is not set (the worker answers 503 unconfigured)" ;;
+          INBOX_REF_KEY) bad "INBOX_REF_KEY is not set (the reference hashes' HMAC key, P1-L14: the worker answers 503 unconfigured without it)" ;;
           INBOX_CRON_SECRET) warn "INBOX_CRON_SECRET is not set (the one worker secret still starts every mode; set it so a leaked ingest secret can't drive the batch lanes)" ;;
           *) warn "$want is not set (fine while the model is simulated; required for INBOX_MODEL_MODE=live)" ;;
         esac

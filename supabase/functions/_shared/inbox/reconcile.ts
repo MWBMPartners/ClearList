@@ -38,13 +38,27 @@ export type EntityKind = "booking" | "receipt";
 export type RefKind = "ref" | "content" | "receipt";
 export type RefKey = { kind: RefKind; hash: string };
 
-const HASH_LABEL = "clearlist-inbox-ref-v1";
-/** SHA-256 (hex) of the owner, the kind and the value: the same reference of two owners hashes apart, and no raw
- *  reference is stored by reconciliation. */
+// v2 (SECURITY_REVIEW_P1.md P1-L14): an HMAC under the server secret INBOX_REF_KEY. v1 was a plain SHA-256, so a short
+// booking reference could be recovered from a database copy and the owner id; v1 never reached production data.
+const HASH_LABEL = "clearlist-inbox-ref-v2";
+/** The shortest INBOX_REF_KEY accepted (a 32-byte key written as hex is 64 characters). */
+export const MIN_REF_KEY_LENGTH = 32;
+let refKey: Promise<CryptoKey> | null = null;
+
+/** Loads INBOX_REF_KEY, the server secret every reference hash is keyed with. inbox-worker calls it once per isolate,
+ *  before serving; without it [keyedHash] refuses, so nothing is ever hashed without the key. */
+export function configureRefKey(secret: string): void {
+  if (secret.length < MIN_REF_KEY_LENGTH) throw new Error(`INBOX_REF_KEY must be at least ${MIN_REF_KEY_LENGTH} characters`);
+  refKey = crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
+
+/** HMAC-SHA256 (hex) under INBOX_REF_KEY of the owner, the kind and the value: the same reference of two owners hashes
+ *  apart, no raw reference is stored by reconciliation, and without the key a hash says nothing about its reference. */
 export async function keyedHash(owner: string, kind: RefKind, value: string): Promise<string> {
+  if (!refKey) throw new Error("INBOX_REF_KEY is not configured: reference hashes are refused");
   const data = new TextEncoder().encode(`${HASH_LABEL}\u0000${owner.toLowerCase()}\u0000${kind}\u0000${value}`);
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
-  return [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", await refKey, data));
+  return [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** A reference as it is keyed: upper-case letters and digits only ("wt-71204" and "WT 71204" are one reference). */

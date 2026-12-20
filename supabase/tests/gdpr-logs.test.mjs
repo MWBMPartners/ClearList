@@ -2,6 +2,7 @@
 // input on its happy path and its failure paths (malformed input, provider 4xx/5xx, timeouts, thrown exceptions, database
 // errors), console is captured, and the output is scanned for persona canaries (gdpr/scan.mjs), credentials and raw bodies.
 // The console inventory (docs/gdpr/BASELINE_3P_LOGS.md) is pinned too: a new console call fails until it is reviewed.
+import "./inbox-test-ref-key.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -71,7 +72,7 @@ const KNOWN_RAW_INTERPOLATIONS = new Set([]);
 
 test("console inventory: the calls are the reviewed ones, and none interpolates anything but codes", () => {
   const calls = consoleCalls();
-  assert.equal(calls.length, 59, "a console call was added or removed: review it, then update this count and BASELINE_3P_LOGS.md");
+  assert.equal(calls.length, 60, "a console call was added or removed: review it, then update this count and BASELINE_3P_LOGS.md");
   const raw = new Set();
   for (const [file, args] of calls) {
     for (const m of args.matchAll(/\$\{([^}]*)\}/g)) if (!SAFE_INTERPOLATIONS.has(m[1].trim())) raw.add(`${file}: ${m[1].trim()}`);

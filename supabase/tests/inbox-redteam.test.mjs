@@ -9,6 +9,7 @@
 //   export, delete another account's rows and objects are never exported, deleted or queued for purge;
 //   scripts        P1-L11: an option given last refuses at once instead of looping.
 // PGlite and pure functions only: no network, no model, no secret.
+import "./inbox-test-ref-key.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";

@@ -6,8 +6,9 @@
 //
 // `processImport` below does what the worker (S1-08) is to do at CONTRACT §13's hook points: reconcile before the paid
 // step, run the router (or routeChange) only when told to, reconcile again, store the action, record the link.
+import { TEST_REF_KEY } from "./inbox-test-ref-key.mjs";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { proposeFor, SLICE_ADAPTERS } from "../functions/_shared/inbox/adapters/index.ts";
@@ -257,8 +258,10 @@ test("an amendment updates the booking without duplicating it: trip.update_plans
   assert.ok(!JSON.stringify(snap).includes("ZK4M9P"), "no raw reference in the snapshot");
   // Not even the reference's hash is a plain hash of it: it is keyed by the owner.
   const refs = (await f.db.query("SELECT ref_kind, ref_hash FROM inbox_entity_refs WHERE entity_id = $1", [flight.recorded.entity])).rows;
-  assert.ok(refs.some((r) => r.ref_kind === "ref" && r.ref_hash === sha256(`clearlist-inbox-ref-v1\u0000${owner}\u0000ref\u0000ZK4M9P`)));
+  // The stored hash is the HMAC under INBOX_REF_KEY (P1-L14), never the reference itself, its plain digest or v1's.
+  assert.ok(refs.some((r) => r.ref_kind === "ref" && r.ref_hash === createHmac("sha256", TEST_REF_KEY).update(`clearlist-inbox-ref-v2\u0000${owner}\u0000ref\u0000ZK4M9P`).digest("hex")));
   assert.ok(!refs.some((r) => r.ref_hash === sha256("ZK4M9P")));
+  assert.ok(!refs.some((r) => r.ref_hash === sha256(`clearlist-inbox-ref-v1\u0000${owner}\u0000ref\u0000ZK4M9P`)));
 }));
 
 test("an amendment that moves the dates, or reaches a plan the device hasn't applied, waits for review", () => withFixture(async (f) => {
