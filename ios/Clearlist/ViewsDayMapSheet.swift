@@ -52,7 +52,7 @@ struct DayMapSheet: View {
 
     var body: some View {
         let items = TripPlanEdits.plans(of: stop, on: day)
-        let plans = items.map(DayMapPlan.init)
+        let plans = items.map { DayMapPlan($0) }
         let pins = DayMap.pins(plans, defaultMode: TravelDefaults.mode)
         let byID = Dictionary(items.map { ($0.id.uuidString.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         let next = DayMap.nextStop(pins, isToday: isToday, now: now)

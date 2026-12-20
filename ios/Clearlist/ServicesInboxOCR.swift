@@ -121,8 +121,9 @@ nonisolated enum InboxOCR {
             request.automaticallyDetectsLanguage = true
             let done = DispatchSemaphore(value: 0)
             nonisolated(unsafe) var succeeded = false
+            let box = OCRRequestBox(request: request)
             DispatchQueue.global(qos: .userInitiated).async {
-                autoreleasepool { succeeded = (try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])) != nil }
+                autoreleasepool { succeeded = (try? VNImageRequestHandler(cgImage: image, options: [:]).perform([box.request])) != nil }
                 done.signal()
             }
             if done.wait(timeout: .now() + max(0.1, deadline.timeIntervalSinceNow)) == .timedOut {
@@ -170,4 +171,10 @@ nonisolated enum InboxOCR {
         }
         return sorted.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
+}
+
+/// Carries a text request to the worker queue. The request isn't Sendable, but Vision lets another thread `cancel()`
+/// a running request, and nothing else reads it until the semaphore says the work is done.
+private nonisolated struct OCRRequestBox: @unchecked Sendable {
+    let request: VNRecognizeTextRequest
 }

@@ -277,12 +277,12 @@ final class WatchStandaloneClient {
     /// The refresh in progress: Supabase rotates refresh tokens, so callers share one (§1.2).
     private var refreshing: Task<WatchSession, Error>?
 
-    init(transport: WatchTransport = URLSessionWatchTransport(), store: WatchSessionStore = WatchKeychain(),
+    init(transport: WatchTransport? = nil, store: WatchSessionStore? = nil,
          now: @escaping () -> Date = { .now }) {
-        self.transport = transport
-        self.store = store
+        self.transport = transport ?? URLSessionWatchTransport()
+        self.store = store ?? WatchKeychain()
         self.now = now
-        session = store.load()
+        session = self.store.load()
     }
 
     var isSignedIn: Bool { session != nil }
@@ -442,7 +442,7 @@ final class WatchStandaloneClient {
         guard let me = userID else { throw WatchClientError.notSignedIn }
         let body: [String: Any] = ["is_checked": checked,
                                    "checked_at": checked ? WatchTimestamps.string(now()) : NSNull(),
-                                   "checked_by": checked ? (checkedBy ?? NSNull()) : NSNull()]
+                                   "checked_by": checked ? (checkedBy.map { $0 as Any } ?? NSNull()) : NSNull()]
         let data = try await send("PATCH", path: "/rest/v1/list_items?id=eq.\(itemID.lowercased())&deleted_at=is.null&select=id,is_checked,tick_pending_by,crossed_out_at",
                                   body: try JSONSerialization.data(withJSONObject: body), prefer: "return=representation")
         guard let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { throw WatchClientError.badReply }

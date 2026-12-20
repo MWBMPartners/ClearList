@@ -161,7 +161,7 @@ import Testing
         let transport = Transport(reply: try json(sample))
         let session = SupabaseSession(accessToken: "token", refreshToken: "refresh", expiresAt: Date().addingTimeInterval(3600),
                                       userId: "u1")
-        let manager = SupabaseManager(transport: { await transport.handle($0) }, session: session)
+        let manager = SupabaseManager(transport: { transport.handle($0) }, session: session)
         var requests: [URLRequest] { transport.requests }
 
         let response = try await manager.parseBill(imageBase64: "/9j/AA==", currencyHint: "EUR")

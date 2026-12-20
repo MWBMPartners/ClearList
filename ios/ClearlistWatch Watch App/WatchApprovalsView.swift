@@ -76,7 +76,7 @@ struct WatchApprovalRow: View {
 
     /// "by Sam · Chores": who ticked it, and the list.
     private var caption: String {
-        let who = ListWidgetModel.firstWord(row.item.pendingBy).map(WatchCopy.by)
+        let who = ListWidgetModel.firstWord(row.item.pendingBy).map { WatchCopy.by($0) }
         return [who, row.list.name].compactMap { $0 }.joined(separator: " · ")
     }
 

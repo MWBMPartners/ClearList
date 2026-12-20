@@ -203,7 +203,7 @@ struct TripPlanOps {
 
     func shift(_ item: ListItem, by delta: Int) {
         guard ListViewSafety.isAvailable(item, in: context) else { return }
-        withAnimation { TripPlanEdits.shift(item, by: delta, in: stop, zone: zone) }
+        withAnimation { _ = TripPlanEdits.shift(item, by: delta, in: stop, zone: zone) }
         try? context.save()
     }
 

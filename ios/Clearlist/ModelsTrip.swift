@@ -18,7 +18,7 @@
 import Foundation
 import SwiftData
 
-enum TripLayout {
+nonisolated enum TripLayout {
     /// `layout` of a trip or a stop.
     static let itinerary = "itinerary"
     /// The archive reason a stop is filed with (older iPhones print it in their Archive).

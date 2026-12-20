@@ -97,15 +97,15 @@ private func said(_ result: some ProvidesDialog) -> String {
         defer { box.restore() }
         box.store([list("Groceries", items: [item("Milk")])])
 
-        func readList() async throws { var i = ReadListIntent(); i.listName = "Groceries"; _ = try await i.perform() }
-        func summary() async throws { var i = GetListSummaryIntent(); i.listName = "Groceries"; _ = try await i.perform() }
-        func addItems() async throws { var i = AddItemsToListIntent(); i.listName = "Groceries"; i.itemNames = "eggs"; _ = try await i.perform() }
-        func addGrocery() async throws { var i = AddToGroceryListIntent(); i.itemNames = "eggs"; _ = try await i.perform() }
-        func checkOne() async throws { var i = CheckOffItemIntent(); i.itemName = "Milk"; _ = try await i.perform() }
-        func checkMany() async throws { var i = CheckOffItemsIntent(); i.listName = "Groceries"; i.itemNames = "Milk"; _ = try await i.perform() }
-        func create() async throws { var i = CreateListIntent(); i.listName = "X"; _ = try await i.perform() }
-        func pack() async throws { var i = GeneratePackingListIntent(); i.destination = "Rome"; _ = try await i.perform() }
-        func price() async throws { var i = GetItemPriceHistoryIntent(); i.itemName = "milk"; _ = try await i.perform() }
+        func readList() async throws { let i = ReadListIntent(); i.listName = "Groceries"; _ = try await i.perform() }
+        func summary() async throws { let i = GetListSummaryIntent(); i.listName = "Groceries"; _ = try await i.perform() }
+        func addItems() async throws { let i = AddItemsToListIntent(); i.listName = "Groceries"; i.itemNames = "eggs"; _ = try await i.perform() }
+        func addGrocery() async throws { let i = AddToGroceryListIntent(); i.itemNames = "eggs"; _ = try await i.perform() }
+        func checkOne() async throws { let i = CheckOffItemIntent(); i.itemName = "Milk"; _ = try await i.perform() }
+        func checkMany() async throws { let i = CheckOffItemsIntent(); i.listName = "Groceries"; i.itemNames = "Milk"; _ = try await i.perform() }
+        func create() async throws { let i = CreateListIntent(); i.listName = "X"; _ = try await i.perform() }
+        func pack() async throws { let i = GeneratePackingListIntent(); i.destination = "Rome"; _ = try await i.perform() }
+        func price() async throws { let i = GetItemPriceHistoryIntent(); i.itemName = "milk"; _ = try await i.perform() }
         let calls: [(String, () async throws -> Void)] = [
             ("readList", readList), ("summary", summary), ("addItems", addItems), ("addGrocery", addGrocery),
             ("checkOne", checkOne), ("checkMany", checkMany), ("create", create), ("pack", pack), ("price", price),
@@ -136,7 +136,7 @@ private func said(_ result: some ProvidesDialog) -> String {
             guard case .featureDisabled("Reading lists") = error else { Issue.record("\(error)"); return }
         }
         box.set(AISettings.addingItemsKey, false)
-        var add = AddToGroceryListIntent(); add.itemNames = "eggs"
+        let add = AddToGroceryListIntent(); add.itemNames = "eggs"
         await #expect(throws: AIPermissionError.self) { _ = try await add.perform() }
         #expect(try AppGroupService.readQueue(accountScope: scope).isEmpty)
     }
@@ -152,7 +152,7 @@ private func said(_ result: some ProvidesDialog) -> String {
             list("Blank"),
             list("One", items: [item("Salt")]),
         ])
-        var read = ReadListIntent()
+        let read = ReadListIntent()
         read.listName = "party"
         #expect(said(try await read.perform()) == "🛒 Party — 3 items remaining: \(spokenList(["Cake", "Candles", "Balloons"])).")
         read.listName = "Done"
@@ -169,7 +169,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         box.store([list("Groceries"), list("Trip")])
-        var read = ReadListIntent()
+        let read = ReadListIntent()
         read.listName = "Garden"
         #expect(said(try await read.perform()) == "No list named 'Garden' found. Available: 🛒 Groceries, 🛒 Trip")
         box.store([])
@@ -180,7 +180,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         box.store([list("Shared", readOnly: true, items: [item("Tea"), item("Jam")])])
-        var read = ReadListIntent()
+        let read = ReadListIntent()
         read.listName = "Shared"
         #expect(said(try await read.perform()) == "🛒 Shared — 2 items remaining: Tea and Jam.")
     }
@@ -189,7 +189,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         box.store([list("Mix", items: [item("a", checked: true), item("b"), item("c")]), list("One", items: [item("x")]), list("Empty")])
-        var summary = GetListSummaryIntent()
+        let summary = GetListSummaryIntent()
         summary.listName = "Mix"
         #expect(said(try await summary.perform()) == "🛒 Mix: 3 items total, 1 done (33% complete).")
         summary.listName = "Empty"
@@ -226,7 +226,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         do { _ = try await ReadGroceryListIntent().perform() }
         catch { #expect(error.localizedDescription == "No grocery list found. Open ClearList first to sync your lists.") }
         box.store([list("Trip", readOnly: true)])
-        var add = AddToGroceryListIntent(); add.itemNames = "milk"
+        let add = AddToGroceryListIntent(); add.itemNames = "milk"
         do { _ = try await add.perform(); Issue.record("wrote to a view-only list") }
         catch { #expect(error.localizedDescription == "Your lists are view-only, so nothing was changed. Open ClearList to refresh your access.") }
         #expect(try AppGroupService.readQueue(accountScope: scope).isEmpty)
@@ -270,7 +270,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         box.store([list("Shared", readOnly: true), list("Groceries")])
-        var add = AddItemsToListIntent()
+        let add = AddItemsToListIntent()
         add.listName = "Shared"; add.itemNames = "milk"
         await #expect(throws: ClearlistIntentError.self) { _ = try await add.perform() }
         #expect(try AppGroupService.readQueue(accountScope: scope).isEmpty)
@@ -293,7 +293,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         box.store([list("Groceries")])
-        var add = AddItemsToListIntent()
+        let add = AddItemsToListIntent()
         add.listName = "Groceries"; add.itemNames = " , ,"
         do { _ = try await add.perform(); Issue.record("accepted blank names") }
         catch { #expect(error.localizedDescription == "No item names were provided.") }
@@ -304,7 +304,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         box.store([list("Groceries")])
-        var add = AddToGroceryListIntent()
+        let add = AddToGroceryListIntent()
         add.itemNames = "milk"
         #expect(said(try await add.perform()) == "Added milk to 🛒 Groceries.")
         add.itemNames = "eggs, bread"
@@ -318,7 +318,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         box.store([list("Groceries", items: [item("Milk", emoji: "🥛"), item("Bread", emoji: "")])])
-        var check = CheckOffItemIntent()
+        let check = CheckOffItemIntent()
         check.itemName = "milk"
         #expect(said(try await check.perform()) == "Checked off 🥛 Milk.")
         let toggles = try AppGroupService.readToggleQueue(accountScope: scope)
@@ -338,7 +338,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         box.store([list("Groceries", readOnly: true, items: [item("Milk")])])
-        var check = CheckOffItemIntent()
+        let check = CheckOffItemIntent()
         check.itemName = "Milk"
         await #expect(throws: ClearlistIntentError.self) { _ = try await check.perform() }
         #expect(try AppGroupService.readToggleQueue(accountScope: scope).isEmpty)
@@ -348,7 +348,7 @@ private func said(_ result: some ProvidesDialog) -> String {
         let box = try sandbox()
         defer { box.restore() }
         box.store([list("Groceries", items: [item("Milk"), item("Oat milk"), item("Eggs")]), list("Shared", readOnly: true, items: [item("Tea")])])
-        var check = CheckOffItemsIntent()
+        let check = CheckOffItemsIntent()
         check.listName = "Groceries"; check.itemNames = "milk, milk, caviar"
         // The second "milk" falls through to the next unchecked match, not the same item twice.
         #expect(said(try await check.perform()) == "Checked off milk, milk. Couldn't find: caviar.")
@@ -368,7 +368,7 @@ private func said(_ result: some ProvidesDialog) -> String {
     @Test func createListQueuesTheListAndSpeaksTheCount() async throws {
         let box = try sandbox()
         defer { box.restore() }
-        var create = CreateListIntent()
+        let create = CreateListIntent()
         create.listName = "Camping"
         #expect(said(try await create.perform()) == "Creating Camping. Open ClearList to see it.")
         create.listName = "Party"; create.listType = "todo"; create.items = "cake, candles"
@@ -387,7 +387,7 @@ private func said(_ result: some ProvidesDialog) -> String {
     @Test func packingListClampsTheDaysAndQueuesTheTrip() async throws {
         let box = try sandbox()
         defer { box.restore() }
-        var pack = GeneratePackingListIntent()
+        let pack = GeneratePackingListIntent()
         pack.destination = "Lisbon"
         #expect(said(try await pack.perform()) == "Generating a 7-day packing list for Lisbon. Open ClearList to see it.")
         pack.days = 0
@@ -484,7 +484,7 @@ private func said(_ result: some ProvidesDialog) -> String {
     @Test func priceHistorySpeaksAverageAndRange() async throws {
         let box = try sandbox()
         defer { box.restore() }
-        var price = GetItemPriceHistoryIntent()
+        let price = GetItemPriceHistoryIntent()
         price.itemName = "Milk"
         #expect(said(try await price.perform()) == "No price history found for \"Milk\". Scan receipts in ClearList to track prices.")
         let points = [1.0, 2.0, 3.0].map { AIExportPricePoint(date: .now, price: $0) }

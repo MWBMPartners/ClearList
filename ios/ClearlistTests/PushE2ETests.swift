@@ -67,7 +67,7 @@ private enum PushVectors {
         for row in PushVectors.failures {
             let opened = PushE2E.open(envelope: row["envelope"] as! [String: Any],
                                       keyForKid: PushVectors.lookup(row["keys"] as! [String]))
-            #expect(opened == nil, "\(row["name"] as! String)")
+            #expect(opened == nil, "\(row["name"] as? String ?? "")")
         }
     }
 

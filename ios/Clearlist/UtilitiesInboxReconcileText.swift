@@ -9,7 +9,7 @@
 
 import Foundation
 
-extension InboxSheetModel {
+nonisolated extension InboxSheetModel {
     static func fieldLabel(_ field: String) -> String {
         switch field {
         case "title": return "Title"

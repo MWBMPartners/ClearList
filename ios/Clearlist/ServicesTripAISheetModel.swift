@@ -54,14 +54,14 @@ final class TripAISheetModel {
     private(set) var runner: UUID?
     @ObservationIgnored private var lastGenerate: (preferences: TripAIPreferences, replaceIds: [UUID])?
 
-    init(trip: UUID, openedAtStop: UUID? = nil, store: TripAIStore = .shared,
+    init(trip: UUID, openedAtStop: UUID? = nil, store: TripAIStore? = nil,
          snapshot makeSnapshot: @escaping @MainActor () -> TripAISnapshot.Snapshot,
          hasUnsent: @escaping @MainActor () -> Bool = { false },
          memberName: @escaping (UUID) -> String? = { _ in nil },
          now: @escaping () -> Date = Date.init) {
         self.trip = trip
         self.openedAtStop = openedAtStop
-        self.store = store
+        self.store = store ?? .shared
         self.makeSnapshot = makeSnapshot
         self.hasUnsent = hasUnsent
         self.memberName = memberName

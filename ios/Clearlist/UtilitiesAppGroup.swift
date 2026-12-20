@@ -43,7 +43,7 @@ extension Notification.Name {
     /// Posted in the app process whenever a companion (Watch, Siri/App Intent, widget or
     /// Live Activity intent) has written to the App Group inbox; ContentView applies the queues.
     /// Extensions may post it too — it only reaches observers in the posting process.
-    static let companionInboxChanged = Notification.Name("clearlist.companionInboxChanged")
+    nonisolated static let companionInboxChanged = Notification.Name("clearlist.companionInboxChanged")
 }
 
 // MARK: - Shared Types
@@ -299,7 +299,7 @@ nonisolated enum BookingInbox {
 /// Where a list's event stands: still ahead, just reached (the hour after, while
 /// the countdown reads "It's time!"), or over. Shared by the app's countdown pill
 /// and the widget so both start and stop celebrating together.
-enum EventPhase: Equatable {
+nonisolated enum EventPhase: Equatable {
     case upcoming, celebrating, over
 
     static let celebrationWindow: TimeInterval = 3_600
@@ -473,7 +473,7 @@ nonisolated enum NowNextTimeline {
 // MARK: - Widget Snapshot Types
 
 /// Full list snapshot written by the main app and read by the widget extension.
-struct WidgetListSnapshot: Codable, Equatable {
+nonisolated struct WidgetListSnapshot: Codable, Equatable {
     let id:             String
     let name:           String
     let emoji:          String
@@ -577,7 +577,7 @@ struct WidgetListSnapshot: Codable, Equatable {
     }
 }
 
-struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
+nonisolated struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
     let id:       String
     let name:     String
     let emoji:    String
@@ -707,7 +707,7 @@ nonisolated struct ToggleQueueItem: Codable {
 // MARK: - Spending Summary
 
 /// Pre-computed spending data synced by the main app so Siri intents can respond without SwiftData.
-struct SpendingSummary: Codable {
+nonisolated struct SpendingSummary: Codable {
     let thisMonthTotal:    Double
     let lastMonthTotal:    Double
     let thisWeekTotal:     Double
@@ -1040,7 +1040,7 @@ nonisolated struct AppGroupInbox {
 
 /// Reads and writes the shared UserDefaults suite.
 /// Both the main app and the Share Extension use this to exchange data.
-enum AppGroupService {
+nonisolated enum AppGroupService {
 
     private static let listsKey          = "clearlist.sharedLists"
     private static let queueKey          = "clearlist.importQueue"

@@ -95,7 +95,7 @@ private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
     @Test func aRefusedRemovalComesBackAndLeavesNothingQueued() async throws {
         let (list, milk) = groceries()
         try await device.start()
-        let milkID = milk.id, listID = list.id
+        let milkID = milk.id
         device.engine.subscribe(to: list)
         await settle()
         keepsRemovals = true

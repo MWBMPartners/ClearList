@@ -416,7 +416,7 @@ struct StopAgendaView: View {
             // Only a live plan with a time can be now or next (`TripNowNext.compute`), so other days get no empty row.
             if day == today && plans.contains(where: { $0.startAt != nil && !$0.isCrossedOut }) {
                 NowNextBanner(plans: plans.map(TripPlanEdits.timedPlan), zone: zone,
-                              pins: DayMap.pins(plans.map(DayMapPlan.init), defaultMode: TravelDefaults.mode))
+                              pins: DayMap.pins(plans.map { DayMapPlan($0) }, defaultMode: TravelDefaults.mode))
                     .padding(.horizontal, 16)
             }
             let suggestions = TripAIScreen.drafts(trip: node.treeRootID, stop: node.id)

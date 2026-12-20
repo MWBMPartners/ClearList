@@ -162,7 +162,7 @@ struct WeatherAttributionRow: View {
     @State private var link: LinkTarget?
 
     var body: some View {
-        let mark = WeatherStore.shared.mark(attribution, dark: colorScheme == .dark).flatMap(WeatherMarkImage.image)
+        let mark = WeatherStore.shared.mark(attribution, dark: colorScheme == .dark).flatMap { WeatherMarkImage.image($0) }
         VStack(alignment: .leading, spacing: 2) {
             Button {
                 if let url = URL(string: attribution.legalURL) { link = LinkTarget(url: url) }

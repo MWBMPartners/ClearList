@@ -170,7 +170,7 @@ enum TripCalendar {
         }
         lines += events.flatMap { $0 }
         lines.append("END:VCALENDAR")
-        return lines.flatMap(fold).map { $0 + "\r\n" }.joined()
+        return lines.flatMap { fold($0) }.map { $0 + "\r\n" }.joined()
     }
 
     /// The calendar name: the root's, or `"<root> · Day <n>"`.

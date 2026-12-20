@@ -551,7 +551,7 @@ struct RemoteListItem: Decodable {
 }
 
 /// A `grocery_lists` row as fetched for reconcile / received over realtime.
-struct RemoteList: Decodable {
+nonisolated struct RemoteList: Decodable {
     let id:             String
     let userId:         String
     let name:           String

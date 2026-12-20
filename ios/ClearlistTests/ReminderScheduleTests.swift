@@ -33,8 +33,7 @@ final class FakeNotificationCenter: NotificationScheduling, @unchecked Sendable 
         for id in identifiers { pending[id] = nil }
     }
     func pendingNotificationRequests() async -> [UNNotificationRequest] {
-        lock.lock(); defer { lock.unlock() }
-        return Array(pending.values)
+        lock.withLock { Array(pending.values) }
     }
 
     func request(_ id: String) -> UNNotificationRequest? { lock.lock(); defer { lock.unlock() }; return pending[id] }

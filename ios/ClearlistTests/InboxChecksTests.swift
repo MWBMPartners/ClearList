@@ -67,7 +67,7 @@ struct InboxChecksTests {
             #expect(InboxChecks.merchantKey(v["name"] as! String) == v["expected"] as! String)
         }
         for v in ProactiveVectors.helpers("food_words") {
-            #expect(InboxChecks.foodWords(v["text"] as! String) == v["expected"] as! [String], "\(v["text"] as! String)")
+            #expect(InboxChecks.foodWords(v["text"] as! String) == v["expected"] as! [String], "\(v["text"] as? String ?? "")")
         }
         for v in ProactiveVectors.helpers("duration") {
             #expect(InboxChecks.durationLabel(v["minutes"] as! Int) == v["expected"] as! String)
