@@ -8,9 +8,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { preferredLane } from "../functions/_shared/inbox/lane.ts";
+import { laneToAsk } from "../functions/inbox-worker/pipeline.ts";
 import { WorkerStore } from "../functions/inbox-worker/store.ts";
 import { catalog, FLAGS, other, owner, queueFixture, SMART_LANES_FLAG, SMART_LANES_VERSION } from "./inbox-fixture.mjs";
 import { fixture } from "./inbox-replies.mjs";
+import { flightLd, pageWith, textOf, workerFixture } from "./inbox-worker-harness.mjs";
 import { baseDb, patch } from "./schema-fixture.mjs";
 
 const refused = (r, code, hint) => r.ok === false && r.code === code && r.hint === hint;
@@ -325,3 +327,162 @@ test("events keep the preferred lane as a code, and still drop anything else", (
     [owner, a.import_id, JSON.stringify({ prefer: "Ava's receipt" })])).rows[0].id;
   assert.deepEqual((await f.db.query("SELECT detail FROM inbox_events WHERE id = $1", [bad])).rows[0].detail, {}, "a preference that isn't a code is dropped");
 }));
+
+// ---------------------------------------------------------------- the worker
+
+test("laneToAsk: the instant lane asks for the import's lane; a job already overnight asks for nothing (it stays tonight's)", async () => {
+  const receipt = await fixture("receipt"), flight = await fixture("flight");
+  assert.deepEqual([laneToAsk({ lane: "instant" }, receipt), laneToAsk({ lane: "instant" }, flight)], ["overnight", "instant"]);
+  assert.deepEqual([laneToAsk({ lane: "overnight" }, receipt), laneToAsk({ lane: "overnight" }, flight)], [null, null]);
+});
+
+test("the store: a database without the third argument yet (PGRST202) gets the two-argument call; other refusals stand", async () => {
+  const job = { job_id: randomUUID(), lease_token: randomUUID() };
+  const ok = { reserved: true, deferred: false, existing: false, task_id: randomUUID(), lane: "instant", moved: false, reason: null };
+  const client = (first) => {
+    const calls = [];
+    return { calls, rpc: async (fn, args) => { calls.push([fn, args]); return calls.length === 1 && first ? { data: null, error: first } : { data: ok, error: null }; } };
+  };
+  const old = client({ code: "PGRST202", message: "Could not find the function public.inbox_reserve_for_job(p_job, p_prefer, p_token)", hint: null });
+  assert.deepEqual(await new WorkerStore(old).reserveForJob(job, "overnight"), ok);
+  assert.deepEqual(old.calls, [["inbox_reserve_for_job", { p_job: job.job_id, p_token: job.lease_token, p_prefer: "overnight" }],
+    ["inbox_reserve_for_job", { p_job: job.job_id, p_token: job.lease_token }]]);
+  for (const error of [{ code: "P0001", hint: "stale_lease" }, { code: "22023", hint: "invalid_request" }, { code: "PGRST203", hint: null }]) {
+    const c = client(error);
+    await assert.rejects(new WorkerStore(c).reserveForJob(job, "instant"), (e) => e.name === "StoreError" && e.code === error.code);
+    assert.equal(c.calls.length, 1, error.code);
+  }
+  // No preference: one two-argument call, nothing to fall back from.
+  const plain = client(null);
+  await new WorkerStore(plain).reserveForJob(job);
+  assert.deepEqual(plain.calls, [["inbox_reserve_for_job", { p_job: job.job_id, p_token: job.lease_token }]]);
+});
+
+const reserveCalls = (w) => w.client.calls.filter(([fn]) => fn === "inbox_reserve_for_job").map(([, args]) => args);
+/** The worker's world with lanes by task switched on (the flag every account reads), unless [lanes] says otherwise. */
+async function lanesWorker({ lanes = "on", ...opts } = {}) {
+  const w = await workerFixture(opts);
+  if (lanes !== "off") await w.setFlag(SMART_LANES_FLAG, lanes);
+  return w;
+}
+
+test("the worker: a receipt-like text reserves overnight on the instant pass, moves to tonight's batch, and is read there", async () => {
+  const w = await lanesWorker();
+  try {
+    const e = await w.submitFixture(owner, "receipt");
+    const s = await w.run();
+    assert.deepEqual([s.claimed, s.deferred, s.completed], [1, 1, 0]);
+    const job = await w.job(e.import_id);
+    assert.deepEqual(reserveCalls(w), [{ p_job: job.id, p_token: reserveCalls(w)[0].p_token, p_prefer: "overnight" }]);
+    // No request reached the model on the instant lane: not even a count.
+    assert.deepEqual([w.model.counts, w.model.sends.length], [0, 0]);
+    const task = await w.taskOf(e.import_id);
+    assert.deepEqual([task.lane, task.state], ["overnight", "reserved"]);
+    assert.deepEqual(moveFields(job), { state: "pending", lane: "overnight", lease_token: null, leased_until: null, attempts: 0, last_error: "lane_moved", due: true });
+    assert.equal(job.task_id, task.id);
+    assert.deepEqual([(await w.importRow(e.import_id)).status, (await w.importRow(e.import_id)).lane], ["queued", "overnight"]);
+    assert.deepEqual((await w.events(e.import_id)).filter((x) => x.event === "task.reserved").map((x) => x.detail),
+      [{ lane: "overnight", fallback: false, prefer: "overnight" }]);
+    // Another instant pass leaves it alone.
+    assert.equal((await w.run()).claimed, 0);
+
+    // Tonight: the batch takes it under the same task, at batch prices, and the reservation isn't asked again.
+    const night = await w.submitNight();
+    assert.deepEqual([night.claimed, night.batched], [1, 1]);
+    assert.equal(reserveCalls(w).length, 1);
+    assert.equal((await w.poll()).completed, 1);
+    assert.equal((await w.importRow(e.import_id)).status, "needs_review");
+    assert.equal((await w.actions(e.import_id))[0].kind, "receipt.create");
+    const [spend] = await w.spends(owner);
+    assert.deepEqual([spend.mode, spend.state], ["batch", "done"]);
+    assert.deepEqual([(await w.taskOf(e.import_id)).lane, (await w.taskOf(e.import_id)).state], ["overnight", "settled"]);
+  } finally { await w.db.close(); }
+});
+
+test("the worker: a booking change notice reserves instant and is read at once", async () => {
+  const w = await lanesWorker();
+  try {
+    const e = await w.submitText(owner, "Skylark Air\nSchedule change\nYour flight SK214 on 12 January 2027 has been rescheduled.\n"
+      + "New departure time 09:10 from London Gatwick.\nBooking reference QX7RTZ");
+    const s = await w.run();
+    assert.deepEqual([s.claimed, s.completed, s.deferred], [1, 1, 0]);
+    assert.deepEqual(reserveCalls(w).map((a) => a.p_prefer), ["instant"]);
+    assert.ok(w.model.sends.length >= 1, "read on the instant lane");
+    assert.ok(w.model.sends.every((b) => !("custom_id" in b)));
+    const task = await w.taskOf(e.import_id);
+    assert.equal(task.lane, "instant");
+    assert.equal((await w.job(e.import_id)).lane, "instant");
+    assert.equal((await w.importRow(e.import_id)).status, "needs_review");
+    assert.ok((await w.spends(owner)).every((x) => x.mode === "standard"));
+  } finally { await w.db.close(); }
+});
+
+test("the worker: a deterministic item reserves nothing, whatever lane it would have preferred", async () => {
+  const w = await lanesWorker();
+  try {
+    const url = "https://air.example/booking/QX7RTZ";
+    w.pages.set(url, pageWith(flightLd));
+    const booking = await w.submitUrl(owner, url);
+    const link = await w.submitUrl(owner, "https://example.com/article/42");
+    const s = await w.run();
+    assert.deepEqual([s.claimed, s.completed, s.deferred], [2, 2, 0]);
+    assert.deepEqual(reserveCalls(w), []);
+    assert.deepEqual(await w.tasks(owner), []);
+    assert.deepEqual([w.model.counts, w.model.sends.length], [0, 0]);
+    for (const e of [booking, link]) assert.equal((await w.job(e.import_id)).lane, "instant");
+  } finally { await w.db.close(); }
+});
+
+test("the worker: an overnight setting chosen after the capture still sends a booking to tonight's batch", async () => {
+  const w = await lanesWorker();
+  try {
+    const e = await w.submitFixture(owner, "flight");
+    await w.setSettings(owner, { default_lane: "overnight" });
+    const s = await w.run();
+    assert.deepEqual([s.claimed, s.deferred], [1, 1]);
+    // The worker asked for instant (it doesn't read the setting); the database put the setting first.
+    assert.deepEqual(reserveCalls(w).map((a) => a.p_prefer), ["instant"]);
+    assert.deepEqual([(await w.job(e.import_id)).lane, (await w.taskOf(e.import_id)).lane], ["overnight", "overnight"]);
+    assert.equal(w.model.sends.length, 0);
+  } finally { await w.db.close(); }
+});
+
+test("the worker: a job already on the overnight lane asks for no lane, so a booking captured for tonight stays tonight's", async () => {
+  const w = await lanesWorker();
+  try {
+    const e = await w.submitFixture(owner, "flight", { lane: "overnight" });
+    await w.setSettings(owner, { default_lane: "instant" });
+    const night = await w.submitNight();
+    assert.deepEqual([night.claimed, night.batched], [1, 1]);
+    const [args] = reserveCalls(w);
+    assert.equal("p_prefer" in args, false, "the two-argument call");
+    assert.deepEqual([(await w.taskOf(e.import_id)).lane, (await w.job(e.import_id)).lane], ["overnight", "overnight"]);
+    assert.equal((await w.poll()).completed, 1);
+    assert.equal((await w.importRow(e.import_id)).status, "needs_review");
+  } finally { await w.db.close(); }
+});
+
+test("the worker with the switch off: a receipt is read on the instant lane, as before", async () => {
+  const w = await lanesWorker({ lanes: "off" });
+  try {
+    const e = await w.submitFixture(owner, "receipt");
+    const s = await w.run();
+    assert.deepEqual([s.claimed, s.completed, s.deferred], [1, 1, 0]);
+    // The worker still says what it prefers; the database keeps the job's lane.
+    assert.deepEqual(reserveCalls(w).map((a) => a.p_prefer), ["overnight"]);
+    assert.deepEqual([(await w.taskOf(e.import_id)).lane, (await w.job(e.import_id)).lane], ["instant", "instant"]);
+    assert.equal((await w.importRow(e.import_id)).status, "needs_review");
+    assert.ok((await w.spends(owner)).every((x) => x.mode === "standard"));
+  } finally { await w.db.close(); }
+});
+
+test("the worker: a quick note reserves instant; its text is the one the model reads", async () => {
+  const w = await lanesWorker();
+  try {
+    const e = await w.submitText(owner, textOf("vague"));
+    await w.run();
+    assert.deepEqual(reserveCalls(w).map((a) => a.p_prefer), ["instant"]);
+    assert.equal((await w.taskOf(e.import_id)).lane, "instant");
+    assert.equal((await w.job(e.import_id)).state, "done");
+  } finally { await w.db.close(); }
+});

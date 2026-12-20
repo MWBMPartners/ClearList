@@ -15,7 +15,10 @@
  *    - no consent: the import is held as consent_held and no model is called;
  *    - no task left this month: the import is held as quota_held, but only once it needs the model. The task is reserved
  *      lazily (S1-15, 20261218120000): the deterministic route runs first, and the Meter reserves just before the first
- *      model request (inbox_reserve_for_job), so a JSON-LD recipe or a plain link never uses a task.
+ *      model request (inbox_reserve_for_job), so a JSON-LD recipe or a plain link never uses a task;
+ *    - the task's lane depends on what the import is (20261221100000, lane.ts): on the instant lane the reservation asks for
+ *      the lane the import prefers, and one reserved overnight moves the job to tonight's batch (as a full lane's fallback
+ *      does), so a receipt waits for the night and a booking change is read at once.
  *  Reconciliation (CONTRACT §15) runs before the paid step (a repeat delivery, or a cancellation or a refund the rules can
  *  read, settles with no model call) and after it (an update, a repeat, or something new). When it can't answer, the S1-08
  *  amendment guard stands in for it. */
@@ -29,6 +32,7 @@ import type { InboxActionPayload, InboxEnvelope, InboxItem } from "../_shared/in
 import { callCostMicroUsd, estimateInputTokens, type Lane, worstCaseMicroUsd } from "../_shared/inbox/cost.ts";
 import { type Candidate, factsOf, matchDraft, type MatchResult, matchRecord, tripFacts } from "../_shared/inbox/match.ts";
 import { type BatchPoll, type MessagesBody, MODEL_TIMEOUT_MS, type ModelClient, type ModelResult } from "../_shared/inbox/model.ts";
+import { preferredLane } from "../_shared/inbox/lane.ts";
 import { decideRules, scopesOf } from "../_shared/inbox/rules.ts";
 import { policyDomainOf } from "../_shared/inbox/adapter.ts";
 import { allocateIds, decide, type Decision, fromRoute, type PolicyInput } from "../_shared/inbox/policy.ts";
@@ -306,6 +310,14 @@ export function fetchableLink(url: string): string | null {
   return normalizeLink(url.replace(/^http:/i, "https:"), false);
 }
 
+/** The lane the reservation asks for (CONTRACT §13 "Lanes by task"): on the instant lane, the one the import's task
+ *  prefers (lane.ts), so a receipt moves to tonight's batch and a booking stays; the database still puts the person's
+ *  overnight setting first and falls back when the lane is full. A job already on the overnight lane asks for nothing:
+ *  it stays in tonight's run (the two-argument call, its own lane). Called only when a model request is due. */
+export function laneToAsk(job: Pick<Job, "lane">, input: ExtractionInput): Lane | null {
+  return job.lane === "instant" ? preferredLane(input) : null;
+}
+
 /** Stages load, consent and object. Either a context to route, or the job's outcome already (a duplicate, a deferral). */
 export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
   const { store } = deps;
@@ -357,7 +369,7 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
   const input = inputFor(loaded, { fileBase64, structured });
   const meter = new Meter(deps.client, store, loaded.task?.id ?? null, {
     consent, paused: loaded.ops.breaker_open ? "breaker_open" : loaded.flags.ai === true ? null : "ai_disabled", deadlineAt: deps.deadlineAt, now: deps.now,
-    reserve: () => store.reserveForJob(job), pausedDomains: pausedDomainsOf(loaded),
+    reserve: () => store.reserveForJob(job, laneToAsk(job, input)), pausedDomains: pausedDomainsOf(loaded),
   });
   const routerDeps = {
     adapters: deps.adapters ?? ALL_ADAPTERS, client: meter,
