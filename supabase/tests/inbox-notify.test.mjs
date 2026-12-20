@@ -274,10 +274,10 @@ test("an Android device gets one FCM data message with no content; claims and qu
 
 test("an Android digest carries only the kind; a dead FCM token is forgotten", () => withWorld(async ({ f, run, sent, respond }) => {
   await proposal(f, owner, "receipt.create");
-  respond((url) => url.includes("fcm.googleapis.com") ? { status: 404, reason: "UNREGISTERED" } : { status: 200 });
+  respond((url) => new URL(String(url)).hostname === "fcm.googleapis.com" ? { status: 404, reason: "UNREGISTERED" } : { status: 200 });
   const s = await run();
   assert.deepEqual([s.digests, s.pushes, s.delivered, s.failed], [1, 1, 1, 1]);
-  const m = bodyOf(sent.find((x) => x.url.includes("fcm.googleapis.com"))).message;
+  const m = bodyOf(sent.find((x) => new URL(String(x.url)).hostname === "fcm.googleapis.com")).message;
   assert.deepEqual(m.data, { inbox: "digest" });
   assert.equal(m.android.notification.channel_id, "smart_inbox");
   assert.equal((await f.db.query("SELECT 1 FROM clearlist_push_devices WHERE platform = 'fcm'")).rows.length, 0);

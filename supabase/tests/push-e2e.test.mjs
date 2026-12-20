@@ -264,7 +264,7 @@ test("list-notify: a device with a key gets a sealed alert that opens to today's
   assert.deepEqual(fcmTo(androidOld.token), { token: androidOld.token, notification: today, data: { listID },
     android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: "shared_lists", sound: "default" } } });
   // The headers are today's for every device (alert push type: the extension runs on an alert with mutable-content).
-  for (const o of out.filter(o => o.url.includes("apple.com"))) assert.equal(o.headers["apns-push-type"], "alert");
+  for (const o of out.filter(o => /(^|\.)push\.apple\.com$/.test(new URL(String(o.url)).hostname))) assert.equal(o.headers["apns-push-type"], "alert");
 });
 
 test("list-notify: a bill's and a payment's ids ride inside the envelope, not beside it", async () => {
