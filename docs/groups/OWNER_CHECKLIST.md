@@ -13,10 +13,10 @@ What only the owner can do or approve before this ships. The build is on `claude
 
 ## Production (each a separate yes, in this order)
 
-1. **Migrations.** Apply `20261219100000_list_groups.sql` and `20261219100100_item_rules_history.sql`. They aren't applied anywhere yet. Before the push, the same compatibility check as on 18 Dec runs: the live code's suite on the migrated schema. Older apps keep working (DESIGN §2.7):
+1. **Migrations. DONE on 19 Dec 2026 at 03:25 UTC** (owner's yes; see `supabase/ROLLOUT.md`). Apply `20261219100000_list_groups.sql` and `20261219100100_item_rules_history.sql`. Before the push, the same compatibility check as on 18 Dec runs: the live code's suite on the migrated schema. Older apps keep working (DESIGN §2.7):
    - a refused delete, tick or add undoes itself at the next pull;
    - a shared group shows as one list.
-2. **The `list-notify` function.** Deploy it after the migrations. It adds the `pending` and `reviewed` alert kinds.
+2. **The `list-notify` function. DONE: v13 on 19 Dec 2026 at 03:27 UTC** (since replaced by v14 on 20 Dec, which keeps these kinds). Deploy it after the migrations. It adds the `pending` and `reviewed` alert kinds.
 3. **App builds.** Ship them after steps 1 and 2.
 
 ## iCloud (iOS)
