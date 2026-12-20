@@ -81,8 +81,9 @@ Plan v1, 17 December 2026, branch `claude/smart-inbox`. Inputs: `BRIEF.md` (the 
 ## 5. Ledger, caps and cost
 
 - **What a task is:** one import item processed by AI and settled. Deterministic results, duplicates and failures charge nothing, and retries or escalation inside a task never charge again. This matches today's scan rule: only successes count, and a failure refunds the reservation (A§5). Owner decision D2.
-- **Reservation:** `inbox_submit_core` reserves under a per-user advisory lock and checks the month total, the lane's allowance and the spend cap.
-  - If instant tasks are used up, the import moves to the overnight lane ("Waiting for Tonight").
+- **Reservation:** the worker reserves lazily, just before an import's first model request (S1-15, `inbox_reserve_for_job`), under a per-user advisory lock, and checks the month total, the lane's allowance and the spend cap.
+  - **Lanes by task (SL-1):** the 10 instant and 30 overnight tasks are not "the first 10 instant". The task is reserved in the lane the import prefers (CONTRACT §13 "Lanes by task"): a change notice, a booking or a quick note prefers instant; a receipt, a recipe, an invoice, a link or a scan prefers overnight; a person who chose overnight always prefers overnight. Behind the flag `lanes:task`.
+  - If the preferred lane's tasks are used up, the task falls back to the other lane, and the job moves with it (overnight is "Waiting for Tonight").
   - If both are used up, it is `quota_held` until the UTC month resets, for at most 45 days (D8).
   - A unique `unit_ref` per task means a replay never charges twice.
 - **Balance:** `clearlist_ai_balance()` returns the inbox meters, `clearlist_scan_balance` and the trip-ai counters, without changing any of them. A test proves inbox tasks leave the scan balance alone.

@@ -294,7 +294,7 @@ Both use the section 7 error body (404 adds the code `not_found`). The signed UR
 
 ## 13. The worker (S1-08)
 
-`inbox-worker` (`verify_jwt = false`; a shared secret checked in code). Code: `supabase/functions/inbox-worker/{index,handler,pipeline,batch,store}.ts`, `supabase/functions/_shared/inbox/kick.ts`, and the database calls in `supabase/migrations/20261218100300_inbox_worker.sql`. Tests: `supabase/tests/inbox-worker.test.mjs`, `inbox-pipeline.test.mjs`, `inbox-batch.test.mjs`. No device or app calls it, so the wire contract above is unchanged.
+`inbox-worker` (`verify_jwt = false`; a shared secret checked in code). Code: `supabase/functions/inbox-worker/{index,handler,pipeline,batch,store}.ts`, `supabase/functions/_shared/inbox/kick.ts`, `supabase/functions/_shared/inbox/lane.ts`, and the database calls in `supabase/migrations/20261218100300_inbox_worker.sql` (lanes by task: `20261221100000_inbox_smart_lanes.sql`). Tests: `supabase/tests/inbox-worker.test.mjs`, `inbox-pipeline.test.mjs`, `inbox-batch.test.mjs`, `inbox-smart-lanes.test.mjs`. No device or app calls it, so the wire contract above is unchanged.
 
 **Entry.** `POST /functions/v1/inbox-worker` with `Authorization: Bearer <INBOX_WORKER_SECRET>` and `{"mode": "instant" | "batch-submit" | "batch-poll"}`. It answers `202 {"v":1,"started":true,"mode"}` at once and runs the pass in the background (a pass takes up to 150 s; pg_net waits 5). Errors: 405, 401 (wrong secret), 400 (bad body), 503 `unconfigured` (no secret set).
 
@@ -305,7 +305,26 @@ Both use the section 7 error body (404 adds the code `not_found`). The signed UR
 
 **An instant pass** runs `inbox_sweep()`, then claims 5 jobs at a time (`inbox_claim_jobs('instant', 5, 180)`) and runs them side by side until the lane is empty or 110 s have passed. No model call starts after 145 s. Then, within the window, it drains the retention purge queue (`drainStoragePurge`, section 16.4). A pass never throws: if the database can't be reached it ends and the jobs stay queued.
 
-**Tasks are reserved lazily (S1-15).** A capture reserves nothing. The worker runs the deterministic route (and reconciliation before the paid step) first, and its Meter calls `inbox_reserve_for_job(job, token)` just before the first request to the model (a count or a call), under the lease and the per-user lock, with the same monthly tasks, money cap and lane fallback as before. A fallback to the other lane moves the job there (`pending`, no attempt used). A refusal ends the job with the import `quota_held` (`quota_exhausted` or `spend_cap`), and the sweep resumes it when a task frees up. A capture key's imports start at most 20 tasks a UTC day; the rest wait for the next day. So a JSON-LD recipe, a plain link or a deterministic booking never uses a task, and `clearlist_ai_call_begin` still refuses any call without a reserved one.
+**Tasks are reserved lazily (S1-15).** A capture reserves nothing. The worker runs the deterministic route (and reconciliation before the paid step) first, and its Meter calls `inbox_reserve_for_job(job, token, prefer)` just before the first request to the model (a count or a call), under the lease and the per-user lock, with the same monthly tasks, money cap and lane fallback as before. A task reserved in the other lane (the lane the import prefers, below, or a full lane's fallback) moves the job there (`pending`, no attempt used, the task on it, `last_error` `lane_moved`); one moved to the overnight lane is claimed by that night's `batch-submit` like any other. A refusal ends the job with the import `quota_held` (`quota_exhausted` or `spend_cap`) in the lane it asked for, and the sweep resumes it when a task frees up. A capture key's imports start at most 20 tasks a UTC day; the rest wait for the next day. So a JSON-LD recipe, a plain link or a deterministic booking never uses a task, and `clearlist_ai_call_begin` still refuses any call without a reserved one.
+
+**Lanes by task (SL-1, `20261221100000`).** A Pro month is 10 instant tasks (read within a minute or so, standard prices) and 30 overnight ones (the 01:00 UTC batch, half price); the worst-case CHECK on `clearlist_plan_tiers` keeps that split under the spend cap. Which lane an import's task uses depends on what it is, not on whether it came first that month. Every new import still starts on the instant lane (unless the person chose overnight), so the free deterministic route runs within a minute for everything. When a model request is due, the instant pass asks for the lane the import prefers (`lane.ts` `preferredLane`), from the free signals only, first rule that applies:
+
+| The import | Prefers | Read by |
+| --- | --- | --- |
+| A cancellation or an amendment notice (cancelled, will not take place, amended, rescheduled, schedule change, new departure time, a booking or time changed) | instant | `changeCues` (`schemas.ts`), the cues reconciliation reads notices by |
+| The rules guess a booking (flight, hotel, train, event words) | instant | `ruleGuess` (`classify.ts`) |
+| The rules guess a receipt, a recipe or an invoice | overnight | `ruleGuess` |
+| A text item with no guess (a quick note, a shopping list) | instant | the item's kind |
+| Anything else with no guess: a link the model must read, a file or a scan | overnight | the item's kind |
+
+A refund alone is no reason to hurry: it falls through to its guess. Lines that read as instructions to a model are ignored by both readers. The overnight pass asks for nothing (`p_prefer` omitted): a job already in tonight's run stays there. The database decides, in `inbox_reserve_for_job`:
+- `p_prefer` is `instant`, `overnight` or null; anything else is `22023` `invalid_request`. Null (the two-argument call) means the job's lane.
+- With the account's flag `lanes:task` on (section 16.1), the task is reserved preferring `overnight` whenever `inbox_settings.default_lane` is `overnight` (the person's own cost-saving choice, read at the moment of reservation), else `p_prefer`, else the job's lane. `clearlist_ai_reserve` then falls back to the other lane when that one is full, as before; overnight users fall back to instant once their 30 are used.
+- With the flag off, the job's lane, exactly as before SL-1 (the worker's preference is checked and ignored).
+- The `task.reserved` event carries `prefer` (the lane asked for) beside `lane` and `fallback` (now measured against `prefer`).
+- A held import keeps the lane it asked for (`inbox_imports.lane`); with the flag on, `clearlist_inbox_resume_holds` reserves it in that lane (overnight first if the setting is overnight), so a month's reset doesn't hand the instant tasks to the oldest held receipts.
+
+The apps' setting is unchanged on the wire: `default_lane` `instant` now means "by task" while the flag is on, and `overnight` still means overnight first.
 
 **A job's stages**, each idempotent: `load`, `consent`, `object`, `route`, `validate`, `match`, `policy`, `write`, `audit`, `complete`.
 
@@ -437,6 +456,7 @@ SQL: `supabase/migrations/20261218110200_inbox_ops.sql`. Code: the `export` oper
 | Flag `channel:<channel>` | New items of that channel are refused (403 `channel_disabled`) | `inbox_submit_core` | (ingest only) |
 | Flag `pause:<domain>` (new) | Imports of that domain are review-only | The trigger (`domain_paused`) | `flags["pause:<domain>"]` is in `inbox_worker_load`; `decide` sends the domain to review (reason `domain_paused`), and the worker sends no request to extract it (a domain the rules classify, or a guided one-pass read; an unguided read of a file can't know its domain first), so such an import goes to review with no proposal and no charge (S1-15) |
 | Flags `notify:digest`, `notify:urgent` (new) | No notification candidates | `inbox_notify_candidates` | (S2-13's sender) |
+| Flag `lanes:task` (SL-1, `20261221100000`; seeded `off`) | Off: every task is reserved in its job's lane, as before. On: in the lane its import prefers (section 13, "Lanes by task") | `inbox_reserve_for_job`, `clearlist_inbox_resume_holds` | (not read: the worker always says what it prefers, and the database decides) |
 
 - **The backstop.** `inbox_actions_auto_file_gate` (BEFORE INSERT or UPDATE of `state`, `policy` on `inbox_actions`) catches an automatic approval (`state approved`, `policy auto`) written while a worker holds a lease on the import. When the owner's `auto_file` flag is off, the owner hasn't opted in (`smart_filing` and `auto_file`), or the import's domain is paused, it stores the action as `proposed` and `review`, and adds the code (`auto_file_off`, `not_opted_in`, `domain_paused`) to `match.policy_reasons`. `inbox_worker_write` returns the stored states, and the worker sets the import's status from them, so the status follows. The owner's own decisions and writes outside a lease are never touched.
 - **Operator calls** (service role, logged in `clearlist_inbox_ops_log` with the actor, a reason code and counts, never content):
