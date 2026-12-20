@@ -6,8 +6,10 @@
 //  lane (straight away or overnight) and the opt-in for automatic filing, which is off until the person turns it on.
 //  Saved on the server, so every device follows. Learned Rules (S2-02) opens from here; The daily digest (with its time) and urgent alerts (S2-13) save as notification preferences.
 //
-//  OWNER REVIEW: the consent wording below (`consentTitle`, `consentMessage`) and the footer are drafts. They are
-//  marked here and listed in the S1-12 hand-off; nothing else in the section is legal or privacy copy.
+//  The consent wording below (`consentTitle`, `consentMessage`) was approved by the owner on 20 Dec 2026 with the Smart
+//  Inbox section of the Privacy Policy (web/src/pages/Legal.tsx #smart-inbox), in the owner's no-promises pattern: it names
+//  Anthropic, says details may still be shared, asks explicitly about sensitive details (UK GDPR Article 9(2)(a)) and says
+//  where to withdraw. Keep it in step with the policy and with Android's strings_inbox.xml. The footer is still a draft.
 //
 //  Identifiers: `inbox-smart-filing`, `inbox-lane`, `inbox-auto-file`, `inbox-withdraw-consent`, `inbox-settings-note`, `inbox-rules-link`, `inbox-digest`, `inbox-digest-time`, `inbox-urgent-alerts`, `inbox-notify-note`.
 //  Your data (S2-14; Download My Data moved to Settings ▸ Account, ViewsAccountDownloadRows.swift): `inbox-settings-retention`, `inbox-settings-retention-note`, `inbox-settings-shortcuts-link` (help), `inbox-settings-delete`, `inbox-settings-data-note`.
@@ -25,7 +27,7 @@ struct InboxSettingsSection: View {
 
     // OWNER REVIEW: consent wording.
     static let consentTitle = "Let ClearList Read What You Send?"
-    static let consentMessage = "To file a booking, receipt, recipe or link you send, ClearList reads it with an AI service. It keeps the original for 30 days, and nothing is filed until you confirm it, unless you turn on automatic filing. You can withdraw this at any time."
+    static let consentMessage = "ClearList sends what you share with Smart Inbox to Anthropic, our AI provider, to read and sort it. We remove the personal details we can, but some may still be shared, including any health or other sensitive details. Nothing is filed until you confirm it, unless you turn on automatic filing. By agreeing, you consent to this. You can change this in Settings."
 
     static let retentionNote = "ClearList removes the originals and text you shared after this time. Records already filed stay in ClearList."
     static let deleteMessage = "This removes everything the Smart Inbox holds for you, on our servers and on this iPhone: what you sent, what ClearList read, proposals and learned rules. Records already filed into your lists and trips stay. This can't be undone."
