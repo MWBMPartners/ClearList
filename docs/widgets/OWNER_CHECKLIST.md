@@ -6,12 +6,12 @@ Nothing on this branch has been looked at on a real phone or watch. The simulato
 
 ## Production (each a separate yes, in this order)
 
-1. **Migrations.** Apply `20261220100000_live_activities.sql` and `20261220100100_join_codes.sql`. They aren't applied anywhere yet.
+1. **Migrations. DONE on 20 Dec 2026 at 03:22 UTC** (owner's yes), right after the day's backup; see `supabase/ROLLOUT.md`. Apply `20261220100000_live_activities.sql` and `20261220100100_join_codes.sql`.
    - Both are additive and safe to re-run, and today's apps never call anything in them.
    - They go after the list-groups migrations, which are already live.
    - Before the push, the same compatibility check as on 18 and 19 Dec runs: the live code's test suite on the migrated schema. The push uses the day's 03:22 UTC backup as its fallback.
    - Details: `supabase/ROLLOUT.md`, "Live Activities and join codes".
-2. **The `list-notify` function.** Deploy it straight after the migrations.
+2. **The `list-notify` function. DONE: v14 deployed on 20 Dec 2026 at 03:22 UTC.** Deploy it straight after the migrations.
    - It adds the kind `progress`: other members' ticks update a shopping Live Activity (iPhone) or the ongoing shopping notice (Android) with counts only, never item names.
    - It needs no new secret. The existing APNs `.p8` key also serves the Live Activity topic.
    - `inbox-worker` bundles the same changed push code, but its behaviour doesn't change. It can wait for its next deploy.
