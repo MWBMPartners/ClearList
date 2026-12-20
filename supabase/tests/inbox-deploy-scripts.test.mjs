@@ -37,6 +37,7 @@ case "$*" in
   *"secrets list"*)
     echo "  NAME                | DIGEST"
     echo "  INBOX_WORKER_SECRET | ${DIGEST}"
+    echo "  INBOX_REF_KEY       | REFKEYDIGEST0123456789"
     echo "  ANTHROPIC_API_KEY   | ${DIGEST}" ;;
   *"db push"*) echo "Would push these migrations (stub)" ;;
 esac
@@ -122,6 +123,8 @@ test("preflight: read-only, names inbox migrations and secrets, never a value or
   assert.match(text, /pending\s+20261218100000_inbox_core/);
   assert.match(text, /pending\s+20261218110400_inbox_domains_more/);
   assert.match(text, /set\s+INBOX_WORKER_SECRET/);
+  assert.match(text, /set\s+INBOX_REF_KEY/);
+  assert.ok(!text.includes("REFKEYDIGEST0123456789"), "no reference-key digest in the output");
   assert.match(text, /set\s+ANTHROPIC_API_KEY/);
   assert.match(text, /not set.*INBOX_MODEL_MODE|INBOX_MODEL_MODE is not set/);
   assert.match(text, /pg_cron/);
@@ -129,6 +132,13 @@ test("preflight: read-only, names inbox migrations and secrets, never a value or
   for (const line of c.stub.calls()) {
     assert.ok(!MUTATING.test(line) && !realPush(line) && !/\blink\b/.test(line), `read-only, but ran: ${line}`);
   }
+}));
+
+test("preflight: a missing INBOX_REF_KEY is a blocker (P1-L14: the worker answers 503 without it)", withCheckout({}, c => {
+  writeFileSync(join(c.stub.bin, "supabase"), readFileSync(join(c.stub.bin, "supabase"), "utf8").replace(/echo "  INBOX_REF_KEY[^\n]*\n/, ""));
+  const r = run(c, "inbox-preflight.sh", ["--project-ref", REF]);
+  assert.equal(r.status, 1);
+  assert.match(out(r), /BLOCKER\s+INBOX_REF_KEY is not set/);
 }));
 
 test("preflight: a missing worker secret is a blocker", withCheckout({}, c => {

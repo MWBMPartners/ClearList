@@ -1,3 +1,4 @@
+import "./inbox-test-ref-key.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { captured, confirmAndApply, deviceOf, flightLd, gateFixture, handlerFor, other, owner, pageWith, syntheticAdapter, textItem, textOf, urlItem } from "./inbox-gate-harness.mjs";

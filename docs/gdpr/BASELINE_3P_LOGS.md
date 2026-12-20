@@ -2,7 +2,7 @@
 
 Tests: `supabase/tests/gdpr-logs.test.mjs`, `supabase/tests/gdpr-third-party.test.mjs` (helpers in `supabase/tests/gdpr/capture.mjs`). Both pass; `KNOWN_LEAKS` in the log test is empty, the third-party test lists the accepted-for-now entries below.
 
-## 1. Console inventory (59 calls, pinned by the log test)
+## 1. Console inventory (60 calls, pinned by the log test)
 
 Every message is a fixed string or carries only a code, a status, a class name or a count. The test drives each function on its happy and failing paths with canary-laden input (provider 4xx/5xx echoing the canaries, thrown exceptions, timeouts, database errors) and scans the output for personas, JWTs, bearer headers, keys and 64-hex tokens. At baseline two paths printed free text (LOG-01, LOG-02; fixed). `join`, `parse-natural-language` and `collab-notify` (retired) make no console call.
 
@@ -16,7 +16,7 @@ Every message is a fixed string or carries only a code, a status, a class name o
 | `fx/frankfurter.ts`, `fx/handler.ts` | 5, 1 | "FX upstream failed: timeout/network/http N/invalid"; "FX reservation failed" |
 | `inbox-api/handler.ts` | 3 | `{fn, status, code}` (our own error code); error class name; "kick failed" |
 | `inbox-ingest/handler.ts` | 2 | `{fn, status, code}` or counts `{imports, files, stored, kicked}`; error class name |
-| `inbox-worker/handler.ts`, `index.ts` | 4, 2 | `{fn, status, mode}`; secrets-equal warning (fixed text); pass summaries (counts, `logCode` of a store error); error class names |
+| `inbox-worker/handler.ts`, `index.ts` | 4, 3 | `{fn, status, mode}`; secrets-equal warning (fixed text); `INBOX_REF_KEY` missing warning (fixed text, P1-L14, 20 Dec 2026); pass summaries (counts, `logCode` of a store error); error class names |
 | `link-preview/handler.ts` | 2 | "reservation failed"; "failed: <FetchError code>" (an enum, never the URL) |
 | `list-notify/handler.ts` | 11 | fixed text (including "Push keys lookup failed", P-01, and kind `progress`'s "Live update failed" and "Could not forget live activities"); `APNs/FCM <status> <logCode(reason)>`. Kind `progress` (docs/widgets/DESIGN.md §7.2) adds 6 calls, the same texts on its own path: never a device or activity token, a count or a list id |
 | `parse-receipt/handler.ts`, `mode-scan.ts` | 1, 5 | fixed text; "Anthropic API error <status>" |
