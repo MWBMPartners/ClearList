@@ -11,9 +11,9 @@
     <string name="inbox_settings_unavailable">Smart Inbox isn\'t available on your account yet.</string>
     <!-- ViewsInboxSettingsSection.swift:42 -->
     <string name="inbox_settings_smart_filing">Smart Filing</string>
-    <!-- ViewsInboxSettingsSection.swift:47-49 -->
+    <!-- ViewsInboxSettingsSection.swift:51-54 (OWNER REVIEW, 20 Dec 2026: "Automatic" replaces "Straight Away"; the server picks the lane by what an import is, lanes:task) -->
     <string name="inbox_settings_reading">Reading</string>
-    <string name="inbox_settings_lane_instant">Straight Away</string>
+    <string name="inbox_settings_lane_instant">Automatic</string>
     <string name="inbox_settings_lane_overnight">Overnight</string>
     <!-- ViewsInboxSettingsSection.swift:53 -->
     <string name="inbox_settings_auto_file">File Low-Risk Items Automatically</string>

@@ -46,8 +46,10 @@ struct InboxSettingsSection: View {
             .disabled(!model.isLoaded || model.isSaving || !model.settings.ingestAvailable)
             .accessibilityIdentifier("inbox-smart-filing")
             if model.settings.smartFiling {
+                // OWNER REVIEW (20 Dec 2026): "Automatic" replaces "Straight Away". With the lanes:task switch on, the server picks
+                // the lane by what an import is (bookings, changes and quick notes now; receipts, recipes and invoices overnight).
                 Picker("Reading", selection: lane) {
-                    Text("Straight Away").tag("instant")
+                    Text("Automatic").tag("instant")
                     Text("Overnight").tag("overnight")
                 }
                 .disabled(model.isSaving)

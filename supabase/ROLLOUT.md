@@ -27,6 +27,23 @@
 > - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
 > - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
 >
+> **Smart Inbox was switched on in production on 20 December 2026 at 14:53 UTC** (owner: "turn on the smart inbox, each import should count as 1 of the 40 for pros, but make it available to everyone for now no pay wall"). The owner ran `switch-on.sql` in the SQL editor, because the session's tool permissions refused Vault writes.
+> - **Before it:**
+>   - the P1-L14 keyed hashes were merged (PR #33) and `inbox-worker` v6 was deployed;
+>   - the function secrets `INBOX_REF_KEY`, `INBOX_WORKER_SECRET`, `INBOX_CRON_SECRET` and `INBOX_MODEL_MODE=live` were set, and the Vault twins `inbox_worker_secret` and `inbox_cron_secret`; the values were generated locally and never displayed;
+>   - `pg_net` 0.20.0 was enabled.
+> - **What it set:**
+>   - Vault `inbox_worker_url`, and the six `inbox-cron.sql` jobs;
+>   - global caps of 200p a day and 2000p a month (`usd_per_gbp` 1.25);
+>   - **both plan tiers at 40 tasks a month: 10 instant and 30 overnight**, ceilings 2.5p and 1.25p, a 70p cap (the `clearlist_plan_tiers_worst_case` CHECK refused 40 instant at 70p). The migration seed still has Free at 4: this production value is operator data, like the caps;
+>   - flags `ingest`, `ai`, the six app channels, the nine domains and `notify:digest`/`notify:urgent` set `on`. `auto_file`, `channel:test_synthetic` and `pause:*` stay off.
+> - **Verified read-only:**
+>   - `inbox_ops_alerts()` is ok;
+>   - `inbox-sweep` and `inbox-worker-instant` ran successfully;
+>   - the Vault and function secret digests match, and the worker and cron secrets differ;
+>   - the temporary `tmp_inbox_vault_put` is dropped.
+> - Nobody can capture until app builds with Smart Inbox ship. The privacy section `#smart-inbox` and the consent notice were approved the same day (PR #34).
+>
 > **The widgets migrations were applied to production on 20 December 2026 at 03:22 UTC** (owner: "Yes apply the new database migrations and deploy updated list notify function"; PR #29 merged at `35b50c6c6`).
 > - Migrations: `20261220100000_live_activities` and `20261220100100_join_codes`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, seconds after the day's 03:22 UTC backup completed (03:22:26). The dry run listed exactly these two, and the history now matches all 77 versions.
 > - Before the push:
