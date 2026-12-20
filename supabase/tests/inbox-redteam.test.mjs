@@ -263,7 +263,7 @@ test("cross-tenant: anon executes no inbox function, a client exactly the client
     // Every operator, worker, reconcile, purge, export-for and notify function is the service role's, never a client's.
     for (const fn of ["inbox_set_flag(text,text,text,text)", "inbox_set_breaker(boolean,text,text)", "inbox_recall_auto_approved(text,text,text)",
       "inbox_requeue_dead(uuid[],text,text)", "inbox_export_for(uuid,text,integer)", "inbox_reconcile_lookup(uuid,uuid,jsonb)",
-      "inbox_reconcile_record(uuid,uuid,jsonb)", "inbox_reserve_for_job(uuid,uuid)", "inbox_notify_context(uuid)", "inbox_notify_record(uuid,text,jsonb)",
+      "inbox_reconcile_record(uuid,uuid,jsonb)", "inbox_reserve_for_job(uuid,uuid,text)", "inbox_notify_context(uuid)", "inbox_notify_record(uuid,text,jsonb)",
       "inbox_purge_claim(integer)", "inbox_retention_purge()", "inbox_rules_for(uuid)", "clearlist_ai_reserve(uuid,text,text,text)"]) {
       const row = rows.find((r) => r.sig === fn);
       assert.ok(row, fn);

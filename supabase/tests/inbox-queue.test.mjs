@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { baseDb, patch } from "./schema-fixture.mjs";
-import { ACTORS, attachmentsOf, catalog, envelope, fileItem, LEDGER_CLIENT_RPCS, S1_FIXES_VERSION, LOOSE_ENDS_VERSION, LEDGER_INTERNAL, LEDGER_RPCS, LEDGER_TABLES, objectPath, other,
+import { ACTORS, attachmentsOf, catalog, envelope, fileItem, LEDGER_CLIENT_RPCS, S1_FIXES_VERSION, LOOSE_ENDS_VERSION, LEDGER_INTERNAL, LEDGER_RPCS, LEDGER_TABLES, objectPath, other, SMART_LANES_VERSION,
   owner, pending, QUEUE_LEDGER, WORKER_RPCS_VERSION, QUEUE_RPCS, QUEUE_TABLES, queueFixture, sha256, textItem, tripAiFixture, urlItem } from "./inbox-fixture.mjs";
 
 async function withFixture(fn) {
@@ -540,7 +540,7 @@ test("schedules: the sweep runs from pg_cron every minute; the worker kicks are 
 }));
 
 test("guards: the file applies cleanly where neither pg_cron nor pg_net exists, and schedules nothing there", async () => {
-  const { db } = await baseDb({ skip: [QUEUE_LEDGER, WORKER_RPCS_VERSION, S1_FIXES_VERSION, LOOSE_ENDS_VERSION] });
+  const { db } = await baseDb({ skip: [QUEUE_LEDGER, WORKER_RPCS_VERSION, S1_FIXES_VERSION, LOOSE_ENDS_VERSION, SMART_LANES_VERSION] });
   try {
     await db.exec("DROP SCHEMA cron CASCADE");
     await db.exec(patch(QUEUE_LEDGER));

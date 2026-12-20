@@ -393,6 +393,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261219100100_item_rules_history
 #   20261220100000_live_activities
 #   20261220100100_join_codes
+#   20261221100000_inbox_smart_lanes
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```

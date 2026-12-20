@@ -709,3 +709,14 @@ export const GDPR_MINIMISE_VERSION = "20261218150100";
 /** The event-detail cleaner on inbox_events and the minimisation on inbox_imports.body_purged_at (EXECUTE to nobody). */
 export const GDPR_TRIGGER_FUNCTIONS = ["inbox_events_clean_detail()", "inbox_imports_minimise()"];
 TRIGGER_FUNCTIONS.push(...GDPR_TRIGGER_FUNCTIONS);
+
+// ── SL-1: task-based lanes (20261221100000_inbox_smart_lanes) ──────────────────────────────────────────────────────
+
+export const SMART_LANES_VERSION = "20261221100000";
+/** The reservation under its new signature: a third, defaulted argument (p_prefer). It replaces S1-15's two-argument one
+ *  (S1_FIX_SERVICE_RPCS), so the full surface lists only this one. Service-only, as before. */
+export const SMART_LANES_SERVICE_RPCS = ["inbox_reserve_for_job(uuid,uuid,text)"];
+SERVICE_RPCS.splice(SERVICE_RPCS.indexOf("inbox_reserve_for_job(uuid,uuid)"), 1, ...SMART_LANES_SERVICE_RPCS);
+/** Its switch, seeded 'off' like every inbox flag: lanes by task while on, the job's lane (as before) while off. */
+export const SMART_LANES_FLAG = "lanes:task";
+FLAGS.push(SMART_LANES_FLAG);
