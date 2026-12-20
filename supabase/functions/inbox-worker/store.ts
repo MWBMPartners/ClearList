@@ -80,7 +80,9 @@ export type ExtractionRow = {
 
 export type BatchRow = { batch_id: string; provider_batch_id: string | null; job_ids: string[]; created_at: string };
 
-/** What inbox_reserve_for_job answers (20261218120000): a task to call the model under, or why the job ended its lease. */
+/** What inbox_reserve_for_job answers (20261218120000, unchanged by 20261221100000): a task to call the model under, or why
+ *  the job ended its lease. `moved`: the task is in the other lane, so the job went there (a fallback, or the lane the
+ *  import prefers). */
 export type Reservation = {
   reserved: boolean; deferred: boolean; existing: boolean; task_id: string | null; lane: "instant" | "overnight" | null; moved: boolean;
   reason: string | null;
@@ -135,9 +137,18 @@ export class WorkerStore {
   }
   /** Notes that [rule] filed something (S2-01 `inbox_rule_used`). */
   ruleUsed(owner: string, rule: string): Promise<boolean> { return this.call("inbox_rule_used", { p_owner: owner, p_rule: rule }); }
-  /** Reserves the job's AI task just before its first model request (lazy reservation, 20261218120000). */
-  reserveForJob(job: Pick<Job, "job_id" | "lease_token">): Promise<Reservation> {
-    return this.call("inbox_reserve_for_job", { p_job: job.job_id, p_token: job.lease_token });
+  /** Reserves the job's AI task just before its first model request (lazy reservation, 20261218120000), preferring lane
+   *  [prefer] (20261221100000; lane.ts). Without a preference the call is today's two-argument one: the job's own lane.
+   *  A database without the third argument yet (PostgREST answers PGRST202: the migration, or its schema-cache reload, is
+   *  still to come) gets the two-argument call, so deploying this worker first only delays lanes by task. */
+  async reserveForJob(job: Pick<Job, "job_id" | "lease_token">, prefer: "instant" | "overnight" | null = null): Promise<Reservation> {
+    const args = { p_job: job.job_id, p_token: job.lease_token };
+    if (!prefer) return this.call<Reservation>("inbox_reserve_for_job", args);
+    try { return await this.call<Reservation>("inbox_reserve_for_job", { ...args, p_prefer: prefer }); }
+    catch (e) {
+      if (e instanceof StoreError && e.code === "PGRST202") return this.call<Reservation>("inbox_reserve_for_job", args);
+      throw e;
+    }
   }
   /** The owner's entities known by any of [refs] (CONTRACT §15). */
   async reconcileLookup(owner: string, importId: string, refs: RefKey[]): Promise<EntityView[]> {

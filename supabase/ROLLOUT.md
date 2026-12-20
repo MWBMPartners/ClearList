@@ -27,6 +27,23 @@
 > - No staging project exists, so the race checks in "Membership authority, leaving and succession" were not run before the push. The invariant query there is the check to run against production if a race is suspected.
 > - No Edge function needed redeploying. From now on, the deployed delete-account hands an owner's shared lists to their successor.
 >
+> **Smart Inbox was switched on in production on 20 December 2026 at 14:53 UTC** (owner: "turn on the smart inbox, each import should count as 1 of the 40 for pros, but make it available to everyone for now no pay wall"). The owner ran `switch-on.sql` in the SQL editor, because the session's tool permissions refused Vault writes.
+> - **Before it:**
+>   - the P1-L14 keyed hashes were merged (PR #33) and `inbox-worker` v6 was deployed;
+>   - the function secrets `INBOX_REF_KEY`, `INBOX_WORKER_SECRET`, `INBOX_CRON_SECRET` and `INBOX_MODEL_MODE=live` were set, and the Vault twins `inbox_worker_secret` and `inbox_cron_secret`; the values were generated locally and never displayed;
+>   - `pg_net` 0.20.0 was enabled.
+> - **What it set:**
+>   - Vault `inbox_worker_url`, and the six `inbox-cron.sql` jobs;
+>   - global caps of 200p a day and 2000p a month (`usd_per_gbp` 1.25);
+>   - **both plan tiers at 40 tasks a month: 10 instant and 30 overnight**, ceilings 2.5p and 1.25p, a 70p cap (the `clearlist_plan_tiers_worst_case` CHECK refused 40 instant at 70p). The migration seed still has Free at 4: this production value is operator data, like the caps;
+>   - flags `ingest`, `ai`, the six app channels, the nine domains and `notify:digest`/`notify:urgent` set `on`. `auto_file`, `channel:test_synthetic` and `pause:*` stay off.
+> - **Verified read-only:**
+>   - `inbox_ops_alerts()` is ok;
+>   - `inbox-sweep` and `inbox-worker-instant` ran successfully;
+>   - the Vault and function secret digests match, and the worker and cron secrets differ;
+>   - the temporary `tmp_inbox_vault_put` is dropped.
+> - Nobody can capture until app builds with Smart Inbox ship. The privacy section `#smart-inbox` and the consent notice were approved the same day (PR #34).
+>
 > **The widgets migrations were applied to production on 20 December 2026 at 03:22 UTC** (owner: "Yes apply the new database migrations and deploy updated list notify function"; PR #29 merged at `35b50c6c6`).
 > - Migrations: `20261220100000_live_activities` and `20261220100100_join_codes`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, seconds after the day's 03:22 UTC backup completed (03:22:26). The dry run listed exactly these two, and the history now matches all 77 versions.
 > - Before the push:
@@ -39,6 +56,11 @@
 >   - `accept_invite` still answers 401 `42501`, and an unknown function answers 404 `PGRST202`.
 > - The standalone-watch switch stays off (`clearlist_watch_settings.standalone = false`), so both join-code RPCs refuse with `0A000 join_codes_off`.
 > - Only step B (export-gated) is pending.
+>
+> **`20261221100000_inbox_smart_lanes` is NOT applied to any database.** Smart Inbox batch SL-1 (branch
+> `claude/inbox-smart-lanes`, 20 December 2026): task-based lanes. Which of the month's 10 instant and 30 overnight tasks an
+> import uses depends on what it is, not on whether it came first, behind a new inbox flag `lanes:task` (seeded off).
+> Apply it first, then deploy `inbox-worker`, then turn the flag on; see "Smart Inbox task-based lanes" below.
 >
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
@@ -256,7 +278,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has fifty-five files and no table
+Pending migrations go out in two pushes. Step A has fifty-six files and no table
 drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
 `20261217120000_membership_succession` (17 December).
@@ -282,8 +304,9 @@ The thirty-first, `20261217120000_membership_succession`, was applied on 17 Dece
 `20261218160000_inbox_known_names` (GDPR sweep; see "Smart Inbox known names"). The fifty-second and fifty-third,
 `20261219100000_list_groups` and `20261219100100_item_rules_history`, are not applied (see "List groups, item rules
 and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_live_activities` and
-`20261220100100_join_codes` (see "Live Activities and join codes").
-Step B, the one destructive file, waits for the legacy-table export. Forty-six step A files sort after the drop
+`20261220100100_join_codes` (see "Live Activities and join codes"), nor the fifty-sixth,
+`20261221100000_inbox_smart_lanes` (see "Smart Inbox task-based lanes").
+Step B, the one destructive file, waits for the legacy-table export. Forty-seven step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -294,7 +317,7 @@ Step B, the one destructive file, waits for the legacy-table export. Forty-six s
 `20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
 `20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
 `20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`, `20261219100000`,
-`20261219100100`, `20261220100000`, `20261220100100`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -322,7 +345,9 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. All but the last twenty-two are live (membership_succession
+# Expected: these files in this order. Since 20 December 2026 every file but the last is live, so the
+# dry run lists only 20261221100000_inbox_smart_lanes (NOT applied; see "Smart Inbox task-based lanes").
+# Earlier: all but the last twenty-two were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
 # see "List groups" below), the Smart Inbox files
@@ -393,6 +418,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261219100100_item_rules_history
 #   20261220100000_live_activities
 #   20261220100100_join_codes
+#   20261221100000_inbox_smart_lanes
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2530,3 +2556,60 @@ no table, column or grant.
 Code and scripts that ship with it, with no SQL: an ICS cancellation notice reaches reconciliation as a cancellation
 (`trip.cancel_plans`, always review); the cron lane has its own kick secret (see "Separate cron kick secret" under
 "Smart Inbox review follow-ups"); the iOS share-extension test and the scanned-PDF OCR fallback.
+
+## Smart Inbox task-based lanes (`20261221100000_inbox_smart_lanes`)
+
+**Status: NOT applied to any database.** Written on 20 December 2026 by Smart Inbox batch SL-1 (branch
+`claude/inbox-smart-lanes`; `docs/universal-inbox/CONTRACT.md` §13 "Lanes by task" and §16.1, PLAN.md §5). It needs
+`20261218120000_inbox_s1_fixes` and `20261218150100_gdpr_inbox_minimise`, both live. Step A: non-destructive and
+re-runnable (`ON CONFLICT DO NOTHING`, `DROP FUNCTION IF EXISTS`, `CREATE OR REPLACE`). No client contract changes
+(`android/docs/API_CONTRACT.md` is unchanged: the apps call none of it, and `default_lane` keeps its two values).
+
+The owner, 20 December 2026: "10 instant 30 overnight, but not first 10. It should depend on the task." Until now a task was
+reserved in the job's lane, the person's `default_lane` (instant unless they chose overnight), so the month's first 10 AI
+imports were instant whatever they were. Now the worker asks for the lane the import prefers (`_shared/inbox/lane.ts`): a
+cancellation or amendment notice, a booking or a quick note prefers instant; a receipt, a recipe, an invoice, a link or a
+scan prefers overnight; a person who chose overnight always prefers overnight. A full lane still falls back to the other.
+
+What applying it does:
+
+- **The switch.** Adds the inbox flag `lanes:task`, `off`. While it is off for an account, reservations and resumes behave
+  exactly as before. Re-running the file never changes the flag.
+- **`inbox_reserve_for_job(p_job, p_token, p_prefer text DEFAULT NULL)`.** Drops the two-argument function and creates the
+  three-argument one in the same file (one transaction): `SECURITY DEFINER`, empty `search_path`, EXECUTE to
+  `service_role` only. `p_prefer` is `instant`, `overnight` or null (anything else: `22023` `invalid_request`). With the
+  flag on it reserves preferring overnight when the setting is overnight, else `p_prefer`, else the job's lane; with it
+  off, the job's lane. A task in another lane than the job's moves the job exactly as a fallback always has, so the
+  01:00 UTC `batch-submit` claims a job moved overnight. `task.reserved` events carry `prefer`.
+- **`clearlist_inbox_resume_holds`** (replaced in place): with the flag on, a held import resumes in the lane it asked for
+  (kept in `inbox_imports.lane` when it was held), overnight first when the setting is overnight.
+- **`clearlist_inbox_event_detail`** (replaced in place): keeps the event key `prefer`.
+
+**Today's worker keeps working.** The deployed `inbox-worker` calls `inbox_reserve_for_job` over PostgREST with two named
+arguments, `{p_job, p_token}`. After the migration that call resolves to the new function with `p_prefer` null, which
+reserves in the job's lane, as before (tested: "the two-argument call (today's worker) still works"). The overnight pass
+of the new worker sends the same two arguments.
+
+Order:
+
+1. Push the migration (staged copy without the drop file, as for every step A file). The dry run lists exactly
+   `20261221100000_inbox_smart_lanes`.
+2. Then deploy `inbox-worker` from the same commit (`supabase functions deploy inbox-worker --use-api`). Its instant pass
+   sends `p_prefer`. Deployed before the migration, or before PostgREST's schema cache reloads (Supabase reloads it on
+   DDL), that call answers `404 PGRST202`, and the worker repeats it with today's two arguments (`store.ts`
+   `reserveForJob`): the job's lane, as before, so the wrong order only delays lanes by task. Nothing else needs
+   redeploying (`inbox-ingest` and `inbox-api` don't reserve).
+3. Then turn the switch on, for the beta first if wanted: `select public.inbox_set_flag('lanes:task', 'on', '<operator>',
+   'sl1');` (service role; `'beta'` for the beta users only). Every inbox flag is off in production today, so this
+   changes nothing a person sees until the inbox opens. Off again is the kill switch, with no deploy.
+
+After apply: `select pg_get_function_identity_arguments('public.inbox_reserve_for_job'::regproc);` answers
+`p_job uuid, p_token uuid, p_prefer text`; `select state from clearlist_inbox_flags where key = 'lanes:task';` answers
+`off` until step 3. With the flag on, `select detail from inbox_events where event = 'task.reserved' order by id desc
+limit 20;` shows `prefer` beside `lane`, and `fallback` true only when a lane was full.
+
+Rollback: turn the flag off (step 3's call with `'off'`). To restore the old function too, before any inbox data needs
+it: drop `inbox_reserve_for_job(uuid, uuid, text)`, recreate the two-argument one from `20261218120000`, restore
+`clearlist_inbox_resume_holds` from `20261218120000` and `clearlist_inbox_event_detail` from `20261218150100`, and
+redeploy the previous `inbox-worker`. Evidence: `supabase/tests/inbox-smart-lanes.test.mjs` (the rules, the SQL, the
+worker), and the updated surface lists in `inbox-fixture.mjs` and `inbox-redteam.test.mjs`.
