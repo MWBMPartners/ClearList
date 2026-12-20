@@ -153,14 +153,14 @@ const keyBytes = t => new Uint8Array(Buffer.from(DEVICE_KEYS.get(t), "base64"));
 /** [keyed]: the devices registered a key. [policy]: `PUSH_LEGACY_PLAINTEXT` (left out: plaintext stays on). */
 async function pushOf(kind, prepared, body = {}, { keyed = false, policy } = {}) {
   resetProviderToken(); resetFcmAccessToken();
-  const { calls, fetcher } = recorder(u => u.hostname.includes("oauth2") ? Response.json({ access_token: "fcm-access", expires_in: 3600 }) : new Response(null, { status: 200 }));
+  const { calls, fetcher } = recorder(u => u.hostname === "oauth2.googleapis.com" ? Response.json({ access_token: "fcm-access", expires_in: 3600 }) : new Response(null, { status: 200 }));
   const store = { async user() { return { id: P.ava.userId }; }, async forget() {}, async prepare() { return prepared; }, async prepareBill() { return prepared; }, async prepareSettlement() { return prepared; },
     async keys(tokens) { return keyed ? new Map(tokens.filter(t => DEVICE_KEYS.has(t)).map(t => [t, DEVICE_KEYS.get(t)])) : new Map(); } };
   const handler = createNotifyHandler(store, { ...(await pushKeys()), ...(policy ? { policy } : {}) }, fetcher);
   const res = await handler(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer jwt" }, body: JSON.stringify({ listId: id(5), kind, itemIds: [id(21)], ...body }) }));
   assert.equal(res.status, 200, kind);
-  const sent = calls.filter(c => !c.url.hostname.includes("oauth2"));
-  const apns = sent.find(c => c.url.hostname.includes("apple.com")), fcm = sent.find(c => c.url.hostname.includes("googleapis.com"));
+  const sent = calls.filter(c => c.url.hostname !== "oauth2.googleapis.com");
+  const apns = sent.find(c => /(^|\.)push\.apple\.com$/.test(c.url.hostname)), fcm = sent.find(c => c.url.hostname === "fcm.googleapis.com");
   return { apns, fcm, all: sent };
 }
 
@@ -273,7 +273,7 @@ async function inboxPush(keyed) {
   resetProviderToken(); resetFcmAccessToken();
   const summary = await runNotify({ store, push: { config: keys.apns, fetcher }, fcm: { config: keys.fcm, fetcher }, now: () => Date.UTC(2026, 11, 18, 12) });
   assert.ok(summary.pushes >= 2, JSON.stringify(summary));
-  const payloads = sent.filter(c => !c.url.hostname.includes("oauth2"));
+  const payloads = sent.filter(c => c.url.hostname !== "oauth2.googleapis.com");
   assert.ok(payloads.length >= 4);
   const found = new Set();
   for (const p of payloads) {
@@ -306,7 +306,7 @@ test("push, Live Activity progress: Apple carries two counts and nothing else; G
   const found = new Set();
   for (const keyed of [true, false]) {
     resetProviderToken(); resetFcmAccessToken();
-    const { calls, fetcher } = recorder(u => u.hostname.includes("oauth2") ? Response.json({ access_token: "fcm-access", expires_in: 3600 }) : new Response(null, { status: 200 }));
+    const { calls, fetcher } = recorder(u => u.hostname === "oauth2.googleapis.com" ? Response.json({ access_token: "fcm-access", expires_in: 3600 }) : new Response(null, { status: 200 }));
     const targets = [
       { platform: "apns", environment: "production", token: "f".repeat(64), device: iphone.token, checked: 4, total: 9 },
       { platform: "fcm", environment: "production", token: null, device: android.token, lists: [id(5), id(6)], checked: 4, total: 9 },
@@ -316,8 +316,8 @@ test("push, Live Activity progress: Apple carries two counts and nothing else; G
     const res = await createNotifyHandler(store, await pushKeys(), fetcher)(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer jwt" },
       body: JSON.stringify({ listId: id(5), kind: "progress" }) }));
     assert.deepEqual(await res.json(), { sent: keyed ? 2 : 1 });
-    const sent = calls.filter(c => !c.url.hostname.includes("oauth2"));
-    const apns = sent.find(c => c.url.hostname.includes("apple.com")), fcm = sent.find(c => c.url.hostname.includes("googleapis.com"));
+    const sent = calls.filter(c => c.url.hostname !== "oauth2.googleapis.com");
+    const apns = sent.find(c => /(^|\.)push\.apple\.com$/.test(c.url.hostname)), fcm = sent.find(c => c.url.hostname === "fcm.googleapis.com");
     // Apple: the activity's token in the URL, never the device's; the body is the counts.
     assert.ok(apns.url.pathname.endsWith(`/${"f".repeat(64)}`) && !asText(apns).includes(iphone.token));
     assert.deepEqual(JSON.parse(apns.body).aps["content-state"], { checkedCount: 4, totalItems: 9 });

@@ -118,7 +118,7 @@ test("progress: an Android device with a key gets a sealed 'live' message; one w
   const keys = new Map([[fcmToken("k"), KEY]]);
   const h = await harness({ status: "send", targets: [android("k"), android("n"), iphone("a")] }, { keys });
   assert.deepEqual(await (await h.post({ listId: list, kind: "progress" })).json(), { sent: 2 });
-  const fcm = h.out.filter(o => o.url.includes("fcm.googleapis.com"));
+  const fcm = h.out.filter(o => new URL(String(o.url)).hostname === "fcm.googleapis.com");
   assert.equal(fcm.length, 1, "only the keyed device");
   const message = fcm[0].json.message;
   assert.equal(message.token, fcmToken("k"));
@@ -210,9 +210,9 @@ test("progress end to end: the real store, the migrated schema; counts reach the
     const post = () => handler(new Request("https://example.test/list-notify", { method: "POST", headers: { Authorization: "Bearer bob-session" },
       body: JSON.stringify({ listId: list, kind: "progress" }) }));
     assert.deepEqual(await (await post()).json(), { sent: 2 });
-    const apns = out.find(o => o.url.includes("push.apple.com"));
+    const apns = out.find(o => /(^|\.)push\.apple\.com$/.test(new URL(String(o.url)).hostname));
     assert.deepEqual(apns.json.aps["content-state"], { checkedCount: 2, totalItems: 4 });
-    const fcm = out.find(o => o.url.includes("fcm.googleapis.com"));
+    const fcm = out.find(o => new URL(String(o.url)).hostname === "fcm.googleapis.com");
     assert.deepEqual((await openAlert([bytes(KEY)], fcm.json.message.data)).data, { live: "shopping", listIDs: list, checked: "2", total: "4" });
     // Everything that went out: no canary, no item or list name, no list id, no person's name.
     const everything = out.map(o => `${o.url}\n${o.body}`).join("\n");
