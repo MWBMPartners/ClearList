@@ -30,12 +30,12 @@ Nothing on this branch has been looked at on a real phone or watch. The simulato
      - the privacy wording;
      - the Watch's Sign in with Apple entitlement;
      - device tests of sign-in, join with a code, and a child's tick waiting for approval.
-5. **The minimum watchOS is now 26.2** (it was 9.6), as the design set out for complications, double-tap and the new layouts. Watches that can't run watchOS 26.2 stop getting Watch app updates.
+5. **The minimum watchOS is now 26.2** (it was 9.6), as the design set out for complications, double-tap and the new layouts. Watches that can't run watchOS 26.2 stop getting Watch app updates. **Accepted by the owner on 20 Dec 2026** ("I'm okay with only supporting the current watchOS").
 6. **The Watch app icon stays the same in every style.** watchOS has no way to change an app's icon (checked in the watchOS 27.3 SDK). The Wear launcher icon does follow the phone's style.
 
 ## Privacy text
 
-7. **The privacy policy should mention Live Activity push tokens.**
+7. **The privacy policy should mention Live Activity push tokens.** **Done in the repo on 20 Dec 2026, at the owner's request:** `web/src/pages/Legal.tsx`, the published paragraph `#live-updates` under Notifications. It reaches the live site only when the website is published, which needs the "Deploy website" workflow; that is blocked while GitHub Actions can't start because of billing.
    - While a shopping Live Activity or notice runs on a shared list, ClearList keeps the device's push token, the activity's token (iPhone) and the list ids for at most 12 hours.
    - Apple and Google carry counts only.
    - The account export lists the registrations, never the tokens.

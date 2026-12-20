@@ -145,6 +145,11 @@ export function PrivacyPage() {
     <h2 id="notifications">Notifications</h2>
     <p>Reminders you set are scheduled on your device. For shared-list alerts, while you are signed in with notifications allowed, your device's push token (from Apple's push notification service on iPhone, or Google's Firebase Cloud Messaging on Android) is stored with your account, together with your alert preferences and the lists you've muted. The token is removed when you sign out.</p>
     <p>On Android, Firebase also creates an installation ID for the app and sends it to Google when the app starts, whether or not you are signed in, so that push notifications can work.</p>
+    {/* Added on the app owner's instruction, 20 Dec 2026 (docs/widgets/OWNER_CHECKLIST.md item 7). Sources: migration
+        20261220100000_live_activities (clearlist_live_activities: 12-hour CHECK, cascades from the device row and the account,
+        export key live_activities without tokens) and list-notify kind progress (APNs content-state of two counts; sealed FCM
+        "live" message on Android). API_CONTRACT §2.9, §3.4a, §3.12. */}
+    <p id="live-updates">Live shopping updates. When you shop from a shared list with a Live Activity on iPhone, or with the shopping notification on Android, your device registers that trip with our server so that items other people tick off can update the counts on your Lock Screen. For this we keep your device's push token, the Live Activity's own push token on iPhone, and which lists the trip shows (up to 20), for at most 12 hours. The registration is removed when the trip ends, when you sign out or when you delete your account. These updates carry only how many items have been collected and how many there are in total, not item names: your phone fills in the names from its own copy of the list. On iPhone they pass through Apple's push notification service, which can see the two numbers. On Android they are encrypted before they reach Google. Download My Data lists these registrations, without the tokens.</p>
 
     {showDraftPolicy ? draft(<>
     {/* OWNER REVIEW (P-01, PC-01; 3P-04 to 3P-07): sealed alert text. New wording, not yet approved. Check the date the transition ends (PUSH_LEGACY_PLAINTEXT). */}
