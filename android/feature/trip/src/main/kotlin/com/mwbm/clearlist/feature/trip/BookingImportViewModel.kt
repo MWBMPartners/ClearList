@@ -3,6 +3,8 @@ package com.mwbm.clearlist.feature.trip
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.DeviceZone
+import com.mwbm.clearlist.core.data.AiScanNotice
+import com.mwbm.clearlist.core.data.AiScanNoticeStore
 import com.mwbm.clearlist.core.data.BookingAddResult
 import com.mwbm.clearlist.core.data.BookingBackend
 import com.mwbm.clearlist.core.data.BookingImporter
@@ -127,6 +129,8 @@ public data class BookingImportState(
     val isShared: Boolean = false,
     /** A shared booking that is gone (added, discarded or swept): the screen closes. */
     val gone: Boolean = false,
+    /** The source is held until the person answers the AI notice. Nothing is uploaded while this is true. */
+    val noticePending: Boolean = false,
 ) {
     /** The text as the device prepares it (`BookingInbox.prepare`), and whether it was cut. */
     public val prepared: BookingInbox.Prepared get() = BookingInbox.prepare(text)
@@ -154,6 +158,7 @@ public class BookingImportViewModel
         private val writer: BookingWriter,
         private val allowance: ScanAllowance,
         private val auth: AuthClient,
+        private val notice: AiScanNoticeStore,
         private val clock: Clock,
         /** The phone's zone (not the clock's: the app's clock is UTC). */
         private val deviceZone: DeviceZone,
@@ -289,8 +294,30 @@ public class BookingImportViewModel
 
         // Reading
 
-        /** Phases 2 and 3: the request, then the places, then the review. */
+        /** Phases 2 and 3: the request, then the places, then the review. The first send waits for the AI notice. */
         public fun startReading() {
+            if (!mutable.value.canRead || readJob != null || mutable.value.noticePending) return
+            if (AiScanNotice.needed(if (auth.isAuthenticated) auth.accountScope else null, notice)) {
+                mutable.update { it.copy(noticePending = true) }
+                return
+            }
+            beginRead()
+        }
+
+        /** "Continue": remembered for this account, then the held source is sent. */
+        public fun continueNotice() {
+            if (!mutable.value.noticePending) return
+            if (auth.isAuthenticated) AiScanNotice.accept(auth.accountScope, notice)
+            mutable.update { it.copy(noticePending = false) }
+            beginRead()
+        }
+
+        /** Cancel or dismiss: the source stays, and nothing is sent. */
+        public fun cancelNotice() {
+            mutable.update { it.copy(noticePending = false) }
+        }
+
+        private fun beginRead() {
             if (!mutable.value.canRead || readJob != null) return
             readJob =
                 viewModelScope.launch {
@@ -305,6 +332,10 @@ public class BookingImportViewModel
         private suspend fun readNow() {
             val current = mutable.value
             val source = current.file?.source ?: current.text.takeIf { it.isNotEmpty() }?.let { BookingSource.Text(it) } ?: return
+            if (AiScanNotice.needed(if (auth.isAuthenticated) auth.accountScope else null, notice)) {
+                mutable.update { it.copy(noticePending = true, phase = BookingPhase.SOURCE) }
+                return
+            }
             mutable.update { it.copy(phase = BookingPhase.READING, failure = null) }
             val all = allLists()
             val root = rootList(all, current.tripChoice)

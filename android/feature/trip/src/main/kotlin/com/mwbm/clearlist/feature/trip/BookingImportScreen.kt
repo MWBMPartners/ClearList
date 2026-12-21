@@ -28,7 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +109,8 @@ internal class BookingImportActions(
     val choosePdf: () -> Unit = {},
     val removeFile: () -> Unit = {},
     val read: () -> Unit = {},
+    val continueNotice: () -> Unit = {},
+    val cancelNotice: () -> Unit = {},
     val cancel: () -> Unit = {},
     val dismissFailure: () -> Unit = {},
     val discard: () -> Unit = {},
@@ -169,6 +174,8 @@ internal fun BookingImportScreen(
             choosePdf = { pdfPicker.launch(arrayOf("application/pdf")) },
             removeFile = model::removeFile,
             read = model::startReading,
+            continueNotice = model::continueNotice,
+            cancelNotice = model::cancelNotice,
             cancel = { if (state.isShared) model.showDiscardDialog(true) else onDismiss() },
             dismissFailure = model::dismissFailure,
             discard = {
@@ -273,6 +280,23 @@ internal fun BookingImportSheet(
                     Modifier.height(inPlace.bottomInset)
                 } else {
                     Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
+                },
+            )
+        }
+        if (state.noticePending) {
+            AlertDialog(
+                onDismissRequest = actions.cancelNotice,
+                title = { Text(stringResource(com.mwbm.clearlist.feature.receipts.R.string.ai_notice_title)) },
+                text = { Text(stringResource(R.string.booking_ai_notice_message)) },
+                confirmButton = {
+                    TextButton(actions.continueNotice, Modifier.testTag("booking-ai-notice-continue")) {
+                        Text(stringResource(com.mwbm.clearlist.feature.receipts.R.string.ai_notice_continue))
+                    }
+                },
+                dismissButton = {
+                    TextButton(actions.cancelNotice, Modifier.testTag("booking-ai-notice-cancel")) {
+                        Text(stringResource(R.string.booking_ai_notice_cancel))
+                    }
                 },
             )
         }

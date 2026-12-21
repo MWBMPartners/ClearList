@@ -157,6 +157,36 @@ class AccountTransitionTest {
             assertTrue(engine.pendingUpserts.isEmpty())
         }
 
+    @Test
+    fun `deleting account A clears its AI consent and leaves account B's`() =
+        runTest {
+            val notice =
+                object : AiScanNoticeStore {
+                    val records = mutableMapOf<String, AiScanConsent>()
+
+                    override fun record(scope: String) = records[scope]
+
+                    override fun accept(scope: String) {
+                        records[scope] = AiScanConsent(true, 1_798_000_000_000L, AiScanNotice.NOTICE_VERSION)
+                    }
+
+                    override fun forget(scope: String) {
+                        records -= scope
+                    }
+                }
+            notice.accept("user-a")
+            notice.accept("user-b")
+            val auth = auth()
+            engine = SharedListSyncEngine(auth, backend, store, prefs, backgroundScope)
+            backend.offline = true
+            engine.configure()
+            runCurrent()
+            SharedListAccountTransitions(backgroundScope, aiScanNotice = { notice }) { engine }
+                .removeDeletedAccountData("user-a")
+            assertNull(notice.record("user-a"))
+            assertNotNull(notice.record("user-b"))
+        }
+
     private fun TestScope.deletingAuth(reply: HttpResponse): AuthClient =
         AuthClient(
             SupabaseConfig("https://example.invalid", "anon"),

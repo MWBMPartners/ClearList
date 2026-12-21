@@ -221,6 +221,11 @@ class ReceiptScannerViewModelTest {
             assertEquals(ScanPhase.REVIEW, vm.state.value.phase)
             assertEquals(listOf("/functions/v1/parse-receipt"), graph.paths())
             assertTrue(accepted.isAccepted("user-sam"))
+            val record = accepted.record("user-sam")
+            assertNotNull(record)
+            assertTrue(record!!.accepted)
+            assertEquals(com.mwbm.clearlist.core.data.AiScanNotice.NOTICE_VERSION, record.noticeVersion)
+            assertTrue(record.timestampMillis > 0L)
             // The account has seen it: the next photo goes straight to the AI.
             vm.process(photo)
             runCurrent()
@@ -279,6 +284,42 @@ class ReceiptScannerViewModelTest {
             runCurrent()
             assertTrue(graph.paths().none { it.contains("parse-receipt") })
             assertNull(vm.state.value.aiFallbackMessage)
+        }
+
+    @Test
+    fun `withdrawing Continue re-gates the next receipt and bill scan`() =
+        runTest {
+            val (graph, vm) = scanner()
+            accepted.forget("user-sam")
+            vm.process(photo)
+            runCurrent()
+            assertTrue(vm.state.value.noticePending)
+            assertTrue(graph.paths().none { it.contains("parse-receipt") })
+            vm.dismissNotice()
+            vm.purpose = ScanPurpose.BILL
+            vm.process(photo)
+            runCurrent()
+            assertTrue(vm.state.value.noticePending)
+            assertTrue(graph.paths().none { it.contains("parse-receipt") })
+        }
+
+    @Test
+    fun `an older notice version asks again before a receipt is sent`() =
+        runTest {
+            accepted.clear()
+            accepted.put(
+                "user-sam",
+                com.mwbm.clearlist.core.data.AiScanConsent(
+                    accepted = true,
+                    timestampMillis = 1L,
+                    noticeVersion = 1,
+                ),
+            )
+            val (graph, vm) = scanner()
+            vm.process(photo)
+            runCurrent()
+            assertTrue(vm.state.value.noticePending)
+            assertTrue(graph.paths().isEmpty())
         }
 
     @Test

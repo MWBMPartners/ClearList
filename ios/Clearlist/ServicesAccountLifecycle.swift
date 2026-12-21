@@ -101,6 +101,11 @@ enum AccountDataMigration {
         }
     }
 
+    /// Account deletion: drop this account's AI scan consent. Another account's record stays.
+    static func removeDeletedAccountConsent(scope: String, defaults: UserDefaults = .standard) {
+        AIScanNotice.forget(accountID: scope, defaults: defaults)
+    }
+
     static func adoptUnassignedPersonalLists(in context: ModelContext, scope: String) throws {
         guard scope != "guest" else { throw SupabaseError.notAuthenticated }
         for list in try context.fetch(FetchDescriptor<ClearList>()) where

@@ -489,6 +489,10 @@ final class BookingImportModel: ObservableObject {
     private let discardFile: @MainActor (BookingImportItem) -> Void
     private let zone: TimeZone
     private let locale: Locale
+    /// The signed-in account, for the AI notice. Tests pass a fixed id; the app uses `SupabaseManager`.
+    private let accountID: @MainActor () -> String?
+    private let noticeDefaults: UserDefaults
+    private let now: @MainActor () -> Date
 
     @Published var text = ""
     @Published private(set) var file: File?
@@ -501,6 +505,10 @@ final class BookingImportModel: ObservableObject {
     /// Add has run (or is running): it never runs twice.
     @Published private(set) var adding = false
     @Published var showDiscardDialog = false
+    /// The source is held until the person answers the AI notice. Nothing is uploaded while this is true.
+    @Published private(set) var noticePending = false
+    /// The lists captured for the notice, so Continue still has them after the dialog dismisses.
+    @Published private(set) var pendingNoticeLists: [ClearList]? = nil
 
     private var resolved: [String: Place] = [:]
     private var attempted: Set<String> = []
@@ -510,13 +518,19 @@ final class BookingImportModel: ObservableObject {
     init(target: BookingImportTarget, backend: BookingBackend, zone: TimeZone = .autoupdatingCurrent,
          locale: Locale = .current, inboxDirectory: URL? = nil,
          acknowledge: @escaping @MainActor (InboxEntry<BookingImportItem>) -> Void = BookingImportModel.acknowledgeInQueue,
-         discardFile: @escaping @MainActor (BookingImportItem) -> Void = BookingImportModel.deleteQueuedFile) {
+         discardFile: @escaping @MainActor (BookingImportItem) -> Void = BookingImportModel.deleteQueuedFile,
+         accountID: @escaping @MainActor () -> String? = { SupabaseManager.shared.currentUserId },
+         noticeDefaults: UserDefaults = .standard,
+         now: @escaping @MainActor () -> Date = { Date() }) {
         self.target = target
         self.backend = backend
         self.zone = zone
         self.locale = locale
         self.acknowledge = acknowledge
         self.discardFile = discardFile
+        self.accountID = accountID
+        self.noticeDefaults = noticeDefaults
+        self.now = now
         if case .trip(let id) = target { tripChoice = .trip(id) }
         if case .shared(let entry) = target {
             text = entry.payload.text ?? ""
@@ -563,7 +577,34 @@ final class BookingImportModel: ObservableObject {
     // MARK: Reading
 
     /// Phases 2 and 3: the request, then the places, then the review. `lists` are the app's lists.
+    /// The first send on this account waits for the AI notice; nothing is uploaded until Continue.
     func startReading(lists: [ClearList]) {
+        guard canRead, readTask == nil, !noticePending else { return }
+        if AIScanNotice.needed(accountID: accountID(), defaults: noticeDefaults) {
+            pendingNoticeLists = lists
+            noticePending = true
+            return
+        }
+        beginRead(lists: lists)
+    }
+
+    /// "Continue" on the booking AI notice: remembered for this account, then the held source is sent.
+    /// `lists` is the value SwiftUI captured with `presenting:`, so dismissal cannot clear it first.
+    func continueNotice(lists: [ClearList]) {
+        guard canRead, readTask == nil else { return }
+        noticePending = false
+        pendingNoticeLists = nil
+        if let id = accountID() { AIScanNotice.accept(accountID: id, defaults: noticeDefaults, now: now()) }
+        beginRead(lists: lists)
+    }
+
+    /// Cancel or dismiss on the booking AI notice: the source stays, and nothing is sent.
+    func cancelNotice() {
+        noticePending = false
+        pendingNoticeLists = nil
+    }
+
+    private func beginRead(lists: [ClearList]) {
         guard canRead, readTask == nil else { return }
         readTask = Task { [weak self] in
             await self?.read(lists: lists)
@@ -573,6 +614,11 @@ final class BookingImportModel: ObservableObject {
 
     func read(lists: [ClearList]) async {
         guard canRead, let source else { return }
+        if AIScanNotice.needed(accountID: accountID(), defaults: noticeDefaults) {
+            pendingNoticeLists = lists
+            noticePending = true
+            return
+        }
         phase = .reading
         failure = nil
         let root = rootList(lists)

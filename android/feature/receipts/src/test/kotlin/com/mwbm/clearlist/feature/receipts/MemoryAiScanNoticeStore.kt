@@ -1,22 +1,34 @@
 package com.mwbm.clearlist.feature.receipts
 
+import com.mwbm.clearlist.core.data.AiScanConsent
+import com.mwbm.clearlist.core.data.AiScanNotice
 import com.mwbm.clearlist.core.data.AiScanNoticeStore
+import java.time.Clock
 
 /** The accounts past the AI notice, in memory. */
-internal class MemoryAiScanNoticeStore : AiScanNoticeStore {
-    private val scopes = mutableSetOf<String>()
+internal class MemoryAiScanNoticeStore(
+    private val clock: Clock = Clock.systemUTC(),
+) : AiScanNoticeStore {
+    private val records = mutableMapOf<String, AiScanConsent>()
 
-    override fun isAccepted(scope: String): Boolean = scope in scopes
+    override fun record(scope: String): AiScanConsent? = records[scope]
 
     override fun accept(scope: String) {
-        scopes += scope
+        records[scope] = AiScanConsent(accepted = true, timestampMillis = clock.millis(), noticeVersion = AiScanNotice.NOTICE_VERSION)
     }
 
     override fun forget(scope: String) {
-        scopes -= scope
+        records -= scope
+    }
+
+    fun put(
+        scope: String,
+        consent: AiScanConsent,
+    ) {
+        records[scope] = consent
     }
 
     fun clear() {
-        scopes.clear()
+        records.clear()
     }
 }

@@ -13,15 +13,15 @@
     <string name="scanner_claude_reading">Reading your receipt…</string>
     <string name="scanner_reading">Reading receipt…</string>
     <string name="scanner_extracting">Extracting items, prices, and totals</string>
-    <!-- The one-time AI notice (GDPR sweep DEV-01), ServicesAIScanNotice.swift:20. OWNER REVIEW: draft wording. -->
-    <string name="ai_notice_title">Read With AI?</string>
-    <!-- ServicesAIScanNotice.swift:21 (OWNER REVIEW there) -->
-    <string name="ai_notice_message">ClearList sends this photo to Anthropic, our AI provider, to read it. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings.</string>
-    <!-- ServicesAIScanNotice.swift:22 -->
+    <!-- The one-time AI notice (GDPR sweep DEV-01), ServicesAIScanNotice.swift:32. OWNER REVIEW: draft wording. -->
+    <string name="ai_notice_title">Read with AI</string>
+    <!-- ServicesAIScanNotice.swift:33 (OWNER REVIEW there) -->
+    <string name="ai_notice_message">ClearList sends this photo and its extracted text to Anthropic, our AI provider, to read it. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings.</string>
+    <!-- ServicesAIScanNotice.swift:35 -->
     <string name="ai_notice_continue">Continue</string>
-    <!-- ServicesAIScanNotice.swift:23 -->
+    <!-- ServicesAIScanNotice.swift:36 -->
     <string name="ai_notice_on_device">Use On-Device</string>
-    <!-- ServicesAIScanNotice.swift:45 (OWNER REVIEW there): shown on the review when the person\'s own Anthropic key read the receipt (DEV-04). -->
+    <!-- ServicesAIScanNotice.swift:91 (OWNER REVIEW there): shown on the review when the person\'s own Anthropic key read the receipt (DEV-04). -->
     <string name="review_personal_key">Read with your own Anthropic key.</string>
     <!-- The fallback banner (ViewsReceiptScannerView.swift:415-416): %1$s says why, so the lead doesn't guess. -->
     <string name="scanner_ai_unavailable">The AI didn\'t read this receipt, so your phone did. Check the items. %1$s</string>

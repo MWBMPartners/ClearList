@@ -1,7 +1,7 @@
 # ClearList team status
 
 Team work queue; verdicts and owner steps live in [VERIFICATION.md](../VERIFICATION.md).
-Last updated: 2026-12-21 (main `79d6b19c`; PR #15 merged).
+Last updated: 2026-12-21 (main `198f6590`; PR #38 merged).
 
 ## Rules
 - Work happens on feature branches and goes in through PRs. Every PR needs QA, Lean and Compliance sign-off (and UX for UI changes) before Xavier reviews it.
@@ -37,6 +37,7 @@ Last updated: 2026-12-21 (main `79d6b19c`; PR #15 merged).
 - 2026-12-20: PR #36 merged (468e15d). Project and schemes marked as checked against Xcode 27.1.
 - 2026-12-20: PR #37 merged (72e138e). Smart Inbox picks the lane by what an import is. Migration `20261221100000_inbox_smart_lanes` is not applied.
 - 2026-12-21: PR #15 merged (79d6b19c). Deep-link write gate: confirm before a link writes.
+- 2026-12-21: PR #38 merged (198f6590). ShareActivity confirms before it writes the Smart Inbox.
 
 Decision (Xavier, 28 Nov): clearlist_api_usage kept 90 days, confirmed 28 Nov (relayed by Eng Lead). The Eng Lead reports the migration `supabase/migrations/20261128180000_clearlist_api_usage_retention.sql` was applied live on 28 Nov 2026 at about 18:40 UK time. Live history originally recorded it as `20261128183504` because the tool stamped its own time. The Eng Lead also reports he changed the live history row to `20261128180000` to match the file. The Eng Lead also reports the jobs are unchanged: `cleanup-api-usage` (03:00 UTC) and `cleanup-cron-run-details` (03:30 UTC) are active.
 Decision (Xavier, 28 Nov): Background location: keep it, disclose it and complete the Play declaration (industry standard).
@@ -53,12 +54,12 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 |---|---|---|
 | Supporter pricing pack | Monetisation | lifetime, AI limits and margins |
 
-## Engineer queue (release blockers, in order, from main 79d6b19c)
+## Engineer queue (release blockers, in order, from main 198f6590)
 1. **PR #11, config approved by QA, parked as draft while Actions has no runners**
 2. **PR #6 privacy/deletion**: merged (d7d9770).
 3. **Web deploy safety**: merged ([PR #12](https://github.com/MWBMPartners/ClearList/pull/12), f5f8d2b). Not deployed. Policy wording stays hidden until Xavier approves it.
 4. **Deep-link write gate (M14h), Android and iOS**: merged ([PR #15](https://github.com/MWBMPartners/ClearList/pull/15), 79d6b19c). Deviation, accepted by Compliance at 2f66ee0: clearlist:// stays exported, and every write is confirmed, instead of an https-only exported activity plus a non-exported ShortcutActivity. The manifest split waits on item 8. Also accepted at 2f66ee0: a list id may be either case of the 8-4-4-4-12 form, because widgets and alerts emit iOS's uppercase UUIDs, and the id is stored and compared in canonical lowercase. Booking inbox ids stay lowercase-only. A stored invite token is kept when the sheet is dropped, replaced only by a new join, and offered again only as a fresh Join sheet. It expires after 24 hours. It is not backed up and it is not logged. Follow-ups for this gate are on item 8.
-5. **AI consent before first receipt scan or booking import (both platforms, pre-launch)**: confirmed open High, App Store 5.1.2(i). Receipt scans on iOS (ClaudeReceiptService) and Android (ReceiptScannerViewModel). The sheet names Anthropic and says what's sent (image and OCR text), and is shown before the first send in receipt, bill and booking modes on both platforms. Bills (Android BillScanner, iOS BillScanService) share the same AI allowance and must be covered by the consent sheet too. Both scans and booking import store a revocable consent record, with a settings toggle to withdraw. The existing booking footnote stays as an extra reminder. Required tests: no upload before consent, a decline sends nothing, withdrawing re-gates.
+5. **AI consent before first receipt scan or booking import (both platforms, pre-launch)**: in review. Receipt, bill and booking modes on both platforms wait for the AI notice before any send. The notice names Anthropic and says what is sent (photo and extracted text for a receipt or bill; booking text, or a photo and extracted text, for a booking). Continue is stored as a revocable record (accepted, timestamp, noticeVersion). Settings ▸ Forget AI Scan Choice withdraws it and re-gates all three modes. The booking footnote stays as an extra reminder: ClearList does not keep the booking text or photo.
 6. **iOS recipe-import SSRF** (residual Medium): port Android RecipePageFetcher/PublicAddress logic. Check the resolved IP, not just the hostname (to stop DNS rebinding or a public name resolving to a private IP), on every redirect. Enforce the 5 MB cap while streaming, not after buffering. Send the AsyncImage preview URL in the recipe import sheet through isPublicHost. Blocks iOS launch while Import Recipe ships.
 
 ## UX backlog (not to be built)

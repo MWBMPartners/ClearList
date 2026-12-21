@@ -98,7 +98,8 @@ describe("privacy policy", () => {
       "eu-west-1", "Standard Contractual Clauses", "https://ico.org.uk/make-a-complaint/",
       "aged 18 and over", "PECR regulation 6(4)", "clearlist.db", "90 days",
       "Apple Maps Server API", "WeatherKit", "Google Play services", "within one month",
-      "Booking import tells you before reading", "The first time you read a receipt or a bill with AI, the app tells you",
+      "Before sending a receipt, bill, or booking to Anthropic, {appName} shows a first-time notice",
+      "Choosing Continue records your agreement per account on your device",
       "names from lists shared with you", "about 1.1 km", "about 11 km",
       "DraftPolicy",
     ]) expect(legalSource).toContain(phrase);

@@ -28,6 +28,8 @@ public class SharedListAccountTransitions(
     private val inbox: () -> InboxAccountLifecycle? = { null },
     /** The end-to-end push keys, which go when the account is deleted (PUSH_E2E.md section 4.1). */
     private val pushKeys: () -> PushKeyRing? = { null },
+    /** The AI scan consent record, which goes with the deleted account. */
+    private val aiScanNotice: () -> AiScanNoticeStore? = { null },
     private val engine: () -> SharedListSyncEngine,
 ) : AccountTransitions {
     override fun prepare() {
@@ -44,6 +46,7 @@ public class SharedListAccountTransitions(
         travelEtas()?.clear()
         inbox()?.forget(scope)
         pushKeys()?.deleteAll()
+        aiScanNotice()?.forget(scope.lowercase())
     }
 
     override fun deletionStarted() {
