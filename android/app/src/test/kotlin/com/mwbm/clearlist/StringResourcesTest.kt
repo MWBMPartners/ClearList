@@ -777,6 +777,10 @@ class StringResourcesTest {
                 "booking_paste" to "The Paste button over the booking text, which iOS's PasteButton labels itself",
                 // Import into a Trip: iOS shows the system's own description of why its inbox couldn't be written.
                 "share_booking_not_saved" to "iOS's AppGroupInboxError text for an inbox that couldn't be written is the system's own",
+                // Android asks before a smart-filing share writes the Smart Inbox outbox. iOS still saves with no prompt.
+                "share_inbox_confirm_title" to "Android's confirm title before a smart-filing share writes the Smart Inbox outbox",
+                "share_inbox_confirm_count" to "Android's item count on that confirm sheet",
+                "share_inbox_confirm_save" to "Android's Save button on that confirm sheet",
                 "item_link_paste" to "The Paste button beside the link field, which iOS's PasteButton labels itself for VoiceOver",
                 "sheet_grabber" to "A sheet's grabber, which UIKit's grabber labels itself for VoiceOver",
                 "sheet_expand" to "TalkBack's action on a sheet's grabber (UIKit's grabber offers its own)",

@@ -26,29 +26,35 @@ import javax.inject.Inject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/** What the smart-filing share sheet shows while and after it saves (iOS `SmartInboxShareModel.Phase`). */
-public enum class InboxSharePhase { SAVING, SAVED, SAVED_WITH_PROBLEMS, FAILED, OFF }
+/** What the smart-filing share sheet shows: confirm first, then save (iOS `SmartInboxShareModel.Phase` after the tap). */
+public enum class InboxSharePhase { CONFIRM, SAVING, SAVED, SAVED_WITH_PROBLEMS, FAILED, OFF }
 
 /** Why nothing was saved (iOS `SmartInboxShareModel.finish`'s three messages). */
 public enum class InboxShareFailure { TOO_LARGE, UNSUPPORTED, GENERIC }
 
 public data class InboxShareState(
-    val phase: InboxSharePhase = InboxSharePhase.SAVING,
+    val phase: InboxSharePhase = InboxSharePhase.CONFIRM,
     /** Set with [InboxSharePhase.FAILED]. */
     val failure: InboxShareFailure? = null,
     /** What was saved and what wasn't, once the capture is done. */
     val report: InboxShareReport? = null,
     /** The confirmation has been shown: the activity finishes. */
     val finished: Boolean = false,
+    /** Bound to the share this sheet is showing. Confirm must name the same id. */
+    val offerId: Long = 0,
+    /** How many items the share carries, shown on the confirm sheet. */
+    val itemCount: Int = 0,
+    /** A sanitised preview of the share, or null when nothing safe can be shown. */
+    val preview: String? = null,
 ) {
     val savedCount: Int get() = report?.savedCount ?: 0
 }
 
 /**
- * The share target with smart filing on (iOS `ShareViewController.runSmartInbox` and `SmartInboxShareModel`): every item the share
- * carries is saved to the outbox (streamed, bounded), the upload is asked for, "Saved on Device" shows briefly, and the sheet
- * finishes with no prompt. A problem with some items keeps the sheet until Done. With smart filing off nothing is saved: an
- * image-only share gets the "Smart Filing Is Off" notice ([showOff]); text, links and one PDF take today's flows.
+ * The share target with smart filing on: the sheet first asks to save, and only an explicit tap of
+ * [confirm] writes the outbox and asks for the upload. Cancel, Back and dismiss write nothing. A problem
+ * with some items keeps the sheet until Done. With smart filing off nothing is saved: an image-only share
+ * gets the "Smart Filing Is Off" notice ([showOff]); text, links and one PDF take today's flows.
  */
 @HiltViewModel
 public class InboxShareViewModel
@@ -62,7 +68,14 @@ public class InboxShareViewModel
     ) : ViewModel() {
         private val mutable = MutableStateFlow(InboxShareState())
         public val state: StateFlow<InboxShareState> = mutable.asStateFlow()
-        private var started = false
+        private var offered = false
+        private var confirmed = false
+        private var cancelled = false
+        private var saving = false
+        private var pending: List<InboxShareInput> = emptyList()
+        private var offerId: Long = 0
+        private var nextOfferId: Long = 0
+        private var offeredScope: String? = null
 
         /** How long "Saved on Device" shows when all went well (iOS 1.2 s). */
         internal var confirmationTime: Duration = 1200.milliseconds
@@ -73,16 +86,61 @@ public class InboxShareViewModel
 
         /** Images and screenshots can only be saved with smart filing on. */
         public fun showOff() {
-            if (started) return
-            started = true
+            if (offered) return
+            offered = true
             mutable.value = InboxShareState(InboxSharePhase.OFF)
         }
 
-        /** Saves [inputs] to the signed-in account's outbox. Runs once, whatever the activity does meanwhile (rotation). */
-        public fun start(inputs: List<InboxShareInput>) {
-            if (started) return
-            started = true
-            val scope = auth.accountScope
+        /**
+         * Holds [inputs] for the confirm sheet. Writes nothing and queues no upload. Runs once, whatever the
+         * activity does meanwhile (rotation).
+         */
+        public fun offer(inputs: List<InboxShareInput>) {
+            if (offered) return
+            offered = true
+            pending = inputs
+            nextOfferId += 1
+            offerId = nextOfferId
+            offeredScope = auth.accountScope
+            mutable.value =
+                InboxShareState(
+                    phase = InboxSharePhase.CONFIRM,
+                    offerId = offerId,
+                    itemCount = inputs.size,
+                    preview = SharePreview.of(inputs),
+                )
+        }
+
+        /**
+         * Saves the offered share after the person taps Save. [offerId] must be the id the sheet is showing.
+         * A second tap, a stale id, or a tap after cancel writes nothing more.
+         */
+        public fun confirm(offerId: Long) {
+            if (!offered || cancelled || confirmed) return
+            if (offerId != this.offerId) return
+            if (mutable.value.phase != InboxSharePhase.CONFIRM) return
+            if (!auth.isAuthenticated || auth.accountScope != offeredScope || !InboxSmartFiling.isEnabled(settings)) {
+                cancel()
+                return
+            }
+            confirmed = true
+            start(pending)
+        }
+
+        /** Cancel, Back or dismiss: nothing is written and no upload is queued. */
+        public fun cancel() {
+            if (confirmed || cancelled) return
+            cancelled = true
+            pending = emptyList()
+            mutable.value = InboxShareState(phase = InboxSharePhase.CONFIRM, finished = true, offerId = offerId)
+        }
+
+        /** Saves [inputs] to the signed-in account's outbox. Runs once, after [confirm]. */
+        private fun start(inputs: List<InboxShareInput>) {
+            if (!confirmed || saving) return
+            val scope = offeredScope ?: return
+            saving = true
+            mutable.value = mutable.value.copy(phase = InboxSharePhase.SAVING, finished = false)
             viewModelScope.launch {
                 val report =
                     try {
@@ -100,7 +158,7 @@ public class InboxShareViewModel
                 }
                 finish(report)
                 if (report.savedCount > 0) {
-                    // Brief confirmation, no prompt; a problem with some items stays until dismissed.
+                    // Brief confirmation; a problem with some items stays until dismissed.
                     if (!report.hasProblems) {
                         withContext(io) { delay(confirmationTime) }
                         mutable.update { it.copy(finished = true) }
@@ -122,9 +180,11 @@ public class InboxShareViewModel
                                     else -> InboxShareFailure.GENERIC
                                 },
                             report = report,
+                            offerId = offerId,
                         )
-                    report.hasProblems -> InboxShareState(InboxSharePhase.SAVED_WITH_PROBLEMS, report = report)
-                    else -> InboxShareState(InboxSharePhase.SAVED, report = report)
+                    report.hasProblems ->
+                        InboxShareState(InboxSharePhase.SAVED_WITH_PROBLEMS, report = report, offerId = offerId)
+                    else -> InboxShareState(InboxSharePhase.SAVED, report = report, offerId = offerId)
                 }
         }
     }

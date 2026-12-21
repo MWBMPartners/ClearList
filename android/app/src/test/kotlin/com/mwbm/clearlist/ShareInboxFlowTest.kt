@@ -46,10 +46,10 @@ import javax.inject.Inject
 import javax.inject.Provider
 
 /**
- * The share target with the Smart Inbox (A-02; iOS ClearlistShare's `ShareViewController.viewDidLoad`) on the app's Hilt graph: with
- * smart filing on, what is shared is saved to the signed-in account's outbox (a screenshot streamed, a link as a link) with a brief
- * "Saved on Device" and no prompt, and the sheet finishes; with it off an image gets one notice and nothing is saved. Text, links and
- * a PDF with it off are `ShareFlowTest`'s, unchanged.
+ * The share target with the Smart Inbox (A-02) on the app's Hilt graph: with smart filing on, opening the share
+ * writes nothing until Save; Save writes the signed-in account's outbox once. Cancel, Back and dismiss write
+ * nothing. With smart filing off an image gets one notice and nothing is saved. Text, links and a PDF with it
+ * off are `ShareFlowTest`'s, unchanged.
  */
 @HiltAndroidTest
 @Config(application = HiltTestApplication::class)
@@ -137,14 +137,43 @@ class ShareInboxFlowTest {
             shadowOf(context.contentResolver).registerInputStream(it, ByteArrayInputStream(png))
         }
 
+    private fun queuedUpload(): Int =
+        WorkManager
+            .getInstance(context)
+            .getWorkInfosForUniqueWork(InboxUploadScheduler.WORK_NAME)
+            .get()
+            .size
+
+    private fun assertNothingWritten() {
+        assertTrue(outbox.items(auth.get().accountScope).isEmpty())
+        assertEquals(0, queuedUpload())
+    }
+
     @Test
-    fun `smart filing on saves a screenshot to the outbox with no prompt and finishes`() {
+    fun `smart filing on opening ShareActivity writes nothing until Save`() {
         smartFiling(true)
         val uri = screenshot()
         scenario = ActivityScenario.launch(send("image/png") { putExtra(Intent.EXTRA_STREAM, uri) })
+        waitFor { shown("inbox-share-confirm") }
+        assertTrue(shows("Save to Smart Inbox"))
+        assertTrue(shows("Save"))
+        assertTrue(shows("Cancel"))
+        assertFalse(shown("share-add"))
+        assertFalse(shown("inbox-share-saved"))
+        assertNothingWritten()
+    }
+
+    @Test
+    fun `smart filing on Save writes a screenshot to the outbox once and finishes`() {
+        smartFiling(true)
+        val uri = screenshot()
+        scenario = ActivityScenario.launch(send("image/png") { putExtra(Intent.EXTRA_STREAM, uri) })
+        waitFor { shown("inbox-share-confirm") }
+        assertNothingWritten()
+        compose.onNodeWithTag("inbox-share-confirm").performClick()
+        if (shown("inbox-share-confirm")) compose.onNodeWithTag("inbox-share-confirm").performClick()
         waitFor { shown("inbox-share-saved") }
         assertTrue(shows("Saved on Device"))
-        // No form, no prompt.
         assertFalse(shown("share-add"))
         assertFalse(shown("inbox-share-done"))
         waitClosed()
@@ -154,21 +183,80 @@ class ShareInboxFlowTest {
         assertEquals("image/png", items.single().mimeType)
         assertEquals(png.size.toLong(), items.single().byteCount)
         assertEquals("android_share", items.single().channel)
-        // The upload was asked for: queued until there is a network.
-        val queued = WorkManager.getInstance(context).getWorkInfosForUniqueWork(InboxUploadScheduler.WORK_NAME).get()
-        assertEquals(1, queued.size)
+        assertEquals(1, queuedUpload())
     }
 
     @Test
-    fun `smart filing on saves shared text without the item form`() {
+    fun `smart filing on Save writes shared text without the item form`() {
         smartFiling(true)
         scenario = ActivityScenario.launch(send("text/plain") { putExtra(Intent.EXTRA_TEXT, "https://example.com/a") })
+        waitFor { shown("inbox-share-confirm") }
+        assertNothingWritten()
+        compose.onNodeWithTag("inbox-share-confirm").performClick()
         waitFor { shown("inbox-share-saved") }
         assertFalse(shown("share-add"))
         waitClosed()
         val item = outbox.items(auth.get().accountScope).single()
         assertEquals(InboxOutboxItem.Kind.URL, item.kind)
         assertEquals("https://example.com/a", item.url)
+    }
+
+    @Test
+    fun `Cancel writes nothing and queues no upload`() {
+        smartFiling(true)
+        val uri = screenshot()
+        scenario = ActivityScenario.launch(send("image/png") { putExtra(Intent.EXTRA_STREAM, uri) })
+        waitFor { shown("inbox-share-cancel") }
+        compose.onNodeWithTag("inbox-share-cancel").performClick()
+        waitClosed()
+        assertNothingWritten()
+    }
+
+    @Test
+    fun `Back writes nothing and queues no upload`() {
+        smartFiling(true)
+        val uri = screenshot()
+        scenario = ActivityScenario.launch(send("image/png") { putExtra(Intent.EXTRA_STREAM, uri) })
+        waitFor { shown("inbox-share-confirm") }
+        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitClosed()
+        assertNothingWritten()
+    }
+
+    @Test
+    fun `dismissing ShareActivity writes nothing and queues no upload`() {
+        smartFiling(true)
+        val uri = screenshot()
+        scenario = ActivityScenario.launch(send("image/png") { putExtra(Intent.EXTRA_STREAM, uri) })
+        waitFor { shown("inbox-share-confirm") }
+        scenario!!.onActivity { it.finish() }
+        waitClosed()
+        assertNothingWritten()
+    }
+
+    @Test
+    fun `smart filing on holds an ACTION_SEND_MULTIPLE share until Save`() {
+        smartFiling(true)
+        val one = screenshot()
+        val two =
+            Uri.parse("content://media/external/images/media/43").also {
+                shadowOf(context.contentResolver).registerInputStream(it, ByteArrayInputStream(png))
+            }
+        scenario =
+            ActivityScenario.launch(
+                Intent(Intent.ACTION_SEND_MULTIPLE)
+                    .setType("image/*")
+                    .setComponent(ComponentName(context, ShareActivity::class.java))
+                    .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(one, two)),
+            )
+        waitFor { shown("inbox-share-confirm") }
+        assertTrue(shows("2 items"))
+        assertNothingWritten()
+        compose.onNodeWithTag("inbox-share-confirm").performClick()
+        waitFor { shown("inbox-share-saved") }
+        waitClosed()
+        assertEquals(2, outbox.items(auth.get().accountScope).size)
+        assertEquals(1, queuedUpload())
     }
 
     @Test
@@ -180,6 +268,7 @@ class ShareInboxFlowTest {
         assertTrue(shows("Smart Filing Is Off"))
         assertTrue(shows("Turn it on in ClearList Settings to save images and screenshots."))
         assertFalse(shown("share-add"))
+        assertFalse(shown("inbox-share-confirm"))
         assertTrue(outbox.items(auth.get().accountScope).isEmpty())
         compose.onNodeWithTag("inbox-share-done").performClick()
         waitClosed()

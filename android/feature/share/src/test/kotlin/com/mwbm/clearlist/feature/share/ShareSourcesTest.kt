@@ -25,6 +25,8 @@ class ShareSourcesTest {
                 name.startsWith("share_redirected") -> Unit
                 // Android only: iOS shows the system's own description of why its inbox couldn't be written.
                 name == "share_booking_not_saved" -> Unit
+                // Android only: the confirm sheet before a smart-filing share writes the Smart Inbox outbox.
+                name.startsWith("share_inbox_confirm") -> Unit
                 // The "n left out" counts: iOS interpolates the report's number into the same words (SmartInboxShareModel.finish).
                 name == "share_inbox_left_too_large" ->
                     assertTrue(
