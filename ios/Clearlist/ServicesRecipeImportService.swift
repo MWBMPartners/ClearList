@@ -10,7 +10,7 @@ import Foundation
 
 // MARK: - Parsed Recipe Result
 
-struct ParsedRecipe {
+nonisolated struct ParsedRecipe {
     let name: String
     let imageURL: String?
     let servings: String?
@@ -23,7 +23,7 @@ struct ParsedRecipe {
 
 // MARK: - Import Error
 
-enum RecipeImportError: LocalizedError {
+nonisolated enum RecipeImportError: LocalizedError {
     case invalidURL
     case fetchFailed(Error)
     case noRecipeFound
@@ -42,19 +42,213 @@ enum RecipeImportError: LocalizedError {
 
 // MARK: - SSRF Redirect Guard
 
-/// Cancels any redirect to a non-https or private/internal host, so a recipe URL
-/// can't be used to bounce the device into an SSRF request.
-final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+/// Cancels any redirect that is not https to a public host whose resolved
+/// addresses are all public, so a recipe URL can't bounce the device into an
+/// SSRF request. Relative `Location` headers are resolved against the current URL.
+nonisolated final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    let resolver: any RecipeHostResolving
+    let maxRedirects: Int
+    private let lock = NSLock()
+    private var redirectsFollowed = 0
+    private(set) var exceededRedirectLimit = false
+
+    init(resolver: any RecipeHostResolving = SystemRecipeHostResolver(), maxRedirects: Int = RecipeImportService.maxRedirects) {
+        self.resolver = resolver
+        self.maxRedirects = maxRedirects
+    }
+
+    /// The URL a redirect should follow, or `nil` when it must be cancelled.
+    nonisolated func allowedRedirect(from response: HTTPURLResponse, newRequest request: URLRequest) -> URLRequest? {
+        lock.lock()
+        defer { lock.unlock() }
+        if redirectsFollowed >= maxRedirects {
+            exceededRedirectLimit = true
+            return nil
+        }
+        guard let target = Self.redirectTarget(response: response, request: request),
+              RecipeImportService.isAllowedFetchURL(target, resolver: resolver) else {
+            return nil
+        }
+        redirectsFollowed += 1
+        var next = request
+        next.url = target
+        return next
+    }
+
+    /// Resolves a relative `Location` against the response URL (or the request URL).
+    nonisolated static func redirectTarget(response: HTTPURLResponse, request: URLRequest) -> URL? {
+        if let location = response.value(forHTTPHeaderField: "Location")?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !location.isEmpty {
+            let base = response.url ?? request.url
+            return URL(string: location, relativeTo: base)?.absoluteURL
+        }
+        return request.url
+    }
+
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
                                 willPerformHTTPRedirection response: HTTPURLResponse,
                                 newRequest request: URLRequest,
                                 completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let url = request.url, url.scheme?.lowercased() == "https",
-              let host = url.host, RecipeImportService.isPublicHost(host) else {
-            completionHandler(nil)
+        completionHandler(allowedRedirect(from: response, newRequest: request))
+    }
+}
+
+// MARK: - Streaming page fetch
+
+/// Caps a recipe page while it streams in. Bytes that would take the buffer
+/// over `maxBytes` are not appended; the caller cancels the task.
+nonisolated struct RecipeBodyBuffer {
+    let maxBytes: Int
+    private(set) var data = Data()
+    private(set) var peakCount = 0
+
+    /// Appends `chunk` when it fits. Returns `false` without appending when it would exceed the cap.
+    mutating func append(_ chunk: Data) -> Bool {
+        if data.count + chunk.count > maxBytes { return false }
+        data.append(chunk)
+        peakCount = max(peakCount, data.count)
+        return true
+    }
+}
+
+/// Streams a recipe page with a byte cap, cancelling before the buffer exceeds it.
+nonisolated final class RecipePageFetcher: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    static let userAgent =
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+
+    private let resolver: any RecipeHostResolving
+    private let configuration: URLSessionConfiguration
+    private let maxBytes: Int
+    private let maxRedirects: Int
+
+    private let lock = NSLock()
+    private var buffer: RecipeBodyBuffer
+    private var continuation: CheckedContinuation<Data, Error>?
+    private var session: URLSession?
+    private var task: URLSessionDataTask?
+    private var redirectGuard: RecipeRedirectGuard?
+    private var finished = false
+    private var tooLarge = false
+    /// Peak bytes held while streaming; tests read this to confirm the cap.
+    private(set) var peakBufferedBytes = 0
+
+    init(resolver: any RecipeHostResolving = SystemRecipeHostResolver(),
+         configuration: URLSessionConfiguration = .ephemeral,
+         maxBytes: Int = RecipeImportService.maxResponseBytes,
+         maxRedirects: Int = RecipeImportService.maxRedirects) {
+        self.resolver = resolver
+        self.configuration = configuration
+        self.maxBytes = maxBytes
+        self.maxRedirects = maxRedirects
+        self.buffer = RecipeBodyBuffer(maxBytes: maxBytes)
+    }
+
+    func fetch(_ url: URL) async throws -> Data {
+        guard RecipeImportService.isAllowedFetchURL(url, resolver: resolver) else {
+            throw RecipeImportError.invalidURL
+        }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
+                self.lock.lock()
+                self.continuation = continuation
+                self.lock.unlock()
+
+                var request = URLRequest(url: url, timeoutInterval: 20)
+                request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+
+                let redirectGuard = RecipeRedirectGuard(resolver: self.resolver, maxRedirects: self.maxRedirects)
+                let session = URLSession(configuration: self.configuration, delegate: self, delegateQueue: nil)
+                let task = session.dataTask(with: request)
+                self.lock.lock()
+                self.redirectGuard = redirectGuard
+                self.session = session
+                self.task = task
+                self.lock.unlock()
+                task.resume()
+            }
+        } onCancel: {
+            self.task?.cancel()
+        }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
+                                willPerformHTTPRedirection response: HTTPURLResponse,
+                                newRequest request: URLRequest,
+                                completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(redirectGuard?.allowedRedirect(from: response, newRequest: request))
+    }
+
+    nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                                didReceive response: URLResponse,
+                                completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if response.expectedContentLength > Int64(maxBytes) {
+            lock.lock()
+            tooLarge = true
+            lock.unlock()
+            completionHandler(.cancel)
             return
         }
-        completionHandler(request)
+        if let http = response as? HTTPURLResponse,
+           let raw = http.value(forHTTPHeaderField: "Content-Length"),
+           let length = Int64(raw), length > Int64(maxBytes) {
+            lock.lock()
+            tooLarge = true
+            lock.unlock()
+            completionHandler(.cancel)
+            return
+        }
+        completionHandler(.allow)
+    }
+
+    nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        lock.lock()
+        let accepted = buffer.append(data)
+        peakBufferedBytes = buffer.peakCount
+        if !accepted { tooLarge = true }
+        lock.unlock()
+        if !accepted { dataTask.cancel() }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock()
+        let tooLarge = self.tooLarge
+        let exceeded = redirectGuard?.exceededRedirectLimit ?? false
+        let body = buffer.data
+        peakBufferedBytes = buffer.peakCount
+        lock.unlock()
+
+        session.finishTasksAndInvalidate()
+
+        if tooLarge {
+            finish(.failure(RecipeImportError.parsingFailed))
+            return
+        }
+        if exceeded {
+            finish(.failure(RecipeImportError.fetchFailed(URLError(.httpTooManyRedirects))))
+            return
+        }
+        if let error {
+            let nsError = error as NSError
+            if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+                finish(.failure(RecipeImportError.fetchFailed(error)))
+                return
+            }
+            finish(.failure(RecipeImportError.fetchFailed(error)))
+            return
+        }
+        finish(.success(body))
+    }
+
+    private func finish(_ result: Result<Data, Error>) {
+        lock.lock()
+        guard !finished, let continuation else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        self.continuation = nil
+        lock.unlock()
+        continuation.resume(with: result)
     }
 }
 
@@ -62,73 +256,97 @@ final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Se
 
 struct RecipeImportService {
 
+    /// Largest page we'll buffer/parse — bounds memory and parse time on a
+    /// hostile or runaway page.
+    nonisolated static let maxResponseBytes = 5 * 1024 * 1024
+
+    /// Matches Android `RecipePageFetcher.maxRedirects`.
+    nonisolated static let maxRedirects = 16
+
     /// Rejects loopback, link-local (incl. the cloud metadata address), and
-    /// private IPv4/IPv6 hosts; only public hosts are fetchable.
+    /// private IPv4/IPv6 hosts; only public hosts are fetchable. Literal
+    /// addresses are judged with `PublicAddress`, including IPv4-mapped IPv6.
     nonisolated static func isPublicHost(_ host: String) -> Bool {
-        let h = host.lowercased()
+        var h = host.lowercased()
+        if h.hasPrefix("[") && h.hasSuffix("]") { h = String(h.dropFirst().dropLast()) }
         guard !h.isEmpty, h != "localhost",
+              !h.hasSuffix(".localhost"),
               !h.hasSuffix(".local"), !h.hasSuffix(".internal") else { return false }
 
-        if h.contains(":") { // IPv6 literal: block ::1, link-local fe80::/10, unique-local fc00::/7
-            if h == "::1" || h.hasPrefix("fe8") || h.hasPrefix("fe9") || h.hasPrefix("fea")
-                || h.hasPrefix("feb") || h.hasPrefix("fc") || h.hasPrefix("fd") { return false }
-            return true
+        if let readings = PublicAddress.literal(h) {
+            return !readings.isEmpty && readings.allSatisfy(PublicAddress.isPublic)
         }
 
-        let parts = h.split(separator: ".")
-        if parts.count == 4 {
-            let octets = parts.compactMap { Int($0) }
-            if octets.count == 4, octets.allSatisfy({ (0...255).contains($0) }) {
-                switch (octets[0], octets[1]) {
-                case (10, _), (127, _), (0, _), (169, 254), (192, 168): return false
-                case (172, 16...31): return false
-                default: break
-                }
-            }
-        }
+        // Single-label names (`intranet`, `printer`) are treated as internal.
+        if !h.contains(".") { return false }
         return true
     }
 
+    /// Whether `url` may be fetched: https, a public host, and every resolved
+    /// address public. Fails closed when DNS fails, returns nothing, or any
+    /// address is non-public.
+    ///
+    /// URLSession still performs its own lookup when it connects. iOS has no
+    /// public API to pin that connection to the addresses checked here while
+    /// keeping TLS hostname verification, so a rebinding resolver could still
+    /// change the answer between this check and the connect. The check is
+    /// repeated on every redirect.
+    nonisolated static func isAllowedFetchURL(_ url: URL, resolver: any RecipeHostResolving) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              let host = url.host, isPublicHost(host) else { return false }
+        if let readings = PublicAddress.literal(host.lowercased()) {
+            return !readings.isEmpty && readings.allSatisfy(PublicAddress.isPublic)
+        }
+        let resolved: [[UInt8]]
+        do {
+            resolved = try resolver.resolve(host)
+        } catch {
+            return false
+        }
+        guard !resolved.isEmpty else { return false }
+        return resolved.allSatisfy(PublicAddress.isPublic)
+    }
+
+    /// Preview images: `http`/`https` to a public host. `nil` when `AsyncImage`
+    /// must not load the URL.
+    nonisolated static func previewImageURL(from raw: String?) -> URL? {
+        guard let raw, let url = URL(string: raw) else { return nil }
+        let scheme = url.scheme?.lowercased()
+        guard scheme == "http" || scheme == "https",
+              let host = url.host, isPublicHost(host) else { return nil }
+        return url
+    }
+
     /// Cached compiled regex for JSON-LD extraction — compiled once, reused across imports.
-    private static let jsonLDRegex: NSRegularExpression? = {
+    nonisolated(unsafe) private static let jsonLDRegex: NSRegularExpression? = {
         let pattern = #"<script[^>]*type\s*=\s*["']application/ld\+json["'][^>]*>([\s\S]*?)</script>"#
         return try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)
     }()
 
-    /// Largest page we'll buffer/parse — bounds memory and parse time on a
-    /// hostile or runaway page.
-    private static let maxResponseBytes = 5 * 1024 * 1024
-
     /// Fetch a URL and extract Schema.org Recipe JSON-LD data.
-    static func importRecipe(from urlString: String) async throws -> ParsedRecipe {
+    nonisolated static func importRecipe(from urlString: String) async throws -> ParsedRecipe {
+        try await importRecipe(from: urlString, resolver: SystemRecipeHostResolver(), configuration: .ephemeral)
+    }
+
+    /// Testable entry: injectable DNS and session (a stub `URLProtocol` in tests).
+    nonisolated static func importRecipe(from urlString: String,
+                             resolver: any RecipeHostResolving,
+                             configuration: URLSessionConfiguration,
+                             maxResponseBytes: Int = RecipeImportService.maxResponseBytes,
+                             maxRedirects: Int = RecipeImportService.maxRedirects) async throws -> ParsedRecipe {
         // SSRF guard: only fetch https public hosts. A user-supplied URL (or a
         // redirect from one) must not be able to reach http://, localhost, the
         // link-local metadata address, or an internal/private network.
         guard let url = URL(string: urlString),
-              url.scheme?.lowercased() == "https",
-              let host = url.host, isPublicHost(host) else {
+              isAllowedFetchURL(url, resolver: resolver) else {
             throw RecipeImportError.invalidURL
         }
 
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        request.setValue(
-            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
-            forHTTPHeaderField: "User-Agent"
-        )
-
-        // Ephemeral session (no page caching) with a delegate that re-validates
-        // every redirect target against the same SSRF rules.
-        let session = URLSession(configuration: .ephemeral, delegate: RecipeRedirectGuard(), delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-
         let data: Data
         do {
-            let (body, response) = try await session.data(for: request)
-            guard response.expectedContentLength <= Int64(maxResponseBytes),
-                  body.count <= maxResponseBytes else {
-                throw RecipeImportError.parsingFailed
-            }
-            data = body
+            let fetcher = RecipePageFetcher(resolver: resolver, configuration: configuration,
+                                            maxBytes: maxResponseBytes, maxRedirects: maxRedirects)
+            data = try await fetcher.fetch(url)
         } catch let error as RecipeImportError {
             throw error
         } catch {
@@ -156,7 +374,7 @@ struct RecipeImportService {
 
     // MARK: - JSON-LD Extraction
 
-    static func extractJSONLD(from html: String) -> [String] {
+    nonisolated static func extractJSONLD(from html: String) -> [String] {
         guard let regex = jsonLDRegex else { return [] }
 
         var blocks: [String] = []
@@ -180,7 +398,7 @@ struct RecipeImportService {
 
     /// First Recipe in a JSON-LD block: a Recipe object, an array of objects, or either
     /// with the Recipe nested in `@graph`.
-    static func parseRecipeFromJSONLD(_ jsonString: String, sourceURL: String) -> ParsedRecipe? {
+    nonisolated static func parseRecipeFromJSONLD(_ jsonString: String, sourceURL: String) -> ParsedRecipe? {
         guard let data = jsonString.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) else {
             return nil
@@ -198,7 +416,7 @@ struct RecipeImportService {
         return nil
     }
 
-    private static func extractRecipe(from dict: [String: Any], sourceURL: String) -> ParsedRecipe? {
+    nonisolated private static func extractRecipe(from dict: [String: Any], sourceURL: String) -> ParsedRecipe? {
         guard let type = dict["@type"] else { return nil }
 
         let isRecipe: Bool
@@ -249,7 +467,7 @@ struct RecipeImportService {
 
     // MARK: - Helpers
 
-    private static func parseInstructions(_ value: Any?) -> [String] {
+    nonisolated private static func parseInstructions(_ value: Any?) -> [String] {
         if let arr = value as? [String] { return arr }
         if let str = value as? String { return [str] }
         if let steps = value as? [[String: Any]] {

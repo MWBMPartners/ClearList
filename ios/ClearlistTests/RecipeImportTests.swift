@@ -15,13 +15,16 @@ import Testing
 
     @Test func loopbackPrivateLinkLocalAndMetadataHostsAreRefused() {
         let refused = [
-            "localhost", "LOCALHOST", "", "printer.local", "db.internal", "Router.LOCAL",
+            "localhost", "LOCALHOST", "", "printer.local", "db.internal", "Router.LOCAL", "intranet",
             "127.0.0.1", "127.255.255.254", "0.0.0.0", "0.1.2.3",
             "10.0.0.1", "10.255.255.255",
             "172.16.0.1", "172.20.5.5", "172.31.255.255",
             "192.168.0.1", "192.168.1.254",
             "169.254.169.254", "169.254.0.1",
-            "::1", "fe80::1", "FE80::1", "fe9a::1", "fea0::1", "febf::1", "fc00::1", "fd00::1", "FD12:3456::1",
+            "100.64.0.1", "100.127.255.255",
+            "224.0.0.1", "240.0.0.1", "255.255.255.255",
+            "::1", "::", "fe80::1", "FE80::1", "fe9a::1", "fea0::1", "febf::1", "fc00::1", "fd00::1", "FD12:3456::1",
+            "ff02::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:169.254.169.254", "::ffff:7f00:1",
         ]
         for host in refused {
             #expect(!RecipeImportService.isPublicHost(host), "\(host) must be refused")
@@ -65,17 +68,19 @@ import Testing
     // MARK: The redirect guard
 
     /// What the delegate answers for a redirect to `target`: the request to follow, or nil when it is cancelled.
-    private func redirect(to target: String) throws -> URLRequest? {
+    /// Names resolve to a public address so the test never asks the real resolver.
+    private func redirect(to target: String, guard redirectGuard: RecipeRedirectGuard = RecipeRedirectGuard(resolver: PublicRecipeResolver())) throws -> URLRequest? {
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         let origin = try #require(URL(string: "https://example.com/recipe"))
         let task = session.dataTask(with: origin)   // never resumed: no request is made
         let response = try #require(HTTPURLResponse(url: origin, statusCode: 302, httpVersion: nil,
                                                     headerFields: ["Location": target]))
-        let request = URLRequest(url: try #require(URL(string: target)))
+        let requestURL = URL(string: target, relativeTo: origin)?.absoluteURL ?? origin
+        let request = URLRequest(url: requestURL)
         var answer: URLRequest?
         var answered = false
-        RecipeRedirectGuard().urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request) {
+        redirectGuard.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request) {
             answer = $0
             answered = true
         }
@@ -90,9 +95,13 @@ import Testing
     @Test func aRedirectToAnUnsafeTargetIsCancelled() throws {
         for target in ["http://example.org/recipe", "https://127.0.0.1/admin", "https://169.254.169.254/latest/meta-data",
                        "https://10.0.0.5/r", "https://192.168.0.1/r", "https://localhost/r", "https://[::1]/r",
-                       "https://nas.local/r", "ftp://example.org/r"] {
+                       "https://[::ffff:127.0.0.1]/r", "https://nas.local/r", "ftp://example.org/r"] {
             #expect(try redirect(to: target) == nil, "\(target) must be cancelled")
         }
+    }
+
+    @Test func aRelativeRedirectIsResolvedAgainstTheCurrentURL() throws {
+        #expect(try redirect(to: "/soup")?.url?.absoluteString == "https://example.com/soup")
     }
 
     // MARK: JSON-LD in a page
