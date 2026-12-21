@@ -21,7 +21,7 @@
     <string name="ai_notice_continue">Continue</string>
     <!-- ServicesAIScanNotice.swift:36 -->
     <string name="ai_notice_on_device">Use On-Device</string>
-    <!-- ServicesAIScanNotice.swift:45 (OWNER REVIEW there): shown on the review when the person\'s own Anthropic key read the receipt (DEV-04). -->
+    <!-- ServicesAIScanNotice.swift:91 (OWNER REVIEW there): shown on the review when the person\'s own Anthropic key read the receipt (DEV-04). -->
     <string name="review_personal_key">Read with your own Anthropic key.</string>
     <!-- The fallback banner (ViewsReceiptScannerView.swift:415-416): %1$s says why, so the lead doesn't guess. -->
     <string name="scanner_ai_unavailable">The AI didn\'t read this receipt, so your phone did. Check the items. %1$s</string>

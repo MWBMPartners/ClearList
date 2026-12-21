@@ -286,11 +286,11 @@ internal fun BookingImportSheet(
         if (state.noticePending) {
             AlertDialog(
                 onDismissRequest = actions.cancelNotice,
-                title = { Text(stringResource(R.string.booking_ai_notice_title)) },
+                title = { Text(stringResource(com.mwbm.clearlist.feature.receipts.R.string.ai_notice_title)) },
                 text = { Text(stringResource(R.string.booking_ai_notice_message)) },
                 confirmButton = {
                     TextButton(actions.continueNotice, Modifier.testTag("booking-ai-notice-continue")) {
-                        Text(stringResource(R.string.booking_ai_notice_continue))
+                        Text(stringResource(com.mwbm.clearlist.feature.receipts.R.string.ai_notice_continue))
                     }
                 },
                 dismissButton = {

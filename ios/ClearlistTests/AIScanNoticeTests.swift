@@ -74,6 +74,29 @@ struct AIScanNoticeTests {
         #expect(AIScanNotice.record(accountID: "A", defaults: d) == nil)
     }
 
+    @Test func incompleteOrCorruptRecordsAreRejected() {
+        let d = defaults()
+        let key = "clearlist.aiScanNotice.a"
+
+        d.set(["accepted": true, "noticeVersion": 2] as [String: Any], forKey: key)
+        #expect(AIScanNotice.record(accountID: "A", defaults: d) == nil)
+        #expect(AIScanNotice.needed(accountID: "A", defaults: d))
+
+        d.set(["accepted": true, "timestamp": "yesterday", "noticeVersion": 2] as [String: Any], forKey: key)
+        #expect(AIScanNotice.record(accountID: "A", defaults: d) == nil)
+
+        d.set(["timestamp": Date(), "noticeVersion": 2] as [String: Any], forKey: key)
+        #expect(AIScanNotice.record(accountID: "A", defaults: d) == nil)
+
+        d.set(["accepted": false, "timestamp": Date(), "noticeVersion": 2] as [String: Any], forKey: key)
+        #expect(AIScanNotice.record(accountID: "A", defaults: d)?.accepted == false)
+        #expect(AIScanNotice.needed(accountID: "A", defaults: d))
+
+        d.set([:] as [String: Any], forKey: key)
+        #expect(AIScanNotice.record(accountID: "A", defaults: d) == nil)
+        #expect(AIScanNotice.needed(accountID: "A", defaults: d))
+    }
+
     @Test func wordingNamesAnthropicWhatIsSentAndPromisesNoRemoval() {
         #expect(AIScanNotice.title == "Read with AI")
         #expect(!AIScanNotice.title.hasSuffix("?"))
@@ -92,18 +115,13 @@ struct AIScanNoticeTests {
         #expect(AIScanNotice.cancelButton == "Cancel")
     }
 
-    @Test func declineOrHoldSendsNothingAndContinueUploadsOnce() {
+    @Test func deletingAccountAClearsOnlyThatAccountsConsent() {
         let d = defaults()
-        var uploads = 0
-        AIScanNotice.beginUpload(accountID: "A", defaults: d, upload: { uploads += 1 }, hold: {})
-        #expect(uploads == 0, "no upload before consent")
-        AIScanNotice.beginUpload(accountID: "A", defaults: d, upload: { uploads += 1 }, hold: {})
-        #expect(uploads == 0, "dismissing without Continue still sends nothing")
-        AIScanNotice.accept(accountID: "A", defaults: d)
-        AIScanNotice.beginUpload(accountID: "A", defaults: d, upload: { uploads += 1 }, hold: {})
-        #expect(uploads == 1)
-        AIScanNotice.forget(accountID: "A", defaults: d)
-        AIScanNotice.beginUpload(accountID: "A", defaults: d, upload: { uploads += 1 }, hold: {})
-        #expect(uploads == 1, "withdrawing re-gates the next send")
+        AIScanNotice.accept(accountID: "a", defaults: d)
+        AIScanNotice.accept(accountID: "b", defaults: d)
+        AccountDataMigration.removeDeletedAccountConsent(scope: "a", defaults: d)
+        #expect(AIScanNotice.record(accountID: "a", defaults: d) == nil)
+        #expect(AIScanNotice.needed(accountID: "a", defaults: d))
+        #expect(AIScanNotice.isAccepted(accountID: "b", defaults: d))
     }
 }

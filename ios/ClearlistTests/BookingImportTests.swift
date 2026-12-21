@@ -928,7 +928,8 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
 
     private func model(_ stub: BookingStub, root: ClearList, text: String = "Booking confirmation for The Zetter Townhouse, 2 June")
         -> BookingImportModel {
-        let model = BookingImportModel(target: .trip(root.id), backend: stub.backend, zone: flowLondon, locale: flowGB)
+        let model = BookingImportModel(target: .trip(root.id), backend: stub.backend, zone: flowLondon, locale: flowGB,
+                                       accountID: { nil })
         model.text = text
         return model
     }
@@ -964,7 +965,7 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         let item = BookingImportItem(text: "Booking confirmation for The Zetter Townhouse, 2 June", pdfFile: nil, pdfName: nil, sharedAt: .now)
         let model = BookingImportModel(target: .shared(InboxEntry(id: UUID(), accountScope: "alice", payload: item)), backend: backend,
                                        zone: flowLondon, locale: flowGB, inboxDirectory: URL(fileURLWithPath: "/nonexistent"),
-                                       acknowledge: { _ in }, discardFile: { _ in })
+                                       acknowledge: { _ in }, discardFile: { _ in }, accountID: { nil })
         await model.read(lists: lists)
         #expect(model.tripChoice == .trip(root.id) && model.review?.tripDates == nil)
 
@@ -1058,7 +1059,7 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         var acknowledged: [UUID] = []
         let model = BookingImportModel(target: .shared(entry), backend: stub.backend, zone: flowLondon, locale: flowGB,
                                        inboxDirectory: URL(fileURLWithPath: "/nonexistent"), acknowledge: { acknowledged.append($0.id) },
-                                       discardFile: { _ in })
+                                       discardFile: { _ in }, accountID: { nil })
         #expect(model.text == item.text)
         await model.read(lists: [])
         #expect(model.tripChoice == .newTrip)
@@ -1099,7 +1100,7 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
                         file: @escaping @MainActor (BookingImportItem) -> Void = { _ in }, stub: BookingStub) -> BookingImportModel {
         BookingImportModel(target: .shared(InboxEntry(id: UUID(), accountScope: "alice", payload: item)), backend: stub.backend,
                            zone: flowLondon, locale: flowGB, inboxDirectory: directory ?? URL(fileURLWithPath: "/nonexistent"),
-                           acknowledge: { ack($0.id) }, discardFile: file)
+                           acknowledge: { ack($0.id) }, discardFile: file, accountID: { nil })
     }
 
     @Test func aSharedBookingIsReadFromItsQueuedTextAndAcknowledgedOnlyByAdd() async throws {
@@ -1188,7 +1189,7 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         let model = gatedModel(stub, root: root, defaults: defaults, now: now)
         model.startReading(lists: lists)
         #expect(stub.bodies.isEmpty)
-        model.continueNotice()
+        model.continueNotice(lists: lists)
         let deadline = Date().addingTimeInterval(5)
         while model.phase != .review, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(model.phase == .review)

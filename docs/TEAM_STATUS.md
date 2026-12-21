@@ -48,7 +48,7 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 ## In review
 | Item | Owner | State |
 |---|---|---|
-| Queue item 5: AI consent before first receipt scan, bill scan or booking import (both platforms) | Engineer | In review. Draft PR. |
+| Queue item 5: AI consent before first receipt scan, bill scan or booking import (both platforms) | Engineer | In review. |
 
 ## In progress
 | Item | Owner | State |
@@ -125,4 +125,4 @@ Detailed owner steps: [VERIFICATION.md](../VERIFICATION.md).
 - Lifetime supporter: undecided
 
 ## Open PRs
-[Open pull requests](https://github.com/MWBMPartners/ClearList/pulls)
+[Open pull requests](https://github.com/MWBMPartners/ClearList/pull/39)

@@ -45,9 +45,9 @@ enum AIScanNotice {
         // Pre-v2: a bare boolean. Leave it in place and re-prompt; never treat it as the current notice.
         if object is Bool { return nil }
         guard let dict = object as? [String: Any] else { return nil }
-        let accepted = (dict["accepted"] as? Bool) ?? false
-        let version = intValue(dict["noticeVersion"]) ?? 0
-        let timestamp = dateValue(dict["timestamp"]) ?? Date(timeIntervalSince1970: 0)
+        guard let accepted = boolValue(dict["accepted"]),
+              let version = intValue(dict["noticeVersion"]),
+              let timestamp = dateValue(dict["timestamp"]) else { return nil }
         return AIScanConsent(accepted: accepted, timestamp: timestamp, noticeVersion: version)
     }
 
@@ -87,31 +87,39 @@ enum AIScanNotice {
         return !isAccepted(accountID: accountID, defaults: defaults)
     }
 
-    /// Runs `upload` only when the notice is not needed. Otherwise `hold` keeps the work until Continue.
-    /// Tests pass a stub `upload` so a decline can be shown to send nothing.
-    static func beginUpload(accountID: String?, defaults: UserDefaults = .standard,
-                            upload: () -> Void, hold: () -> Void) {
-        if needed(accountID: accountID, defaults: defaults) {
-            hold()
-        } else {
-            upload()
-        }
-    }
-
     // OWNER REVIEW: the line shown when a scan was read with the person's own key.
     static let personalKeyLine = "Read with your own Anthropic key."
 
+    private static func boolValue(_ value: Any?) -> Bool? {
+        if let flag = value as? Bool { return flag }
+        return nil
+    }
+
     private static func intValue(_ value: Any?) -> Int? {
         if let n = value as? Int { return n }
-        if let n = value as? NSNumber { return n.intValue }
+        if let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { return n.intValue }
         return nil
     }
 
     private static func dateValue(_ value: Any?) -> Date? {
         if let date = value as? Date { return date }
         if let interval = value as? TimeInterval { return Date(timeIntervalSince1970: interval) }
-        if let interval = value as? Double { return Date(timeIntervalSince1970: interval) }
-        if let n = value as? NSNumber { return Date(timeIntervalSince1970: n.doubleValue) }
+        if let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() {
+            return Date(timeIntervalSince1970: n.doubleValue)
+        }
         return nil
+    }
+}
+
+/// The receipt and bill scanner's consent gate (`ReceiptScannerView.process`). Tests drive this same type.
+enum ReceiptScanConsentGate {
+    /// Hold the photo when this AI scan still needs the notice.
+    static func shouldHold(onDeviceOnly: Bool, accountID: String?, defaults: UserDefaults = .standard) -> Bool {
+        !onDeviceOnly && AIScanNotice.needed(accountID: accountID, defaults: defaults)
+    }
+
+    /// Continue: remember the choice, then the caller may upload.
+    static func continueScan(accountID: String?, defaults: UserDefaults = .standard, now: Date = Date()) {
+        if let accountID { AIScanNotice.accept(accountID: accountID, defaults: defaults, now: now) }
     }
 }

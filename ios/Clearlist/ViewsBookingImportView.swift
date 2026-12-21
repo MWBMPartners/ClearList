@@ -90,10 +90,10 @@ struct BookingImportView: View {
         .confirmationDialog(AIScanNotice.title, isPresented: Binding(
             get: { model.noticePending },
             set: { if !$0 { model.cancelNotice() } }
-        ), titleVisibility: .visible) {
-            Button(AIScanNotice.continueButton) { model.continueNotice() }
+        ), titleVisibility: .visible, presenting: model.pendingNoticeLists) { lists in
+            Button(AIScanNotice.continueButton) { model.continueNotice(lists: lists) }
             Button(AIScanNotice.cancelButton, role: .cancel) { model.cancelNotice() }
-        } message: {
+        } message: { _ in
             Text(AIScanNotice.bookingMessage)
         }
         .confirmationDialog("Discard the Shared Booking?", isPresented: $model.showDiscardDialog, titleVisibility: .visible) {

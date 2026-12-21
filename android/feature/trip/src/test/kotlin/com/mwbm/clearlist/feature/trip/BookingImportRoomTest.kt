@@ -810,6 +810,26 @@ class BookingImportRoomTest {
             }
         }
 
+    @Test
+    fun `consent is per account, and a second Continue does not upload twice`() =
+        runTest {
+            importing(noticeAccepted = false) {
+                notice.accept("someone-else")
+                vm.setText(pasted)
+                settle()
+                vm.startReading()
+                settle()
+                assertTrue(state.noticePending)
+                assertTrue(bodies.isEmpty())
+                vm.continueNotice()
+                vm.continueNotice()
+                settle()
+                assertEquals(1, bodies.size)
+                assertTrue(notice.isAccepted(account.lowercase()))
+                assertTrue(notice.isAccepted("someone-else"))
+            }
+        }
+
     /** [value] or a failure naming [message]: the result is the value, which JUnit's `assertNotNull` isn't. */
     private fun <T : Any> notNull(
         value: T?,

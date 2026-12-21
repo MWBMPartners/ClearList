@@ -64,4 +64,44 @@ class SharedPrefsAiScanNoticeStoreTest {
         assertNull(store.record("sam"))
         assertFalse(store.isAccepted("sam"))
     }
+
+    @Test
+    fun corruptStringsWrongTypesAndOldVersionsAreNotCurrent() {
+        val prefs = context.getSharedPreferences(SharedPrefsAiScanNoticeStore.FILE, Context.MODE_PRIVATE)
+        prefs.edit().putString(SharedPrefsAiScanNoticeStore.KEY_PREFIX + "sam", "{not json").commit()
+        assertNull(store.record("sam"))
+        prefs.edit().putInt(SharedPrefsAiScanNoticeStore.KEY_PREFIX + "sam", 2).commit()
+        assertNull(store.record("sam"))
+        prefs
+            .edit()
+            .putString(
+                SharedPrefsAiScanNoticeStore.KEY_PREFIX + "sam",
+                """{"accepted":true,"timestamp":1798000000000,"noticeVersion":1}""",
+            ).commit()
+        assertNotNull(store.record("sam"))
+        assertFalse(store.isAccepted("sam"))
+        prefs
+            .edit()
+            .putString(
+                SharedPrefsAiScanNoticeStore.KEY_PREFIX + "sam",
+                """{"accepted":true,"timestamp":123.45,"noticeVersion":2}""",
+            ).commit()
+        assertNull(store.record("sam"))
+        prefs
+            .edit()
+            .putString(
+                SharedPrefsAiScanNoticeStore.KEY_PREFIX + "sam",
+                """{"accepted":true,"timestamp":1798000000000,"noticeVersion":2""",
+            ).commit()
+        assertNull(store.record("sam"))
+    }
+
+    @Test
+    fun accountsAreIsolated() {
+        store.accept("a")
+        store.accept("b")
+        store.forget("a")
+        assertNull(store.record("a"))
+        assertTrue(store.isAccepted("b"))
+    }
 }

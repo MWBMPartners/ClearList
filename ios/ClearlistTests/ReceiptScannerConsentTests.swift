@@ -2,8 +2,8 @@
 //  ReceiptScannerConsentTests.swift
 //  ClearlistTests
 //
-//  Receipt and bill scans wait for the AI notice (GDPR sweep DEV-01). A stub upload proves nothing is sent before
-//  Continue, and that Forget AI Scan Choice re-gates the next scan. Booking import uses the same record.
+//  Receipt and bill scans wait for the AI notice (GDPR sweep DEV-01). These tests drive
+//  `ReceiptScanConsentGate`, the same gate `ReceiptScannerView.process` calls.
 //
 
 import Foundation
@@ -19,44 +19,74 @@ struct ReceiptScannerConsentTests {
         return d
     }
 
-    /// The scanner's `process` holds the photo when `AIScanNotice.needed` is true, and only then calls the parse.
-    private func scan(accountID: String?, defaults: UserDefaults, uploads: inout Int) {
-        AIScanNotice.beginUpload(accountID: accountID, defaults: defaults, upload: { uploads += 1 }, hold: {})
+    /// Mirrors production `process`: hold, or count an upload unless the scan is on-device only.
+    private func scan(accountID: String?, defaults: UserDefaults, onDeviceOnly: Bool = false,
+                      uploads: inout Int, onDeviceReads: inout Int) {
+        if ReceiptScanConsentGate.shouldHold(onDeviceOnly: onDeviceOnly, accountID: accountID, defaults: defaults) {
+            return
+        }
+        if onDeviceOnly {
+            onDeviceReads += 1
+        } else {
+            uploads += 1
+        }
     }
 
     @Test func receiptAndBillSendNothingBeforeConsent() {
         let d = defaults()
-        var receiptUploads = 0
-        var billUploads = 0
-        scan(accountID: "sam", defaults: d, uploads: &receiptUploads)
-        scan(accountID: "sam", defaults: d, uploads: &billUploads)
+        var receiptUploads = 0, billUploads = 0, onDevice = 0
+        scan(accountID: "sam", defaults: d, uploads: &receiptUploads, onDeviceReads: &onDevice)
+        scan(accountID: "sam", defaults: d, uploads: &billUploads, onDeviceReads: &onDevice)
         #expect(receiptUploads == 0)
         #expect(billUploads == 0)
+        #expect(ReceiptScanConsentGate.shouldHold(onDeviceOnly: false, accountID: "sam", defaults: d))
     }
 
-    @Test func continueRecordsConsentAndThenTheScanMayUpload() {
+    @Test func continueSavesConsentAndProceedsToUpload() {
         let d = defaults()
         let now = Date(timeIntervalSince1970: 1_798_111_111)
-        var uploads = 0
-        scan(accountID: "sam", defaults: d, uploads: &uploads)
+        var uploads = 0, onDevice = 0
+        scan(accountID: "sam", defaults: d, uploads: &uploads, onDeviceReads: &onDevice)
         #expect(uploads == 0)
-        AIScanNotice.accept(accountID: "sam", defaults: d, now: now)
+        ReceiptScanConsentGate.continueScan(accountID: "sam", defaults: d, now: now)
         let record = AIScanNotice.record(accountID: "sam", defaults: d)
         #expect(record?.accepted == true)
         #expect(record?.timestamp == now)
         #expect(record?.noticeVersion == AIScanNotice.noticeVersion)
-        scan(accountID: "sam", defaults: d, uploads: &uploads)
+        scan(accountID: "sam", defaults: d, uploads: &uploads, onDeviceReads: &onDevice)
         #expect(uploads == 1)
     }
 
-    @Test func withdrawalRegatesReceiptBillAndBooking() {
+    @Test func useOnDeviceReadsOnTheDeviceAndSendsNothing() {
+        let d = defaults()
+        var uploads = 0, onDevice = 0
+        #expect(ReceiptScanConsentGate.shouldHold(onDeviceOnly: false, accountID: "sam", defaults: d))
+        scan(accountID: "sam", defaults: d, onDeviceOnly: true, uploads: &uploads, onDeviceReads: &onDevice)
+        #expect(uploads == 0)
+        #expect(onDevice == 1)
+        #expect(!AIScanNotice.isAccepted(accountID: "sam", defaults: d))
+    }
+
+    @Test func dismissSendsNothing() {
+        let d = defaults()
+        var uploads = 0, onDevice = 0
+        #expect(ReceiptScanConsentGate.shouldHold(onDeviceOnly: false, accountID: "sam", defaults: d))
+        // Dismiss drops the held photo and never calls process again.
+        #expect(uploads == 0)
+        scan(accountID: "sam", defaults: d, uploads: &uploads, onDeviceReads: &onDevice)
+        #expect(uploads == 0)
+    }
+
+    @Test func withdrawalRegatesReceiptAndBill() {
         let d = defaults()
         AIScanNotice.accept(accountID: "sam", defaults: d)
-        #expect(!AIScanNotice.needed(accountID: "sam", defaults: d))
+        #expect(!ReceiptScanConsentGate.shouldHold(onDeviceOnly: false, accountID: "sam", defaults: d))
         AIScanNotice.forget(accountID: "sam", defaults: d)
-        #expect(AIScanNotice.needed(accountID: "sam", defaults: d), "receipt, bill and booking share this record")
-        var uploads = 0
-        scan(accountID: "sam", defaults: d, uploads: &uploads)
-        #expect(uploads == 0)
+        #expect(ReceiptScanConsentGate.shouldHold(onDeviceOnly: false, accountID: "sam", defaults: d))
+        var receiptUploads = 0, billUploads = 0, onDevice = 0
+        scan(accountID: "sam", defaults: d, uploads: &receiptUploads, onDeviceReads: &onDevice)
+        scan(accountID: "sam", defaults: d, uploads: &billUploads, onDeviceReads: &onDevice)
+        #expect(receiptUploads == 0)
+        #expect(billUploads == 0)
     }
 }

@@ -231,6 +231,7 @@ final class SharedListSyncEngine: ObservableObject {
                 || key.hasPrefix("clearlist.backup.\(scope).") {
             defaults.removeObject(forKey: key)
         }
+        AccountDataMigration.removeDeletedAccountConsent(scope: scope, defaults: defaults)
     }
 
     private func launch(_ work: @escaping @MainActor () async -> Void) {

@@ -118,19 +118,17 @@ struct ReceiptScannerView: View {
             endScanActivity()
         }
         .confirmationDialog(AIScanNotice.title, isPresented: Binding(get: { noticeImage != nil }, set: { if !$0 { noticeImage = nil } }),
-                            titleVisibility: .visible) {
+                            titleVisibility: .visible, presenting: noticeImage) { image in
             Button(AIScanNotice.continueButton) {
-                guard let image = noticeImage else { return }
                 noticeImage = nil
-                if let id = SupabaseManager.shared.currentUserId { AIScanNotice.accept(accountID: id, now: Date()) }
+                ReceiptScanConsentGate.continueScan(accountID: SupabaseManager.shared.currentUserId)
                 process(image)
             }
             Button(AIScanNotice.onDeviceButton) {
-                guard let image = noticeImage else { return }
                 noticeImage = nil
                 process(image, onDeviceOnly: true)
             }
-        } message: {
+        } message: { _ in
             Text(AIScanNotice.message)
         }
         .sheet(isPresented: $showPicker) {
@@ -347,7 +345,7 @@ struct ReceiptScannerView: View {
 
     private func process(_ image: UIImage, onDeviceOnly: Bool = false) {
         // First AI scan on this account: the notice comes first, and the photo waits for the answer.
-        if !onDeviceOnly, AIScanNotice.needed(accountID: SupabaseManager.shared.currentUserId) {
+        if ReceiptScanConsentGate.shouldHold(onDeviceOnly: onDeviceOnly, accountID: SupabaseManager.shared.currentUserId) {
             processingTask?.cancel()
             noticeImage = image
             phase = .pickSource

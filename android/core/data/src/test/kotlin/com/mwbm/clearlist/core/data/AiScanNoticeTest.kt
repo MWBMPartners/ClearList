@@ -79,5 +79,9 @@ class AiScanNoticeTest {
         assertNull(AiScanNotice.decode("true"))
         assertNull(AiScanNotice.decode("{"))
         assertNull(AiScanNotice.decode(""))
+        assertNull(AiScanNotice.decode("""{"accepted":true,"timestamp":1798000000123,"noticeVersion":2"""))
+        assertNull(AiScanNotice.decode("""{"accepted":true,"timestamp":1798000000123,"noticeVersion":2} trailing"""))
+        assertNull(AiScanNotice.decode("""{"accepted":true,"timestamp":123.45,"noticeVersion":2}"""))
+        assertNull(AiScanNotice.decode("""{"accepted":"true","timestamp":1798000000123,"noticeVersion":2}"""))
     }
 }

@@ -2,6 +2,7 @@ package com.mwbm.clearlist.di
 
 import android.content.Context
 import com.mwbm.clearlist.BuildConfig
+import com.mwbm.clearlist.core.data.AiScanNoticeStore
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.FxRates
 import com.mwbm.clearlist.core.data.InviteSharing
@@ -73,6 +74,7 @@ object SyncModule {
         travelEtas: Provider<TravelEtaStore>,
         inbox: Provider<InboxAccountLifecycle>,
         pushKeys: Provider<PushKeyRing>,
+        aiScanNotice: Provider<AiScanNoticeStore>,
     ): SharedListAccountTransitions =
         SharedListAccountTransitions(
             scope,
@@ -81,6 +83,7 @@ object SyncModule {
             travelEtas = { travelEtas.get() },
             inbox = { inbox.get() },
             pushKeys = { pushKeys.get() },
+            aiScanNotice = { aiScanNotice.get() },
         ) {
             engine.get()
         }

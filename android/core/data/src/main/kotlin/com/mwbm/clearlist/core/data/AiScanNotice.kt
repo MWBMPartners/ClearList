@@ -1,5 +1,12 @@
 package com.mwbm.clearlist.core.data
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
 /**
  * The remembered Continue: accepted, when (epoch millis), and which notice wording. The one-time notice comes
  * before an AI scan of a receipt, bill or booking (iOS `AIScanNotice`, ServicesAIScanNotice.swift; GDPR sweep
@@ -76,19 +83,20 @@ public object AiScanNotice {
      * Reads a record written by [encode]. Anything else, including a blank or truncated string, is null: the
      * caller re-prompts rather than crashing.
      */
-    public fun decode(raw: String): AiScanConsent? {
-        val accepted = captured(ACCEPTED, raw)?.toBooleanStrictOrNull() ?: return null
-        val timestamp = captured(TIMESTAMP, raw)?.toLongOrNull() ?: return null
-        val version = captured(VERSION, raw)?.toIntOrNull() ?: return null
-        return AiScanConsent(accepted, timestamp, version)
-    }
-
-    private fun captured(
-        pattern: Regex,
-        raw: String,
-    ): String? = pattern.find(raw)?.groupValues?.getOrNull(1)
-
-    private val ACCEPTED = Regex(""""accepted"\s*:\s*(true|false)""")
-    private val TIMESTAMP = Regex(""""timestamp"\s*:\s*(-?\d+)""")
-    private val VERSION = Regex(""""noticeVersion"\s*:\s*(-?\d+)""")
+    public fun decode(raw: String): AiScanConsent? =
+        try {
+            val obj = Json.parseToJsonElement(raw) as? JsonObject ?: return null
+            val acceptedPrim = obj["accepted"]?.jsonPrimitive ?: return null
+            if (acceptedPrim.isString) return null
+            val accepted = acceptedPrim.booleanOrNull ?: return null
+            val timestampPrim = obj["timestamp"]?.jsonPrimitive ?: return null
+            if (timestampPrim.isString || timestampPrim.content.any { it == '.' || it == 'e' || it == 'E' }) return null
+            val timestamp = timestampPrim.longOrNull ?: return null
+            val versionPrim = obj["noticeVersion"]?.jsonPrimitive ?: return null
+            if (versionPrim.isString || versionPrim.content.any { it == '.' }) return null
+            val version = versionPrim.intOrNull ?: return null
+            AiScanConsent(accepted, timestamp, version)
+        } catch (_: Exception) {
+            null
+        }
 }

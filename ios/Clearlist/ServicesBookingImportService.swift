@@ -507,12 +507,13 @@ final class BookingImportModel: ObservableObject {
     @Published var showDiscardDialog = false
     /// The source is held until the person answers the AI notice. Nothing is uploaded while this is true.
     @Published private(set) var noticePending = false
+    /// The lists captured for the notice, so Continue still has them after the dialog dismisses.
+    @Published private(set) var pendingNoticeLists: [ClearList]? = nil
 
     private var resolved: [String: Place] = [:]
     private var attempted: Set<String> = []
     private var readTask: Task<Void, Never>?
     private var abandoned = false
-    private var pendingLists: [ClearList]?
 
     init(target: BookingImportTarget, backend: BookingBackend, zone: TimeZone = .autoupdatingCurrent,
          locale: Locale = .current, inboxDirectory: URL? = nil,
@@ -580,7 +581,7 @@ final class BookingImportModel: ObservableObject {
     func startReading(lists: [ClearList]) {
         guard canRead, readTask == nil, !noticePending else { return }
         if AIScanNotice.needed(accountID: accountID(), defaults: noticeDefaults) {
-            pendingLists = lists
+            pendingNoticeLists = lists
             noticePending = true
             return
         }
@@ -588,10 +589,11 @@ final class BookingImportModel: ObservableObject {
     }
 
     /// "Continue" on the booking AI notice: remembered for this account, then the held source is sent.
-    func continueNotice() {
-        guard noticePending, let lists = pendingLists else { return }
+    /// `lists` is the value SwiftUI captured with `presenting:`, so dismissal cannot clear it first.
+    func continueNotice(lists: [ClearList]) {
+        guard canRead, readTask == nil else { return }
         noticePending = false
-        pendingLists = nil
+        pendingNoticeLists = nil
         if let id = accountID() { AIScanNotice.accept(accountID: id, defaults: noticeDefaults, now: now()) }
         beginRead(lists: lists)
     }
@@ -599,7 +601,7 @@ final class BookingImportModel: ObservableObject {
     /// Cancel or dismiss on the booking AI notice: the source stays, and nothing is sent.
     func cancelNotice() {
         noticePending = false
-        pendingLists = nil
+        pendingNoticeLists = nil
     }
 
     private func beginRead(lists: [ClearList]) {
@@ -613,7 +615,7 @@ final class BookingImportModel: ObservableObject {
     func read(lists: [ClearList]) async {
         guard canRead, let source else { return }
         if AIScanNotice.needed(accountID: accountID(), defaults: noticeDefaults) {
-            pendingLists = lists
+            pendingNoticeLists = lists
             noticePending = true
             return
         }

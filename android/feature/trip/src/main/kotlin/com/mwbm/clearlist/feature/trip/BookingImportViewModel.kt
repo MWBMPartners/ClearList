@@ -332,6 +332,10 @@ public class BookingImportViewModel
         private suspend fun readNow() {
             val current = mutable.value
             val source = current.file?.source ?: current.text.takeIf { it.isNotEmpty() }?.let { BookingSource.Text(it) } ?: return
+            if (AiScanNotice.needed(if (auth.isAuthenticated) auth.accountScope else null, notice)) {
+                mutable.update { it.copy(noticePending = true, phase = BookingPhase.SOURCE) }
+                return
+            }
             mutable.update { it.copy(phase = BookingPhase.READING, failure = null) }
             val all = allLists()
             val root = rootList(all, current.tripChoice)
