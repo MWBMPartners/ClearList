@@ -109,7 +109,7 @@ struct RecipeImportSheet: View {
     private func recipeSource(_ recipe: ParsedRecipe) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let image = recipe.imageURL.flatMap(URL.init(string:)), image.scheme == "https" {
+                if let image = RecipeImportService.previewImageURL(from: recipe.imageURL), image.scheme?.lowercased() == "https" {
                     AsyncImage(url: image) { picture in
                         picture.resizable().scaledToFill()
                     } placeholder: {
