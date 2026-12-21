@@ -1,7 +1,7 @@
 # ClearList team status
 
 Team work queue; verdicts and owner steps live in [VERIFICATION.md](../VERIFICATION.md).
-Last updated: 2026-12-14 (PR #12 and #14 merged; deep-link write gate in review as PR #15; #13 stays off the release-blocker queue).
+Last updated: 2026-12-21 (main `72e138ee`; PR #15 rebased onto that main and still in review).
 
 ## Rules
 - Work happens on feature branches and goes in through PRs. Every PR needs QA, Lean and Compliance sign-off (and UX for UI changes) before Xavier reviews it.
@@ -18,6 +18,24 @@ Last updated: 2026-12-14 (PR #12 and #14 merged; deep-link write gate in review 
 - 2026-11-28: PR #6 merged (d7d9770).
 - 2026-12-07: PR #12 merged (f5f8d2b). Web deploy safety. Not deployed.
 - 2026-12-07: PR #14 merged (592d49d). Web dependency bump: react-router 7.18.7, vite 7.3.8, vitest 4.1.12.
+- 2026-12-18: PR #13 merged (d71e5a3). Fewer taps, itinerary first, quick trip setup, suggestions, the UI clean-up, AI trip itineraries and membership rules.
+- 2026-12-18: PR #24 merged (045d08b). Consolidated CodeQL alert fixes and source-map-js bump.
+- 2026-12-18: PR #27 merged (89adde2). Web semver 6.3.2.
+- 2026-12-18: PR #26 merged (213aac5). Smart Inbox Part 1 and the GDPR sweep.
+- 2026-12-18: Smart Inbox and GDPR migrations applied to production at 16:14 UTC. Changed Edge functions deployed at 18:48 UTC. Inbox flags were off after that deploy.
+- 2026-12-19: PR #28 merged (caab469). List groups, item rules and List Rules.
+- 2026-12-19: List-group migrations applied to production at 03:25 UTC, with list-notify v13.
+- 2026-12-19: PR #29 merged (35b50c6). Widgets, Live Activities, Watch and Wear in every style.
+- 2026-12-20: Widgets migrations applied to production at 03:22 UTC, with list-notify v14. The standalone-watch switch stayed off.
+- 2026-12-20: PR #30 merged (c1f5900). Privacy policy covers live shopping updates.
+- 2026-12-20: PR #31 merged (15b2970). Code scanning alerts closed.
+- 2026-12-20: PR #32 merged (4622d04). Owner checklists show what is already done.
+- 2026-12-20: PR #33 merged (40f90c4). Smart Inbox reference hashes keyed with INBOX_REF_KEY.
+- 2026-12-20: PR #34 merged (f3c7d2e). Smart Inbox privacy section published; consent notice names Anthropic.
+- 2026-12-20: Smart Inbox switched on in production at 14:53 UTC.
+- 2026-12-20: PR #35 merged (54cb2c5). iOS compiler warnings cleared.
+- 2026-12-20: PR #36 merged (468e15d). Project and schemes marked as checked against Xcode 27.1.
+- 2026-12-20: PR #37 merged (72e138e). Smart Inbox picks the lane by what an import is. Migration `20261221100000_inbox_smart_lanes` is not applied.
 
 Decision (Xavier, 28 Nov): clearlist_api_usage kept 90 days, confirmed 28 Nov (relayed by Eng Lead). The Eng Lead reports the migration `supabase/migrations/20261128180000_clearlist_api_usage_retention.sql` was applied live on 28 Nov 2026 at about 18:40 UK time. Live history originally recorded it as `20261128183504` because the tool stamped its own time. The Eng Lead also reports he changed the live history row to `20261128180000` to match the file. The Eng Lead also reports the jobs are unchanged: `cleanup-api-usage` (03:00 UTC) and `cleanup-cron-run-details` (03:30 UTC) are active.
 Decision (Xavier, 28 Nov): Background location: keep it, disclose it and complete the Play declaration (industry standard).
@@ -35,8 +53,7 @@ Decision (Xavier, 28 Nov): Merges: Eng Lead may merge PRs once QA, Lean and Comp
 |---|---|---|
 | Supporter pricing pack | Monetisation | lifetime, AI limits and margins |
 
-## Engineer queue (release blockers, in order, from main 592d49d)
-Draft [PR #13](https://github.com/MWBMPartners/ClearList/pull/13) is not scheduled and must not jump this release-blocker queue.
+## Engineer queue (release blockers, in order, from main 72e138ee)
 1. **PR #11, config approved by QA, parked as draft while Actions has no runners**
 2. **PR #6 privacy/deletion**: merged (d7d9770).
 3. **Web deploy safety**: merged ([PR #12](https://github.com/MWBMPartners/ClearList/pull/12), f5f8d2b). Not deployed. Policy wording stays hidden until Xavier approves it.
@@ -66,6 +83,8 @@ After queue items 4 to 6. Spec is in UX's re-check. Do not build these here.
 - Lean: a Join sheet can be staged while one is already showing.
 - Lean: ShareLinksTest still reads invite-token-vectors.json with a regex rather than a JSON decoder. The counts come from that file, not from hard-coded sizes.
 - iOS LinkConfirmationCopy.shortcut is not called from a production shortcut sheet.
+- Compliance, after the rebase onto main 72e138ee: these routes navigate and are not held on the write sheet. `clearlist://add`, `shop`, `review`, `scan`, `inbox`, `group` and `directions` (ContentView.handleRoute, AppLinkRouter.openWidgetLink). A web page cannot open them on Android.
+- Compliance, after the same rebase: these writes are not behind the deep-link sheet. iOS SaveToClearListIntent and CaptureWithClearListIntent; iOS ApproveTicksIntent and the Chores widget; Android ShareActivity, which saves to the Smart Inbox outbox with no prompt when smart filing is on; Android widget ToggleItemAction and ApproveTicksAction; Wear ticks and adds through PhoneWearListenerService. Compliance already accepted iOS App Intents, Shortcuts, widget and Watch writes as residuals.
 
 CI, deploy facts, test baseline and release verdict: see [VERIFICATION.md](../VERIFICATION.md). Today no PR gets automatic checks.
 
@@ -101,4 +120,4 @@ Detailed owner steps: [VERIFICATION.md](../VERIFICATION.md).
 - Lifetime supporter: undecided
 
 ## Open PRs
-[Open pull requests](https://github.com/MWBMPartners/ClearList/pulls)
+[PR #15](https://github.com/MWBMPartners/ClearList/pull/15)

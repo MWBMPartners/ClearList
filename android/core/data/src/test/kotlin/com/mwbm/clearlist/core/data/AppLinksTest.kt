@@ -67,7 +67,11 @@ class AppLinksTest {
         val engine = SharedListSyncEngine(auth, backend, store, InMemoryPreferenceStore(), backgroundScope)
         val invites = InviteRedemption(auth, settings, engine, backgroundScope)
         val names = LinkListNames { "List" }
-        return App(auth, invites, AppLinkRouter(settings, outgoing, invites, imports, names, { shortcuts += it }, links))
+        return App(
+            auth,
+            invites,
+            AppLinkRouter(settings, outgoing, invites, imports, names, shortcuts = { shortcuts += it }, widgetLinks = links),
+        )
     }
 
     private val invite = "https://clearl1st.mwbm.io/join?token=abc123"

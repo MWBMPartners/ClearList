@@ -56,7 +56,7 @@ class LinkWriteGateTest {
                 join()
             }
         val invites = InviteRedemption(auth, settings, engine, backgroundScope, gate)
-        return AppLinkRouter(settings, outgoing, invites, imports, names) { shortcuts += it }
+        return AppLinkRouter(settings, outgoing, invites, imports, names, shortcuts = { shortcuts += it })
     }
 
     private val groceries = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
