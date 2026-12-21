@@ -38,10 +38,10 @@ public class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Smart filing on (and signed in): everything shared is saved to the Smart Inbox outbox with no prompt. Off, today's flows
+        // Smart filing on (and signed in): the sheet asks before anything is written to the Smart Inbox outbox. Off, today's flows
         // below are unchanged, and a share of nothing they take (an image) only says that smart filing is off (iOS ShareViewController).
         if (inbox.takesShare()) {
-            inbox.start(SharedIntent.inboxInputs(intent, contentResolver, packageName))
+            inbox.offer(SharedIntent.inboxInputs(intent, contentResolver, packageName))
             showInbox()
             return
         }

@@ -54,6 +54,15 @@
     <string name="share_booking_too_large">This PDF is too large to import (over 10 MB).</string>
     <!-- Android only: iOS shows the system's own description of why the inbox couldn\'t be written. -->
     <string name="share_booking_not_saved">Couldn\'t keep the booking. Check your storage and try again.</string>
+    <!-- Android only: confirm before a smart-filing share writes the Smart Inbox outbox. iOS still saves with no prompt. -->
+    <string name="share_inbox_confirm_title">Save to Smart Inbox</string>
+    <!-- Android only: the share's item count on that confirm sheet. -->
+    <plurals name="share_inbox_confirm_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <!-- Android only: the confirm sheet's Save button. -->
+    <string name="share_inbox_confirm_save">Save to Smart Inbox</string>
     <!-- iOS ShareView.swift `SmartInboxSaveView`, the share with smart filing on (or off, for an image): "Saved on Device", never "Received" (ShareView.swift:402-443). -->
     <string name="share_inbox_saving">Saving…</string>
     <!-- ShareView.swift:443 -->

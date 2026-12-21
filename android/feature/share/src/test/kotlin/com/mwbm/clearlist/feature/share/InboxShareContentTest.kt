@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,7 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.util.UUID
 
-/** The smart-filing share's words (iOS `SmartInboxSaveView`): saved on the device, no prompt; or why not, and Done. */
+/** The smart-filing share's words: confirm first, then saved on the device; or why not, and Done. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "en-rGB-w402dp-h874dp")
 class InboxShareContentTest {
@@ -25,6 +26,8 @@ class InboxShareContentTest {
     val compose = createComposeRule()
 
     private var done = 0
+    private var confirmed = 0
+    private var cancelled = 0
 
     private var current by mutableStateOf(InboxShareState())
     private var composed = false
@@ -33,17 +36,45 @@ class InboxShareContentTest {
         current = state
         if (!composed) {
             composed = true
-            compose.setContent { ShareFrame(dark = false) { InboxShareContent(current) { done++ } } }
+            compose.setContent {
+                ShareFrame(dark = false) {
+                    InboxShareContent(current, onDone = { done++ }, onConfirm = { confirmed++ }, onCancel = { cancelled++ })
+                }
+            }
         }
     }
 
     private fun shown(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     @Test
+    fun `confirm names Smart Inbox, the count and a sanitised preview, with Save and Cancel`() {
+        show(InboxShareState(InboxSharePhase.CONFIRM, itemCount = 2, preview = "Milk Eggs", offerId = 1))
+        compose.onNodeWithTag(INBOX_SHARE_CONFIRM_TAG).assertExists()
+        compose.onNodeWithText("2 items").assertExists()
+        assertEquals(2, compose.onAllNodesWithText("Save to Smart Inbox").fetchSemanticsNodes().size)
+        compose.onNodeWithTag(INBOX_SHARE_PREVIEW_TAG).assertExists()
+        compose.onNodeWithText("Milk Eggs").assertExists()
+        compose.onNodeWithText("Cancel").assertExists()
+        compose.onNodeWithTag(INBOX_SHARE_CONFIRM_TAG).performClick()
+        assertEquals(1, confirmed)
+        compose.onNodeWithTag(INBOX_SHARE_CANCEL_TAG).performClick()
+        assertEquals(1, cancelled)
+        assertEquals(false, shown(INBOX_SHARE_DONE_TAG))
+    }
+
+    @Test
+    fun `one item uses the singular count`() {
+        show(InboxShareState(InboxSharePhase.CONFIRM, itemCount = 1, preview = "Screenshot", offerId = 1))
+        compose.onNodeWithText("1 item").assertExists()
+        compose.onNodeWithTag(INBOX_SHARE_CONFIRM_TAG).assertExists()
+    }
+
+    @Test
     fun `saving shows Saving and no button`() {
-        show(InboxShareState())
+        show(InboxShareState(InboxSharePhase.SAVING))
         compose.onNodeWithText("Saving…").assertExists()
         assertEquals(false, shown(INBOX_SHARE_DONE_TAG))
+        assertEquals(false, shown(INBOX_SHARE_CONFIRM_TAG))
     }
 
     @Test

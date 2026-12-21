@@ -6,7 +6,7 @@
             The share target (iOS ClearlistShare, a share extension activated by text or one web URL): text or a link
             shared from another app opens "Add to Clearlist" as a sheet over that app. It runs in the app's process
             and adds through the app's repository, so nothing waits in a queue (PLAN §6.3). With smart filing on, anything it is
-            offered is saved to the Smart Inbox outbox instead, with no prompt.
+            offered is shown first; only Save writes the Smart Inbox outbox.
         -->
         <activity
             android:name=".ShareActivity"

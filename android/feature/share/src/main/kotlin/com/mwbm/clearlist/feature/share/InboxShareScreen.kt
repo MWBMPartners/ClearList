@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.feature.share
 
+import android.view.MotionEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,9 +17,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +36,9 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 internal const val INBOX_SHARE_STATUS_TAG = "inbox-share-status"
 internal const val INBOX_SHARE_SAVED_TAG = "inbox-share-saved"
 internal const val INBOX_SHARE_DONE_TAG = "inbox-share-done"
+internal const val INBOX_SHARE_CONFIRM_TAG = "inbox-share-confirm"
+internal const val INBOX_SHARE_CANCEL_TAG = "inbox-share-cancel"
+internal const val INBOX_SHARE_PREVIEW_TAG = "inbox-share-preview"
 
 /** The smart-filing share on its [viewModel]; [onClose] once the confirmation is done (or Done is tapped). */
 @Composable
@@ -41,17 +49,26 @@ public fun InboxShareScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val close by rememberUpdatedState(onClose)
     LaunchedEffect(state.finished) { if (state.finished) close() }
-    InboxShareContent(state, onClose)
+    BackHandler(enabled = state.phase == InboxSharePhase.CONFIRM) { viewModel.cancel() }
+    InboxShareContent(
+        state,
+        onDone = onClose,
+        onConfirm = { viewModel.confirm(state.offerId) },
+        onCancel = { viewModel.cancel() },
+    )
 }
 
 /**
- * "Saved on Device", never "Received": the server hasn't confirmed anything yet (iOS `SmartInboxSaveView`). No prompt: a short
- * confirmation, or, when something wasn't saved or smart filing is off, what happened and Done.
+ * Confirm first, then "Saved on Device", never "Received": the server hasn't confirmed anything yet
+ * (iOS `SmartInboxSaveView`). Cancel, Back and dismiss write nothing. A problem, or smart filing off,
+ * says what happened and waits for Done.
  */
 @Composable
 internal fun InboxShareContent(
     state: InboxShareState,
     onDone: () -> Unit,
+    onConfirm: () -> Unit = {},
+    onCancel: () -> Unit = onDone,
 ) {
     Box(
         Modifier
@@ -63,6 +80,7 @@ internal fun InboxShareContent(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (state.phase) {
+                InboxSharePhase.CONFIRM -> Confirm(state, onConfirm, onCancel)
                 InboxSharePhase.SAVING -> {
                     CircularProgressIndicator(color = ShareColors.blue())
                     Headline(stringResource(R.string.share_inbox_saving))
@@ -98,6 +116,21 @@ internal fun InboxShareContent(
 }
 
 @Composable
+private fun Confirm(
+    state: InboxShareState,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Headline(stringResource(R.string.share_inbox_confirm_title))
+    Detail(pluralStringResource(R.plurals.share_inbox_confirm_count, state.itemCount, state.itemCount))
+    state.preview?.let { preview ->
+        Detail(preview, Modifier.testTag(INBOX_SHARE_PREVIEW_TAG))
+    }
+    ConfirmButton(onConfirm)
+    CancelButton(onCancel)
+}
+
+@Composable
 private fun Saved(detail: String) {
     Symbol("checkmark.circle.fill", 44f, Color(0xFF34C759))
     Headline(stringResource(R.string.share_inbox_saved), Modifier.testTag(INBOX_SHARE_SAVED_TAG))
@@ -123,8 +156,11 @@ private fun Headline(
 }
 
 @Composable
-private fun Detail(text: String) {
-    BasicText(text, style = systemText(15f, ShareColors.secondary()).copy(textAlign = TextAlign.Center))
+private fun Detail(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    BasicText(text, modifier, style = systemText(15f, ShareColors.secondary()).copy(textAlign = TextAlign.Center))
 }
 
 /** iOS's `.borderedProminent` button. */
@@ -138,5 +174,33 @@ private fun DoneButton(onDone: () -> Unit) {
             .testTag(INBOX_SHARE_DONE_TAG),
     ) {
         BasicText(stringResource(R.string.share_inbox_done), style = systemText(17f, Color.White, FontWeight.SemiBold))
+    }
+}
+
+/** Save ignores a touch while the window is obscured, fully or in part. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun ConfirmButton(onConfirm: () -> Unit) {
+    Box(
+        Modifier
+            .background(ShareColors.blue(), RoundedCornerShape(50))
+            .pointerInteropFilter { event: MotionEvent -> obscuredShareTouch(event.flags) }
+            .clickable(role = Role.Button, onClick = onConfirm)
+            .padding(horizontal = 24.dp, vertical = 12.dp)
+            .testTag(INBOX_SHARE_CONFIRM_TAG),
+    ) {
+        BasicText(stringResource(R.string.share_inbox_confirm_save), style = systemText(17f, Color.White, FontWeight.SemiBold))
+    }
+}
+
+@Composable
+private fun CancelButton(onCancel: () -> Unit) {
+    Box(
+        Modifier
+            .clickable(role = Role.Button, onClick = onCancel)
+            .padding(horizontal = 24.dp, vertical = 12.dp)
+            .testTag(INBOX_SHARE_CANCEL_TAG),
+    ) {
+        BasicText(stringResource(R.string.share_cancel), style = systemText(17f, ShareColors.blue(), FontWeight.SemiBold))
     }
 }
