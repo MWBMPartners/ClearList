@@ -40,6 +40,13 @@ func splitItemNames(_ text: String?) -> [String] {
     ItemNameSplitting.names(in: text ?? "")
 }
 
+/// Split names, refused whole when they are over the link caps. Nothing is truncated.
+func cappedItemNames(_ text: String?) throws -> [String] {
+    let names = splitItemNames(text)
+    guard LinkConfirmationCopy.acceptableItemNames(names) else { throw ClearlistIntentError.tooManyItems }
+    return names
+}
+
 /// A whole number to speak, rounded toward zero; never traps on NaN, infinity or
 /// amounts beyond `Int` the way `Int(_:)` does (NaN reads as 0).
 func spokenInt(_ value: Double) -> Int {
@@ -69,6 +76,7 @@ enum ClearlistIntentError: LocalizedError {
     case noGroceryList
     case noWritableList
     case noItems
+    case tooManyItems
     case listNotFound(String, available: [String])
 
     var errorDescription: String? {
@@ -79,6 +87,8 @@ enum ClearlistIntentError: LocalizedError {
             return "Your lists are view-only, so nothing was changed. Open ClearList to refresh your access."
         case .noItems:
             return "No item names were provided."
+        case .tooManyItems:
+            return "That's too many items to change at once."
         case .listNotFound(let name, let available):
             let hint = available.isEmpty ? "Open ClearList first to sync your lists." : "Available: \(available.joined(separator: ", "))"
             return "No list named '\(name)' found. \(hint)"

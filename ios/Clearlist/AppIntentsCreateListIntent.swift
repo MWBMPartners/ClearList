@@ -30,7 +30,7 @@ struct CreateListIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         try AISettings.require(AISettings.canCreateLists, for: "Creating lists")
 
-        let itemNames = splitItemNames(items)
+        let itemNames = try cappedItemNames(items)
         try ClearlistLocalAPI().createList(name: listName, type: listType ?? "general", items: itemNames)
 
         let countStr = itemNames.isEmpty ? "" : " with \(spokenItems(itemNames.count))"

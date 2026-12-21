@@ -58,16 +58,17 @@ on both.
 2. In **Invite Links**, long-press the Editor link → **Copy Link**. Get it to the Mac.
 3. Android (signed in as A): open the link (adb command above, or tap it in an email/message on the emulator).
 
-**Expect:** the Android app opens (not Chrome: with the published `assetlinks.json` and a matching build), joins
-without asking anything more (A has a name), and shows "Cross 1" with Milk and Eggs. On the iPhone, Share List's
-Members shows A's name ("Online now" while A has the list open), and Recent Activity "A joined the list".
+**Expect:** the Android app opens (not Chrome: with the published `assetlinks.json` and a matching build), asks to
+confirm ("Join this shared list"), and only after
+Join joins (A has a name, so no name prompt) and shows "Cross 1" with Milk and Eggs. Cancel joins nothing. On the
+iPhone, Share List's Members shows A's name ("Online now" while A has the list open), and Recent Activity "A joined
+the list".
 **Also:** opening the same link again on Android says "Couldn't Join List" / "This invite has already been used"
 (each link is single use).
 **Also, with a new link each time** (Invite Links → New Invite Link): after `adb shell pm clear com.mwbm.clearlist`,
-open it on Android's sign-in screen: nothing shows, and signing in joins it and opens the list. Again, but tap
-Continue without signing in first: "Couldn't Join List" / "Sign in to join this shared list — open Settings → Account
-to sign in, and you'll join automatically."; sign in from any list's Share → **Sign In** (Android's Settings → Account
-comes with M12) and it joins.
+open it on Android's sign-in screen: nothing shows, and signing in asks to confirm before it joins and opens the
+list. Again, but tap Continue without signing in first: "Couldn't Join List" / "Sign in to join this shared list. Open Settings → Account to sign in, then tap Join."; sign in from any list's Share →
+**Sign In** (Android's Settings → Account comes with M12), confirm, and it joins.
 **Look:** `list_shares` has a row for A on the list, role `editor`; `share_invites` shows the link used.
 
 ## 2. Android shares a list; the iPhone joins

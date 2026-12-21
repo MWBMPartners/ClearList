@@ -26,7 +26,7 @@ struct AddToGroceryListIntent: AppIntent {
 
         let list = try grocerySnapshot(writable: true)
 
-        let names = splitItemNames(itemNames)
+        let names = try cappedItemNames(itemNames)
         guard !names.isEmpty else { throw ClearlistIntentError.noItems }
 
         try ClearlistLocalAPI().addItems(to: list.id, items: names.map { ImportItem(name: $0) }, recipeSource: nil)

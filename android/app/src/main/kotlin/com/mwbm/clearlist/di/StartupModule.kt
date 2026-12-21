@@ -20,6 +20,7 @@ import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.ShortcutLinks
 import com.mwbm.clearlist.core.data.StoreWidgetLinks
+import com.mwbm.clearlist.core.data.VisibleListNames
 import com.mwbm.clearlist.core.data.WidgetLinks
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomStartupMaintenance
@@ -108,7 +109,18 @@ object StartupModule {
         imports: LinkedItemImports,
         widgetLinks: WidgetLinks,
         shortcuts: ShortcutLinks,
-    ): AppLinkRouter = AppLinkRouter(settings, outgoingShare, invites, imports, widgetLinks, shortcuts)
+        lists: ListStore,
+        auth: AuthClient,
+    ): AppLinkRouter =
+        AppLinkRouter(
+            settings,
+            outgoingShare,
+            invites,
+            imports,
+            VisibleListNames(lists, auth),
+            shortcuts = shortcuts,
+            widgetLinks = widgetLinks,
+        )
 
     /** Group and directions links (docs/widgets/DESIGN.md W21): the store says what the account can open, and directions open in the maps app. */
     @Provides

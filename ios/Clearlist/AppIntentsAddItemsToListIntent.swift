@@ -44,7 +44,7 @@ struct AddItemsToListIntent: AppIntent {
         let list = try listSnapshot(named: listName, writable: true)
 
         // 2. Parse item names.
-        let names = splitItemNames(itemNames)
+        let names = try cappedItemNames(itemNames)
         guard !names.isEmpty else { throw ClearlistIntentError.noItems }
 
         // 3. Write to the import queue — a running app applies it at once, otherwise on next foreground.

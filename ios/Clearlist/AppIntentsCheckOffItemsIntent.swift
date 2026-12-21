@@ -31,7 +31,7 @@ struct CheckOffItemsIntent: AppIntent {
         do { list = try listSnapshot(named: listName, writable: true) }
         catch { return .result(dialog: "\(error.localizedDescription)") }
 
-        let names = splitItemNames(itemNames)
+        let names = try cappedItemNames(itemNames)
         guard !names.isEmpty else {
             return .result(dialog: "\(ClearlistIntentError.noItems.localizedDescription) Say the items to check off, separated by commas.")
         }

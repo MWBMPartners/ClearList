@@ -2,6 +2,7 @@ package com.mwbm.clearlist.shell
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.view.MotionEvent
 import android.widget.Toast
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,9 +30,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -49,6 +57,8 @@ import com.mwbm.clearlist.R
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.JoinNotice
+import com.mwbm.clearlist.core.data.LinkConfirmationCopy
+import com.mwbm.clearlist.core.data.LinkWriteNotice
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
@@ -132,11 +142,13 @@ fun ClearlistAppShell(
             is Gate.Main ->
                 key(current.lease.generation) {
                     CompositionLocalProvider(LocalGrocerySplitHost provides grocerySplitHost) {
-                        LaunchedEffect(Unit) { viewModel.mainShown(current.lease) }
+                        LaunchedEffect(current.lease.generation) { viewModel.accountShown(current.lease) }
                         val openListId by viewModel.openListId.collectAsStateWithLifecycle()
                         val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
                         val recipeNotice by viewModel.recipeNotice.collectAsStateWithLifecycle()
                         val watchRefusal by viewModel.watchRefusal.collectAsStateWithLifecycle()
+                        val pendingLink by viewModel.pendingLink.collectAsStateWithLifecycle()
+                        val linkNotice by viewModel.linkNotice.collectAsStateWithLifecycle()
                         // The New List sheet while it shows: a new presentation each time it opens (iOS
                         // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
                         var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
@@ -461,6 +473,27 @@ fun ClearlistAppShell(
                         grocerySplit?.let { request -> key(request) { GrocerySplitSheet(request, onClosed = splitShowing::closed) } }
                         export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
                         notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
+                        pendingLink?.let { pending ->
+                            LinkConfirmationDialog(
+                                summary = pending.summary,
+                                confirmLabel = LinkConfirmationCopy.button(pending),
+                                onConfirm = { viewModel.confirmPendingLink(pending) },
+                                onCancel = viewModel::cancelPendingLink,
+                            )
+                        }
+                        linkNotice?.let { notice ->
+                            val body =
+                                when (notice) {
+                                    LinkWriteNotice.LIST_MISSING -> R.string.list_not_on_device
+                                    LinkWriteNotice.VIEW_ONLY -> R.string.list_view_only
+                                    LinkWriteNotice.LOOKUP_FAILED -> R.string.list_link_failed
+                                }
+                            OkAlert(
+                                stringResource(R.string.list_not_on_device_title),
+                                stringResource(body),
+                                onDismiss = viewModel::dismissLinkNotice,
+                            )
+                        }
                         recipeNotice?.let { RecipeNoticeDialog(it, onDismiss = viewModel::dismissRecipeNotice) }
                         watchRefusal?.let { WatchRefusalDialog(it, onDismiss = viewModel::watchRefusalSeen) }
                         ShortcutReplies(viewModel)
@@ -746,6 +779,55 @@ fun WatchRefusalDialog(
     message: String,
     onDismiss: () -> Unit,
 ) = OkAlert(stringResource(R.string.watch_refused_title), message, onDismiss)
+
+/**
+ * What a link will do, with the action's verb and Cancel. Back and a tap outside cancel, and no list data is
+ * written. The verb ignores a touch while the window is obscured. The title uses the theme's scalable type and
+ * truncates. TalkBack reads the sentence and each button.
+ */
+@Composable
+fun LinkConfirmationDialog(
+    summary: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = {
+            Text(
+                summary,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier =
+                    Modifier
+                        .pointerInteropFilter { event -> obscuredTouch(event.flags) }
+                        .semantics { contentDescription = confirmLabel },
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onCancel, Modifier.semantics { contentDescription = LinkConfirmationCopy.CANCEL }) {
+                Text(LinkConfirmationCopy.CANCEL)
+            }
+        },
+        properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true),
+    )
+}
+
+/** A touch while this window is covered, fully or in part. The verb button consumes it and does not confirm. */
+internal fun obscuredTouch(flags: Int): Boolean {
+    val mask = MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED
+    return flags and mask != 0
+}
 
 /** "Couldn't Join List" with its reason and OK (ContentView.swift:240-247). */
 @Composable

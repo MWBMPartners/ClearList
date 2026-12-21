@@ -40,6 +40,9 @@ class AppLinkFiltersTest {
             "https://clearl1st.mwbm.io/get",
             "clearlist://joinList?token=abc123",
             "clearlist://list?id=0C3D5E2A-6F1B-4C11-9A7E-2B4D6F8A0C1E",
+            "clearlist://addItems?listId=L1&items=Milk",
+            "clearlist://recipe?code=XYZ",
+            "clearlist://shortcut/StartShopping",
         )) {
             assertTrue(link, opens(link))
         }
@@ -51,8 +54,43 @@ class AppLinkFiltersTest {
             "https://example.com/join?token=abc123",
             // App Links are https only; iOS's universal links are too.
             "http://clearl1st.mwbm.io/join?token=abc123",
+            "clearlist://settings",
+            "clearlist://shortcut",
         )) {
             assertTrue(link, !opens(link))
+        }
+    }
+
+    /**
+     * `android.net.Uri.getHost` returns the host as the link spells it. It does not lowercase it.
+     * [IntentFilter.match] on the manifest's own filters, and [android.content.pm.PackageManager.queryIntentActivities],
+     * still deliver `addItems`, `joinList`, `ADDITEMS` and `additems`. `clearlist://settings` is not delivered.
+     */
+    @Test
+    fun `Uri keeps the host spelling and the filter matches a clearlist host in any case`() {
+        assertEquals("addItems", Uri.parse("clearlist://addItems?listId=1").host)
+        assertEquals("joinList", Uri.parse("clearlist://joinList?token=abc").host)
+        assertEquals("ADDITEMS", Uri.parse("clearlist://ADDITEMS?listId=1").host)
+        assertEquals("additems", Uri.parse("clearlist://additems?listId=1").host)
+        val filters =
+            shadowOf(context.packageManager)
+                .getIntentFiltersForActivity(main)
+                .filter { it.hasDataScheme("clearlist") }
+        val list = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        val delivered =
+            mapOf(
+                "clearlist://addItems?listId=$list&items=Milk" to true,
+                "clearlist://joinList?token=abc" to true,
+                "clearlist://ADDITEMS?listId=$list&items=Milk" to true,
+                "clearlist://additems?listId=$list&items=Milk" to true,
+                "clearlist://shortcut/StartShopping" to true,
+                "clearlist://settings" to false,
+            )
+        for ((link, expected) in delivered) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE)
+            val matched = filters.any { it.match(context.contentResolver, intent, true, "AppLinkFiltersTest") >= 0 }
+            assertEquals(link, expected, matched)
+            assertEquals(link, expected, opens(link))
         }
     }
 
@@ -64,8 +102,9 @@ class AppLinkFiltersTest {
         val appLinks = web.single()
         assertEquals(listOf("clearl1st.mwbm.io"), (0 until appLinks.countDataAuthorities()).map { appLinks.getDataAuthority(it).host })
         assertTrue("autoVerify on the https filter", appLinks.autoVerifies())
-        val scheme = filters.single { it.hasDataScheme("clearlist") }
-        assertTrue("no autoVerify on the custom scheme", !scheme.autoVerifies())
+        val schemes = filters.filter { it.hasDataScheme("clearlist") }
+        assertEquals(2, schemes.size)
+        assertTrue("no autoVerify on the custom scheme", schemes.none { it.autoVerifies() })
     }
 
     /** `IntentFilter.getAutoVerify()` is hidden from apps; Robolectric's framework classes have it. */

@@ -22,7 +22,7 @@ enum OutgoingShare {
     /// Join token from `url` when it is a real incoming invite.
     /// Returns nil for links this device is in the middle of sending.
     static func incomingToken(from url: URL) -> String? {
-        guard let token = ClearlistApp.joinToken(from: url), !isSuppressed(token) else { return nil }
+        guard case .pending(.join(let token, _)) = LinkIntake.parse(url) else { return nil }
         return token
     }
 

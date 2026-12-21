@@ -83,7 +83,7 @@ class AppShortcutsTest {
         runTest {
             ai.set(AiSettings.MASTER, true)
             runner.run(DeepLink.Shortcut("ReadGroceryList", emptyMap()))
-            assertEquals(ShortcutReply("Read Grocery List", "You have 1 item: Milk."), runner.reply.value)
+            assertEquals(ShortcutReply("Read Grocery List", "You have 1 item: Milk.", isBrief = true), runner.reply.value)
             runner.replyShown()
             assertNull(runner.reply.value)
         }
@@ -104,20 +104,28 @@ class AppShortcutsTest {
         runTest {
             runner.run(DeepLink.Shortcut("GrocerySpending", emptyMap()))
             assertEquals(
-                ShortcutReply("Grocery Spending", "AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation."),
+                ShortcutReply(
+                    "Grocery Spending",
+                    "AI & Automation is turned off. Enable it in ClearList Settings → AI & Automation.",
+                    isBrief = true,
+                ),
                 runner.reply.value,
             )
             ai.set(AiSettings.MASTER, true)
             ai.set(AppSetting.AI_ADDING_ITEMS, false)
             runner.run(DeepLink.Shortcut("AddToGroceryList", mapOf("itemNames" to "milk")))
             assertEquals(
-                ShortcutReply("Add to Grocery List", "Adding items is turned off. Enable it in ClearList Settings → AI & Automation."),
+                ShortcutReply(
+                    "Add to Grocery List",
+                    "Adding items is turned off. Enable it in ClearList Settings → AI & Automation.",
+                    isBrief = true,
+                ),
                 runner.reply.value,
             )
             // An intent's own refusal too.
             ai.set(AppSetting.AI_ADDING_ITEMS, true)
             runner.run(DeepLink.Shortcut("AddToGroceryList", mapOf("itemNames" to ";")))
-            assertEquals(ShortcutReply("Add to Grocery List", "No item names were provided."), runner.reply.value)
+            assertEquals(ShortcutReply("Add to Grocery List", "No item names were provided.", isBrief = true), runner.reply.value)
         }
 
     @Test

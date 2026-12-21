@@ -58,7 +58,14 @@ class NowNextTapPortTest {
 
                     override suspend fun importRecipe(link: DeepLink.Recipe) = Unit
                 }
-            val router = AppLinkRouter(settings, OutgoingShare(), InviteRedemption(auth, settings, engine, backgroundScope), none) {}
+            val router =
+                AppLinkRouter(
+                    settings,
+                    OutgoingShare(),
+                    InviteRedemption(auth, settings, engine, backgroundScope),
+                    none,
+                    shortcuts = { },
+                )
 
             router.open(link)
             assertEquals(TripDayLink.Target(plan.stopId, plan.day), TripDayLink.parseStored(settings[AppSetting.OPEN_TRIP_DAY]))

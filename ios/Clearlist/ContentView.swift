@@ -19,9 +19,11 @@ struct ContentView: View {
     @AppStorage("clearlist.nativeGroceryListID") private var nativeGroceryListID: String = ""
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
 
-    /// Set by the join deep link / AuthView when the user isn't signed in yet;
-    /// redeemed automatically once authenticated.
-    @AppStorage("clearlist.pendingInviteToken") private var pendingInviteToken: String = ""
+    /// Set by the join deep link / AuthView when the user isn't signed in yet.
+    /// After sign-in it is shown for confirmation. It is not joined on its own.
+    @State private var pendingInviteToken: String = PendingInviteStore.token() ?? ""
+    /// The link write waiting for Confirm. DisplayNamePrompt is not this.
+    @State private var linkGate = LinkWriteGate()
 
     /// Drives the TabView selection so deep links (e.g. from widgets) can switch tabs.
     private let producingLease = SupabaseManager.shared.accountLease
@@ -141,17 +143,17 @@ struct ContentView: View {
             if scenePhase == .active {
                 Task { await SupabaseSyncService.syncAll(context: modelContext) }
             }
-            // Redeem an invite captured before sign-in (cold launch via a link).
-            redeemPendingInviteIfPossible()
+            // An invite captured before sign-in waits for Confirm.
+            presentPendingInviteIfPossible()
             // Shared-list alerts: refresh this device's token (no prompt) and
             // send any report a closed app left behind.
             await ListAlerts.shared.enable(prompting: false)
             ListAlerts.shared.reportNow()
         }
         .onChange(of: supabase.isAuthenticated) { _, isAuthed in
-            // Signed in from AuthView / Settings → redeem any waiting invite.
+            // Signed in from AuthView / Settings → ask before joining a waiting invite.
             if isAuthed {
-                redeemPendingInviteIfPossible()
+                presentPendingInviteIfPossible()
                 drainReviewQueue()
             }
         }
@@ -160,8 +162,13 @@ struct ContentView: View {
             SharedListSyncEngine.shared.handleScenePhaseActive()
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
+            if newPhase == .background {
+                linkGate.cancel()
+            }
             guard isCurrentAccount else { return }
             if newPhase == .active {
+                pendingInviteToken = PendingInviteStore.token() ?? ""
+                presentPendingInviteIfPossible()
                 endStaleLiveActivitiesOnce()
                 AppDelegate.inboxForeground()
                 guard !storeIsTemporary else { return }
@@ -261,6 +268,27 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(queueErrorMessage ?? "")
+        }
+        // Cancel is the escape. Nothing is written until the verb for the action
+        // on screen is pressed. The presented action is that button's argument,
+        // so a link that arrived while the dialog was up cannot be confirmed by it.
+        .confirmationDialog(
+            "",
+            isPresented: Binding(
+                get: { linkGate.pending != nil },
+                set: { _ in }
+            ),
+            titleVisibility: .hidden,
+            presenting: linkGate.pending
+        ) { action in
+            Button(action.button) { confirmPendingLink(action) }
+                .accessibilityLabel(action.button)
+                .accessibilityIdentifier("link-confirm")
+            Button(LinkConfirmationCopy.cancel, role: .cancel) { cancelPendingLink() }
+                .accessibilityLabel("Cancel")
+                .accessibilityIdentifier("link-cancel")
+        } message: { action in
+            LinkConfirmationMessage(summary: action.summary)
         }
     }
 
@@ -622,25 +650,49 @@ struct ContentView: View {
 
     private func handleDeepLink(_ url: URL) {
         guard isCurrentAccount, !storeIsTemporary else { return }
-        if ClearlistApp.joinToken(from: url) != nil {
-            if let token = OutgoingShare.incomingToken(from: url) { handleJoinToken(token) }
-            return
-        }
-        guard
-            url.scheme?.lowercased() == "clearlist",
-            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        else { return }
-
-        // The widget links (W21): add, shop, scan, inbox, review, group and directions.
+        // The widget links (W21): add, shop, scan, inbox, review, group and directions. They navigate.
         if let route = DeepLinkRoute.parse(url) {
             handleRoute(route)
             return
         }
-        switch url.host?.lowercased() {
-        case "additems": handleAddItemsLink(comps)
-        case "list":     handleOpenListLink(comps)
-        case "recipe":   handleRecipeLink(comps)
-        default: break
+        // A new link replaces the sheet. Only a join replaces the stored token.
+        switch linkGate.receive(url, listName: { id in
+            if case .writable(let name) = self.linkedWrite(id: id) { return name }
+            return nil
+        }) {
+        case nil:
+            return
+        case .openList(let id, let stop, let day):
+            // A Now and next tap also names the trip day; the trip's screen opens it once (M9a §2.8).
+            TripDayLink.record(stop: stop, day: day)
+            openListID = id
+        case .pending(let action):
+            if case .addItems(let listID, _, _, _, _) = action {
+                switch linkedWrite(id: listID) {
+                case .writable:
+                    break
+                case .missing:
+                    linkGate.cancel()
+                    notice = ("Couldn't Add Items", "That list isn't on this device.")
+                    return
+                case .viewOnly:
+                    linkGate.cancel()
+                    notice = ("Couldn't Add Items", "You can only view this list.")
+                    return
+                case .unavailable:
+                    linkGate.cancel()
+                    notice = ("Couldn't Add Items", "Couldn't check that list. Nothing was added.")
+                    return
+                }
+            }
+            let kept = InviteHold.after(current: pendingInviteToken, incomingJoin: action.joinToken)
+            if action.joinToken != nil {
+                rememberInvite(kept)
+            }
+            if action.joinToken != nil, !supabase.isAuthenticated {
+                linkGate.cancel()
+                notice = ("Couldn't Join List", LinkConfirmationCopy.signInToJoin)
+            }
         }
     }
 
@@ -706,26 +758,68 @@ struct ContentView: View {
         }
     }
 
-    /// `clearlist://joinList?token=XXXX` (or the https join link) — accepts a
-    /// shared-list invite, pulls the list + items from Supabase, and navigates to it.
-    private func handleJoinToken(_ token: String) {
-        // Cold launches deliver onOpenURL before .task runs — make sure the
-        // engine has a ModelContext (configure is idempotent).
-        SharedListSyncEngine.shared.configure(context: modelContext)
-
-        // Not signed in yet (e.g. skipped auth) — stash and prompt; the token
-        // is redeemed automatically once the user signs in (Settings → Account).
-        guard supabase.isAuthenticated else {
-            pendingInviteToken = token
-            notice = ("Couldn't Join List", "Sign in to join this shared list — open Settings → Account to sign in, and you'll join automatically.")
-            return
+    private func linkedWrite(id: String) -> LinkedListWrite {
+        guard let uuid = UUID(uuidString: id) else { return .missing }
+        var descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == uuid })
+        descriptor.fetchLimit = 1
+        do {
+            guard let list = try modelContext.fetch(descriptor).first else { return .missing }
+            return LinkedListWrite.classify(
+                isVisible: list.isVisible(in: accountScope),
+                isSharedViewer: list.isSharedViewer,
+                name: list.name
+            )
+        } catch {
+            return .unavailable
         }
-        redeemInvite(token: token)
+    }
+
+    private func rememberInvite(_ token: String) {
+        if token.isEmpty {
+            PendingInviteStore.clear()
+        } else {
+            PendingInviteStore.store(token)
+        }
+        pendingInviteToken = token
+    }
+
+    /// The verb for [expected] is the only path that inserts, joins or imports.
+    /// The name prompt, when one is needed, comes after this and is not the confirmation.
+    /// A stored invite is presented only after sign-in, not after this.
+    private func confirmPendingLink(_ expected: PendingLinkAction) {
+        guard let action = linkGate.confirm(expected) else { return }
+        switch action {
+        case .join(let token, _):
+            rememberInvite("")
+            redeemInvite(token: token)
+        case .addItems(let listID, let itemsParam, _, let recipe, _):
+            switch linkedWrite(id: listID) {
+            case .writable:
+                CompanionInboxApplier.addLinkedItems(listID: listID, itemsParam: itemsParam, recipe: recipe,
+                                                     accountScope: accountScope, in: modelContext)
+                openListID = listID
+            case .missing:
+                notice = ("Couldn't Add Items", "That list isn't on this device.")
+            case .viewOnly:
+                notice = ("Couldn't Add Items", "You can only view this list.")
+            case .unavailable:
+                notice = ("Couldn't Add Items", "Couldn't check that list. Nothing was added.")
+            }
+        case .recipe(let code, _):
+            importLinkedRecipe(code: code)
+        }
+    }
+
+    private func cancelPendingLink() {
+        let kept = InviteHold.afterCancel(current: pendingInviteToken, sheetWasJoin: linkGate.pending?.joinToken != nil)
+        if kept != pendingInviteToken { rememberInvite(kept) }
+        linkGate.cancel()
     }
 
     /// Joins via the engine (once the user has a name to join under, or chose
-    /// not to give one) and navigates to the list on success.
+    /// not to give one) and navigates to the list on success. Only Confirm calls this.
     private func redeemInvite(token: String) {
+        SharedListSyncEngine.shared.configure(context: modelContext)
         joinAfterNamePrompt = NameGatedAction { join(token: token) }
     }
 
@@ -742,47 +836,19 @@ struct ContentView: View {
         }
     }
 
-    /// Redeems a token captured before authentication, once signed in.
-    private func redeemPendingInviteIfPossible() {
-        guard supabase.isAuthenticated, !pendingInviteToken.isEmpty, !storeIsTemporary else { return }
-        let token = pendingInviteToken
-        pendingInviteToken = ""
-        SharedListSyncEngine.shared.configure(context: modelContext)
-        redeemInvite(token: token)
-    }
-
-    /// `clearlist://addItems?listId=UUID&items=item1,item2&recipe=RecipeName`
-    private func handleAddItemsLink(_ comps: URLComponents) {
-        var params: [String: String] = [:]
-        comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
-
-        guard
-            let listId     = params["listId"], !listId.isEmpty,
-            let itemsParam = params["items"],  !itemsParam.isEmpty
-        else { return }
-
-        let recipe = params["recipe"].flatMap { $0.isEmpty ? nil : $0 }
-        CompanionInboxApplier.addLinkedItems(listID: listId, itemsParam: itemsParam, recipe: recipe,
-                                             accountScope: accountScope, in: modelContext)
-    }
-
-    /// `clearlist://list?id=UUID` — tapping a widget opens the specific list.
-    private func handleOpenListLink(_ comps: URLComponents) {
-        var params: [String: String] = [:]
-        comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
-        guard let id = params["id"], !id.isEmpty else { return }
-        // A Now and next tap also names the trip day (`&stop=…&day=…`); the trip's screen opens it once (M9a §2.8).
-        TripDayLink.record(stop: params["stop"], day: params["day"])
-        openListID = id   // HomeView observes and navigates
+    /// An invite kept before sign-in, or kept across a background, is shown for Confirm. It is not joined.
+    private func presentPendingInviteIfPossible() {
+        let token = PendingInviteStore.token() ?? ""
+        pendingInviteToken = token
+        guard isCurrentAccount, supabase.isAuthenticated, !storeIsTemporary else { return }
+        guard linkGate.pending == nil, let action = StoredInviteOffer.sheet(token: token) else { return }
+        linkGate.stage(action)
     }
 
     /// `clearlist://recipe?code=XXXXXX` — imports a shared recipe's ingredients
     /// into the primary grocery list (else the first writable list) and opens it.
-    private func handleRecipeLink(_ comps: URLComponents) {
-        var params: [String: String] = [:]
-        comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
-        guard let code = params["code"], !code.isEmpty else { return }
-
+    /// Only Confirm calls this.
+    private func importLinkedRecipe(code: String) {
         Task {
             do {
                 try supabase.validate(producingLease)

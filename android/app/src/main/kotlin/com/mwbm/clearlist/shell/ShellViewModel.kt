@@ -2,13 +2,17 @@ package com.mwbm.clearlist.shell
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.AppIntent
 import com.mwbm.clearlist.core.data.AppLinkRouter
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
+import com.mwbm.clearlist.core.data.FirstLeaseGuard
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.JoinNotice
+import com.mwbm.clearlist.core.data.LinkWriteNotice
+import com.mwbm.clearlist.core.data.PendingLinkAction
 import com.mwbm.clearlist.core.data.RecipeLinkImports
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
@@ -19,9 +23,11 @@ import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountState
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.shortcuts.LauncherShortcuts
 import com.mwbm.clearlist.startup.AppSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,7 +100,17 @@ class ShellViewModel
         private val watch: WatchCompanion,
         /** A booking another app shared waits here for review (M9b design §1.12). */
         private val bookingInbox: BookingInboxStore,
+        /** Ranks a shortcut after the person confirms it. */
+        private val launcherShortcuts: LauncherShortcuts,
     ) : ViewModel() {
+        private val leases = FirstLeaseGuard(ClearList.GUEST_SCOPE) { router.accountChanged() }
+
+        init {
+            viewModelScope.launch {
+                auth.account.collect { leases.shown(it.lease.scope) }
+            }
+        }
+
         val theme: StateFlow<ThemeChoice> =
             combine(settings.flow(AppSetting.APP_STYLE), settings.flow(AppSetting.COLOR_SCHEME)) { style, scheme ->
                 ThemeChoice(style.clearlistStyle(), scheme)
@@ -196,17 +212,63 @@ class ShellViewModel
 
         fun watchRefusalSeen() = watch.refusalSeen()
 
+        /** The write a link is waiting to confirm. */
+        val pendingLink: StateFlow<PendingLinkAction?> get() = router.pending
+
+        /** An add-items link named a list that is not on this device. */
+        val linkNotice: StateFlow<LinkWriteNotice?> get() = router.linkNotice
+
         /**
-         * A link the app was opened with (iOS `onOpenURL` / `onContinueUserActivity`), routed by what is showing.
-         * [fromBrowser]: a web page opened it, so it may not run a shortcut.
+         * A link, and a booking extra, that opened the app. Writes wait in [pendingLink]. A list opens at once. A
+         * booking id is opened only when the parser accepts it.
          */
+        fun receive(
+            link: String?,
+            bookingRaw: String?,
+            bookingPresent: Boolean,
+            fromBrowser: Boolean,
+        ) {
+            saving {
+                router
+                    .receive(link, bookingRaw, bookingPresent, fromBrowser, gate.value == Gate.SignIn)
+                    ?.let(::openSharedBooking)
+            }
+        }
+
+        /** A link with no booking extra (a notification tap, a widget, a test). */
         fun openLink(
             link: String,
             fromBrowser: Boolean = false,
         ) {
-            val onSignIn = gate.value == Gate.SignIn
-            saving { if (onSignIn) router.openOnSignIn(link) else router.open(link, fromBrowser) }
+            receive(link, null, false, fromBrowser)
         }
+
+        /** Confirm [expected], the action the sheet was showing. A shortcut is ranked only after it applies. */
+        fun confirmPendingLink(expected: PendingLinkAction) {
+            val shortcut = (expected as? PendingLinkAction.Shortcut)?.link
+            saving {
+                if (router.confirm(expected)) {
+                    shortcut?.let { AppIntent.of(it.name) }?.let(launcherShortcuts::reportUsed)
+                }
+            }
+        }
+
+        /** Cancel the waiting link. No list data is written. */
+        fun cancelPendingLink() {
+            saving { router.cancel() }
+        }
+
+        /** The app left the foreground: the sheet is dropped. A stored invite token is kept. */
+        fun abandonPendingLink() {
+            saving { router.abandon() }
+        }
+
+        /** Back in the foreground: a stored invite is offered again, on a fresh sheet. */
+        fun restorePendingInvite() {
+            saving { router.presentStoredInvite() }
+        }
+
+        fun dismissLinkNotice() = router.dismissLinkNotice()
 
         /** "Continue without signing in" (ViewsAuthView.swift:153-155). */
         fun continueWithoutSigningIn() {
@@ -221,8 +283,15 @@ class ShellViewModel
 
         fun shortcutExportShared() = shortcuts.exportShared()
 
-        /** The tabs appeared for [lease]: the start-up pipeline runs for it (iOS ContentView's `.task`). */
-        fun mainShown(lease: AccountLease) = session.mainShown(lease)
+        /**
+         * The tabs appeared for [lease]. The first time does not drop a sheet the launching link just opened.
+         * A later account change is handled by [leases]. The start-up pipeline may present a stored invite.
+         */
+        fun accountShown(lease: AccountLease) {
+            viewModelScope.launch {
+                session.mainShown(lease)
+            }
+        }
 
         /** A setting that can't be written keeps its old value; the screen stays as it is (iOS can't fail here). */
         private fun saving(write: suspend () -> Unit) {

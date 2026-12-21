@@ -1,8 +1,8 @@
 package com.mwbm.clearlist.startup
 
+import com.mwbm.clearlist.core.data.AppLinkRouter
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
-import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.ListScheduleResets
 import com.mwbm.clearlist.core.data.NowNextNotices
@@ -36,7 +36,7 @@ class AppStartupSteps
         private val store: SharedListStore,
         private val prefs: PreferenceStore,
         private val rest: SupabaseRest,
-        private val invites: InviteRedemption,
+        private val router: AppLinkRouter,
         private val alerts: ListAlerts,
         private val dueReminders: DueReminders,
         private val scheduleResets: ListScheduleResets,
@@ -90,7 +90,7 @@ class AppStartupSteps
             }
         }
 
-        override suspend fun redeemPendingInvite() = invites.redeemPendingIfPossible()
+        override suspend fun redeemPendingInvite() = router.presentStoredInvite()
 
         /** iOS `ListAlerts.enable(prompting: false)`: with notifications allowed, FCM's token goes to the server again. */
         override suspend fun refreshPushToken() = push.enable()

@@ -253,10 +253,11 @@ class IosSettingsSourcesTest {
         val declared =
             declarations.map { it.second }.toSet() -
                 AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key - AppSetting.OPEN_SETTLEMENT_ID.key
-        // 23 with Shift Later Plans (M5, ViewsSettingsView.swift:33); 24 with the bill an alert opens (M7,
-        // ViewsListDetailView.swift:178, `clearlist.openBillID`); 25 with the Settings request the Save to ClearList intent makes
-        // (ViewsHomeView.swift:161, `clearlist.openSettingsRequest`, iOS only above).
-        assertEquals(25, declared.size, declarations.joinToString { it.first })
+        // 23 with Shift Later Plans (M5, ViewsSettingsView.swift); 24 with the bill an alert opens (M7,
+        // ViewsListDetailView.swift, `clearlist.openBillID`); 25 with the Settings request the Save to ClearList intent makes
+        // (ViewsHomeView.swift, `clearlist.openSettingsRequest`, iOS only above). The invite token is a file
+        // (PendingInviteStore.swift), not @AppStorage, so the declared set is one smaller than on main.
+        assertEquals(24, declared.size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
             // A screen Android doesn't have (iOS-only, with its reason above).
             if (key in iosOnly) continue

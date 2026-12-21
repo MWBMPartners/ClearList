@@ -30,7 +30,6 @@ class IosIntentSourcesTest {
         val action: String?,
         val required: List<String>,
         val optional: List<String>,
-        val opensApp: Boolean,
     )
 
     /** iOS's `AISettings.canX` properties and the switch each reads (UtilitiesAISettings.swift). */
@@ -80,7 +79,6 @@ class IosIntentSourcesTest {
                 action = rule?.groupValues?.get(2),
                 required = parameters.filter { !it.second }.map { it.first },
                 optional = parameters.filter { it.second }.map { it.first },
-                opensApp = "static let openAppWhenRun = true" in text,
             )
         }
     }
@@ -96,7 +94,6 @@ class IosIntentSourcesTest {
             assertEquals(ios.action, intent.action, ios.id)
             assertEquals(ios.required, intent.required, ios.id)
             assertEquals(ios.optional, intent.optional, ios.id)
-            assertEquals(ios.opensApp, intent.opensApp, ios.id)
         }
     }
 

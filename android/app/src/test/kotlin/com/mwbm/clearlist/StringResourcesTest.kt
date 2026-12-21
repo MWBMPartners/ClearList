@@ -88,8 +88,8 @@ class StringResourcesTest {
             resources.filter { it.name !in ANDROID_ONLY }.mapNotNull { resource ->
                 val sources = resource.sources
                 when {
-                    !CITED_LINE.containsMatchIn(resource.comment) ->
-                        "${resource.where}: its comment cites no iOS file and line: \"${resource.comment.trim().take(80)}\""
+                    !cited(resource.comment, resource.sources) ->
+                        "${resource.where}: its comment cites no iOS file and line, or names a function that file doesn't declare"
                     sources.isEmpty() -> "${resource.where}: its comment names no Swift file"
                     sources.any { swift(it) == null } -> "${resource.where}: ${sources.filter { swift(it) == null }} isn't in ios/"
                     !found(resource, sources) -> "${resource.where}: ${resource.values.first().quoted()} isn't in $sources"
@@ -97,6 +97,22 @@ class StringResourcesTest {
                 }
             }
         assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    /**
+     * A line number, or `File.swift functionName` where that file declares `func functionName`.
+     * A name that is not a function in the cited file does not count.
+     */
+    private fun cited(
+        comment: String,
+        sources: List<String>,
+    ): Boolean {
+        if (CITED_LINE.containsMatchIn(comment)) return true
+        val function = Regex("""\.swift\s+([A-Za-z_][A-Za-z0-9_]*)""").find(comment)?.groupValues?.get(1) ?: return false
+        return sources.any { file ->
+            val text = swift(file) ?: return@any false
+            Regex("""\bfunc\s+${Regex.escape(function)}\b""").containsMatchIn(text)
+        }
     }
 
     /**

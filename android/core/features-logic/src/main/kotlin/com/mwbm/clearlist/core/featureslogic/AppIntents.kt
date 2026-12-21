@@ -116,6 +116,8 @@ public sealed class ClearlistIntentError(
 
     public class NoItems : ClearlistIntentError("No item names were provided.")
 
+    public class TooManyItems : ClearlistIntentError("That's too many items to change at once.")
+
     public class ListNotFound(
         public val name: String,
         public val available: List<String>,

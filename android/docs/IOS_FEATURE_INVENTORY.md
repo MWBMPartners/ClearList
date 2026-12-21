@@ -122,25 +122,25 @@ Presentation key: **Push** = navigation push; **Sheet** = bottom sheet (iOS dete
 |---|---|
 | `clearlist://list?id=<trip>&stop=<stop>&day=<yyyy-MM-dd>` | (M9a) Opens the trip and shows that stop's Day for that date (`TripDayLink.parse`, `ContentView.handleOpenListLink`; the widget and reminder taps). An invalid stop or date opens the trip only (to confirm). |
 | `clearlist://list?id=<UUID>` | Opens that list (widget taps). Sets `clearlist.openListID`; HomeView switches to Lists tab and pushes the list once it exists (retries on each save; request expires after 30 s). Every account change removes it (`prepareIdentityTransition`, ServicesSupabaseManager.swift:542); Android's `SharedListAccountTransitions.prepare` does the same (iteration 116). |
-| `clearlist://add?list=<UUID>` | (Widgets P2, docs/widgets/DESIGN.md W21) Opens the list with its add bar focused; if the person can no longer add, the list and the toast "Only admins can add items to this list." Unknown or invisible id: stays on Home. Android: `AppLinkRouter` stores `clearlist.openListAction` = `<list>\|add` before `clearlist.openListID`; the list's screen acts on it once. |
-| `clearlist://shop?list=<UUID>` | The list, then Shopping Mode (a grocery list with items left, not a template or a view-only copy). |
-| `clearlist://review?list=<UUID>` | The list, then the Ticks to Approve sheet (an admin of a shared list); otherwise just the list. |
-| `clearlist://scan` | The receipt scanner (`clearlist.openReceiptScanner`). |
-| `clearlist://inbox` | The Smart Inbox sheet; with Smart Filing off, Home. |
-| `clearlist://group?id=<UUID>` | The group's page, only for a group the account can read (W13). |
-| `clearlist://directions?trip=<UUID>&plan=<UUID>` | Walking directions in the maps app for a plan with a place; else the trip's day; an unknown plan opens the trip; an unknown or archived trip, Home. |
-| `clearlist://addItems?listId=<UUID>&items=a,b,c&recipe=<name>` | Appends comma-separated items to that list (if visible and writable), `recipeSource` = recipe. |
-| `clearlist://recipe?code=<shareCode>` | Fetches a shared recipe + ingredients from Supabase (`recipes`, `recipe_ingredients`), appends to primary grocery list (else first writable list), opens it, logs `recipe_imports`. Errors: "Couldn't Import Recipe". |
-| `clearlist://joinList?token=<t>` | Join a shared list via invite. If not signed in: stores token, alert "Couldn't Join List — Sign in to join this shared list — open Settings → Account to sign in, and you'll join automatically." |
+| `clearlist://add?list=<UUID>` | (Widgets P2, docs/widgets/DESIGN.md W21) Opens the list with its add bar focused; if the person can no longer add, the list and the toast "Only admins can add items to this list." Unknown or invisible id: stays on Home. Android: `AppLinkRouter` stores `clearlist.openListAction` = `<list>\|add` before `clearlist.openListID`; the list's screen acts on it once. A web page cannot open this link. |
+| `clearlist://shop?list=<UUID>` | The list, then Shopping Mode (a grocery list with items left, not a template or a view-only copy). A web page cannot open this link. |
+| `clearlist://review?list=<UUID>` | The list, then the Ticks to Approve sheet (an admin of a shared list); otherwise just the list. A web page cannot open this link. |
+| `clearlist://scan` | The receipt scanner (`clearlist.openReceiptScanner`). A web page cannot open this link. |
+| `clearlist://inbox` | The Smart Inbox sheet; with Smart Filing off, Home. A web page cannot open this link. |
+| `clearlist://group?id=<UUID>` | The group's page, only for a group the account can read (W13). A web page cannot open this link. |
+| `clearlist://directions?trip=<UUID>&plan=<UUID>` | Walking directions in the maps app for a plan with a place; else the trip's day; an unknown plan opens the trip; an unknown or archived trip, Home. A web page cannot open this link. |
+| `clearlist://addItems?listId=<UUID>&items=a,b,c&recipe=<name>` | Asks to confirm, then appends comma-separated items to that list (if visible and writable), `recipeSource` = recipe. Cancel adds nothing. |
+| `clearlist://recipe?code=<shareCode>` | Asks to confirm, then fetches a shared recipe + ingredients from Supabase (`recipes`, `recipe_ingredients`), appends to primary grocery list (else first writable list), opens it, logs `recipe_imports`. Errors: "Couldn't Import Recipe". |
+| `clearlist://joinList?token=<t>` | Asks to confirm ("Join this shared list"), then joins a shared list. If not signed in: stores token, alert "Couldn't Join List — Sign in to join this shared list. Open Settings → Account to sign in, then tap Join." After sign-in the same confirmation is shown. It is not joined on its own. |
 | `https://clearl1st.mwbm.io/join?token=<t>` (and `/join/...`) | Universal link (associated domain `applinks:clearl1st.mwbm.io`); same as joinList. |
 | `https://clearl1st.mwbm.io/get` | App download page (shared via "Share ClearList"). |
 | Notification tap with `userInfo.listID` | Opens that list (store arrival, reset, reminder, due, shared-list push). |
 | Siri `StartShoppingIntent` | Writes `clearlist.openListID` = primary grocery list and opens app. |
 
-Join flow: display-name prompt (once per account if no name) → `SharedListSyncEngine.joinList(token)` → open list. Outgoing invite links are temporarily "suppressed" so the share sheet echo doesn't self-join (`OutgoingShare`).
+Join flow: confirmation sheet (Confirm / Cancel) → display-name prompt, when one is needed (that prompt is not the confirmation) → `SharedListSyncEngine.joinList(token)` → open list. Outgoing invite links are temporarily "suppressed" so the share sheet echo doesn't self-join (`OutgoingShare`). The sheet is required whether or not AI & Automation is on.
 
 Android equivalents:
-- `<intent-filter>` with `scheme="clearlist"` and no host: Android matches hosts case-sensitively, while iOS lowercases them (`list`, `addItems`, `recipe`, `joinList` in any case), so the app reads the host itself (`DeepLink.parse`, M5e).
+- `<intent-filter>` hosts are the lowercase spellings of `joinList`, `list`, `addItems`, `recipe`, and `shortcut` with a path. `android.net.Uri` does not lowercase the host. `IntentFilter` matches the host without regard to case (`AppLinkFiltersTest`), so `clearlist://addItems` and `clearlist://joinList` still open the app. The parser (`DeepLink.parse`, `LinkIntake`) also accepts any case.
 - Android App Links: `https://clearl1st.mwbm.io/join` with `autoVerify="true"`; requires `/.well-known/assetlinks.json` on the web host (iOS uses AASA in `web/`).
 - Notification taps: `PendingIntent` with `listID` extra → navigate.
 - Launcher shortcuts and App Actions (M13c, Android's own): `clearlist://shortcut/<Intent>?…` runs one of iOS's App Intents (§5.18), unless a web page opened it.

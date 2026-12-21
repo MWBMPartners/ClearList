@@ -42,8 +42,12 @@ public enum class AppIntent(
     public val shortTitle: String? = null,
     /** The App Shortcut's `systemImageName`. */
     public val systemImage: String? = null,
-    /** iOS `openAppWhenRun`: the intent brings the app forward, so its reply is brief. */
-    public val opensApp: Boolean = false,
+    /**
+     * Inserts, checks off, creates list data, or hands data out (the analytics export). A new shortcut is confirmed
+     * unless it is marked read-only. Read-only intents (Read Grocery List, Grocery Count, Start Shopping, and the
+     * other reads) run with no confirmation sheet. Export Analytics Data is not one of those: it opens the share sheet.
+     */
+    public val writes: Boolean = true,
 ) {
     ADD_TO_GROCERY_LIST(
         "AddToGroceryList",
@@ -53,6 +57,7 @@ public enum class AppIntent(
         required = listOf("itemNames"),
         shortTitle = "Add to Grocery List",
         systemImage = "cart.badge.plus",
+        writes = true,
     ),
     READ_GROCERY_LIST(
         "ReadGroceryList",
@@ -61,6 +66,7 @@ public enum class AppIntent(
         "Reading lists",
         shortTitle = "Read Grocery List",
         systemImage = "list.bullet",
+        writes = false,
     ),
     GROCERY_COUNT(
         "GroceryCount",
@@ -69,6 +75,7 @@ public enum class AppIntent(
         "Reading lists",
         shortTitle = "Grocery Count",
         systemImage = "number",
+        writes = false,
     ),
     GROCERY_SPENDING(
         "GrocerySpending",
@@ -77,6 +84,7 @@ public enum class AppIntent(
         "Reading spending data",
         shortTitle = "Grocery Spending",
         systemImage = "banknote",
+        writes = false,
     ),
     CHECK_OFF_ITEM(
         "CheckOffItem",
@@ -86,6 +94,7 @@ public enum class AppIntent(
         required = listOf("itemName"),
         shortTitle = "Check Off Item",
         systemImage = "checkmark.circle",
+        writes = true,
     ),
     START_SHOPPING(
         "StartShopping",
@@ -94,7 +103,7 @@ public enum class AppIntent(
         null,
         shortTitle = "Start Shopping",
         systemImage = "cart",
-        opensApp = true,
+        writes = false,
     ),
     CREATE_LIST(
         "CreateList",
@@ -105,6 +114,7 @@ public enum class AppIntent(
         optional = listOf("listType", "items"),
         shortTitle = "Create List",
         systemImage = "plus.rectangle.on.rectangle",
+        writes = true,
     ),
     READ_LIST(
         "ReadList",
@@ -114,6 +124,7 @@ public enum class AppIntent(
         required = listOf("listName"),
         shortTitle = "Read List",
         systemImage = "list.bullet.rectangle",
+        writes = false,
     ),
     GENERATE_PACKING_LIST(
         "GeneratePackingList",
@@ -124,6 +135,7 @@ public enum class AppIntent(
         optional = listOf("tripType", "days", "weather"),
         shortTitle = "Pack for Trip",
         systemImage = "suitcase.fill",
+        writes = true,
     ),
 
     // iOS's other six have no Siri phrases ("still available in the Shortcuts app"); Android gives them App Actions.
@@ -134,6 +146,7 @@ public enum class AppIntent(
         "Adding items",
         required = listOf("listName", "itemNames"),
         optional = listOf("recipeSource"),
+        writes = true,
     ),
     CHECK_OFF_ITEMS(
         "CheckOffItems",
@@ -141,6 +154,7 @@ public enum class AppIntent(
         listOf(AppSetting.AI_CHECKING_OFF),
         "Checking off items",
         required = listOf("listName", "itemNames"),
+        writes = true,
     ),
     GET_LIST_SUMMARY(
         "GetListSummary",
@@ -148,14 +162,22 @@ public enum class AppIntent(
         listOf(AppSetting.AI_READING_LISTS),
         "Reading lists",
         required = listOf("listName"),
+        writes = false,
     ),
-    GET_SPENDING_DATA("GetSpendingData", "Get Spending Data", listOf(AppSetting.AI_READING_SPENDING), "Reading spending data"),
+    GET_SPENDING_DATA(
+        "GetSpendingData",
+        "Get Spending Data",
+        listOf(AppSetting.AI_READING_SPENDING),
+        "Reading spending data",
+        writes = false,
+    ),
     GET_ITEM_PRICE_HISTORY(
         "GetItemPriceHistory",
         "Get Item Price History",
         listOf(AppSetting.AI_READING_SPENDING),
         "Reading spending data",
         required = listOf("itemName"),
+        writes = false,
     ),
     GET_FULL_ANALYTICS_EXPORT(
         "GetFullAnalyticsExport",
@@ -163,7 +185,13 @@ public enum class AppIntent(
         listOf(AppSetting.AI_READING_SPENDING, AppSetting.AI_READING_LISTS),
         "Full data export",
     ),
-    GET_NUTRITION_PROFILE("GetNutritionProfile", "Get Nutrition Profile", listOf(AppSetting.AI_READING_SPENDING), "Reading nutrition data"),
+    GET_NUTRITION_PROFILE(
+        "GetNutritionProfile",
+        "Get Nutrition Profile",
+        listOf(AppSetting.AI_READING_SPENDING),
+        "Reading nutrition data",
+        writes = false,
+    ),
     ;
 
     /** The link that runs it with [parameters] (iOS's names; empty values left out). */
@@ -315,6 +343,13 @@ public class ClearlistIntents(
     /** A required parameter ([AppIntentRequest.of] only makes requests that have them). */
     private fun AppIntentRequest.value(name: String): String = parameters[name].orEmpty()
 
+    /** Split names, refused whole when they are over the link caps. Nothing is truncated. */
+    private fun cappedNames(text: String?): List<String> {
+        val names = AppIntentHelpers.splitItemNames(text)
+        if (!LinkConfirmationCopy.acceptableNames(names)) throw ClearlistIntentError.TooManyItems()
+        return names
+    }
+
     private fun money(value: Double): String = CurrencyFormat.asCurrency(value, currency(), locale())
 
     private fun spoken(names: List<String>): String = AppIntentHelpers.spokenList(names, joinNames)
@@ -331,9 +366,10 @@ public class ClearlistIntents(
     /** iOS AddToGroceryListIntent. */
     private suspend fun addToGroceryList(itemNames: String): String {
         val list = AppIntentHelpers.grocerySnapshot(data.lists(), writable = true)
-        val names = AppIntentHelpers.splitItemNames(itemNames)
+        val names = cappedNames(itemNames)
         if (names.isEmpty()) throw ClearlistIntentError.NoItems()
         api.addItems(list, names, null)
+        api.openList(list.id)
         val countStr = if (names.size == 1) names[0] else "${names.size} items"
         return "Added $countStr to ${list.emoji} ${list.name}."
     }
@@ -341,6 +377,7 @@ public class ClearlistIntents(
     /** iOS ReadGroceryListIntent. */
     private suspend fun readGroceryList(): String {
         val snapshot = AppIntentHelpers.grocerySnapshot(data.lists())
+        api.openList(snapshot.id)
         val unchecked = snapshot.items.filter { !it.isChecked }
         if (unchecked.isEmpty()) return "Your grocery list is empty. Nothing left to get!"
         return "You have ${counted(unchecked.size, "item")}: ${spoken(unchecked.map { it.name })}."
@@ -370,7 +407,10 @@ public class ClearlistIntents(
     /** iOS CheckOffItemIntent. */
     private suspend fun checkOffItem(itemName: String): String {
         val snapshot = AppIntentHelpers.grocerySnapshot(data.lists(), writable = true)
-        val item = api.checkOff(listOf(itemName), snapshot).firstOrNull() ?: return "I couldn't find \"$itemName\" on your grocery list."
+        if (!LinkConfirmationCopy.acceptableNames(listOf(itemName))) throw ClearlistIntentError.TooManyItems()
+        val item = api.checkOff(listOf(itemName), snapshot).firstOrNull()
+        api.openList(snapshot.id)
+        if (item == null) return "I couldn't find \"$itemName\" on your grocery list."
         return "Checked off ${item.emoji} ${item.name}."
     }
 
@@ -387,7 +427,7 @@ public class ClearlistIntents(
         listType: String?,
         items: String?,
     ): String {
-        val itemNames = AppIntentHelpers.splitItemNames(items)
+        val itemNames = cappedNames(items)
         api.createList(listName, listType ?: "general", itemNames)
         val countStr = if (itemNames.isEmpty()) "" else " with ${counted(itemNames.size, "item")}"
         return "Creating $listName$countStr. Open ClearList to see it."
@@ -441,7 +481,7 @@ public class ClearlistIntents(
         recipeSource: String?,
     ): String {
         val list = AppIntentHelpers.listSnapshot(listName, data.lists().lists, writable = true)
-        val names = AppIntentHelpers.splitItemNames(itemNames)
+        val names = cappedNames(itemNames)
         if (names.isEmpty()) throw ClearlistIntentError.NoItems()
         val recipe = recipeSource?.takeIf { it.isNotEmpty() }
         api.addItems(list, names, recipe)
@@ -461,7 +501,7 @@ public class ClearlistIntents(
             } catch (e: ClearlistIntentError) {
                 return e.message.orEmpty()
             }
-        val names = AppIntentHelpers.splitItemNames(itemNames)
+        val names = cappedNames(itemNames)
         if (names.isEmpty()) return "${ClearlistIntentError.NoItems().message} Say the items to check off, separated by commas."
         val matches = api.checkOff(names, list)
         val checked = names.zip(matches).filter { it.second != null }.map { it.first }

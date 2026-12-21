@@ -70,7 +70,7 @@ public class ShortcutRunner(
         if (!value.isNullOrEmpty()) {
             mutableExport.value = value
         } else {
-            mutableReply.value = ShortcutReply(intent.title, reply.dialog, isBrief = intent.opensApp)
+            mutableReply.value = ShortcutReply(intent.title, reply.dialog, isBrief = true)
         }
     }
 
@@ -79,7 +79,7 @@ public class ShortcutRunner(
         intent: AppIntent,
         error: Exception,
     ) {
-        mutableReply.value = ShortcutReply(intent.title, error.message.orEmpty())
+        mutableReply.value = ShortcutReply(intent.title, error.message.orEmpty(), isBrief = true)
     }
 }
 

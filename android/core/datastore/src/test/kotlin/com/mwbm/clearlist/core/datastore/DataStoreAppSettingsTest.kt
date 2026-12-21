@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -88,6 +89,7 @@ class DataStoreAppSettingsTest {
         when (val default = setting.default) {
             is Boolean -> !default
             is Int -> default + 3
+            is Long -> 4_102_444_800L
             is Double -> 1_761_652_800.5
             is AppStyle -> AppStyle.LEDGER
             is AppColorScheme -> AppColorScheme.LIGHT
@@ -156,6 +158,16 @@ class DataStoreAppSettingsTest {
             assertEquals(1_761_652_800.5, stored["clearlist.shakeLastTrigger"])
             assertEquals("ledger", stored["clearlist.appStyle"])
             assertEquals("todo", stored["clearlist.defaultListType"])
+            assertEquals(4_102_444_800L, stored["clearlist.pendingInviteSavedAt"])
+        }
+
+    @Test
+    fun `an invite time left behind as an int still reads as seconds`() =
+        runTest {
+            raw(DataStoreAppSettings.DEVICE_FILE_NAME) {
+                it[intPreferencesKey("clearlist.pendingInviteSavedAt")] = 1_700_000_000
+            }
+            assertEquals(1_700_000_000L, open()[AppSetting.PENDING_INVITE_SAVED_AT])
         }
 
     @Test

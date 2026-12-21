@@ -186,10 +186,12 @@ class AppShellTest {
         localOnly()
         launch("https://clearl1st.mwbm.io/join?token=abc123")
         waitFor { settings[AppSetting.PENDING_INVITE_TOKEN] == "abc123" }
+        waitFor { compose.onAllNodesWithText("Couldn't Join List").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Couldn't Join List").assertIsDisplayed()
         compose
-            .onNodeWithText("Sign in to join this shared list — open Settings → Account to sign in, and you'll join automatically.")
-            .assertIsDisplayed()
+            .onNodeWithText(
+                "Sign in to join this shared list. Open Settings → Account to sign in, then tap Join.",
+            ).assertIsDisplayed()
         compose.onNodeWithText("OK").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Couldn't Join List").assertDoesNotExist()
@@ -203,7 +205,7 @@ class AppShellTest {
         compose.waitForIdle()
         tab("Analytics").assertIsSelected()
         open("clearlist://list?id=0C3D5E2A-6F1B-4C11-9A7E-2B4D6F8A0C1E")
-        waitFor { settings[AppSetting.OPEN_LIST_ID] == "0C3D5E2A-6F1B-4C11-9A7E-2B4D6F8A0C1E" }
+        waitFor { settings[AppSetting.OPEN_LIST_ID] == "0c3d5e2a-6f1b-4c11-9a7e-2b4d6f8a0c1e" }
         waitFor { compose.onAllNodes(isTab("Lists") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
         tab("Lists").assertIsSelected()
     }
@@ -576,13 +578,16 @@ class AppShellTest {
         launch()
         waitFor { homeLists().isNotEmpty() }
         val groceries = homeLists().single()
-        open("clearlist://addItems?listId=${groceries.id.toString().uppercase()}&items=Milk,%20Eggs%20,,Bread&recipe=Pancakes")
+        open("clearlist://addItems?listId=${groceries.id}&items=Milk,%20Eggs%20,,Bread&recipe=Pancakes")
+        waitFor { compose.onAllNodesWithText("Add 3 items").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, runBlocking { items.items("", groceries.id) }.size)
+        compose.onNodeWithText("Add 3 items").performClick()
         waitFor { runBlocking { items.items("", groceries.id) }.size == 3 }
         val added = runBlocking { items.items("", groceries.id) }
         assertEquals(listOf("Milk", "Eggs", "Bread"), added.map { it.name })
         assertTrue(added.all { it.recipeSource == "Pancakes" })
-        // Nothing opens: the app stays on Home.
-        assertTrue(homeShows("Groceries"))
+        // The list opens.
+        waitFor { !homeShows("Groceries") }
     }
 
     @Test

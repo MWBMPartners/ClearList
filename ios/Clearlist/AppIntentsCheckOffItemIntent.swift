@@ -25,6 +25,7 @@ struct CheckOffItemIntent: AppIntent {
         try AISettings.require(AISettings.canCheckOff, for: "Checking off items")
 
         let snapshot = try grocerySnapshot(writable: true)
+        guard LinkConfirmationCopy.acceptableItemNames([itemName]) else { throw ClearlistIntentError.tooManyItems }
         guard let item = try ClearlistLocalAPI().checkOff([itemName], in: snapshot).first ?? nil else {
             return .result(dialog: "I couldn't find \"\(itemName)\" on your grocery list.")
         }

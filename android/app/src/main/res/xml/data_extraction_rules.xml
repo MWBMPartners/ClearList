@@ -6,7 +6,9 @@
     backed-up settings. Listing what to include leaves everything else out:
     the sync state (datastore/clearlist.preferences_pb and one clearlist.scope.*
     file per account: queues, journals, pull cursors, the alert batch, the push
-    token), the device-only settings, and no_backup/ (secrets, and the end-to-end push keys in clearlist_push_keys.json: docs/gdpr/PUSH_E2E.md), which no rule can
+    token), the device-only settings (the invite token clearlist.pendingInviteToken
+    and when it was stored live in that file, never this one), and no_backup/
+    (secrets, and the end-to-end push keys in clearlist_push_keys.json: docs/gdpr/PUSH_E2E.md), which no rule can
     include. On a restore, RestoredInstall drops the shared lists' copies, which
     come back from the server after sign-in. Keep in step with backup_rules.xml.
 -->
