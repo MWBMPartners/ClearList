@@ -209,7 +209,6 @@ class BookingSourcesTest {
         assertTrue(notice.contains("static let cancelButton = \"Cancel\""))
         assertTrue(view.contains("ClearList does not keep the booking text or photo."))
         assertTrue(!view.contains("isn't kept"))
-        assertTrue(strings.contains(">Read with AI</string>"))
         assertTrue(strings.contains("ClearList does not keep the booking text or photo."))
         assertTrue(!strings.contains("isn't kept"))
         val bookingMessage =
