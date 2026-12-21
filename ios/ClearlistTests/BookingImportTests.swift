@@ -1149,6 +1149,93 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
         await model.read(lists: lists)
         #expect(stub.bodies.isEmpty && model.phase == .source)
     }
+
+    // MARK: AI consent (queue item 5)
+
+    private func noticeDefaults() -> UserDefaults {
+        let suite = "BookingImportConsent-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        d.removePersistentDomain(forName: suite)
+        return d
+    }
+
+    private func gatedModel(_ stub: BookingStub, root: ClearList, defaults: UserDefaults, now: Date = Date(timeIntervalSince1970: 1_798_000_000))
+        -> BookingImportModel {
+        let model = BookingImportModel(target: .trip(root.id), backend: stub.backend, zone: flowLondon, locale: flowGB,
+                                       accountID: { "sam" }, noticeDefaults: defaults, now: { now })
+        model.text = "Booking confirmation for The Zetter Townhouse, 2 June"
+        return model
+    }
+
+    @Test func bookingSendsNothingBeforeConsent() async throws {
+        let (_, root, _, lists) = try makeTrip()
+        let stub = BookingStub([reply(hotelAndDinner())])
+        let defaults = noticeDefaults()
+        let model = gatedModel(stub, root: root, defaults: defaults)
+        model.startReading(lists: lists)
+        #expect(model.noticePending)
+        #expect(stub.bodies.isEmpty, "no upload before consent")
+        await model.read(lists: lists)
+        #expect(stub.bodies.isEmpty)
+        #expect(model.phase == .source)
+    }
+
+    @Test func bookingContinueRecordsConsentAndUploads() async throws {
+        let (_, root, _, lists) = try makeTrip()
+        let stub = BookingStub([reply(hotelAndDinner())])
+        let defaults = noticeDefaults()
+        let now = Date(timeIntervalSince1970: 1_798_000_000)
+        let model = gatedModel(stub, root: root, defaults: defaults, now: now)
+        model.startReading(lists: lists)
+        #expect(stub.bodies.isEmpty)
+        model.continueNotice()
+        let deadline = Date().addingTimeInterval(5)
+        while model.phase != .review, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.phase == .review)
+        #expect(!stub.bodies.isEmpty)
+        let record = AIScanNotice.record(accountID: "sam", defaults: defaults)
+        #expect(record?.accepted == true)
+        #expect(record?.timestamp == now)
+        #expect(record?.noticeVersion == AIScanNotice.noticeVersion)
+    }
+
+    @Test func bookingCancelOrDismissSendsNothing() async throws {
+        let (_, root, _, lists) = try makeTrip()
+        let stub = BookingStub([reply(hotelAndDinner())])
+        let defaults = noticeDefaults()
+        let model = gatedModel(stub, root: root, defaults: defaults)
+        model.startReading(lists: lists)
+        model.cancelNotice()
+        #expect(!model.noticePending)
+        #expect(stub.bodies.isEmpty)
+        #expect(!AIScanNotice.isAccepted(accountID: "sam", defaults: defaults))
+        model.startReading(lists: lists)
+        #expect(model.noticePending)
+        #expect(stub.bodies.isEmpty)
+    }
+
+    @Test func bookingWithdrawalAndLegacyBooleanRegate() async throws {
+        let (_, root, _, lists) = try makeTrip()
+        let stub = BookingStub([reply(hotelAndDinner()), reply(hotelAndDinner())])
+        let defaults = noticeDefaults()
+        AIScanNotice.accept(accountID: "sam", defaults: defaults)
+        let model = gatedModel(stub, root: root, defaults: defaults)
+        model.startReading(lists: lists)
+        let deadline = Date().addingTimeInterval(5)
+        while model.phase != .review, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!stub.bodies.isEmpty)
+        AIScanNotice.forget(accountID: "sam", defaults: defaults)
+        let again = gatedModel(stub, root: root, defaults: defaults)
+        again.startReading(lists: lists)
+        #expect(again.noticePending)
+        #expect(stub.bodies.count == 1, "withdrawing re-gates booking")
+
+        defaults.set(true, forKey: "clearlist.aiScanNotice.sam")
+        let legacy = gatedModel(stub, root: root, defaults: defaults)
+        legacy.startReading(lists: lists)
+        #expect(legacy.noticePending)
+        #expect(stub.bodies.count == 1, "a pre-v2 boolean re-prompts")
+    }
 }
 
 // MARK: - The live backend's parse step (IOS-T36)

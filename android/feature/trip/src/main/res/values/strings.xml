@@ -266,7 +266,17 @@
     <string name="booking_pdf">Choose PDF</string>
     <string name="booking_remove">Remove</string>
     <string name="booking_read">Read Booking</string>
-    <string name="booking_footnote">Reading a booking uses one of your free AI scans. What you share is sent to Anthropic to read it, and isn\'t kept.</string>
+    <!-- ViewsBookingImportView.swift:204 -->
+    <string name="booking_footnote">Reading a booking uses one of your free AI scans. What you share is sent to Anthropic to read it. ClearList does not keep the booking text or photo.</string>
+    <!-- The one-time AI notice before a booking is sent (ServicesAIScanNotice.swift:32). OWNER REVIEW. -->
+    <string name="booking_ai_notice_title">Read with AI</string>
+    <!-- ServicesAIScanNotice.swift:34. OWNER REVIEW. -->
+    <string name="booking_ai_notice_message">ClearList sends this booking\'s text, or its photo and extracted text, to Anthropic, our AI provider, to read it. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings.</string>
+    <!-- ServicesAIScanNotice.swift:35 -->
+    <string name="booking_ai_notice_continue">Continue</string>
+    <!-- ServicesAIScanNotice.swift:37 -->
+    <string name="booking_ai_notice_cancel">Cancel</string>
+    <!-- Import Booking sheet (ViewsBookingImportView.swift:57-310). -->
     <string name="booking_signed_out">Sign in to import bookings.</string>
     <string name="booking_text_cut">The text is long, so only the start will be read.</string>
     <string name="booking_pdf_first_page">This PDF is long, so only its first page will be read.</string>

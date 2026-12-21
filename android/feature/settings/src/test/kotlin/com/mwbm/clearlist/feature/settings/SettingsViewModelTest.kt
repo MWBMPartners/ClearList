@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.crypto.tink.Aead
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.data.AiScanConsent
 import com.mwbm.clearlist.core.data.AiScanNotice
 import com.mwbm.clearlist.core.data.AiScanNoticeStore
 import com.mwbm.clearlist.core.data.AiSettings
@@ -195,16 +196,21 @@ class SettingsViewModelTest {
     /** The accounts past the AI scan notice, in memory. */
     private val aiNotice =
         object : AiScanNoticeStore {
-            val scopes = mutableSetOf<String>()
+            val records = mutableMapOf<String, AiScanConsent>()
 
-            override fun isAccepted(scope: String) = scope in scopes
+            override fun record(scope: String) = records[scope]
 
             override fun accept(scope: String) {
-                scopes += scope
+                records[scope] =
+                    AiScanConsent(
+                        accepted = true,
+                        timestampMillis = 1_798_000_000_000L,
+                        noticeVersion = AiScanNotice.NOTICE_VERSION,
+                    )
             }
 
             override fun forget(scope: String) {
-                scopes -= scope
+                records -= scope
             }
         }
 

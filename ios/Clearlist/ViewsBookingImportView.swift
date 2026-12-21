@@ -87,6 +87,15 @@ struct BookingImportView: View {
         } message: {
             Text(verbatim: errorMessage)
         }
+        .confirmationDialog(AIScanNotice.title, isPresented: Binding(
+            get: { model.noticePending },
+            set: { if !$0 { model.cancelNotice() } }
+        ), titleVisibility: .visible) {
+            Button(AIScanNotice.continueButton) { model.continueNotice() }
+            Button(AIScanNotice.cancelButton, role: .cancel) { model.cancelNotice() }
+        } message: {
+            Text(AIScanNotice.bookingMessage)
+        }
         .confirmationDialog("Discard the Shared Booking?", isPresented: $model.showDiscardDialog, titleVisibility: .visible) {
             Button("Discard", role: .destructive) {
                 model.discardShared()
@@ -192,7 +201,7 @@ struct BookingImportView: View {
                         .font(.app(.footnote)).foregroundStyle(.secondary)
                         .accessibilityIdentifier("booking-signed-out")
                 }
-                Text("Reading a booking uses one of your free AI scans. What you share is sent to Anthropic to read it, and isn't kept.")
+                Text("Reading a booking uses one of your free AI scans. What you share is sent to Anthropic to read it. ClearList does not keep the booking text or photo.")
                     .font(.app(.footnote)).foregroundStyle(.secondary)
                     .accessibilityIdentifier("booking-footnote")
             }

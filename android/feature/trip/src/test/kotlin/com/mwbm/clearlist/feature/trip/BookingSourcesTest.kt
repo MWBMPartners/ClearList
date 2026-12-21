@@ -198,4 +198,23 @@ class BookingSourcesTest {
         assertTrue(strings.contains("<string name=\"booking_target_row\">Trip</string>"))
         assertTrue(kotlin("BookingReviewScreen.kt").contains("stringResource(R.string.booking_target_row)"))
     }
+
+    /** Booking import waits for the same AI notice as a receipt, with Cancel because there is no on-device reader. */
+    @Test
+    fun `the booking notice and footnote match iOS`() {
+        val notice = swift("ServicesAIScanNotice.swift")
+        val view = swift("ViewsBookingImportView.swift")
+        val strings = File("src/main/res/values/strings.xml").readText()
+        assertTrue(notice.contains("static let title = \"Read with AI\""))
+        assertTrue(notice.contains("static let cancelButton = \"Cancel\""))
+        assertTrue(view.contains("ClearList does not keep the booking text or photo."))
+        assertTrue(!view.contains("isn't kept"))
+        assertTrue(strings.contains(">Read with AI</string>"))
+        assertTrue(strings.contains("ClearList does not keep the booking text or photo."))
+        assertTrue(!strings.contains("isn't kept"))
+        val bookingMessage =
+            "ClearList sends this booking\\'s text, or its photo and extracted text, to Anthropic, our AI provider, to read it. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings."
+        assertTrue(strings.contains(bookingMessage))
+        assertTrue(notice.contains("booking's text, or its photo and extracted text"))
+    }
 }

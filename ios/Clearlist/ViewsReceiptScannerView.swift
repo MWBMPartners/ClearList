@@ -122,7 +122,7 @@ struct ReceiptScannerView: View {
             Button(AIScanNotice.continueButton) {
                 guard let image = noticeImage else { return }
                 noticeImage = nil
-                if let id = SupabaseManager.shared.currentUserId { AIScanNotice.accept(accountID: id) }
+                if let id = SupabaseManager.shared.currentUserId { AIScanNotice.accept(accountID: id, now: Date()) }
                 process(image)
             }
             Button(AIScanNotice.onDeviceButton) {

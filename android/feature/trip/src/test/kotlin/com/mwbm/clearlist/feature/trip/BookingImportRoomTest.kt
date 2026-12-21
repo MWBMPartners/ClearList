@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.DeviceZone
+import com.mwbm.clearlist.core.data.AiScanConsent
+import com.mwbm.clearlist.core.data.AiScanNotice
+import com.mwbm.clearlist.core.data.AiScanNoticeStore
 import com.mwbm.clearlist.core.data.BookingBackend
 import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.BookingWriter
@@ -103,6 +106,7 @@ class BookingImportRoomTest {
         val inbox: BookingInboxStore,
         val bodies: List<JsonObject>,
         val asked: List<String>,
+        val notice: AiScanNoticeStore,
         /** A second import screen over the same store: a new model with its own scripted replies. */
         val again: (List<() -> BookingResponse>) -> BookingImportViewModel,
     ) {
@@ -180,6 +184,9 @@ class BookingImportRoomTest {
         lookup: suspend (String) -> Unit = {},
         /** The phone's zone ([DeviceZone]); the JVM's default zone stays London. */
         phone: java.time.ZoneId = zone,
+        /** Existing import tests start past the AI notice; consent tests pass false. */
+        noticeAccepted: Boolean = true,
+        notice: AiScanNoticeStore = MemoryBookingNotice(Clock.fixed(TripGallery.NOW, ZoneOffset.UTC)),
         body: suspend Import.() -> Unit,
     ) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -268,13 +275,41 @@ class BookingImportRoomTest {
                 BookingWriter(repository, trips, store, { zone }, { now }),
                 ScanAllowance(auth, { ScanBalance.of(3) }, backgroundScope),
                 auth,
+                notice,
                 Clock.fixed(now, ZoneOffset.UTC),
                 DeviceZone { phone },
             )
         }
+        if (noticeAccepted) notice.accept(account.lowercase())
         val vm = model(target(seed.root), replies)
         settle()
-        Import(vm, store, inbox, bodies, asked) { scripted -> model(BookingImportTarget.Trip(seed.root.id), scripted) }.body()
+        Import(vm, store, inbox, bodies, asked, notice) { scripted ->
+            model(BookingImportTarget.Trip(seed.root.id), scripted)
+        }.body()
+    }
+
+    private class MemoryBookingNotice(
+        private val clock: Clock,
+    ) : AiScanNoticeStore {
+        private val records = mutableMapOf<String, AiScanConsent>()
+
+        override fun record(scope: String) = records[scope]
+
+        override fun accept(scope: String) {
+            records[scope] =
+                AiScanConsent(accepted = true, timestampMillis = clock.millis(), noticeVersion = AiScanNotice.NOTICE_VERSION)
+        }
+
+        override fun forget(scope: String) {
+            records -= scope
+        }
+
+        fun put(
+            scope: String,
+            consent: AiScanConsent,
+        ) {
+            records[scope] = consent
+        }
     }
 
     private fun TestScope.settle() = repeat(SETTLE_PASSES) { runCurrent() }
@@ -701,6 +736,78 @@ class BookingImportRoomTest {
     fun `a shared booking that is gone closes the screen`() =
         runTest {
             importing(target = { BookingImportTarget.Shared(UUID.randomUUID().toString()) }) { assertTrue(state.gone) }
+        }
+
+    @Test
+    fun `booking sends nothing before consent, and Cancel sends nothing`() =
+        runTest {
+            importing(noticeAccepted = false) {
+                vm.setText(pasted)
+                settle()
+                vm.startReading()
+                settle()
+                assertTrue(state.noticePending)
+                assertTrue("no upload before consent", bodies.isEmpty())
+                vm.cancelNotice()
+                settle()
+                assertFalse(state.noticePending)
+                assertTrue(bodies.isEmpty())
+                assertFalse(notice.isAccepted(account.lowercase()))
+            }
+        }
+
+    @Test
+    fun `Continue records consent with timestamp and noticeVersion, then uploads`() =
+        runTest {
+            importing(noticeAccepted = false) {
+                vm.setText(pasted)
+                settle()
+                vm.startReading()
+                settle()
+                assertTrue(bodies.isEmpty())
+                vm.continueNotice()
+                settle()
+                assertFalse(state.noticePending)
+                assertTrue(bodies.isNotEmpty())
+                val record = notice.record(account.lowercase())
+                assertTrue(record != null && record.accepted)
+                assertEquals(TripGallery.NOW.toEpochMilli(), record!!.timestampMillis)
+                assertEquals(AiScanNotice.NOTICE_VERSION, record.noticeVersion)
+            }
+        }
+
+    @Test
+    fun `withdrawing re-gates booking, and a legacy or older notice version re-prompts`() =
+        runTest {
+            importing(noticeAccepted = false) {
+                notice.accept(account.lowercase())
+                vm.setText(pasted)
+                settle()
+                vm.startReading()
+                settle()
+                assertTrue(bodies.isNotEmpty())
+                AiScanNotice.forget(account, notice)
+                assertTrue(AiScanNotice.needed(account, notice))
+                val againVm = again(listOf(ok(springTour())))
+                againVm.setText(pasted)
+                settle()
+                againVm.startReading()
+                settle()
+                assertTrue(againVm.state.value.noticePending)
+                assertEquals(1, bodies.size)
+
+                (notice as MemoryBookingNotice).put(
+                    account.lowercase(),
+                    AiScanConsent(accepted = true, timestampMillis = 1L, noticeVersion = 1),
+                )
+                val older = again(listOf(ok(springTour())))
+                older.setText(pasted)
+                settle()
+                older.startReading()
+                settle()
+                assertTrue(older.state.value.noticePending)
+                assertEquals(1, bodies.size)
+            }
         }
 
     /** [value] or a failure naming [message]: the result is the value, which JUnit's `assertNotNull` isn't. */

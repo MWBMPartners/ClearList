@@ -40,8 +40,11 @@ class AiScanNoticeSourcesTest {
     fun `the notice says what it must, and both apps mark it for the owner`() {
         val message = strings.getValue("ai_notice_message")
         assertTrue("Anthropic" in message && "Settings" in message)
+        assertTrue("photo" in message && "extracted text" in message)
         assertTrue("may still be shared" in message && "By continuing, you agree" in message)
         assertTrue("blacked out" !in message)
+        assertEquals("Read with AI", strings.getValue("ai_notice_title"))
+        assertTrue(!strings.getValue("ai_notice_title").endsWith("?"))
         assertTrue("OWNER REVIEW" in swift)
         val xml = java.io.File("src/main/res/values/strings.xml").readText()
         assertTrue("OWNER REVIEW" in xml)
