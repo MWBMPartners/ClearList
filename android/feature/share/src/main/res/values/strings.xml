@@ -62,7 +62,7 @@
         <item quantity="other">%1$d items</item>
     </plurals>
     <!-- Android only: the confirm sheet's Save button. -->
-    <string name="share_inbox_confirm_save">Save to Smart Inbox</string>
+    <string name="share_inbox_confirm_save">Save</string>
     <!-- iOS ShareView.swift `SmartInboxSaveView`, the share with smart filing on (or off, for an image): "Saved on Device", never "Received" (ShareView.swift:402-443). -->
     <string name="share_inbox_saving">Saving…</string>
     <!-- ShareView.swift:443 -->

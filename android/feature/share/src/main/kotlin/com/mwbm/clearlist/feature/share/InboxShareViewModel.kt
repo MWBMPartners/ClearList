@@ -74,6 +74,8 @@ public class InboxShareViewModel
         private var saving = false
         private var pending: List<InboxShareInput> = emptyList()
         private var offerId: Long = 0
+        private var nextOfferId: Long = 0
+        private var offeredScope: String? = null
 
         /** How long "Saved on Device" shows when all went well (iOS 1.2 s). */
         internal var confirmationTime: Duration = 1200.milliseconds
@@ -97,7 +99,9 @@ public class InboxShareViewModel
             if (offered) return
             offered = true
             pending = inputs
-            offerId = 1
+            nextOfferId += 1
+            offerId = nextOfferId
+            offeredScope = auth.accountScope
             mutable.value =
                 InboxShareState(
                     phase = InboxSharePhase.CONFIRM,
@@ -115,6 +119,10 @@ public class InboxShareViewModel
             if (!offered || cancelled || confirmed) return
             if (offerId != this.offerId) return
             if (mutable.value.phase != InboxSharePhase.CONFIRM) return
+            if (!auth.isAuthenticated || auth.accountScope != offeredScope || !InboxSmartFiling.isEnabled(settings)) {
+                cancel()
+                return
+            }
             confirmed = true
             start(pending)
         }
@@ -128,11 +136,11 @@ public class InboxShareViewModel
         }
 
         /** Saves [inputs] to the signed-in account's outbox. Runs once, after [confirm]. */
-        public fun start(inputs: List<InboxShareInput>) {
+        private fun start(inputs: List<InboxShareInput>) {
             if (!confirmed || saving) return
+            val scope = offeredScope ?: return
             saving = true
             mutable.value = mutable.value.copy(phase = InboxSharePhase.SAVING, finished = false)
-            val scope = auth.accountScope
             viewModelScope.launch {
                 val report =
                     try {

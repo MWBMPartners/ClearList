@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -51,7 +50,8 @@ class InboxShareContentTest {
         show(InboxShareState(InboxSharePhase.CONFIRM, itemCount = 2, preview = "Milk Eggs", offerId = 1))
         compose.onNodeWithTag(INBOX_SHARE_CONFIRM_TAG).assertExists()
         compose.onNodeWithText("2 items").assertExists()
-        assertEquals(2, compose.onAllNodesWithText("Save to Smart Inbox").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Save to Smart Inbox").assertExists()
+        compose.onNodeWithText("Save").assertExists()
         compose.onNodeWithTag(INBOX_SHARE_PREVIEW_TAG).assertExists()
         compose.onNodeWithText("Milk Eggs").assertExists()
         compose.onNodeWithText("Cancel").assertExists()

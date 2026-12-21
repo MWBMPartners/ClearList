@@ -83,9 +83,11 @@ After queue items 4 to 6. Spec is in UX's re-check. Do not build these here.
 - Lean: a Join sheet can be staged while one is already showing.
 - Lean: ShareLinksTest still reads invite-token-vectors.json with a regex rather than a JSON decoder. The counts come from that file, not from hard-coded sizes.
 - iOS LinkConfirmationCopy.shortcut is not called from a production shortcut sheet.
-- Compliance, after the rebase onto main 72e138ee: these routes navigate and are not held on the write sheet. `clearlist://add`, `shop`, `review`, `scan`, `inbox`, `group` and `directions` (ContentView.handleRoute, AppLinkRouter.openWidgetLink). A web page cannot open them on Android.
+- Compliance, after the rebase onto main 72e138ee: these routes navigate and are not held on the write sheet. `clearlist://add`, `shop`, `review`, `scan`, `inbox`, `group` and `directions` (ContentView.handleRoute, AppLinkRouter.openWidgetLink). On Android, widget links that arrive from a web page (marked BROWSABLE) are ignored.
 - Compliance, after the same rebase: these writes are not behind the deep-link sheet. iOS SaveToClearListIntent and CaptureWithClearListIntent; iOS ApproveTicksIntent and the Chores widget; Android widget ToggleItemAction and ApproveTicksAction; Wear ticks and adds through PhoneWearListenerService. Compliance already accepted iOS App Intents, Shortcuts, widget and Watch writes as residuals.
-- Android ShareActivity is being fixed in this PR: with smart filing on, ShareActivity.offer holds the share until InboxShareViewModel.confirm; Cancel, Back and dismiss write nothing.
+- Cap `ACTION_SEND_MULTIPLE` attachment count on the share target.
+- Skip the display-name query for refused URIs in `ShareActivity`.
+- Consolidate `ObscuredShareTouch` into a core module.
 
 CI, deploy facts, test baseline and release verdict: see [VERIFICATION.md](../VERIFICATION.md). Today no PR gets automatic checks.
 

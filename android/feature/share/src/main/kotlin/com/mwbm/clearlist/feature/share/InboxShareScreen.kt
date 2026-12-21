@@ -25,8 +25,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.inbox.InboxShareReport
@@ -121,10 +125,10 @@ private fun Confirm(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Headline(stringResource(R.string.share_inbox_confirm_title))
+    Headline(stringResource(R.string.share_inbox_confirm_title), heading = true)
     Detail(pluralStringResource(R.plurals.share_inbox_confirm_count, state.itemCount, state.itemCount))
     state.preview?.let { preview ->
-        Detail(preview, Modifier.testTag(INBOX_SHARE_PREVIEW_TAG))
+        Detail(preview, Modifier.testTag(INBOX_SHARE_PREVIEW_TAG), maxLines = 3)
     }
     ConfirmButton(onConfirm)
     CancelButton(onCancel)
@@ -151,16 +155,28 @@ private fun problems(report: InboxShareReport): String {
 private fun Headline(
     text: String,
     modifier: Modifier = Modifier,
+    heading: Boolean = false,
 ) {
-    BasicText(text, modifier, style = systemText(17f, ShareColors.label(), FontWeight.SemiBold).copy(textAlign = TextAlign.Center))
+    BasicText(
+        text,
+        if (heading) modifier.semantics { heading() } else modifier,
+        style = systemText(17f, ShareColors.label(), FontWeight.SemiBold).copy(textAlign = TextAlign.Center),
+    )
 }
 
 @Composable
 private fun Detail(
     text: String,
     modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
 ) {
-    BasicText(text, modifier, style = systemText(15f, ShareColors.secondary()).copy(textAlign = TextAlign.Center))
+    BasicText(
+        text,
+        modifier,
+        style = systemText(15f, ShareColors.secondary()).copy(textAlign = TextAlign.Center),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** iOS's `.borderedProminent` button. */
@@ -181,15 +197,17 @@ private fun DoneButton(onDone: () -> Unit) {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ConfirmButton(onConfirm: () -> Unit) {
+    val save = stringResource(R.string.share_inbox_confirm_save)
     Box(
         Modifier
             .background(ShareColors.blue(), RoundedCornerShape(50))
             .pointerInteropFilter { event: MotionEvent -> obscuredShareTouch(event.flags) }
             .clickable(role = Role.Button, onClick = onConfirm)
             .padding(horizontal = 24.dp, vertical = 12.dp)
+            .semantics { contentDescription = save }
             .testTag(INBOX_SHARE_CONFIRM_TAG),
     ) {
-        BasicText(stringResource(R.string.share_inbox_confirm_save), style = systemText(17f, Color.White, FontWeight.SemiBold))
+        BasicText(save, style = systemText(17f, Color.White, FontWeight.SemiBold))
     }
 }
 

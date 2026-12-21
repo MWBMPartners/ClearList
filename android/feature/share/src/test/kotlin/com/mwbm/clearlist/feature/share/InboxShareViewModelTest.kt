@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.core.network.IdTokenProvider
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
@@ -23,6 +24,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,13 +58,24 @@ class InboxShareViewModelTest {
         roots.forEach { it.deleteRecursively() }
     }
 
-    private fun auth(signedIn: Boolean) =
-        AuthClient(
-            SupabaseConfig("https://example.invalid", "anon"),
-            HttpTransport { _, _ -> HttpResponse(500, "") },
-            InMemorySessionStore(if (signedIn) SupabaseSession("jwt", "r", 4_102_444_800, "ALICE-ID") else null),
-            background,
-        )
+    private class ScriptedTransport : HttpTransport {
+        val replies = ArrayDeque<HttpResponse>()
+
+        override suspend fun send(
+            request: Request,
+            timeout: kotlin.time.Duration,
+        ): HttpResponse = replies.removeFirstOrNull() ?: HttpResponse(500, "")
+    }
+
+    private fun auth(
+        signedIn: Boolean,
+        transport: HttpTransport = HttpTransport { _, _ -> HttpResponse(500, "") },
+    ) = AuthClient(
+        SupabaseConfig("https://example.invalid", "anon"),
+        transport,
+        InMemorySessionStore(if (signedIn) SupabaseSession("jwt", "r", 4_102_444_800, "ALICE-ID") else null),
+        background,
+    )
 
     private class Rig(
         val outbox: InboxOutbox,
@@ -70,6 +83,8 @@ class InboxShareViewModelTest {
         val kicks: IntArray,
         val model: InboxShareViewModel,
         val scope: String,
+        val auth: AuthClient,
+        val transport: ScriptedTransport,
     )
 
     private fun rig(
@@ -80,7 +95,8 @@ class InboxShareViewModelTest {
         val settings = InMemoryAppSettings()
         runBlocking { InboxSmartFiling.setEnabled(settings, smartFiling) }
         val kicks = IntArray(1)
-        val auth = auth(signedIn)
+        val transport = ScriptedTransport()
+        val auth = auth(signedIn, transport)
         val model =
             InboxShareViewModel(
                 outbox,
@@ -96,7 +112,7 @@ class InboxShareViewModelTest {
                 },
             )
         model.confirmationTime = 20.milliseconds
-        return Rig(outbox, settings, kicks, model, auth.accountScope)
+        return Rig(outbox, settings, kicks, model, auth.accountScope, auth, transport)
     }
 
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2)
@@ -140,9 +156,35 @@ class InboxShareViewModelTest {
         assertEquals(InboxSharePhase.CONFIRM, rig.model.state.value.phase)
         assertTrue(rig.outbox.items(rig.scope).isEmpty())
         assertEquals(0, rig.kicks[0])
-        // start without confirm is ignored: a confused deputy cannot skip the tap.
-        rig.model.start(listOf(screenshot()))
+        assertTrue(rig.model.state.value.offerId > 0)
+    }
+
+    @Test
+    fun `sign-out while the confirm sheet is open writes nothing and closes`() {
+        val rig = rig(smartFiling = true)
+        rig.model.offer(listOf(screenshot()))
+        rig.auth.signOut()
+        confirm(rig)
+        assertTrue(rig.model.state.value.finished)
         assertTrue(rig.outbox.items(rig.scope).isEmpty())
+        assertEquals(0, rig.kicks[0])
+    }
+
+    @Test
+    fun `an account switch while the confirm sheet is open writes nothing and closes`() {
+        val rig = rig(smartFiling = true)
+        rig.model.offer(listOf(screenshot()))
+        rig.transport.replies +=
+            HttpResponse(
+                200,
+                """{"access_token":"b","refresh_token":"rb","expires_in":3600,"token_type":"bearer","user":{"id":"BOB-ID","email":null}}""",
+            )
+        rig.transport.replies += HttpResponse(200, "[]")
+        runBlocking { rig.auth.signInWithIdToken(IdTokenProvider.GOOGLE, "id", "nonce") }
+        confirm(rig)
+        assertTrue(rig.model.state.value.finished)
+        assertTrue(rig.outbox.items(rig.scope).isEmpty())
+        assertTrue(rig.outbox.items(rig.auth.accountScope).isEmpty())
         assertEquals(0, rig.kicks[0])
     }
 

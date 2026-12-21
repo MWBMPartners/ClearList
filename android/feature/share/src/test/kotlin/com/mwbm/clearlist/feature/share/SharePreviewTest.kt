@@ -34,4 +34,18 @@ class SharePreviewTest {
         assertNull(SharePreview.sanitize("\u202E\u0000"))
         assertNull(SharePreview.of(emptyList()))
     }
+
+    @Test
+    fun `ZWJ emoji stay and ZWJ between letters goes`() {
+        val family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
+        assertEquals(family, SharePreview.sanitize(family))
+        assertEquals("AB", SharePreview.sanitize("A\u200DB"))
+    }
+
+    @Test
+    fun `a preview longer than 40 graphemes ends with an ellipsis`() {
+        val preview = checkNotNull(SharePreview.sanitize("a".repeat(80)))
+        assertEquals(40, preview.length)
+        assertEquals('…', preview.last())
+    }
 }

@@ -156,6 +156,7 @@ class ShareInboxFlowTest {
         scenario = ActivityScenario.launch(send("image/png") { putExtra(Intent.EXTRA_STREAM, uri) })
         waitFor { shown("inbox-share-confirm") }
         assertTrue(shows("Save to Smart Inbox"))
+        assertTrue(shows("Save"))
         assertTrue(shows("Cancel"))
         assertFalse(shown("share-add"))
         assertFalse(shown("inbox-share-saved"))
@@ -231,6 +232,31 @@ class ShareInboxFlowTest {
         scenario!!.onActivity { it.finish() }
         waitClosed()
         assertNothingWritten()
+    }
+
+    @Test
+    fun `smart filing on holds an ACTION_SEND_MULTIPLE share until Save`() {
+        smartFiling(true)
+        val one = screenshot()
+        val two =
+            Uri.parse("content://media/external/images/media/43").also {
+                shadowOf(context.contentResolver).registerInputStream(it, ByteArrayInputStream(png))
+            }
+        scenario =
+            ActivityScenario.launch(
+                Intent(Intent.ACTION_SEND_MULTIPLE)
+                    .setType("image/*")
+                    .setComponent(ComponentName(context, ShareActivity::class.java))
+                    .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(one, two)),
+            )
+        waitFor { shown("inbox-share-confirm") }
+        assertTrue(shows("2 items"))
+        assertNothingWritten()
+        compose.onNodeWithTag("inbox-share-confirm").performClick()
+        waitFor { shown("inbox-share-saved") }
+        waitClosed()
+        assertEquals(2, outbox.items(auth.get().accountScope).size)
+        assertEquals(1, queuedUpload())
     }
 
     @Test
