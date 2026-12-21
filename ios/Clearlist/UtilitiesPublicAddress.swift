@@ -28,12 +28,38 @@ import Glibc
 nonisolated protocol RecipeHostResolving: Sendable {
     /// Every address `host` resolves to, as 4-byte IPv4 or 16-byte IPv6. Throws or
     /// returns empty when the name cannot be resolved; the caller fails closed.
+    /// Redirect checks call this on `URLSession`'s background delegate queue.
     func resolve(_ host: String) throws -> [[UInt8]]
+}
+
+extension RecipeHostResolving {
+    /// Runs `resolve` off the caller's executor so a `MainActor` import cannot
+    /// block the main thread on `getaddrinfo`.
+    func resolveOffMainActor(_ host: String) async throws -> [[UInt8]] {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    continuation.resume(returning: try self.resolve(host))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
 }
 
 /// Looks a name up with `getaddrinfo` and returns every IPv4 and IPv6 address.
 nonisolated struct SystemRecipeHostResolver: RecipeHostResolving {
     func resolve(_ host: String) throws -> [[UInt8]] {
+        if Thread.isMainThread {
+            return try DispatchQueue.global(qos: .userInitiated).sync {
+                try lookup(host)
+            }
+        }
+        return try lookup(host)
+    }
+
+    private func lookup(_ host: String) throws -> [[UInt8]] {
         var hints = addrinfo()
         hints.ai_family = AF_UNSPEC
         hints.ai_socktype = SOCK_STREAM
@@ -47,11 +73,13 @@ nonisolated struct SystemRecipeHostResolver: RecipeHostResolving {
         var addresses: [[UInt8]] = []
         var pointer: UnsafeMutablePointer<addrinfo>? = first
         while let info = pointer {
-            if info.pointee.ai_family == AF_INET, let addr = info.pointee.ai_addr {
+            if info.pointee.ai_family == AF_INET, let addr = info.pointee.ai_addr,
+               Int(info.pointee.ai_addrlen) >= MemoryLayout<sockaddr_in>.size {
                 var sin = sockaddr_in()
                 memcpy(&sin, addr, Int(MemoryLayout<sockaddr_in>.size))
                 addresses.append(withUnsafeBytes(of: sin.sin_addr) { Array($0) })
-            } else if info.pointee.ai_family == AF_INET6, let addr = info.pointee.ai_addr {
+            } else if info.pointee.ai_family == AF_INET6, let addr = info.pointee.ai_addr,
+                      Int(info.pointee.ai_addrlen) >= MemoryLayout<sockaddr_in6>.size {
                 var sin6 = sockaddr_in6()
                 memcpy(&sin6, addr, Int(MemoryLayout<sockaddr_in6>.size))
                 addresses.append(withUnsafeBytes(of: sin6.sin6_addr) { Array($0) })

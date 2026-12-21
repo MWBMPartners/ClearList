@@ -43,6 +43,8 @@ nonisolated final class RecipeStubProtocol: URLProtocol {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var replies: [String: Reply] = [:]
     nonisolated(unsafe) private static var seen: [String] = []
+    private let stateLock = NSLock()
+    private var stopped = false
 
     static func reset(_ table: [String: Reply]) {
         lock.lock(); defer { lock.unlock() }
@@ -54,7 +56,17 @@ nonisolated final class RecipeStubProtocol: URLProtocol {
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
+
+    override func stopLoading() {
+        stateLock.lock()
+        stopped = true
+        stateLock.unlock()
+    }
+
+    private var isStopped: Bool {
+        stateLock.lock(); defer { stateLock.unlock() }
+        return stopped
+    }
 
     override func startLoading() {
         guard let url = request.url else { return }
@@ -62,13 +74,30 @@ nonisolated final class RecipeStubProtocol: URLProtocol {
         Self.seen.append(url.absoluteString)
         let reply = Self.replies[url.absoluteString] ?? Self.replies[url.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))]
         Self.lock.unlock()
+        guard !isStopped else { return }
         guard let reply, let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
                                                         headerFields: reply.headers) else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
             return
         }
+        // 3xx + Location must go through wasRedirectedTo so URLSession invokes
+        // willPerformHTTPRedirection. didReceive on a 3xx never does.
+        if [301, 302, 303, 307, 308].contains(reply.status),
+           let location = reply.headers["Location"] ?? reply.headers["location"],
+           let nextURL = URL(string: location, relativeTo: url)?.absoluteURL {
+            var nextRequest = request
+            nextRequest.url = nextURL
+            guard !isStopped else { return }
+            client?.urlProtocol(self, wasRedirectedTo: nextRequest, redirectResponse: response)
+            return
+        }
+        guard !isStopped else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        for chunk in reply.chunks { client?.urlProtocol(self, didLoad: chunk) }
+        for chunk in reply.chunks {
+            guard !isStopped else { return }
+            client?.urlProtocol(self, didLoad: chunk)
+        }
+        guard !isStopped else { return }
         client?.urlProtocolDidFinishLoading(self)
     }
 }
@@ -159,14 +188,14 @@ nonisolated final class RecipeStubProtocol: URLProtocol {
         let origin = "https://8.8.8.8/r"
         let blocked = "https://127.0.0.1/admin"
         RecipeStubProtocol.reset([
-            origin: .init(status: 302, headers: ["Location": blocked], chunks: [Data("moved".utf8)]),
+            origin: .init(status: 302, headers: ["Location": blocked], chunks: [Data(recipeHTML.utf8)]),
             blocked: .init(chunks: [Data(recipeHTML.utf8)]),
         ])
         do {
             _ = try await RecipeImportService.importRecipe(
                 from: origin, resolver: PublicRecipeResolver(), configuration: stubbedConfiguration())
-        } catch RecipeImportError.noRecipeFound {
-        } catch RecipeImportError.parsingFailed {
+            Issue.record("a 302 to a private IP must not import the redirect body")
+        } catch RecipeImportError.invalidURL {
         }
         #expect(RecipeStubProtocol.requested == [origin])
         #expect(!RecipeStubProtocol.requested.contains(blocked))
@@ -176,15 +205,15 @@ nonisolated final class RecipeStubProtocol: URLProtocol {
         let origin = "https://8.8.8.8/r"
         let blocked = "https://intranet.example/admin"
         RecipeStubProtocol.reset([
-            origin: .init(status: 302, headers: ["Location": blocked], chunks: [Data("moved".utf8)]),
+            origin: .init(status: 302, headers: ["Location": blocked], chunks: [Data(recipeHTML.utf8)]),
             blocked: .init(chunks: [Data(recipeHTML.utf8)]),
         ])
         let resolver = StubRecipeResolver(["intranet.example": [try ipv4("192.168.1.1")]])
         do {
             _ = try await RecipeImportService.importRecipe(
                 from: origin, resolver: resolver, configuration: stubbedConfiguration())
-        } catch RecipeImportError.noRecipeFound {
-        } catch RecipeImportError.parsingFailed {
+            Issue.record("a 302 to a name that resolves privately must not import the redirect body")
+        } catch RecipeImportError.invalidURL {
         }
         #expect(!RecipeStubProtocol.requested.contains(blocked))
         #expect(resolver.lookups.contains("intranet.example"))
@@ -193,13 +222,13 @@ nonisolated final class RecipeStubProtocol: URLProtocol {
     @Test func aRedirectToANonHTTPSchemeIsNotFollowed() async throws {
         let origin = "https://8.8.8.8/r"
         RecipeStubProtocol.reset([
-            origin: .init(status: 302, headers: ["Location": "ftp://8.8.8.8/recipe"], chunks: [Data("moved".utf8)]),
+            origin: .init(status: 302, headers: ["Location": "ftp://8.8.8.8/recipe"], chunks: [Data(recipeHTML.utf8)]),
         ])
         do {
             _ = try await RecipeImportService.importRecipe(
                 from: origin, resolver: PublicRecipeResolver(), configuration: stubbedConfiguration())
-        } catch RecipeImportError.noRecipeFound {
-        } catch RecipeImportError.parsingFailed {
+            Issue.record("a 302 to a non-HTTP scheme must not import the redirect body")
+        } catch RecipeImportError.invalidURL {
         }
         #expect(RecipeStubProtocol.requested == [origin])
     }
@@ -217,7 +246,7 @@ nonisolated final class RecipeStubProtocol: URLProtocol {
         let response = try #require(HTTPURLResponse(url: origin, statusCode: 302, httpVersion: nil,
                                                     headerFields: ["Location": blocked.absoluteString]))
         #expect(redirectGuard.allowedRedirect(from: response, newRequest: URLRequest(url: blocked)) == nil)
-        #expect(redirectGuard.exceededRedirectLimit)
+        #expect(redirectGuard.redirectOutcome.exceeded)
     }
 
     @Test func exceedingTheRedirectLimitIsRejected() async throws {
@@ -317,6 +346,8 @@ nonisolated final class RecipeStubProtocol: URLProtocol {
             "https://192.168.0.1/a.jpg", "https://169.254.169.254/a.jpg",
             "https://[::1]/a.jpg", "https://[::ffff:127.0.0.1]/a.jpg", "https://[::ffff:7f00:1]/a.jpg",
             "http://nas.local/a.jpg", "https://intranet/a.jpg", "https://printer.local/a.jpg",
+            "https://localhost./x.png", "https://printer.local./x.png",
+            "https://metadata.google.internal./x.png", "https://intranet./x.png",
         ]
         for raw in refused {
             #expect(RecipeImportService.previewImageURL(from: raw) == nil, "\(String(describing: raw))")

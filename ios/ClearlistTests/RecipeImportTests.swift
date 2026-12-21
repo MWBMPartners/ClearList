@@ -25,6 +25,7 @@ import Testing
             "224.0.0.1", "240.0.0.1", "255.255.255.255",
             "::1", "::", "fe80::1", "FE80::1", "fe9a::1", "fea0::1", "febf::1", "fc00::1", "fd00::1", "FD12:3456::1",
             "ff02::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:169.254.169.254", "::ffff:7f00:1",
+            "localhost.", "printer.local.", "metadata.google.internal.", "intranet.",
         ]
         for host in refused {
             #expect(!RecipeImportService.isPublicHost(host), "\(host) must be refused")
@@ -54,7 +55,9 @@ import Testing
 
     @Test func importRefusesAnUnsafeAddressBeforeAnyRequest() async {
         for link in ["http://example.com/r", "ftp://example.com/r", "https://localhost/r", "https://169.254.169.254/latest",
-                     "https://192.168.1.1/r", "file:///etc/passwd", "not a url", ""] {
+                     "https://192.168.1.1/r", "file:///etc/passwd", "not a url", "",
+                     "https://localhost./x.png", "https://printer.local./x.png",
+                     "https://metadata.google.internal./x.png", "https://intranet./x.png"] {
             do {
                 _ = try await RecipeImportService.importRecipe(from: link)
                 Issue.record("\(link) must be refused")

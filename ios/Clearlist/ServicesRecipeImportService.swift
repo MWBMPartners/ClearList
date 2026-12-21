@@ -50,7 +50,13 @@ nonisolated final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @
     let maxRedirects: Int
     private let lock = NSLock()
     private var redirectsFollowed = 0
-    private(set) var exceededRedirectLimit = false
+    private var exceededRedirectLimit = false
+    private var rejectedRedirect = false
+
+    var redirectOutcome: (exceeded: Bool, rejected: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        return (exceededRedirectLimit, rejectedRedirect)
+    }
 
     init(resolver: any RecipeHostResolving = SystemRecipeHostResolver(), maxRedirects: Int = RecipeImportService.maxRedirects) {
         self.resolver = resolver
@@ -67,6 +73,7 @@ nonisolated final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @
         }
         guard let target = Self.redirectTarget(response: response, request: request),
               RecipeImportService.isAllowedFetchURL(target, resolver: resolver) else {
+            rejectedRedirect = true
             return nil
         }
         redirectsFollowed += 1
@@ -89,7 +96,9 @@ nonisolated final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @
                                 willPerformHTTPRedirection response: HTTPURLResponse,
                                 newRequest request: URLRequest,
                                 completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(allowedRedirect(from: response, newRequest: request))
+        let next = allowedRedirect(from: response, newRequest: request)
+        if next == nil { task.cancel() }
+        completionHandler(next)
     }
 }
 
@@ -129,14 +138,16 @@ nonisolated final class RecipePageFetcher: NSObject, URLSessionDataDelegate, @un
     private var redirectGuard: RecipeRedirectGuard?
     private var finished = false
     private var tooLarge = false
+    private var cancelled = false
     /// Peak bytes held while streaming; tests read this to confirm the cap.
     private(set) var peakBufferedBytes = 0
 
     init(resolver: any RecipeHostResolving = SystemRecipeHostResolver(),
-         configuration: URLSessionConfiguration = .ephemeral,
+         configuration: URLSessionConfiguration = RecipeImportService.recipeSessionConfiguration(),
          maxBytes: Int = RecipeImportService.maxResponseBytes,
          maxRedirects: Int = RecipeImportService.maxRedirects) {
         self.resolver = resolver
+        RecipeImportService.harden(configuration)
         self.configuration = configuration
         self.maxBytes = maxBytes
         self.maxRedirects = maxRedirects
@@ -144,14 +155,19 @@ nonisolated final class RecipePageFetcher: NSObject, URLSessionDataDelegate, @un
     }
 
     func fetch(_ url: URL) async throws -> Data {
-        guard RecipeImportService.isAllowedFetchURL(url, resolver: resolver) else {
+        guard await RecipeImportService.isAllowedFetchURL(url, resolver: resolver) else {
             throw RecipeImportError.invalidURL
         }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
                 self.lock.lock()
                 self.continuation = continuation
+                let alreadyCancelled = self.cancelled
                 self.lock.unlock()
+                if alreadyCancelled {
+                    self.finish(.failure(CancellationError()))
+                    return
+                }
 
                 var request = URLRequest(url: url, timeoutInterval: 20)
                 request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
@@ -163,11 +179,26 @@ nonisolated final class RecipePageFetcher: NSObject, URLSessionDataDelegate, @un
                 self.redirectGuard = redirectGuard
                 self.session = session
                 self.task = task
+                let cancelledBeforeResume = self.cancelled
                 self.lock.unlock()
+                if cancelledBeforeResume {
+                    task.cancel()
+                    session.invalidateAndCancel()
+                    self.lock.lock()
+                    self.session = nil
+                    self.task = nil
+                    self.lock.unlock()
+                    self.finish(.failure(CancellationError()))
+                    return
+                }
                 task.resume()
             }
         } onCancel: {
-            self.task?.cancel()
+            self.lock.lock()
+            self.cancelled = true
+            let task = self.task
+            self.lock.unlock()
+            task?.cancel()
         }
     }
 
@@ -175,7 +206,9 @@ nonisolated final class RecipePageFetcher: NSObject, URLSessionDataDelegate, @un
                                 willPerformHTTPRedirection response: HTTPURLResponse,
                                 newRequest request: URLRequest,
                                 completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(redirectGuard?.allowedRedirect(from: response, newRequest: request))
+        let next = redirectGuard?.allowedRedirect(from: response, newRequest: request)
+        if next == nil { task.cancel() }
+        completionHandler(next)
     }
 
     nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
@@ -189,7 +222,7 @@ nonisolated final class RecipePageFetcher: NSObject, URLSessionDataDelegate, @un
             return
         }
         if let http = response as? HTTPURLResponse,
-           let raw = http.value(forHTTPHeaderField: "Content-Length"),
+           let raw = http.value(forHTTPHeaderField: "Content-Length")?.trimmingCharacters(in: .whitespacesAndNewlines),
            let length = Int64(raw), length > Int64(maxBytes) {
             lock.lock()
             tooLarge = true
@@ -212,9 +245,14 @@ nonisolated final class RecipePageFetcher: NSObject, URLSessionDataDelegate, @un
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         lock.lock()
         let tooLarge = self.tooLarge
-        let exceeded = redirectGuard?.exceededRedirectLimit ?? false
+        let outcome = redirectGuard?.redirectOutcome ?? (false, false)
+        let exceeded = outcome.exceeded
+        let rejected = outcome.rejected
+        let cancelled = self.cancelled
         let body = buffer.data
         peakBufferedBytes = buffer.peakCount
+        self.session = nil
+        self.task = nil
         lock.unlock()
 
         session.finishTasksAndInvalidate()
@@ -227,12 +265,15 @@ nonisolated final class RecipePageFetcher: NSObject, URLSessionDataDelegate, @un
             finish(.failure(RecipeImportError.fetchFailed(URLError(.httpTooManyRedirects))))
             return
         }
+        if rejected {
+            finish(.failure(RecipeImportError.invalidURL))
+            return
+        }
+        if cancelled {
+            finish(.failure(CancellationError()))
+            return
+        }
         if let error {
-            let nsError = error as NSError
-            if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
-                finish(.failure(RecipeImportError.fetchFailed(error)))
-                return
-            }
             finish(.failure(RecipeImportError.fetchFailed(error)))
             return
         }
@@ -269,6 +310,7 @@ struct RecipeImportService {
     nonisolated static func isPublicHost(_ host: String) -> Bool {
         var h = host.lowercased()
         if h.hasPrefix("[") && h.hasSuffix("]") { h = String(h.dropFirst().dropLast()) }
+        while h.hasSuffix(".") { h.removeLast() }
         guard !h.isEmpty, h != "localhost",
               !h.hasSuffix(".localhost"),
               !h.hasSuffix(".local"), !h.hasSuffix(".internal") else { return false }
@@ -282,6 +324,20 @@ struct RecipeImportService {
         return true
     }
 
+    /// Ephemeral session with no cache, no cookies, and a 30 s resource timeout.
+    nonisolated static func recipeSessionConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        harden(configuration)
+        return configuration
+    }
+
+    nonisolated static func harden(_ configuration: URLSessionConfiguration) {
+        configuration.urlCache = nil
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.timeoutIntervalForResource = 30
+    }
+
     /// Whether `url` may be fetched: https, a public host, and every resolved
     /// address public. Fails closed when DNS fails, returns nothing, or any
     /// address is non-public.
@@ -291,12 +347,12 @@ struct RecipeImportService {
     /// keeping TLS hostname verification, so a rebinding resolver could still
     /// change the answer between this check and the connect. The check is
     /// repeated on every redirect.
+    ///
+    /// Redirect-time check: `URLSession` calls this on its background delegate queue,
+    /// so the synchronous resolver is safe here.
     nonisolated static func isAllowedFetchURL(_ url: URL, resolver: any RecipeHostResolving) -> Bool {
-        guard url.scheme?.lowercased() == "https",
-              let host = url.host, isPublicHost(host) else { return false }
-        if let readings = PublicAddress.literal(host.lowercased()) {
-            return !readings.isEmpty && readings.allSatisfy(PublicAddress.isPublic)
-        }
+        guard let host = fetchHost(url) else { return false }
+        if PublicAddress.literal(host) != nil { return true }
         let resolved: [[UInt8]]
         do {
             resolved = try resolver.resolve(host)
@@ -305,6 +361,29 @@ struct RecipeImportService {
         }
         guard !resolved.isEmpty else { return false }
         return resolved.allSatisfy(PublicAddress.isPublic)
+    }
+
+    /// Initial-request check: DNS runs off `MainActor` so `getaddrinfo` cannot
+    /// block the main thread.
+    nonisolated static func isAllowedFetchURL(_ url: URL, resolver: any RecipeHostResolving) async -> Bool {
+        guard let host = fetchHost(url) else { return false }
+        if PublicAddress.literal(host) != nil { return true }
+        let resolved: [[UInt8]]
+        do {
+            resolved = try await resolver.resolveOffMainActor(host)
+        } catch {
+            return false
+        }
+        guard !resolved.isEmpty else { return false }
+        return resolved.allSatisfy(PublicAddress.isPublic)
+    }
+
+    nonisolated private static func fetchHost(_ url: URL) -> String? {
+        guard url.scheme?.lowercased() == "https",
+              let raw = url.host, isPublicHost(raw) else { return nil }
+        var host = raw.lowercased()
+        while host.hasSuffix(".") { host.removeLast() }
+        return host
     }
 
     /// Preview images: `http`/`https` to a public host. `nil` when `AsyncImage`
@@ -325,7 +404,8 @@ struct RecipeImportService {
 
     /// Fetch a URL and extract Schema.org Recipe JSON-LD data.
     nonisolated static func importRecipe(from urlString: String) async throws -> ParsedRecipe {
-        try await importRecipe(from: urlString, resolver: SystemRecipeHostResolver(), configuration: .ephemeral)
+        try await importRecipe(from: urlString, resolver: SystemRecipeHostResolver(),
+                               configuration: recipeSessionConfiguration())
     }
 
     /// Testable entry: injectable DNS and session (a stub `URLProtocol` in tests).
@@ -337,8 +417,7 @@ struct RecipeImportService {
         // SSRF guard: only fetch https public hosts. A user-supplied URL (or a
         // redirect from one) must not be able to reach http://, localhost, the
         // link-local metadata address, or an internal/private network.
-        guard let url = URL(string: urlString),
-              isAllowedFetchURL(url, resolver: resolver) else {
+        guard let url = URL(string: urlString) else {
             throw RecipeImportError.invalidURL
         }
 
