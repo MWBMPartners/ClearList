@@ -387,6 +387,11 @@ const byRef = (found: EntityView[]) => found.filter((e) => e.matches.some((m) =>
 const ownsPlan = (e: EntityView, id: string) => !!e.origin_ids && Array.isArray(e.origin_ids.plans) && e.origin_ids.plans.some((p) => String(p).toLowerCase() === id.toLowerCase());
 const ownsReceipt = (e: EntityView, id: string) => typeof e.origin_ids?.receipt === "string" && e.origin_ids.receipt.toLowerCase() === id.toLowerCase();
 const originGone = (e: EntityView) => !!e.origin_state && ["dismissed", "undone", "superseded"].includes(e.origin_state);
+/** Whether one of `references` is a booking's this person has from an earlier capture, unless they turned that one down. */
+export async function bookedBefore(owner: string, references: string[], lookup: ReconcileDeps["lookup"]): Promise<boolean> {
+  const { keys } = await keysFor(owner, null, references);
+  return keys.length > 0 && byRef(await lookup(keys)).some((e) => e.kind === "booking" && !originGone(e));
+}
 /** The same text again. A repeat of an import whose proposal the person dismissed is shown again instead (`dismissed`),
  *  still without a second charge. */
 const repeatOf = (found: EntityView[]) => {

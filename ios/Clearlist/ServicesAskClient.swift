@@ -217,7 +217,7 @@ struct AskClient {
     nonisolated static let askTimeout: TimeInterval = 75
     nonisolated static let timeout: TimeInterval = 30
 
-    private func call(_ body: [String: Any], timeout: TimeInterval = AskClient.timeout) async throws -> InboxJSON {
+    func call(_ body: [String: Any], timeout: TimeInterval = AskClient.timeout) async throws -> InboxJSON {
         let reply: (status: Int, data: Data)
         do {
             reply = try await transport.post(body, timeout: timeout)
@@ -232,7 +232,7 @@ struct AskClient {
         return json
     }
 
-    private static func status(_ json: InboxJSON) throws -> AskStatus {
+    static func status(_ json: InboxJSON) throws -> AskStatus {
         guard case .bool(let available)? = json["available"], case .bool(let consent)? = json["consent"],
               let version = json["consent_version"]?.int else { throw AskFailure.unreachable }
         return AskStatus(available: available, consent: consent, consentVersion: version)

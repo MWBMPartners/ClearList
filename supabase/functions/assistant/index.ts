@@ -11,6 +11,9 @@
  * session, so row-level security and the list rules decide. The service role is used only for the session, the switch,
  * consent, the names to hide and the spend ledger. Handler: ./handler.ts; records: ./records.ts.
  *
+ * What each of a person's lists is for (API_CONTRACT §17.9) is a setting of its own, OFF in the same way: the flag
+ * `purpose:lists`, its own limits and its own consent.
+ *
  * Secrets: ANTHROPIC_API_KEY (as parse-receipt) and ASSISTANT_APPROVAL_KEY (at least 32 random characters: it signs
  * approvals and undos; changing it cancels the ones given out). SUPABASE_URL and SUPABASE_ANON_KEY are the platform's.
  * Optional: ASSISTANT_SECOND_READING=on lets Sonnet answer again when Haiku isn't sure enough. Unset, Haiku answers alone.
@@ -23,6 +26,8 @@
  *   { "op": "revise", "requestId", "index", "proposal", "timeZone" }    an edited proposal: checked, with a token of its own
  *   { "op": "approve", "requestId", "index", "proposal", "token", "timeZone" }   index: its place in the answer
  *   { "op": "undo", "undo" }
+ *   { "op": "lists_status" } and { "op": "lists_consent", "version": 1 | null }   the same two for the optional setting below
+ *   { "op": "lists", "unit", "locale", "lists": [{ id, own: { name, kind, items } | null }] }   what each list is for
  *
  * RESPONSE 200, or { error, code, ...extra } (API_CONTRACT §17).
  */

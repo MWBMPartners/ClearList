@@ -158,7 +158,7 @@ enum ListPurposeAnswer {
         let profiles = lists.map { list in
             ListPurpose.profile(id: list["id"] as! String, name: list["name"] as? String ?? "", purpose: list["purpose"] as? String,
                                 kindWords: (ListType(rawValue: list["type"] as? String ?? "") ?? .general).everydayWords,
-                                items: many(list) + (list["items"] as? [[String: Any]] ?? []).map(item))
+                                items: many(list) + (list["items"] as? [[String: Any]] ?? []).map(item), about: list["about"] as? [String])
         }
         let learned = (input["learn"] as? [[String: Any]]).map(learn)
         var out: [String: Any] = ["profiles": profiles.map(encoded)]

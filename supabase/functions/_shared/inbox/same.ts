@@ -28,6 +28,9 @@ function references(title: string | null, facts: ItemFacts | null): string[] {
   }
   return [...out];
 }
+/** What everything a capture was read as is numbered by. */
+export const printedNumbers = (u: { subjects: { title: string | null; facts: ItemFacts }[] }): string[] => [...new Set(u.subjects.flatMap((s) => references(s.title, s.facts)))];
+
 const places = (f: ItemFacts | null) => (f?.places ?? []).map((p) => norm(p.name ?? "")).filter((n) => n.length > 2);
 const values = (f: ItemFacts | null) => (f?.fields ?? []).flatMap((x: FactField) => x.kind === "text" || x.kind === "place" || x.kind === "choice" ? [norm(x.text)] : []).filter((v) => v.length > 3);
 /** A detail both have under the same label that says something else: "Zone K" and "Zone F" are two things. */

@@ -12,8 +12,8 @@
 //      `escalate` model, if one is configured and it still fits. If it can't be made, the first reading stands. A sensitive
 //      item is never sent on.
 // With the general reading on (V2 UNI, `RouterDeps.understand`), 3 to 5 become: rules that settle the domain still lead
-// straight to its reader; anything else gets one general reading, which describes the capture and may name one reader; a
-// reader that finds nothing leaves the description. Two calls at most. See "the general reading" below.
+// straight to its reader; anything else gets one general reading, which describes the capture and may name one reader (or print
+// the reference of a booking saved before, which names the booking reader); a reader that finds nothing leaves the description. Two calls at most. See "the general reading" below.
 // Everything the model returns is validated (schemas.ts) and stays a draft: the router calls no tool, writes nothing
 // and logs nothing. S1-08 calls `routeImport` on the instant lane, and `routeOvernight` then `resumeOvernight` around
 // a Message Batches round trip on the overnight lane.
@@ -37,6 +37,7 @@ import { restore, restoreJson, type Tokenised } from "../pii/tokenise.ts";
 import {
   type ChangeDraft, parseReply, rejected, SCHEMA_VERSION, SCHEMAS, validateChange, validateDraft, type ValidationContext,
 } from "./schemas.ts";
+import { printedNumbers } from "./same.ts";
 import { readUnderstanding, type Understanding, withoutCoordinates } from "./understand.ts";
 
 export type CallRecord = {
@@ -102,6 +103,8 @@ export type GeneralReading = {
   save: (u: Understanding) => Promise<void>;
   /** The capture is about an item that exists: only its details matter, so no reader is run (A12, "Add from Photo or File"). */
   forItem: boolean;
+  /** Whether a booking the same person saved from an earlier capture has one of these references (same.ts `printedNumbers`). */
+  booked?: (references: string[]) => Promise<boolean>;
 };
 
 export type RouterDeps = {
@@ -643,9 +646,13 @@ function generalStart(run: Run, g: GeneralReading): { result: RouteResult } | { 
   return { content, reader: cls && cls.domain !== "unknown" && !g.forItem && hasExtractor(run, cls.domain) ? cls.domain : null };
 }
 
-/** The reader `u` names, if this capture may have one. */
-function readerOf(run: Run, g: GeneralReading, u: Understanding): ExtractDomain | null {
-  return u.helper && !g.forItem && hasExtractor(run, u.helper) ? u.helper : null;
+/** The reader `u` names, if this capture may have one. When it names none but the capture prints the reference of a booking
+ *  saved before, it is the booking reader's: a change to a booking often says nothing else that reads like one. */
+async function readerOf(run: Run, g: GeneralReading, u: Understanding): Promise<ExtractDomain | null> {
+  if (g.forItem) return null;
+  if (u.helper) return hasExtractor(run, u.helper) ? u.helper : null;
+  const numbers = g.booked && hasExtractor(run, "booking") ? printedNumbers(u) : [];
+  return numbers.length && await g.booked!(numbers) ? "booking" : null;
 }
 
 /** Reads the general reply as untrusted data, and keeps the answer; or the result that ends the run. */
@@ -703,7 +710,7 @@ async function generalImport(run: Run, g: GeneralReading): Promise<RouteResult> 
   if ("status" in read) return nothing && read.status === "review" && !read.sensitive ? again(run, nothing) : read;
   if (nothing) return described(again(run, nothing), read);
   if (read.read && run.calls.length === made) earlier++;
-  const domain = readerOf(run, g, read.u);
+  const domain = await readerOf(run, g, read.u);
   if (!domain) { run.domain = "unknown"; run.bookingKind = null; return described(done(run, "review", "unknown_domain"), read); }
   try { return described(await reader(domain), read); } catch (e) {
     // No money for the reader, or it is paused: the description stands.
@@ -739,7 +746,7 @@ async function generalBatch(run: Run, task: ExtractDomain | "understand", conten
 
 /** After the general reading: the reader it names, unless one has run, else what it says. */
 async function generalNext(run: Run, g: GeneralReading, { nothing, ...read }: Read & { nothing: RouteReason | null }, content: PromptContent): Promise<OvernightStep> {
-  const domain = nothing ? null : readerOf(run, g, read.u);
+  const domain = nothing ? null : await readerOf(run, g, read.u);
   if (domain) { run.domain = domain; return generalBatch(run, domain, content, { ...read, nothing: null }, described(done(run, "review", "over_ceiling"), read)); }
   if (!nothing) { run.domain = "unknown"; run.bookingKind = null; }
   return { kind: "done", result: described(done(run, "review", nothing ?? "unknown_domain"), read) };

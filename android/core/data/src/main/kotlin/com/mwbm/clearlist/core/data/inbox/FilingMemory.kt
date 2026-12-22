@@ -49,6 +49,10 @@ public class FilingMemory(
         val keptUnder: Map<String, List<String>> = emptyMap(),
         val rules: List<StoredFilingRule> = emptyList(),
         val refused: List<String> = emptyList(),
+        /** What the lists were read to be for; null: the person hasn't turned that on. */
+        val about: ListsAbout? = null,
+        /** The setting was turned off and the server hasn't heard yet that the agreement is withdrawn. */
+        val withdrawsAbout: Boolean = false,
     )
 
     private val meanings = InboxMeaningStore(prefs, account)
@@ -57,7 +61,8 @@ public class FilingMemory(
         prefs.getString(key(account))?.let { runCatching { JSON.decodeFromString(Kept.serializer(), it) }.getOrNull() } ?: Kept()
 
     private fun change(body: (Kept) -> Kept) {
-        prefs.putString(key(account), JSON.encodeToString(Kept.serializer(), body(load())))
+        // The lists are read in the background while the person may change something here.
+        synchronized(LOCK) { prefs.putString(key(account), JSON.encodeToString(Kept.serializer(), body(load()))) }
     }
 
     public val rules: List<StoredFilingRule> get() = load().rules
@@ -69,10 +74,26 @@ public class FilingMemory(
 
     public val refused: List<String> get() = load().refused
 
+    /** What the lists were read to be for; null while that setting is off (API_CONTRACT §17.9). */
+    public val about: ListsAbout? get() = load().about
+
+    /** Turned off here, and the server is still to be told. */
+    public val withdrawsAbout: Boolean get() = load().withdrawsAbout
+
+    /** Changes what was read; nothing while the setting is off. */
+    public fun changeAbout(body: (ListsAbout) -> ListsAbout): Unit = change { it.copy(about = it.about?.let(body)) }
+
+    /** The setting: on starts with nothing read, off drops every word. [withdraws]: the server is still to be told. */
+    public fun setAbout(
+        on: Boolean,
+        withdraws: Boolean = false,
+    ): Unit = change { it.copy(about = if (on) ListsAbout() else null, withdrawsAbout = withdraws) }
+
     /** Whether there is anything to reset. */
     public val isEmpty: Boolean get() =
         rules.isEmpty() &&
             keptUnder.isEmpty() &&
+            about?.lists?.values?.any { it.words.isNotEmpty() } != true &&
             meanings.state.state.entries
                 .isEmpty()
 
@@ -209,10 +230,11 @@ public class FilingMemory(
         change { kept -> kept.copy(rules = kept.rules.filterNot { it.id == rule }) }
     }
 
-    /** Rules and what was learned, both gone. */
+    /** Rules and what was learned, both gone. The setting for reading the lists stays as the person has it. */
     public fun reset() {
         meanings.state = meanings.state.copy(state = DestinationLearningState())
-        prefs.remove(key(account))
+        val left = load().let { Kept(about = it.about?.cleared(), withdrawsAbout = it.withdrawsAbout) }
+        if (left == Kept()) prefs.remove(key(account)) else change { left }
     }
 
     /** "Forget What You've Learned": a rule the person wrote isn't something learned, so it stays. */
@@ -228,6 +250,8 @@ public class FilingMemory(
 
     private companion object {
         fun key(account: String) = "clearlist.filing.$account"
+
+        val LOCK = Any()
 
         val JSON = Json { ignoreUnknownKeys = true }
         const val MAX_CHOSEN = 500

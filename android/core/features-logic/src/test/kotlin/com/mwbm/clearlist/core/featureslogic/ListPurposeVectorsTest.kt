@@ -36,6 +36,7 @@ class ListPurposeVectorsTest {
                     list.text("purpose"),
                     many(list) + list.objects("items").map(::item),
                     ListType.fromRaw(list.text("type")).everydayWords,
+                    strings(list["about"]),
                 )
             }
         val learned = o["learn"]?.let { learn(o.objects("learn")) }

@@ -10,6 +10,7 @@ This is a working record. It is not a compliance certificate, and no independent
 | 2 Projects | Shared projects and their links, to the existing backend | Supabase, as for shared lists |
 | 3 AI boundary | Nothing new yet. The inbox sends the same bytes as before, except where V1 let a card, an email address or an IBAN through (below). The assistant is built and switched off (step 5) | Anthropic, as for the inbox |
 | 5 Ask ClearList | The question, and the records shown to the person first. Built, off, not deployed | Anthropic, once the owner turns it on and the person agrees |
+| Addendum: what each list is for | Only when the person turns it on: each of their lists' names and up to 12 of its item names, once. For a shared list, only the items they added. Built, off, not deployed | Anthropic, once the owner turns it on and the person agrees |
 | 6 Recipes, meals, cooking | A recipe, once its author puts it on a shared plan; planned meals; a cooking session's plan, cooks and taps | Supabase, as for shared lists. Nothing goes to Anthropic |
 | 7 Trips | A trip's number of travellers and its draft of where to stay (places, dates, prices the person typed); a booking's cancel-by date. For a shared trip, everyone on it reads them. What a confirmation said stays with the person who added it | Supabase, as for shared lists. Nothing new goes to Anthropic |
 | Addendum: anything, with details | A capture's picture or words, as the inbox sends them today. Coordinates are never sent, and a photo's hidden location is blanked before it is stored | Supabase, then Anthropic, as for the inbox |
@@ -143,6 +144,17 @@ For a shared target the server makes the change itself, as the person, once. For
 
 ### What is stored
 No question, answer, proposal or approval. An approved change is an ordinary edit, with the usual activity line. The undo token holds what is needed to put it back and stays on the device.
+
+## What each list is for
+Optional, off by default and with a consent of its own (feature `lists`). The person turns it on after a notice that says what is sent, that it may be shared with Anthropic, and that continuing means agreeing. Turning it off withdraws the consent and removes the words from the phone.
+
+- **What goes:** the list's name, its built-in kind, and up to 12 item names. No id, date, note, price, person or link. The kind is one of five fixed words. It passes the same detector, placeholders and final check as Ask.
+- **What never goes:** lists kept only on the phone, "Kept for later", archived lists, and a list in which the inbox's sensitive check finds a health, identity, bank or legal matter. That check reads words, so a list it doesn't recognise as sensitive can go.
+- **Shared lists:** the server reads them itself as the caller and takes only the items this person added. An item whose author can't be told is left out. The list's name goes even if somebody else wrote it (as for B15).
+- **A list the phone calls private is checked:** the server refuses one it doesn't have, and one that is really shared.
+- **What comes back** is data: up to 6 short words for each list. Links, markup, numbers and placeholders are dropped, and an answer about a list that wasn't asked about is refused whole. The words can only help order and offer lists; they can't choose one.
+- **What is stored:** on the server, the ledger's counts and costs and when the person agreed. No name and no word. On the phone, the words, with the list's id and the name they were read under. They are in Download My Data (the file from this device), and go at sign-out, with the account, and with "Delete Smart Inbox Data".
+- **Evidence:** `supabase/tests/lists-about.test.mjs`.
 
 ## Known gaps
 - **Deleted items of a list that was private: closed (22 Dec 2026).** The backup prunes them only on its next run (API_CONTRACT §8.1), so a share soon after a delete could show them. Before a private list is shared, joins a shared group or moves into a shared trip or project, both phones now delete its server rows for items they no longer show, with the same `clearlist_backup_prune` call (the server refuses a list anyone else can read); nothing moves until that lands. Rows someone else wrote are kept. An item another of the person's devices holds and this one hasn't received is deleted with them and sent again by that device's first pull. Left: a device holding a stale copy of a deleted item can send it back, as with any late iCloud delivery.

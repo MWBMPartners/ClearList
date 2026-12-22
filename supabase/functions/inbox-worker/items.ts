@@ -8,6 +8,7 @@ import { validateActionPayload } from "../_shared/inbox/contract.ts";
 import { detailParts, type ItemFacts } from "../_shared/inbox/facts.ts";
 import { matchRecord } from "../_shared/inbox/match.ts";
 import { UNDERSTAND_PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
+import { bookedBefore } from "../_shared/inbox/reconcile.ts";
 import type { GeneralReading, GeneralSoFar, OvernightState, RouteResult } from "../_shared/inbox/router.ts";
 import { UNDERSTAND_SCHEMA_VERSION } from "../_shared/inbox/schemas.ts";
 import { savedBefore, type SavedBefore } from "../_shared/inbox/same.ts";
@@ -54,6 +55,11 @@ export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore): 
       }),
       save: async (u) => { await store.understand(job, key, u); stored = Promise.resolve({ u, read: true }); },
       forItem: item !== null,
+      // Not known when it can't be asked: the description stands, as it would without this.
+      booked: (references) => bookedBefore(job.owner_id, references, (refs) => store.reconcileLookup(job.owner_id, job.import_id, refs)).catch((e) => {
+        if (e instanceof StoreError && e.stale) throw e;
+        return false;
+      }),
     },
   };
 }

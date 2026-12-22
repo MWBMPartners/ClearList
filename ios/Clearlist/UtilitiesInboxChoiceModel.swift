@@ -140,7 +140,8 @@ struct InboxChoiceModel {
                     return PurposeItem(title: item.name, type: details.type, concepts: details.concepts,
                                        chosen: held != nil, belongs: held.flatMap { memory.belongs?[$0] })
                 }
-            return ListPurpose.profile(id: id, name: list.name, purpose: list.purpose, kindWords: list.listType.everydayWords, items: items)
+            return ListPurpose.profile(id: id, name: list.name, purpose: list.purpose, kindWords: list.listType.everydayWords, items: items,
+                                       about: memory.about?.words(for: id, named: list.name))
         }
     }
 

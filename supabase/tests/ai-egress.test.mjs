@@ -34,7 +34,7 @@ function live(answer = body => Response.json(cannedMessage(body, emptyReply(body
 const edit = (body, fn) => { const b = structuredClone(body); fn(b); return b; };
 
 test("the allowlist: every purpose names a provider, a priced model and bounded content; anything else is no purpose", () => {
-  assert.deepEqual(Object.keys(PURPOSES), ["inbox.classify", "inbox.extract", "inbox.understand", "assistant.command"]);
+  assert.deepEqual(Object.keys(PURPOSES), ["inbox.classify", "inbox.extract", "inbox.understand", "assistant.command", "lists.about"]);
   for (const [name, p] of Object.entries(PURPOSES)) {
     assert.equal(p.provider, "anthropic", name);
     for (const m of p.models) assert.ok(MODEL_CATALOG[m]?.selectable, `${name} ${m}`);

@@ -208,6 +208,9 @@ extension InboxStore {
         }
         #endif
         guard let scope, InboxSmartFiling.isEnabled else { return }
-        Task { await shared.foreground(scope: scope) }
+        Task {
+            await shared.foreground(scope: scope)
+            await ListAboutReader.shared.run()   // nothing unless the person turned it on
+        }
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.inbox.InboxStore
+import com.mwbm.clearlist.core.data.inbox.ListsAbout
 import com.mwbm.clearlist.core.data.inbox.StoredFilingRule
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
@@ -48,6 +49,8 @@ internal data class FilingState(
     val rules: List<StoredFilingRule> = emptyList(),
     /** The words each list is known by from what was filed there. */
     val keptUnder: List<InboxStore.KeptUnder> = emptyList(),
+    /** What each list was read to be for, while the person has that on. */
+    val about: List<AboutWords> = emptyList(),
     val places: List<DestinationContainer> = emptyList(),
     /** The places a new rule may point to. */
     val targets: List<DestinationContainer> = emptyList(),
@@ -61,6 +64,7 @@ internal class FilingActions(
     val forgetWords: (List<String>) -> Unit = {},
     val write: (String, Destination) -> Unit = { _, _ -> },
     val reset: () -> Unit = {},
+    val changeAbout: ((ListsAbout) -> ListsAbout) -> Unit = {},
 )
 
 @Composable
@@ -141,6 +145,7 @@ internal fun filingSections(
                 rowKeys = state.keptUnder.map { "words:" + it.list },
             )
     }
+    listAboutWords(state.about, actions.changeAbout)?.let { sections += it }
     val rows: MutableList<@Composable (com.mwbm.clearlist.core.designsystem.component.FormRowPosition) -> Unit> =
         state.rules
             .map<StoredFilingRule, @Composable (com.mwbm.clearlist.core.designsystem.component.FormRowPosition) -> Unit> { rule ->

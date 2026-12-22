@@ -42,7 +42,7 @@ public data class DestinationSuggestion(
     val count: Int? = null,
     /** `learned`: sender, type, what or concept. `rule`: written or accepted. */
     val by: String? = null,
-    /** `nameMatch`: sender, title or place. `purpose`: chosen, contents, purpose or name. */
+    /** `nameMatch`: sender, title or place. `purpose`: chosen, contents, purpose, name or about. */
     val field: String? = null,
     /** `purpose`: the capture's own words that fit, best first. */
     val words: List<String>? = null,
@@ -316,7 +316,7 @@ public object DestinationSuggest {
         lead.firstOrNull()?.let { best ->
             // Another list fits about as well, or the capture names another list in its own words: then the person says which.
             val rival =
-                (ranked.size > 1 && (ListPurpose.isClose(best, ranked[1]) || ListPurpose.fitsToo(ranked[1]))) ||
+                ListPurpose.isDoubted(ranked) ||
                     named.any { it.container.id != best.id }
             purpose(
                 best,

@@ -20,6 +20,7 @@ struct FilingRuleSections: View {
     @State private var places: [DestinationContainer] = []
     @State private var adding = false
     @State private var confirmsReset = false
+    @State private var lists: [(id: String, name: String)] = []
     /// For each list, the words it is also found by, and the items they came from.
     @State private var found: [(id: String, name: String, words: [String], items: Set<String>)] = []
 
@@ -85,6 +86,7 @@ struct FilingRuleSections: View {
             }
             .styledRow()
         }
+        ListAboutWordsSection(memory: memory, lists: lists, change: change)
         Section {
             ForEach(memory.rules) { stored in
                 HStack {
@@ -107,13 +109,14 @@ struct FilingRuleSections: View {
             }
             Button { adding = true } label: { Label("Add a Rule…", systemImage: "plus").frame(minHeight: 44) }
                 .accessibilityIdentifier("filing-add")
-            if !memory.rules.isEmpty || !memory.meaning.entries.isEmpty || !memory.chosen.isEmpty {
+            if !memory.rules.isEmpty || !memory.meaning.entries.isEmpty || !memory.chosen.isEmpty
+                || memory.about?.lists.values.contains(where: { !$0.words.isEmpty }) == true {
                 Button("Reset Rules and What Was Learned", role: .destructive) { confirmsReset = true }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("filing-reset")
                     .confirmationDialog("Reset your rules and what was learned?", isPresented: $confirmsReset,
                                         titleVisibility: .visible) {
-                        Button("Reset", role: .destructive) { change { $0 = FilingMemory() } }
+                        Button("Reset", role: .destructive) { change { $0 = $0.emptied() } }
                     }
             }
         } header: {
@@ -136,6 +139,7 @@ struct FilingRuleSections: View {
         let kept = InboxKeptList.id(for: loaded.scope).uuidString.lowercased()
         places = DestinationSuggest.eligible(loaded.containers).filter { $0.id != kept }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        lists = places.filter { $0.kind != "group" }.map { ($0.id, $0.name) }
         found = loaded.lists.compactMap { list in
             let id = list.id.uuidString.lowercased()
             guard id != kept else { return nil }

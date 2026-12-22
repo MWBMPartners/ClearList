@@ -3,9 +3,10 @@
 //  Clearlist
 //
 //  What each of a person's lists is for, worked out on the device from its name, a purpose they may write, what is in it and
-//  what they chose it for; and which lists a capture of any kind fits (ClearList V2 A12). No name of a list or kind of thing is
-//  written here: a list wins by its purpose, name, contents and past choices. Nothing is sent anywhere. Pure. Android:
-//  `core/features-logic` `ListPurpose.kt`, the same answers on ClearlistTests/ListPurposeVectors.json.
+//  what they chose it for, and, if they turned it on, what a reading of the list itself said (`ListAbout`); and which lists a
+//  capture of any kind fits (ClearList V2 A12). No name of a list or kind of thing is written here: a list wins by its purpose,
+//  name, contents and past choices. Nothing is sent anywhere. Pure. Android: `core/features-logic` `ListPurpose.kt`, the same
+//  answers on ClearlistTests/ListPurposeVectors.json.
 //
 //  How to call it:
 //    ListPurpose.profile(…)            one list's profile. Keep it on the device; make it again when the list is renamed, its
@@ -55,6 +56,8 @@ nonisolated struct ListProfile: Codable, Equatable, Sendable {
     var said: [String]
     /// The words most items share first, at most `ListPurpose.maxTerms`.
     var terms: [Term]
+    /// What a reading of the list itself said it is for, if the person let it be read (`ListAbout`). Absent: not read.
+    var about: [String]? = nil
 }
 
 /// What was understood of a capture. Each part is judged by itself and never averaged with another.
@@ -130,7 +133,8 @@ nonisolated enum ListPurpose {
     static let maxBelongs = 6
 
     /// `items` with the newest first: only `maxItems` are read.
-    static func profile(id: String, name: String, purpose: String? = nil, kindWords: String = "", items: [PurposeItem]) -> ListProfile {
+    static func profile(id: String, name: String, purpose: String? = nil, kindWords: String = "", items: [PurposeItem],
+                        about: [String]? = nil) -> ListProfile {
         var counts: [String: (items: Int, chosen: Int, kept: Int)] = [:]
         for item in items.prefix(maxItems) {
             var seen = Set(words(item.title) + words(item.type))
@@ -152,7 +156,8 @@ nonisolated enum ListPurpose {
                 return a.word.utf8.lexicographicallyPrecedes(b.word.utf8)
             }
         return ListProfile(id: id, name: words(name), purpose: words(purpose), kind: words(kindWords),
-                           said: [name, purpose].map(whole), terms: Array(terms.prefix(maxTerms)))
+                           said: [name, purpose].map(whole), terms: Array(terms.prefix(maxTerms)),
+                           about: about.map { Array($0.prefix(maxBelongs)) })
     }
 
     /// How a list fits a capture.
@@ -163,7 +168,7 @@ nonisolated enum ListPurpose {
         var strong: Bool
         /// Only for putting lists in order.
         var score: Int
-        /// What it rests on most: chosen, contents, purpose, name or kind.
+        /// What it rests on most: chosen, contents, purpose, name, kind or about.
         var from: String
         /// How many of the list's items share the word it rests on most.
         var items: Int
@@ -217,7 +222,8 @@ nonisolated enum ListPurpose {
 
         /// `said`: the person's own words for the list have it, its name or its purpose, whatever else does.
         struct Hit { var form: String; var from: String; var strength: Int; var items: Int; var chosen: Int; var said = false }
-        var found: [(id: String, hits: [Hit])] = []
+        /// `read`: what only the reading of the list itself has.
+        var found: [(id: String, hits: [Hit], read: [Hit])] = []
         /// The words of `kept` that something the person filed in the list has, or was to be kept under.
         func learned(_ profile: ListProfile, _ kept: Set<String>) -> Set<String> {
             Set(profile.terms.compactMap { term in
@@ -232,6 +238,8 @@ nonisolated enum ListPurpose {
             for profile in profiles { learned(profile, kept).forEach { taught[$0, default: 0] += 1 } }
         }
         var spread: [String: Int] = [:]
+        /// The same with what the lists were read to be for.
+        var spreadRead: [String: Int] = [:]
         /// How many lists have each word in their own name or purpose.
         var owned: [String: Int] = [:]
         for profile in profiles {
@@ -273,33 +281,64 @@ nonisolated enum ListPurpose {
                     hits[phrase.key] = Hit(form: phrase.key, from: from, strength: strength * 12, items: 0, chosen: 0, said: true)
                 }
             }
-            guard !hits.isEmpty else { continue }
+            // What a reading of the list said it is for, where nothing the person has or did says it. A word they file under
+            // somewhere else, and not here, counts for nothing: they have shown where it goes.
+            var read: [String: Hit] = [:]
+            if let about = profile.about {
+                let mine = learned(profile, kept)
+                for phrase in about {
+                    let all = words(phrase).filter { !vague.contains($0) }
+                    let isAll = all.allSatisfy { asked[form($0)] != nil }
+                    for word in all {
+                        let key = form(word)
+                        guard let known = asked[key], hits[key] == nil, kept.contains(key),
+                              taught[key, default: 0] == 0 || mine.contains(key) else { continue }
+                        // Half as much for a part of a phrase, and little for a word people use of everything, unless it is all.
+                        let strength = told * (known.word == word ? 12 : 9) / (isAll ? 1 : 2) / (wide.contains(word) && all.count > 1 ? 3 : 1)
+                        if read[key].map({ $0.strength < strength }) ?? true {
+                            read[key] = Hit(form: key, from: "about", strength: strength, items: 0, chosen: 0)
+                        }
+                    }
+                    let text = whole(phrase)
+                    for phrase in phrases where hits[phrase.key] == nil && " \(text) ".contains(" \(phrase.key) ") {
+                        read[phrase.key] = Hit(form: phrase.key, from: "about", strength: told * 12, items: 0, chosen: 0)
+                    }
+                }
+            }
+            guard !hits.isEmpty || !read.isEmpty else { continue }
+            for key in Set(hits.keys).union(read.keys) { spreadRead[key, default: 0] += 1 }
             for (key, hit) in hits {
                 spread[key, default: 0] += 1
                 if hit.said { owned[key, default: 0] += 1 }
             }
-            found.append((profile.id, Array(hits.values)))
+            found.append((profile.id, Array(hits.values), Array(read.values)))
         }
 
         for phrase in phrases { asked[phrase.key] = (phrase.phrase, phrase.phrase, phrase.order, phrase.worth, 0) }
         let count = profiles.count
-        func isCommon(_ hit: Hit) -> Bool { count >= 6 && spread[hit.form]! * 3 > count }
+        /// How many lists have it: what the lists were read to be for counts only against itself.
+        func among(_ hit: Hit) -> Int { (hit.from == "about" ? spreadRead : spread)[hit.form]! }
+        func isCommon(_ hit: Hit) -> Bool { count >= 6 && among(hit) * 3 > count }
         func fit(_ hit: Hit) -> Int { hit.strength * asked[hit.form]!.worth }
-        func weight(_ hit: Hit) -> Int { fit(hit) * (Int.bitWidth - (count / spread[hit.form]!).leadingZeroBitCount) }
-        let ranked = found.compactMap { id, hits -> Match? in
-            let ranked = hits.sorted { a, b in
+        func weight(_ hit: Hit) -> Int { fit(hit) * (Int.bitWidth - (count / among(hit)).leadingZeroBitCount) }
+        func total(_ hits: [Hit], _ value: (Hit) -> Int) -> Int { hits.reduce(0) { $0 + value($1) } }
+        /// `own`: its score without the reading of the list, 0 when that isn't enough to offer it. `isSettled`: the list may be
+        /// chosen, or the person has filed something under one of these words in it.
+        var ranked = found.compactMap { id, hits, read -> (match: Match, own: Int, isSettled: Bool)? in
+            let ranked = (hits + read).sorted { a, b in
                 let (x, y) = (weight(a), weight(b))
                 return x != y ? x > y : asked[a.form]!.order < asked[b.form]!.order
             }
-            let telling = ranked.filter { !isCommon($0) }
-            guard let best = telling.first, telling.reduce(0, { $0 + fit($1) }) >= floor else { return nil }
+            let telling = ranked.filter { !isCommon($0) }, own = telling.filter { $0.from != "about" }
+            let isOffered = total(own, fit) >= floor
+            guard let best = isOffered ? own.first : telling.first, total(telling, fit) >= floor else { return nil }
             var fitting: [String] = []
             for hit in ranked where fitting.count < 3 {
                 let phrase = asked[hit.form]!.phrase
                 if !fitting.contains(where: { ItemFacts.plain($0) == ItemFacts.plain(phrase) }) { fitting.append(phrase) }
             }
-            // A kind of list is shared by many of them: it helps a list along and never decides.
-            let sure = telling.filter { $0.from != "kind" }
+            // A kind of list is shared by many of them: it helps a list along and never decides. Nor does a reading of the list.
+            let sure = own.filter { $0.from != "kind" }
             // What may be chosen for the person rests on a word that three of the list's items have, or on two words, one of
             // them in the person's own words for this list and no other, where the reading says to keep the thing under that
             // (with no such words from the reading, what it is has to do). One thing filed there before brings the list up and
@@ -307,19 +346,30 @@ nonisolated enum ListPurpose {
             let narrow = sure.filter { !wide.contains(asked[$0.form]!.word) }
             let isUsual = narrow.contains { $0.items >= 3 }
             let isOwn = narrow.contains { $0.said && owned[$0.form] == 1 && (kept.isEmpty || kept.contains($0.form)) }
-            let isSure = isUsual || sure.count >= 2 && isOwn
-            return Match(id: id, strong: isSure && sure.reduce(0) { $0 + fit($1) } >= firm, score: ranked.reduce(0) { $0 + weight($1) },
-                         from: best.from, items: best.items, words: fitting)
-        }.sorted { a, b in
-            if a.score != b.score { return a.score > b.score }
-            return a.id.utf8.lexicographicallyPrecedes(b.id.utf8)
+            let strong = (isUsual || sure.count >= 2 && isOwn) && total(sure, fit) >= firm
+            return (Match(id: id, strong: strong, score: total(ranked, weight), from: best.from, items: best.items, words: fitting),
+                    isOffered ? total(hits, weight) : 0,
+                    strong || isOffered && own.contains { $0.from == "chosen" && kept.contains($0.form) })
         }
-        return ranked.filter { $0.score * 4 >= ranked[0].score }
+        // A reading of the lists orders only those that nothing better speaks for, and takes away nothing offered without it.
+        let settled = ranked.filter(\.isSettled).map(\.own).max(), first = ranked.map(\.own).max() ?? 0
+        for index in ranked.indices where ranked[index].match.score > ranked[index].own {
+            let (own, isSettled) = (ranked[index].own, ranked[index].isSettled)
+            ranked[index].match.score = isSettled ? own : max(own, min(ranked[index].match.score, settled.map { $0 - 1 } ?? .max))
+        }
+        ranked.sort { a, b in
+            if a.match.score != b.match.score { return a.match.score > b.match.score }
+            return a.match.id.utf8.lexicographicallyPrecedes(b.match.id.utf8)
+        }
+        return ranked.filter { $0.match.score * 4 >= ranked[0].match.score || $0.own > 0 && $0.own * 4 >= first }.map(\.match)
     }
 
     /// The least worth offering, and the least that may be chosen for the person, as a word's strength in the list times its worth
     /// in the capture: one item with one of the likeliest words is not enough, two are.
     private static let floor = 1200, firm = 1600
+
+    /// How much a word of the reading of a list says: less than the person's own name for it (5) or purpose (6).
+    private static let told = 4
 
     /// The second fits about as well as the first: neither may be chosen for the person.
     static func isClose(_ first: Match, _ second: Match) -> Bool { second.score * 2 > first.score }
@@ -327,6 +377,13 @@ nonisolated enum ListPurpose {
     /// The second list fits by what the person themselves called it or said it is for, on two of the capture's phrases: it
     /// is a place for this too, however much better the first fits, so the person says which.
     static func fitsToo(_ second: Match) -> Bool { (second.from == "purpose" || second.from == "name") && second.words.count >= 2 }
+
+    /// Whether another list may be meant as well as the first. One brought up by a reading of the lists can only add a doubt:
+    /// it never hides the one that raised it before.
+    static func isDoubted(_ ranked: [Match]) -> Bool {
+        guard ranked.count > 1 else { return false }
+        return isClose(ranked[0], ranked[1]) || ranked.dropFirst().first { $0.from != "about" }.map(fitsToo) ?? false
+    }
 
     private static func whole(_ text: String?) -> String { DestinationSuggest.words(text).joined(separator: " ") }
 

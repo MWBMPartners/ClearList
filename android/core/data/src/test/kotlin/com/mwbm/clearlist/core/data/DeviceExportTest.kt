@@ -88,6 +88,7 @@ class DeviceExportTest {
                     "stay_drafts",
                     "item_details",
                     "list_purposes",
+                    "list_readings",
                     "item_places",
                     "pantry",
                 ),

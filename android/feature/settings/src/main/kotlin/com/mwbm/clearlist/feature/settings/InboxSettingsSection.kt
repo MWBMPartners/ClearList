@@ -27,6 +27,8 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
+import com.mwbm.clearlist.core.data.inbox.ListAboutReader
+import com.mwbm.clearlist.core.data.inbox.ListAboutState
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -86,6 +88,8 @@ internal data class InboxSettingsState(
     val levels: List<InboxAutonomy> = emptyList(),
     val forgotten: Boolean = false,
     val levelsFailed: Boolean = false,
+    /** "Learn What My Lists Are For". */
+    val about: ListAboutState = ListAboutState(),
 )
 
 /** What the section asks for. */
@@ -103,6 +107,8 @@ internal class InboxSettingsActions(
     val withdrawConsent: () -> Unit = {},
     val openLevels: () -> Unit = {},
     val forgetLearned: () -> Unit = {},
+    val setAbout: (Boolean) -> Unit = {},
+    val readAgain: () -> Unit = {},
 )
 
 /** The section's view model over the three models (iOS `InboxSettingsModel`, `InboxNotifyModel`, `InboxDataModel`). */
@@ -116,14 +122,19 @@ internal class InboxSettingsViewModel
         private val store: InboxStore,
         private val appSettings: AppSettings,
         private val v2: V2Switch,
+        private val reader: ListAboutReader,
         @ApplicationContext private val context: Context,
     ) : ViewModel() {
         private val settings = InboxSettingsModel(settingsApi) { on -> InboxSmartFiling.setEnabled(appSettings, on) }
         private val notify = InboxNotifyModel(notifyApi)
         private val data =
-            InboxDataModel(exportApi, null, File(context.cacheDir, ExportFileProvider.DIRECTORY), { store.forgetCurrentAccount() }) {
+            InboxDataModel(exportApi, null, File(context.cacheDir, ExportFileProvider.DIRECTORY), {
+                reader.turnOff()
+                store.forgetCurrentAccount()
+            }) {
                 store.stopCurrentUploads()
             }
+        val about: StateFlow<ListAboutState> = reader.state
         private val mutable = MutableStateFlow(InboxSettingsState())
         val state: StateFlow<InboxSettingsState> = mutable.asStateFlow()
         private val gate = Mutex()
@@ -168,7 +179,8 @@ internal class InboxSettingsViewModel
         }
 
         /** The section appeared: the server's settings and notification preferences are read. */
-        fun load() =
+        fun load() {
+            if (v2.isOn) viewModelScope.launch { reader.load() }
             op {
                 settings.load()
                 publish()
@@ -176,6 +188,23 @@ internal class InboxSettingsViewModel
                 // Asked only where the server offers choosing (`destinations`).
                 levels = if (v2.isOn && store.state.value.canChoose) store.autonomy().orEmpty() else emptyList()
             }
+        }
+
+        /** After the notice: the agreement is recorded, then the lists are read, however long this page stays open. */
+        fun turnOnAbout() {
+            reader.launch {
+                turnOn()
+                run()
+            }
+        }
+
+        fun turnOffAbout() {
+            reader.launch { turnOff() }
+        }
+
+        fun readAgain() {
+            reader.launch { run(byHand = true) }
+        }
 
         fun setLevel(
             type: String,
@@ -250,6 +279,8 @@ internal fun rememberInboxSettingsSection(
     var pickingTime by rememberSaveable { mutableStateOf(false) }
     var confirmForget by rememberSaveable { mutableStateOf(false) }
     var showLevels by rememberSaveable { mutableStateOf(false) }
+    val about by viewModel.about.collectAsStateWithLifecycle()
+    var askAbout by rememberSaveable { mutableStateOf(false) }
     val actions =
         InboxSettingsActions(
             setSmartFiling = { on ->
@@ -272,7 +303,15 @@ internal fun rememberInboxSettingsSection(
             withdrawConsent = { confirmWithdraw = true },
             openLevels = { showLevels = true },
             forgetLearned = { confirmForget = true },
+            setAbout = { on -> if (on) askAbout = true else viewModel.turnOffAbout() },
+            readAgain = viewModel::readAgain,
         )
+    if (askAbout) {
+        ListAboutNotice({ askAbout = false }) {
+            askAbout = false
+            viewModel.turnOnAbout()
+        }
+    }
     if (confirmForget) {
         AlertDialog(
             onDismissRequest = { confirmForget = false },
@@ -340,7 +379,7 @@ internal fun rememberInboxSettingsSection(
             },
         )
     }
-    return inboxSettingsSection(state, actions, onRules, onShortcuts)
+    return inboxSettingsSection(state.copy(about = about), actions, onRules, onShortcuts)
 }
 
 /** Android's time picker for the digest (iOS's compact date picker): the time in the account's zone, saved on Save. */
@@ -513,6 +552,7 @@ internal fun inboxSettingsSection(
             }
         state.notifyMessage?.let { rows += note(it, "inbox-notify-note", true) }
     }
+    if (state.choices) rows += listAboutRows(state.about, settings.smartFiling, actions.setAbout, actions.readAgain)
     if (state.loaded) {
         val keepTitle = stringResource(R.string.inbox_settings_keep_originals)
         rows +=

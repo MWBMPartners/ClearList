@@ -5,7 +5,7 @@
 //  The part of "Download My Data" that only this device (and its iCloud) holds (ClearList V2 G12): the server's export
 //  has the rows it stores, but not the recipe library with its favourites, tags and notes, a personal project's links, or
 //  anything on a list that was never uploaded. So V2 adds `clearlist-device-export.json`: recipes, projects with their
-//  tasks and links, planned meals, what meal plans put on shopping lists, stay drafts, item details, what lists are for and what was noted at home. It takes in the shared lists this account sees, so it can hold names that other people wrote there.
+//  tasks and links, planned meals, what meal plans put on shopping lists, stay drafts, item details, what lists are for, what ClearList read them to be for and what was noted at home. It takes in the shared lists this account sees, so it can hold names that other people wrote there.
 //
 
 import Foundation
@@ -15,7 +15,9 @@ import SwiftData
 enum DeviceExport {
     static let fileName = "clearlist-device-export.json"
 
-    static func json(in context: ModelContext, now: Date = Date(), pantry: [Pantry.Entry]? = nil) throws -> Data {
+    static func json(in context: ModelContext, now: Date = Date(), pantry: [Pantry.Entry]? = nil,
+                     about: ListsAbout? = nil) throws -> Data {
+        let about = about ?? InboxStore.shared.filingMemory.memory.about
         var seen: Set<UUID> = []   // iCloud can hold a list twice
         let lists = try context.fetch(FetchDescriptor<ClearList>())
             .filter { $0.isVisibleToCurrentAccount && seen.insert($0.id).inserted }
@@ -26,7 +28,7 @@ enum DeviceExport {
         let recipeNames = Dictionary(recipes.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
 
         var projects: [[String: Any]] = [], meals: [[String: Any]] = [], shopping: [[String: Any]] = [], stays: [[String: Any]] = []
-        var details: [[String: Any]] = [], purposes: [[String: Any]] = [], places: [[String: Any]] = []
+        var details: [[String: Any]] = [], purposes: [[String: Any]] = [], readings: [[String: Any]] = [], places: [[String: Any]] = []
         for list in lists {
             let items = list.items.sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
             if list.isProject || list.wasProject {
@@ -54,6 +56,9 @@ enum DeviceExport {
             if let purpose = list.purpose, !purpose.isEmpty {
                 purposes.append(["list_id": id(list.id), "list": list.name, "purpose": purpose])
             }
+            if let entry = about?.lists[id(list.id)] {
+                readings.append(["list_id": id(list.id), "list": list.name, "read_as": entry.name, "words": entry.words])
+            }
             if let draft = list.stayDraftJSON {
                 stays.append(["trip_id": id(list.id), "trip": list.name, "draft": value(draft)])
             }
@@ -69,6 +74,7 @@ enum DeviceExport {
             "stay_drafts": stays,
             "item_details": details,
             "list_purposes": purposes,
+            "list_readings": readings,
             "item_places": places,
             "pantry": (pantry ?? PantryStore().entries()).map {
                 ["name": $0.name, "quantity": $0.quantity, "noted_on": $0.day]

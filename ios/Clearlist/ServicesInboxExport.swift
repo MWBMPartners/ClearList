@@ -332,7 +332,7 @@ struct InboxExportFiles: Equatable {
 
     // OWNER REVIEW: wording.
     private static let deviceParagraph = """
-    clearlist-device-export.json is plain JSON from this device (and your iCloud): your recipes with their favourites, tags and notes, your projects with their tasks and links, planned meals, what meal plans added to shopping lists, where-to-stay drafts, and what you noted at home.
+    clearlist-device-export.json is plain JSON from this device (and your iCloud): your recipes with their favourites, tags and notes, your projects with their tasks and links, planned meals, what meal plans added to shopping lists, where-to-stay drafts, what ClearList learned your lists are for, and what you noted at home.
     """
 
     private static let inboxParagraph = """
@@ -443,6 +443,7 @@ final class InboxDataModel {
     @ObservationIgnored private let tempDirectory: URL
     @ObservationIgnored private let forgetDevice: @MainActor () -> Void
     @ObservationIgnored private let stopUploads: @MainActor () async -> Void
+    @ObservationIgnored private let withdrawAbout: @MainActor () async -> Void
 
     /// V2's on-device file; nil leaves the download as it was.
     @ObservationIgnored var deviceData: (@MainActor () throws -> Data)?
@@ -450,11 +451,13 @@ final class InboxDataModel {
     init(api: InboxExportAPI? = nil,
          tempDirectory: URL = FileManager.default.temporaryDirectory,
          forgetDevice: @escaping @MainActor () -> Void = { InboxStore.shared.forgetCurrentAccount() },
-         stopUploads: @escaping @MainActor () async -> Void = { await InboxStore.shared.stopCurrentUploads() }) {
+         stopUploads: @escaping @MainActor () async -> Void = { await InboxStore.shared.stopCurrentUploads() },
+         withdrawAbout: @escaping @MainActor () async -> Void = { await ListAboutReader.shared.turnOff() }) {
         self.api = api ?? .live
         self.tempDirectory = tempDirectory
         self.forgetDevice = forgetDevice
         self.stopUploads = stopUploads
+        self.withdrawAbout = withdrawAbout
     }
 
     var isBusy: Bool { phase != .idle }
@@ -505,6 +508,7 @@ final class InboxDataModel {
             fail("ClearList couldn't delete your Smart Inbox data. Nothing was removed. Check your connection and try again.")
             return
         }
+        await withdrawAbout()
         forgetDevice()
         isFailure = false
         message = "Your Smart Inbox data was deleted. What's already filed stays in your lists and trips."

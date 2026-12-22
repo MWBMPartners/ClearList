@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { AI_GATEWAY_VERSION, other, owner, pending, PENNY, queueFixture, stranger } from "./inbox-fixture.mjs";
+import { AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, other, owner, pending, PENNY, queueFixture, stranger } from "./inbox-fixture.mjs";
 
 const HAIKU = "claude-haiku-5-5";
 const LIMITS = { monthly_tasks: 20, task_ceiling_pence: 1, monthly_spend_cap_pence: 20, daily_cap_pence: 100, max_concurrent: 2, tasks_per_minute: 10, calls_per_task: 2 };
@@ -36,8 +36,8 @@ const taskOf = async p => { const r = await p; assert.equal(r.data?.reserved, tr
 
 test("as applied, the new feature refuses everything: no flag, no consent, limits of 0, and each is needed on its own", () => withFixture(async a => {
   await a.setOps({ global_daily_cap_pence: 1000, global_monthly_cap_pence: 1000 });
-  assert.deepEqual((await a.db.query("SELECT * FROM clearlist_ai_feature_limits")).rows.map(({ updated_at, ...r }) => ({ ...r, task_ceiling_pence: Number(r.task_ceiling_pence), monthly_spend_cap_pence: Number(r.monthly_spend_cap_pence) })),
-    [{ feature: "assistant", monthly_tasks: 0, task_ceiling_pence: 0, monthly_spend_cap_pence: 0, daily_cap_pence: 0, max_concurrent: 0, tasks_per_minute: 0, calls_per_task: 0, consent_version: 1 }]);
+  assert.deepEqual((await a.db.query("SELECT * FROM clearlist_ai_feature_limits ORDER BY feature")).rows.map(({ updated_at, ...r }) => ({ ...r, task_ceiling_pence: Number(r.task_ceiling_pence), monthly_spend_cap_pence: Number(r.monthly_spend_cap_pence) })),
+    ["assistant", "lists"].map(feature => ({ feature, monthly_tasks: 0, task_ceiling_pence: 0, monthly_spend_cap_pence: 0, daily_cap_pence: 0, max_concurrent: 0, tasks_per_minute: 0, calls_per_task: 0, consent_version: 1 })));
   assert.equal((await a.db.query("SELECT count(*)::int AS n FROM clearlist_inbox_flags WHERE key LIKE 'purpose:%'")).rows[0].n, 0);
 
   assert.equal(reason(await a.reserve(owner)), "purpose_disabled");
@@ -226,7 +226,7 @@ test("the inbox's ledger answers the same with and without the file", async () =
       return out;
     } finally { await f.db.close(); }
   };
-  const [without, withIt] = [await run(await queueFixture({ skip: [AI_GATEWAY_VERSION] })), await run(await queueFixture())];
+  const [without, withIt] = [await run(await queueFixture({ skip: [AI_GATEWAY_VERSION, LIST_ABOUT_VERSION] })), await run(await queueFixture())];
   assert.deepEqual(withIt, without);
   const said = JSON.stringify(withIt);
   for (const r of ["quota_exhausted", "task_ceiling", "task_not_reserved", "consent_required", "global_daily_cap", "ai_disabled", "invalid_request", "account_unavailable"]) assert.ok(said.includes(r), `the script reaches ${r}`);

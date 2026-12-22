@@ -15,6 +15,7 @@ final class UITestAskService: AskTransport {
     static var isActive: Bool { UserDefaults.standard.bool(forKey: "clearlist.uiTestAsk") }
 
     private var consented = false
+    private var readsLists = false
 
     func post(_ body: [String: Any], timeout: TimeInterval) async throws -> (status: Int, data: Data) {
         var reply: [String: Any] = ["v": 1]
@@ -23,6 +24,12 @@ final class UITestAskService: AskTransport {
         case "status", "consent":
             if op == "consent" { consented = !(body["version"] is NSNull) }
             reply.merge(["available": true, "consent": consented, "consent_version": 1]) { _, new in new }
+        case "lists_status", "lists_consent":
+            if op == "lists_consent" { readsLists = !(body["version"] is NSNull) }
+            reply.merge(["available": true, "consent": readsLists, "consent_version": 1]) { _, new in new }
+        case "lists":
+            let lists = body["lists"] as? [[String: Any]] ?? []
+            reply["lists"] = lists.map { ["id": $0["id"] ?? "", "words": ["weekly shop", "cooking at home"]] as [String: Any] }
         case "ask":
             // `-clearlist.uiTestAskOutage YES`: the question can't get through.
             if UserDefaults.standard.bool(forKey: "clearlist.uiTestAskOutage") { throw URLError(.notConnectedToInternet) }
