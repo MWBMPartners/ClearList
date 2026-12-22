@@ -76,7 +76,8 @@ run_check stay-logic bash "$ios_root/scripts/check-stay.sh"
 run_check destination-logic bash "$ios_root/scripts/check-destinations.sh"
 
 # Things of any kind: their details, dates and reminders, what a list is for, places and the item's page:
-# ItemFactsVectors.json, ItemDatesVectors.json, ListPurposeVectors.json, PlaceMatchVectors.json, ItemDetailsVectors.json.
+# ItemFactsVectors.json, ItemDatesVectors.json, ListPurposeVectors.json, PlaceMatchVectors.json, ItemDetailsVectors.json,
+# TextBlocksVectors.json.
 run_check item-facts-logic bash "$ios_root/scripts/check-item-facts.sh"
 
 # V2's trip copy, trip hub and booking changes: TripCopyVectors.json, TripHubVectors.json and BookingChangeVectors.json.

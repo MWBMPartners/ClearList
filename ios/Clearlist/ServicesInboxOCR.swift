@@ -35,6 +35,14 @@ nonisolated enum InboxOCR {
     /// The whole read of one file gives up after this long.
     static let timeout: TimeInterval = 20
 
+    /// Whether a capture's text is read in blocks: only while the server reads any kind of capture for this person (API_CONTRACT
+    /// §19.4 `universal`). Kept in the App Group, since the share extension reads photos too. Off, the text is V1's to the byte.
+    static var inBlocks: Bool {
+        get { UserDefaults(suiteName: AppGroup.identifier)?.bool(forKey: blocksKey) ?? false }
+        set { UserDefaults(suiteName: AppGroup.identifier)?.set(newValue, forKey: blocksKey) }
+    }
+    static let blocksKey = "clearlist.inbox.universal"
+
     /// The sidecar for the file at `url`, or an empty result. Never throws; honours cancellation.
     /// `codes` (V2): the QR and bar codes on an image are added to its text, as text: nothing is ever opened.
     /// `blocks` (V2): what stands together on the page stays together (`TextBlocks`), instead of every line by its height.

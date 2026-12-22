@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Seeded random inputs for the rules written in both Swift and Kotlin. One JSONL file per engine: {"input": …}."""
-import json, random, sys, datetime
+import json, math, random, sys, datetime
 
 # Unicode that twins tend to read differently: marks, dotted I, sigma, ligatures, emoji, direction marks, other
 # scripts' digits, astral and private-use letters, look-alike case folds, prepended and Hangul letters.
@@ -628,6 +628,40 @@ def place_match(r):
             "results": [{"id": ident(r), "name": pick(r, names + [text(r)]), "aliases": maybe(r, lambda: [pick(r, names)], 0.2) or [], **(point() if r.random() < 0.5 else {"lat": 54.5001, "lon": -3.2})} for _ in range(r.randrange(6))]}
 
 
+
+def text_blocks(r):
+    """Lines in columns of any size, a little out of place, turned and seen from the side."""
+    turn, lean, size = pick(r, [0, 0, 0.03, -0.08, 1.5708, 3.1416]), pick(r, [0, 0, 0.00004]), pick(r, [18, 24, 40.5])
+    rtl = r.random() < 0.15
+    words = ["Rye bread", "Oat milk 1L", "Opening hours", "Doors", "TOTAL", "An evening of slow music by the river", "Plums"] if not rtl else ["לחם שיפון", "מיץ", "סך הכול", "فتح", "شارع النهر ١٢"]
+    values = ["2.40", "£11.46", "10:30", "2 x", "350,00 kr", "Fri 6", "A12", "١٢٫٥"]
+    pieces = []
+
+    def place(words_, x, y, h):
+        w = max(1, len(words_)) * h * 0.55
+        x, y = x + r.uniform(-2, 2), y + r.uniform(-0.1, 0.1) * h
+
+        def at(px, py):
+            py += lean * py * (px - 500)
+            return [round(px * math.cos(turn) - py * math.sin(turn), 1), round(px * math.sin(turn) + py * math.cos(turn), 1)]
+
+        pieces.append([words_, at(x, y) + at(x + w, y) + at(x + w, y + h) + at(x, y + h)])
+
+    y = 40
+    for _ in range(r.randrange(1, 4)):
+        columns, rows, step = r.randrange(1, 4), r.randrange(1, 7), pick(r, [1.3, 1.6, 2.4])
+        kinds = [pick(r, [words, values, words + values]) for _ in range(columns)]
+        for c in range(columns):
+            for i in range(rows):
+                if r.random() < 0.9:
+                    place(pick(r, kinds[c]), 40 + c * pick(r, [330, 330, 420]), y + i * step * size, size * (1.6 if i == 0 and r.random() < 0.3 else 1))
+        y += rows * step * size + pick(r, [10, 40, 90])
+    if r.random() < 0.05:
+        pieces.append([pick(r, ["", " ", "a\nb"]), pick(r, [[], [0] * 8])])
+    r.shuffle(pieces)
+    return {"pieces": pieces}
+
+
 MONTHS = [["January", "Jan"], ["February"], ["March", "Mar"], ["April"], ["May", "mai"], ["June"], ["July"], ["août"], ["Sept"], ["October"], ["مايو"], ["December"]]
 WRITINGS = [{"decimal": d, "group": g, "currency": c, "dateOrder": o, "months": MONTHS, "joins": ["de"], "yes": ["Yes", "Sí"], "no": ["No"], "notUnits": ["th", "pm"],
              "currencies": [{"code": "GBP", "symbols": ["£"], "digits": 2}, {"code": "USD", "symbols": ["$"], "digits": 2}, {"code": "CAD", "symbols": ["$"], "digits": 2}, {"code": "JPY", "symbols": ["¥", "円"], "digits": 0}, {"code": "KWD", "symbols": ["د.ك"], "digits": 3}]}
@@ -656,7 +690,7 @@ def item_details(r):
 ENGINES = {"shape": (shape, 20000), "stay": (stay, 6000), "recipe_parse": (recipe_parse, 40000), "recipe_math": (recipe_math, 20000),
            "recipe_combine": (recipe_combine, 10000), "cook": (cook, 12000), "destination": (destination, 15000), "learning": (learning, 8000),
            "calendar": (calendar, 20000), "tripcopy": (tripcopy, 10000), "triphub": (triphub, 12000), "change": (change, 20000),
-           "item_facts": (item_facts, 15000), "item_dates": (item_dates, 15000), "list_purpose": (list_purpose, 15000), "place_match": (place_match, 20000), "item_details": (item_details, 15000)}
+           "item_facts": (item_facts, 15000), "item_dates": (item_dates, 15000), "list_purpose": (list_purpose, 15000), "place_match": (place_match, 20000), "text_blocks": (text_blocks, 10000), "item_details": (item_details, 15000)}
 
 if __name__ == "__main__":
     out, seed, scale = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])

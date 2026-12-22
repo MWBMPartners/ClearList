@@ -333,6 +333,12 @@ def place_match(i, o):
     yield "more than three to choose from", len(o["options"]) > 3
 
 
+def text_blocks(i, o):
+    kept = [" ".join(p[0].split()) for p in i["pieces"] if len(p[1]) == 8 and p[0].strip()]
+    yield "words lost, added or twice", sorted(" ".join(kept).split()) != sorted(o["text"].split())
+    yield "an empty block", "\n\n\n" in o["text"] or o["text"] != o["text"].strip()
+
+
 def item_details(i, o):
     rows_ = [p for s in o["sections"].values() for p in s]
     yield "a row twice", len(rows_) != len(set(rows_))
