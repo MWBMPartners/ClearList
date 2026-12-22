@@ -34,10 +34,16 @@ public interface RecipeStore {
 
     public suspend fun recipe(id: UUID): Recipe?
 
-    /** Stores [recipe], replacing the one with its id. */
+    /** Stores [recipe] on no list, replacing the one with its id. */
     public suspend fun save(recipe: Recipe)
 
     public suspend fun delete(id: UUID)
+
+    /**
+     * Takes every recipe off its list, so deleting a list keeps its recipes: V2's library (docs/clearlist-v2/ARCHITECTURE.md
+     * A6; iOS `RecipeLibrary.adopt`). For V2 only, when the app starts. Returns how many moved.
+     */
+    public suspend fun adopt(): Int
 }
 
 private val MAPS = MapSerializer(String.serializer(), MapSerializer(String.serializer(), String.serializer()))

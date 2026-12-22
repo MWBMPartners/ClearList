@@ -341,6 +341,9 @@ public object PermanentListCycle {
             costMinor = item.costMinor,
             currency = item.currency,
             travelModeToNext = item.travelModeToNext,
+            // And its meal, or what a meal plan put there (V2).
+            mealJson = item.mealJson,
+            mealShoppingJson = item.mealShoppingJson,
             createdAt = now,
         )
     }

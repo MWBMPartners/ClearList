@@ -77,4 +77,29 @@ class RecipeDaoTest : DatabaseTest() {
             assertEquals(1, recipes.delete(full.id))
             assertNull(recipes.recipe(full.id))
         }
+
+    @Test
+    fun `the library keeps a recipe when its list is deleted, and V1 doesn't`() =
+        runTest {
+            db.clearListDao().upsert(fullList(id(1), ACCOUNT_A).toEntity())
+            db.clearListDao().upsert(bareList(id(2)).toEntity())
+            val structured = full.copy(documentJSON = "{}", sharedRevision = 3)
+            val v1 = full.copy(id = id(32), listAccountScope = PERSONAL_SCOPE, listId = id(2))
+            recipes.upsert(structured)
+            recipes.upsert(v1)
+            db.clearListDao().delete(PERSONAL_SCOPE, id(2))
+            assertNull(recipes.recipe(v1.id))
+
+            val library = RoomRecipeStore(db)
+            assertEquals(1, library.adopt())
+            assertEquals(0, library.adopt())
+            val adopted = structured.copy(listAccountScope = null, listId = null)
+            assertEquals(adopted, recipes.recipe(structured.id))
+            db.clearListDao().delete(ACCOUNT_A, id(1))
+            assertEquals(adopted, recipes.recipe(structured.id))
+
+            // Saved again from the library, it keeps every field and stays on no list.
+            library.save(library.recipe(structured.id)!!)
+            assertEquals(adopted, recipes.recipe(structured.id))
+        }
 }
