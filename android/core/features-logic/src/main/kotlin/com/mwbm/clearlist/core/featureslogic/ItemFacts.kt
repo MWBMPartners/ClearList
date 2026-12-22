@@ -167,9 +167,12 @@ public data class ItemFacts(
         /** An IANA name, or null when the source named none. */
         val zone: String? = null,
         val repeats: Repeats? = null,
+        /** "HH:MM", printed with a date that has no year: [start] has no room for it. [endTime] only beside [time]. */
+        val time: String? = null,
+        val endTime: String? = null,
     ) {
-        public val first: Moment? get() = moment(start)
-        public val last: Moment? get() = moment(end ?: start)
+        public val first: Moment? get() = moment(start, time)
+        public val last: Moment? get() = moment(end ?: start, if (end == null) endTime ?: time else endTime)
 
         /** Both ends are real, equally exact and in order. With no year known, an end before the start is in the next year. */
         public val isValid: Boolean
@@ -177,6 +180,8 @@ public data class ItemFacts(
                 val from = first ?: return false
                 if (repeats != null && repeats.usable == null) return false
                 if (zone != null && BookingShape.zone(zone) == null) return false
+                if ((time != null && from.exact != Exact.DAY_NO_YEAR) || (endTime != null && time == null)) return false
+                if (listOfNotNull(time, endTime).any { it.length != 5 || CivilDate.minutes(it) == null }) return false
                 if (end == null) return true
                 return moment(end)?.exact == from.exact && (from.exact == Exact.DAY_NO_YEAR || end >= start)
             }
@@ -195,6 +200,8 @@ public data class ItemFacts(
                     "start" to RecipeJson.Str(start),
                     "end" to RecipeJson.string(end),
                     "exact" to word(first?.exact),
+                    "time" to RecipeJson.string(time),
+                    "endTime" to RecipeJson.string(endTime),
                     "zone" to RecipeJson.string(zone),
                     "repeats" to
                         repeats?.let { RecipeJson.obj("every" to RecipeJson.int(it.every), "unit" to RecipeJson.Str(it.unit)) },
@@ -213,6 +220,12 @@ public data class ItemFacts(
                 val month = m.month ?: if (last) 12 else 1
                 return CivilDate.day(year, month, m.day ?: if (last) CivilDate.length(month, year) else 1)
             }
+
+            /** [text], with the [time] that stands beside it. */
+            private fun moment(
+                text: String,
+                time: String?,
+            ): Moment? = moment(text)?.let { if (time == null) it else it.copy(minute = CivilDate.minutes(time)) }
 
             public fun moment(text: String): Moment? {
                 NO_YEAR.matchEntire(text)?.destructured?.let { (month, day) ->
@@ -559,10 +572,19 @@ public data class ItemFacts(
                     if (every == null || unit == null) null else Repeats(every, unit).usable
                 }
             val zone = string(rest["zone"])?.takeIf { BookingShape.zone(it) != null }
-            val date = When(start, end, zone, repeats)
+            var date = When(start, end, zone, repeats)
             // An end that isn't text, or words that disagree with the date, make it unreadable, not shorter.
             if ((end == null && rest["end"] != null) || !date.isValid) return null
             if (rest["exact"] != null && string(rest["exact"]) != date.first?.exact?.raw) return null
+            // A time that can't be read, or that isn't needed, stays as it was.
+            date.copy(time = string(rest["time"])).takeIf { it.time != null && it.isValid }?.let {
+                date = it
+                rest.remove("time")
+            }
+            date.copy(endTime = string(rest["endTime"])).takeIf { it.endTime != null && it.isValid }?.let {
+                date = it
+                rest.remove("endTime")
+            }
             listOf("start", "end", "exact").forEach(rest::remove)
             if (repeats != null) rest.remove("repeats")
             if (zone != null) rest.remove("zone")
@@ -1196,9 +1218,34 @@ public data class ItemFacts(
             }
         }
 
+        /**
+         * What the printed words of a date can also mean ("03/04/2027"), while it is only a guess: ask which. The person's answer
+         * is [confirm] or [setDate], and nothing acts on the date before that.
+         */
+        public fun other(date: DateFact): When? = other(date.date, date.basis, date.extra)
+
+        public fun other(field: Field): When? = (field.value as? Value.Date)?.let { other(it.date, field.basis, field.extra) }
+
+        private fun other(
+            date: When,
+            basis: Basis?,
+            extra: RecipeJson.Obj,
+        ): When? {
+            val or = (extra["or"] as? RecipeJson.Obj)?.takeIf { basis == Basis.GUESSED } ?: return null
+            val start = string(or["start"]) ?: return null
+            val isBare = When.moment(start)?.exact == Exact.DAY_NO_YEAR
+            return date
+                .copy(
+                    start = start,
+                    end = string(or["end"]),
+                    time = date.time.takeIf { isBare },
+                    endTime = date.endTime.takeIf { isBare },
+                ).takeIf { it.isValid && it != date }
+        }
+
         public fun shown(date: When): ShownWhen? {
             val start = date.first ?: return null
-            val end = if (date.end == date.start) null else date.end?.let(When::moment)
+            val end = if ((date.end ?: date.start) == date.start && date.endTime == null) null else date.last
             val differs =
                 when {
                     end == null -> null

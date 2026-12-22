@@ -55,12 +55,15 @@ class ItemFactsVectorsTest {
             "refused" to refused.ifEmpty { null },
             "changes" to merge?.let { UniversalVectors.encode(it.changes) },
             "shown" to facts.fields.mapNotNull { ItemFacts.shown(it) }.map { UniversalVectors.encode(it) },
+            "others" to
+                facts.fields.mapNotNull { ItemFacts.other(it) }.mapNotNull { ItemFacts.shown(it) }.map { UniversalVectors.encode(it) },
             "dates" to
                 facts.dates.map { date ->
                     json(
                         "id" to date.id,
                         "role" to date.role?.raw,
                         "when" to ItemFacts.shown(date.date)?.let { UniversalVectors.encode(it) },
+                        "other" to ItemFacts.other(date)?.let(ItemFacts::shown)?.let { UniversalVectors.encode(it) },
                     )
                 },
             "search" to search,
@@ -134,6 +137,8 @@ class ItemFactsVectorsTest {
             o.text("end"),
             o.text("zone"),
             o.obj("repeats")?.let { Json.decodeFromJsonElement<ItemFacts.Repeats>(it) },
+            o.text("time"),
+            o.text("endTime"),
         )
 }
 

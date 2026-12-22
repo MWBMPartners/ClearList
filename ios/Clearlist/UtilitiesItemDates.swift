@@ -84,6 +84,8 @@ nonisolated enum ItemDates {
     /// The last moment counts for these, the first for the others.
     private static let deadlines: Set<ItemFacts.DateRole> = [.ends, .bookBy, .cancelBy, .expires]
     static let maxDaysBefore = 5
+    /// An expiry whose first reminder is further off than this has none unless the person asks for it on the item itself.
+    static let farExpiry = 366 * 86_400
     /// How many turns of a repeating date, the one under way among them, have reminders at once.
     static let turns = 3
     /// "Still time" isn't worth saying with less than this left.
@@ -150,7 +152,10 @@ nonisolated enum ItemDates {
     // MARK: - Reminders
 
     /// Every reminder that should exist from `now` on, soonest first. Nothing for a closed item (ticked or crossed out), nor for
-    /// one that is done or cancelled.
+    /// one that is done or cancelled. Starts, ends, deadlines and dates to be somewhere are for doing something about. An expiry
+    /// may only be printed there, so the list's settings alone don't make one of an expiry that says no more than its year, or
+    /// whose reminder is over a year off (`farExpiry`): it gets one when it is nearer. Whether to offer reminders for an item
+    /// is the same question: offer them when this has any with the settings on.
     static func reminders(item: String, facts: ItemFacts, settings: ReminderSettings, override: ReminderOverride? = nil,
                           closed: Bool = false, since: Int, now: Int, zone: TimeZone) -> [ItemReminder] {
         guard override?.on ?? settings.on, !closed else { return [] }
@@ -159,6 +164,7 @@ nonisolated enum ItemDates {
         let rule = Rule(settings, override, zone)
         let wanted = Set(override?.roles ?? settings.roles)
         let since = min(since, now)
+        let isAsked = override?.on == true || override?.roles != nil
         let all = relevant(facts)
         var found: [(reminder: ItemReminder, until: Int)] = []
         var soon: (reminder: ItemReminder, until: Int)?
@@ -167,6 +173,7 @@ nonisolated enum ItemDates {
             guard let role = date.role, wanted.contains(role.rawValue), !(role == .bookBy && status == .confirmed) else { continue }
             for turn in occurrences(date, now: now, zone) {
                 guard let until = until(turn.date, among: all, zone), let slots = rule.slots(turn.date, until: until) else { continue }
+                if role == .expires, !isAsked, turn.date.when.last?.month == nil || (slots.times.map(\.at).min() ?? now) - now > farExpiry { continue }
                 func reminder(_ kind: String, _ days: Int?, _ at: Int) -> ItemReminder {
                     let name = days.map(String.init) ?? "soon"
                     return ItemReminder(id: "\(prefix(item: item))\(date.id).\(slots.day.filter { $0 != "-" }).\(name)", at: at,
@@ -297,11 +304,15 @@ nonisolated enum ItemDates {
             guard repeats.unit == "year", repeats.every == 1, let last = when.last else { return [] }
             // From a leap year, so 29 February is found again.
             let year = (Int(CivilDate.text(today).prefix(4))! - 1) / 4 * 4
-            when.start = text(year, first.month!, first.day!, nil)
-            if when.end != nil {
+            when.start = text(year, first.month!, first.day!, when.time.map { "T\($0)" })
+            if when.end != nil || when.endTime != nil {
                 let wraps = (last.month!, last.day!) < (first.month!, first.day!)
-                when.end = text(year + (wraps ? 1 : 0), last.month!, last.day!, nil)
+                let day = text(year + (wraps ? 1 : 0), last.month!, last.day!, nil)
+                // "22:00 to 02:00" ends the next morning.
+                let isLate = when.end == nil && when.endTime! <= when.time!
+                when.end = (isLate ? CivilDate.text(CivilDate.day(day)! + 1) : day) + (when.endTime.map { "T\($0)" } ?? "")
             }
+            (when.time, when.endTime) = (nil, nil)
         }
         guard let start = when.first, let startDay = start.day.flatMap({ CivilDate.day(start.year!, start.month!, $0) }) else { return [] }
         // Close to today without counting through every turn, then on to the first that isn't over.
@@ -313,6 +324,7 @@ nonisolated enum ItemDates {
         while out.count < turns, tries < 200 {
             tries += 1
             var next = date
+            (next.when.time, next.when.endTime) = (nil, nil)
             guard let from = shifted(when.start, repeats, turn) else { break }
             next.when.start = from
             if let end = when.end {

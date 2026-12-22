@@ -74,12 +74,15 @@ nonisolated struct ItemFacts: Equatable, Sendable {
         /// "2026", "2026-12", "2026-12-20", "2026-12-20T19:30" or, with no year known, "--12-20".
         var start: String
         var end: String?
+        /// "HH:MM", printed with a date that has no year: `start` has no room for it. `endTime` only beside `time`.
+        var time: String?
+        var endTime: String?
         /// An IANA name, or nil when the source named none.
         var zone: String?
         var repeats: Repeats?
 
-        init(start: String, end: String? = nil, zone: String? = nil, repeats: Repeats? = nil) {
-            (self.start, self.end, self.zone, self.repeats) = (start, end, zone, repeats)
+        init(start: String, end: String? = nil, time: String? = nil, endTime: String? = nil, zone: String? = nil, repeats: Repeats? = nil) {
+            (self.start, self.end, self.time, self.endTime, self.zone, self.repeats) = (start, end, time, endTime, zone, repeats)
         }
     }
 
@@ -297,9 +300,17 @@ nonisolated struct ItemFacts: Equatable, Sendable {
                 return Repeats(every: every, unit: unit).usable
             }
             let zone = copy.take("zone") { $0.stringValue.flatMap { BookingShape.isZone($0) ? $0 : nil } }
-            let when = When(start: start, end: end, zone: zone, repeats: repeats)
+            var when = When(start: start, end: end, zone: zone, repeats: repeats)
             // An end that isn't text, or words that disagree with the date, make it unreadable, not shorter.
             guard copy.rest["end"] == nil, when.isValid else { return nil }
+            // A time that can't be read, or that isn't needed, stays as it was.
+            for key in [\When.time, \When.endTime] {
+                var timed = when
+                timed[keyPath: key] = copy.rest[key == \.time ? "time" : "endTime"]?.stringValue
+                if timed.isValid { when = timed }
+            }
+            if when.time != nil { copy.rest["time"] = nil }
+            if when.endTime != nil { copy.rest["endTime"] = nil }
             if let exact = copy.rest["exact"] {
                 guard exact.stringValue == when.first?.exact.rawValue else { return nil }
                 copy.rest["exact"] = nil
@@ -672,9 +683,24 @@ nonisolated struct ItemFacts: Equatable, Sendable {
         return out
     }
 
+    /// What the printed words of a date can also mean ("03/04/2027"), while it is only a guess: ask which. The person's answer is
+    /// `confirm` or `setDate`, and nothing acts on the date before that.
+    static func other(_ date: DateFact) -> When? { other(date.when, date.basis, date.extra) }
+    static func other(_ field: Field) -> When? {
+        guard case .date(let when) = field.value else { return nil }
+        return other(when, field.basis, field.extra)
+    }
+    private static func other(_ when: When, _ basis: Basis?, _ extra: RecipeJSON.Object) -> When? {
+        guard basis == .guessed, let start = extra["or"]?["start"]?.stringValue else { return nil }
+        let isBare = When.moment(start)?.exact == .dayNoYear
+        let other = When(start: start, end: extra["or"]?["end"]?.stringValue, time: isBare ? when.time : nil,
+                         endTime: isBare ? when.endTime : nil, zone: when.zone, repeats: when.repeats)
+        return other.isValid && other != when ? other : nil
+    }
+
     static func shown(_ when: When) -> ShownWhen? {
         guard let start = when.first else { return nil }
-        let end = when.end == when.start ? nil : when.end.flatMap(When.moment)
+        let end = (when.end ?? when.start) == when.start && when.endTime == nil ? nil : when.last
         return ShownWhen(start: start, end: end, differs: end.map { end in
             start.year != end.year ? "year" : start.month != end.month ? "month" : start.day != end.day ? "day" : "minute"
         }, zone: when.zone, repeats: when.repeats)
@@ -860,12 +886,14 @@ nonisolated extension ItemFacts.Repeats {
 }
 
 nonisolated extension ItemFacts.When {
-    var first: ItemFacts.Moment? { Self.moment(start) }
-    var last: ItemFacts.Moment? { Self.moment(end ?? start) }
+    var first: ItemFacts.Moment? { Self.moment(start, time) }
+    var last: ItemFacts.Moment? { Self.moment(end ?? start, end == nil ? endTime ?? time : endTime) }
 
     /// Both ends are real, equally exact and in order. With no year known, an end before the start is in the next year.
     var isValid: Bool {
         guard let first, repeats == nil || repeats?.usable != nil, zone.map(BookingShape.isZone) ?? true else { return false }
+        guard time == nil || first.exact == .dayNoYear, endTime == nil || time != nil,
+              [time, endTime].allSatisfy({ $0.map { $0.utf8.count == 5 && CivilDate.minutes($0) != nil } ?? true }) else { return false }
         guard let end else { return true }
         return Self.moment(end)?.exact == first.exact && (first.exact == .dayNoYear || !end.utf8.lexicographicallyPrecedes(start.utf8))
     }
@@ -882,6 +910,13 @@ nonisolated extension ItemFacts.When {
         guard let year = m.year else { return nil }
         let month = m.month ?? (last ? 12 : 1)
         return CivilDate.day(year, month, m.day ?? (last ? CivilDate.length(month, of: year) : 1))
+    }
+
+    /// `text`, with the time that stands beside it.
+    private static func moment(_ text: String, _ time: String?) -> ItemFacts.Moment? {
+        var moment = moment(text)
+        if let time { moment?.minute = CivilDate.minutes(time) }
+        return moment
     }
 
     static func moment(_ text: String) -> ItemFacts.Moment? {
@@ -911,7 +946,7 @@ nonisolated extension ItemFacts.When {
 
     fileprivate var pairs: [(String, RecipeJSON?)] {
         [("start", .string(start)), ("end", end.map(RecipeJSON.string)), ("exact", ItemFacts.word(first?.exact)),
-         ("zone", zone.map(RecipeJSON.string)),
+         ("time", time.map(RecipeJSON.string)), ("endTime", endTime.map(RecipeJSON.string)), ("zone", zone.map(RecipeJSON.string)),
          ("repeats", repeats.map { .object(.init([("every", .int($0.every)), ("unit", .string($0.unit))])) })]
     }
 }

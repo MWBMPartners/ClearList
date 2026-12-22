@@ -160,7 +160,8 @@ public object ItemDetailsLayout {
         }
     }
 
-    private fun isShort(date: ItemFacts.When): Boolean = (date.end == null || date.end == date.start) && date.repeats == null
+    private fun isShort(date: ItemFacts.When): Boolean =
+        (date.end == null || date.end == date.start) && date.endTime == null && date.repeats == null
 
     private fun isShort(field: ItemFacts.Field): Boolean =
         width(field.label) <= MAX_HALF &&
@@ -469,9 +470,11 @@ public object ItemDetailsLayout {
         val year = rest.firstOrNull { isNumber(it, 4..4) }
         val day = rest.firstOrNull { isNumber(it, 1..2) }
         if (rest.size == 2) return if (year != null && day != null) whole(year, month, day) else null
-        if (time.isNotEmpty()) return null
-        if (year != null) return whenOf("$year-${month.padStart(2, '0')}")
-        return day?.let { whenOf("--${month.padStart(2, '0')}-${it.padStart(2, '0')}") }
+        if (day != null) {
+            val start = "--${month.padStart(2, '0')}-${day.padStart(2, '0')}"
+            return ItemFacts.When(start, time = time.drop(1).ifEmpty { null }).takeIf { it.isValid }
+        }
+        return if (year != null && time.isEmpty()) whenOf("$year-${month.padStart(2, '0')}") else null
     }
 
     /** An amount of money, or a number with or without its unit. */
