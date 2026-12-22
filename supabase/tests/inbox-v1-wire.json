@@ -31,6 +31,12 @@
         "not_opted_in"
        ],
        "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
        "reuse_trip_id": null,
        "review_only_fields": [],
        "show_both": false,
@@ -107,6 +113,12 @@
         "not_opted_in"
        ],
        "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
        "reuse_trip_id": null,
        "review_only_fields": [],
        "show_both": false,
@@ -200,6 +212,12 @@
         "not_opted_in"
        ],
        "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
        "reuse_trip_id": "id-5",
        "review_only_fields": [],
        "show_both": false,
@@ -767,6 +785,12 @@
        "not_opted_in"
       ],
       "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
       "reuse_trip_id": null,
       "review_only_fields": [],
       "show_both": false,
@@ -886,6 +910,12 @@
        "not_opted_in"
       ],
       "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
       "reuse_trip_id": null,
       "review_only_fields": [],
       "show_both": false,
@@ -1008,6 +1038,12 @@
        "not_opted_in"
       ],
       "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
       "reuse_trip_id": null,
       "review_only_fields": [],
       "show_both": false,
@@ -1120,6 +1156,12 @@
        "not_opted_in"
       ],
       "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
       "reuse_trip_id": null,
       "review_only_fields": [],
       "show_both": false,
@@ -1242,6 +1284,12 @@
        "not_opted_in"
       ],
       "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
       "reuse_trip_id": null,
       "review_only_fields": [],
       "show_both": false,
@@ -1342,6 +1390,12 @@
        "not_opted_in"
       ],
       "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
       "reuse_trip_id": null,
       "review_only_fields": [],
       "show_both": false,
@@ -1443,6 +1497,12 @@
        "not_opted_in"
       ],
       "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
       "reuse_trip_id": null,
       "review_only_fields": [],
       "show_both": false,
@@ -1687,11 +1747,30 @@
  },
  {
   "answer": {
-   "code": "P0002",
-   "detail": null,
-   "hint": "not_found",
-   "message": "Inbox entity not found",
-   "ok": false
+   "data": {
+    "entity": {
+     "created_at": "time",
+     "id": "id-42",
+     "kind": "booking",
+     "origin_action": "id-10",
+     "origin_import": "id-11",
+     "state": "active",
+     "updated_at": "time",
+     "version": 1
+    },
+    "versions": [
+     {
+      "action_id": "id-10",
+      "changed": [],
+      "created_at": "time",
+      "import_id": "id-11",
+      "reasons": [],
+      "relation": "origin",
+      "version": 1
+     }
+    ]
+   },
+   "ok": true
   },
   "step": "history of the hotel"
  },
@@ -1700,7 +1779,7 @@
    "data": {
     "auto_file": false,
     "consent": {
-     "at": "2026-12-22T03:04:58.508+00:00",
+     "at": "time",
      "current_version": 1,
      "given": true,
      "revoked_at": null,
@@ -1780,6 +1859,12 @@
         "not_opted_in"
        ],
        "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
        "reuse_trip_id": "id-5",
        "review_only_fields": [],
        "show_both": false,
@@ -2074,6 +2159,12 @@
         "not_opted_in"
        ],
        "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
        "reuse_trip_id": null,
        "review_only_fields": [],
        "show_both": false,
@@ -2140,6 +2231,12 @@
         "not_opted_in"
        ],
        "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
        "reuse_trip_id": null,
        "review_only_fields": [],
        "show_both": false,

@@ -1,5 +1,6 @@
 // A released app's session with Smart Inbox, as inbox-v1-wire.test.mjs records and replays it (V2 P4-1). Not a test file.
 import { randomUUID } from "node:crypto";
+import "./inbox-test-ref-key.mjs";
 import { flightLd, owner, pageWith } from "./inbox-worker-harness.mjs";
 
 export const concertLd = { "@type": "EventReservation", reservationNumber: "GX4401", reservationFor: { "@type": "MusicEvent", name: "The Lanterns",
@@ -28,7 +29,7 @@ export const rpc = (w, uid) => async (fn, args = {}) => {
   } catch (e) { return { ok: false, code: e.code, message: e.message, hint: e.hint ?? null, detail: e.detail ?? null }; }
 };
 
-const CLOCKS = new Set(["cursor", "server_time", "created_at", "updated_at", "claim_until", "undone_at", "resolved_at", "retain_until"]);
+const CLOCKS = new Set(["cursor", "server_time", "created_at", "updated_at", "claim_until", "undone_at", "resolved_at", "retain_until", "at"]);
 /** [value] with its ids numbered in order of appearance and the database's clock blanked; everything else as answered. */
 export function normalise(value) {
   const ids = new Map();
