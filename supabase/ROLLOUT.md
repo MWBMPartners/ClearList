@@ -2706,8 +2706,8 @@ Order of release:
 4. The flag, for the beta first: `select public.inbox_set_flag('destinations', 'beta', '<operator>', 'p4');`, then `'on'`.
 
 **What the flag changes for someone still on a released app:** where filing by itself is on for them, a booking no longer makes a
-new trip, and an update or cancellation is no longer applied, without asking. Both wait in review, with a reason those apps
-already show. Items with no obvious type may also be read in one AI call instead of two, when they come from a known
+new trip, and an update or cancellation is no longer applied, without asking. Both wait in review like any
+other item. Items with no obvious type may also be read in one AI call instead of two, when they come from a known
 provider's site or mention an appointment or a table booking.
 
 After apply: `select state from clearlist_inbox_flags where key = 'destinations';` answers `off`;
