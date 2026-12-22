@@ -1,0 +1,246 @@
+package com.mwbm.clearlist.feature.groups
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
+import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.TabHeader
+import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.styledCard
+import java.util.UUID
+
+/**
+ * V2's Groups tab (iOS `GroupsHomeView`): each group with its people, lists and what is left, and New Group. A group
+ * opens its existing page ([onOpenGroup]). [tabBar] is the style's own bar, drawn below the content.
+ */
+@Composable
+public fun GroupsHomeScreen(
+    viewModel: GroupsHomeViewModel,
+    onOpenGroup: (UUID) -> Unit,
+    tabBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    // The New Group sheet, then Add Lists for the group it made (as its id), as §5.3 2 has it.
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var emoji by rememberSaveable { mutableStateOf(NEW_GROUP_EMOJI) }
+    var accent by rememberSaveable { mutableStateOf(NEW_GROUP_ACCENT) }
+    var filling by rememberSaveable { mutableStateOf<String?>(null) }
+    var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
+
+    GroupsHomeFrame(
+        state = state,
+        onOpenGroup = onOpenGroup,
+        onNewGroup = {
+            name = ""
+            emoji = NEW_GROUP_EMOJI
+            accent = NEW_GROUP_ACCENT
+            creating = true
+        },
+        tabBar = tabBar,
+        modifier = modifier,
+    )
+    if (creating) {
+        ClearlistBottomSheet(onDismissRequest = { creating = false }) {
+            NewGroupSheet(
+                NewGroupState(name, emoji, accent),
+                onNameChange = { name = it },
+                onEmoji = { emoji = it },
+                onAccent = { accent = it },
+                onCreate = {
+                    viewModel.create(NewGroupState(name, emoji, accent)) { id ->
+                        creating = false
+                        chosen = emptyList()
+                        if (state.eligible.isEmpty()) onOpenGroup(id) else filling = id.toString()
+                    }
+                },
+                onCancel = { creating = false },
+            )
+        }
+    }
+    filling?.let { group ->
+        val id = UUID.fromString(group)
+        val done = {
+            filling = null
+            onOpenGroup(id)
+        }
+        ClearlistBottomSheet(onDismissRequest = done) {
+            AddListsPicker(
+                state.eligible,
+                selected = chosen.map(UUID::fromString).toSet(),
+                onToggle = { list ->
+                    val key = list.toString()
+                    chosen = if (key in chosen) chosen - key else chosen + key
+                },
+                onAdd = {
+                    viewModel.addLists(id, chosen.map(UUID::fromString).toSet())
+                    done()
+                },
+                onSkip = done,
+            )
+        }
+    }
+}
+
+private const val NEW_GROUP_EMOJI = "📁"
+private const val NEW_GROUP_ACCENT = "#007AFF"
+
+/** The tab for [state]. */
+@Composable
+internal fun GroupsHomeFrame(
+    state: GroupsHomeState,
+    onOpenGroup: (UUID) -> Unit,
+    onNewGroup: () -> Unit,
+    tabBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = ClearlistTheme.tokens
+    val newGroup = stringResource(R.string.groups_home_new)
+    Column(modifier.fillMaxSize().background(tokens.colors.canvas).testTag("groups-home")) {
+        TabHeader(stringResource(R.string.groups_home_title)) {
+            StyleIconButton("plus", newGroup, onNewGroup, Modifier.testTag("groups-new"))
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            if (state.groups.isEmpty()) {
+                if (state.loaded) NoGroups(onNewGroup)
+            } else {
+                LazyColumn(
+                    Modifier.widthIn(max = 720.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(state.groups, key = { it.id }) { GroupCardRow(it, onOpenGroup) }
+                }
+            }
+        }
+        if (!tokens.metrics.usesSystemTabBar) tabBar()
+    }
+}
+
+@Composable
+private fun GroupCardRow(
+    row: GroupsHomeRow,
+    onOpen: (UUID) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .styledCard()
+            .clickable(role = Role.Button) { onOpen(row.id) }
+            .semantics(mergeDescendants = true) {}
+            .testTag("groups-row-${row.name}")
+            .heightIn(min = 48.dp)
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(row.emoji, Modifier.clearAndSetSemantics {}, style = appText(26f, colors.text))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            BasicText(
+                row.name,
+                style = appText(17f, colors.text, FontWeight.SemiBold),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            BasicText(
+                stringResource(R.string.groups_home_summary, groupCountText(row.listCount), row.left),
+                style = appText(13f, colors.textSecondary),
+            )
+            if (row.listNames.isNotEmpty()) {
+                BasicText(
+                    row.listNames.joinToString(", "),
+                    style = appText(13f, colors.textTertiary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        row.people?.let { people ->
+            val spoken = pluralStringResource(R.plurals.groups_home_people, people, people)
+            Row(
+                Modifier.clearAndSetSemantics { contentDescription = spoken },
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Symbol("person.2", 13f, colors.textSecondary)
+                BasicText(people.toString(), style = appText(13f, colors.textSecondary))
+            }
+        }
+        Symbol("chevron.right", 12f, colors.textTertiary)
+    }
+}
+
+@Composable
+private fun NoGroups(onNewGroup: () -> Unit) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Symbol("person.2", 36f, colors.textTertiary)
+        BasicText(
+            stringResource(R.string.groups_home_empty_title),
+            Modifier.semantics { heading() },
+            style = appText(22f, colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
+        )
+        BasicText(
+            stringResource(R.string.groups_home_empty_text),
+            style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+        )
+        Spacer(Modifier.height(2.dp))
+        Box(
+            Modifier
+                .clip(CircleShape)
+                .background(colors.cta)
+                .clickable(role = Role.Button, onClick = onNewGroup)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 28.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(stringResource(R.string.groups_home_new), style = appText(16f, colors.onCta, FontWeight.SemiBold))
+        }
+    }
+}

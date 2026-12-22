@@ -32,8 +32,8 @@ class ComponentSourcesTest {
             listOf("chips_suggested", "ViewsComponentsQuickAddChips.swift", "Text(\"Suggested: \")", "Suggested: "),
             listOf("chips_more_ellipsis", "ViewsComponentsQuickAddChips.swift", "Text(\"More…\")", "More…"),
             listOf("chips_more", "ViewsComponentsQuickAddChips.swift", "Text(\"More\")", "More"),
-            listOf("tab_lists", "ViewsComponentsStyleKit.swift", "(\"Lists\", \"list.bullet\")", "Lists"),
-            listOf("tab_analytics", "ViewsComponentsStyleKit.swift", "(\"Analytics\", \"chart.bar\")", "Analytics"),
+            listOf("tab_lists", "UtilitiesShellTab.swift", "case .lists: \"Lists\"", "Lists"),
+            listOf("tab_analytics", "UtilitiesShellTab.swift", "case .analytics: \"Analytics\"", "Analytics"),
             listOf("new_list", "ViewsComponentsStyleKit.swift", "Label(\"New List\", systemImage: \"plus\")", "New List"),
             listOf("add_bar_placeholder", "ViewsListDetailView.swift", "\"Add an item…\"", "Add an item…"),
             listOf("add_bar_placeholder_tint", "ViewsListDetailView.swift", "\"Add something…\"", "Add something…"),
@@ -214,9 +214,13 @@ class ComponentSourcesTest {
         val kit = swift("ViewsComponentsStyleKit.swift")
         assertTrue(kit.contains(".accessibilityIdentifier(\"new-list\")"))
         assertTrue(kit.contains("HapticFeedback.impact(.light)"))
-        ClearlistTab.entries.forEach { tab -> assertTrue(kit.contains("\"${tab.symbol}\")")) }
-        val content = swift("ContentView.swift")
-        assertTrue(content.contains("Label(\"Lists\",     systemImage: \"${ClearlistTab.LISTS.systemSymbol}\")"))
-        assertTrue(content.contains("Label(\"Analytics\", systemImage: \"${ClearlistTab.ANALYTICS.systemSymbol}\")"))
+        // The tabs' words and icons are in one place for both bars (iOS `ShellTab`).
+        val tabs = swift("UtilitiesShellTab.swift")
+        ClearlistTab.entries.forEach { tab ->
+            val name = tab.name.lowercase()
+            assertTrue(name, tabs.contains("case .$name: \"${tab.symbol}\""))
+            assertTrue(name, tabs.contains("case .$name: \"${tab.systemSymbol}\""))
+        }
+        assertTrue(swift("ContentView.swift").contains("Label(tab.title, systemImage: tab.systemBarIcon)"))
     }
 }

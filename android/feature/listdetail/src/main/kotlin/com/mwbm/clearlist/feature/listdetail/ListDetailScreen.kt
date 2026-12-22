@@ -260,6 +260,8 @@ public class ListDetailActions(
     public val onScanBarcode: (() -> Unit)? = null,
     /** More ▸ "Scan Bill" (holiday plan M7): the bill scanner for this list. */
     public val onScanBill: (() -> Unit)? = null,
+    /** V2, a grocery list only: More ▸ View Insights. */
+    public val onViewInsights: (() -> Unit)? = null,
     /** More ▸ "Bills (n)": the list's bills. */
     public val onOpenBills: (() -> Unit)? = null,
     /** More ▸ "Add Expense" (holiday plan M8): a quick expense on this list. */
@@ -294,6 +296,8 @@ public fun ListDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onStartFromTemplate: (() -> Unit)? = null,
+    /** More ▸ View Insights on a grocery list, while V2 is on (null otherwise). */
+    onViewInsights: (() -> Unit)? = null,
     itemDetail: @Composable (
         listId: UUID,
         itemId: UUID,
@@ -532,6 +536,7 @@ public fun ListDetailScreen(
                 onImportRecipe = { currentListId?.let { importingRecipeFor = it.toString() } },
                 onScanReceipt = { currentListId?.let { scanningReceiptFor = it.toString() } },
                 onScanBill = { currentListId?.let { scanningBillFor = it.toString() } },
+                onViewInsights = onViewInsights,
                 onOpenBills = { currentListId?.let { showingBillsFor = it.toString() } },
                 onAddExpense = { currentListId?.let { addingExpenseFor = it.toString() } },
                 onOpenBalances = { currentListId?.let { showingBalancesFor = it.toString() } },
@@ -1302,6 +1307,18 @@ private fun MoreMenu(
                 if (content.offersBudget) {
                     val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
                     add(MenuEntry(title, currency, divided = size == lookStart, onClick = onSetBudget))
+                }
+                // V2: spending is reached from the list it is about (ViewsListDetailView.swift:1301-1307).
+                actions.onViewInsights?.takeIf { content.list.listType == ListType.GROCERY && !content.list.isTemplate }?.let { open ->
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_view_insights),
+                            "chart.bar",
+                            divided = true,
+                            tag = "list-insights",
+                            onClick = open,
+                        ),
+                    )
                 }
                 // Scan Bill and Bills (n), one section (iOS :1204-1219; templates have none).
                 val scanBill = actions.onScanBill?.takeIf { bills.offersScan }

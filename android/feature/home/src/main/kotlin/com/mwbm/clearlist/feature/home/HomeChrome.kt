@@ -257,7 +257,7 @@ private fun NativeToolbarGroup(
  * with the count of what needs the person over its top corner. TalkBack reads "Inbox", then the count ("3 need you").
  */
 @Composable
-private fun InboxToolbarButton(
+internal fun InboxToolbarButton(
     inbox: HomeInbox,
     native: Boolean,
 ) {

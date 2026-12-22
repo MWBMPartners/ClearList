@@ -4,8 +4,10 @@
 // approved or success, a label the server didn't hand out, a value over its bound) rejects the proposal. The server, not
 // the model, says whose data the target is, what the risk is and whether a person must approve.
 //
-// An approval is bound to one person and to the exact proposal: its action, its target's id and revision, and every
-// field. Change any of them and it no longer fits, so the person is asked again. Whoever carries the action out builds the
+// An approval is bound to one person, to the step it was shown as (the request, and the proposal's place in its answer) and
+// to the exact proposal: its action, its target's id and revision, and every field. Change any of them and it no longer
+// fits, so the person is asked again. The step is also what idempotencyKey is made from, so one approval has one key: it
+// can't be sent again as another request. Whoever carries the action out builds the
 // proposal from the target's revision as it stands then, and still checks the person's access and the command's own rules.
 // Pure TypeScript: no network, no logs, and the time is an argument.
 
@@ -23,7 +25,7 @@ export const TARGET_TYPES = ["list", "item", "project", "group", "trip", "recipe
 export type TargetType = (typeof TARGET_TYPES)[number];
 /** Something the request is allowed to name. `revision` is what the server or the device read it at. */
 export type Target = { ref: string; type: TargetType; id: string; revision: string; shared: boolean };
-type Bound = Pick<Target, "type" | "id" | "revision" | "shared">;
+export type Bound = Pick<Target, "type" | "id" | "revision" | "shared">;
 
 // ---------------------------------------------------------------- the allowlist
 
@@ -91,14 +93,16 @@ export type ProposalContext = {
   sources: readonly string[];
   /** Puts placeholders back once a value has passed its checks. */
   map?: PiiMap;
+  /** The words are the person's own (readProposal), so a link, a number or an address in them isn't refused. */
+  own?: true;
 };
 
 /** Plain text of 1 to `max` characters, or null. It is checked as the model wrote it, so a link, an address or markup of the
  *  model's own is refused; a value the person's own placeholder stood for is put back after. */
-function plainText(raw: unknown, max: number, map: PiiMap | undefined): string | null {
+function plainText(raw: unknown, max: number, { map, own }: ProposalContext): string | null {
   if (typeof raw !== "string" || raw.length > max * 4) return null;
   const written = cleanText(raw);
-  if (written === "" || unsafe(written)) return null;
+  if (written === "" || (!own && unsafe(written))) return null;
   const text = map ? cleanText(restore(written, map)) : written;
   return text === "" || Array.from(text).length > max ? null : text;
 }
@@ -131,11 +135,11 @@ function readOne(raw: unknown, ctx: ProposalContext): { ok: true; value: Proposa
       params[name] = bound(t);
     } else if (f.is === "lines") {
       if (!Array.isArray(v) || v.length === 0 || v.length > f.count) return no("bad_value");
-      const lines = v.map((line) => plainText(line, f.max, ctx.map));
+      const lines = v.map((line) => plainText(line, f.max, ctx));
       if (lines.some((line) => line === null)) return no("bad_value");
       params[name] = lines as string[];
     } else {
-      const text = f.is === "text" ? plainText(v, f.max, ctx.map)
+      const text = f.is === "text" ? plainText(v, f.max, ctx)
         : f.is === "choice" ? (typeof v === "string" && f.of.includes(v) ? v : null)
         : f.is === "day" ? (epochDay(v, 2000) !== null ? v as string : null)
         : typeof v === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null;
@@ -168,6 +172,49 @@ export function readProposals(raw: unknown, ctx: ProposalContext): { ok: true; v
   return { ok: true, value };
 }
 
+// ---------------------------------------------------------------- reading a proposal the app sends back
+
+/** Whether `v` is an object with exactly these keys. */
+export const only = (v: unknown, keys: readonly string[]): v is Record<string, unknown> => isObject(v) && Object.keys(v).length === keys.length && keys.every((k) => Object.hasOwn(v, k));
+
+export const RECORD_ID = /^[A-Za-z0-9._:-]{1,100}$/, RECORD_REVISION = /^[A-Za-z0-9._:+-]{1,64}$/;
+
+/** A record as a proposal names it, or null. */
+function readBound(v: unknown): Bound | null {
+  if (!only(v, ["type", "id", "revision", "shared"]) || !TARGET_TYPES.includes(v.type as TargetType) || typeof v.shared !== "boolean") return null;
+  if (typeof v.id !== "string" || !RECORD_ID.test(v.id) || typeof v.revision !== "string" || !RECORD_REVISION.test(v.revision)) return null;
+  return v as Bound;
+}
+
+/** A proposal the app sends back, to approve or after the person edited it: read by the same table as a model's, or null.
+ *  Its risk is worked out again here. It says nothing about approval or access: those are checked after. */
+export function readProposal(raw: unknown): Proposal | null {
+  if (!only(raw, ["action", "target", "params", "risk", "needsApproval", "sources"]) || typeof raw.action !== "string" || !Object.hasOwn(KINDS, raw.action)) return null;
+  const kind: Kind = KINDS[raw.action as Action];
+  if (!only(raw.params, Object.keys(kind.fields)) || (raw.target === null) !== (kind.target === null)) return null;
+  if (!Array.isArray(raw.sources) || !raw.sources.every((s) => typeof s === "string" && /^[A-Z][1-9]\d?$/.test(s))) return null;
+  // Written as a model would, with a label for each record it names.
+  const targets: Target[] = [];
+  const label = (v: unknown): unknown => {
+    const b = readBound(v);
+    if (!b) return v === null ? "" : null;
+    targets.push({ ref: `T${targets.length}`, ...b });
+    return targets[targets.length - 1].ref;
+  };
+  const params = Object.fromEntries(Object.entries(raw.params).map(([k, v]) => [k, kind.fields[k].is === "ref" ? label(v) : v ?? ""]));
+  const read = readOne({ action: raw.action, ...(kind.target ? { target: label(raw.target) } : {}), ...params, sources: raw.sources }, { targets, sources: raw.sources as string[], own: true });
+  return read.ok ? read.value : null;
+}
+
+/** The records a proposal names: its target, then those in its fields. */
+export const boundsOf = (p: Proposal): Bound[] => [p.target, ...Object.values(p.params)].filter((v): v is Bound => isObject(v));
+
+/** `p` with each record it names replaced by what `now` says of it. */
+export function rebound(p: Proposal, now: (b: Bound) => Bound): Proposal | null {
+  const at = (v: ParamValue): ParamValue => isObject(v) ? now(v as Bound) : v;
+  return readProposal({ ...p, target: at(p.target), params: Object.fromEntries(Object.entries(p.params).map(([k, v]) => [k, at(v)])) });
+}
+
 // ---------------------------------------------------------------- approval
 
 /** The same value always gives the same text: keys sorted, nothing left out. */
@@ -197,20 +244,45 @@ const hmacKey = (key: string) => {
   if (typeof key !== "string" || key.length < MIN_KEY_CHARS) throw new Error("approval key too short");
   return crypto.subtle.importKey("raw", utf8(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 };
-const signed = (user: string, expires: number, hash: string) => utf8(`clearlist-approval|${PROPOSALS_VERSION}|${user}|${expires}|${hash}`);
+/** Who was shown a proposal, and where: the request it answered and its place in that answer. */
+export type Step = { user: string; requestId: string; index: number };
+const signed = (step: Step, expires: number, hash: string) => utf8(`clearlist-approval|${PROPOSALS_VERSION}|${canonical(step)}|${expires}|${hash}`);
 
-/** The token `user` holds for having been shown exactly `p`, good for ten minutes from `nowS` (Unix seconds). */
-export async function approvalToken(p: Proposal, user: string, nowS: number, key: string): Promise<string> {
+/** The token `step.user` holds for having been shown exactly `p` there, good for ten minutes from `nowS` (Unix seconds). */
+export async function approvalToken(p: Proposal, step: Step, nowS: number, key: string): Promise<string> {
   const expires = Math.floor(nowS) + APPROVAL_TTL_S;
-  return `v${PROPOSALS_VERSION}.${expires}.${hex(await crypto.subtle.sign("HMAC", await hmacKey(key), signed(user, expires, await proposalHash(p))))}`;
+  return `v${PROPOSALS_VERSION}.${expires}.${hex(await crypto.subtle.sign("HMAC", await hmacKey(key), signed(step, expires, await proposalHash(p))))}`;
 }
 
-/** Whether `token` approves exactly `p` for `user`. `p` must hold the target's revision as it stands now. `mismatch` covers a
- *  changed field, target or revision, another person's token and a forged one: each needs a fresh approval. */
-export async function checkApproval(token: unknown, p: Proposal, user: string, nowS: number, key: string): Promise<"ok" | "expired" | "mismatch"> {
+/** Whether `token` approves exactly `p` at `step`. `p` must hold the target's revision as it stands now. `mismatch` covers a
+ *  changed field, target or revision, another request or place, another person's token and a forged one: each needs a fresh
+ *  approval. */
+export async function checkApproval(token: unknown, p: Proposal, step: Step, nowS: number, key: string): Promise<"ok" | "expired" | "mismatch"> {
   const m = typeof token === "string" ? /^v1\.(\d{1,12})\.([0-9a-f]{64})$/.exec(token) : null;
   if (!m) return "mismatch";
   const expires = Number(m[1]), mac = Uint8Array.from(m[2].match(/../g)!, (h) => parseInt(h, 16));
-  if (!await crypto.subtle.verify("HMAC", await hmacKey(key), mac, signed(user, expires, await proposalHash(p)))) return "mismatch";
+  if (!await crypto.subtle.verify("HMAC", await hmacKey(key), mac, signed(step, expires, await proposalHash(p)))) return "mismatch";
   return nowS < expires ? "ok" : "expired";
+}
+
+// ---------------------------------------------------------------- undo
+
+/** What puts back an action the server carried out. The device keeps it; nothing is stored. */
+export type Undo = { action: Action; target: string; undo: unknown };
+export const UNDO_TTL_S = 86_400;
+const undoSigned = (user: string, body: string) => utf8(`clearlist-undo|1|${user}|${body}`);
+
+/** The token `user` holds to undo one action, good for a day from `nowS`. */
+export async function undoToken(u: Undo, user: string, nowS: number, key: string): Promise<string> {
+  const body = `${Math.floor(nowS) + UNDO_TTL_S}.${hex(utf8(JSON.stringify({ action: u.action, target: u.target, undo: u.undo })).buffer as ArrayBuffer)}`;
+  return `u1.${body}.${hex(await crypto.subtle.sign("HMAC", await hmacKey(key), undoSigned(user, body)))}`;
+}
+
+/** What `token` undoes, if this server gave it to `user`. */
+export async function readUndo(token: unknown, user: string, nowS: number, key: string): Promise<Undo | "expired" | "mismatch"> {
+  const m = typeof token === "string" ? /^u1\.((\d{1,12})\.((?:[0-9a-f]{2}){1,16000}))\.([0-9a-f]{64})$/.exec(token) : null;
+  if (!m) return "mismatch";
+  const bytes = (h: string) => Uint8Array.from(h.match(/../g)!, (x) => parseInt(x, 16));
+  if (!await crypto.subtle.verify("HMAC", await hmacKey(key), bytes(m[4]), undoSigned(user, m[1]))) return "mismatch";
+  return nowS < Number(m[2]) ? JSON.parse(new TextDecoder().decode(bytes(m[3]))) as Undo : "expired";
 }

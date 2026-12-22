@@ -1,9 +1,12 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
 import com.mwbm.clearlist.core.featureslogic.ShiftLaterPlans
+import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TravelMode
+import com.mwbm.clearlist.core.featureslogic.V2Flags
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -293,6 +296,20 @@ public class AppSetting<T> private constructor(
          */
         internal val INBOX_SMART_FILING: AppSetting<Boolean> = bool("clearlist.inbox.smartFiling", false, backedUp = false)
 
+        /** ClearList V2's tabs (iOS `V2Flags.shellKey`, UtilitiesShellTab.swift): off by default; read through [V2Switch]. */
+        public val V2_SHELL: AppSetting<Boolean> = bool(V2Flags.SHELL_KEY, false)
+
+        /** The screen V2 opens on (iOS `StartScreen.key`, UtilitiesShellTab.swift). Unknown → Lists. */
+        public val V2_START_SCREEN: AppSetting<StartScreen> =
+            choice(StartScreen.KEY, StartScreen.LISTS, StartScreen::fromRaw) { it.raw }
+
+        /**
+         * What the person hid, dismissed or put off on V2's Home, and which lists they open, read and written through
+         * [HomeFeedStore] only (iOS `HomeFeedPrefs.key`, UtilitiesHomeFeed.swift). The account's ids and names: cleared whenever
+         * an account leaves.
+         */
+        internal val HOME_FEED: AppSetting<String> = text(HomeFeedPrefs.KEY, "")
+
         /** Every setting, in the order above. */
         public val ALL: List<AppSetting<*>> =
             listOf(
@@ -337,6 +354,9 @@ public class AppSetting<T> private constructor(
                 AI_HINT_ANALYTICS_DISMISSED,
                 LEAVE_PROMPT_DISMISSED,
                 LOCATION_REQUESTED_ALWAYS,
+                V2_SHELL,
+                V2_START_SCREEN,
+                HOME_FEED,
             )
 
         private val byKey: Map<String, AppSetting<*>> by lazy { ALL.associateBy { it.key } }

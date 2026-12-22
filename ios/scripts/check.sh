@@ -84,6 +84,9 @@ run_check project-logic bash "$ios_root/scripts/check-projects.sh"
 # The commands understood with no AI (ClearList V2 P3-4): NativeCommandVectors.json.
 run_check command-logic bash "$ios_root/scripts/check-commands.sh"
 
+# What goes with a question to Ask ClearList (V2 P5-1): AskContextVectors.json.
+run_check ask-context bash "$ios_root/scripts/check-ask-context.sh"
+
 # Every widget and Live Activity #Preview, and the in-app gallery, compile; no simulator is booted.
 run_check widget-debug-build xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \

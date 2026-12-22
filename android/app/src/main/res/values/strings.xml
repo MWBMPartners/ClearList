@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The app's name (the launcher label) is :core:designsystem's app_name, the one place it is set. -->
-    <!-- The tabs (ContentView.swift:62, :71; ViewsComponentsStyleKit.swift:20). -->
+    <!-- UtilitiesShellTab.swift:24 -->
     <string name="tab_lists">Lists</string>
+    <!-- UtilitiesShellTab.swift:25 -->
     <string name="tab_analytics">Analytics</string>
+    <!-- UtilitiesShellTab.swift:26 -->
+    <string name="tab_home">Home</string>
+    <!-- UtilitiesShellTab.swift:27 -->
+    <string name="tab_groups">Groups</string>
 
     <!-- A join that couldn't happen (ContentView.swift:198-205, :691, :711). -->
     <string name="join_failed_title">Couldn\'t Join List</string>

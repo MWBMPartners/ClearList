@@ -308,4 +308,7 @@
     <string name="receipt_open_split">Open Split</string>
     <!-- ViewsGrocerySplitSheet.swift:223 -->
     <string name="receipt_already_split_ok">OK</string>
+
+    <!-- ViewsSettingsView.swift:635 -->
+    <string name="analytics_insights_title">Insights</string>
 </resources>

@@ -3126,6 +3126,118 @@ The account export (§12) gains a last section, `project_links`: links the user 
 
 Next step, progress, who has what, and the budget are pure functions of what the device already holds: `ios/Clearlist/UtilitiesProjectSummary.swift`, checked by `ios/ClearlistTests/ProjectVectors.json`. Android ports the code and runs the same file. The rules are in the Swift file's header.
 
+---
+
+## 15. Smart Inbox: choosing a destination (ClearList V2; migration `20261225100000`, NOT applied to any database)
+
+For apps that let the person choose where a captured item is saved. Released apps keep the contract in
+`docs/universal-inbox/CONTRACT.md`: `inbox_state` and the four writers answer what they always did, byte for byte
+(`supabase/tests/inbox-v1-wire.json`), whether the flag is on or off and whatever a newer app does beside them. Everything
+here waits for the server flag `destinations`. All calls are `POST /rest/v1/rpc/<name>` as the signed-in person.
+
+**The rule for the app:** use §15.1 instead of `inbox_state`, and §15.2 instead of `inbox_decide('confirm'|'correct')` +
+`inbox_claim_apply`, for actions that take a destination. `dismiss`, `needs_review`, `inbox_undo`, and every call for
+`trip.update_plans`, `trip.cancel_plans`, `receipt.refund` and `bill.draft_split` stay as they are. Undo is always
+`inbox_undo`.
+
+### 15.1 `inbox_state_v2(p_since text = null, p_limit int = 100, p_contract int = 2) → json`
+
+Send the highest contract the app reads. The answer is `inbox_state`'s, with `v: 2` (never above what was asked),
+`destinations` (whether choosing is available to this person now) and these additions. If `destinations` is false, use the
+older flow. A server without the migration answers `404 PGRST202`: use `inbox_state`.
+
+On each **import**:
+
+```json
+{"details": {"type": "event", "subtype": "concert", "provider": "ticketmaster", "provider_claimed": false, "cancels": false,
+   "cancel_by": "2027-03-01 18:00 Europe/London", "cancel_by_zone_assumed": true, "sent_at": "2026-12-01T10:15:00+00:00",
+   "shape": {"input": {}, "result": {}}, "facts": [{}]},
+ "booking": {"entity": "<uuid>", "import_id": "<uuid>", "action_id": "<uuid>", "origin_action": "<uuid>", "sent_at": null,
+   "captured_at": "…", "plans": [{"plan": "<uuid>", "cancelled": false, "said": {}}]}}
+```
+
+| Field | Meaning |
+|---|---|
+| `details` | null for an item read before the flag was on: treat it as `notSure` |
+| `type` | `travel`, `event`, `appointment`, `shopping`, `receipt`, `recipe`, `link`, `document`, `notSure` (the apps' `DestinationItemType`) |
+| `subtype` | null, or `flight`, `train`, `coach`, `ferry`, `hotel`, `carHire`, `concert`, `theatre`, `sport`, `cinema`, `restaurant`, `appointment`, `delivery`, `other`, `invoice`, `place`. Read an unknown one as none |
+| `provider`, `provider_claimed` | a code from the server's table. `claimed`: only a "From:" line says so, which anyone can write. Say "says it is from", never "from" |
+| `cancel_by`, `sent_at` | only when the source states it. `cancel_by_zone_assumed`: no zone was printed, so say the time is taken as local |
+| `shape.input` | `BookingShape`'s input without `trips`. **Run the app's own engine on it with all the person's trips**: the server sees shared ones only |
+| `shape.result` | the server's answer with those shared trips. Use it only if the app can't run its own |
+| `facts` | one `BookingFacts` per booking read, with `plan`, the id it would be filed under |
+| `booking` | what the last confirmation **the person filed** for this booking said; null if none. `said` has `BookingFacts`' names, without zones (`BookingChange` accepts a missing zone). When `sent_at` is null use `captured_at` |
+
+After an item's text is deleted (retention), `shape` is null and `facts` is empty; the rest stays.
+
+On each **action**:
+
+| Field | Meaning |
+|---|---|
+| `apply` | `{kind, payload}`: **what to file.** `kind` is the action's own, or `event.create`, whose payload is `{new_ids: {events: [uuid]}, events: [plan]}`, one id per event, each event shaped as a plan. The action's own `kind` stays `trip.add_plans` |
+| `destination` | null until chosen; then `{calendar, kind, id, shared, checked, calendar_outcome, calendar_at}`. `checked: false`: the server doesn't know this id, so the app checks it |
+| `asked_again` | null, or the choice that was handed back: `{calendar, kind, id, reason, at}`, `reason` one of `gone`, `archived`, `view_only`, `wrong_kind`, `cancelled`, `failed`. Say why and ask |
+| `undo` | null until filed; then `{records, calendar_stays}`. `calendar_stays`: say that an entry may still be in the phone's calendar and that ClearList can't remove it |
+
+An action that is `applying` or `applied` with a `destination` must never go down the older filing path.
+
+### 15.2 `inbox_choose(p_action uuid, p_version int, p_device uuid, p_destination json, p_payload json = null) → json`
+
+The person's choice. In one step it checks the target, stores the choice, confirms the action (or corrects it with
+`p_payload`, in the shape of `apply.payload`) and claims it for this device for 24 hours.
+
+`p_destination` is `{"calendar": bool, "kind": "list"|"group"|"project"|"trip"|"newTrip"|null, "id": uuid|null}`: the calendar,
+one place in ClearList, or both. `id` goes with every kind but `newTrip`. Any other key is refused; never send a name.
+`calendar` and `newTrip` are for `trip.add_plans` actions only.
+
+- Answers `{action, import, unresolved}`, shaped as in 15.1. File `action.apply` at `action.destination`, under the ids given,
+  then call 15.4.
+- **A new trip is made only for `newTrip`.** Preselecting it is a suggestion; the tap is the person's.
+- The same call again from the same device is safe and answers the action as it is now.
+- **Online only.** Don't queue a choice; queue the acknowledgement.
+
+### 15.3 `inbox_resume(p_action, p_device)` and `inbox_release(p_action, p_device, p_reason)`
+
+- **`inbox_resume`**: call it before filing a choice left over from an earlier launch, on this device or (after the 24 hours)
+  another. The target is checked again. If it can't be saved to, the answer is the action back in `proposed` with
+  `asked_again` set, not an error. Before adding anything, look for the records by id: another device may have added them.
+- **`inbox_release`**: this device can't file it (`reason` as in `asked_again`). The item goes back to be asked.
+
+### 15.4 `inbox_ack_choice(p_action uuid, p_device uuid, p_applied json = null, p_calendar text = null) → json`
+
+`p_applied` is `{id: fingerprint}`, as for `inbox_ack_applied`; for `event.create` the ids are the events'. A trip id is refused
+unless `newTrip` was chosen. `p_calendar`, only when the calendar was chosen:
+
+| Value | Send it when |
+|---|---|
+| `saved`, `cancelled` | iOS: what `EKEventEditViewController` reported |
+| `opened` | Android: the calendar was opened. That is all it knows |
+
+- The calendar alone needs `p_calendar`. `cancelled` then files nothing and asks again. With a list too, the list is filed.
+- The outcome may come in a second call, after the records. It only becomes surer: `cancelled`, `opened`, `saved`.
+- Queue it when offline and send it whenever the app is back; a repeat is safe. `invalid_state` means the item was decided
+  again meanwhile: drop the call and leave the records alone.
+
+### 15.5 `inbox_autonomy() → json` and `inbox_set_autonomy(p_type text, p_level text) → json`
+
+Both answer `[{type, level, can_file}]` for all nine types. `level` is null (not set: today's behaviour), `ask` (always ask, with
+nothing preselected), `suggest` (one tap accepts) or `auto`. `auto` only where `can_file` is true: `travel`, `receipt`,
+`recipe`. **`auto` turns nothing on**: `inbox_settings.auto_file` and every other gate still decide, so say so beside it.
+`ask` and `suggest` hold back an item that would have filed by itself; the app does the rest. Null resets.
+
+### 15.6 Refusals
+
+Those of the older device RPCs (`docs/universal-inbox/CONTRACT.md`), and:
+
+| Code | `hint` | When |
+|---|---|---|
+| `P0001` | `unavailable` | choosing is off for this person. A choice already being filed can still finish |
+| `P0001` | `destination_unavailable` | the target can't be saved to now; `details` is `{"reason": "gone"\|"archived"\|"view_only"\|"wrong_kind"}`. Nothing changed: ask again. `gone` covers deleted and no longer shared, on purpose |
+| `P0001` | `not_chosen` | the action has no choice being filed; `details.state` says where it is |
+| `P0001` | `claimed` | also an older call on a chosen action, from another device |
+
+---
+
 ## 16. Recipes, planned meals and cooking together (ClearList V2; migrations `20261226100000` and `20261226110000`, NOT applied to any database)
 
 Design: `docs/clearlist-v2/ARCHITECTURE.md` A6. Tests: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`. Release order: `supabase/ROLLOUT.md`. No released app calls or sends any of this. Both apps store and sync §16.1; neither calls the RPCs yet.
@@ -3287,3 +3399,135 @@ No message holds any of the content. Anon answers `42501` without a hint. A serv
 - The account export (§12) gains, after `project_links`, the sections `recipe_documents` (the caller's own, whole), `cooking_sessions` (those they started, with the plan), `cooking_cooks` and `cooking_events` (their own rows). `meal` and `meal_shopping` come with `items`. Someone else's `recipe_share` isn't included.
 - Account deletion takes the person's recipes, their links and the sessions they started. A plan handed to a new owner keeps its meals; those of a deleted recipe show their names.
 - The 30-day scrub of deleted items empties both values.
+
+---
+
+## 17. Ask ClearList (ClearList V2; Edge function `assistant`, migration `20261227100000`; NOT deployed, NOT applied)
+
+`POST /functions/v1/assistant`, `Authorization: Bearer <session>`, one JSON object of at most 262,144 bytes. Unknown keys are refused at every level. Source: `supabase/functions/assistant/`, `supabase/functions/_shared/ai/`. Only a question that `NativeCommand` didn't understand comes here.
+
+### 17.1 Ops
+
+| `op` | Other keys | Answer (200, all with `v: 1`) |
+|---|---|---|
+| `status` | none | `available`, `consent`, `consent_version` |
+| `consent` | `version`: the wording's version, or `null` to withdraw | as `status` |
+| `ask` | `request`, `picked` | the result (§17.3), with `approvals` |
+| `revise` | `requestId`, `index`, `proposal`, `timeZone` | `proposal`, `approval` |
+| `approve` | `requestId`, `index`, `proposal`, `token`, `timeZone` | `state`, `undo`, `key` |
+| `undo` | `undo` | `state`, `kept` |
+
+- **`status`.** Show Ask only while `available` is true. It gives no reason, limit or use. A 404, any error or no network: hide Ask.
+- **`consent`.** Show the wording for `consent_version` and send that number. An older or newer number is `invalid_request`. When `consent` is false, ask again: the version may have moved. Withdrawing works while Ask is off, and takes effect at the next call, including one already being prepared.
+
+### 17.2 `ask`
+
+`request`:
+
+```json
+{ "schemaVersion": 1, "requestId": "<uuid>", "commandId": "<uuid>", "purpose": "assistant.command",
+  "command": "What is left to buy?",
+  "context": [{ "ref": "L1", "type": "list", "id": "<id>", "revision": "<text>", "shared": true, "title": "Groceries", "lines": ["Milk", "Eggs [done]"] }],
+  "evidence": [{ "ref": "E1", "text": "..." }],
+  "day": "2026-12-22", "timeZone": "Europe/London", "locale": "en-GB" }
+```
+
+- `picked`: the ids of the shared lists, groups, projects and trips the person chose for this question (at most 30). A stop counts when its trip is picked. A shared record outside them is `422 list_not_picked`.
+- UUIDs are lower case. `commandId` is the question: it is answered, and counted, at most once. Keep it for a retry: a question that failed can be asked again with the same id. The answer isn't stored, so if only the reply was lost the repeat says `already_answered`, and asking again takes a new id and counts again. `requestId` is this attempt.
+- Limits: command 2,000 characters; 30 records of 100 lines, 300 characters a line, title 200; 4 documents of 30,000; and in total 24,000 characters of records and 40,000 of documents, counted again after placeholders. `AskContext` keeps well inside them.
+- `type`: `list`, `item`, `project`, `group`, `trip`, `recipe`, `person`, `capture`. `ref`: a capital letter except E, then 1 to 99.
+
+**A shared record's words come from the database, not from the request.** The server reads each one again as the caller. It uses the title, and for each line only the item the line names and only the kinds of detail the line has. An item that has gone or was renamed is left out. A record sent as private that the server finds is shared is treated as shared, so it needs picking too.
+
+**A record that lives only on the device** is taken as sent and stays marked private. Its proposals never touch the server's rows.
+
+**A line** is `Milk`, or `Milk [done; due 2026-06-01; for Sam; day 2026-06-02; time 19:00; ref AB12; price 3.50 GBP; at 1 High St; note oat]` with any of those details in that order. A line of only brackets is the record's own: `[starts 2026-06-01; ends 2026-06-08; place Rome]`. In an item's name `[` and `]` are written `(` and `)`.
+
+### 17.3 The result
+
+`schemaVersion`, `requestId`, `kind` (`answer`, `clarification`, `action_proposals`, `insufficient_evidence`), `text`, `fields` (`name`, `value`, `source`, `quote`), `proposals`, `missing`, `contradictions`, `sources`, and `approvals`: one entry for each proposal, a token or `null` for one that only reads.
+
+A proposal: `{ action, target, params, risk, needsApproval, sources }`. `target` and any reference in `params` are `{ type, id, revision, shared }`. `risk` is `read`, `private` or `shared`, set by the server. The actions are in `proposals.ts` `KINDS`. None deletes, shares, invites, pays or sends a message.
+
+### 17.4 Approve
+
+Show the proposal; send it back unchanged with its token, its `requestId` and its `index` (its place in `proposals`). A token lasts 10 minutes and covers that person, request, place, target, revision and every field. After an edit, call `revise` first and show what it returns: it carries the target's revision as it is now.
+
+| `state` | Meaning |
+|---|---|
+| `done` | the server carried it out, now or at an earlier try of this approval |
+| `device` | it still stands, and **the app must do it** (see below) |
+| `pending` | a tick that waits for an admin |
+| `already` | it was so already |
+| `changed` | the target, or a record it names, has changed since it was shown. Show it again |
+| `not_found` | not there for the caller, or the assignee isn't on the list |
+| `read_only` | the caller may only view it |
+| `refused` | the list's rules don't allow it |
+| `dates` | the trip would end before it starts, or last over a year |
+| `needs_app` | the trip has stops, or plans on a day being dropped: open Trip Details |
+
+**The server carries out**, on a shared list, trip, group or project: `item.add`, `item.mark`, `assignment.propose`, and `trip.change` of `title`, `start_day` and `end_day`. It writes as the caller, so RLS and the List Rules apply. The rows arrive over Realtime like any other write, **but §4.3 drops them on the caller's own devices as their own echo**, and this device never wrote them. So fetch the list again after `done` or `pending`, and after an undo.
+
+**The app does everything else** (`device`): anything new, reminders, recipes, meal plans, filing, a trip's destination or note, and anything private. For these the server guarantees only that the token is genuine, unexpired and for exactly this proposal, person and place, and that each shared record it names is still there for them at the revision shown. It does not know whether a private record still matches, whether the app applied the change, or whether it did so once. So the app must:
+
+1. compare a private target's revision with what it holds, and show the proposal again if it differs;
+2. record `key` (64 hex characters, the same for every repeat of one approval) with the change, and do nothing if it is already there;
+3. use its ordinary commands, with their own permission checks;
+4. provide its own undo.
+
+**Double tap or lost reply:** send the same call again. It is carried out once.
+
+### 17.5 Undo
+
+`undo` in the answer is a token to keep on the device; it lasts 24 hours and works for that person only. It works while Ask is off and after consent is withdrawn. Nothing newer is ever overwritten.
+
+| Action | Puts back | Limits |
+|---|---|---|
+| `item.add` | removes the items it added | Items changed since, or that the rules keep, stay: `partly`, or `changed` when all of them do |
+| `item.mark` | the tick as it was | Only if nobody has changed the item since. A `pending` tick has no undo here: withdraw it as usual |
+| `assignment.propose` | who had it before | Only if the item is unchanged since. Someone who has left isn't put back. Notifications already sent stay sent. No undo after a repeat |
+| `trip.change` | the title or dates before | Only if the trip is unchanged since. No undo after a repeat |
+
+`state`: `undone`, `partly`, `changed`, `refused`, `not_found`. `kept` is the number of added items that stay; 0 for every other action.
+
+### 17.6 Refusals
+
+`{ error, code }`. `error` is not for display.
+
+| Status | `code` | What the app does |
+|---|---|---|
+| 401 | (none) | the usual session refresh |
+| 400 | `invalid_body` | a bug |
+| 403 | `ask_unavailable` | hide Ask |
+| 403 | `consent_required`, with `consent_version` | show the wording |
+| 403 | `account_unavailable` | the account is being deleted |
+| 404 | `not_found` | a record isn't theirs, was taken away, was deleted or never existed: one answer |
+| 409 | `approval_expired`, `approval_invalid` | show the proposal again (`revise`) |
+| 409 | `undo_expired`, `undo_invalid` | say it can't be undone here |
+| 409 | `in_progress`, `already_answered` | wait; or ask again with a new `commandId` |
+| 413 | `body_too_large`, `too_large` | send less |
+| 422 | `invalid_request` | a bug, or an unknown time zone |
+| 422 | `list_not_picked` | ask whether that shared list may be used |
+| 422 | `cannot_send` | the text holds something that may not be sent, such as a card number |
+| 422, 502 | `no_answer` | say there is no answer |
+| 429 | `limit_reached` | the person's own month is used up |
+| 429 | `rate_limited`, with `retryAfter` and `Retry-After` | wait |
+| 503 | `paused` | resting for everyone; try later |
+| 503, 504 | `try_again` | try again with the same `commandId` |
+| 500 | (none) | try again |
+
+A refusal before the question is counted costs nothing.
+
+### 17.7 `AskContext` (on the device)
+
+`ios/Clearlist/UtilitiesAskContext.swift` and `AskContext.kt` in `:core:features-logic` choose what goes with a question. Both run `ios/ClearlistTests/AskContextVectors.json`. Pure; English only.
+
+- **`send`**: `records` (the request's `context`), `picked`, `shows` and `leftOut`. **Show `shows`, with the records' titles and lines, and send only after the person says so.**
+- **`which`**: ask which is meant: `same` (several of that name), `unsure` (only something like it), `shared` (the shared list on screen: may it be sent?) or `none`. Run it again with the answer in `pickedIDs`.
+- **`no`**: `empty` or `tooLong`.
+
+Only what is named, picked or on screen goes. Notes, booking references, prices, addresses and who has what go only when the question is about them. Attachments and links never go. **The wording must not promise that names or other details are removed: say that they may be shared with Anthropic.**
+
+### 17.8 RPCs behind it
+
+`clearlist_assistant_look_up`, `clearlist_assistant_apply` and `clearlist_assistant_undo` run as the caller and are the function's; apps don't call them. `clearlist_ai_feature_status` and `clearlist_assistant_names` are the service role's. No table, column or export section is added: questions, answers and approvals aren't stored. The use record and the consent are in §12's export (`ai_consents`, `ai_spend`).

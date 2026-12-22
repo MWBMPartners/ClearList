@@ -12,7 +12,7 @@ import {
   withRuleFields,
 } from "../functions/_shared/inbox/rules.ts";
 import { patch } from "./schema-fixture.mjs";
-import { ACTORS, catalog, other, owner, pending, RULE_INTERNAL, RULE_RPCS, RULE_SERVICE_RPCS, RULE_TABLES, RULE_TRIGGER_FUNCTIONS, RULES_VERSION,
+import { ACTORS, catalog, DESTINATIONS_VERSION, other, owner, pending, RULE_INTERNAL, RULE_RPCS, RULE_SERVICE_RPCS, RULE_TABLES, RULE_TRIGGER_FUNCTIONS, RULES_VERSION,
   rulesFixture, stranger, tripAiFixture } from "./inbox-fixture.mjs";
 
 async function withFixture(fn) {
@@ -108,7 +108,7 @@ test("catalog: the rule tables are owner-read only behind the active-account pol
 }));
 
 test("non-destructive: the file only adds (every existing object, definition, policy and grant is unchanged)", async () => {
-  const before = await tripAiFixture({ skip: [RULES_VERSION] });
+  const before = await tripAiFixture({ skip: [RULES_VERSION, DESTINATIONS_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];

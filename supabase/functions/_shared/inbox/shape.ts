@@ -2,7 +2,8 @@
  * What kind of thing a captured booking is (V2 brief §2.8): the server's twin of the apps' BookingShape
  * (ios/Clearlist/UtilitiesBookingShape.swift, Android BookingShape.kt), with the same answers on
  * ios/ClearlistTests/BookingShapeVectors.json. Every answer is a suggestion; nothing is filed here. Pure: no network,
- * no clock. The input may be anything: a wrong-typed field is read as missing. Not wired into the inbox yet.
+ * no clock. The input may be anything: a wrong-typed field is read as missing. The worker's answer is stored by details.ts;
+ * the app runs its own again, with the trips only it knows.
  */
 
 export type ShapeChoice = { kind: "joinTrip" | "newTrip" | "event"; tripId?: string };

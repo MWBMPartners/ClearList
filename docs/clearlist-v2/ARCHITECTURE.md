@@ -105,9 +105,9 @@ V1 has three functions that build their own Anthropic requests, and only the inb
 | `proposals.ts` | The allowlist of 11 actions, their exact fields, and the approval token |
 
 - **An unknown purpose, model or price is refused before any call.** So is a body that isn't exactly the shape its purpose declares. The check runs inside the client, so retries, token counts and batches pass through it too.
-- **The inbox didn't move.** `supabase/tests/ai-inbox-wire.json` holds a hash of 894 raw requests recorded from the code before the boundary. The test compares method, URL, headers and body. The inbox keeps its own worker and its own `reserve` function; it shares only the client, the allowlist and the check.
-- **The model never decides.** A proposal is rejected if it has an unknown action or field, such as an owner, a role or an approval. An approval is an HMAC over the user, the target, its revision and the payload hash, and lasts 10 minutes. A changed payload needs a new approval.
-- **The assistant isn't reachable yet.** No Edge function calls `ask`. The function that will must supply `lookUp`, which reads the named records with the caller's own access and refuses the rest.
+- **The inbox didn't move.** `supabase/tests/ai-inbox-wire.json` holds a hash of 894 raw requests recorded from the code before the boundary. The test compares method, URL, headers and body. One thing changes on purpose: where one pass of placeholders left a card, an email address or an IBAN in the text, V1 sent it, and now it is taken out (`ai-residual.test.mjs`). The inbox keeps its own worker and its own `reserve` function; it shares only the client, the allowlist and the check.
+- **The model never decides.** A proposal is rejected if it has an unknown action or field, such as an owner, a role or an approval. An approval is an HMAC over the user, the target, its revision and the payload hash, and lasts 10 minutes. A changed payload needs a new approval. It also covers the request and the place in the answer, so one approval can be carried out only once.
+- **The assistant is built and off.** The Edge function `assistant` calls `ask`. It reads the named records as the caller, through `SECURITY INVOKER` functions, so row-level security and the List Rules decide. Approved changes to shared lists go the same way. It isn't deployed (P5-1; contract: `android/docs/API_CONTRACT.md` §17).
 
 The server can't read personal lists (they live on the device and in the person's iCloud). So the device chooses the context for Ask ClearList, trims it to what the question needs, and applies the approved action. The server checks shared targets again.
 
@@ -142,6 +142,44 @@ The app opens the system's own event editor, filled in: on iOS `EKEventEditViewC
 - An Undo inside ClearList would need full calendar access. That is the owner's choice (B13).
 
 What a person usually chooses is remembered on the device only, because it holds senders and list ids. It only reorders suggestions. It is kept per account and cleared on sign-out. The server's own merchant and host rules stay as they are.
+
+## A10. Choosing where an item is saved
+**Released apps must not notice.** They file any `approved` action as its kind says, on whichever device sees it first. So the stored action doesn't change: a concert is still `trip.add_plans` underneath. The choice, the item's type and what the source said are kept in tables beside it, and only `inbox_state_v2` shows them. It calls a concert `event.create`. Choosing confirms and claims in one transaction, so an older app never sees a chosen item as free to file. The contract is `android/docs/API_CONTRACT.md` §15.
+
+**Nothing makes a new trip but the person's tap on "New trip".** The server refuses an acknowledgement that made one on the side. With the flag on, only travel files by itself, and only into a trip an earlier item made that nobody else can see.
+
+**The target is checked when it is filed.** Deleted, unshared, archived, view-only or the wrong kind: the item goes back to be asked, with its details and the reason. The server can't see personal lists and trips, so it marks those unchecked and the device checks them.
+
+**One learner for each question, so there is one reason on screen.** Two things learn, and they must not answer the same question:
+
+| Question | Learned by | Offered after |
+| --- | --- | --- |
+| Where does it go? | The device (`DestinationLearning`). It holds sender words and list ids, which stay there | 3 choices |
+| What is it, and may it be filed without asking? | The server's rules (`clearlist_inbox_rules`), by site and merchant | 3; acts at 5, where every other gate allows |
+
+A choice with a destination gives the server's rules no evidence. Without this, both would count the same tap, and the server would learn the hint the person had just not used. Rules people already have keep working.
+
+The review screen shows the first of these that applies, and only that one:
+1. A rule the person wrote ("You told ClearList to…"): `match.rule.origin` is `explicit`.
+2. What they usually choose, from the device.
+3. A rule the server learned: `match.rule.origin` is `learned`.
+4. A trip on those dates, or the item's length (`BookingShape`'s reason).
+5. A list whose name matches.
+6. The type or the provider.
+
+**Levels.** No level set is V1's behaviour. "Always ask" and "suggest" only hold back. "File by itself" is a limit, not a switch: `auto_file` and every gate behind it still decide. An event, a restaurant table, a shared target, a change and a cancellation always ask.
+
+**Who it is from.** A provider is known by the site the item was shared from, compared by whole domain. A "From:" line is only a claim and is labelled as one. Neither files anything or lifts a gate.
+
+**Undo**
+| Saved to | Undo removes | It can't remove |
+| --- | --- | --- |
+| List, group or project | The item it added, if unchanged since | |
+| Trip | The plan it added, if unchanged since | |
+| New trip | The plan, and the trip if nothing else is in it | |
+| Phone's calendar | Nothing | The entry. ClearList can't find it again (A9). The person deletes it in Calendar |
+
+**No new prompt yet.** The page's own markup, the provider table and plain words name most types without AI. A new prompt and schema could add the kinds the reader lacks (hire car, coach, ferry, restaurant, appointment, delivery), a quoted cancel-by date and the type of an unknown document. It would go behind its own flag. A live test would first need to show, on the evaluation set, that types improve while dates, references and amounts are no worse, sensitive items are still held, and the cost per item stays within the present ceiling.
 
 ## Failure modes
 | Failure | Behaviour |

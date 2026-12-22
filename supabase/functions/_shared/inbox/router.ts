@@ -24,8 +24,8 @@ import {
 } from "./cost.ts";
 import { messagesBody, type MessagesBody, type ModelClient, type ModelFailure, type ModelResult } from "./model.ts";
 import {
-  buildPrompt, type GuidedTask, guidedTask, localDay, MAX_OUTPUT_TOKENS, minimalText, placeholdered, type PreparedSource, prepareSource,
-  PROMPT_VERSION, type PromptContent, type PromptTask,
+  buildPrompt, type GuidedTask, guidedTask, localDay, MAX_OUTPUT_TOKENS, minimalText, placeholdered, placeholderedOnce, type PreparedSource, prepareSource,
+  PROMPT_VERSION, type PromptContent, type PromptTask, sendable,
 } from "./prompts.ts";
 import { restore, restoreJson, type Tokenised } from "../pii/tokenise.ts";
 import {
@@ -85,6 +85,9 @@ export type RouterDeps = {
   /** S2-09: read a text the rules couldn't settle (but saw domain words in) in one call, classifying and extracting
    *  together, when it fits the ceiling. On unless false. */
   onePass?: boolean;
+  /** V2: the domain to read a text with when its words name none (item-type.ts `domainHint`): one guided call, in which the
+   *  model still confirms the domain or names another, instead of a classification first. Absent: today's requests. */
+  hint?: ExtractDomain | null;
 };
 
 // ---------------------------------------------------------------- the run
@@ -213,7 +216,7 @@ async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, 
     const budget = maxInputTokens(policy, run.lane, run.spent, { model, mode, maxTokens, fallback: false });
     let text = content.text;
     for (let i = 0; i < 3 && !fits(count).ok; i++) {
-      text = cutText(text, Math.floor(text.length * Math.min(1, budget / Math.max(1, count)) * 0.95));
+      text = sendable(cutText(text, Math.floor(text.length * Math.min(1, budget / Math.max(1, count)) * 0.95)));
       if (!text.trim()) return null;
       body = build({ kind: "text", text }, false);
       count = await client.countTokens(body, hint);
@@ -338,7 +341,7 @@ async function classify(run: Run): Promise<Classified> {
   }
   if (!cls) {
     // S2-09: the rules couldn't settle it but guessed a domain: one call classifies it and, if the guess is right, extracts it.
-    const guess = run.deps.onePass !== false ? ruleGuess(run.source) : null;
+    const guess = run.deps.onePass !== false ? ruleGuess(run.source) ?? run.deps.hint ?? null : null;
     if (guess && content?.kind === "text" && hasExtractor(run, guess)) return { ok: true, task: guidedTask(guess), content, onePass: true };
     return classifyByModel(run, content);
   }
@@ -492,8 +495,11 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
   run.domain = state.domain;
   run.bookingKind = state.bookingKind;
   // The map is rebuilt from the same stored text; if the placeholders could differ from those sent, nothing is restored
-  // with it: the item goes to a person, uncharged.
-  if (typeof state.pii === "string" && state.pii !== digest(run.pii.text)) return { kind: "done", result: done(run, "review", "validation_failed") };
+  // with it: the item goes to a person, uncharged. A batch submitted before V2 was placeholdered in one pass.
+  const now = run.pii;
+  let sent = now;
+  if (typeof state.pii === "string" && state.pii !== digest(sent.text)) sent = placeholderedOnce(run.source, input.knownNames);
+  if (typeof state.pii === "string" && state.pii !== digest(sent.text)) return { kind: "done", result: done(run, "review", "validation_failed") };
   const model = state.role === "extract" ? run.models.extract : run.models.escalate ?? run.models.extract;
   const content = extractionContent(run);
   if (!content) return { kind: "done", result: done(run, "review", "unreadable") };
@@ -501,7 +507,10 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
   const ctx = { capturedAt: input.capturedAt, timeZone: input.timeZone, locale: input.locale };
   const body = messagesBody(buildPrompt(state.task, content, ctx), SCHEMAS[state.task], model, MAX_OUTPUT_TOKENS[state.task], false);
   const p: Planned = { body, task: state.task, role: state.role, mode: "batch", worst: state.worstMicroUsd, trimmed: state.trimmed };
+  // The reply is restored with the map of what was sent; a further request (`content`) is made from today's text.
+  run.pii = sent;
   const attempt = interpret(run, state.task, p, result);
+  run.pii = now;
   if (attempt.kind === "routed") {
     // A shopping list or an invoice, named in one pass: the next batch request reads it with its own prompt.
     if (!hasExtractor(run, attempt.domain)) return { kind: "done", result: done(run, "review", "no_extractor") };

@@ -722,3 +722,30 @@ SERVICE_RPCS.splice(SERVICE_RPCS.indexOf("inbox_reserve_for_job(uuid,uuid)"), 1,
 /** Its switch, seeded 'off' like every inbox flag: lanes by task while on, the job's lane (as before) while off. */
 export const SMART_LANES_FLAG = "lanes:task";
 FLAGS.push(SMART_LANES_FLAG);
+
+// ── V2 P4: choosing a destination (20261225100000_inbox_destinations) ──────────────────────────────────────────────
+
+export const DESTINATIONS_VERSION = "20261225100000";
+/** Service-only, RLS on, the restrictive policy: the owner reads them through inbox_state_v2 and inbox_autonomy. */
+export const DESTINATIONS_TABLES = ["inbox_import_details", "inbox_destinations", "inbox_autonomy"];
+/** What the newer apps call (EXECUTE to authenticated only). */
+export const DESTINATIONS_CLIENT_RPCS = ["inbox_state_v2(text,integer,integer)", "inbox_choose(uuid,integer,uuid,jsonb,jsonb)",
+  "inbox_resume(uuid,uuid)", "inbox_release(uuid,uuid,text)", "inbox_ack_choice(uuid,uuid,jsonb,text)", "inbox_autonomy()",
+  "inbox_set_autonomy(text,text)"];
+/** The worker's (EXECUTE to service_role only). */
+export const DESTINATIONS_SERVICE_RPCS = ["inbox_worker_trips(uuid,uuid)", "inbox_worker_details(uuid,uuid,jsonb)"];
+/** The helpers the auto-filing gate calls as whoever writes the action (EXECUTE to service_role only). */
+export const DESTINATIONS_GATE = ["clearlist_inbox_target(uuid,text,uuid)", "clearlist_inbox_action_types(text,jsonb)"];
+/** Empties what was read when an import's body goes (EXECUTE to nobody). */
+export const DESTINATIONS_TRIGGER_FUNCTIONS = ["inbox_import_details_minimise()"];
+/** Internal helpers (EXECUTE to nobody). */
+export const DESTINATIONS_INTERNAL = ["clearlist_inbox_as_event(jsonb)", "clearlist_inbox_action_v2(uuid)", "clearlist_inbox_last_said(uuid,uuid)",
+  "clearlist_inbox_import_v2(uuid)", "clearlist_inbox_answer_v2(uuid)", "clearlist_inbox_ask_again(uuid,text)"];
+/** Its switch, seeded 'off'. */
+export const DESTINATIONS_FLAG = "destinations";
+// inbox_autonomy hangs off the account like inbox_notify_prefs, not off an import, so it isn't in INBOX_TABLES either.
+INBOX_TABLES.push("inbox_import_details", "inbox_destinations");
+CLIENT_RPCS.push(...DESTINATIONS_CLIENT_RPCS);
+SERVICE_RPCS.push(...DESTINATIONS_SERVICE_RPCS);
+TRIGGER_FUNCTIONS.push(...DESTINATIONS_TRIGGER_FUNCTIONS);
+FLAGS.push(DESTINATIONS_FLAG);

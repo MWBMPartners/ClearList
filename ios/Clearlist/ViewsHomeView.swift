@@ -1937,6 +1937,7 @@ struct CompactQuickAdd: View {
 
     @State private var text = ""
     @FocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var target: ClearList? {
         targetID.flatMap { id in lists.first { $0.id == id } } ?? fallback
@@ -1944,17 +1945,21 @@ struct CompactQuickAdd: View {
 
     var body: some View {
         let theme = Theme.current
-        HStack(spacing: 8) {
-            Image(systemName: "plus")
-                .appFont(size: 15, weight: .bold)
-                .foregroundStyle(theme.accent)
-                .accessibilityHidden(true)
-            TextField(prompt, text: $text)
-                .appFont(size: 15)
-                .focused($focused)
-                .submitLabel(.done)
-                .onSubmit(add)
-                .accessibilityLabel(target.map { "Quick add to \($0.name)" } ?? "Quick add")
+        // At the largest sizes the list's name has a line to itself.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            HStack(spacing: 8) {
+                Image(systemName: "plus")
+                    .appFont(size: 15, weight: .bold)
+                    .foregroundStyle(theme.accent)
+                    .accessibilityHidden(true)
+                TextField(prompt, text: $text)
+                    .appFont(size: 15)
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onSubmit(add)
+                    .accessibilityLabel(target.map { "Quick add to \($0.name)" } ?? "Quick add")
+            }
             if let target {
                 Menu {
                     ForEach(lists, id: \.persistentModelID) { list in

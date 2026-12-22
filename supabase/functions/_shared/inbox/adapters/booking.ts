@@ -152,7 +152,8 @@ const REFERENCE = /\b(?:booking|reservation|confirmation|ticket|pnr)(?:\s+(?:ref
 const START_LABEL = /^\s*(?:depart(?:s|ure)?|check-?\s?in|travel date|outbound|event date)\b[^:\n]{0,24}:\s*(\S.*)$/i;
 const END_LABEL = /^\s*check-?\s?out\b[^:\n]{0,24}:\s*(\S.*)$/i;
 
-function printedDate(value: string): string | null {
+/** The one calendar day a text prints ("2027-03-05", "5 March 2027"), or null. */
+export function printedDate(value: string): string | null {
   const iso = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(value);
   const named = /(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})(?!\d)/.exec(value);
   let y: number, m: number, d: number;

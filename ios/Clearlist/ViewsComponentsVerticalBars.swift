@@ -127,9 +127,9 @@ struct BarIcon: View {
 
     var body: some View {
         if #available(iOS 27.0, macOS 27.0, *) {
-            Label(title, systemImage: systemImage)
+            Label(title, systemImage: systemImage).symbolRenderingMode(.monochrome)
         } else {
-            Image(systemName: systemImage)
+            Image(systemName: systemImage).symbolRenderingMode(.monochrome)
         }
     }
 }

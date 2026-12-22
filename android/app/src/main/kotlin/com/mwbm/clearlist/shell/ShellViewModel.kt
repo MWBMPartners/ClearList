@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.data.FirstLeaseGuard
+import com.mwbm.clearlist.core.data.HomeFeedStore
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.data.LinkWriteNotice
@@ -17,10 +18,13 @@ import com.mwbm.clearlist.core.data.RecipeLinkImports
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
 import com.mwbm.clearlist.core.data.ShortcutRunner
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRequests
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.featureslogic.ShellRouting
+import com.mwbm.clearlist.core.featureslogic.ShellTab
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
@@ -38,6 +42,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.util.UUID
 import javax.inject.Inject
 
 /** The design system's style for a saved style: the same choice, matched by its iOS raw value. */
@@ -102,6 +107,9 @@ class ShellViewModel
         private val bookingInbox: BookingInboxStore,
         /** Ranks a shortcut after the person confirms it. */
         private val launcherShortcuts: LauncherShortcuts,
+        /** Whether ClearList V2's tabs are on. */
+        private val v2Switch: V2Switch,
+        private val homeFeed: HomeFeedStore,
     ) : ViewModel() {
         private val leases = FirstLeaseGuard(ClearList.GUEST_SCOPE) { router.accountChanged() }
 
@@ -119,6 +127,27 @@ class ShellViewModel
         val gate: StateFlow<Gate> =
             combine(auth.account, settings.flow(AppSetting.SKIPPED_AUTH), Gate::of)
                 .stateIn(viewModelScope, SharingStarted.Eagerly, Gate.of(auth.account.value, settings[AppSetting.SKIPPED_AUTH]))
+
+        val v2: StateFlow<Boolean> = v2Switch.on.stateIn(viewModelScope, SharingStarted.Eagerly, v2Switch.isOn)
+
+        /**
+         * The tab the shell starts on (iOS `ShellRouting.initial`): V2's chosen start screen, unless a widget, link or
+         * notification is waiting to open something, which the Lists tab does.
+         */
+        fun launchTab(): ShellTab {
+            val waiting =
+                settings[AppSetting.OPEN_LIST_ID].isNotEmpty() ||
+                    settings[AppSetting.OPEN_RECEIPT_SCANNER] ||
+                    settings[AppSetting.OPEN_INBOX] ||
+                    settings[AppSetting.OPEN_GROUP_ID].isNotEmpty() ||
+                    openInbox.value != null
+            return ShellRouting.initial(v2Switch.isOn, settings[AppSetting.V2_START_SCREEN], waiting)
+        }
+
+        /** A list or group was opened: V2's Home offers the ones used most. */
+        fun opened(id: UUID) {
+            viewModelScope.launch { homeFeed.recordOpen(id) }
+        }
 
         /** A list Home is asked to open (`clearlist.openListID`): the Lists tab comes forward for it (ContentView.swift:230-233). */
         val openListId: StateFlow<String> =

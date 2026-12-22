@@ -105,12 +105,13 @@ test("a placeholder is put back only after the checks, and an invented one is dr
 // ---------------------------------------------------------------- approval
 
 const KEY = "k".repeat(32), ANA = "user-ana", BEN = "user-ben", NOW = 1_800_000_000;
+const AT = { user: ANA, requestId: "r1", index: 0 };
 const one = (action, over) => read(make(action, over)).value[0];
 
 test("an approval fits one person and exactly one proposal: any change to it needs a new one", async () => {
   const p = one("item.add", { target: "L2", items: ["Oat milk"] });
-  const token = await approvalToken(p, ANA, NOW, KEY);
-  const check = (q, user = ANA, now = NOW, key = KEY) => checkApproval(token, q, user, now, key);
+  const token = await approvalToken(p, AT, NOW, KEY);
+  const check = (q, at = AT, now = NOW, key = KEY) => checkApproval(token, q, at, now, key);
   assert.equal(await check(p), "ok");
   assert.equal(await check(structuredClone(p)), "ok");
   assert.equal(await check(Object.fromEntries(Object.entries(p).reverse())), "ok", "key order doesn't matter");
@@ -121,24 +122,32 @@ test("an approval fits one person and exactly one proposal: any change to it nee
     "an extra param": { ...p, params: { ...p.params, note: null } },
   };
   for (const [what, q] of Object.entries(changed)) assert.equal(await check(q), "mismatch", what);
-  assert.equal(await check(p, BEN), "mismatch", "another person's approval");
-  assert.equal(await check(p, ANA, NOW, "j".repeat(32)), "mismatch", "another key");
+  assert.equal(await check(p, { ...AT, user: BEN }), "mismatch", "another person's approval");
+  assert.equal(await check(p, AT, NOW, "j".repeat(32)), "mismatch", "another key");
   // A record named in a field is bound at its revision too.
-  const assign = one("assignment.propose"), t2 = await approvalToken(assign, ANA, NOW, KEY);
-  assert.equal(await checkApproval(t2, { ...assign, params: { assignee: { ...assign.params.assignee, id: "person-2" } } }, ANA, NOW, KEY), "mismatch");
+  const assign = one("assignment.propose"), t2 = await approvalToken(assign, AT, NOW, KEY);
+  assert.equal(await checkApproval(t2, { ...assign, params: { assignee: { ...assign.params.assignee, id: "person-2" } } }, AT, NOW, KEY), "mismatch");
 });
 
 test("an approval lapses after ten minutes, and a forged or altered token is refused", async () => {
-  const p = one("item.mark"), token = await approvalToken(p, ANA, NOW, KEY);
-  const check = (t, now = NOW) => checkApproval(t, p, ANA, now, KEY);
+  const p = one("item.mark"), token = await approvalToken(p, AT, NOW, KEY);
+  const check = (t, now = NOW) => checkApproval(t, p, AT, now, KEY);
   assert.equal(await check(token, NOW + APPROVAL_TTL_S - 1), "ok");
   assert.equal(await check(token, NOW + APPROVAL_TTL_S), "expired");
   const [v, exp, mac] = token.split(".");
   for (const t of [`${v}.${Number(exp) + 1000}.${mac}`, `${v}.${exp}.${"0".repeat(64)}`, `v2.${exp}.${mac}`, `${token} `, token.toUpperCase(), "", null, true, "approved", { ok: true }, `${v}.${exp}.${mac}.x`]) {
     assert.equal(await check(t), "mismatch", String(t));
   }
-  await assert.rejects(approvalToken(p, ANA, NOW, "short"));
-  await assert.rejects(checkApproval(token, p, ANA, NOW, ""));
+  await assert.rejects(approvalToken(p, AT, NOW, "short"));
+  await assert.rejects(checkApproval(token, p, AT, NOW, ""));
+});
+
+test("an approval is good for the request and the place it was given for: it can't be sent again as another", async () => {
+  // Nothing to compare a revision with: a new list each time, if the approval could be replayed.
+  const p = one("list.create"), token = await approvalToken(p, AT, NOW, KEY);
+  assert.equal(await checkApproval(token, p, { ...AT }, NOW, KEY), "ok");
+  assert.equal(await checkApproval(token, p, { ...AT, requestId: "r2" }, NOW, KEY), "mismatch");
+  assert.equal(await checkApproval(token, p, { ...AT, index: 1 }, NOW, KEY), "mismatch");
 });
 
 test("the same step of the same request has one key, so doing it twice does it once", async () => {

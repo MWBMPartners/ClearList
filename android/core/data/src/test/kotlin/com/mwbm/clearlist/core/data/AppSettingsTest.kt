@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -85,6 +86,10 @@ class AppSettingsTest {
             "clearlist.openBillID" to Row("", StoredValue.Text::class, backedUp = false),
             // M9a: ServicesNowNext.swift:28, ClearlistApp.swift (a reminder's tap) and ContentView.swift (a link's): the trip day to open.
             "clearlist.openTripDay" to Row("", StoredValue.Text::class, backedUp = false),
+            // UtilitiesShellTab.swift `V2Flags.shellKey` and `StartScreen.key`; UtilitiesHomeFeed.swift `HomeFeedPrefs.key`.
+            "clearlist.v2.shell" to Row(false, StoredValue.Bool::class),
+            "clearlist.v2.startScreen" to Row(StartScreen.LISTS, StoredValue.Text::class),
+            "clearlist.v2.homeFeed" to Row("", StoredValue.Text::class),
             // M8: ClearlistApp.swift AlertRoute.openSettlementKey (the payment a settlement alert opens, written before openListID).
             "clearlist.openSettlementID" to Row("", StoredValue.Text::class, backedUp = false),
             "clearlist.dismissedBillBanners" to Row("", StoredValue.Text::class),
@@ -119,6 +124,7 @@ class AppSettingsTest {
             is CrossOutGesture -> CrossOutGesture.LONG_PRESS
             is TemperatureUnit -> TemperatureUnit.FAHRENHEIT
             is TravelMode -> TravelMode.TRANSIT
+            is StartScreen -> StartScreen.HOME
             is List<*> -> listOf("A1", "b/2", "🧾")
             null -> Instant.parse("2026-10-28T09:15:30.123456789Z")
             else ->
