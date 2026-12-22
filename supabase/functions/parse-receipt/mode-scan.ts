@@ -2,6 +2,7 @@
 import type { ReceiptStore, ScanQuota } from "./handler.ts";
 import { ANTHROPIC_URL, MODEL, readReply, type ProviderReply } from "./anthropic.ts";
 import { error as jsonError, json } from "../_shared/http.ts";
+import { accountRefused } from "../_shared/ai/account.ts";
 import { type PiiContext, PiiMap, restoreJson, tokenise } from "../_shared/pii/tokenise.ts";
 
 export const UNEXPECTED_FORMAT = "Receipt parsing returned an unexpected format. Please try a clearer photo.";
@@ -98,6 +99,9 @@ export async function scanWithMode<B>(store: ReceiptStore, userID: string, q: Sc
     if (!res.ok) {
       // Do not log provider bodies; they can contain receipt or booking content.
       console.error(`Anthropic API error ${res.status}`);
+      // The answer is the same; when it is the account the provider refuses, the operator is told as well.
+      // (Read from a copy: the reply itself is closed unread, as before.)
+      if (await accountRefused(typeof res.clone === "function" ? res.clone() : res)) await store.accountRefused?.();
       await res.body?.cancel();
       return await fail(502, m.unavailable, `HTTP_${res.status}`);
     }
