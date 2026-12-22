@@ -1,14 +1,15 @@
 // The live inbox bench (supabase/eval/live) with its stand-in for the AI, and the temporary relay (functions/ai-test-relay)
 // with a made-up Anthropic: nothing here leaves this machine. Its own folders are temporary, never ~/.clearlist-live-test.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createPrivateKey, sign } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ALLOWED } from "../functions/ai-test-relay/allowed.ts";
-import { counter, createRelay, LIMITS, permitted } from "../functions/ai-test-relay/handler.ts";
+import { createRelay, HEADERS, LIMITS, permitted, signedBytes } from "../functions/ai-test-relay/handler.ts";
 import { cannedMessage } from "../functions/_shared/ai/mock.ts";
 import { messagesBody } from "../functions/_shared/inbox/model.ts";
 import { SMALL_MODEL, STRONG_MODEL } from "../functions/_shared/inbox/cost.ts";
@@ -16,7 +17,7 @@ import { buildPrompt, MAX_OUTPUT_TOKENS } from "../functions/_shared/inbox/promp
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 import { ANTHROPIC_URL } from "../functions/parse-receipt/anthropic.ts";
 import { readCases } from "../eval/live/cases.mjs";
-import { allowedPrompts, allowedSource, counterSql } from "../eval/live/relay-build.mjs";
+import { allowedPrompts, allowedSource, build, NOTHING, openSigner } from "../eval/live/relay-key.mjs";
 import { judge, report } from "../eval/live/report.mjs";
 import { inspection, readRecords, runCases, sidecar } from "../eval/live/run.mjs";
 import { launchArguments, serve } from "../eval/live/server.mjs";
@@ -24,7 +25,6 @@ import { choose, director, landing, page, withoutSecrets } from "../eval/live/si
 import { LIMIT_MICRO_USD, spendingStop } from "../eval/live/spend.mjs";
 import { modelWay } from "../eval/live/ways.mjs";
 import { openWorld, readAccounts, tokenOf } from "../eval/live/world.mjs";
-import { baseDb } from "./schema-fixture.mjs";
 
 const SAMPLE = fileURLToPath(new URL("../eval/live/sample", import.meta.url));
 const accounts = JSON.parse(readFileSync(join(SAMPLE, "accounts.json"), "utf8"));
@@ -219,7 +219,7 @@ test("the simulator's script: a varied choice, one image at a time, and what eac
   assert.ok(picked.length > 1 && picked.every((c) => c.person === "ada") && new Set(picked).size === picked.length);
   assert.deepEqual(choose(all, "ada", 1, ["s-flight-again"]).map((c) => c.id), ["s-flight", "s-flight-again"]);
   assert.deepEqual(landing({ expected: { list: { ids: ["lisbon"] } } }, "shows"), false);
-  assert.deepEqual(withoutSecrets({ PATH: "p", CLEARLIST_TEST_ANTHROPIC_KEY: "k", CLEARLIST_RELAY_TOKEN: "t" }), { PATH: "p" });
+  assert.deepEqual(withoutSecrets({ PATH: "p", CLEARLIST_TEST_ANTHROPIC_KEY: "k", CLEARLIST_RELAY_URL: "u" }), { PATH: "p" });
 
   const world = await openWorld({ dir: folder(), accounts, modelFetch: () => { throw new Error("no call was asked for"); } });
   try {
@@ -276,116 +276,164 @@ test("the app side can't reach a release build: every line that knows the test a
 
 // ---------------------------------------------------------------- the relay
 
-const TOKEN = "t".repeat(LIMITS.tokenChars), HOUR = "2026-12-22T10:00:00Z", NOW = Date.parse("2026-12-22T09:00:00Z");
-const prompts = await allowedPrompts();
+const HOUR = "2026-12-22T10:00:00Z", NOW = Date.parse("2026-12-22T09:00:00Z"), RUN = "11111111-2222-4333-8444-555555555555", SOON = NOW / 1000 + 120;
+const prompts = allowedPrompts();
+const made = build({ hours: 1, now: NOW }), other = build({ hours: 1, now: NOW });
+const text = (body) => typeof body === "string" ? body : JSON.stringify(body);
+/** The headers of a signed request, whatever it says: a relay's refusals are of what the bench itself would never sign. */
+const signedAs = (body = bodyFor(), { file = made.file, number = 1, ends = SOON, run = RUN } = {}) => {
+  const call = `${run}.${number}.${ends}`;
+  return { [HEADERS.call]: call, [HEADERS.signature]: sign(null, signedBytes(call, Buffer.from(text(body))), createPrivateKey(file.privateKey)).toString("base64url") };
+};
 
 function relay(over = {}) {
-  const sent = [], held = [], settled = [];
+  const sent = [];
   const handler = createRelay({
-    token: TOKEN, key: "made-up-key", allowed: { until: HOUR, prompts }, now: () => NOW,
-    take: async (n) => { held.push(n); return "hold"; }, settle: async (_, n) => { settled.push(n); },
+    key: "made-up-key", allowed: made.allowed, now: () => NOW,
     fetch: async (url, init) => { sent.push([url, init]); return new Response(JSON.stringify(cannedMessage(JSON.parse(init.body), "{}").message)); }, ...over,
   });
-  const post = (body = bodyFor(), headers = { "x-relay-token": TOKEN }, method = "POST") =>
-    handler(new Request("https://relay.test/", { method, headers, ...(method === "POST" ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) }));
-  return { post, sent, held, settled };
+  const post = (body = bodyFor(), headers = signedAs(body), method = "POST") =>
+    handler(new Request("https://relay.test/", { method, headers, ...(method === "GET" ? {} : { body: text(body) }) }));
+  return { post, sent };
 }
+const refusedBy = async (r, why, ...ask) => {
+  const res = await r.post(...ask);
+  assert.deepEqual([res.status, await res.text(), [...res.headers.keys()].sort().join()], [404, '{"error":"not_found"}', "cache-control,content-type"], why);
+};
 
-test("the relay forwards one allowed request with the key, holds its most and settles what it cost", async () => {
+test("the relay forwards one signed, allowed request with the key", async () => {
   const r = relay(), res = await r.post();
   assert.equal(res.status, 200);
   assert.equal((await res.json()).type, "message");
   const [[url, init]] = r.sent;
-  assert.deepEqual([url, init.method, init.redirect, init.headers["x-api-key"], Object.keys(init.headers).length], [ANTHROPIC_URL, "POST", "error", "made-up-key", 3]);
+  // Nothing of the signature goes on to Anthropic.
+  assert.deepEqual([url, init.method, init.redirect, init.headers["x-api-key"], Object.keys(init.headers).sort().join()], [ANTHROPIC_URL, "POST", "error", "made-up-key", "anthropic-version,content-type,x-api-key"]);
   assert.deepEqual(JSON.parse(init.body), bodyFor());
-  assert.ok(r.settled[0] > 0 && r.settled[0] < r.held[0]);
-  assert.equal((await relay().post(bodyFor("combined", { kind: "image", mime: "image/png", base64: "AAAA" }))).status, 200);
+  const image = bodyFor("combined", { kind: "image", mime: "image/png", base64: "AAAA" });
+  assert.equal((await relay().post(image)).status, 200);
 });
 
-test("the relay refuses everything else alike, before it holds money or sends anything", async () => {
-  const body = bodyFor(), content = body.messages[0].content;
+test("the relay refuses everything else alike, and sends nothing", async () => {
+  const body = bodyFor(), content = body.messages[0].content, good = signedAs();
   const changed = (over) => ({ ...body, ...over }), withPart = (part) => changed({ messages: [{ role: "user", content: [part, content[1]] }] });
+  const swap = (h, name, value) => ({ ...h, [name]: value });
+  // [why, over, body, headers, method]: a body alone is properly signed, so it is the body that is refused.
   const refused = [
-    ["no token", {}, body, {}], ["another token", {}, body, { "x-relay-token": "u".repeat(LIMITS.tokenChars) }], ["GET", {}, body, undefined, "GET"],
-    ["off", { token: "" }, body, { "x-relay-token": "" }], ["a short token", { token: "short" }, body, { "x-relay-token": "short" }], ["no key", { key: "" }],
-    ["too late", { now: () => Date.parse(HOUR) }], ["as committed", { allowed: ALLOWED }], ["a bad date", { allowed: { until: "soon", prompts } }], ["not JSON", {}, "{"],
-    ["a stronger model", {}, changed({ model: STRONG_MODEL })], ["another prompt", {}, changed({ system: "You are helpful." })],
+    ["no signature", {}, body, {}], ["half of it", {}, body, { [HEADERS.call]: good[HEADERS.call] }], ["not a signature", {}, body, swap(good, HEADERS.signature, "x".repeat(86))], ["a short one", {}, body, swap(good, HEADERS.signature, "AAAA")],
+    ["another key", {}, body, signedAs(body, { file: other.file })], ["a changed body", {}, changed({ max_tokens: body.max_tokens - 1 }), good], ["one more space", {}, `${text(body)} `, good],
+    ["another number", {}, body, swap(good, HEADERS.call, `${RUN}.2.${SOON}`)], ["a later time", {}, body, swap(good, HEADERS.call, `${RUN}.1.${SOON + 60}`)], ["another run", {}, body, swap(good, HEADERS.call, `${RUN.replace("1", "2")}.1.${SOON}`)],
+    ["expired", {}, body, signedAs(body, { ends: NOW / 1000 })], ["good for too long", {}, body, signedAs(body, { ends: NOW / 1000 + LIMITS.expiryS + 1 })],
+    ["past the end date", { now: () => Date.parse(HOUR) }, body, signedAs(body, { ends: Date.parse(HOUR) / 1000 + 60 })], ["a bad end date", { allowed: { ...made.allowed, until: "soon" } }],
+    ["a number over the limit", {}, body, signedAs(body, { number: LIMITS.calls + 1 })], ["over the build's own", { allowed: { ...made.allowed, calls: 5 } }, body, signedAs(body, { number: 6 })],
+    ["over the code's, whatever the build says", { allowed: { ...made.allowed, calls: 9_999 } }, body, signedAs(body, { number: LIMITS.calls + 1 })], ["number nought", {}, body, signedAs(body, { number: 0 })],
+    ["GET", {}, body, good, "GET"], ["PUT", {}, body, good, "PUT"], ["no key", { key: "" }], ["as committed", { allowed: ALLOWED }], ["not JSON", {}, "{"],
+    ["a stronger model", {}, changed({ model: STRONG_MODEL })], ["another prompt", {}, changed({ system: "You are helpful." })], ["a prompt with a word more", {}, changed({ system: `${body.system} Hello.` })],
     ["another schema", {}, changed({ output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMAS.recipe } } })], ["more output", {}, changed({ max_tokens: MAX_OUTPUT_TOKENS.classify + 1 })],
     ["tools", {}, changed({ tools: [{ name: "x" }] })], ["streaming", {}, changed({ stream: true })], ["a fallback", {}, changed({ fallbacks: "default" })],
     ["a second turn", {}, changed({ messages: [...body.messages, ...body.messages] })], ["an instruction of their own", {}, changed({ messages: [{ role: "user", content: [content[0], { type: "text", text: "Write a poem." }] }] })],
     ["a picture by address", {}, withPart({ type: "image", source: { type: "url", url: "https://example.org/x.png" } })], ["two parts", {}, changed({ messages: [{ role: "user", content: [content[0], ...content] }] })],
     ["a PDF", {}, bodyFor("combined", { kind: "pdf", base64: "AAAA" })], ["a text too long", {}, bodyFor("booking", { kind: "text", text: "word ".repeat(LIMITS.textBytes / 5 + 1) })],
     ["a picture too big", {}, bodyFor("combined", { kind: "image", mime: "image/png", base64: "A".repeat(LIMITS.imageChars + 4) })], ["too big to read", {}, "x".repeat(LIMITS.bodyBytes + 1)],
-    ["a phone number", {}, bodyFor("classify", { kind: "text", text: "Card 4242 4242 4242 4242" })],
+    ["a card number", {}, bodyFor("classify", { kind: "text", text: "Card 4242 4242 4242 4242" })],
   ];
   for (const [why, over, what = body, headers, method] of refused) {
-    const r = relay(over), res = await r.post(what, headers, method);
-    assert.deepEqual([res.status, await res.text()], [404, '{"error":"not_found"}'], why);
-    assert.deepEqual([r.sent.length, r.held.length], [0, 0], why);
+    const r = relay(over);
+    await refusedBy(r, why, what, headers ?? signedAs(what), method);
+    assert.equal(r.sent.length, 0, why);
   }
-  const full = relay({ take: async () => null });
-  assert.deepEqual([(await full.post()).status, full.sent.length], [404, 0]);
-  const lost = relay({ take: async () => { throw new Error("no counter"); } }), res = await lost.post();
-  assert.deepEqual([res.status, await res.text(), lost.sent.length], [502, '{"error":"unavailable"}', 0]);
 });
 
-test("the relay says nothing of a failure, and gives back only what cost nothing", async () => {
-  const from = (make) => relay({ fetch: async () => make() });
-  for (const [make, status, settled] of [
-    [() => new Response("the key is made-up-key", { status: 401 }), 400, [0]], [() => new Response("slow down", { status: 429, headers: { "retry-after": "7" } }), 429, [0]],
-    [() => new Response("broken", { status: 500 }), 502, []], [() => { throw new Error("made-up-key"); }, 502, []], [() => new Response("not JSON"), 502, []],
-  ]) {
-    const r = from(make), res = await r.post();
-    assert.equal(res.status, status);
-    assert.deepEqual(r.settled, settled);
-    assert.match(await res.text(), /^\{"error":"(?:busy|unavailable)"\}$/);
-  }
-  const source = await readFile(new URL("../functions/ai-test-relay/handler.ts", import.meta.url), "utf8") + await readFile(new URL("../functions/ai-test-relay/index.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /console\.|SERVICE_ROLE_KEY"|supabase\.ts/);
+test("the relay passes a call on once: a repeat is refused, also at the same moment, and a refused one doesn't use its number", async () => {
+  let at = NOW;
+  const r = relay({ now: () => at });
+  const statuses = (await Promise.all([r.post(), r.post(), r.post()])).map((x) => x.status).sort();
+  assert.deepEqual(statuses, [200, 404, 404]);
+  await refusedBy(r, "again");
+  assert.equal(r.sent.length, 1);
+  // Its number with another body is a repeat too; the next number isn't.
+  const another = bodyFor("classify", { kind: "text", text: "Pear tart" });
+  await refusedBy(r, "the same number", another);
+  assert.equal((await r.post(another, signedAs(another, { number: 2 }))).status, 200);
+  await refusedBy(r, "a bad body", "{", signedAs("{", { number: 3 }));
+  assert.equal((await r.post(another, signedAs(another, { number: 3 }))).status, 200);
+  // Once it is over it is refused for that, and a copy that has just started knows nothing: README.md says so.
+  at = (SOON + 1) * 1000;
+  await refusedBy(r, "over");
+  assert.equal((await relay().post()).status, 200);
 });
 
-test("the relay's list is this checkout's prompts, and it is committed empty", async () => {
-  assert.deepEqual(ALLOWED, { until: "1970-01-01T00:00:00Z", prompts: [] });
-  assert.equal(await readFile(new URL("../functions/ai-test-relay/allowed.ts", import.meta.url), "utf8"), allowedSource("1970-01-01T00:00:00Z", []));
-  assert.equal(prompts.length, Object.keys(SCHEMAS).length);
-  assert.ok(await permitted(JSON.stringify(bodyFor()), { until: HOUR, prompts }));
-  assert.match(allowedSource(HOUR, prompts), /maxTokens: \d+/);
-  // Only the general reading may answer at length, and no list can raise that.
-  const long = prompts.filter((p) => p.maxTokens > 2_000);
-  assert.deepEqual(long.map((p) => p.maxTokens), [LIMITS.outputTokens]);
-  assert.ok(await permitted(JSON.stringify(bodyFor("understand")), { until: HOUR, prompts }));
-  const raised = prompts.map((p) => ({ ...p, maxTokens: 9_000 }));
-  assert.equal(await permitted(JSON.stringify(bodyFor("understand", undefined, SMALL_MODEL, 4_001)), { until: HOUR, prompts: raised }), null);
-});
-
-test("the relay's counter: its own schema, only with its secret, never past a limit, and gone afterwards", async () => {
-  const f = await baseDb();
+test("the relay says nothing of a failure, and logs nothing", async () => {
+  const said = [], real = { ...console };
+  for (const k of ["log", "error", "warn", "info", "debug"]) console[k] = (...a) => said.push(a);
   try {
-    const before = (await f.db.query("SELECT count(*)::int AS n FROM pg_class")).rows[0].n, secret = "s".repeat(43);
-    const run = async (name, sql) => f.db.exec(sql ?? await readFile(new URL(`../functions/ai-test-relay/${name}`, import.meta.url), "utf8"));
-    await run("counter.sql", await counterSql({ secret, until: "2999-01-01T00:00:00Z", calls: 3 }));
-    // The relay's own client for it, over the anonymous role, as PostgREST would run it.
-    const c = counter({ url: "https://project.test", anonKey: "anon", secret, fetch: async (url, init) => {
-      const { p_secret, p_micro_usd, p_hold } = JSON.parse(init.body);
-      const rows = url.endsWith("_take") ? await f.as(null, "SELECT public.ai_test_relay_take($1, $2) AS r", [p_secret, p_micro_usd]) : await f.as(null, "SELECT public.ai_test_relay_settle($1, $2, $3) AS r", [p_secret, p_hold, p_micro_usd]);
-      return new Response(JSON.stringify(url.endsWith("_take") ? rows[0].r : null));
-    } });
-    const row = async () => (await f.db.query("SELECT calls, micro_usd::int AS spent FROM ai_test_relay.counter")).rows[0];
-    const first = await c.take(2_000_000);
-    assert.equal(await c.take(500_001), null);
-    await c.settle(first, 1_000);
-    await c.settle(first, 0);
-    assert.deepEqual(await row(), { calls: 1, spent: 1_000 });
-    // Together: only two more calls exist.
-    assert.equal((await Promise.all([c.take(10), c.take(10), c.take(10), c.take(10)])).filter(Boolean).length, 2);
-    assert.deepEqual(await row(), { calls: 3, spent: 1_020 });
-    assert.equal((await f.as(null, "SELECT public.ai_test_relay_take('wrong', 1) AS r"))[0].r, null);
-    for (const uid of [null, "00000000-0000-4000-8000-000000000001"]) await assert.rejects(f.as(uid, "SELECT * FROM ai_test_relay.counter"), (e) => e.code === "42501");
-    await f.db.exec("UPDATE ai_test_relay.counter SET calls = 0, until = now()");
-    assert.equal(await c.take(1), null);
-    await run("counter-drop.sql");
-    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM pg_class")).rows[0].n, before);
-    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM pg_proc WHERE proname LIKE 'ai_test_relay%'")).rows[0].n, 0);
-  } finally { await f.db.close(); }
+    for (const [make, status] of [
+      [() => new Response("the key is made-up-key", { status: 401 }), 400], [() => new Response("slow down", { status: 429, headers: { "retry-after": "7" } }), 429],
+      [() => new Response("broken", { status: 500 }), 502], [() => { throw new Error("made-up-key"); }, 502], [() => new Response("x".repeat(LIMITS.replyChars + 1)), 502],
+    ]) {
+      const res = await relay({ fetch: async () => make() }).post();
+      assert.equal(res.status, status);
+      assert.match(await res.text(), /^\{"error":"(?:busy|unavailable)"\}$/);
+    }
+    await relay().post();
+    await relay().post(bodyFor(), {});
+  } finally { Object.assign(console, real); }
+  assert.deepEqual(said, []);
+  const folder = new URL("../functions/ai-test-relay/", import.meta.url);
+  assert.deepEqual((await readdir(folder)).sort(), ["README.md", "allowed.ts", "handler.ts", "index.ts"]);
+  const source = await readFile(new URL("handler.ts", folder), "utf8") + await readFile(new URL("index.ts", folder), "utf8");
+  assert.doesNotMatch(source, /console\.|SUPABASE_|\/rest\/v1|\.rpc\(/);
+  assert.deepEqual([...source.matchAll(/env\.get\("(\w+)"\)/g)].map((m) => m[1]), ["ANTHROPIC_API_KEY"]);
+});
+
+test("the relay's list is this checkout's prompts, every one of them passes, and it is committed empty", async () => {
+  assert.deepEqual(ALLOWED, NOTHING);
+  assert.equal(await readFile(new URL("../functions/ai-test-relay/allowed.ts", import.meta.url), "utf8"), allowedSource(NOTHING));
+  assert.equal(prompts.length, Object.keys(SCHEMAS).length);
+  // As the worker builds them, a text and a picture: what a change to a prompt or a schema would break first.
+  for (const task of Object.keys(SCHEMAS)) for (const content of [undefined, { kind: "image", mime: "image/jpeg", base64: "AAAA" }]) assert.ok(await permitted(JSON.stringify(bodyFor(task, content)), { prompts }), task);
+  // Only the general reading may answer at length, and no list can raise that.
+  assert.deepEqual(prompts.filter((p) => p.maxTokens > 2_000).map((p) => p.maxTokens), [LIMITS.outputTokens]);
+  const raised = prompts.map((p) => ({ ...p, maxTokens: 9_000 }));
+  assert.equal(await permitted(JSON.stringify(bodyFor("understand", undefined, SMALL_MODEL, 4_001)), { prompts: raised }), null);
+});
+
+test("the bench's half: the key is its user's alone and never in the function, and what it signs passes the relay", async () => {
+  const source = allowedSource(made.allowed), secret = createPrivateKey(made.file.privateKey).export({ format: "jwk" }).d;
+  assert.ok(source.includes(made.allowed.key) && !source.includes(secret) && !source.includes("PRIVATE"));
+  assert.notEqual(made.allowed.key, other.allowed.key);
+  const dir = folder(), path = join(dir, "relay-key.json"), keep = (file, mode = 0o600) => { mkdirSync(dir, { recursive: true }); rmSync(path, { force: true }); writeFileSync(path, JSON.stringify(file), { mode }); };
+  const open = (now = NOW) => openSigner({ path, now: () => now });
+  assert.throws(() => open(), /run relay-build/);
+  keep(made.file, 0o644);
+  assert.throws(() => open(), /read by others/);
+  keep({ ...made.file, prompts: "old" });
+  assert.throws(() => open(), /other prompts/);
+  keep(made.file);
+  assert.throws(() => open(Date.parse(HOUR)), /end date/);
+
+  // The whole way: the bench's own transport, its £2 stop's call numbers, and the relay at the other end.
+  const r = relay({ now: () => Date.now(), allowed: { ...made.allowed, until: new Date(Date.now() + 60_000).toISOString() } }), records = [], file = join(dir, "spend.json");
+  keep({ ...made.file, until: new Date(Date.now() + 60_000).toISOString() });
+  const env = { CLEARLIST_RELAY_URL: "https://project.supabase.co/functions/v1/ai-test-relay", CLEARLIST_RELAY_ANON_KEY: "public-anon-key-0123456789" };
+  const seen = [], go = (relayed = r) => modelWay({ way: "relay", env, relayKey: path, stop: spendingStop({ file }), onCall: (_, c) => records.push(c), send: async (url, init) => {
+    seen.push(init.headers);
+    assert.equal(url, env.CLEARLIST_RELAY_URL);
+    const { Authorization, ...headers } = init.headers;
+    assert.equal(Authorization, `Bearer ${env.CLEARLIST_RELAY_ANON_KEY}`);
+    return relayed.post(init.body, headers);
+  } });
+  const ask = (way) => way.fetch({}, ANTHROPIC_URL, { method: "POST", body: JSON.stringify(bodyFor()) }), first = go();
+  assert.deepEqual((await Promise.all([ask(first), ask(first), ask(first)])).map((x) => x.status), [200, 200, 200]);
+  // Another run goes on counting.
+  assert.equal((await ask(go())).status, 200);
+  assert.deepEqual(seen.map((h) => Number(h[HEADERS.call].split(".")[1])), [1, 2, 3, 4]);
+  assert.equal(new Set(seen.map((h) => h[HEADERS.call].split(".")[0])).size, 2);
+  assert.ok(!JSON.stringify([seen, records]).includes(secret));
+  assert.equal(spendingStop({ file }).state().heldMicroUsd, 0);
+  // Refused by the relay: the run stops, and nothing is held for a call that wasn't made.
+  const before = spendingStop({ file }).state().spentMicroUsd, off = go(relay({ allowed: ALLOWED }));
+  assert.equal((await ask(off)).status, 400);
+  assert.equal(off.stopped(), "the relay refused");
+  assert.deepEqual(spendingStop({ file }).state(), { spentMicroUsd: before, heldMicroUsd: 0, calls: 5 });
   assert.ok(!existsSync(join(SAMPLE, "spend.json")));
 });
