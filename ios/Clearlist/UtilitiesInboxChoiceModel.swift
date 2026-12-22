@@ -136,7 +136,7 @@ struct InboxChoiceModel {
                     return PurposeItem(title: item.name, type: details.type, concepts: details.concepts,
                                        chosen: chosen.contains(item.id.uuidString.lowercased()))
                 }
-            return ListPurpose.profile(id: id, name: list.name, purpose: list.purpose, kindWords: list.type.everydayWords, items: items)
+            return ListPurpose.profile(id: id, name: list.name, purpose: list.purpose, kindWords: list.listType.everydayWords, items: items)
         }
     }
 
