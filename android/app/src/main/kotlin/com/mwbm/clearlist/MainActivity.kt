@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import com.mwbm.clearlist.core.data.BookingInboxStore
 import com.mwbm.clearlist.core.data.NotificationPrompt
 import com.mwbm.clearlist.core.data.SharedListPush
+import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
@@ -104,6 +105,8 @@ class MainActivity : ComponentActivity() {
         // A Smart Inbox digest or urgent alert opens the inbox sheet (it names no list).
         pushedInbox(intent)?.let(shell::openInbox)
         if (intent == null) return
+        // A cooking timer's alert opens what is cooking.
+        if (intent.getBooleanExtra(CookingLauncher.OPEN_KEY, false)) shell.openCooking()
         // The share target's extra is validated with the link. A value that isn't a booking id is ignored.
         val bookingPresent = intent.hasExtra(BookingInboxStore.EXTRA_ID)
         val bookingRaw = if (bookingPresent) intent.getStringExtra(BookingInboxStore.EXTRA_ID) else null

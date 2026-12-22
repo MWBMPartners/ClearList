@@ -375,6 +375,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 
 ## ClearList V2 (docs/clearlist-v2/PLAN.md), off by default and offered in debug builds only
 - [x] P1 shell and Home: Home, Lists and Groups tabs behind `clearlist.v2.shell`, Home and its cards, Groups, Insights, Customise Home, links and widgets landing as before. Shared ranking with iOS (`ios/ClearlistTests/HomeFeedVectors.json`). Not run on a device or emulator. From 600dp wide, V2 shows its three tabs as a navigation rail; V1 has none.
+- [x] **Cooking and cooking together (P6-4, P6-5):** behind the V2 switch. `:feature:cooking`, the engine in `core/data/cooking`, timer alarms on the clock since boot. Open it with `CookingLauncher.open(CookingRequest(dishes, planId))`; the recipe and plan pages have yet to call it. Without exact-alarm permission an alert can be 10 minutes late (more in Doze) unless the cooking screen is open. No Siri counterpart for Start Cooking or Next Cooking Step. Not run on a device or emulator.
 - [ ] P7 trips: storage, sync and writers only (`TripHubRepository`; contract §18). No screens. "Pack for …" on Home counts the packing lists inside a trip.
 
 ## Unverified Android code

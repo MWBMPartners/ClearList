@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.mwbm.clearlist.core.data.SharedListPush
+import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.StoreArrivalNotification
@@ -58,6 +59,10 @@ public object ClearlistNotifications {
 
     /** The Smart Inbox's digest and urgent alerts: a count only (CONTRACT 16.6). */
     public const val SMART_INBOX: String = "smart_inbox"
+
+    /** A cooking timer is up (ClearList V2). Made when the first timer is set, so V1 shows no such kind. */
+    public const val COOKING_TIMERS: String = "cooking_timers"
+    private const val COOKING_NOTIFICATION: Int = 9
 
     /** One notification id per kind; each notice's own id is its tag (the shopping notices have none). */
     private const val DUE_NOTIFICATION: Int = 1
@@ -127,6 +132,53 @@ public object ClearlistNotifications {
                 NotificationChannel(SMART_INBOX, context.getString(R.string.channel_smart_inbox), NotificationManager.IMPORTANCE_HIGH),
             ).onEach { channel -> channel.description = context.getString(DESCRIPTIONS.getValue(channel.id)) },
         )
+    }
+
+    /** The cooking timers' channel, which alerts as a due item's does. */
+    public fun createCookingChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val name = context.getString(R.string.channel_cooking_timers)
+        val channel = NotificationChannel(COOKING_TIMERS, name, NotificationManager.IMPORTANCE_HIGH)
+        channel.description = context.getString(R.string.channel_cooking_timers_description)
+        manager.createNotificationChannel(channel)
+    }
+
+    /**
+     * "Cooking timer" / "A timer is up. Check the food." (iOS `CookingEngine.arm`), named [id]: it names no recipe and no
+     * step. Its tap opens cooking; nothing when the app may not post.
+     */
+    public fun postCookingTimer(
+        context: Context,
+        id: String,
+    ) {
+        createCookingChannel(context)
+        if (!canPost(context)) return
+        val tap =
+            AppEntry.launchIntent(context)?.let {
+                PendingIntent.getActivity(
+                    context,
+                    COOKING_NOTIFICATION,
+                    it.putExtra(CookingLauncher.OPEN_KEY, true),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            }
+        val notification =
+            NotificationCompat
+                .Builder(context, COOKING_TIMERS)
+                .setSmallIcon(R.drawable.ic_stat_clearlist)
+                .setContentTitle(context.getString(R.string.cooking_alert_title))
+                .setContentText(context.getString(R.string.cooking_alert_body))
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setAutoCancel(true)
+                .apply { tap?.let(::setContentIntent) }
+                .build()
+        try {
+            NotificationManagerCompat.from(context).notify(id, COOKING_NOTIFICATION, notification)
+        } catch (_: SecurityException) {
+            // The permission went between the check and the post.
+        }
     }
 
     /**

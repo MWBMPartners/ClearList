@@ -50,8 +50,10 @@ class IosIntentSourcesTest {
     /**
      * iOS intents with no Android counterpart yet: Save to ClearList (S2-06, `AppIntentsSaveToClearListIntent.swift`) captures into the
      * Smart Inbox from Shortcuts and Siri; Android's launcher shortcuts and Assistant port it with the inbox's capture (A-05).
+     * Start Cooking and Next Cooking Step (ClearList V2, behind its switch) are offered to Siri and Shortcuts only; Android has
+     * no launcher shortcut or App Action for cooking yet (OWNER REVIEW).
      */
-    private val notOnAndroidYet = setOf("SaveToClearList")
+    private val notOnAndroidYet = setOf("SaveToClearList", "StartCooking", "CookingNextStep")
 
     /** Every discoverable intent (`ToggleItemIntent`, the widget's and Live Activity's, isn't). */
     private val iosIntents: List<IosIntent> by lazy {

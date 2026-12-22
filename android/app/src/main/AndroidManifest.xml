@@ -203,6 +203,10 @@
             Store arrival (M12i): Play services' geofence entries (its PendingIntent names this receiver), and setting the
             geofences again after a reboot or an update, as Android drops them on a reboot.
         -->
+        <!-- A cooking timer's alarm (ClearList V2): the engine posts its alert if that timer ran out. Only this app's alarms reach it. -->
+        <receiver
+            android:name=".startup.CookingAlarmReceiver"
+            android:exported="false" />
         <receiver
             android:name=".startup.StoreArrivalReceiver"
             android:exported="false">

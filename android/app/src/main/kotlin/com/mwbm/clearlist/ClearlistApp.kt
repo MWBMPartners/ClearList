@@ -13,15 +13,19 @@ import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.data.NowNextFeed
 import com.mwbm.clearlist.core.data.NowNextNotices
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WatchLooks
 import com.mwbm.clearlist.core.data.WidgetLists
+import com.mwbm.clearlist.core.data.cooking.CookingEngine
+import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.designsystem.AppLocales
+import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.core.platform.InboxUploadRuntime
@@ -34,6 +38,9 @@ import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -74,6 +81,14 @@ class ClearlistApp : Application() {
 
     @Inject lateinit var inboxOriginals: Lazy<InboxOriginals>
 
+    @Inject lateinit var auth: AuthClient
+
+    @Inject lateinit var v2Switch: V2Switch
+
+    @Inject lateinit var cooking: Lazy<CookingEngine>
+
+    @Inject lateinit var cookingLauncher: CookingLauncher
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -105,11 +120,14 @@ class ClearlistApp : Application() {
                 if (event == Lifecycle.Event.ON_START) {
                     // Off, only the outbox is sent (iOS `foregroundIfEnabled`).
                     scope.launch { inboxStore.get().foreground(smartFilingOn = InboxSmartFiling.isEnabled(settings)) }
+                    // A timer whose alarm Android held back is announced, and a day-old session goes.
+                    cooking.get().restore()
                 }
             },
         )
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
+        followCooking()
         // The kinds of notification, each with its own switch in Android's settings.
         ClearlistNotifications.createChannels(this)
         // Due reminders follow the lists from now on: a ticked, deleted or given-away item's goes.
@@ -129,6 +147,21 @@ class ClearlistApp : Application() {
         launcherShortcuts.follow(scope)
         // A paired watch gets the widget's lists as they change (iOS sends the Watch its App Group snapshot).
         watchCompanion.follow(widgetLists.scoped, scope, WatchLooks.flow(settings, nowNextFeed.data))
+    }
+
+    /**
+     * Cooking's alarms follow the account and ClearList V2's switch: off, or for someone else, none stays set; and another
+     * account's session leaves the screen.
+     */
+    private fun followCooking() {
+        scope.launch {
+            var account: String? = null
+            combine(auth.account.map { it.lease.scope }, v2Switch.on, ::Pair).distinctUntilChanged().collect { (now, _) ->
+                if (account != null && account != now) cookingLauncher.close()
+                account = now
+                cooking.get().restore()
+            }
+        }
     }
 
     /** Android sets the default locale from the device's again before telling the application of a new configuration. */

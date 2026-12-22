@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.NowNextNotices
+import com.mwbm.clearlist.core.data.cooking.CookingEngine
 import com.mwbm.clearlist.di.ApplicationScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +29,8 @@ class RearmRemindersReceiver : BroadcastReceiver() {
 
     @Inject lateinit var nowNext: NowNextNotices
 
+    @Inject lateinit var cooking: CookingEngine
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -42,6 +45,8 @@ class RearmRemindersReceiver : BroadcastReceiver() {
             listReminders.refresh()
             eventCountdown.refresh()
             nowNext.refresh()
+            // A restart clears its alarms, and starts the clock they run on again.
+            cooking.restore()
         }
     }
 

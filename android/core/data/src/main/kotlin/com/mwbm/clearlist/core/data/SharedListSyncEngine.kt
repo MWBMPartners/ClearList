@@ -286,6 +286,11 @@ public class SharedListSyncEngine(
     /** Members of each shared list, the owner included. */
     public val members: StateFlow<Map<UUID, List<ListShareMember>>> get() = membersByList.asStateFlow()
 
+    private val rowChanges = MutableSharedFlow<UUID>(extraBufferCapacity = 16)
+
+    /** A list whose row changed on a channel: a tap on its cooking session touches it (iOS `cookingProjectChanged`). */
+    public val listRowChanges: SharedFlow<UUID> get() = rowChanges.asSharedFlow()
+
     /**
      * The members state of each shared list's root as the server last said it (what the caller may do, who would take over), once
      * the server has the membership RPCs ([membershipAvailable]); nothing before, so the controls stay as they were.
@@ -2450,6 +2455,10 @@ public class SharedListSyncEngine(
         if (!isGroupChannel && change.table == VoteRows.TABLE) {
             votes?.apply(change) // keyed by the row's own list_id; a DELETE by its id alone (M9c §A4.4)
             return
+        }
+        // A cooking tap touches the project's row too (API_CONTRACT §16.6), this device's echo included.
+        if (change.table == "grocery_lists" && change.kind != RealtimePostgresChange.Kind.DELETE) {
+            (change.record["id"] as? JsonPrimitive)?.contentOrNull?.let(Ids::parse)?.let(rowChanges::tryEmit)
         }
         // A link added or removed only touches the project's row (API_CONTRACT §14.6): read them again, our own echo included.
         if (change.table == "grocery_lists" && change.kind != RealtimePostgresChange.Kind.DELETE) {
