@@ -992,7 +992,7 @@ struct ListDetailView: View {
         let narrowed = V2Flags.shell() ? detailFilter : nil
         let sorted = V2Flags.shell() ? detailChoice.sort : nil
         // V2: what has passed or expired is folded away below. Only what is shown changes.
-        let passed = V2Flags.shell() && !list.isTemplate ? ItemReminders.passed(list.items) : []
+        let passed = V2Flags.shell() && !list.isTemplate ? ItemReminders.passed(list.items, in: modelContext) : []
         let passedItems = passed.isEmpty ? [] : ListDetails.filtered(
             uncheckedSections(filter).flatMap(\.items).filter { passed.contains($0.id) }, narrowed)
         let sections = uncheckedSections(filter).compactMap { group in

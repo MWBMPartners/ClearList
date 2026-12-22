@@ -50,8 +50,10 @@ final class CookingSurface {
     static func registerAlertActions() {
         let done = UNNotificationAction(identifier: CookingEngine.doneAction, title: CookingText.done, options: [])
         let next = UNNotificationAction(identifier: CookingEngine.nextAction, title: "Next Step", options: [.foreground])
-        UNUserNotificationCenter.current().setNotificationCategories(
-            [UNNotificationCategory(identifier: CookingEngine.alertCategory, actions: [done, next], intentIdentifiers: [])])
+        // One call sets every category the app has, V2's date reminders among them.
+        UNUserNotificationCenter.current().setNotificationCategories(Set(
+            [UNNotificationCategory(identifier: CookingEngine.alertCategory, actions: [done, next], intentIdentifiers: [])]
+                + ReminderResponse.categories()))
     }
 
     private func syncActivity(_ glance: CookingGlance?) {

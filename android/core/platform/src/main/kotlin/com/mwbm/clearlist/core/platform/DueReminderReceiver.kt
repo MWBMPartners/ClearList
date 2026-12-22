@@ -11,6 +11,6 @@ public class DueReminderReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         val (id, notice) = AlarmManagerDueReminderAlarms.notice(intent) ?: return
-        ClearlistNotifications.postDue(context, id, notice)
+        ClearlistNotifications.postDue(context, id, notice, AlarmManagerDueReminderAlarms.act(intent))
     }
 }

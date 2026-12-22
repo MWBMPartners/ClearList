@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.itemdetail
 
+import com.mwbm.clearlist.core.data.reminderId
 import com.mwbm.clearlist.core.data.WhenWhere
 import android.net.Uri
 import androidx.compose.runtime.Immutable
@@ -133,6 +134,8 @@ public data class ItemDetailState(
     val forceReadOnly: Boolean = false,
     /** The names other items of the list give their details, which "Add Detail" suggests (V2 A12). */
     val detailNames: List<ItemDetailsLayout.Label> = emptyList(),
+    /** Every row of the thing this item is, itself among them, with each one's list: what its reminders are worked out from. */
+    val reminderRows: List<Pair<ListItem, ClearList>> = emptyList(),
 ) {
     /** iOS `ListItem.isPlan` (ModelsTrip.swift:68): the item is in a trip's list, so Item Details shows the Plan section. */
     val isPlan: Boolean get() = list?.isTripNode == true && trip != null
@@ -376,15 +379,16 @@ public class ItemDetailViewModel
                 People(household, members[listId].orEmpty().map { ListMember(it.userId, it.role, it.displayName) })
             }
 
-        /** For a linked row of one's own lists: the item it shows, whose price the field shows and edits (`SameItem.amountRow`). */
-        private val priced: StateFlow<Pair<ClearList, ListItem>?> =
+        /** Every row of the thing this item is: itself, and for one shown in several lists the rows the reminders count. */
+        private val rows: StateFlow<List<Pair<ListItem, ClearList>>> =
             combine(read, store.visibleItems(scope)) { current, items ->
-                val list = current?.list ?: return@combine null
-                val target = current.item?.sameItemId?.takeUnless { list.isSharedRemotely } ?: return@combine null
-                items.entries.firstNotNullOfOrNull { (key, held) ->
-                    held.firstOrNull { it.id == target }?.let { main -> store.list(key)?.let { it to main } }
+                val thing = current?.item?.reminderId ?: return@combine emptyList()
+                items.entries.flatMap { (key, held) ->
+                    val found = held.filter { it.reminderId == thing }
+                    val list = if (found.isEmpty()) null else store.list(key)
+                    if (list == null) emptyList() else found.map { it to list }
                 }
-            }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
         public val state: StateFlow<ItemDetailState> =
             combine(
@@ -392,19 +396,27 @@ public class ItemDetailViewModel
                 photo,
                 remembered,
                 combine(stats, settings.flow(AppSetting.CURRENCY_CODE), ::Pair),
-                combine(combine(people, preview, picture, priceInputs, ::Extras), trip, priced, ::Triple),
-            ) { current, image, emoji, (figures, currency), (extras, planTrip, main) ->
+                combine(combine(people, preview, picture, priceInputs, ::Extras), trip, rows, ::Triple),
+            ) { current, image, emoji, (figures, currency), (extras, planTrip, copies) ->
+                // For a linked row of one's own lists: the item it shows, whose price the field shows and edits (`SameItem.amountRow`).
+                val main =
+                    current
+                        ?.item
+                        ?.sameItemId
+                        ?.takeIf { current.list?.isSharedRemotely == false }
+                        ?.let { target -> copies.firstOrNull { it.first.id == target } }
                 val (everyone, found, linkImage, prices) = extras
                 ItemDetailState(
                     loaded = current != null,
                     list = current?.list,
-                    item = current?.item?.let { item -> main?.let { item.copy(estimatedPrice = it.second.estimatedPrice) } ?: item },
+                    item = current?.item?.let { item -> main?.let { item.copy(estimatedPrice = it.first.estimatedPrice) } ?: item },
                     isGone = current != null && (current.list == null || current.item == null),
                     photo = image.takeIf { current?.item != null },
                     rememberedEmoji = emoji,
                     stats = figures,
                     currencyCode = currency,
                     people = current?.list?.let { list -> assignable(list, current.items, everyone) }.orEmpty(),
+                    reminderRows = copies,
                     linkPreview = found.takeIf { current?.item != null },
                     linkPicture = linkImage.takeIf { current?.item != null },
                     trip = planTrip.takeIf { current?.item != null },
@@ -545,11 +557,16 @@ public class ItemDetailViewModel
                     is ItemDetail.PriceEdit.Set -> change.price
                     null -> return
                 }
-            val main = priced.value
+            val shown = state.value
+            val main =
+                shown.item
+                    ?.sameItemId
+                    ?.takeIf { shown.list?.isSharedRemotely == false }
+                    ?.let { target -> shown.reminderRows.firstOrNull { it.first.id == target } }
             if (main == null) {
                 edit { it.copy(estimatedPrice = price) }
             } else if (editable() != null) {
-                write { repository.editItem(main.first, main.second.id) { it.copy(estimatedPrice = price) } }
+                write { repository.editItem(main.second, main.first.id) { it.copy(estimatedPrice = price) } }
             }
         }
 

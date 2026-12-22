@@ -67,6 +67,8 @@ public class ListRepository(
     private val beforeDelete: suspend () -> Unit = {},
     /** A linked item became bought, or stopped being: the row to record or remove it as ([PurchaseHistoryRecorder.record]). */
     private val purchased: suspend (ClearList, ListItem) -> Unit = { _, _ -> },
+    /** Another row has taken over from a deleted item: what this phone keeps under its id goes with it. */
+    private val handedOver: (old: UUID, new: UUID) -> Unit = { _, _ -> },
 ) {
     /** Whether [list] is "Kept for later", which is private. */
     public fun isKept(list: ClearList): Boolean = isKeptPrivate(list, auth.accountScope)
@@ -115,6 +117,7 @@ public class ListRepository(
     private suspend fun handOver(handover: Handover) {
         val item = handover.item
         val (list, heir) = handover.heir
+        handedOver(item.id, heir.id)
         store.edit(list.key) { _ ->
             val row = item(heir.id) ?: return@edit
             saveItem(

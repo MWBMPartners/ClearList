@@ -35,4 +35,8 @@
     <string name="channel_trip_leave_description">A reminder 10 minutes before you need to set off for your next plan.</string>
     <!-- The event countdown notification (EventCountdownActivityWidget.swift:72). -->
     <string name="event_countdown_title">Starts soon · %1$s</string>
+    <!-- ClearList V2, a date reminder's buttons (iOS `ReminderResponse.categories`). OWNER REVIEW. -->
+    <string name="reminder_action_hour">Snooze 1 Hour</string>
+    <string name="reminder_action_tomorrow">Remind Me Tomorrow</string>
+    <string name="reminder_action_dismiss">Dismiss Reminder</string>
 </resources>

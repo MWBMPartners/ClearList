@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.platform
 
+import com.mwbm.clearlist.core.featureslogic.ReminderAct
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -32,6 +33,10 @@ public class AlarmManagerDueReminderAlarms(
         internal const val EXTRA_TITLE: String = "title"
         internal const val EXTRA_BODY: String = "body"
         internal const val EXTRA_LIST: String = "listId"
+        internal const val EXTRA_ACT: String = "act"
+
+        /** A date reminder's buttons' data, or null for any other alarm. */
+        public fun act(intent: Intent): ReminderAct? = ReminderAct.read(intent.getStringExtra(EXTRA_ACT))
 
         /** Whether reminders can fire on their minute now. */
         public fun canBeExact(context: Context): Boolean {
@@ -65,6 +70,7 @@ public class AlarmManagerDueReminderAlarms(
                 .putExtra(EXTRA_TITLE, reminder.notice.title)
                 .putExtra(EXTRA_BODY, reminder.notice.body)
                 .putExtra(EXTRA_LIST, reminder.notice.listId.toString())
+                .putExtra(EXTRA_ACT, reminder.act?.encoded())
         val operation =
             PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val at = reminder.at.toEpochMilli()

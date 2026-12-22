@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.flowOf
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.model.CaptureOrigin
 import com.mwbm.clearlist.core.designsystem.component.SmartCapture
@@ -783,7 +785,9 @@ internal fun ListDetailScreen(
     // V2: what has passed or expired is folded away below. Only what is shown changes.
     val dated = LocalListSmart.current != null && !content.list.isTemplate
     var passedExpanded by rememberSaveable { mutableStateOf(false) }
-    val passed = remember(content, dated) { if (dated) passedItems(content) else emptySet() }
+    val extras = LocalListSmart.current?.extras
+    val kept by remember(extras) { extras?.keptFacts() ?: flowOf(emptyMap()) }.collectAsState(emptyMap())
+    val passed = remember(content, dated, kept) { if (dated) passedItems(content, kept) else emptySet() }
     val entries =
         remember(content, state.isCollectedExpanded, state.isReordering, passed, passedExpanded) {
             ListEntry.of(content, state.isCollectedExpanded, state.isReordering, passed, passedExpanded)

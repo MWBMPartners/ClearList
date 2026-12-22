@@ -309,6 +309,8 @@ public object ListNotifications {
         val id: String,
         val notice: Notice,
         val at: Instant,
+        /** ClearList V2: a date reminder's, so its notification can snooze or dismiss it. */
+        val act: ReminderAct? = null,
     )
 
     /**

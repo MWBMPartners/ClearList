@@ -24,6 +24,7 @@ import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -202,6 +203,14 @@ public class ListExtras(
                 }.toMap()
         }
     }
+
+    /** For each plain row whose item is still here: that item's details, which say whether the row has passed too. */
+    public fun keptFacts(): Flow<Map<UUID, String>> =
+        store.visibleItems(account()).map { items ->
+            val all = items.values.flatten()
+            val byId = all.associateBy { it.id }
+            all.mapNotNull { row -> byId[row.sameItemId]?.let { row.id to it.factsJson.orEmpty() } }.toMap()
+        }
 
     public suspend fun places(item: ListItem): Places {
         val target = item.sameItemId ?: return placeLines().first()[item.id] ?: Places()

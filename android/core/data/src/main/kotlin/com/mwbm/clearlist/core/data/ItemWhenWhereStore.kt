@@ -11,6 +11,8 @@ public class WhenWhere(
     public val prefs: PreferenceStore,
     private val account: () -> String,
     public val places: PhotoPlaces,
+    /** The signed-in user's id, whose items on a shared list remind here. */
+    public val myUserId: () -> String? = { null },
     /** Arms the reminders again after a choice about them: nothing in the store changes, so nothing else would. */
     public val reschedule: () -> Unit = {},
 ) {
