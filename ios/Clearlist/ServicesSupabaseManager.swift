@@ -501,7 +501,10 @@ struct RemoteListItem: Decodable {
     var cancelBy:          String? = nil
     /// An item's details (servers before 20270101100000 don't send it; realtime leaves out a long unchanged one).
     @ColumnPresence var facts: InboxJSON? = nil
-    var sendsFacts: Bool { _facts.isSent }
+    var sendsFacts: Bool {
+        if _facts.isSent { UniversalColumns.seen() }
+        return _facts.isSent
+    }
     /// Who added it and who ticked it (account ids; servers before 20261219100100 send neither), and a tick that
     /// waits for an admin (all three or none; never with `is_checked`). Server-stamped: a client never writes them.
     var userId:            String? = nil
@@ -638,7 +641,10 @@ nonisolated struct RemoteList: Decodable {
     var sendsStayDraft: Bool { _stayDraft.isSent }
     /// What the list is for (servers before 20270101100000 don't send it).
     @ColumnPresence var purpose: String? = nil
-    var sendsPurpose: Bool { _purpose.isSent }
+    var sendsPurpose: Bool {
+        if _purpose.isSent { UniversalColumns.seen() }
+        return _purpose.isSent
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, budget, layout, travellers, purpose
@@ -747,7 +753,7 @@ enum SupabaseRows {
         for (column, value) in soleWriter && !backup ? metadata.soleWriterProjectFields : metadata.projectFields { row[column] = value }
         // Only a list that has a purpose names the column; one taken away is cleared by a sole writer.
         if let purpose = metadata.purpose, !purpose.isEmpty { row["purpose"] = purpose }
-        if soleWriter, list.purpose == "" { row["purpose"] = NSNull() }
+        if soleWriter, list.purpose == "", UniversalColumns.live { row["purpose"] = NSNull() }
         // Only what the trip has, or had and a sole writer clears: every other list's row is as it always was.
         for (column, value) in metadata.trip?.columns ?? [:] { row[column] = value }
         if soleWriter, metadata.trip != nil {
@@ -777,7 +783,7 @@ enum SupabaseRows {
             if item.mealJSON == "" { row["meal"] = NSNull() }
             if item.mealShoppingJSON == "" { row["meal_shopping"] = NSNull() }
             if item.cancelByText == "" { row["cancel_by"] = NSNull() }
-            if item.factsJSON == "" { row["facts"] = NSNull() }
+            if item.factsJSON == "", UniversalColumns.live { row["facts"] = NSNull() }
         }
         if let userID { row["user_id"] = userID }
         return row

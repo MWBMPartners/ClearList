@@ -46,6 +46,8 @@ enum InboxItemReview {
         /// What the person typed, or the app's own place: never taken unless they choose it.
         var isYours: Bool
         var part: InboxDetailPart
+        /// The app's own place whose value `current` is.
+        var slot: ItemDetailsLayout.Slot? = nil
     }
 
     /// Only what would change something, each with `old` as the item holds it now.
@@ -89,7 +91,8 @@ enum InboxItemReview {
                 current = part.old.map { words(part.part, InboxFacts.alone(part.part, $0)).1 }
             }
             return Line(id: offer.part, label: label, new: new, current: current,
-                        isYours: offer.isYours || offer.what == "differs", part: part)
+                        isYours: offer.isYours || offer.what == "differs", part: part,
+                        slot: offer.what == "differs" ? offer.slot : nil)
         }
     }
 
@@ -342,6 +345,9 @@ struct InboxSetDetailsCard<Extra: View>: View {
             part["old"] = line.part.old ?? .null
             return .object(part)
         })
+        store.allowReplacing(action.id, Dictionary(picked.compactMap { line in
+            line.slot.flatMap { slot in line.current.map { (slot.rawValue, $0) } }
+        }, uniquingKeysWith: { first, _ in first }))
         working = true
         Task {
             defer { working = false }

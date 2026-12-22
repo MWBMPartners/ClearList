@@ -18,6 +18,25 @@ private let mine = """
 
 @MainActor
 @Suite struct ItemFactsStorageTests {
+    init() { UniversalColumns.seen() }
+
+    @Test func nothingIsSentUntilTheServerHasTheColumns() {
+        UniversalColumns.$override.withValue(false) {
+            let item = ListItem(name: "Tile")
+            item.factsJSON = mine
+            let list = ClearList(name: "Bathroom")
+            list.purpose = "Ideas"
+            for sole in [false, true] {
+                #expect(SupabaseRows.item(item, listID: UUID(), userID: "u", soleWriter: sole)["facts"] == nil)
+                #expect(SupabaseRows.list(list, userID: "u", soleWriter: sole)["purpose"] == nil)
+            }
+            item.factsJSON = ""
+            list.purpose = ""
+            #expect(SupabaseRows.item(item, listID: UUID(), userID: "u", soleWriter: true)["facts"] == nil)
+            #expect(SupabaseRows.list(list, userID: "u", soleWriter: true)["purpose"] == nil)
+        }
+    }
+
     @Test func whereAPhotoWasTakenAndItsCaptureStayOnThePhone() throws {
         let sent = try #require(ItemFactsWire.shared(mine))
         #expect(!sent.contains("taken") && !sent.contains("source") && !sent.contains("places"))

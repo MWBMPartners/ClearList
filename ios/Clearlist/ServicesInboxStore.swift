@@ -741,6 +741,11 @@ final class InboxStore {
                                                   "list.add_items", "expense.create", "bill.draft_split",
                                                   "item.save", "item.set_details"]
 
+    /// The person chose to replace these of an item's own values, as they saw them (`InboxDetailJournal`).
+    func allowReplacing(_ action: UUID, _ seen: [String: String]) {
+        InboxDetailJournal(defaults: applier.defaults, scope: scopeProvider()).setSeen(seen.isEmpty ? nil : seen, for: action)
+    }
+
     /// The row an action came with.
     func importRow(_ id: UUID) -> InboxImportRow? { imports[id] }
 

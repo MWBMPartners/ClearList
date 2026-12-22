@@ -236,6 +236,19 @@ struct InboxDetailJournal {
         save(all)
     }
 
+    private var seenKey: String { "clearlist.inbox.detailSeen.\(scope)" }
+
+    /// The item's own values the person saw beside what would replace them, by place (`Slot`), when they chose it.
+    func seen(for action: UUID) -> [String: String] {
+        (defaults.dictionary(forKey: seenKey)?[action.uuidString.lowercased()] as? [String: String]) ?? [:]
+    }
+
+    func setSeen(_ values: [String: String]?, for action: UUID) {
+        var all = defaults.dictionary(forKey: seenKey) ?? [:]
+        all[action.uuidString.lowercased()] = values
+        defaults.set(all, forKey: seenKey)
+    }
+
     /// Puts back each value the accept changed, where it still stands.
     @MainActor static func restore(_ entry: Entry, on item: ListItem) {
         let now = Values(item)
@@ -307,6 +320,7 @@ extension InboxApplier {
         let item = try detailTarget(payload.itemID, in: context)
         guard item.detailReading != .newer else { throw InboxChoiceRefusal(reason: "failed") }
         let before = InboxDetailJournal.Values(item)
+        let journal = InboxDetailJournal(defaults: defaults, scope: scope)
         var written = Written()
         for part in payload.parts {
             let entry = part.new["id"]?.string
@@ -318,17 +332,25 @@ extension InboxApplier {
                 continue
             }
             let changed = InboxFacts.setting(part.part, id: entry, to: part.new, in: facts)
-            // A detail the app has a place for goes there.
-            if part.part == "fields" || part.part == "links", let slot = builtInSlot(part, item), item.setBuiltIn(slot.0, slot.1) {
+            // A detail the app has a place for goes there: an empty one, or one whose value the person saw and chose
+            // to replace on this phone. Otherwise it stays a detail beside the item's own.
+            if part.part == "fields" || part.part == "links", let slot = builtInSlot(part, item),
+               mayFill(slot.0, item, seen: journal.seen(for: actionID)), item.setBuiltIn(slot.0, slot.1) {
                 _ = item.setDetails(InboxFacts.setting(part.part, id: entry, to: nil, in: facts))
             } else if item.setDetails(changed) == false {
                 throw InboxChoiceRefusal(reason: "failed")
             }
             written.created = 1
         }
-        InboxDetailJournal(defaults: defaults, scope: scope).set(.init(before: before, after: .init(item)), for: actionID)
+        journal.set(.init(before: before, after: .init(item)), for: actionID)
+        journal.setSeen(nil, for: actionID)
         item.list?.markAsUpdated()
         return written
+    }
+
+    private func mayFill(_ slot: ItemDetailsLayout.Slot, _ item: ListItem, seen: [String: String]) -> Bool {
+        guard let value = item.detailBuiltIns.first(where: { $0.slot == slot })?.value else { return true }
+        return seen[slot.rawValue] == ItemDetailText.value(value)
     }
 
     private func builtInSlot(_ part: InboxDetailPart, _ item: ListItem) -> (ItemDetailsLayout.Slot, ItemFacts.Value)? {

@@ -22,6 +22,20 @@ import Testing
         #expect(item.details.fields.first?.basis == .you)
     }
 
+    @Test func theItemsOwnValueIsNeverReplacedByATypedDetail() {
+        let item = ListItem(name: "Kettle")
+        item.link = "https://example.com/mine"
+        item.notes = "My note"
+        item.estimatedPrice = 20
+        #expect(item.setDetail(label: "Link", value: .link("https://example.com/other")))
+        #expect(item.setDetail(label: "Notes", value: .text("Another note")))
+        #expect(item.setDetail(label: "Price", value: .money(minor: 3000, currency: CurrencyFormat.currencyCode, per: nil)))
+        #expect(item.link == "https://example.com/mine")
+        #expect(item.notes == "My note")
+        #expect(item.estimatedPrice == 20)
+        #expect(item.details.fields.map(\.label) == ["Link", "Notes", "Price"])
+    }
+
     @Test func removingTheLastDetailSaysItWasTakenAway() {
         let item = ListItem(name: "Coat")
         #expect(item.setDetail(label: "Size", value: .number("42", unit: nil)))

@@ -69,14 +69,15 @@ extension ListItem {
         return true
     }
 
-    /// A detail the person typed: added, or changed when `id` is one of the item's. One the app has a place for goes
-    /// there, so there is one copy. false: it couldn't be kept.
+    /// A detail the person typed: added, or changed when `id` is one of the item's. One the app has an empty place for
+    /// goes there, so there is one copy. The item's own value is never replaced: a different one stays a detail beside
+    /// it. false: it couldn't be kept.
     func setDetail(id: String? = nil, label: String, value: ItemFacts.Value) -> Bool {
         let facts = details
         guard let changed = facts.setField(id: id, label: label, value: value),
               let field = id.flatMap({ id in changed.fields.first { $0.id == id } }) ?? changed.fields.last else { return false }
         let home = ItemDetailsLayout.place(field, detailBuiltIns)
-        if let slot = home.slot, home.has == "same" || field.value.map({ setBuiltIn(slot, $0) }) == true {
+        if let slot = home.slot, home.has == "same" || home.has == "nothing" && field.value.map({ setBuiltIn(slot, $0) }) == true {
             return setDetails(changed.remove("fields:\(field.id)"))
         }
         return setDetails(changed)

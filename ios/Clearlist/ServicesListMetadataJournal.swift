@@ -157,7 +157,7 @@ struct SyncedListMetadata: Codable, Equatable {
             project = SyncedProject(type: list.projectType, budgetMinor: list.projectBudgetMinor, budgetCurrency: list.projectBudgetCurrency)
         }
         if list.isItinerary { trip = SyncedTrip(list) }
-        purpose = list.purpose.map { ServerBounds.text($0, limit: ServerBounds.purposeLength) }
+        purpose = UniversalColumns.live ? list.purpose.map { ServerBounds.text($0, limit: ServerBounds.purposeLength) } : nil
     }
 
     /// Remote places are re-bounded (unlike `event_place`): rounding is idempotent,

@@ -10,6 +10,21 @@
 
 import Foundation
 
+/// Whether the server has the two columns of 20270101100000. Until a row from it has named one, neither is sent, on
+/// any path, a personal backup included (API_CONTRACT §19.3). Once seen it stays: not per account. Android:
+/// `UniversalColumns`.
+nonisolated enum UniversalColumns {
+    static let key = "clearlist.universal.columns"
+    /// For tests.
+    @TaskLocal static var override: Bool?
+
+    static var live: Bool { override ?? UserDefaults.standard.bool(forKey: key) }
+
+    static func seen() {
+        if !UserDefaults.standard.bool(forKey: key) { UserDefaults.standard.set(true, forKey: key) }
+    }
+}
+
 nonisolated enum ItemFactsWire {
     /// The column's CHECK, counted as Postgres writes it: a space after each comma and colon.
     static let maxBytes = 16_384
@@ -17,7 +32,7 @@ nonisolated enum ItemFactsWire {
     /// What the server gets: the same text whoever wrote it, without `source` or a taken place. Nil for none, for
     /// something that isn't a `facts` object, and for one too big to send (never cut).
     static func shared(_ text: String?) -> String? {
-        guard var object = object(text) else { return nil }
+        guard UniversalColumns.live, var object = object(text) else { return nil }
         object["source"] = nil
         if case .array(let places)? = object["places"] {
             let kept = places.filter { $0["role"]?.stringValue != "taken" }
