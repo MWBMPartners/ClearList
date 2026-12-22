@@ -449,10 +449,14 @@ private fun AgendaList(
     val days = state.days(node)
     val listState = rememberLazyListState()
     val haptics = rememberClearlistHaptics()
+    val hubCards = LocalTripHubCards.current
+    // The hub is above the rows, so the row on top is found past it.
+    val above = if (hubCards != null) 1 else 0
     if (view == StopAgendaSelection.All) {
         val firstDayIndex = rows.indexOfFirst { it is AgendaRow.DayHeader }
-        LaunchedEffect(rows) {
-            snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
+        LaunchedEffect(rows, above) {
+            snapshotFlow { listState.firstVisibleItemIndex }.collect { first ->
+                val index = first - above
                 val day =
                     rows
                         .take(index + 1)
@@ -468,6 +472,8 @@ private fun AgendaList(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // V2 only, and only on a trip without stops.
+        if (hubCards != null) item(key = "trip-hub") { hubCards(Modifier.padding(horizontal = 16.dp)) }
         // One card, and only for someone who can add the dates: an empty trip's card already offers them (iOS `agenda`).
         if (access.canShape) {
             if (isEmptyTrip(node, state, days)) {

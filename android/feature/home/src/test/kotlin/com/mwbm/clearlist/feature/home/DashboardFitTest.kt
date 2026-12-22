@@ -11,8 +11,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.ask.AskCommandCard
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.AskText
+import com.mwbm.clearlist.core.featureslogic.AskWord
 import com.mwbm.clearlist.core.featureslogic.HomeCardKind
 import com.mwbm.clearlist.core.featureslogic.HomeFeedFacts
 import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
@@ -152,13 +155,11 @@ class DashboardFitTest(
                 DashboardActions(),
                 quickAdd = { QuickAddState(lists.quickAddLists, lists.quickAddTarget, {}) { _, _ -> true } },
                 tabBar = {},
-                added =
-                    AddedNote(
-                        "Semi-skimmed milk",
-                        "Groceries",
-                        lists.content.lists
-                            .first()
-                            .id,
+                onAsk = {},
+                command =
+                    AskCommandCard(
+                        AskText.of(AskWord.ADDED, "Semi-skimmed milk", "Groceries"),
+                        undo = null,
                     ),
                 initialSection = section,
                 zone = ZoneId.of("Europe/London"),

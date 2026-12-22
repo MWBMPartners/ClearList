@@ -106,6 +106,21 @@ data class InsightsRoute(
     val section: String = "",
 )
 
+/** ClearList V2's recipe library (iOS `RecipeLibraryView`), over whichever tab opened it. */
+@Serializable
+data object RecipesRoute
+
+/**
+ * One recipe's page (iOS `RecipePage`). [name] is what a link to it calls it, shown when it can't be read; [servings] what
+ * a planned meal asks for, 0 for the recipe's own.
+ */
+@Serializable
+data class RecipePageRoute(
+    val recipeId: String,
+    val name: String = "",
+    val servings: Int = 0,
+)
+
 /** The tab's graph. */
 val ShellTab.graph: Any
     get() =
@@ -151,6 +166,8 @@ fun isList(destination: NavDestination?): Boolean =
 fun ShellTab.select(navController: NavHostController) {
     // Insights sits over a tab (iOS's sheet): whatever asks for a tab closes it first, so it isn't saved with the one left.
     navController.popBackStack<InsightsRoute>(inclusive = true)
+    navController.popBackStack<RecipesRoute>(inclusive = true)
+    navController.popBackStack<RecipePageRoute>(inclusive = true)
     if (contains(navController.currentDestination)) return
     navController.navigate(graph) {
         popUpTo(navController.graph.findStartDestination().id) { saveState = true }

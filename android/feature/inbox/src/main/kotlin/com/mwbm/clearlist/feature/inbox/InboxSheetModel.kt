@@ -8,6 +8,8 @@ import com.mwbm.clearlist.core.data.inbox.InboxPayloads
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.InboxStatus
+import com.mwbm.clearlist.core.data.inbox.awaitsCalendar
+import com.mwbm.clearlist.core.data.inbox.filedByItself
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import kotlinx.serialization.json.JsonArray
@@ -15,6 +17,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.time.Duration
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -174,7 +177,9 @@ public object InboxSheetModel {
         if (row.actions.any { it.state == "proposed" && (question(it) != null || InboxReconcileText.question(it) != null) }) {
             return InboxRowGroup.QUESTIONS
         }
-        if (row.hasProposal || row.isUnresolved) return InboxRowGroup.NEEDS_YOU
+        // A choice of the calendar alone that never reached it waits for the person too.
+        val awaitsCalendar = row.actions.any { it.awaitsCalendar }
+        if (row.hasProposal || row.isUnresolved || awaitsCalendar) return InboxRowGroup.NEEDS_YOU
         if (row.status == InboxStatus.FILED || row.actions.any { it.state == "applied" }) return InboxRowGroup.ORGANISED
         return InboxRowGroup.ON_ITS_WAY
     }
@@ -183,6 +188,20 @@ public object InboxSheetModel {
         InboxRowGroup.entries.mapNotNull { group ->
             val members = rows.filter { group(it) == group }
             if (members.isEmpty()) null else group to members
+        }
+
+    /** Rows with something filed without asking in the last seven days. */
+    public fun filedByItself(
+        rows: List<InboxRow>,
+        now: Instant,
+    ): List<InboxRow> =
+        rows.filter { row ->
+            row.actions.any { action ->
+                action.filedByItself &&
+                    (action.updatedAt ?: action.createdAt)
+                        ?.let(InboxPayloads::timestamp)
+                        ?.let { Duration.between(it, now) < Duration.ofDays(7) } == true
+            }
         }
 
     // MARK: Actions
@@ -338,6 +357,8 @@ public object InboxSheetModel {
         action: InboxActionRow,
         locale: Locale = Locale.getDefault(),
         names: Map<String, String> = emptyMap(),
+        /** How a plan's date and time read; null shows V1's text. */
+        readable: ((String) -> String)? = null,
     ): List<InboxField> {
         val payload = action.payload as? JsonObject ?: return emptyList()
         val out = ArrayList<InboxField>()
@@ -352,7 +373,7 @@ public object InboxSheetModel {
             out += InboxField(id, label, value, editable)
         }
 
-        fun stamp(value: String?): String? = value?.take(16)?.replace("T", " ")
+        fun stamp(value: String?): String? = value?.let { readable?.invoke(it) ?: it.take(16).replace("T", " ") }
         when (action.kind) {
             "trip.add_plans" -> {
                 val newTrip = payload["new_trip"].obj()
