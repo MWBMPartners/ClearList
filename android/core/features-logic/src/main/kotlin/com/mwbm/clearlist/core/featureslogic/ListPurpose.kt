@@ -203,7 +203,7 @@ public object ListPurpose {
         profiles: List<ListProfile>,
     ): List<Match> {
         val phrases = mutableMapOf<String, Asked>()
-        val asked = asked(meaning, phrases)
+        val asked = asked(meaning, profiles, phrases)
         if (asked.isEmpty() && phrases.isEmpty()) return emptyList()
 
         val spread = mutableMapOf<String, Int>()
@@ -250,6 +250,7 @@ public object ListPurpose {
      */
     private fun asked(
         meaning: CaptureMeaning,
+        profiles: List<ListProfile>,
         phrases: MutableMap<String, Asked>,
     ): MutableMap<String, Asked> {
         val asked = mutableMapOf<String, Asked>()
@@ -283,8 +284,12 @@ public object ListPurpose {
             if (isSmall && ' ' in key && key !in phrases) phrases[key] = Asked(phrase, phrase, index - MAX_BELONGS, worth, 0)
             ask(phrase, worth, 0)
         }
-        // From a server that doesn't say what to keep it under, what it is has to do.
-        val known = if (meaning.belongs.isNullOrEmpty()) 36 else 24
+        // When no list has a word of that, or the server doesn't say it, what it is has to do.
+        val isHeard =
+            profiles.any { profile ->
+                (profile.name + profile.purpose + profile.kind + profile.terms.map { it.word }).any { it !in WIDE && form(it) in asked }
+            }
+        val known = if (isHeard) 24 else 36
         (meaning.concepts + listOfNotNull(meaning.type)).forEach { ask(it, known, 1) }
         meaning.title?.let { ask(it, 12, 2) }
         return asked
@@ -485,6 +490,14 @@ public object ListPurpose {
             "detail",
             "info",
             "information",
+            "shopping",
+            "shop",
+            "store",
+            "purchase",
+            "appointment",
+            "event",
+            "hobby",
+            "plan",
         )
 
     /** Two words that only look like forms of one. */

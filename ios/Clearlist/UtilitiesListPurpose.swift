@@ -190,8 +190,11 @@ nonisolated enum ListPurpose {
             }
             ask(phrase, worth, 0)
         }
-        // From a server that doesn't say what to keep it under, what it is has to do.
-        let known = (meaning.belongs ?? []).isEmpty ? 36 : 24
+        // When no list has a word of that, or the server doesn't say it, what it is has to do.
+        let isHeard = profiles.contains { profile in
+            (profile.name + profile.purpose + profile.kind + profile.terms.map(\.word)).contains { !wide.contains($0) && asked[form($0)] != nil }
+        }
+        let known = isHeard ? 24 : 36
         (meaning.concepts + [meaning.type].compactMap { $0 }).forEach { ask($0, known, 1) }
         meaning.title.map { ask($0, 12, 2) }
         guard !asked.isEmpty || !phrases.isEmpty else { return [] }
@@ -284,7 +287,8 @@ nonisolated enum ListPurpose {
         "point", "number", "group", "kind", "type", "side", "line", "end", "level", "name", "word", "area", "room", "home", "house",
         "work", "job", "service", "order", "booking", "ticket", "table", "note", "card", "set", "size", "colour", "color", "people",
         "person", "family", "friend", "old", "new", "good", "big", "small", "little", "long", "great", "last", "first", "next", "free",
-        "open", "back", "visit", "online", "detail", "info", "information",
+        "open", "back", "visit", "online", "detail", "info", "information", "shopping", "shop", "store", "purchase", "appointment", "event",
+        "hobby", "plan",
     ]
 
     /// Two words that only look like forms of one.
