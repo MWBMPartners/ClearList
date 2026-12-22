@@ -55,8 +55,9 @@ A debug build of the merged branch with V2 on, on a Pixel 9 emulator, Android AP
 | `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
 | `v2/trip-hub` | P7-1 to P7-4 storage, sync and writers (A11) | Merged after reading the migration and the iPhone code. On its branch with projects merged in: 94 affected backend, 505 Android and 107 iPhone tests pass. Room 12 to 13. Migration `20261228100000` not applied anywhere. What the screens call is `API_CONTRACT.md` §18.5 |
-| `v2/ask-android` | P5-1 on Android, with `v2/ask-ios` as the reference | Running |
+| `v2/ask-android` | P5-1 on Android, with `v2/ask-ios` as the reference | Finished, waiting for `v2/ask-ios` to merge first. 5,191 tests in eight modules; one fails, `ClearlistIconsTest`, which is already fixed on this branch. Not run on an emulator; opening the sheet from Home and the Settings withdraw row have no UI test |
 | `v2/recipes-android` | P6-1 to P6-3 on Android, with `v2/recipes-ios` as the reference | Running |
+| `v2/trips-android` | P7-1 to P7-4 screens on Android, with `v2/trips-ios` as the reference | Running |
 | `v2/trips-ios` | P7-1 to P7-4 on iOS: trip hub, booking changes, copy, where to stay | Running |
 
 ## Phase 1
