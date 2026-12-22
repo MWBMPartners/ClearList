@@ -5,9 +5,9 @@
     <string name="ask_add_prompt">Add or ask anything…</string>
     <!-- ViewsDashboardView.swift:177 -->
     <string name="ask_field_label">Add or ask anything</string>
-    <!-- ViewsHomeView.swift:1944 -->
+    <!-- ViewsHomeView.swift:1966 -->
     <string name="ask_button">Ask</string>
-    <!-- ViewsHomeView.swift:1951 -->
+    <!-- ViewsHomeView.swift:1973 -->
     <string name="ask_button_label">Ask ClearList</string>
     <!-- ViewsHomeAsk.swift:158 -->
     <string name="ask_close">Close</string>

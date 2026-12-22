@@ -90,7 +90,8 @@ internal interface HomeRequests {
 /**
  * The lists (ViewsHomeView.swift `listContent`): the style's header (not while searching), Pinned, Lists ("All Lists" in
  * Soft), Templates and the search's "Items in Lists", each titled the style's way, then breathing room above the
- * bottom bar. [appeared] remembers which rows have played their entrance, by list id.
+ * bottom bar. [appeared] remembers which rows have played their entrance, by list id. [topCards] are the cards above the
+ * lists when they scroll with them (large text), hidden while searching.
  */
 @Composable
 internal fun HomeListContent(
@@ -100,6 +101,7 @@ internal fun HomeListContent(
     requests: HomeRequests,
     quickAdd: QuickAddState,
     modifier: Modifier = Modifier,
+    topCards: (@Composable () -> Unit)? = null,
 ) {
     val style = ClearlistTheme.style
     val sections = state.content.sections
@@ -112,6 +114,7 @@ internal fun HomeListContent(
     // Only Compact highlights the quick-add target.
     val highlighted = if (style == ClearlistStyle.COMPACT) quickAdd.target?.id else null
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(top = listTopPadding(style), bottom = 16.dp)) {
+        if (!searching && topCards != null) item(key = "top-cards", contentType = "top-cards") { Column { topCards() } }
         if (!searching) item(key = "header", contentType = "header") { HomeHeader(state.content.openTotals, state.now, quickAdd) }
 
         if (findsInsights(state.query, actions)) {

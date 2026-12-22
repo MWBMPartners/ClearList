@@ -485,6 +485,25 @@ class HomeScreenTest {
     }
 
     @Test
+    @Config(qualifiers = HOME_QUALIFIERS, fontScale = 2f)
+    fun `at large text the cards scroll away with the lists, and step aside for a search`() {
+        val lists = seed
+        val receipt = Receipt(storeName = "Tesco", receiptDate = HomeSamples.now, total = 10.0)
+        val cards = HomeCards(receipt, null, listOf(lists.groceries))
+        state = HomeSamples.state(seed = lists, cards = cards)
+        show()
+        compose.onNodeWithText("Buy Again").assertIsDisplayed()
+        // The whole sentence, with the buttons under it.
+        val words = compose.onNodeWithText("Groceries is done!").fetchSemanticsNode()
+        val archive = compose.onNode(hasText("Archive") and hasAnyAncestorNotTag(ROW_MENU_TAG)).fetchSemanticsNode()
+        assertTrue(archive.boundsInRoot.top >= words.boundsInRoot.bottom)
+        state = HomeSamples.state(seed = lists, cards = cards, query = "Groceries")
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodes(hasText("Buy Again")).fetchSemanticsNodes().isEmpty())
+        row("Groceries").assertIsDisplayed()
+    }
+
+    @Test
     fun `section titles are headings, and the header says nothing while lists load`() {
         state = HomeState(false, HomeContent.EMPTY, "", null, null)
         show()

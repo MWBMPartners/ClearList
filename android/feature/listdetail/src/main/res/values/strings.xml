@@ -193,7 +193,7 @@
     <string name="budget_alert_save">Save</string>
     <string name="budget_alert_remove">Remove Budget</string>
     <string name="cancel">Cancel</string>
-    <!-- More ▸ Rename (F3 §3; ViewsListDetailView.swift, the More menu's Rename and its alert, as ViewsHomeView.swift:546-556) -->
+    <!-- More ▸ Rename (F3 §3; ViewsListDetailView.swift, the More menu's Rename and its alert, as ViewsHomeView.swift:527-556) -->
     <string name="menu_rename_list">Rename…</string>
     <string name="rename_alert_title">Rename List</string>
     <string name="rename_alert_field">List name</string>
