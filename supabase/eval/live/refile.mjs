@@ -76,7 +76,7 @@ for (const file of [argv.includes("--others") && new URL("others.json", import.m
   const topic = new Map(bankCases({ split: "tuning" }).map((c) => [c.id, c.labels.topic]));
   for (const { home, language, ...person } of (await json(file)).people) {
     const answers = new Map(cases.map((c) => { const ids = [home[topic.get(c.id)] ?? []].flat(); return [c.id, { ask: ids.length > 1, ids }]; }));
-    await refile(person, answers, language && byHand ? await json(flag(argv, "belongs").replace(/\.json$/, `-${language}.json`)) : byHand, language);
+    await refile(person, answers, language && byHand ? await json(flag(argv, "belongs").replace(/\.json$/, `-${language}.json`)).catch(() => byHand) : byHand, language);
   }
 }
 rules.close();

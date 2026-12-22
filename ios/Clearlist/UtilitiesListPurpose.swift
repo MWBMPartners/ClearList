@@ -40,6 +40,9 @@ nonisolated struct ListProfile: Codable, Equatable, Sendable {
         /// How many items have it, and how many of those the person chose the list for.
         var items: Int
         var chosen: Int
+        /// How many things the person chose the list for were to be kept under it, by the reading: a word no item has in it, so it
+        /// brings the list up and is never what the person "usually does". Absent: none.
+        var kept: Int?
     }
 
     /// The list's id, as in `DestinationContainer`.
@@ -128,21 +131,26 @@ nonisolated enum ListPurpose {
 
     /// `items` with the newest first: only `maxItems` are read.
     static func profile(id: String, name: String, purpose: String? = nil, kindWords: String = "", items: [PurposeItem]) -> ListProfile {
-        var counts: [String: (items: Int, chosen: Int)] = [:]
+        var counts: [String: (items: Int, chosen: Int, kept: Int)] = [:]
         for item in items.prefix(maxItems) {
             var seen = Set(words(item.title) + words(item.type))
             for concept in (item.concepts ?? []).prefix(ItemFacts.maxConcepts) { seen.formUnion(words(concept)) }
-            if item.chosen == true { for name in (item.belongs ?? []).prefix(maxBelongs) { seen.formUnion(words(name)) } }
             for word in seen {
-                counts[word, default: (0, 0)].items += 1
+                counts[word, default: (0, 0, 0)].items += 1
                 if item.chosen == true { counts[word]!.chosen += 1 }
             }
+            guard item.chosen == true else { continue }
+            var under: Set<String> = []
+            for name in (item.belongs ?? []).prefix(maxBelongs) { under.formUnion(words(name)) }
+            for word in under { counts[word, default: (0, 0, 0)].kept += 1 }
         }
-        let terms = counts.map { ListProfile.Term(word: $0.key, items: $0.value.items, chosen: $0.value.chosen) }.sorted { a, b in
-            if a.chosen != b.chosen { return a.chosen > b.chosen }
-            if a.items != b.items { return a.items > b.items }
-            return a.word.utf8.lexicographicallyPrecedes(b.word.utf8)
-        }
+        let terms = counts.map { ListProfile.Term(word: $0.key, items: $0.value.items, chosen: $0.value.chosen, kept: $0.value.kept > 0 ? $0.value.kept : nil) }
+            .sorted { a, b in
+                let (x, y) = (max(a.chosen, a.kept ?? 0), max(b.chosen, b.kept ?? 0))
+                if x != y { return x > y }
+                if a.items != b.items { return a.items > b.items }
+                return a.word.utf8.lexicographicallyPrecedes(b.word.utf8)
+            }
         return ListProfile(id: id, name: words(name), purpose: words(purpose), kind: words(kindWords),
                            said: [name, purpose].map(whole), terms: Array(terms.prefix(maxTerms)))
     }
@@ -150,8 +158,8 @@ nonisolated enum ListPurpose {
     /// How a list fits a capture.
     nonisolated struct Match: Codable, Equatable, Sendable {
         var id: String
-        /// Enough to be chosen for the person when nothing else comes near: two words that fit, one of them only this list's, in
-        /// its name or purpose or in at least three of its items.
+        /// Enough to be chosen for the person when nothing else comes near: a word that at least three of the list's items have,
+        /// or two words that fit, one of them in this list's name or purpose and no other's.
         var strong: Bool
         /// Only for putting lists in order.
         var score: Int
@@ -211,9 +219,8 @@ nonisolated enum ListPurpose {
         struct Hit { var form: String; var from: String; var strength: Int; var items: Int; var chosen: Int; var said = false }
         var found: [(id: String, hits: [Hit])] = []
         var spread: [String: Int] = [:]
-        /// How many lists have each word in their own name or purpose, and how many in three of their items.
+        /// How many lists have each word in their own name or purpose.
         var owned: [String: Int] = [:]
-        var usual: [String: Int] = [:]
         for profile in profiles {
             var hits: [String: Hit] = [:]
             func add(_ word: String, _ from: String, _ strength: Int, items: Int? = nil, chosen: Int? = nil, isWhole: Bool = false) {
@@ -228,7 +235,8 @@ nonisolated enum ListPurpose {
                                 chosen: chosen ?? old?.chosen ?? 0, said: said)
             }
             for term in profile.terms {
-                let byChoice = term.chosen > 0 ? min(term.chosen, 3) * 2 + 2 : 0, byContents = min(term.items, 3) + 1
+                let times = max(term.chosen, term.kept ?? 0)
+                let byChoice = times > 0 ? min(times, 3) * 2 + 2 : 0, byContents = term.items > 0 ? min(term.items, 3) + 1 : 0
                 add(term.word, byChoice >= byContents ? "chosen" : "contents", max(byChoice, byContents), items: term.items,
                     chosen: term.chosen)
             }
@@ -246,7 +254,6 @@ nonisolated enum ListPurpose {
             for (key, hit) in hits {
                 spread[key, default: 0] += 1
                 if hit.said { owned[key, default: 0] += 1 }
-                if hit.items >= 3 { usual[key, default: 0] += 1 }
             }
             found.append((profile.id, Array(hits.values)))
         }
@@ -270,15 +277,14 @@ nonisolated enum ListPurpose {
             }
             // A kind of list is shared by many of them: it helps a list along and never decides.
             let sure = telling.filter { $0.from != "kind" }
-            // What may be chosen for the person rests on two words, one of which only this list has: in the person's own words
-            // for it, where the reading says to keep the thing under that (with no such words from the reading, what it is has
-            // to do), or in three of its items. One thing filed there before brings the list up and never decides, nor does a
-            // word people use of everything.
-            let decides = sure.contains { hit in
-                guard !wide.contains(asked[hit.form]!.word) else { return false }
-                return hit.said && owned[hit.form] == 1 && (kept.isEmpty || kept.contains(hit.form)) || hit.items >= 3 && usual[hit.form] == 1
-            }
-            let isSure = sure.count >= 2 && decides
+            // What may be chosen for the person rests on a word that three of the list's items have, or on two words, one of
+            // them in the person's own words for this list and no other, where the reading says to keep the thing under that
+            // (with no such words from the reading, what it is has to do). One thing filed there before brings the list up and
+            // never decides, nor does a word people use of everything.
+            let narrow = sure.filter { !wide.contains(asked[$0.form]!.word) }
+            let isUsual = narrow.contains { $0.items >= 3 }
+            let isOwn = narrow.contains { $0.said && owned[$0.form] == 1 && (kept.isEmpty || kept.contains($0.form)) }
+            let isSure = isUsual || sure.count >= 2 && isOwn
             return Match(id: id, strong: isSure && sure.reduce(0) { $0 + fit($1) } >= firm, score: ranked.reduce(0) { $0 + weight($1) },
                          from: best.from, items: best.items, words: fitting)
         }.sorted { a, b in
@@ -293,7 +299,7 @@ nonisolated enum ListPurpose {
     private static let floor = 1200, firm = 1600
 
     /// The second fits about as well as the first: neither may be chosen for the person.
-    static func isClose(_ first: Match, _ second: Match) -> Bool { second.score * 3 > first.score }
+    static func isClose(_ first: Match, _ second: Match) -> Bool { second.score * 2 > first.score }
 
     private static func whole(_ text: String?) -> String { DestinationSuggest.words(text).joined(separator: " ") }
 
