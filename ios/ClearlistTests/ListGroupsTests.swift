@@ -61,10 +61,10 @@ private let viewer = ItemActor(role: "viewer", isAdmin: false, userID: sam)
 // MARK: - The delete rule (D20) and the tick rules (D32)
 
 @Suite struct ItemRulesTests {
-    private let mine = ItemFacts(addedBy: sam)
-    private let theirs = ItemFacts(addedBy: alex)
-    private let theirsTicked = ItemFacts(addedBy: alex, isTicked: true)
-    private let mineTicked = ItemFacts(addedBy: sam, isTicked: true)
+    private let mine = RuleItemFacts(addedBy: sam)
+    private let theirs = RuleItemFacts(addedBy: alex)
+    private let theirsTicked = RuleItemFacts(addedBy: alex, isTicked: true)
+    private let mineTicked = RuleItemFacts(addedBy: sam, isTicked: true)
 
     @Test func anUntickedItemIsDeletedByItsAuthorOrAnAdmin() {
         #expect(ItemRules.canRemove(editor(), .everyday, mine))
@@ -88,21 +88,21 @@ private let viewer = ItemActor(role: "viewer", isAdmin: false, userID: sam)
     }
 
     @Test func aPendingTickCountsAsUnticked() {
-        let pending = ItemFacts(addedBy: alex, isTicked: false, isPending: true)
+        let pending = RuleItemFacts(addedBy: alex, isTicked: false, isPending: true)
         #expect(!ItemRules.canRemove(editor(), .everyday, pending))
     }
 
     @Test func aLeaversItemsAreAdminOnlyWhenUnticked() {
         // The leaver's id belongs to nobody present: only admins delete it, anyone clears it ticked (scope 17).
-        let leaver = ItemFacts(addedBy: "00000000-0000-4000-a000-0000000000ff")
+        let leaver = RuleItemFacts(addedBy: "00000000-0000-4000-a000-0000000000ff")
         #expect(!ItemRules.canRemove(editor(), .everyday, leaver))
         #expect(ItemRules.canRemove(admin, .everyday, leaver))
-        #expect(ItemRules.canRemove(editor(), .everyday, ItemFacts(addedBy: leaver.addedBy, isTicked: true)))
+        #expect(ItemRules.canRemove(editor(), .everyday, RuleItemFacts(addedBy: leaver.addedBy, isTicked: true)))
     }
 
     @Test func anUnknownAuthorIsOfferedAndTheServerDecides() {
-        #expect(ItemRules.canRemove(editor(), .everyday, ItemFacts(addedBy: nil)))
-        #expect(!ItemRules.canRemove(editor(), ListRules(membersDeleteOwn: false), ItemFacts(addedBy: nil)))
+        #expect(ItemRules.canRemove(editor(), .everyday, RuleItemFacts(addedBy: nil)))
+        #expect(!ItemRules.canRemove(editor(), ListRules(membersDeleteOwn: false), RuleItemFacts(addedBy: nil)))
     }
 
     @Test func viewersRemoveNothingAndAddNothing() {
@@ -380,7 +380,7 @@ private let viewer = ItemActor(role: "viewer", isAdmin: false, userID: sam)
         let pending = ListItem(name: "Milk")
         ItemAttribution.receiveRuleFields(try item(#","is_checked":false,"user_id":"\#(alex.uppercased())","tick_pending_by":"\#(sam)","tick_pending_at":"2026-12-18T09:30:00Z","tick_pending_name":"Sam""#), into: pending)
         #expect(pending.addedByUserID == alex && pending.isTickPending && pending.tickPendingName == "Sam" && !pending.isChecked)
-        #expect(pending.ruleFacts == ItemFacts(addedBy: alex, isTicked: false, isPending: true))
+        #expect(pending.ruleFacts == RuleItemFacts(addedBy: alex, isTicked: false, isPending: true))
         let ticked = ListItem(name: "Milk")
         ItemAttribution.receiveRuleFields(try item(#","is_checked":true,"user_id":"\#(alex)","checked_by_id":"\#(sam)""#), into: ticked)
         #expect(ticked.checkedByUserID == sam && !ticked.isTickPending)

@@ -96,8 +96,8 @@ extension ListItem {
         checkedBy = nil; checkedAt = nil
     }
     /// What the rules need to know (`addedByUserID` is nil until a pull has filled it).
-    var ruleFacts: ItemFacts {
-        ItemFacts(addedBy: addedByUserID, isTicked: isChecked, isPending: isTickPending, isCrossedOut: isCrossedOut)
+    var ruleFacts: RuleItemFacts {
+        RuleItemFacts(addedBy: addedByUserID, isTicked: isChecked, isPending: isTickPending, isCrossedOut: isCrossedOut)
     }
 }
 
