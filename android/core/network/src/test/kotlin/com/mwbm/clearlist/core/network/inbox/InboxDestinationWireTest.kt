@@ -38,7 +38,7 @@ class InboxDestinationWireTest {
 
     @Test
     fun `state v2 sends the contract it reads and keeps what it adds`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply =
                 HttpResponse(
                     200,
@@ -62,7 +62,7 @@ class InboxDestinationWireTest {
 
     @Test
     fun `a server without the migration answers nothing, and another failure is a failure`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply = HttpResponse(404, """{"code":"PGRST202","message":"Could not find the function"}""")
             assertNull(api.stateV2(since = null, limit = 100))
             reply = HttpResponse(500, "{}")
@@ -71,7 +71,7 @@ class InboxDestinationWireTest {
 
     @Test
     fun `a choice sends the destination and no name`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply = HttpResponse(200, answer)
             val result = api.choose(action, version = 1, device = device, calendar = true, kind = "list", id = list)
             val (name, body) = sent.single()
@@ -86,7 +86,7 @@ class InboxDestinationWireTest {
 
     @Test
     fun `resume, release and the acknowledgement`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply = HttpResponse(200, answer)
             api.resume(action, device)
             api.release(action, device, "archived")
@@ -100,7 +100,7 @@ class InboxDestinationWireTest {
 
     @Test
     fun `the levels are read and set`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply =
                 HttpResponse(200, """[{"type":"travel","level":"auto","can_file":true},{"type":"link","level":null,"can_file":false}]""")
             assertEquals(listOf(InboxAutonomy("travel", "auto", true), InboxAutonomy("link", null, false)), api.autonomy())
@@ -112,7 +112,7 @@ class InboxDestinationWireTest {
 
     @Test
     fun `the refusals of a choice carry their hint and reason`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply =
                 HttpResponse(400, """{"code":"P0001","hint":"destination_unavailable","details":"{\"reason\":\"gone\"}"}""")
             val error = assertFailsWith<InboxApiError> { api.choose(action, 1, device, false, "list", list) }

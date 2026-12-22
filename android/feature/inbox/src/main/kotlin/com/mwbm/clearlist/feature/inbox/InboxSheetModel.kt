@@ -8,7 +8,8 @@ import com.mwbm.clearlist.core.data.inbox.InboxPayloads
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.InboxStatus
-import com.mwbm.clearlist.core.data.inbox.chosen
+import com.mwbm.clearlist.core.data.inbox.awaitsCalendar
+import com.mwbm.clearlist.core.data.inbox.filedByItself
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import kotlinx.serialization.json.JsonArray
@@ -177,8 +178,7 @@ public object InboxSheetModel {
             return InboxRowGroup.QUESTIONS
         }
         // A choice of the calendar alone that never reached it waits for the person too.
-        val awaitsCalendar =
-            row.actions.any { action -> action.state == "applying" && action.chosen?.let { it.calendar && it.kind == null } == true }
+        val awaitsCalendar = row.actions.any { it.awaitsCalendar }
         if (row.hasProposal || row.isUnresolved || awaitsCalendar) return InboxRowGroup.NEEDS_YOU
         if (row.status == InboxStatus.FILED || row.actions.any { it.state == "applied" }) return InboxRowGroup.ORGANISED
         return InboxRowGroup.ON_ITS_WAY
@@ -197,10 +197,7 @@ public object InboxSheetModel {
     ): List<InboxRow> =
         rows.filter { row ->
             row.actions.any { action ->
-                val policy = action.policy as? JsonPrimitive
-                action.state == "applied" &&
-                    policy?.isString == true &&
-                    policy.content == "auto" &&
+                action.filedByItself &&
                     (action.updatedAt ?: action.createdAt)
                         ?.let(InboxPayloads::timestamp)
                         ?.let { Duration.between(it, now) < Duration.ofDays(7) } == true

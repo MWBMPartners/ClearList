@@ -166,6 +166,14 @@ public val InboxActionRow.handedBack: InboxAskedAgain?
         return InboxAskedAgain(choice, reason)
     }
 
+/** A choice of the calendar alone that hasn't reached it: it waits for the person. */
+public val InboxActionRow.awaitsCalendar: Boolean
+    get() = state == "applying" && chosen?.let { it.calendar && it.kind == null } == true
+
+/** Filed without the person being asked. */
+public val InboxActionRow.filedByItself: Boolean
+    get() = state == "applied" && (policy as? JsonPrimitive)?.let { it.isString && it.content == "auto" } == true
+
 /** `saved`, `opened`, `cancelled` or null. */
 public val InboxActionRow.calendarOutcome: String? get() = (destination as? JsonObject)?.string("calendar_outcome")
 

@@ -94,6 +94,8 @@ class IosSettingsSourcesTest {
             // ServicesInboxNotify.swift:119-120: the tap handoff through UserDefaults; Android routes the push's extras to the shell (A-05).
             "clearlist.openInbox" to "inbox push tap handoff (ShellViewModel request)",
             "clearlist.openInboxImportID" to "inbox push tap handoff (ShellViewModel request)",
+            // UtilitiesInboxUITestSeed.swift (v2/inbox-ios): rows for iOS's UI tests; Android's screen tests stand in a host.
+            "clearlist.uiTestSeedDestinations" to "iOS UI test seed",
             // ServicesListAlerts.swift:135-137 (P1-L7, S2-22): the APNs token a forced sign-out left with the old account, kept to
             // be re-keyed. Android's FCM token is re-registered by the push service on every sign-in, so it keeps no such note.
             "clearlist.listAlerts.tokenLeftBehind" to "APNs token left behind by a forced sign-out",
@@ -229,7 +231,7 @@ class IosSettingsSourcesTest {
 
     /** iOS's choice journal and learner (ServicesInboxDestinationAPI.swift), in `ios/` once v2/inbox-ios is merged. */
     private val inboxChoiceKeys: Set<String>
-        get() = setOf("clearlist.inbox.choices.", "clearlist.inbox.learning.")
+        get() = setOf("clearlist.inbox.choices.", "clearlist.inbox.learning.", "clearlist.uiTestSeedDestinations")
 
     /** Every `"clearlist.…` literal: a whole key, or the fixed start of one built with `\(…)`. */
     private val iosKeys: Set<String> by lazy {

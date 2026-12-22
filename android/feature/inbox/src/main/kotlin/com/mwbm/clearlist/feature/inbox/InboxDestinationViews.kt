@@ -386,7 +386,7 @@ internal fun InboxDestinationPicker(
             if (search.isEmpty()) {
                 if (model.calendarAvailable) {
                     item(key = "none") {
-                        PlaceRow(stringResource(R.string.inbox_no_list_or_trip), null, choice == null, INBOX_PICKER_NONE_TAG) {
+                        PlaceRow(stringResource(R.string.inbox_no_list_or_trip), null, calendar && choice == null, INBOX_PICKER_NONE_TAG) {
                             select(null, null)
                         }
                     }

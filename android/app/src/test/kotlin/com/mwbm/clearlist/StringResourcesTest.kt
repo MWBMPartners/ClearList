@@ -554,6 +554,14 @@ class StringResourcesTest {
          */
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
+                // Choosing where a Smart Inbox item is saved (V2 phase 4; OWNER REVIEW).
+                "inbox_dest_place_missing" to "iOS says iPhone (UtilitiesInboxDestination.swift:224)",
+                "inbox_dest_and" to "iOS joins the parts with \" and \" (UtilitiesInboxDestination.swift:226)",
+                "inbox_save_to" to "iOS builds it from the verb and the place (ViewsInboxDestination.swift:151)",
+                "inbox_make_new_trip_to" to "iOS builds it from the verb and the place (ViewsInboxDestination.swift:151)",
+                "inbox_finish_here" to "iOS says iPhone (ViewsInboxDestination.swift:382)",
+                "inbox_forget_message" to "iOS says iPhone (ViewsInboxAutonomy.swift:44)",
+                "inbox_no_calendar_app" to "iOS shows its own calendar editor, so it has no such case",
                 "plan_copy_to_action" to "iOS builds it from the verb and the stop's name (ViewsPlanCard.swift:404, `ItemMove.verb`)",
                 // List groups, item rules, List Rules and the history (docs/groups/DESIGN.md §5.6): new copy, marked OWNER REVIEW in
                 // feature/groups/src/main/res/values/strings.xml, which iOS words the same once its screens are built in parallel.

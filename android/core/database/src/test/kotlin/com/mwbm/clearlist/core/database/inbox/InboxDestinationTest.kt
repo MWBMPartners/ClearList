@@ -88,6 +88,7 @@ class InboxDestinationTest {
             var askedAgain: JsonObject? = null
             var applied: JsonObject? = null
             var outcome: String? = null
+            var undoId: UUID? = null
         }
 
         val rows = LinkedHashMap<String, Row>()
@@ -109,6 +110,8 @@ class InboxDestinationTest {
             details: JsonObject? = null,
         ): Row = Row(kind, payload, apply, details).also { rows[it.id.toString()] = it }
 
+        private fun choseTrip(r: Row) = (r.destination?.get("kind") as? JsonPrimitive)?.contentOrNull in listOf("trip", "newTrip")
+
         private fun action(r: Row): JsonObject =
             obj(
                 "id" to text(r.id.toString()),
@@ -119,7 +122,9 @@ class InboxDestinationTest {
                 "version" to number(r.version),
                 "claim_device" to (r.claimDevice?.let { text(it.toString()) } ?: JsonNull),
                 "applied_ids" to (r.applied ?: JsonNull),
-                "apply" to (r.apply ?: obj("kind" to text(r.kind), "payload" to r.payload)),
+                // As the server: once a trip is chosen, what to file is the action's own kind (with the trip's id).
+                "apply" to (r.apply?.takeUnless { choseTrip(r) } ?: obj("kind" to text(r.kind), "payload" to r.payload)),
+                "undo_id" to (r.undoId?.let { text(it.toString()) } ?: JsonNull),
                 "destination" to
                     (r.destination?.let { JsonObject(it + ("calendar_outcome" to (r.outcome?.let(::text) ?: JsonNull))) } ?: JsonNull),
                 "asked_again" to (r.askedAgain ?: JsonNull),
@@ -228,6 +233,7 @@ class InboxDestinationTest {
                 "inbox_undo" -> {
                     if (row?.state != "applied") return refuse("invalid_state")
                     row.state = "undone"
+                    row.undoId = UUID.randomUUID()
                     row.version += 1
                     answer(row)
                 }

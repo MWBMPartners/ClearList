@@ -499,7 +499,8 @@ internal class RowChoosing(
  * nothing, so all ClearList records is that it was opened.
  */
 internal class InboxCalendar(
-    private val launch: (String, List<CalendarDraft>) -> Unit,
+    /** False when there is no calendar app. */
+    private val launch: (String, List<CalendarDraft>) -> Boolean,
 ) {
     var noApp by mutableStateOf(false)
 
@@ -507,7 +508,7 @@ internal class InboxCalendar(
         action: String,
         drafts: List<CalendarDraft>,
     ) {
-        if (drafts.isNotEmpty()) launch(action, drafts)
+        if (drafts.isNotEmpty()) noApp = !launch(action, drafts)
     }
 }
 
@@ -515,7 +516,6 @@ internal class InboxCalendar(
 private fun rememberInboxCalendar(host: InboxHost): InboxCalendar {
     val scope = rememberCoroutineScope()
     val waiting = remember { ArrayDeque<CalendarDraft>() }
-    var noApp by remember { mutableStateOf(false) }
     var launcher: ActivityResultLauncher<Intent>? = null
     val next: () -> Boolean = {
         val draft = waiting.removeFirstOrNull()
@@ -532,18 +532,15 @@ private fun rememberInboxCalendar(host: InboxHost): InboxCalendar {
         }
     }
     launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { next() }
-    val calendar =
-        remember(host) {
-            InboxCalendar { action, drafts ->
-                waiting.clear()
-                waiting.addAll(drafts)
-                val opened = next()
-                noApp = !opened
-                scope.launch { host.calendarFinished(action, opened) }
-            }
+    return remember(host) {
+        InboxCalendar { action, drafts ->
+            waiting.clear()
+            waiting.addAll(drafts)
+            val opened = next()
+            scope.launch { host.calendarFinished(action, opened) }
+            opened
         }
-    calendar.noApp = noApp
-    return calendar
+    }
 }
 
 /** What a row's person is doing right now: editing an action's fields, working on a call, the note under the row. */
