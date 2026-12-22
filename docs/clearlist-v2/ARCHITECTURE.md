@@ -82,6 +82,17 @@ A personal plan cooks on the device with the same rules and no server.
 - **Several sessions at once on one project.** Two people who press Start would cook apart. The second joins the first.
 - **A recipe id on the meal**, or the recipe's text on the plan: either shows a private recipe to everyone.
 
+**Cooking on iOS** (P6-4, P6-5; `ServicesCookingEngine.swift`, `UtilitiesCookSession.swift`):
+
+- **One session a device**, kept per account in a file in Application Support: the plan, the taps, the unsent queue and a clock anchor. Signing out or changing account removes it. Alone, the plan never leaves the phone.
+- **Time** is the anchor plus a clock that ignores changes to the phone's time. After the phone restarts, the difference in its own time is used.
+- **A missing time or "needs a cook"** means no schedule: the steps are ticked off in order, and only a step with a time has a timer. The review screen can answer them for that time only; the recipe isn't changed. Cooking together needs them all, because the server's plan does.
+- **Claiming a step is starting it.** The wire has no hand-over of a started step: another cook can pause or finish it, after confirming.
+- **Serving time** can be changed while cooking alone. A shared plan is fixed when it starts; to change it, end and start again.
+- **Alerts** say "Cooking timer" and "A timer is up. Check the food.", never the recipe or step. Everyone who can tap gets them; only a person's own first timer asks permission. A viewer gets none.
+- **No Live Activity.** The existing ones are built for shopping, countdowns and trips; cooking needs its own widget views.
+- **Siri.** Start Cooking and Next Step are actions in Shortcuts without phrases: the ten App Shortcuts are taken. Next Step reads only, on an unlocked phone.
+
 **The delete rule.** V1 ties an imported recipe to its list and deletes it with the list; an inbox recipe has no list. In V2 the library takes each recipe off its list and keeps both (`RecipeLibrary.adopt` on iOS, `RecipeStore.adopt()` on Android). This changes data, not the schema: the cascade rule stays, V1 behaves as before, and neither store needs a migration for it. Changing the rule itself was rejected: with the flag off, V1 would leave recipes behind that it has no screen for.
 
 - iOS does it at launch, on coming to the foreground and before a list is deleted, with V2 on only. A recipe imported in V2 never joins a list.

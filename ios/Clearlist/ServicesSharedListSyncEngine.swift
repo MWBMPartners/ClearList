@@ -1991,6 +1991,8 @@ final class SharedListSyncEngine: ObservableObject {
 
         case .root:
             guard let remote: RemoteList = decodeRecord(change.record) else { return }
+            // A cooking tap touches the project's row, this device's echo included (API_CONTRACT §16.6).
+            NotificationCenter.default.post(name: .cookingProjectChanged, object: listID)
             // Suppress our own echo unconditionally, like the item path above.
             // Keying on metadataPushesInFlight was racy: the PATCH's await clears
             // that flag before the postgres_changes echo arrives, so a second
