@@ -58,6 +58,10 @@ class IosSettingsSourcesTest {
             // Not settings: the fixed starts of names that ids are made from, the same on both phones (V2 trip hub, `NamedId`).
             "clearlist.stay." to "StayDraft",
             "clearlist.tripcopy." to "TripHubRepository",
+            // ServicesCookingEngine.swift: a one-off "open cooking" from a timer's alert or Shortcuts, never synced. Android's cooking is to come.
+            "clearlist.cooking.open" to "none yet (V2 cooking)",
+            // UtilitiesCookSession.swift: the start of a cooking timer's notification id, not a setting.
+            "clearlist.cook." to "none yet (V2 cooking)",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
