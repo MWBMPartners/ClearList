@@ -9,11 +9,76 @@
 //
 //  Identifiers: `recipe-page`, `recipe-title`, `recipe-servings`, `recipe-ingredient-<n>`, `recipe-add-ingredients`,
 //  `recipe-add-to-plan`, `recipe-favourite`, `recipe-more`, `recipe-edit`, `recipe-delete`, `recipe-dietary`,
-//  `recipe-conflict-mine`, `recipe-conflict-theirs`.
+//  `recipe-conflict-mine`, `recipe-conflict-theirs`, `recipe-show-picture`.
 //
 
 import SwiftData
 import SwiftUI
+
+/// A recipe's picture. Loading it tells whoever hosts it who opened the recipe and when, so someone else's waits for a tap.
+@MainActor @Observable final class RecipePicture {
+    enum State { case waiting, loading, shown(CGImage), failed }
+
+    private(set) var state = State.waiting
+    let url: String
+    let ownRecipe: Bool
+    private let fetch: @Sendable (String) async -> CGImage?
+
+    init(url: String, ownRecipe: Bool, fetch: @escaping @Sendable (String) async -> CGImage? = { await LinkImageLoader.image(for: $0) }) {
+        (self.url, self.ownRecipe, self.fetch) = (url, ownRecipe, fetch)
+    }
+
+    func appeared() async { if ownRecipe { await load() } }
+
+    func load() async {
+        guard case .waiting = state else { return }
+        state = .loading
+        state = await fetch(url).map(State.shown) ?? .failed
+    }
+}
+
+private struct RecipePictureView: View {
+    @State private var picture: RecipePicture
+
+    init(url: String, ownRecipe: Bool) { _picture = State(initialValue: RecipePicture(url: url, ownRecipe: ownRecipe)) }
+
+    var body: some View {
+        let theme = Theme.current
+        Group {
+            switch picture.state {
+            case .shown(let image):
+                theme.field
+                    .overlay { Image(decorative: image, scale: 1).resizable().scaledToFill() }
+                    .frame(height: 180)
+                    .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
+                    .accessibilityHidden(true)
+            case .waiting where !picture.ownRecipe:
+                // OWNER REVIEW
+                Button { Task { await picture.load() } } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Show Picture", systemImage: "photo")
+                        if let host = ItemFacts.host(picture.url) {
+                            Text("Loads from \(host)").appFont(size: 13).foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .foregroundStyle(theme.accent)
+                .accessibilityIdentifier("recipe-show-picture")
+            case .failed:
+                // OWNER REVIEW
+                Text("The picture couldn't be loaded.").appFont(size: 13).foregroundStyle(theme.textSecondary)
+            default:
+                theme.field
+                    .frame(height: 180)
+                    .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+        }
+        .task { await picture.appeared() }
+    }
+}
 
 struct RecipePage: View {
     enum Subject {
@@ -274,12 +339,8 @@ struct RecipePage: View {
 
     private func headerSection(_ document: RecipeDocument, _ theme: Theme) -> some View {
         Section {
-            if let image = document.imageURL.flatMap(URL.init(string:)), image.scheme == "https" {
-                AsyncImage(url: image) { $0.resizable().scaledToFill() } placeholder: { theme.field }
-                    .frame(height: 180)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
-                    .accessibilityHidden(true)
+            if let image = document.imageURL, URL(string: image)?.scheme == "https" {
+                RecipePictureView(url: image, ownRecipe: recipe != nil || read?.mine == true).id(image)
             }
             Text(title).appFont(size: 24, weight: .bold).foregroundStyle(theme.text)
                 .accessibilityAddTraits(.isHeader)
