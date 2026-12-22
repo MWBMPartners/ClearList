@@ -256,8 +256,10 @@ const cleanLine = (line: string): string | null => plain(line, Math.max(1, line.
 /**
  * The item's text for the model: the share's title and link, then its text (pages split by form feeds, at most 10
  * kept), each line cleaned, blank lines dropped, and cut at a line boundary to at most `maxChars` characters.
+ * `blocks` (the general reading's path): one blank line stays where the text has any, since the phones put one between
+ * what stands apart on a picture (UtilitiesTextBlocks.swift).
  */
-export function prepareSource(input: ExtractionInput, maxChars: number = INBOX_LIMITS.maxTextChars): PreparedSource {
+export function prepareSource(input: ExtractionInput, maxChars: number = INBOX_LIMITS.maxTextChars, blocks = false): PreparedSource {
   const head: string[] = [];
   if (input.title) { const t = cleanLine(input.title); if (t) head.push(`Title: ${t}`); }
   if (input.url) { const u = cleanLine(input.url); if (u) head.push(`Link: ${u}`); }
@@ -265,7 +267,8 @@ export function prepareSource(input: ExtractionInput, maxChars: number = INBOX_L
   let pages = (input.text ?? "").split("\f");
   if (pages.length > INBOX_LIMITS.maxProcessedPdfPages) { pages = pages.slice(0, INBOX_LIMITS.maxProcessedPdfPages); truncated = true; }
   const lines = [...head];
-  for (const page of pages) for (const raw of page.split(/\r\n|\r|\n/u)) { const l = cleanLine(raw); if (l) lines.push(l); }
+  for (const page of pages) for (const raw of page.split(/\r\n|\r|\n/u)) { const l = cleanLine(raw); if (l || (blocks && lines.length && lines.at(-1) !== "")) lines.push(l ?? ""); }
+  if (lines.at(-1) === "") lines.pop();
 
   const kept: string[] = [];
   let size = 0;
@@ -279,6 +282,7 @@ export function prepareSource(input: ExtractionInput, maxChars: number = INBOX_L
   const parts: string[] = [];
   let run: string[] = [];
   for (const line of kept) {
+    if (line === "") continue;
     if (suspectLine(line)) { suspectLines++; if (run.length) parts.push(norm(run.join(" "))); run = []; }
     else run.push(line);
   }
