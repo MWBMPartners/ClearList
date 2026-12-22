@@ -45,6 +45,7 @@ struct DashboardView: View {
     @State private var launchInboxScanner = false
     /// The list the inbox sheet asked for, opened once the sheet has gone.
     @State private var listAfterInbox: UUID?
+    @State private var news = HomeNews()
 
     private struct AddedNote: Equatable {
         var item: String, list: String, listID: UUID
@@ -87,14 +88,15 @@ struct DashboardView: View {
             Text(explained?.kind.why ?? "")
         }
         .onAppear { isOnScreen = true; refresh() }
-        .onDisappear { isOnScreen = false }
+        .onDisappear { isOnScreen = false; news = HomeNews() }
         .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
         .onChange(of: InboxStore.shared.unresolvedCount) { scheduleRefresh() }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { _ in scheduleRefresh() }
         // The next plan, midnight and a snooze ending all change Home without a save.
         .task(id: now) {
-            let next = WidgetTimelines.todayDates(nowNext: facts.nowNext, now: now).first { $0 > now }
-            guard let next else { return }
+            let dates = [WidgetTimelines.todayDates(nowNext: facts.nowNext, now: now).first { $0 > now },
+                         HomeFeed.nextChange(facts, now: now)]
+            guard let next = dates.compactMap({ $0 }).min() else { return }
             try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSince(.now))))
             if !Task.isCancelled { refresh() }
         }
@@ -109,6 +111,14 @@ struct DashboardView: View {
         facts = HomeFactsCollector.collect(in: modelContext, accountScope: accountScope, preferredGroceryID: nativeGroceryListID,
                                            smartSuggestions: smartSuggestions, now: now)
         hasLoaded = true
+        announceNews()
+    }
+
+    /// Says a Needs attention card that has appeared while Home is open.
+    private func announceNews() {
+        let new = news.news(in: HomeFeed.make(facts, prefs: HomeFeedStore.shared.prefs, now: now, limited: false))
+        guard !new.isEmpty else { return }
+        AccessibilityNotification.Announcement("Needs attention: \(new.map(HomeCardText.title).joined(separator: ", "))").post()
     }
 
     /// Saves come in bursts (sync, a shopping trip): Home settles once they stop, so cards don't jump about.
@@ -421,7 +431,7 @@ private struct HomeCardRow: View {
                         if !detail.isEmpty {
                             HStack(spacing: 4) {
                                 if card.kind == .nextPlan, let date = card.date { Text(date, style: .time) }
-                                Text(detail).lineLimit(2)
+                                Text(detail).lineLimit(3)
                             }
                             .appFont(size: 13)
                             .foregroundStyle(theme.textSecondary)
@@ -466,7 +476,7 @@ private struct HomeCardRow: View {
         .padding(.leading, 14)
     }
 
-    private var isUrgent: Bool { card.kind == .clash || card.kind == .overdue || card.kind == .overBudget }
+    private var isUrgent: Bool { card.kind == .cancelBy || card.kind == .clash || card.kind == .overdue || card.kind == .overBudget }
 }
 
 // MARK: - Customise Home

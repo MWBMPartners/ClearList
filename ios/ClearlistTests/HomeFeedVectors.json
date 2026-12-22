@@ -2109,6 +2109,3364 @@
      "more": 0
     }
    ]
+  },
+  {
+   "name": "a cancel-by within three days needs attention",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "p",
+        "name": "p",
+        "stopID": "s",
+        "cancelBy": "2026-12-24 18:00 Europe/London",
+        "day": "2027-03-01"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "cancelBy:p"
+     ],
+     "more": 0
+    }
+   ],
+   "cards": {
+    "cancelBy:p": {
+     "fingerprint": "1798135200"
+    }
+   }
+  },
+  {
+   "name": "cancel-by: exactly three days ahead is shown, a minute more is not",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "a",
+        "name": "a",
+        "stopID": "s",
+        "cancelBy": "2026-12-25 10:00 Europe/London"
+       },
+       {
+        "planID": "b",
+        "name": "b",
+        "stopID": "s",
+        "cancelBy": "2026-12-25 10:01 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "cancelBy:a"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "cancel-by: the moment itself has passed, a minute later has not",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "a",
+        "name": "a",
+        "stopID": "s",
+        "cancelBy": "2026-12-22 10:00 Europe/London"
+       },
+       {
+        "planID": "b",
+        "name": "b",
+        "stopID": "s",
+        "cancelBy": "2026-12-22 10:01 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "cancelBy:b"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a cancel-by with no time runs to the end of its day",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": false,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "today",
+        "name": "today",
+        "stopID": "s",
+        "cancelBy": "2026-12-22 Europe/London"
+       },
+       {
+        "planID": "two",
+        "name": "two",
+        "stopID": "s",
+        "cancelBy": "2026-12-24 Europe/London"
+       },
+       {
+        "planID": "three",
+        "name": "three",
+        "stopID": "s",
+        "cancelBy": "2026-12-25 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "cancelBy:today",
+      "cancelBy:two"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a cancel-by is read in its own zone, assumed or not",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": false,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "gone",
+        "name": "gone",
+        "stopID": "s",
+        "cancelBy": "2026-12-22 18:00 Asia/Tokyo"
+       },
+       {
+        "planID": "open",
+        "name": "open",
+        "stopID": "s",
+        "cancelBy": "2026-12-22 20:00 Asia/Tokyo"
+       },
+       {
+        "planID": "assumed",
+        "name": "assumed",
+        "stopID": "s",
+        "cancelBy": "2026-12-23 09:00 Europe/London assumed"
+       },
+       {
+        "planID": "unknown",
+        "name": "unknown",
+        "stopID": "s",
+        "cancelBy": "2026-12-23 09:00 Mars/Base"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "cancelBy:open",
+      "cancelBy:assumed"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a cancel-by within a day comes first; a later one follows what is overdue",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": false,
+   "facts": {
+    "lists": [
+     {
+      "id": "l",
+      "name": "l",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "due",
+        "name": "due",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-20T09:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom"
+     }
+    ],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [
+       {
+        "stopID": "s",
+        "day": "2026-12-22",
+        "planID": "c",
+        "planName": "c",
+        "otherName": "o"
+       }
+      ],
+      "deadlines": [
+       {
+        "planID": "urgent",
+        "name": "urgent",
+        "stopID": "s",
+        "cancelBy": "2026-12-23 10:00 Europe/London"
+       },
+       {
+        "planID": "later",
+        "name": "later",
+        "stopID": "s",
+        "cancelBy": "2026-12-23 10:01 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "cancelBy:urgent",
+      "clash:c",
+      "overdue:l/due",
+      "cancelBy:later"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:l"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "the urgent cancel-by holds its place when the section is cut",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "l",
+      "name": "l",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "due",
+        "name": "due",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-20T09:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom"
+     }
+    ],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [
+       {
+        "stopID": "s",
+        "day": "2026-12-22",
+        "planID": "c",
+        "planName": "c",
+        "otherName": "o"
+       }
+      ],
+      "deadlines": [
+       {
+        "planID": "urgent",
+        "name": "urgent",
+        "stopID": "s",
+        "cancelBy": "2026-12-23 10:00 Europe/London"
+       },
+       {
+        "planID": "later",
+        "name": "later",
+        "stopID": "s",
+        "cancelBy": "2026-12-23 10:01 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "cancelBy:urgent",
+      "clash:c",
+      "overdue:l/due"
+     ],
+     "more": 1
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:l"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "at most two cancel-bys before the rest",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "c",
+        "name": "c",
+        "stopID": "s",
+        "cancelBy": "2026-12-24 12:00 Europe/London"
+       },
+       {
+        "planID": "a",
+        "name": "a",
+        "stopID": "s",
+        "cancelBy": "2026-12-22 12:00 Europe/London"
+       },
+       {
+        "planID": "b",
+        "name": "b",
+        "stopID": "s",
+        "cancelBy": "2026-12-23 12:00 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "cancelBy:a",
+      "cancelBy:b"
+     ],
+     "more": 1
+    }
+   ]
+  },
+  {
+   "name": "no cancel-by once the trip is over",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2026-12-01",
+      "endDay": "2026-12-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "p",
+        "name": "p",
+        "stopID": "s",
+        "cancelBy": "2026-12-23 12:00 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": []
+  },
+  {
+   "name": "a trip with no days still has its cancel-by",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "",
+      "endDay": "",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "p",
+        "name": "p",
+        "stopID": "s",
+        "cancelBy": "2026-12-23 12:00 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "cancelBy:p"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a dismissed cancel-by stays gone",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "p",
+        "name": "p",
+        "stopID": "s",
+        "cancelBy": "2026-12-24 18:00 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "cancelBy:p": {
+      "fingerprint": "1798135200",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": []
+  },
+  {
+   "name": "a dismissed cancel-by returns when the date changes",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "p",
+        "name": "p",
+        "stopID": "s",
+        "cancelBy": "2026-12-24 18:00 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "cancelBy:p": {
+      "fingerprint": "1798221600",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "cancelBy:p"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a muted cancel-by",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "p",
+        "name": "p",
+        "stopID": "s",
+        "cancelBy": "2026-12-24 18:00 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [
+     "cancelBy"
+    ],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": []
+  },
+  {
+   "name": "a snoozed cancel-by",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "p",
+        "name": "p",
+        "stopID": "s",
+        "cancelBy": "2026-12-24 18:00 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {
+     "cancelBy:p": "2026-12-23T00:00:00Z"
+    },
+    "opens": {}
+   },
+   "expect": []
+  },
+  {
+   "name": "a hidden attention section hides a cancel-by",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2027-03-01",
+      "endDay": "2027-03-05",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "deadlines": [
+       {
+        "planID": "p",
+        "name": "p",
+        "stopID": "s",
+        "cancelBy": "2026-12-24 18:00 Europe/London"
+       }
+      ]
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [
+     "attention"
+    ],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": []
+  },
+  {
+   "name": "unticked items due within three days that nobody has; the one due today isn't listed twice",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "s",
+      "name": "s",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "now",
+        "name": "now",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-22T17:00:00Z"
+       },
+       {
+        "id": "third",
+        "name": "third",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-25T23:00:00Z"
+       },
+       {
+        "id": "fourth",
+        "name": "fourth",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-26T00:30:00Z"
+       },
+       {
+        "id": "theirs",
+        "name": "theirs",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "assignee": "Sam",
+        "dueAt": "2026-12-22T17:00:00Z"
+       },
+       {
+        "id": "done",
+        "name": "done",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": true,
+        "dueAt": "2026-12-22T17:00:00Z"
+       },
+       {
+        "id": "waiting",
+        "name": "waiting",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "isPending": true,
+        "dueAt": "2026-12-25T23:00:00Z"
+       },
+       {
+        "id": "undated",
+        "name": "undated",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "unassigned:s"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:s"
+     ],
+     "more": 0
+    }
+   ],
+   "cards": {
+    "unassigned:s": {
+     "count": 2
+    }
+   }
+  },
+  {
+   "name": "unassigned: nothing from the fourth day",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "s",
+      "name": "s",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "fourth",
+        "name": "fourth",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-26T00:30:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:s"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "unassigned: only shared projects and shared dated lists",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "alone",
+      "name": "alone",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "a",
+        "name": "a",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-25T23:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     },
+     {
+      "id": "plain",
+      "name": "plain",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "b",
+        "name": "b",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-25T23:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true
+     },
+     {
+      "id": "viewer",
+      "name": "viewer",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "c",
+        "name": "c",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-25T23:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true,
+      "isReadOnly": true
+     },
+     {
+      "id": "dated",
+      "name": "dated",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "d",
+        "name": "d",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-25T23:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "eventDate": "2027-06-01T10:00:00Z"
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "unassigned:dated"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:alone",
+      "pinned:plain",
+      "pinned:viewer",
+      "pinned:dated"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "an overdue unassigned item keeps its own card and isn't counted",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "s",
+      "name": "s",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "late",
+        "name": "late",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-21T09:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "overdue:s/late"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:s"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a dismissed unassigned card gives the item back to Today",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "s",
+      "name": "s",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "now",
+        "name": "now",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-22T17:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "unassigned:s": {
+      "fingerprint": "1",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "today",
+     "ids": [
+      "dueToday:s/now"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:s"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a dismissed unassigned count returns when it grows",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "s",
+      "name": "s",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "a",
+        "name": "a",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-25T23:00:00Z"
+       },
+       {
+        "id": "b",
+        "name": "b",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-25T23:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "unassigned:s": {
+      "fingerprint": "1",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "unassigned:s"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:s"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a dismissed unassigned count stays gone while it falls",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "s",
+      "name": "s",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "a",
+        "name": "a",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-25T23:00:00Z"
+       },
+       {
+        "id": "b",
+        "name": "b",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-25T23:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "unassigned:s": {
+      "fingerprint": "3",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:s"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a muted unassigned card leaves the item in Today",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "s",
+      "name": "s",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "now",
+        "name": "now",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-22T17:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [
+     "unassigned"
+    ],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "today",
+     "ids": [
+      "dueToday:s/now"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:s"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a hidden attention section leaves the item in Today",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "s",
+      "name": "s",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "now",
+        "name": "now",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-22T17:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [
+     "attention"
+    ],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "today",
+     "ids": [
+      "dueToday:s/now"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:s"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "an unassigned card behind 'more' hides nothing",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "a",
+      "name": "a",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "x",
+        "name": "x",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-22T11:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     },
+     {
+      "id": "b",
+      "name": "b",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "x",
+        "name": "x",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-22T12:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     },
+     {
+      "id": "c",
+      "name": "c",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "x",
+        "name": "x",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-22T13:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isShared": true,
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "attention",
+     "ids": [
+      "unassigned:a",
+      "unassigned:b"
+     ],
+     "more": 1
+    },
+    {
+     "section": "today",
+     "ids": [
+      "dueToday:c/x"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:a",
+      "pinned:b",
+      "pinned:c"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "today's meals in the order of the day, eaten ones left out",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "dinner",
+      "name": "dinner",
+      "date": "2026-12-22",
+      "slot": 2
+     },
+     {
+      "listID": "m",
+      "itemID": "breakfast",
+      "name": "breakfast",
+      "date": "2026-12-22",
+      "slot": 0
+     },
+     {
+      "listID": "m",
+      "itemID": "eaten",
+      "name": "eaten",
+      "date": "2026-12-22",
+      "slot": 1,
+      "isDone": true
+     },
+     {
+      "listID": "m",
+      "itemID": "next",
+      "name": "next",
+      "date": "2026-12-24",
+      "slot": 2
+     }
+    ]
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "today",
+     "ids": [
+      "mealToday:breakfast",
+      "mealToday:dinner"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "mealPlan:m"
+     ],
+     "more": 0
+    }
+   ],
+   "cards": {
+    "mealToday:dinner": {
+     "slot": 2
+    }
+   }
+  },
+  {
+   "name": "meals follow what is due today",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "l",
+      "name": "l",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "d",
+        "name": "d",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2026-12-22T17:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom"
+     },
+     {
+      "id": "y",
+      "name": "y",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "mine",
+        "name": "mine",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "assignee": "Me",
+        "assignedToMe": true
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom"
+     },
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "dinner",
+      "name": "dinner",
+      "date": "2026-12-22",
+      "slot": 2
+     }
+    ]
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "today",
+     "ids": [
+      "dueToday:l/d",
+      "mealToday:dinner",
+      "yours:y"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:l",
+      "pinned:y",
+      "pinned:m"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a meal on a plan this account can't see is nothing",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "other",
+      "itemID": "x",
+      "name": "x",
+      "date": "2026-12-22",
+      "slot": 2
+     },
+     {
+      "listID": "other",
+      "itemID": "y",
+      "name": "y",
+      "date": "2026-12-23",
+      "slot": 2
+     }
+    ],
+    "mealShopping": {
+     "other": 3
+    }
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": []
+  },
+  {
+   "name": "a meal plan with only past meals is not current",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "task",
+        "name": "task",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "old",
+      "name": "old",
+      "date": "2026-12-21",
+      "slot": 2
+     }
+    ]
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a meal plan is current up to thirty days ahead",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "a",
+      "name": "a",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     },
+     {
+      "id": "b",
+      "name": "b",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "a",
+      "itemID": "x",
+      "name": "x",
+      "date": "2027-01-21",
+      "slot": 2
+     },
+     {
+      "listID": "b",
+      "itemID": "y",
+      "name": "y",
+      "date": "2027-01-22",
+      "slot": 2
+     }
+    ]
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:a",
+      "recent:b"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "mealPlan:a"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a dismissed meal stays gone",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "dinner",
+      "name": "Soup",
+      "date": "2026-12-22",
+      "slot": 2
+     }
+    ]
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "mealToday:dinner": {
+      "fingerprint": "2026-12-22|2|Soup",
+      "at": "2026-12-21T10:00:00Z"
+     },
+     "mealPlan:m": {
+      "fingerprint": "0/0|",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a dismissed meal returns when it changes",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "dinner",
+      "name": "Stew",
+      "date": "2026-12-22",
+      "slot": 2
+     }
+    ]
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "mealToday:dinner": {
+      "fingerprint": "2026-12-22|2|Soup",
+      "at": "2026-12-21T10:00:00Z"
+     },
+     "mealPlan:m": {
+      "fingerprint": "0/0|",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "today",
+     "ids": [
+      "mealToday:dinner"
+     ],
+     "more": 0
+    },
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "muted meals and meal plans",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "dinner",
+      "name": "Soup",
+      "date": "2026-12-22",
+      "slot": 2
+     }
+    ]
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [
+     "mealToday",
+     "mealPlan"
+    ],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "shopping still unticked for tomorrow's meals, once per plan",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "roast",
+      "name": "roast",
+      "date": "2026-12-23",
+      "slot": 2
+     },
+     {
+      "listID": "m",
+      "itemID": "porridge",
+      "name": "porridge",
+      "date": "2026-12-23",
+      "slot": 0
+     }
+    ],
+    "mealShopping": {
+     "m": 3
+    }
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "mealPlan:m"
+     ],
+     "more": 0
+    },
+    {
+     "section": "suggestions",
+     "ids": [
+      "mealPrep:m"
+     ],
+     "more": 0
+    }
+   ],
+   "cards": {
+    "mealPrep:m": {
+     "count": 3,
+     "fingerprint": "2026-12-23"
+    }
+   }
+  },
+  {
+   "name": "no meal shopping card with everything ticked",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "roast",
+      "name": "roast",
+      "date": "2026-12-23",
+      "slot": 2
+     },
+     {
+      "listID": "m",
+      "itemID": "porridge",
+      "name": "porridge",
+      "date": "2026-12-23",
+      "slot": 0
+     }
+    ],
+    "mealShopping": {
+     "m": 0
+    }
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "mealPlan:m"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "meal shopping is for tomorrow only, and not for a ticked meal",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "later",
+      "name": "later",
+      "date": "2026-12-24",
+      "slot": 2
+     },
+     {
+      "listID": "m",
+      "itemID": "done",
+      "name": "done",
+      "date": "2026-12-23",
+      "slot": 2,
+      "isDone": true
+     }
+    ],
+    "mealShopping": {
+     "m": 3
+    }
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "mealPlan:m"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "packing, then meal shopping, then what may be running low",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     },
+     {
+      "id": "g",
+      "name": "g",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "grocery"
+     }
+    ],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2026-12-24",
+      "endDay": "2026-12-26",
+      "zoneID": "Europe/London",
+      "unpacked": 2,
+      "clashes": []
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": [
+     {
+      "name": "milk",
+      "emoji": "🥛",
+      "purchases": [
+       "2026-11-24T10:00:00Z",
+       "2026-12-01T10:00:00Z",
+       "2026-12-08T10:00:00Z",
+       "2026-12-15T10:00:00Z"
+      ]
+     }
+    ],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "roast",
+      "name": "roast",
+      "date": "2026-12-23",
+      "slot": 2
+     },
+     {
+      "listID": "m",
+      "itemID": "porridge",
+      "name": "porridge",
+      "date": "2026-12-23",
+      "slot": 0
+     }
+    ],
+    "mealShopping": {
+     "m": 1
+    },
+    "groceryID": "g"
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m",
+      "recent:g"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "trip:t",
+      "mealPlan:m"
+     ],
+     "more": 0
+    },
+    {
+     "section": "suggestions",
+     "ids": [
+      "packing:t",
+      "mealPrep:m"
+     ],
+     "more": 1
+    }
+   ]
+  },
+  {
+   "name": "dismissed meal shopping stays gone for that day",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "roast",
+      "name": "roast",
+      "date": "2026-12-23",
+      "slot": 2
+     },
+     {
+      "listID": "m",
+      "itemID": "porridge",
+      "name": "porridge",
+      "date": "2026-12-23",
+      "slot": 0
+     }
+    ],
+    "mealShopping": {
+     "m": 3
+    }
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "mealPrep:m": {
+      "fingerprint": "2026-12-23",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "mealPlan:m"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "dismissed meal shopping returns for another day",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "m",
+      "name": "m",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": [],
+    "meals": [
+     {
+      "listID": "m",
+      "itemID": "roast",
+      "name": "roast",
+      "date": "2026-12-23",
+      "slot": 2
+     },
+     {
+      "listID": "m",
+      "itemID": "porridge",
+      "name": "porridge",
+      "date": "2026-12-23",
+      "slot": 0
+     }
+    ],
+    "mealShopping": {
+     "m": 3
+    }
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "mealPrep:m": {
+      "fingerprint": "2026-12-22",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:m"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "mealPlan:m"
+     ],
+     "more": 0
+    },
+    {
+     "section": "suggestions",
+     "ids": [
+      "mealPrep:m"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "an undated project shows progress and its earliest due item",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "p",
+      "name": "p",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "ticked",
+        "name": "ticked",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": true
+       },
+       {
+        "id": "first",
+        "name": "first",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       },
+       {
+        "id": "second",
+        "name": "second",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2027-02-01T10:00:00Z"
+       },
+       {
+        "id": "sooner",
+        "name": "sooner",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "dueAt": "2027-01-10T10:00:00Z"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:p"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "project:p"
+     ],
+     "more": 0
+    }
+   ],
+   "cards": {
+    "project:p": {
+     "done": 1,
+     "total": 4,
+     "step": "item",
+     "stepName": "sooner"
+    }
+   }
+  },
+  {
+   "name": "with nothing dated, the first unticked; a waiting tick is nobody's next step",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "p",
+      "name": "p",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "waiting",
+        "name": "waiting",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "isPending": true
+       },
+       {
+        "id": "theirs",
+        "name": "theirs",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "assignee": "Sam"
+       },
+       {
+        "id": "free",
+        "name": "free",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:p"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "project:p"
+     ],
+     "more": 0
+    }
+   ],
+   "cards": {
+    "project:p": {
+     "done": 0,
+     "total": 3,
+     "step": "item",
+     "stepName": "free"
+    }
+   }
+  },
+  {
+   "name": "someone else's item is the next step when there is no other",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "p",
+      "name": "p",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "theirs",
+        "name": "theirs",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false,
+        "assignee": "Sam"
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:p"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "project:p"
+     ],
+     "more": 0
+    }
+   ],
+   "cards": {
+    "project:p": {
+     "stepName": "theirs"
+    }
+   }
+  },
+  {
+   "name": "no undated card when all is ticked, when it isn't a project, when its date is past or when it is pinned",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "done",
+      "name": "done",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "a",
+        "name": "a",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": true
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     },
+     {
+      "id": "list",
+      "name": "list",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "b",
+        "name": "b",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom"
+     },
+     {
+      "id": "past",
+      "name": "past",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "c",
+        "name": "c",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true,
+      "eventDate": "2026-12-01T10:00:00Z"
+     },
+     {
+      "id": "pinned",
+      "name": "pinned",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": true,
+      "items": [
+       {
+        "id": "d",
+        "name": "d",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "pinned:pinned"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "dated plans come before undated ones, three in all",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "z",
+      "name": "z",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "1",
+        "name": "1",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     },
+     {
+      "id": "a",
+      "name": "a",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "2",
+        "name": "2",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     },
+     {
+      "id": "e",
+      "name": "e",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "3",
+        "name": "3",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       },
+       {
+        "id": "4",
+        "name": "4",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": true
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "eventDate": "2027-01-01T10:00:00Z"
+     },
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [],
+      "canAdd": true,
+      "listType": "custom"
+     }
+    ],
+    "nowNext": [],
+    "trips": [
+     {
+      "id": "t",
+      "name": "t",
+      "emoji": "✈️",
+      "accentColorHex": "#222222",
+      "startDay": "2026-12-27",
+      "endDay": "2026-12-30",
+      "zoneID": "Europe/London",
+      "unpacked": 0,
+      "clashes": [],
+      "done": 2,
+      "total": 5,
+      "step": {
+       "kind": "completeBooking",
+       "name": "Hotel"
+      }
+     }
+    ],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:z",
+      "recent:a",
+      "recent:e",
+      "recent:t"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "trip:t",
+      "event:e",
+      "project:z"
+     ],
+     "more": 1
+    }
+   ],
+   "cards": {
+    "trip:t": {
+     "done": 2,
+     "total": 5,
+     "step": "completeBooking",
+     "stepName": "Hotel"
+    },
+    "event:e": {
+     "done": 1,
+     "total": 2,
+     "step": "item",
+     "stepName": "3"
+    }
+   }
+  },
+  {
+   "name": "a dismissed project stays gone until it moves on",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "p",
+      "name": "p",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "a",
+        "name": "a",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "project:p": {
+      "fingerprint": "0/1|a",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:p"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "a dismissed project returns when something changes",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "p",
+      "name": "p",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "a",
+        "name": "a",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       },
+       {
+        "id": "b",
+        "name": "b",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [],
+    "dismissed": {
+     "project:p": {
+      "fingerprint": "0/1|a",
+      "at": "2026-12-21T10:00:00Z"
+     }
+    },
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:p"
+     ],
+     "more": 0
+    },
+    {
+     "section": "plans",
+     "ids": [
+      "project:p"
+     ],
+     "more": 0
+    }
+   ]
+  },
+  {
+   "name": "muted projects",
+   "now": "2026-12-22T10:00:00Z",
+   "tz": "Europe/London",
+   "limited": true,
+   "facts": {
+    "lists": [
+     {
+      "id": "p",
+      "name": "p",
+      "emoji": "📋",
+      "accentColorHex": "#111111",
+      "isPinned": false,
+      "items": [
+       {
+        "id": "a",
+        "name": "a",
+        "emoji": "",
+        "quantity": 1,
+        "unit": "each",
+        "isChecked": false
+       }
+      ],
+      "canAdd": true,
+      "listType": "custom",
+      "isProject": true
+     }
+    ],
+    "nowNext": [],
+    "trips": [],
+    "inboxToReview": 0,
+    "stock": []
+   },
+   "prefs": {
+    "hiddenSections": [],
+    "mutedKinds": [
+     "project"
+    ],
+    "dismissed": {},
+    "snoozed": {},
+    "opens": {}
+   },
+   "expect": [
+    {
+     "section": "pinned",
+     "ids": [
+      "recent:p"
+     ],
+     "more": 0
+    }
+   ]
   }
  ],
  "stock": [

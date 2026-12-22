@@ -12,6 +12,15 @@ xcrun swiftc -parse-as-library \
   "$ios_root/Clearlist/UtilitiesAppGroup.swift" \
   "$ios_root/Clearlist/UtilitiesStyleCore.swift" \
   "$ios_root/Clearlist/UtilitiesShellTab.swift" \
+  "$ios_root/Clearlist/UtilitiesTripDays.swift" \
+  "$ios_root/Clearlist/UtilitiesBookingShape.swift" \
+  "$ios_root/Clearlist/UtilitiesBookingChange.swift" \
+  "$ios_root/Clearlist/UtilitiesBookingPlan.swift" \
+  "$ios_root/Clearlist/UtilitiesNamedID.swift" \
+  "$ios_root/Clearlist/UtilitiesRecipeJSON.swift" \
+  "$ios_root/Clearlist/UtilitiesStayPlanner.swift" \
+  "$ios_root/Clearlist/UtilitiesStayDraft.swift" \
+  "$ios_root/Clearlist/UtilitiesProjectSummary.swift" \
   "$ios_root/Clearlist/UtilitiesHomeFeed.swift" \
   "$ios_root/ClearlistTests/HomeFeedVectorRunner.swift" \
   "$ios_root/scripts/HomeFeedCheck.swift" \
