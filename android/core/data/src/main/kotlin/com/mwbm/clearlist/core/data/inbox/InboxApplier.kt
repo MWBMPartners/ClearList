@@ -463,6 +463,20 @@ public class InboxApplier(
     // MARK: Process
 
     /**
+     * Whether a choice made here still stands for [row]. The server never holds a choice as `approved`: one with nothing filed
+     * and nothing to send didn't land, and the item was approved some other way meanwhile, so it is dropped.
+     */
+    private fun heldByChoice(
+        row: InboxActionRow,
+        choices: InboxChoiceJournal,
+    ): Boolean {
+        val choice = choices.entry(row.uuid) ?: return false
+        if (row.state != "approved" || choice.applied != null || choice.calendar != null || choice.unsent) return true
+        choices.clear(row.uuid)
+        return false
+    }
+
+    /**
      * Handles every action the store holds for the current account: applies approved ones, compensates undone ones, and sends
      * pending acknowledgements. Rows stamped with another account are ignored without a call.
      */
@@ -471,10 +485,10 @@ public class InboxApplier(
         val results = ArrayList<InboxApplyResult>()
         val dismissedHere = HashSet<UUID>()
         val ordered = actions.sortedWith(compareBy({ it.ordinal ?: 0 }, { it.createdAt.orEmpty() }))
-        val choosing = InboxChoiceJournal(prefs, current).actionIds
+        val choices = InboxChoiceJournal(prefs, current)
         for (row in ordered) {
             // A chosen destination is filed by `fileChoice` only (API_CONTRACT §15.1), never as its kind says.
-            if ((row.state == "approved" || row.state == "applying") && (row.destination is JsonObject || row.id in choosing)) continue
+            if ((row.state == "approved" || row.state == "applying") && (row.destination is JsonObject || heldByChoice(row, choices))) continue
             if (row.accountScope != current || current == ClearList.GUEST_SCOPE) {
                 if (row.state == "approved" || row.state == "applying") {
                     results += InboxApplyResult(row.uuid, InboxApplyOutcome.Ignored(InboxIgnoreReason.OTHER_ACCOUNT))

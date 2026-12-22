@@ -811,6 +811,37 @@ class InboxDestinationTest {
             assertEquals(0, rig.server.count("inbox_ack_applied"))
         }
 
+    /** The choice never reached the server, and the item was approved some other way: it is not left waiting for ever. */
+    @Test
+    fun aChoiceThatNeverLandedDoesNotHoldBackAnApprovedItem() =
+        runTest {
+            val rig = Rig(this)
+            val id = Concert().add(rig.server)
+            val journal = InboxChoiceJournal(rig.phone.prefs, ALICE)
+            journal.update(id) { it.copy(list = UUID.randomUUID().toString()) }
+            rig.server.rows
+                .getValue(key(id))
+                .state = "approved"
+            rig.store.refresh()
+            assertNull(journal.entry(id))
+            assertEquals(1, rig.server.count("inbox_claim_apply"))
+        }
+
+    @Test
+    fun aChoiceStillOwedToTheServerIsLeftToIt() =
+        runTest {
+            val rig = Rig(this)
+            val id = Concert().add(rig.server)
+            rig.server.failures["inbox_ack_choice"] = IOException("offline")
+            InboxChoiceJournal(rig.phone.prefs, ALICE).update(id) { it.copy(applied = emptyMap(), unsent = true) }
+            rig.server.rows
+                .getValue(key(id))
+                .state = "approved"
+            rig.store.refresh()
+            assertTrue(rig.items().isEmpty())
+            assertEquals(0, rig.server.count("inbox_claim_apply"))
+        }
+
     @Test
     fun anotherDevicesClaimIsRespected() =
         runTest {
