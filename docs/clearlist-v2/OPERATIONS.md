@@ -72,7 +72,7 @@ Migration `20261225100000_inbox_destinations.sql`. How to apply, check and undo 
 ## Rollback
 Turning `clearlist.v2.shell` off restores V1's tabs at once. Phase 1 stores only preferences, so there is no data to roll back.
 
-Turning `purpose:assistant` off stops new assistant calls at once. The inbox carries on. To undo the inbox's move behind the boundary, redeploy the previous `inbox-worker`; it needs no database change, and the migration can stay. To undo the two migrations as well, follow `supabase/ROLLOUT.md`, "Undoing the two V2 migrations". Its first steps run before the migrations are applied.
+Turning `purpose:assistant` off stops new assistant calls at once. The inbox carries on. To undo the inbox's move behind the boundary, redeploy the previous `inbox-worker`; it needs no database change, and the migration can stay. To undo the two migrations as well, follow `supabase/ROLLOUT.md`, "Undoing the V2 migrations". Its first steps run before the migrations are applied.
 
 Turning `destinations` off stops new choices at once. Items already chosen can still be finished, so leave its migration in place.
 
@@ -80,3 +80,15 @@ Turning `destinations` off stops new choices at once. Items already chosen can s
 `bash scripts/release-check.sh <output dir>` runs every check a release needs, on this Mac, and ends with "All of the above passed" or "NOT READY". It needs a clean checkout, and `CODEQL_SCAN` set to the CodeQL script. A step that can't run counts as failed. `ONLY="backend web"` runs some of them and says that the result is partial. It deploys nothing and calls no live service.
 
 The single commands are in the repository's CLAUDE.md. Build output goes outside the repository.
+
+## CloudKit fields to deploy (B6)
+
+Before V2 is turned on for anyone, deploy these from Development to Production in the CloudKit console. This is every stored field added since V1 (`83d935562`), read from the model files; no record types were added. Without them, iCloud refuses the records that carry them.
+
+| Record type | Fields |
+| --- | --- |
+| `CD_ClearList` | `CD_projectType`, `CD_projectBudgetMinor`, `CD_projectBudgetCurrency`, `CD_projectLinksData` (with its `_ckAsset` field if the console shows one), `CD_travellers`, `CD_stayDraftJSON` |
+| `CD_ListItem` | `CD_mealJSON`, `CD_mealShoppingJSON`, `CD_cancelByText`, `CD_bookingSaidJSON` |
+| `CD_Recipe` | `CD_documentJSON`, `CD_sharedRevision` |
+
+A field exists in Development only after a debug build has saved a record that uses it. Repeat the list when a branch adds a stored field.

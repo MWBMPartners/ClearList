@@ -375,6 +375,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 
 ## ClearList V2 (docs/clearlist-v2/PLAN.md), off by default and offered in debug builds only
 - [x] P1 shell and Home: Home, Lists and Groups tabs behind `clearlist.v2.shell`, Home and its cards, Groups, Insights, Customise Home, links and widgets landing as before. Shared ranking with iOS (`ios/ClearlistTests/HomeFeedVectors.json`). Not run on a device or emulator. From 600dp wide, V2 shows its three tabs as a navigation rail; V1 has none. As on iOS, "Pack for …" cards don't appear yet (nothing counts unpacked items).
+- [ ] P7 trips: storage, sync and writers only (`TripHubRepository`; contract §18). No screens. "Pack for …" on Home counts the packing lists inside a trip.
 
 ## Unverified Android code
 (Code written without an SDK to compile it. Must be built and tested before ticking.)

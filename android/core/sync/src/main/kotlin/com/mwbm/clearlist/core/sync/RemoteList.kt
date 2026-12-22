@@ -42,20 +42,30 @@ public data class RemoteList(
     @SerialName("rule_members_delete_own") val ruleMembersDeleteOwn: Boolean? = null,
     @SerialName("rules_follow_group") val rulesFollowGroup: Boolean? = null,
     @SerialName("rules_rev") val rulesRev: Int? = null,
-    // A project's type and budget (servers before 20261223100000 send none of them). Null and "no such column" must
-    // decode differently, so an absent `project_type` keeps [NO_COLUMN] (iOS `ColumnPresence`).
+    // A project's type (servers before 20261223100000 don't send it), and the budget of a project or a trip. Null and "no such
+    // column" must decode differently, so an absent `project_type` keeps [NO_COLUMN] (iOS `ColumnPresence`).
     @SerialName("project_type") val projectTypeColumn: String? = NO_COLUMN,
     @SerialName("project_budget_minor") val projectBudgetMinor: Long? = null,
     @SerialName("project_budget_currency") val projectBudgetCurrency: String? = null,
+    // The trip hub's (servers before 20261228100000 send neither). Realtime also leaves a long draft out of a row whose other
+    // columns changed. "Not sent" is never "taken away".
+    @SerialName("travellers") val travellersColumn: Int? = NO_TRAVELLERS,
+    @SerialName("stay_draft") val stayDraftColumn: String? = NO_COLUMN,
 ) {
     /** The row carries the project columns at all, null or not. */
     val sendsProjectColumns: Boolean get() = projectTypeColumn != NO_COLUMN
 
     val projectType: String? get() = projectTypeColumn.takeIf { it != NO_COLUMN }
 
+    val sendsTripColumns: Boolean get() = travellersColumn != NO_TRAVELLERS
+    val sendsStayDraft: Boolean get() = stayDraftColumn != NO_COLUMN
+
     public companion object {
-        /** No `project_type` the server can hold: its CHECK allows four words. */
+        /** Neither `project_type` (its CHECK allows four words) nor `stay_draft` (never empty) can hold it. */
         public const val NO_COLUMN: String = ""
+
+        /** `travellers` is 1 to 99. */
+        public const val NO_TRAVELLERS: Int = 0
     }
 }
 

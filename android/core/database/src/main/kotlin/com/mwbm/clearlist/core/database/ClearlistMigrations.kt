@@ -262,6 +262,25 @@ public object ClearlistMigrations {
             }
         }
 
+    /**
+     * Version 13 (ClearList V2 Phase 7, docs/clearlist-v2/ARCHITECTURE.md A11): on `lists` a trip's travellers and its draft of
+     * where to stay (its budget is version 12's); on `list_items` a booking's cancel-by date and what its confirmation said.
+     * Four nullable columns, each statement copied from the exported `schemas/.../13.json`. Every row reads as having none.
+     */
+    public val MIGRATION_12_13: Migration =
+        object : Migration(12, 13) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (statement in listOf(
+                    "ALTER TABLE `lists` ADD COLUMN `travellers` INTEGER",
+                    "ALTER TABLE `lists` ADD COLUMN `stayDraftJSON` TEXT",
+                    "ALTER TABLE `list_items` ADD COLUMN `cancelByText` TEXT",
+                    "ALTER TABLE `list_items` ADD COLUMN `bookingSaidJSON` TEXT",
+                )) {
+                    connection.execSQL(statement)
+                }
+            }
+        }
+
     public val all: List<Migration> =
         listOf(
             MIGRATION_1_2,
@@ -275,5 +294,6 @@ public object ClearlistMigrations {
             MIGRATION_9_10,
             MIGRATION_10_11,
             MIGRATION_11_12,
+            MIGRATION_12_13,
         )
 }

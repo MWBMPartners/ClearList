@@ -181,6 +181,38 @@ The review screen shows the first of these that applies, and only that one:
 
 **No new prompt yet.** The page's own markup, the provider table and plain words name most types without AI. A new prompt and schema could add the kinds the reader lacks (hire car, coach, ferry, restaurant, appointment, delivery), a quoted cancel-by date and the type of an unknown document. It would go behind its own flag. A live test would first need to show, on the evaluation set, that types improve while dates, references and amounts are no worse, sensitive items are still held, and the cost per item stays within the present ceiling.
 
+## A11. What a trip stores
+The trip hub needed five things. Three small columns hold what nothing did (migration `20261228100000_trip_hub`, not applied; contract: `android/docs/API_CONTRACT.md` §18).
+
+| Fact | Where it is | Personal trip | Shared trip |
+| --- | --- | --- | --- |
+| Cancel-by date | New: `list_items.cancel_by` | Device, iCloud, own backup | Server, for everyone on the trip |
+| What the last confirmation said | The inbox's own record (A10). For a booking added without the inbox, a field that stays on that person's devices | As stated | Only the person who filed it can read it |
+| Packing list | A list of type Packing inside the trip | Device, iCloud, own backup | Server |
+| Budget | The project's budget (A5), on the trip's row | Device, iCloud, own backup | Server |
+| Travellers | New: `grocery_lists.travellers` | Device, iCloud, own backup | Server |
+| Draft of where to stay | New: `grocery_lists.stay_draft` | Device, iCloud, own backup | Server |
+
+**Cancel-by is one value**, `2027-05-01 18:00 Europe/Rome assumed`: the date, the zone, and whether the zone was assumed because the message printed none. In separate columns, two people's edits could merge into a date nobody gave.
+
+**What the last confirmation said is not put on the plan.** The server already keeps it for bookings filed from the inbox, and a second copy could disagree. On a shared plan it would also show everyone a price or a place that someone had removed. When nothing holds it, the app can't tell a hand edit from the old message, so it asks.
+
+**A change is offered, field by field.** Each carries the value it replaces. If the plan no longer has that value when the person accepts, the field is kept and the app says so. A cancellation crosses the plan out and never deletes it.
+
+**A packing list needs no link.** A list moved into a trip keeps its type, and the trip's copy rule already reads it that way. A trip that is itself of type Packing can't have one, because its stops look the same. A private list outside the trip isn't counted.
+
+**Travellers is a number people type**, not the number of members: a child has no account, and a member may stay at home.
+
+**The copy of a finished trip is always personal**, even from a shared one. Its ids come from a code made when the preview opens, so tapping twice, or after a crash, finds the trip already made. It is one save. The writer returns the names that still hold a booking reference, because the rule can remove a field but not part of a name.
+
+**The draft of where to stay is one value, so the last editor wins whole.** It holds only what the person chose or typed. Bookings and days come from the trip each time; an estimated or missing travel time is never stored, so it can't later pass for a known one. An app that meets a newer version shows nothing and doesn't write.
+
+**Accepting a draft adds a check-in and a check-out plan for each stay, not stops.** Only the owner may change a trip's stops, and the person may have none. It writes no price and no reference, since nothing is booked. It never moves an activity that has a day. The plans' ids come from the draft, so two people who accept it make one pair.
+
+**Rejected:** a table for bookings (a second place for facts the plan holds); a `packing_list_id` (it can point outside the trip, or at a deleted list); a stay draft on the device only (people plan a trip together).
+
+**For later:** an app from before V2 that moves a plan to another stop makes a new row, and the cancel-by date is lost with the old one, as for every later field.
+
 ## Failure modes
 | Failure | Behaviour |
 | --- | --- |

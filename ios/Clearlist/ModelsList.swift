@@ -166,6 +166,18 @@ final class ClearList {
     /// Order among the parent's stops (nil reads as 0).
     var sortOrderInParent: Int? = nil
 
+    // MARK: The trip hub (ClearList V2, ARCHITECTURE.md A11; ServicesTripHub.swift)
+    //
+    // On a trip (its top list) only; its budget is `projectBudgetMinor` and `projectBudgetCurrency` below. CloudKit: deploy
+    // `CD_travellers` and `CD_stayDraftJSON` on `CD_ClearList` to Production before V2 is on. All optional, never in
+    // `init`. 0 and "" read as nil: there was one and it was taken away, which a personal list's next backup clears on the
+    // server.
+
+    /// How many people go (`grocery_lists.travellers`): not the members.
+    var travellers: Int? = nil
+    /// The choice of where to stay while it is worked out (`StayDraft.text`, `grocery_lists.stay_draft`).
+    var stayDraftJSON: String? = nil
+
     // MARK: Groups and List Rules (docs/groups/DESIGN.md §5.1; ModelsGroups.swift)
     //
     // CloudKit: deploy `CD_groupID`, `CD_ruleMembersAdd`, `CD_ruleMembersTick`, `CD_ruleTickApproval`,
@@ -194,7 +206,7 @@ final class ClearList {
 
     /// `ProjectType` raw value. Set on anything that is or was a project.
     var projectType: String? = nil
-    /// The project's budget in minor units, with its ISO 4217 currency: both or neither.
+    /// The budget of a project or a trip in minor units, with its ISO 4217 currency: both or neither.
     var projectBudgetMinor: Int? = nil
     var projectBudgetCurrency: String? = nil
     /// `[LocalProjectLink]` as JSON: a project's links while they can't be on the server (ids only, no names).
@@ -674,6 +686,9 @@ enum ListTemplates {
         // And its meal, or what a meal plan put there (V2).
         copy.mealJSON = item.mealJSON
         copy.mealShoppingJSON = item.mealShoppingJSON
+        // And a booking's cancel-by date, and what its confirmation said (V2; as `bookingRef`).
+        copy.cancelByText = item.cancelByText
+        copy.bookingSaidJSON = item.bookingSaidJSON
         return copy
     }
 

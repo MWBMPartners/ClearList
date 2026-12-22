@@ -115,6 +115,13 @@ public interface SharedListStore {
      */
     public suspend fun saveLists(lists: List<ClearList>)
 
+    /** [saveLists], then each list's [items] (by list id) as [saveItem] does, in one transaction: all of it, or it throws. */
+    public suspend fun saveTree(
+        lists: List<ClearList>,
+        items: Map<UUID, List<ListItem>>,
+        scope: String,
+    )
+
     /** Deletes [scope]'s copies of [listIds] (a subtree, deepest first) and their items, in one transaction. */
     public suspend fun deleteSubtree(
         listIds: List<UUID>,

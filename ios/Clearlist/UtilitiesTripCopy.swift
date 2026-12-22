@@ -156,6 +156,14 @@ nonisolated struct TripCopyResult: Codable, Equatable, Sendable {
     var leftOut: [TripCopyLeftOut]
 }
 
+/// A copied name that still holds a booking reference: the rules leave a field out, but can't take part of a name away.
+nonisolated struct TripCopyName: Codable, Equatable, Sendable {
+    /// The draft's id, a list's or an item's.
+    var id: String
+    var sourceID: String
+    var name: String
+}
+
 // MARK: - The copy
 
 nonisolated enum TripCopy {
@@ -165,6 +173,12 @@ nonisolated enum TripCopy {
     static let maxTime: UInt = 100_000_000_000
     static let maxLists = 50
     static let checklistTypes: Set<String> = ["packing", "todo", "grocery", "gift"]
+
+    /// A list nested in a trip is a checklist rather than a stop when it isn't an itinerary, or is of another checklist
+    /// kind than the trip (a packing list moved into it).
+    static func isChecklist(type: String?, itinerary: Bool, tripType: String?) -> Bool {
+        !itinerary || (type != tripType && checklistTypes.contains(type ?? ""))
+    }
 
     static func plan(_ input: TripCopyInput, newID: () -> String) -> TripCopyResult {
         func refused(_ why: String) -> TripCopyResult {
@@ -186,12 +200,8 @@ nonisolated enum TripCopy {
             }
         }
 
-        /// A list nested in the trip is a checklist rather than a stop when it isn't an itinerary, or is of another
-        /// checklist kind than the trip (a packing list moved into it).
         func isChecklist(_ list: TripCopyList) -> Bool {
-            guard list.id != root.id else { return false }
-            if list.itinerary != true { return true }
-            return list.type != root.type && checklistTypes.contains(list.type ?? "")
+            list.id != root.id && Self.isChecklist(type: list.type, itinerary: list.itinerary == true, tripType: root.type)
         }
 
         var left: [String: Int] = [:]
@@ -248,11 +258,8 @@ nonisolated enum TripCopy {
             return TripTime.epoch(next)
         }
 
-        let references = queue.flatMap { $0.list.items ?? [] }.compactMap { squashed($0.bookingRef) }.filter { $0.unicodeScalars.count >= 5 }
-        func quotesAReference(_ text: String) -> Bool {
-            let text = squashed(text) ?? ""
-            return references.contains { text.range(of: $0, options: .literal) != nil }
-        }
+        let references = references(queue.map(\.list))
+        func quotesAReference(_ text: String) -> Bool { quotes(references, text) }
 
         var counts = TripCopyCounts()
         var drafts: [TripCopyListDraft] = []
@@ -373,6 +380,25 @@ nonisolated enum TripCopy {
         }.sorted { ($0.what, $0.why) < ($1.what, $1.why) }
         return TripCopyResult(status: "ok", dayShift: shift, firstDay: days.first, lastDay: days.last, lists: drafts, counts: counts,
                               leftOut: leftOut)
+    }
+
+    /// The lists' and items' names in `result` that hold one of the trip's booking references, for the preview to point out.
+    static func namesWithReferences(_ input: TripCopyInput, _ result: TripCopyResult) -> [TripCopyName] {
+        let references = references(input.lists)
+        return result.lists.flatMap { list in
+            [TripCopyName(id: list.id, sourceID: list.sourceID, name: list.name)]
+                + list.items.map { TripCopyName(id: $0.id, sourceID: $0.sourceID, name: $0.name) }
+        }.filter { quotes(references, $0.name) }
+    }
+
+    /// Short ones are left out: "12" is in too many names.
+    private static func references(_ lists: [TripCopyList]) -> [String] {
+        lists.flatMap { $0.items ?? [] }.compactMap { squashed($0.bookingRef) }.filter { $0.unicodeScalars.count >= 5 }
+    }
+
+    private static func quotes(_ references: [String], _ text: String) -> Bool {
+        let text = squashed(text) ?? ""
+        return references.contains { text.range(of: $0, options: .literal) != nil }
     }
 
     private static func dayIndex(_ day: String?) -> Int? {

@@ -1102,8 +1102,8 @@ nonisolated enum TripStay {
     /// 15:00 and 11:00: the usual check-in and check-out, shown on the plans and two taps to change.
     static let checkInMinute = 15 * 60
     static let checkOutMinute = 11 * 60
-    private static let checkInPrefix = "Check in: "
-    private static let checkOutPrefix = "Check out: "
+    private static let checkInPrefix = StayPlanNames.checkIn
+    private static let checkOutPrefix = StayPlanNames.checkOut
 
     static func checkInName(_ hotel: String) -> String { checkInPrefix + hotel }
     static func checkOutName(_ hotel: String) -> String { checkOutPrefix + hotel }

@@ -70,13 +70,14 @@ public class ListMetadataJournal(
         val key = listId.toString()
         val entry = pendingEntries[key]
         val baseline = acknowledgedFields[key]
+        val stored = remote.copy(trip = remote.trip.filled((baseline ?: local).trip))
         val merged =
             when {
-                entry != null -> remote.merging(local, entry.baseline)
-                baseline != null -> remote.merging(local, baseline)
-                else -> remote
+                entry != null -> stored.merging(local, entry.baseline)
+                baseline != null -> stored.merging(local, baseline)
+                else -> stored
             }
-        acknowledgedFields[key] = remote
+        acknowledgedFields[key] = stored
         confirm(key)
         pendingEntries.remove(key)
         record(merged, listId)

@@ -351,7 +351,7 @@ nonisolated struct InboxReconcileReports: @unchecked Sendable {
 @MainActor
 enum InboxPlanRecord {
     /// A date-only plan's end day is the note "Until <day>" that `trip.add_plans` writes.
-    private static func untilDay(_ notes: String?) -> String? {
+    static func untilDay(_ notes: String?) -> String? {
         guard let notes, notes.hasPrefix("Until ") else { return nil }
         let day = String(notes.dropFirst(6))
         return InboxPayloads.isValidDay(day) ? day : nil

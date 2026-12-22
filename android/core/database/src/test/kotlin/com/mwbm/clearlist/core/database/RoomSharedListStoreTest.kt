@@ -356,4 +356,24 @@ class RoomSharedListStoreTest : DatabaseTest() {
             assertEquals(listOf(settlement), bills.settlements(id(8)).map { it.id })
             assertTrue(bills.bills(id(9)).isEmpty())
         }
+
+    /** `TripHubRepository`'s writes (V2 P7): a copied trip or an accepted stay is stored whole or not at all. */
+    @Test
+    fun `a tree is saved in one transaction or not at all`() =
+        runTest {
+            store.saveTree(listOf(personal), mapOf(personal.id to listOf(item(1, "Milk"))), ACCOUNT_A)
+            assertEquals(listOf("Milk"), store.items(personal.id, ACCOUNT_A).map { it.name })
+            val gone = id(9)
+            val failed =
+                runCatching {
+                    store.saveTree(
+                        listOf(personal.copy(name = "Changed")),
+                        mapOf(personal.id to listOf(item(1, "Oat milk")), gone to listOf(item(2, "Eggs"))),
+                        ACCOUNT_A,
+                    )
+                }
+            assertTrue(failed.isFailure)
+            assertEquals("Mine", store.list(personal.id, ACCOUNT_A)?.name)
+            assertEquals(listOf("Milk"), store.items(personal.id, ACCOUNT_A).map { it.name })
+        }
 }

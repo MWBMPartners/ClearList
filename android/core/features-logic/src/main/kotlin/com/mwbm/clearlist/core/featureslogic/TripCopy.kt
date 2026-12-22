@@ -148,11 +148,29 @@ public data class TripCopyResult(
     val leftOut: List<TripCopyLeftOut> = emptyList(),
 )
 
+/** A copied name that still holds a booking reference: the rules leave a field out, but can't take part of a name away. */
+public data class TripCopyName(
+    /** The draft's id, a list's or an item's. */
+    val id: String,
+    val sourceID: String,
+    val name: String,
+)
+
 public object TripCopy {
     /** [TripTree]'s limits. */
     public const val MAX_DEPTH: Int = 3
     public const val MAX_LISTS: Int = 50
     private val CHECKLIST_TYPES = setOf("packing", "todo", "grocery", "gift")
+
+    /**
+     * A list nested in a trip is a checklist rather than a stop when it isn't an itinerary, or is of another checklist kind
+     * than the trip (a packing list moved into it).
+     */
+    public fun isChecklist(
+        type: String?,
+        itinerary: Boolean,
+        tripType: String?,
+    ): Boolean = !itinerary || (type != tripType && type in CHECKLIST_TYPES)
 
     public fun plan(
         input: TripCopyInput,
@@ -164,6 +182,27 @@ public object TripCopy {
         val newStart = dayIndex(input.newStartDay) ?: return TripCopyResult("refused", "badStartDay")
         return Copy(input, root, byID.values, newStart, newID).result()
     }
+
+    /** The lists' and items' names in [result] that hold one of the trip's booking references, for the preview to point out. */
+    public fun namesWithReferences(
+        input: TripCopyInput,
+        result: TripCopyResult,
+    ): List<TripCopyName> {
+        val references = references(input.lists)
+        return result.lists
+            .flatMap { list ->
+                listOf(TripCopyName(list.id, list.sourceID, list.name)) + list.items.map { TripCopyName(it.id, it.sourceID, it.name) }
+            }.filter { quotes(references, it.name) }
+    }
+
+    /** Short ones are left out: "12" is in too many names. */
+    private fun references(lists: List<TripCopyList>): List<String> =
+        lists.flatMap { it.items }.map { squashed(it.bookingRef) }.filter { it.codePointCount(0, it.length) >= 5 }
+
+    private fun quotes(
+        references: List<String>,
+        text: String,
+    ): Boolean = squashed(text).let { squashed -> references.any { it in squashed } }
 
     private fun dayIndex(day: String?): Long? = day?.let(TripTime::parseDay)?.toEpochDay()
 
@@ -211,19 +250,10 @@ public object TripCopy {
                     .flatMap { list -> listOf(list.firstDay, list.lastDay) + list.items.map { it.day } }
                     .mapNotNull(::dayIndex)
             shift = oldDays.minOrNull()?.let { newStart - it }
-            references =
-                nodes
-                    .flatMap { it.list.items }
-                    .map { squashed(it.bookingRef) }
-                    .filter { it.codePointCount(0, it.length) >= 5 }
+            references = references(nodes.map { it.list })
         }
 
-        /**
-         * A list nested in the trip is a checklist rather than a stop when it isn't an itinerary, or is of another
-         * checklist kind than the trip (a packing list moved into it).
-         */
-        private fun isChecklist(list: TripCopyList) =
-            list.id != root.id && (!list.itinerary || (list.type != root.type && list.type in CHECKLIST_TYPES))
+        private fun isChecklist(list: TripCopyList) = list.id != root.id && isChecklist(list.type, list.itinerary, root.type)
 
         private fun leave(
             what: String,
@@ -439,10 +469,7 @@ public object TripCopy {
             return place?.copy(providerID = null)
         }
 
-        private fun quotesAReference(text: String): Boolean {
-            val squashed = squashed(text)
-            return references.any { it in squashed }
-        }
+        private fun quotesAReference(text: String): Boolean = quotes(references, text)
 
         private fun moved(day: String?): String? {
             val days = shift ?: return null

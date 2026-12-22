@@ -125,8 +125,8 @@ test("a list-only member can't reach the group, its other lists or its membershi
 });
 
 test("existing lists: every answer is as before, except that a shared list's items are no longer hard-deleted by clients (D26)", async () => {
-  // 20261226100000 (recipes and meals) edits clearlist_scrub_items, so it is left out with the file that makes it.
-  const before = await existingLists({ skip: [...NEW, "20261226100000"] });
+  // 20261226100000 (recipes and meals) and 20261228100000 (the trip hub) edit clearlist_scrub_items, so they are left out with the file that makes it.
+  const before = await existingLists({ skip: [...NEW, "20261226100000", "20261228100000"] });
   let old;
   try { old = await observe(before); } finally { await before.db.close(); }
   const after = await existingLists();

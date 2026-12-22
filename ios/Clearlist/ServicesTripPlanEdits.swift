@@ -229,11 +229,11 @@ enum TripPlanEdits {
     /// seconds since 1970; `dayDate` is nil for an Idea. `zone` is the stop's zone (the draft's `dayDate` was
     /// worked out in it, which keeps `localDate(startAt, zone) == dayDate`).
     @discardableResult
-    static func addImported(_ draft: BookingDraft, to stop: ClearList, zone: TimeZone, in context: ModelContext) -> ListItem? {
+    static func addImported(_ draft: BookingDraft, id: UUID = UUID(), to stop: ClearList, zone: TimeZone, in context: ModelContext) -> ListItem? {
         let name = ServerBounds.text(draft.name.trimmingCharacters(in: .whitespacesAndNewlines), limit: ServerBounds.nameLength)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
-        let item = ListItem(name: name, emoji: "", quantity: 1, unit: "each", category: .other, sortOrder: stop.nextSortOrder)
+        let item = ListItem(id: id, name: name, emoji: "", quantity: 1, unit: "each", category: .other, sortOrder: stop.nextSortOrder)
         let day = ServerBounds.dayDate(draft.dayDate)
         item.dayDate = day
         let times = ServerBounds.planTimes(start: draft.start, end: draft.end, duration: nil)

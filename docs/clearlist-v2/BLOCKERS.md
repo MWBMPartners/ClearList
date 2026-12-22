@@ -9,7 +9,7 @@ None of these stops Phases 1 to 3. Unblocked work continues around them.
 | B3 | A yes or no on OpenAI, even for made-up test data | The Luna and Terra comparison | The adapter interface allows it; no OpenAI code is called |
 | B4 | Keep or retire "use your own Anthropic key" | The brief wants no direct calls from the app; V1 has this feature | V1 unchanged. V2 features don't use it |
 | B5 | Physical iPhone, Watch and Android testing | Share sheet, Siri, notifications, timers | Simulator and emulator results only, labelled as such |
-| B6 | Deploy the CloudKit schema to Production when new fields are added | Personal data syncing between a person's own devices | Fields are additive; the app works without it on one device |
+| B6 | Deploy the CloudKit schema to Production when new fields are added | Personal data syncing between a person's own devices | Fields are additive; the app works without it on one device. The 12 fields: [OPERATIONS.md](OPERATIONS.md) |
 | B7 | A provider for live hotel prices and availability | Live accommodation data | Places the person adds, with no prices invented |
 | B8 | Apple's terms for showing Apple Maps places on Android's OpenStreetMap map | A trip-wide map on Android | The existing day map only |
 | B9 | Legal review: privacy notice, impact assessment, processor terms | Release of AI, calendar and dietary features | Controls are built; compliance is not claimed |
@@ -19,3 +19,4 @@ None of these stops Phases 1 to 3. Unblocked work continues around them.
 | B13 | Should ClearList ask for full calendar access, so it can undo an added event and warn about clashes? | An in-app Undo for calendar entries | The system's own editor, with no permission and no Undo |
 | B14 | Should the live inbox also remove cards, phones and email addresses written in the rarer ways the assistant's check now catches (Arabic or Hindi digits, `4111/1111/…`, `%40`, a number right after "Shop")? V1 sends these today | Nothing. It changes what the inbox sends, so it needs a yes and a run of the recorded requests | The inbox keeps V1's reading; the assistant uses the stricter one |
 | B15 | Is the asker's agreement enough to send Anthropic what other members wrote on a shared list? Should an owner be able to keep a list out of Ask, or members be told? | Turning Ask ClearList on for shared lists | Built and off. A shared list goes only when the person picks it for that question. The privacy notice needs wording for Ask (with B9) |
+| B16 | Should a private packing list count towards a shared trip? | The "Pack for …" count | Today only packing lists inside the trip count, and everyone on the trip can see those |

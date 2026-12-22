@@ -55,6 +55,9 @@ class IosSettingsSourcesTest {
             PendingItemDelete.KEY to "PendingItemDelete",
             // The list the person picked for a `list.add_items` action (A-05).
             InboxListChoices.KEY to "InboxListChoices",
+            // Not settings: the fixed starts of names that ids are made from, the same on both phones (V2 trip hub, `NamedId`).
+            "clearlist.stay." to "StayDraft",
+            "clearlist.tripcopy." to "TripHubRepository",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm

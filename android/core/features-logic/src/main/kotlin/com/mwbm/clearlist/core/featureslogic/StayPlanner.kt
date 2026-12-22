@@ -172,8 +172,8 @@ public data class StayResult(
 )
 
 public object StayPlanner {
-    private const val MAX_MINUTES = 100_000
-    private const val MAX_MINOR = 1_000_000_000L
+    internal const val MAX_MINUTES = 100_000
+    internal const val MAX_MINOR = 1_000_000_000L
 
     public fun plan(input: StayInput): StayResult {
         val limits = StayLimits(dayVisitMinutes = input.dayVisitMinutes ?: StayLimits().dayVisitMinutes)
