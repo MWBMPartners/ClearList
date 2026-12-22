@@ -63,6 +63,7 @@ public class GroupRepository(
                 GroupText.OFFLINE
             }
         }
+        if (lists.isKept(list)) return SharedListError.KeptIsPrivate().message
         lists.editList(list) { it.copy(groupId = group.id, rules = group.rules, rulesFollowGroup = true) }
         return null
     }

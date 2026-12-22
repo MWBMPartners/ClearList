@@ -54,7 +54,7 @@ class UpgradeSafetyTest {
         )
     }
 
-    /** The last step stops after its first column is added, as a killed process would: nothing of the upgrade is kept. */
+    /** A step stops after its first column is added, as a killed process would: nothing of the upgrade is kept. */
     @Test
     fun `an upgrade from V1 killed part way loses nothing and finishes next time`() =
         runTest {
@@ -74,7 +74,7 @@ class UpgradeSafetyTest {
                 Room
                     .databaseBuilder(context, ClearlistDatabase::class.java, ClearlistDatabase.FILE_NAME)
                     .setDriver(AndroidSQLiteDriver())
-                    .addMigrations(*(ClearlistMigrations.all.dropLast(1) + killed).toTypedArray())
+                    .addMigrations(*(ClearlistMigrations.all.filterNot { it.startVersion == 13 } + killed).toTypedArray())
                     .build()
             val failure = runCatching { interrupted.recipeDao().all() }.exceptionOrNull()
             assertTrue("$failure", failure?.message?.contains("killed") == true)

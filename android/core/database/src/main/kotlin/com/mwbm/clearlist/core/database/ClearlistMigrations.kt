@@ -315,6 +315,14 @@ public object ClearlistMigrations {
             }
         }
 
+    /** Version 16 (ClearList V2 A12, U4): the item a plain row shows, on this device only. Every row reads as its own. */
+    public val MIGRATION_15_16: Migration =
+        object : Migration(15, 16) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE `list_items` ADD COLUMN `sameItemID` TEXT")
+            }
+        }
+
     public val all: List<Migration> =
         listOf(
             MIGRATION_1_2,
@@ -331,5 +339,6 @@ public object ClearlistMigrations {
             MIGRATION_12_13,
             MIGRATION_13_14,
             MIGRATION_14_15,
+            MIGRATION_15_16,
         )
 }

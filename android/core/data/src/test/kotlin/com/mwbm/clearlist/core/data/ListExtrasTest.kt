@@ -1,19 +1,119 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.data.inbox.FilingMemory
+import com.mwbm.clearlist.core.data.inbox.InboxItemSave
+import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
+import com.mwbm.clearlist.core.data.inbox.keptListId
+import com.mwbm.clearlist.core.data.inbox.saveModel
+import com.mwbm.clearlist.core.featureslogic.CaptureMeaning
+import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.DestinationContainer
+import com.mwbm.clearlist.core.featureslogic.DestinationLearningState
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.testing.iossources.IosSources
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.UUID
 
-/** A list's suggested purpose comes only from words its things share. */
+/** What a list is for, what is remembered about where things go, and what never reminds or is offered twice. Made-up data. */
 class ListExtrasTest {
-    private fun about(vararg concepts: String) =
-        ListItem(name = "x", factsJson = ItemFacts().setConcepts(concepts.toList()).stored)
+    @Test
+    fun `the purpose suggestion cases shared with iPhone`() {
+        val cases =
+            Json.parseToJsonElement(IosSources.read("ClearlistTests/ListPurposeSuggestionVectors.json")).jsonObject["cases"]!!.jsonArray
+        for (case in cases.map { it.jsonObject }) {
+            val concepts = case["concepts"]!!.jsonArray.map { item -> item.jsonArray.map { it.jsonPrimitive.content } }
+            val expected = case["expected"]!!.takeUnless { it is JsonNull }?.jsonPrimitive?.content
+            assertEquals(expected, purposeFrom(concepts), case["name"]!!.jsonPrimitive.content)
+        }
+    }
+
+    private val kiln = CaptureMeaning(null, "pottery class", listOf("pottery", "evening classes"))
+    private val target = Destination(false, "list", "a")
 
     @Test
-    fun `the words most things share are suggested, and nothing when none are shared`() {
-        assertEquals("tile, bathroom", suggestedPurpose(listOf(about("tile", "bathroom"), about("tile", "bathroom"), about("tile"))))
-        assertNull(suggestedPurpose(listOf(about("tile"), about("lamp"))))
+    fun `a choice is remembered, made a rule when asked, and taken back`() {
+        val memory = FilingMemory(InMemoryPreferenceStore(), "me")
+        val first = UUID.randomUUID()
+        listOf(first, UUID.randomUUID(), UUID.randomUUID()).forEachIndexed { day, item -> memory.record(kiln, item, target, 100 + day) }
+        val type = memory.learned(102).first { it.key.startsWith("what:") }
+        assertEquals("pottery class", memory.words(type))
+        assertEquals(3, memory.chosen.size)
+        memory.forget(kiln, first, target)
+        assertEquals(2, memory.chosen.size)
+        assertTrue(memory.learned(102).isEmpty())
+
+        for (day in 103..105) memory.record(kiln, UUID.randomUUID(), target, day)
+        memory.accept(memory.learned(105).first { it.key.startsWith("what:") })
+        assertEquals("accepted", memory.rules.single().origin)
+        assertEquals("pottery class", memory.rules.single().type)
+        assertFalse(memory.learned(105).any { it.key.startsWith("what:") })
+
+        memory.write("  evening   classes ", target)
+        memory.write("the", target)
+        assertEquals(listOf("pottery class", "evening classes"), memory.rules.map { it.about })
+        memory.forgetLearning()
+        assertEquals(listOf("evening classes"), memory.rules.map { it.about })
+        assertTrue(memory.chosen.isEmpty())
+        memory.remove(memory.rules.single().id)
+        memory.reset()
+        assertTrue(memory.isEmpty)
+    }
+
+    @Test
+    fun `the items the person placed themselves reach the list's profile`() {
+        val list = ClearList(id = UUID.randomUUID(), name = "Somewhere")
+        val placed =
+            List(2) { ListItem(name = "Thing $it", factsJson = ItemFacts().setConcepts(listOf("glaze")).stored) }
+        val save =
+            InboxItemSave(
+                UUID.randomUUID(),
+                "Another",
+                null,
+                Json.parseToJsonElement(ItemFacts().setConcepts(listOf("glaze")).stored!!) as JsonObject,
+            )
+
+        fun from(chosen: Set<String>) =
+            saveModel(
+                save,
+                null,
+                listOf(DestinationContainer(id = list.id.toString(), name = list.name, kind = "list")),
+                listOf(list),
+                { placed },
+                "me",
+                "2027-01-01",
+                DestinationLearningState(),
+                null,
+                chosen = chosen,
+            ).suggestions.first { it.id == list.id.toString() }.field
+
+        assertEquals("contents", from(emptySet()))
+        assertEquals("chosen", from(placed.map { it.id.toString() }.toSet()))
+    }
+
+    @Test
+    fun `an item in several lists reminds once, and the kept list is private`() {
+        val original = ListItem(name = "Passport")
+        val row = ListItem(name = "Passport", sameItemId = original.id)
+        val list = ClearList(name = "A")
+        val dated = listOf(original to list, row to list)
+        assertEquals(listOf(original), dated.remindingOnce(setOf(original.id, row.id)).map { it.first })
+        // The item it showed has gone: it is a plain row, and reminds for itself.
+        assertEquals(listOf(row), listOf(row to list).remindingOnce(setOf(row.id)).map { it.first })
+
+        assertTrue(isKeptPrivate(ClearList(id = keptListId("me"), name = "Kept"), "me"))
+        assertTrue(isKeptPrivate(ClearList(id = keptListId("me"), name = "Kept", backupAccountScope = "me"), "guest"))
+        assertFalse(isKeptPrivate(list, "me"))
     }
 }
