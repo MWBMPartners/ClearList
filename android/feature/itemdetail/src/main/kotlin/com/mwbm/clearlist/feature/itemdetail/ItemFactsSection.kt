@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.R as DesignR
+import com.mwbm.clearlist.core.designsystem.component.ReadingOffers
+import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.detailDate
@@ -139,8 +141,33 @@ internal fun ItemFactsSection(
                 Row(Modifier.fillMaxWidth()) {
                     for (row in pair) {
                         val line = line(row.part, facts, locale, today) ?: continue
-                        Entry(line, accent, readOnly, Modifier.weight(1f)) {
-                            editing = draftFor(row.part, facts, currency, locale)
+                        Column(Modifier.weight(1f)) {
+                            Entry(line, accent, readOnly, Modifier.fillMaxWidth()) {
+                                editing = draftFor(row.part, facts, currency, locale)
+                            }
+                            if (!readOnly) {
+                                ReadingOffers(
+                                    facts,
+                                    row.part,
+                                    currency,
+                                    locale,
+                                    accent,
+                                    onReading = { other ->
+                                        change(row.part, if (other) DetailChange.OTHER_READING else DetailChange.CONFIRM)
+                                        changed = true
+                                    },
+                                    onCurrency = { price ->
+                                        val field = facts.fields.first { "fields:${it.id}" == row.part }
+                                        draftFor(row.part, facts, currency, locale)?.let { draft ->
+                                            val typed = MinorUnitsText.plain(price.minor, price.currency, locale)
+                                            val money =
+                                                draft.copy(kind = "money", text = typed, currency = price.currency, per = price.per)
+                                            if (save(money.copy(name = field.label))) changed = true
+                                        }
+                                    },
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -239,7 +266,7 @@ private fun line(
                         listOfNotNull(detailHowFar(it.date, today), detailMeaning(it.role)?.let { words -> stringResource(words) })
                             .joinToString(" · ")
                             .ifEmpty { null },
-                    mark = detailMark(it.basis),
+                    mark = if (ItemFacts.isDoubtful(it)) DesignR.string.details_check_weekday else detailMark(it.basis),
                 )
             }
         "places" ->
@@ -288,7 +315,8 @@ private fun fieldLine(
     today: LocalDate,
 ): Line {
     // A kind of value from another version: its own words, which can't be edited.
-    val line = Line(part, field.label, detailValue(field, locale), mark = detailMark(field.basis), editable = field.value != null)
+    val mark = if (ItemFacts.isDoubtful(field)) DesignR.string.details_check_weekday else detailMark(field.basis)
+    val line = Line(part, field.label, detailValue(field, locale), mark = mark, editable = field.value != null)
     return when (val value = field.value) {
         is ItemFacts.Value.Place ->
             line.copy(open = R.string.details_open_map to { context -> context.openMap(value.text) })

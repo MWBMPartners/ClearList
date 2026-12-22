@@ -244,6 +244,8 @@ public data class ListItemEntity(
     val bookingSaidJSON: String? = null,
     /** An item's details (iOS `factsJSON`; ClearList V2 A12); version 15 (`ClearlistMigrations.MIGRATION_14_15`). */
     val factsJSON: String? = null,
+    /** The item this plain row shows (iOS `sameItemID`; ClearList V2 A12, U4); version 16. Device only. */
+    val sameItemID: UUID? = null,
     /**
      * A plan's fields (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:61-89); version 5
      * (`ClearlistMigrations.MIGRATION_4_5`). The place is six flat columns, as the list's (M4 §1.3).
@@ -463,6 +465,7 @@ public fun ListItemEntity.toDomain(): ListItem =
         cancelByText = cancelByText,
         factsJson = factsJSON,
         bookingSaidJson = bookingSaidJSON,
+        sameItemId = sameItemID,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,
@@ -530,6 +533,7 @@ public fun ListItem.toEntity(
         cancelByText = cancelByText,
         factsJSON = factsJson,
         bookingSaidJSON = bookingSaidJson,
+        sameItemID = sameItemId,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,

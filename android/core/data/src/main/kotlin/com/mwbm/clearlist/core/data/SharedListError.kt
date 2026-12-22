@@ -13,6 +13,9 @@ public sealed class SharedListError(
     LocalizedError {
     public class NotAuthenticated : SharedListError("Sign in to use shared lists. Open a list and tap the share button to sign in.")
 
+    /** "Kept for later" is the person's own private place (ARCHITECTURE A12; iOS `keptIsPrivate`). */
+    public class KeptIsPrivate : SharedListError("This list is private, so it can't be shared. Move the item to another list first.")
+
     public class NotConfigured : SharedListError("Sharing isn't ready yet — try again in a moment.")
 
     public class JoinFailed(

@@ -149,6 +149,9 @@ public interface SharedListBackend {
     /** Null when this account can't read the list (revoked). */
     public suspend fun fetchRemoteList(listId: UUID): RemoteList?
 
+    /** Finds out whether the server has the details and purpose columns, when nothing read has said. */
+    public suspend fun probeUniversalColumns() {}
+
     /** Every page since [since] (or everything), tombstones included. */
     public suspend fun fetchRemoteListItems(
         listId: UUID,
@@ -354,6 +357,8 @@ public class SupabaseSharedListBackend(
     override suspend fun fetchMyShares(): List<ListShareMember> = rest.fetchMyShares()
 
     override suspend fun fetchRemoteList(listId: UUID): RemoteList? = rest.fetchRemoteList(listId)
+
+    override suspend fun probeUniversalColumns(): Unit = rest.probeUniversalColumns()
 
     override suspend fun fetchRemoteListItems(
         listId: UUID,

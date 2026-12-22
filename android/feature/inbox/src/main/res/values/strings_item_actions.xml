@@ -49,18 +49,22 @@
     <string name="item_action_keep_value">Keep</string>
     <!-- ViewsItemDetails.swift:229 -->
     <string name="item_action_remove">Remove</string>
-    <!-- UtilitiesInboxDestination.swift:264 -->
-    <string name="item_reason_started">You started here.</string>
-    <!-- UtilitiesInboxDestination.swift:265 -->
-    <string name="item_reason_rule">Your rule.</string>
-    <!-- UtilitiesInboxDestination.swift:266 -->
-    <string name="item_reason_related">It belongs with something you saved here.</string>
-    <!-- UtilitiesInboxDestination.swift:267 -->
-    <string name="item_reason_purpose">It fits what this list is for.</string>
-    <!-- UtilitiesInboxDestination.swift:249 -->
-    <string name="item_reason_learned">You saved the last %1$s like this here.</string>
+    <!-- ViewsInboxItemPlaces.swift:136 -->
+    <string name="item_reason_started">You started here</string>
+    <!-- ViewsInboxItemPlaces.swift:137 -->
+    <string name="item_reason_rule">Your rule</string>
+    <!-- ViewsInboxItemPlaces.swift:138 -->
+    <string name="item_reason_related">It belongs with something here</string>
+    <!-- ViewsInboxItemPlaces.swift:139 -->
+    <string name="item_reason_purpose">Fits: %1$s</string>
+    <!-- ViewsInboxItemPlaces.swift:141 -->
+    <string name="item_reason_learned">Chosen for things like it, in a row: %1$s</string>
     <!-- ServicesInboxStore.swift:584 -->
     <string name="item_action_values_changed">Some values had changed, so they were left as they were.</string>
     <!-- ViewsInboxItemReview.swift:203 -->
     <string name="item_action_not_shown">Not shown: %1$s</string>
+    <!-- ViewsInboxItemPlaces.swift:63 -->
+    <string name="item_action_close">Both of these fit. Which one?</string>
+    <!-- ViewsInboxItemPlaces.swift:110 -->
+    <string name="item_action_suggested">Suggested</string>
 </resources>

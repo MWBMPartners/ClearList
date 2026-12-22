@@ -15,6 +15,7 @@ export { BUDGET_FLAG, type BudgetExpenseDraft, budgetDraft, proposeReceipt, prop
 export { recipeAdapter, suggestedItems } from "./recipe.ts";
 export { linkAdapter, placeDraft, PLACES_FLAG, type PlaceSaveDraft, placeTypedDrafts, proposeBareLink, proposeLink } from "./link.ts";
 export { proposeShopping, shoppingListAdapter } from "./shopping.ts";
+export { proposeKeptLines } from "./kept-lines.ts";
 export { invoiceAdapter, invoiceTypedDrafts, proposeInvoice } from "./invoice.ts";
 
 export const SLICE_ADAPTERS: AdapterRegistry = {

@@ -91,6 +91,7 @@ internal data class HomeActions(
     val onDeleteGroup: (ClearList, List<ClearList>, Boolean) -> Unit = { _, _, _ -> },
     /** "Move to Group…": [list] goes into the group chosen (§5.3 4). Null hides the entry. */
     val onMoveToGroup: ((ClearList, ClearList) -> Unit)? = null,
+    val isKept: (ClearList) -> Boolean = { false },
     /** "Remove from Group": the list leaves its group. Null hides the entry. */
     val onRemoveFromGroup: ((ClearList) -> Unit)? = null,
     val onDismissGroupMessage: () -> Unit = {},
@@ -178,6 +179,7 @@ public fun HomeScreen(
                 onShareGroup = onShareGroup,
                 onDeleteGroup = viewModel::deleteGroup,
                 onMoveToGroup = viewModel::moveToGroup,
+                isKept = viewModel::isKept,
                 onRemoveFromGroup = viewModel::removeFromGroup,
                 onDismissGroupMessage = viewModel::dismissGroupMessage,
             )

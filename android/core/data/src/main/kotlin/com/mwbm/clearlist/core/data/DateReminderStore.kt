@@ -159,3 +159,10 @@ public class ItemDateReminders(
         const val PREFIX = "clearlist.due.date."
     }
 }
+
+/**
+ * An item shown in several lists reminds once (ARCHITECTURE A12, UNI-04): a plain row stays quiet while the item it shows is
+ * still here ([here]: every item's id).
+ */
+public fun List<Pair<ListItem, ClearList>>.remindingOnce(here: Set<UUID>): List<Pair<ListItem, ClearList>> =
+    filterNot { (item, _) -> item.sameItemId?.let { it in here } == true }

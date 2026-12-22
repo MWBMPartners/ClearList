@@ -64,6 +64,8 @@ import com.mwbm.clearlist.core.sync.SharedPullCursor
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
 import com.mwbm.clearlist.core.sync.SyncedItemFields
+import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
+import com.mwbm.clearlist.core.sync.ItemFactsWire
 import com.mwbm.clearlist.core.sync.UniversalColumns
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import com.mwbm.clearlist.core.sync.fitServerBounds
@@ -1322,6 +1324,7 @@ public class SharedListSyncEngine(
         inviteRole: InviteRole = InviteRole.EDITOR,
     ): ShareInvite =
         withLease {
+            if (isKeptPrivate(requireList(listId), accountScope)) throw SharedListError.KeptIsPrivate()
             // Sharing a trip shares the whole tree, from its root (M5 §4.2; ServicesSharedListSyncEngine.swift:690-691).
             if (requireList(listId).isTripNode) return@withLease shareTree(listId, inviteRole)
             // Sharing a group shares its root and every list in it, present and future (D7, D38).
@@ -1599,6 +1602,7 @@ public class SharedListSyncEngine(
             val uid = myUserId
             if (!auth.isAuthenticated || uid == null) throw SharedListError.NotAuthenticated()
             var list = requireList(listId)
+            if (isKeptPrivate(list, accountScope)) throw SharedListError.KeptIsPrivate()
             if (!list.isSharedRemotely) {
                 loadMyDisplayName()
                 store.updateList(listId, accountScope) { it.copy(backupAccountScope = accountScope) }
@@ -3539,6 +3543,7 @@ public class SharedListSyncEngine(
     /** Replays everything waiting, in order: list metadata, deletes, then item upserts. */
     public suspend fun flushQueues() {
         if (!isCurrentOperation() || !auth.isAuthenticated) return
+        queueUnsentUniversal()
         for (key in listMetadataJournal.pending.keys.toList()) {
             if (!isCurrentOperation()) return
             sendListMetadata(UUID.fromString(key))
@@ -3577,6 +3582,35 @@ public class SharedListSyncEngine(
         // Votes go after the plans they're for (M9c §A4.5): one cast on a plan that was still uploading goes now.
         if (!isCurrentOperation()) return
         votes?.flush()
+    }
+
+    /**
+     * Item details and a list's purpose written before the server was seen to have their columns (20270101100000) went
+     * nowhere, and nothing else would send them until the next edit: queued here once the server has them (§19.3; iOS
+     * `queueUnsentUniversal`).
+     */
+    private suspend fun queueUnsentUniversal() {
+        val lists = sharedListIds.mapNotNull { store.list(it, accountScope) }.filter { syncs(it) && !it.isSharedViewer }
+        val waiting =
+            lists.flatMap { list ->
+                store
+                    .items(list.id, accountScope)
+                    .filter { item -> !item.factsJson.isNullOrEmpty() && serverFields[item.id].let { it != null && it.facts == null } }
+                    .map { it to list }
+            }
+        val purposes =
+            lists.filter { !it.purpose.isNullOrEmpty() && listMetadataJournal.acknowledged[it.id.toString()]?.purpose.isNullOrEmpty() }
+        if (waiting.isEmpty() && purposes.isEmpty()) return
+        // A pull only names the columns when a row has changed, so they are asked for.
+        if (!UniversalColumns.live) backend.probeUniversalColumns()
+        if (!UniversalColumns.live || !isCurrentOperation()) return
+        for ((item, list) in waiting) {
+            if (item.id.toString() in queuedUpsertItemIds || ItemFactsWire.shared(item.factsJson) == null) continue
+            itemJournal.record(item.id, list.id, SyncedItemFields.from(outgoing(item, list)), serverFields[item.id])
+            enqueueUpsert(item.id)
+        }
+        for (list in purposes) listMetadataJournal.record(SyncedListMetadata.from(outgoing(list)), list.id)
+        persistQueues()
     }
 
     /** Writes the queues now: callers are about to start I/O and must not lose the journal to a crash. */

@@ -233,8 +233,11 @@ export function decide(input: PolicyInput): Decision {
   if (input.domain === "payment") return review(d, "payment");
   if (input.domain === "invoice") return review(d, "invoice");
   if (input.domain === "restaurant_split") return review(d, "split");
-  // A shopping list: the server can't see the user's lists, so the person picks one (S2-10).
-  if (input.domain === "shopping_list" && input.action && input.status === "extracted") return review(d, "list_needs_target");
+  // Items for a list (a shopping list, or the lines kept from a reading whose own proposal couldn't be made): the server
+  // can't see the user's lists, so the person picks one (S2-10).
+  if (input.action?.kind === "list.add_items" && input.status === "extracted") {
+    return review(input.domain === "shopping_list" ? d : { ...d, fieldFlags: validationFlags(input.validation) }, "list_needs_target");
+  }
   if (!input.action || !SLICE.includes(input.domain) || input.status !== "extracted") {
     // Nothing to propose, but a failed total, currency or date is still shown to the person.
     const flagged = validationFlags(input.validation);

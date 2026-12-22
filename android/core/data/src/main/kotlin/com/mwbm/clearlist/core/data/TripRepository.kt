@@ -33,6 +33,8 @@ public class TripRepository(
     private val auth: AuthClient,
     private val clock: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** An item shown in another list moves its details there when its trip or stop goes ([ListRepository.handingOver]). */
+    private val handingOver: suspend (List<ClearList>) -> suspend () -> Unit = { {} },
 ) {
     private val scope: String get() = auth.accountScope
 
@@ -137,11 +139,13 @@ public class TripRepository(
      */
     public suspend fun deleteStop(stop: ClearList) {
         val current = store.list(stop.id, scope)?.takeIf { it.isStop } ?: return
+        val handOn = handingOver(TripTreeEdits.subtree(current, treeLists(current)))
         if (current.isSharedRemotely) {
             engine.deleteStop(current.id)
-            return
+        } else {
+            engine.localEdit { store.deleteSubtree(TripTreeEdits.subtree(current, treeLists(current)).map { it.id }, scope) }
         }
-        engine.localEdit { store.deleteSubtree(TripTreeEdits.subtree(current, treeLists(current)).map { it.id }, scope) }
+        handOn()
     }
 
     /**
@@ -151,11 +155,13 @@ public class TripRepository(
     public suspend fun deleteTrip(root: ClearList) {
         val current = store.list(root.id, scope) ?: return
         if (current.isPermanent) return
+        val handOn = handingOver(TripTreeEdits.subtree(current, treeLists(current)))
         if (current.isSharedRemotely) {
             engine.deleteList(current.id)
-            return
+        } else {
+            engine.localEdit { store.deleteSubtree(TripTreeEdits.subtree(current, treeLists(current)).map { it.id }, scope) }
         }
-        engine.localEdit { store.deleteSubtree(TripTreeEdits.subtree(current, treeLists(current)).map { it.id }, scope) }
+        handOn()
     }
 
     /**

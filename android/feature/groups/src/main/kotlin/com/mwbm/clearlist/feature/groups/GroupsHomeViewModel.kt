@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.groups
 
+import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -160,7 +161,7 @@ public class GroupsHomeViewModel
                         )
                     }
                 val eligible =
-                    GroupLogic.eligibleToAdd(inOrder, groupIsShared = false).map {
+                    GroupLogic.eligibleToAdd(inOrder, groupIsShared = false).filterNot { isKeptPrivate(it, scope) }.map {
                         AddListChoice(it.id, it.name, it.emoji, it.listType, it.accentColorHex)
                     }
                 val grouped = rows.mapTo(HashSet()) { it.id }

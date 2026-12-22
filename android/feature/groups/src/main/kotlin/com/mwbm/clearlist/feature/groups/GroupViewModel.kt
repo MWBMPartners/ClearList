@@ -111,7 +111,7 @@ public class GroupViewModel
                                     .replaceFirstChar { it.uppercase() },
                         ),
                     eligible =
-                        GroupLogic.eligibleToAdd(all, group.isSharedRemotely).map {
+                        GroupLogic.eligibleToAdd(all, group.isSharedRemotely).filterNot { lists.isKept(it) }.map {
                             AddListChoice(it.id, it.name, it.emoji, it.listType, it.accentColorHex)
                         },
                     people = people,
