@@ -40,6 +40,16 @@ listOf("StayVectors", "StayDraftVectors", "BookingShapeVectors", "DestinationVec
     }
 }
 
+// The rules for things of any kind (ItemFactsVectorsTest and the tests beside it) run iOS's vectors: an edit there reruns them.
+val universalVectors =
+    rootProject.layout.projectDirectory.files(
+        "../ios/ClearlistTests/ItemFactsVectors.json",
+        "../ios/ClearlistTests/ItemDatesVectors.json",
+    )
+tasks.withType<Test>().configureEach {
+    inputs.files(universalVectors).withPropertyName("universalVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // RecipeVectorsTest and CookPlanVectorsTest run iOS's recipe and cooking vectors (ClearList V2 Phase 6): an edit there reruns them.
 val recipeVectors =
     rootProject.layout.projectDirectory.files(

@@ -31,14 +31,19 @@ public data class DestinationSuggestion(
     val calendar: Boolean,
     val kind: String? = null,
     val id: String? = null,
-    /** learned, datesInTrip, newTrip, dated, nameMatch, groupMatch, typeMatch, tripNearby or recent. */
+    /**
+     * learned, datesInTrip, newTrip, dated, nameMatch, groupMatch, typeMatch, tripNearby or recent. With a `capture` also
+     * startedHere, rule, related and purpose, and never typeMatch.
+     */
     val reason: String,
-    /** `learned`: how many times in a row. */
+    /** `learned`: how many times in a row. `purpose`: how many of the list's items share what fits. */
     val count: Int? = null,
-    /** `learned`: sender or type. */
+    /** `learned`: sender, type, what or concept. `rule`: written or accepted. */
     val by: String? = null,
-    /** `nameMatch`: sender, title or place. */
+    /** `nameMatch`: sender, title or place. `purpose`: chosen, contents, purpose or name. */
     val field: String? = null,
+    /** `purpose`: the capture's own words that fit, best first. */
+    val words: List<String>? = null,
 ) {
     public val destination: Destination get() = Destination(calendar, kind, id)
 }
@@ -58,6 +63,8 @@ public data class DestinationInput(
     val learning: DestinationLearningState? = null,
     /** "YYYY-MM-DD", for the learned choices' expiry. */
     val today: String,
+    /** What the capture means and where it was started, for a thing of any kind. Absent: only the rules above. */
+    val capture: CaptureContext? = null,
 )
 
 public data class DestinationResult(
@@ -65,6 +72,8 @@ public data class DestinationResult(
     val suggestions: List<DestinationSuggestion>,
     /** Whether the screen may preselect the first one. The person still confirms. */
     val preselect: Boolean,
+    /** Why, part by part; only with a `capture`. */
+    val check: DestinationCheck? = null,
 )
 
 public enum class DestinationItemType(
@@ -97,7 +106,7 @@ public enum class DestinationItemType(
 public object DestinationSuggest {
     public const val MAX_SUGGESTIONS: Int = 4
     private const val MAX_CONTAINERS = 2000
-    private val FILLER = setOf("the", "a", "an", "my", "our", "of", "and", "for", "to", "list", "new")
+    internal val FILLER = setOf("the", "a", "an", "my", "our", "of", "and", "for", "to", "list", "new")
     private val KINDS = setOf("list", "group", "project", "trip")
 
     /** The containers that may be suggested: editable, not archived (nor in an archived group), each id once. */
@@ -116,6 +125,7 @@ public object DestinationSuggest {
     }
 
     public fun suggest(input: DestinationInput): DestinationResult {
+        if (input.capture != null) return suggest(input, input.capture)
         val type = DestinationItemType.of(input.type)
         val containers = eligible(input.containers)
         val byId = containers.associateBy { it.id }
@@ -159,19 +169,187 @@ public object DestinationSuggest {
             offer("newTrip", "newTrip", null)
         }
         named.drop(2).take(MAX_SUGGESTIONS).forEach(::offer)
-        if (!calendar) {
-            containers
-                .filter { it.kind == "list" && it.lastUsed != null }
-                .sortedWith { a, b ->
-                    val used = b.lastUsed!!.compareTo(a.lastUsed!!)
-                    if (used != 0) used else codePointOrder.compare(a.id, b.id)
-                }.take(MAX_SUGGESTIONS)
-                .forEach { offer("recent", "list", it.id) }
-        }
+        if (!calendar) recent(containers).forEach { offer("recent", "list", it) }
 
         val top = out.take(MAX_SUGGESTIONS)
         return DestinationResult(top, preselect(top.firstOrNull(), type, shape, byId, named))
     }
+
+    /**
+     * The same for a thing of any kind. The order is fixed: where it was started, a rule the person wrote, a rule they
+     * accepted, a certain relation, then what they usually do and what fits. Understanding, evidence, match and risk are asked
+     * one by one, so a good answer to one never makes up for a bad answer to another.
+     */
+    private fun suggest(
+        input: DestinationInput,
+        capture: CaptureContext,
+    ): DestinationResult {
+        val type = DestinationItemType.of(input.type)
+        val meaning = capture.meaning
+        val containers = eligible(input.containers)
+        val byId = containers.associateBy { it.id }
+        val shape = input.shape
+        val dated = shape?.calendar != null || input.startDate?.let(CivilDate::day) != null
+        // Being interested in something isn't having it in the calendar.
+        val calendar = dated && type.goesInCalendar && meaning.confirmed
+
+        fun usable(target: Destination): Destination? {
+            val able = target.copy(calendar = target.calendar && dated)
+            if (able.kind == null) return able.takeIf { it.calendar }
+            return able.takeIf { it.id != null && byId[it.id]?.kind == it.kind }
+        }
+        val joined = shape?.tripId?.takeIf { shape.decision == "joinTrip" }
+        val trips =
+            (listOf(joined) + shape?.choices.orEmpty().filter { it.kind == "joinTrip" }.map { it.tripId })
+                .filterNotNull()
+                .filter { byId[it]?.kind == "trip" }
+
+        /** A trip has its own days: a dated item goes there only when the dates say it could. */
+        fun inTime(id: String): Boolean = byId[id]?.kind != "trip" || !dated || id in trips
+
+        var match = "none"
+        var risk = "none"
+        var may = false
+        val out = mutableListOf<DestinationSuggestion>()
+        val seen = mutableSetOf<Destination>()
+
+        /** [word] and [choose] count for the first one only. */
+        fun add(
+            suggestion: DestinationSuggestion,
+            word: String,
+            choose: Boolean = false,
+        ) {
+            if (out.isEmpty()) {
+                match = word
+                may = choose
+            }
+            if (seen.add(suggestion.destination)) out.add(suggestion)
+        }
+
+        fun offer(
+            reason: String,
+            target: Destination,
+            word: String,
+            choose: Boolean = false,
+            by: String? = null,
+        ) = add(DestinationSuggestion(target.calendar, target.kind, target.id, reason, by = by), word, choose)
+
+        if (capture.startedIn != null) {
+            val target = usable(capture.startedIn)
+            if (target != null) offer("startedHere", target, "started", choose = true) else risk = "gone"
+        }
+        for (origin in listOf("written", "accepted")) {
+            val rules = narrowest(capture.rules, origin, input, meaning)
+            val targets = rules.mapNotNull(::usable)
+            if (targets.size < rules.size && out.isEmpty()) risk = "gone"
+            targets.forEach { offer("rule", it, "rule", choose = targets.size == 1 && meaning.isClear, by = origin) }
+        }
+        val basis = ItemFacts.Basis.entries.firstOrNull { it.raw == meaning.evidence }
+        capture.related?.let(::usable)?.let { offer("related", it, "related", choose = basis?.isFirm == true) }
+        if (joined != null && joined == trips.firstOrNull()) {
+            offer("datesInTrip", Destination(calendar, "trip", joined), "related", choose = shape.reason == "daysAndPlace")
+        }
+
+        val ranked = ListPurpose.rank(meaning, capture.profiles.filter { it.id in byId && inTime(it.id) })
+        val strong = ranked.filter { it.strong }
+
+        /** What they usually do is only chosen when nothing else fits well. */
+        fun agrees(target: Destination): Boolean = strong.all { it.id == target.id }
+        val usual =
+            CivilDate.day(input.today)?.let { MeaningLearning.rules(capture.learned, capture.account, meaning, it) }.orEmpty()
+        for (rule in usual) {
+            val target = usable(rule.choice)?.takeIf { it.id == null || inTime(it.id) } ?: continue
+            add(
+                DestinationSuggestion(target.calendar, target.kind, target.id, "learned", count = rule.count, by = rule.by),
+                "learned",
+                usual.size == 1 && meaning.isClear && agrees(target),
+            )
+        }
+        learned(input, type, byId, dated, trips)?.let {
+            // "The last three events" is too wide to go on by itself.
+            add(it, "learned", it.by == "sender" && usual.isEmpty() && agrees(it.destination))
+        }
+
+        val named = matches(input, type, containers).filter { it.tier != HINT && inTime(it.container.id) }
+        val whole = named.filter { it.tier == WHOLE }
+
+        fun purpose(
+            fit: ListPurpose.Match,
+            word: String,
+            choose: Boolean = false,
+        ) = add(
+            DestinationSuggestion(
+                calendar,
+                byId.getValue(fit.id).kind,
+                fit.id,
+                "purpose",
+                count = fit.items,
+                field = fit.from,
+                words = fit.words,
+            ),
+            word,
+            choose,
+        )
+
+        fun name(fit: Match) =
+            add(DestinationSuggestion(calendar, fit.container.kind, fit.container.id, fit.reason, field = fit.field), "weak")
+        if (calendar && shape?.decision == "newTrip") offer("newTrip", Destination(true, "newTrip"), "weak")
+        strong.firstOrNull()?.let { best ->
+            val rival = (strong.size > 1 && ListPurpose.isClose(best, strong[1])) || whole.any { it.container.id != best.id }
+            purpose(
+                best,
+                if (rival) "close" else "strong",
+                !rival && meaning.isClear && meaning.evidence != ItemFacts.Basis.GUESSED.raw,
+            )
+            strong.getOrNull(1)?.let { purpose(it, "strong") }
+        }
+        whole.take(2).forEach(::name)
+        if (calendar) offer("dated", Destination(true), "weak", choose = type.isCalendarFirst && strong.isEmpty())
+        (strong.drop(2) + ranked.filter { !it.strong }).take(MAX_SUGGESTIONS).forEach { purpose(it, "weak") }
+        named.filter { it.tier != WHOLE }.take(MAX_SUGGESTIONS).forEach(::name)
+        trips.take(2).forEach { offer("tripNearby", Destination(calendar, "trip", it), "weak") }
+        if (dated && !calendar && type.goesInCalendar) offer("dated", Destination(true), "weak")
+        if (!calendar) recent(containers).forEach { offer("recent", Destination(false, "list", it), "none") }
+
+        val top = out.take(MAX_SUGGESTIONS)
+        // Saving to something shared shows it to other people: that is always asked.
+        if (top.firstOrNull()?.id?.let { byId[it] }?.shared == true) risk = "shared"
+        val check = DestinationCheck(if (meaning.isClear) "clear" else "thin", meaning.evidence, match, risk)
+        return DestinationResult(top, may && risk == "none", check)
+    }
+
+    /** The targets of the rules that hold and ask for the most, each once. */
+    private fun narrowest(
+        rules: List<FilingRule>,
+        origin: String,
+        input: DestinationInput,
+        meaning: CaptureMeaning,
+    ): List<Destination> {
+        fun plain(text: String?): String = words(text).joinToString(" ")
+        val known = (meaning.concepts + listOfNotNull(meaning.type)).map(::plain).toSet()
+        val today = CivilDate.day(input.today)
+
+        /** How much the rule asks for; 0 when it doesn't hold. */
+        fun asks(rule: FilingRule): Int {
+            val concepts = rule.concepts.orEmpty().map(::plain).toSet()
+            val last = rule.until?.let { CivilDate.day(it) ?: Int.MIN_VALUE } ?: Int.MAX_VALUE
+            val holds =
+                rule.origin == origin && (rule.until == null || (today != null && today <= last)) &&
+                    known.containsAll(concepts) && "" !in concepts &&
+                    (rule.type == null || (plain(rule.type).isNotEmpty() && plain(rule.type) == plain(meaning.type))) &&
+                    (rule.sender == null || (plain(rule.sender).isNotEmpty() && plain(rule.sender) == plain(input.sender)))
+            return if (holds) concepts.size + listOfNotNull(rule.type, rule.sender).size else 0
+        }
+        val best = rules.maxOfOrNull(::asks) ?: 0
+        return if (best == 0) emptyList() else rules.filter { asks(it) == best }.map { it.target }.distinct()
+    }
+
+    private fun recent(containers: List<DestinationContainer>): List<String> =
+        containers
+            .filter { it.kind == "list" && it.lastUsed != null }
+            .sortedWith(compareByDescending<DestinationContainer> { it.lastUsed }.thenBy(codePointOrder) { it.id })
+            .take(MAX_SUGGESTIONS)
+            .map { it.id }
 
     private fun preselect(
         first: DestinationSuggestion?,

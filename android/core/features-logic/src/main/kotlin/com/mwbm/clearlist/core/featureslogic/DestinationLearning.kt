@@ -92,7 +92,7 @@ public data class DestinationLearningState(
 
 public data class DestinationRule(
     val key: String,
-    /** sender or type. */
+    /** What it was learned under: sender or type; what or concept ([MeaningLearning]). */
     val by: String,
     val choice: Destination,
     val count: Int,
@@ -124,18 +124,27 @@ public object DestinationLearning {
         sender: String?,
         choice: Destination,
         today: Int,
+    ): DestinationLearningState = record(state, keys(type, sender), choice, today, MAX_ENTRIES)
+
+    /** Under any keys ([MeaningLearning] has its own). */
+    internal fun record(
+        state: DestinationLearningState,
+        keys: List<String>,
+        choice: Destination,
+        today: Int,
+        maxEntries: Int,
     ): DestinationLearningState {
         // A new trip is a different trip each time.
         val repeatable = if (choice.kind == null) choice.calendar else choice.kind != "newTrip" && choice.id != null
         var entries = state.entries
-        for (key in keys(type, sender)) {
+        for (key in keys) {
             val old = entries.firstOrNull { it.key == key }?.events.orEmpty()
             val events =
                 old.filter { it.day >= today - WINDOW_DAYS } +
                     DestinationLearningState.Event(if (repeatable) choice else null, today)
             entries = entries.filter { it.key != key } + DestinationLearningState.Entry(key, events.takeLast(MAX_EVENTS))
         }
-        return DestinationLearningState(entries.takeLast(MAX_ENTRIES))
+        return DestinationLearningState(entries.takeLast(maxEntries))
     }
 
     /** The person took back a save to [choice]: its latest record becomes a break. */
@@ -144,9 +153,14 @@ public object DestinationLearning {
         type: String,
         sender: String?,
         choice: Destination,
-    ): DestinationLearningState {
-        val keys = keys(type, sender)
-        return DestinationLearningState(
+    ): DestinationLearningState = undo(state, keys(type, sender), choice)
+
+    internal fun undo(
+        state: DestinationLearningState,
+        keys: List<String>,
+        choice: Destination,
+    ): DestinationLearningState =
+        DestinationLearningState(
             state.entries.map { entry ->
                 val last = entry.events.indexOfLast { it.choice == choice }
                 if (entry.key !in keys || last < 0) {
@@ -156,7 +170,6 @@ public object DestinationLearning {
                 }
             },
         )
-    }
 
     /** The person moved a saved item from one destination to another. */
     public fun correct(
@@ -180,7 +193,7 @@ public object DestinationLearning {
         val choice = live.lastOrNull()?.choice ?: return null
         val count = live.asReversed().takeWhile { it.choice == choice }.size
         if (count < THRESHOLD) return null
-        return DestinationRule(key, if (key.startsWith("sender:")) "sender" else "type", choice, count)
+        return DestinationRule(key, key.substringBefore(':'), choice, count)
     }
 
     /** Every rule in force, for the screen that shows and resets them: the most recently used first. */

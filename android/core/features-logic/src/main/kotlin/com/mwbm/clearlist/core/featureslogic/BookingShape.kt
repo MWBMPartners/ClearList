@@ -4,6 +4,7 @@ import java.text.Normalizer
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.zone.ZoneRulesException
 import kotlin.math.abs
@@ -21,13 +22,27 @@ public object CivilDate {
         val (year, month, date) =
             DATE.matchEntire(text)?.destructured?.let { (y, m, d) -> Triple(y.toInt(), m.toInt(), d.toInt()) }
                 ?: return null
-        if (year !in 1900..2100) return null
+        return if (year in 1900..2100) day(year, month, date) else null
+    }
+
+    /** A real date in the years 1 to 9999; else null. */
+    public fun day(
+        year: Int,
+        month: Int,
+        date: Int,
+    ): Int? {
+        if (year !in 1..9999) return null
         return try {
             LocalDate.of(year, month, date).toEpochDay().toInt()
         } catch (_: DateTimeException) {
             null
         }
     }
+
+    internal fun length(
+        month: Int,
+        year: Int,
+    ): Int = YearMonth.of(year, month).lengthOfMonth()
 
     /** "HH:MM" from 00:00 to 23:59, as minutes after midnight; else null. */
     public fun minutes(text: String): Int? =
@@ -377,14 +392,19 @@ public object BookingShape {
     private val MARKS = Regex("\\p{M}")
     private val NOT_WORDS = Regex("[^\\p{L}\\p{N}]+")
 
-    /** The first [MAX_TITLE] code points: never half of one. */
-    private fun head(text: String): String =
-        text.substring(0, text.offsetByCodePoints(0, min(MAX_TITLE, text.codePointCount(0, text.length))))
+    /** The first [limit] code points: never half of one. */
+    private fun head(
+        text: String,
+        limit: Int,
+    ): String = text.substring(0, text.offsetByCodePoints(0, min(limit, text.codePointCount(0, text.length))))
 
     /** Lower case with no accents, runs of anything but letters and digits as one space. */
-    internal fun words(text: String): String =
+    internal fun words(
+        text: String,
+        limit: Int = MAX_TITLE,
+    ): String =
         Normalizer
-            .normalize(head(text), Normalizer.Form.NFD)
+            .normalize(head(text, limit), Normalizer.Form.NFD)
             .lowercase()
             // Only some languages' lower-casing writes a final sigma: one form, so the three agree.
             .replace('ς', 'σ')
@@ -428,8 +448,11 @@ public object BookingShape {
         )
     }
 
-    /** Text for a calendar field: no control or direction-override characters, single spaces, at most [MAX_TITLE]. */
-    internal fun clean(text: String?): String? {
+    /** Text for a calendar field: no control or direction-override characters, single spaces, at most [limit]. */
+    internal fun clean(
+        text: String?,
+        limit: Int = MAX_TITLE,
+    ): String? {
         if (text == null) return null
         val out = StringBuilder()
         var gap = false
@@ -443,14 +466,14 @@ public object BookingShape {
                 continue
             }
             if (gap && out.isNotEmpty()) {
-                if (count + 1 >= MAX_TITLE) break
+                if (count + 1 >= limit) break
                 out.append(' ')
                 count++
             }
             gap = false
             out.appendCodePoint(v)
             count++
-            if (count >= MAX_TITLE) break
+            if (count >= limit) break
         }
         return out.toString().ifEmpty { null }
     }
