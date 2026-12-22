@@ -45,6 +45,10 @@ export const MODEL_CATALOG: Readonly<Record<string, ModelEntry>> = {
   },
 };
 
+/** The models an operator may choose, and the cheapest of them (V2's bounded, high-volume purposes: `_shared/ai/purposes.ts`). */
+export const SELECTABLE_MODELS: readonly string[] = Object.values(MODEL_CATALOG).filter((m) => m.selectable).map((m) => m.id);
+export const SMALL_MODEL = HAIKU_5_5;
+
 /** The roles a model plays, and the default (owner decision D5: Sonnet 5.5 only, no escalation). The alternative is
  *  Haiku 5.5 for `extract` with Sonnet 5.5 for `escalate`. */
 export type ModelRole = "classify" | "extract" | "escalate";
