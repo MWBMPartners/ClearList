@@ -875,7 +875,13 @@ internal fun ListDetailScreen(
                 AiHintBanner(stringResource(R.string.ai_hint_list), actions.dismissAiHint)
             }
             if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
-            content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
+            content.budgetBanner?.let { banner ->
+                BudgetBannerRow(banner, content.list, state.currencyCode, onTap = { askingBudget = true })
+                // V2: the budget card leads to Insights' spending view, as the More menu does (receipts carry no list).
+                if (banner.hasBudget && list.listType == ListType.GROCERY && !list.isTemplate) {
+                    actions.onViewInsights?.let { BudgetInsightsLink(banner, it) }
+                }
+            }
             // Ticks waiting for an admin (docs/groups/DESIGN.md D33): the admin's banner with Review.
             val waitingTicks = content.items.count { it.isTickPending }
             if (state.itemRules.enforced && waitingTicks > 0 && ItemRules.canReview(state.itemRules.actor)) {

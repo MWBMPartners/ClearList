@@ -370,6 +370,7 @@ fun ClearlistAppShell(
                                         navController.openList(it)
                                     },
                                     onNewProject = { onNewProject(null) },
+                                    onShare = { shareGroupId = it },
                                 )
                             },
                             insights = { section, openReceipts, openBasketTracker, onBack ->
@@ -397,6 +398,9 @@ fun ClearlistAppShell(
                                     onOpenList = { openList(it.id) },
                                     onOpenGroup = { openGroup(it.id, GroupRoute(it.id.toString())) },
                                     onShareGroup = { shareGroupId = it.id },
+                                    // V2 has no Analytics tab: Lists' search finds Insights.
+                                    onShowInsights =
+                                        { navController.navigate(InsightsRoute()) { launchSingleTop = true } }.takeIf { v2 },
                                     onNewList = onNewList,
                                     tabBar = tabBar,
                                     onShowSettings = { settingsShown = true },

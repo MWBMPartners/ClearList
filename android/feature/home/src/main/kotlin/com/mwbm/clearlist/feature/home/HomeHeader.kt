@@ -1,5 +1,13 @@
 package com.mwbm.clearlist.feature.home
 
+import com.mwbm.clearlist.core.designsystem.WarningText
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.content.pm.PackageManager
+import android.Manifest
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -216,7 +224,23 @@ internal class QuickAddState(
     val lists: List<ClearList>,
     val target: ClearList?,
     val onChooseList: (ClearList) -> Unit,
+    /** V2's Home has a microphone beside the field; null elsewhere. */
+    val voice: QuickAddVoice? = null,
     /** Adds the text to the list; false when nothing was added (the text stays). */
+    val onAdd: suspend (String, ClearList) -> Boolean,
+)
+
+/**
+ * The quick add's microphone (iOS `DictationButton`, ViewsComponentsDictationButton.swift): what it hears is put in the
+ * field, never added by itself.
+ */
+internal class QuickAddVoice(
+    val state: AskVoice,
+    /** Starts listening, adding what is heard to [before]; stops when listening already. */
+    val toggle: (before: String, onText: (String) -> Unit) -> Unit,
+    val stop: () -> Unit,
+    val refused: () -> Unit,
+    /** Return after dictating: the words that are no command are each an item. */
     val onAdd: suspend (String, ClearList) -> Boolean,
 )
 
@@ -244,6 +268,14 @@ internal fun CompactQuickAdd(
     val focus = remember { FocusRequester() }
     var text by rememberSaveable { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
+    // Set once words have been heard, so they are added as several items; [written] is what dictation last put in.
+    var heard by rememberSaveable { mutableStateOf(false) }
+    var written by remember { mutableStateOf("") }
+    val voice = state.voice
+    if (voice != null) {
+        val stop by rememberUpdatedState(voice.stop)
+        LifecycleResumeEffect(Unit) { onPauseOrDispose { stop() } }
+    }
     val target = state.target
     // Lists shows this field in Compact only; V2's Home shows it in every style.
     val pickerStyle = ClearlistTheme.style != ClearlistStyle.COMPACT
@@ -258,10 +290,13 @@ internal fun CompactQuickAdd(
         val list = target ?: return
         if (text.isBlank()) return
         val typed = text
+        val addTyped = voice?.takeIf { heard }?.onAdd ?: state.onAdd
+        voice?.stop?.invoke()
         scope.launch {
-            if (state.onAdd(typed, list)) {
+            if (addTyped(typed, list)) {
                 haptics(ClearlistHaptic.SUCCESS)
                 text = ""
+                heard = false
                 focus.requestFocus()
             }
         }
@@ -276,7 +311,12 @@ internal fun CompactQuickAdd(
         Symbol("plus", 15f, colors.accent)
         BasicTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = {
+                // Any change that isn't dictation's is the person's, and ends it.
+                if (voice != null && voice.state.isRecording && it != written) voice.stop()
+                if (it.isEmpty()) heard = false
+                text = it
+            },
             singleLine = true,
             textStyle = fieldStyle,
             cursorBrush = SolidColor(colors.accent),
@@ -302,13 +342,25 @@ internal fun CompactQuickAdd(
                 }
             },
         )
+        if (voice != null) {
+            QuickAddMicrophone(voice.state.isRecording, voice.refused) {
+                written = text
+                voice.toggle(text) {
+                    written = it
+                    text = it
+                    heard = true
+                }
+            }
+        }
         if (onAsk != null && text.isNotBlank()) {
             val spoken = stringResource(R.string.ask_button_label)
             Box(
                 Modifier
                     .clickable(role = Role.Button) {
+                        voice?.stop?.invoke()
                         onAsk(text)
                         text = ""
+                        heard = false
                     }.semantics(mergeDescendants = true) { contentDescription = spoken }
                     .testTag("ask-button")
                     .heightIn(min = 48.dp)
@@ -361,6 +413,14 @@ internal fun CompactQuickAdd(
             }
         }
     }
+    voice?.state?.problem?.let {
+        BasicText(
+            stringResource(
+                if (it == AskVoice.Problem.NOT_ALLOWED) R.string.ask_dictate_denied else R.string.ask_dictate_unavailable,
+            ),
+            style = appText(13f, colors.textSecondary),
+        )
+    }
     if (pickerBelow) {
         Column(bar.padding(bottom = 6.dp)) {
             Row(
@@ -376,5 +436,34 @@ internal fun CompactQuickAdd(
             field()
             picker()
         }
+    }
+}
+
+/** The quick add's microphone button (iOS `quick-add-mic`); asks for the permission first. */
+@Composable
+private fun QuickAddMicrophone(
+    recording: Boolean,
+    onRefused: () -> Unit,
+    onToggle: () -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = ClearlistTheme.colors
+    val permission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) onToggle() else onRefused()
+        }
+    val spoken = stringResource(if (recording) R.string.home_quick_add_voice_stop else R.string.home_quick_add_voice)
+    Box(
+        Modifier
+            .clickable(role = Role.Button) {
+                val allowed = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (recording || allowed) onToggle() else permission.launch(Manifest.permission.RECORD_AUDIO)
+            }.semantics(mergeDescendants = true) { contentDescription = spoken }
+            .testTag("quick-add-mic")
+            .heightIn(min = 48.dp)
+            .widthIn(min = 40.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Symbol(if (recording) "mic.fill" else "mic", 16f, if (recording) WarningText.color() else colors.textSecondary)
     }
 }

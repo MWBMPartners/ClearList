@@ -145,6 +145,7 @@ public fun DashboardScreen(
 
     val askStatus by ask.home.status.collectAsStateWithLifecycle()
     val command by ask.home.card.collectAsStateWithLifecycle()
+    val voice by ask.voice.collectAsStateWithLifecycle()
     val openRequest by ask.home.openRequest.collectAsStateWithLifecycle()
     LaunchedEffect(openRequest) {
         openRequest?.let {
@@ -199,9 +200,20 @@ public fun DashboardScreen(
         lists,
         actions,
         quickAdd = {
-            QuickAddState(lists.quickAddLists, lists.quickAddTarget, home::chooseQuickAddList) { text, list ->
-                ask.submit(text, list.id).also { viewModel.refresh() }
-            }
+            QuickAddState(
+                lists.quickAddLists,
+                lists.quickAddTarget,
+                home::chooseQuickAddList,
+                onAdd = { text, list -> ask.submit(text, list.id).also { viewModel.refresh() } },
+                voice =
+                    QuickAddVoice(
+                        voice,
+                        toggle = ask::dictateQuickAdd,
+                        stop = ask::stopDictating,
+                        refused = ask::dictationRefused,
+                        onAdd = { text, list -> ask.submit(text, list.id, spoken = true).also { viewModel.refresh() } },
+                    ),
+            )
         },
         onAsk = { text: String ->
             ask.home.ask(text)

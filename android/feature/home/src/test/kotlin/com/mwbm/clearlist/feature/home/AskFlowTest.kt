@@ -288,6 +288,21 @@ class AskFlowTest {
         }
 
     @Test
+    fun `dictated words are each an item with one Undo, typed words one`() =
+        runTest {
+            val h = harness()
+            val before = h.names(groceries).size
+
+            assertTrue(h.home.submit("jam, eggs and bread", groceries.id, spoken = true))
+            assertEquals(before + 3, h.names(groceries).size)
+            h.home.undo()
+            assertEquals(before, h.names(groceries).size)
+
+            assertTrue(h.home.submit("salt and pepper", groceries.id))
+            assertEquals(before + 1, h.names(groceries).size)
+        }
+
+    @Test
     fun `while the assistant is unavailable a question is just an item`() =
         runTest {
             val h = harness()

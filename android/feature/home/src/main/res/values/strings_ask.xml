@@ -533,4 +533,8 @@
     <string name="ask_shortcut_unavailable">Ask ClearList isn\'t available right now</string>
     <string name="ask_shortcut_you_asked">You asked: %1$s</string>
     <string name="ask_shortcut_check">Check you are signed in and online.</string>
+    <!-- The microphone on the quick add (ViewsComponentsDictationButton.swift:51). OWNER REVIEW. -->
+    <string name="home_quick_add_voice">Add by voice</string>
+    <!-- ViewsComponentsDictationButton.swift:50. OWNER REVIEW. -->
+    <string name="home_quick_add_voice_stop">Stop voice input</string>
 </resources>
