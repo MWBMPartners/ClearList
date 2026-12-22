@@ -260,6 +260,7 @@ async function seedInbox(w, ids, { retentionDays, endedImports }) {
   await put("inbox_destinations", { action_id: act.id, import_id: text.id, owner_id: a, calendar: true, kind: "trip", target_id: ids.trip, checked: true, device: AVA.deviceId,
     calendar_outcome: "saved", calendar_at: new Date().toISOString() });
   await put("inbox_autonomy", { owner_id: a, item_type: "travel", level: "ask" });
+  await put("inbox_learned_filing", { owner_id: a, enabled: false });
   const ent = await put("inbox_entities", { owner_id: a, kind: "booking", origin_import: text.id, origin_action: act.id });
   await put("inbox_entity_versions", { owner_id: a, entity_id: ent.id, import_id: text.id, extraction_version: 1, relation: "origin", version: 1, action_id: act.id,
     snapshot: { v: 1, kind: "booking", provider: ["Addison Lee"], price: null,

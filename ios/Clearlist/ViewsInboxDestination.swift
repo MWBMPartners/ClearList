@@ -154,7 +154,8 @@ struct InboxChooserView<Extra: View>: View {
             reason: ruled ? "rule" : suggestion.reason, by: suggestion.by, field: suggestion.field,
             title: plan?["title"]?.string ?? action.payload["title"]?.string, place: plan?["place"]?.string,
             sender: provider ?? store.sender(of: action),
-            date: start?.date.flatMap(InboxDestinationText.day), time: start?.time, ruleLabel: match?["rule"]?["label"]?.string))
+            date: start?.date.flatMap(InboxDestinationText.day), time: start?.time, ruleLabel: match?["rule"]?["label"]?.string,
+            quotes: model.details?.quotes[id]))
     }
 
     @ViewBuilder
@@ -295,7 +296,7 @@ struct InboxDestinationPicker: View {
                     Toggle(isOn: $calendar) { Label("Phone Calendar", systemImage: "calendar") }
                         .accessibilityIdentifier("inbox-picker-calendar")
                 } footer: {
-                    Text("You check the entry before it's added.")
+                    Text("You check the entry before it's added.").sectionNote()
                 }
                 .styledRow()
             }

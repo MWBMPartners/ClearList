@@ -100,7 +100,7 @@ struct RecipeImportFlow: View {
                 .accessibilityIdentifier("recipe-import-link")
             continueButton("Read Recipe", disabled: link.trimmingCharacters(in: .whitespaces).isEmpty) { fetch() }
         } footer: {
-            Text("ClearList reads the recipe from the page. You can check it before saving.")
+            Text("ClearList reads the recipe from the page. You can check it before saving.").sectionNote()
         }
         .styledRow()
     }
@@ -116,7 +116,7 @@ struct RecipeImportFlow: View {
                 open(RecipeTextDraft.read(text))
             }
         } footer: {
-            Text("Paste the whole recipe. It's read on this device; nothing is sent. You can check it before saving.")
+            Text("Paste the whole recipe. It's read on this device; nothing is sent. You can check it before saving.").sectionNote()
         }
         .styledRow()
     }
@@ -133,7 +133,7 @@ struct RecipeImportFlow: View {
                 .accessibilityIdentifier("recipe-import-file")
             if working { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading") }
         } footer: {
-            Text("A PDF or a picture of a recipe. It's read on this device; nothing is sent. Check what was read before saving.")
+            Text("A PDF or a picture of a recipe. It's read on this device; nothing is sent. Check what was read before saving.").sectionNote()
         }
         .styledRow()
     }

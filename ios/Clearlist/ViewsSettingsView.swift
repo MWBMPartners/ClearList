@@ -444,7 +444,7 @@ struct SettingsView: View {
         } header: {
             Text("ClearList V2 Preview")
         } footer: {
-            Text("Adds Home and Groups tabs. Analytics moves to Insights, in Settings and on grocery lists. Your lists don't change, and you can turn this off at any time.")
+            Text("Adds Home and Groups tabs. Analytics moves to Insights, in Settings and on grocery lists. Your lists don't change, and you can turn this off at any time.").sectionNote()
         }
     }
 

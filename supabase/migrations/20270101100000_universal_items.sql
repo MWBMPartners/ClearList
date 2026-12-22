@@ -1,7 +1,7 @@
 -- Any kind of capture, and details on any item (ClearList V2, UNI-01 to UNI-04; docs/clearlist-v2/ARCHITECTURE.md A12;
 -- contract android/docs/API_CONTRACT.md §19).
 --
--- NOT APPLIED to any database. Needs every migration up to 20261230100000_ai_measures. Everything the server does with it
+-- NOT APPLIED to any database. Needs every migration up to 20261231100000_inbox_reviewed. Everything the server does with it
 -- waits behind the flag 'universal', seeded off. It must be live before an app build that sends list_items.facts,
 -- grocery_lists.purpose or a capture's origin (PGRST204 or invalid_envelope otherwise).
 --
@@ -24,7 +24,7 @@
 -- share one body under two names.
 --
 -- Step A. Non-destructive: one flag, three nullable columns, one table, seven new functions, four constraints widened, and
--- ten functions edited in place (same signatures, security and grants). Each edit stops the migration if the text it looks
+-- eleven functions edited in place (same signatures, security and grants). Each edit stops the migration if the text it looks
 -- for is gone. No existing row changes.
 
 INSERT INTO public.clearlist_inbox_flags (key) VALUES ('universal') ON CONFLICT (key) DO NOTHING;

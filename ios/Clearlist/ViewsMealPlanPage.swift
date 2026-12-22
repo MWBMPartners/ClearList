@@ -144,7 +144,10 @@ struct MealPlanPage: View {
                     .accessibilityIdentifier("plan-cook-\(slot.id)")
                 }
             } footer: {
-                if let cookingError { Text(cookingError).foregroundStyle(Color.warningText) }
+                Group {
+                    if let cookingError { Text(cookingError).foregroundStyle(Color.warningText) }
+                }
+                .sectionNote()
             }
             .styledRow()
         }
@@ -326,7 +329,10 @@ struct MealPlanPage: View {
         } header: {
             StyleSectionTitle(title: "Shopping")
         } footer: {
-            if meals.allSatisfy({ $0.meal.link == nil }) { Text("Plan a meal from a recipe to make a shopping list from it.") }
+            Group {
+                if meals.allSatisfy({ $0.meal.link == nil }) { Text("Plan a meal from a recipe to make a shopping list from it.") }
+            }
+            .sectionNote()
         }
         .styledRow()
     }

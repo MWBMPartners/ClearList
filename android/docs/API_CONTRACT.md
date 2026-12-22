@@ -3127,17 +3127,21 @@ Next step, progress, who has what, and the budget are pure functions of what the
 
 ---
 
-## 15. Smart Inbox: choosing a destination (ClearList V2; migration `20261225100000`, NOT applied to any database)
+## 15. Smart Inbox: choosing a destination (ClearList V2; migrations `20261225100000` and `20261231100000`, NOT applied to any database)
 
 For apps that let the person choose where a captured item is saved. Released apps keep the contract in
 `docs/universal-inbox/CONTRACT.md`: `inbox_state` and the four writers answer what they always did, byte for byte
 (`supabase/tests/inbox-v1-wire.json`), whether the flag is on or off and whatever a newer app does beside them. Everything
-here waits for the server flag `destinations`. All calls are `POST /rest/v1/rpc/<name>` as the signed-in person.
+here waits for the server flag `destinations`, except §15.7 and §15.8. All calls are `POST /rest/v1/rpc/<name>` as the
+signed-in person.
+
+`quotes`, `reviewed`, §15.7 and §15.8 came with the second migration. A server without it leaves the two fields out and answers
+the calls `404 PGRST202`: do what the app did before, and show no error.
 
 **The rule for the app:** use §15.1 instead of `inbox_state`, and §15.2 instead of `inbox_decide('confirm'|'correct')` +
 `inbox_claim_apply`, for actions that take a destination. `dismiss`, `needs_review`, `inbox_undo`, and every call for
-`trip.update_plans`, `trip.cancel_plans`, `receipt.refund` and `bill.draft_split` stay as they are. Undo is always
-`inbox_undo`.
+`trip.update_plans`, `trip.cancel_plans`, `receipt.refund` and `bill.draft_split` stay as they are, with one exception: a
+message whose booking changes the person went through one by one is closed with §15.7, not `dismiss`. Undo is always `inbox_undo`.
 
 ### 15.1 `inbox_state_v2(p_since text = null, p_limit int = 100, p_contract int = 2) → json`
 
@@ -3150,7 +3154,8 @@ On each **import**:
 ```json
 {"details": {"type": "event", "subtype": "concert", "provider": "ticketmaster", "provider_claimed": false, "cancels": false,
    "cancel_by": "2027-03-01 18:00 Europe/London", "cancel_by_zone_assumed": true, "sent_at": "2026-12-01T10:15:00+00:00",
-   "shape": {"input": {}, "result": {}}, "facts": [{}]},
+   "shape": {"input": {}, "result": {}}, "facts": [{}],
+   "quotes": [{"action": "<uuid>", "field": "date", "text": "Fri 5 March 2027, doors 18:30"}]},
  "booking": {"entity": "<uuid>", "import_id": "<uuid>", "action_id": "<uuid>", "origin_action": "<uuid>", "sent_at": null,
    "captured_at": "…", "plans": [{"plan": "<uuid>", "cancelled": false, "said": {}}]}}
 ```
@@ -3165,9 +3170,10 @@ On each **import**:
 | `shape.input` | `BookingShape`'s input without `trips`. **Run the app's own engine on it with all the person's trips**: the server sees shared ones only |
 | `shape.result` | the server's answer with those shared trips. Use it only if the app can't run its own |
 | `facts` | one `BookingFacts` per booking read, with `plan`, the id it would be filed under |
+| `quotes` | the words, as printed, that a waiting action's values were read from: at most three for each action, most useful first, 80 characters each (`…` marks a cut). `field`: `date`, `place`, `title`, `reference`, `merchant`, `total`, `statement`; ignore an unknown one. Show `text` as a quotation, as plain text, only beside that action. Empty for a photo, for a decided action, and where the words could hold a card or account number. Keep it no longer than the rest of `details`, and never log it |
 | `booking` | what the last confirmation **the person filed** for this booking said; null if none. `said` has `BookingFacts`' names, without zones (`BookingChange` accepts a missing zone). When `sent_at` is null use `captured_at` |
 
-After an item's text is deleted (retention), `shape` is null and `facts` is empty; the rest stays.
+After an item's text is deleted (retention), `shape` is null and `facts` and `quotes` are empty; the rest stays.
 
 On each **action**:
 
@@ -3177,6 +3183,7 @@ On each **action**:
 | `destination` | null until chosen; then `{calendar, kind, id, shared, checked, calendar_outcome, calendar_at}`. `checked: false`: the server doesn't know this id, so the app checks it |
 | `asked_again` | null, or the choice that was handed back: `{calendar, kind, id, reason, at}`, `reason` one of `gone`, `archived`, `view_only`, `wrong_kind`, `cancelled`, `failed`. Say why and ask |
 | `undo` | null until filed; then `{records, calendar_stays}`. `calendar_stays`: say that an entry may still be in the phone's calendar and that ClearList can't remove it |
+| `reviewed` | true: closed with §15.7. `state` is then `dismissed`: say "Reviewed", not "Dismissed" |
 
 An action that is `applying` or `applied` with a `destination` must never go down the older filing path.
 
@@ -3234,6 +3241,33 @@ Those of the older device RPCs (`docs/universal-inbox/CONTRACT.md`), and:
 | `P0001` | `destination_unavailable` | the target can't be saved to now; `details` is `{"reason": "gone"\|"archived"\|"view_only"\|"wrong_kind"}`. Nothing changed: ask again. `gone` covers deleted and no longer shared, on purpose |
 | `P0001` | `not_chosen` | the action has no choice being filed; `details.state` says where it is |
 | `P0001` | `claimed` | also an older call on a chosen action, from another device |
+
+### 15.7 `inbox_mark_reviewed(p_action uuid, p_version int) → json`
+
+Closes a message about a booking already on a trip once the person has accepted at least one of its changes and the device has
+made them: a `trip.update_plans`, `trip.cancel_plans` or `trip.add_plans` action (a confirmation read as new, where only the
+device knows the trip), still `proposed`. **Which fields were accepted is not sent.** If they accept none, use `dismiss`.
+
+- Answers `{action, import, unresolved}`, shaped as in 15.1. The same call again with the same version is safe and answers the same.
+- The action's state is `dismissed` and the import's follows from it, because released apps know that state: they show the
+  item as closed, with nothing to file and no Undo. `applied` would tell them the server's whole change was filed. Only
+  `reviewed` in 15.1 tells the two apart.
+- It isn't counted as a rejection or a correction, and rules learn nothing from it. `booking` (15.1) still says what the last
+  *filed* confirmation said.
+- It doesn't need `destinations` on. On `404 PGRST202`, use `inbox_decide('dismiss')`.
+- Refusals: `stale_version` (`details`: `{version, state}`; read again), `invalid_state` (already decided), `invalid_request`
+  (another kind of action), `not_found`. None of them is a reason to dismiss instead.
+
+### 15.8 `inbox_learned_filing() → json` and `inbox_set_learned_filing(p_on bool) → json`
+
+Both answer `{"learned_filing": bool}`: whether an item may file by itself when **a learned rule** decided it. True until the
+person turns it off. It only matters while `inbox_settings.auto_file` is on, and never turns anything on.
+
+- Off: such an item waits in review, with `match.rule.source` = `learned`, `match.rule.automated` = false and
+  `rule_not_automated` among `match.policy_reasons`. Items filed by a rule the person stated, or from their own reading, go on as
+  before, and so does learning. `inbox_rules()` then shows a ready learned rule as `suggested`: load it again after a change.
+- An item already approved isn't called back, as with `auto_file`.
+- On `404 PGRST202`, the only switch is `auto_file`, which stops all filing by itself: keep that switch and its words.
 
 ---
 

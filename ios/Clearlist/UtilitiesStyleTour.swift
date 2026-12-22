@@ -1,0 +1,281 @@
+//
+//  UtilitiesStyleTour.swift
+//  Clearlist
+//
+//  Debug builds only: the screenshot tour (`V2StyleTourUITests`, `ios/scripts/style-tour-sheets.sh`). `-ClearlistTour YES`
+//  gives the launch a store in memory and lets the test change the style and light or dark while a page stays open, by
+//  posting the Darwin notification `ClearlistTour.<style>.<light|dark>`. Neither change is saved: the style is not
+//  written to the defaults (`StyleStore`), and dark is a window override, not the `clearlist.colorScheme` setting.
+//  `-ClearlistTourPage <key>` shows one real page over made-up data in place of the app's root. No network, no
+//  notification prompt.
+//
+//  A new page: a case in `StyleTourHost.page(_:)` (and its fixtures in `seed`), then a row in the test's tables. A page
+//  the app reaches in a tap or two needs only the row, with those taps as its steps.
+//
+
+#if DEBUG && canImport(UIKit)
+import SwiftData
+import SwiftUI
+import UIKit
+
+enum StyleTour {
+    static let isOn = argument("-ClearlistTour") != nil
+    static let page = isOn ? argument("-ClearlistTourPage") : nil
+
+    private static func argument(_ name: String) -> String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }
+
+    // MARK: Looks
+
+    private static var label: UILabel?
+    private static var window: UIWindow?
+    private static var dark = false
+
+    /// Listens for the looks, and puts up the label the test reads them back from.
+    @MainActor static func start() {
+        guard isOn, window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
+        else { return }
+        for style in AppStyle.allCases {
+            for scheme in ["light", "dark"] {
+                CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, name, _, _ in
+                    guard let parts = (name?.rawValue as String?)?.split(separator: "."), parts.count == 3 else { return }
+                    let style = String(parts[1]), dark = parts[2] == "dark"
+                    Task { @MainActor in StyleTour.apply(style, dark: dark) }
+                }, "ClearlistTour.\(style.rawValue).\(scheme)" as CFString, nil, .deliverImmediately)
+            }
+        }
+        // A window of its own: a sheet hides what is behind it from the test, but not another window.
+        let text = UILabel(frame: CGRect(x: 0, y: 0, width: 4, height: 4))
+        text.textColor = .clear
+        text.accessibilityIdentifier = "tour-look"
+        let root = UIViewController()
+        root.view.addSubview(text)
+        let marker = UIWindow(windowScene: scene)
+        marker.frame = CGRect(x: 0, y: scene.screen.bounds.midY, width: 4, height: 4)
+        marker.windowLevel = .alert + 1
+        marker.isUserInteractionEnabled = false
+        marker.rootViewController = root
+        marker.isHidden = false
+        window = marker
+        label = text
+        report()
+    }
+
+    @MainActor private static var appWindows: [UIWindow] {
+        UIApplication.shared.connectedScenes.flatMap { ($0 as? UIWindowScene)?.windows ?? [] }.filter { $0 !== window }
+    }
+
+    @MainActor private static func apply(_ style: String, dark: Bool) {
+        guard let style = AppStyle(rawValue: style) else { return }
+        self.dark = dark
+        StyleStore.shared.style = style
+        for window in appWindows {
+            window.overrideUserInterfaceStyle = dark ? .dark : .light
+            restyleSegments(window)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            report()
+        }
+    }
+
+    /// `Theme.applyChrome` restyles bars on screen but not segmented controls, which a fresh launch would.
+    @MainActor private static func restyleSegments(_ view: UIView) {
+        if let control = view as? UISegmentedControl {
+            for state in [UIControl.State.normal, .selected] {
+                control.setTitleTextAttributes([.font: Theme.current.uiFont(size: 13, weight: state == .selected ? .semibold : .medium)],
+                                               for: state)
+            }
+        }
+        view.subviews.forEach(restyleSegments)
+    }
+
+    /// The style, and light or dark as the front screen really draws it (not as it was asked for).
+    @MainActor private static func report() {
+        var front = appWindows.first(where: \.isKeyWindow)?.rootViewController ?? appWindows.first?.rootViewController
+        while let next = front?.presentedViewController { front = next }
+        let scheme = front?.traitCollection.userInterfaceStyle == .dark ? "dark" : "light"
+        label?.text = "\(StyleStore.shared.style.rawValue) \(scheme)"
+    }
+}
+
+extension View {
+    /// The tour, and in place of `self` the page it asks for.
+    @ViewBuilder
+    func styleTour() -> some View {
+        if let page = StyleTour.page {
+            StyleTourHost(key: page)
+        } else {
+            self.onAppear { StyleTour.start() }
+        }
+    }
+}
+
+// MARK: - Pages
+
+/// One page: seeds what it shows, then opens it as the app does (pushed, as a sheet, or as the whole screen).
+private struct StyleTourHost: View {
+    let key: String
+
+    @Environment(\.modelContext) private var modelContext
+    @State private var seeded: Seeded?
+
+    var body: some View {
+        Group {
+            if let seeded { page(seeded) } else { Color.clear }
+        }
+        .environmentObject(SupabaseManager.shared)
+        .task {
+            seeded = await seed()
+            StyleTour.start()
+        }
+    }
+
+    @ViewBuilder
+    private func page(_ s: Seeded) -> some View {
+        switch key {
+        // The app itself: its tabs, and what a few taps reach from them.
+        case "app", "app-cooking", "app-more": ContentView()
+
+        case "customise": sheet { CustomiseHomeSheet() }
+        case "insights": sheet { InsightsSheet() }
+        case "settings": sheet { SettingsView() }
+        case "running-low": pushed { ListDestination(list: s.groceries) { _ in } }
+
+        case "project": pushed { ListDestination(list: s.project) { _ in } }
+        case "project-restore": pushed { ListDestination(list: s.wasProject) { _ in } }
+        case "project-new": sheet { ProjectSheet() }
+        case "project-edit": sheet { ProjectSheet(project: s.project) }
+        case "project-link": sheet { ProjectLinkSheet(project: s.project) }
+
+        case "recipes": sheet { RecipeLibraryView() }
+        case "recipe": pushed { RecipePage(subject: .mine(s.recipe)) }
+        case "recipe-edit": sheet { RecipeEditorSheet(recipe: s.recipe) }
+        case "recipe-import": sheet { RecipeImportFlow(way: .text) }
+        case "recipe-import-list": sheet { RecipeImportSheet(list: s.groceries, recipe: Self.parsed) }
+
+        case "meal-plan": pushed { ListDestination(list: s.mealPlan) { _ in } }
+        case "meal-add": sheet { AddMealSheet(plan: s.mealPlan) }
+        case "meal":
+            sheet {
+                if let item = s.mealPlan.orderedItems.first {
+                    MealSheet(plan: s.mealPlan, item: item, people: [], days: MealWeek.days(containing: Date()))
+                }
+            }
+        case "shopping": sheet { ShoppingSheet(document: CookingDemo.document, recipeName: s.recipe.name, servings: 4) }
+
+        case "cooking-choose", "cooking-stopped": CookingEntry(request: CookingRequest()).appStyled()
+        case "cooking-review": CookingEntry(request: CookingRequest(dishes: [CookingDish(document: CookingDemo.document)])).appStyled()
+        case "cooking": CookingEntry(request: CookingRequest()).appStyled()
+
+        case "inbox": sheet { InboxSheet(store: InboxStore.shared, openList: { _ in }, launchScanner: .constant(false)) }
+
+        case "trip": pushed { if let trip = s.trip { TripRootView(rootID: trip.id) } }
+        case "trip-stay": sheet { if let trip = s.trip { StaySheet(rootID: trip.id, canEdit: true) } }
+        case "trip-copy": sheet { if let trip = s.trip { TripCopySheet(rootID: trip.id) } }
+        case "booking-change": sheet { if let request = s.bookingChange { BookingChangeSheet(request: request) } }
+        case "booking-rows": sheet { if let museum = s.museum { ItemDetailSheet(item: museum, accentColor: .teal) } }
+
+        default: Text("No tour page called \(key)")
+        }
+    }
+
+    private func pushed(@ViewBuilder _ content: @escaping () -> some View) -> some View {
+        NavigationStack(path: .constant([0])) {
+            Color.clear.navigationDestination(for: Int.self) { _ in content() }
+        }
+    }
+
+    private func sheet(@ViewBuilder _ content: @escaping () -> some View) -> some View {
+        Color.clear.styledCanvas().sheet(isPresented: .constant(true), content: content)
+    }
+
+    // MARK: Fixtures
+
+    private struct Seeded {
+        var groceries, project, wasProject, mealPlan: ClearList
+        var recipe: Recipe
+        var trip: ClearList?
+        var museum: ListItem?
+        var bookingChange: BookingChangeRequest?
+    }
+
+    private static let parsed = ParsedRecipe(
+        name: "Test Tomato Pasta", imageURL: nil, servings: "2", prepTime: "5 min", cookTime: "20 min",
+        ingredients: ["200 g spaghetti", "400 g chopped tomatoes", "1 clove garlic"],
+        instructions: ["Simmer the tomato sauce.", "Boil the spaghetti."], sourceURL: "https://www.example.com/pasta")
+
+    /// The store is in memory, so every launch starts from exactly this.
+    private func seed() async -> Seeded {
+        StyleGallery.seedIfNeeded(in: modelContext)
+        UITestTripSeed.seedIfRequested(in: modelContext)
+        let all = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+
+        let recipe = Recipe(name: "Test Tomato Pasta", servings: "2", ingredients: Self.parsed.ingredients,
+                            instructions: Self.parsed.instructions)
+        recipe.documentJSON = CookingDemo.document.encoded()
+        recipe.tags = ["Italian", "Weeknight"]
+        recipe.isFavourite = true
+        modelContext.insert(recipe)
+        let groceries = all.first { $0.name == StyleGallery.groceriesName } ?? ClearList(name: StyleGallery.groceriesName)
+        // Coffee bought every week, last ten days ago: running low.
+        for week in 0..<5 {
+            modelContext.insert(PurchaseHistory(itemName: "coffee", quantity: 1, unit: "each",
+                                                purchasedAt: Date(timeIntervalSinceNow: -Double(10 + week * 7) * 86_400)))
+        }
+
+        let project = ProjectEdits.create(name: "Summer party", type: .general, date: Date(timeIntervalSinceNow: 12 * 86_400),
+                                          budget: nil, in: modelContext)
+        for (index, name) in ["Book the hall", "Order the cake", "Send invites"].enumerated() {
+            let item = ListItem(name: name, emoji: "", category: .other, sortOrder: index)
+            modelContext.insert(item)
+            project.addItem(item)
+            if index == 0 { item.toggleChecked() }
+        }
+        let wasProject = ProjectEdits.create(name: "Garden makeover", type: .general, date: nil, budget: nil, in: modelContext)
+        wasProject.layout = nil
+
+        let mealPlan = ProjectEdits.create(name: "Meal plan", type: .mealPlan, date: nil, budget: nil, in: modelContext)
+        let planner = MealPlanner(plan: mealPlan, context: modelContext)
+        for (day, name) in zip(MealWeek.days(containing: Date()), ["Tomato pasta", "Fish pie", "Vegetable curry"]) {
+            planner.add(PlannedMeal(date: day, slot: .dinner, servings: 2), named: name)
+        }
+        // More pinned lists than Home shows, for its "more" page.
+        if key == "app-more" {
+            for index in 1...8 {
+                let list = ClearList(name: "Pinned \(index)", isPinned: true)
+                AccountDataMigration.bindNewPersonalList(list)
+                modelContext.insert(list)
+            }
+        }
+        try? modelContext.save()
+
+        var seeded = Seeded(groceries: groceries, project: project, wasProject: wasProject, mealPlan: mealPlan, recipe: recipe)
+        seeded.trip = all.first { $0.name == UITestTripSeed.tripName && $0.parentListID == nil }
+        let items = (try? modelContext.fetch(FetchDescriptor<ListItem>())) ?? []
+        seeded.museum = items.first { $0.name == "British Museum" }
+        if let trip = seeded.trip, let museum = seeded.museum {
+            seeded.bookingChange = BookingChangeRequest(
+                rootID: trip.id, itemID: museum.id,
+                captured: BookingFacts(reference: "ABC123", startDate: museum.dayDate, startTime: "11:15",
+                                       startZone: "Europe/London", costMinor: 2600, currency: "GBP"))
+        }
+
+        // No session left over from an earlier launch; the cooking pages make their own.
+        let engine = CookingEngine.shared
+        engine.restore()
+        engine.leave()
+        if key == "cooking" || key == "app-cooking" {
+            var payload = CookPayload.make([CookingDish(document: CookingDemo.document)])
+            payload.serveAt = engine.wall + 1800
+            engine.startAlone(payload)
+        }
+        if key == "cooking-stopped" { engine.notice = "This session ended on another phone." }
+        if UITestInboxSeed.isActive { await InboxStore.shared.refresh() }
+        return seeded
+    }
+}
+#endif

@@ -163,7 +163,10 @@ private struct StayContent: View {
             .disabled(comparing || draft.bases.isEmpty)
             .accessibilityIdentifier("stay-compare")
         } footer: {
-            if draft.bases.isEmpty { Text("Add a place to stay first.") }
+            Group {
+                if draft.bases.isEmpty { Text("Add a place to stay first.") }
+            }
+            .sectionNote()
         }
         if let result { optionSections(result, draft, trip) }
         choiceSection(draft, trip)
@@ -224,7 +227,7 @@ private struct StayContent: View {
         } header: {
             StyleSectionTitle(title: "Places you're considering")
         } footer: {
-            Text("Add the hotels or areas you have in mind.")
+            Text("Add the hotels or areas you have in mind.").sectionNote()
         }
     }
 
@@ -250,7 +253,7 @@ private struct StayContent: View {
             } header: {
                 StyleSectionTitle(title: "Plan around")
             } footer: {
-                Text("Only plans with a place are listed. A visit with no length counts as \(StayDraft.assumedMinutes) minutes. Opening hours count as the same every day, and only whether the visit fits inside them is checked.")
+                Text("Only plans with a place are listed. A visit with no length counts as \(StayDraft.assumedMinutes) minutes. Opening hours count as the same every day, and only whether the visit fits inside them is checked.").sectionNote()
             }
         }
     }
@@ -287,7 +290,7 @@ private struct StayContent: View {
             } header: {
                 StyleSectionTitle(title: "Map")
             } footer: {
-                Text("Beds are places to stay; numbers are your plans. No routes are drawn.")
+                Text("Beds are places to stay; numbers are your plans. No routes are drawn.").sectionNote()
             }
         }
     }
@@ -356,7 +359,7 @@ private struct StayContent: View {
             } header: {
                 StyleSectionTitle(title: "Journey times you know")
             } footer: {
-                Text("A time you type is used both ways, instead of an estimate.")
+                Text("A time you type is used both ways, instead of an estimate.").sectionNote()
             }
         }
     }

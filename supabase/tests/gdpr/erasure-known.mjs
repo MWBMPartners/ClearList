@@ -180,6 +180,7 @@ export const EXPORT_KNOWN = {
   "public.inbox_import_details": "yes",
   "public.inbox_imports": "yes",
   "public.inbox_jobs": "no",
+  "public.inbox_learned_filing": "yes",
   "public.inbox_notifications": "yes",
   "public.inbox_notify_prefs": "partial:1/1 rows, not exported: created_at,updated_at",
   "public.inbox_rule_evidence": "yes",

@@ -52,7 +52,10 @@ struct ProjectSheet: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("project-type")
                 } footer: {
-                    if let notice { Text(notice) }
+                    Group {
+                        if let notice { Text(notice) }
+                    }
+                    .sectionNote()
                 }
                 .styledRow()
                 Section {
@@ -81,7 +84,10 @@ struct ProjectSheet: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("project-currency")
                 } footer: {
-                    if !budgetIsValid { Text("Enter an amount above zero.").foregroundStyle(Color.warningText) }
+                    Group {
+                        if !budgetIsValid { Text("Enter an amount above zero.").foregroundStyle(Color.warningText) }
+                    }
+                    .sectionNote()
                 }
                 .styledRow()
             }

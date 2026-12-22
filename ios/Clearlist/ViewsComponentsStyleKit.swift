@@ -231,6 +231,11 @@ extension View {
 
 // MARK: - Section title
 
+extension View {
+    /// The small print under a form's section. `appStyled()` sets the body font, which a plain footer would otherwise take.
+    func sectionNote() -> some View { appFont(size: 13).foregroundStyle(Theme.current.textSecondary) }
+}
+
 /// A section's title in the style: Native and Compact small capitals, Ledger
 /// capitals over a black rule, Tint and Soft a plain semibold label. `detail`
 /// sits at the trailing edge (Compact's "13 open", Ledger's "0 / 8").
