@@ -23,6 +23,7 @@
 //
 
 import Foundation
+import SwiftData
 import Observation
 
 /// What a person decides about a proposed action.
