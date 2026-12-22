@@ -27,7 +27,7 @@ export class PiiMap {
   get(placeholder: string): string | undefined { return this.#entries.get(placeholder); }
   has(placeholder: string): boolean { return this.#entries.has(placeholder); }
   get size(): number { return this.#entries.size; }
-  /** @internal tokenise only. */
+  /** @internal tokenise and `_shared/ai` only. */
   set(placeholder: string, value: string): void { this.#entries.set(placeholder, value); }
   toJSON(): string { return REDACTED; }
   toString(): string { return REDACTED; }
@@ -38,7 +38,7 @@ export class PiiMap {
 export type Tokenised = { text: string; map: PiiMap };
 
 /** A brace already in the input can't forge a placeholder: ⟦ and ⟧ become [ and ]. */
-const neutralise = (text: string) => text.replace(/⟦/g, "[").replace(/⟧/g, "]");
+export const neutralise = (text: string) => text.replace(/⟦/g, "[").replace(/⟧/g, "]");
 
 /** A card number's mask: its last four digits at most. */
 export function maskCard(value: string): string {
@@ -47,7 +47,7 @@ export function maskCard(value: string): string {
 }
 
 /** The same value (case and spacing aside) gets the same placeholder within a request. */
-const keyOf = (kind: PiiKind, value: string) => `${kind}\u0000${value.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim()}`;
+export const keyOf = (kind: PiiKind, value: string) => `${kind}\u0000${value.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim()}`;
 
 /** A span with what stands for it in the text sent: its placeholder ("⟦REF_1⟧"), or a card's mask ("•••• 1234"). */
 export type Placed = Span & { label: string };

@@ -209,7 +209,8 @@ function mod97Append(r: number, ch: string): number {
   const v = ch >= "A" && ch <= "Z" ? ch.charCodeAt(0) - 55 : ch.charCodeAt(0) - 48;
   return v > 9 ? (r * 100 + v) % 97 : (r * 10 + v) % 97;
 }
-const IBAN_LENGTHS: Record<string, number> = {
+/** An IBAN's length in each country this file knows. */
+export const IBAN_LENGTHS: Readonly<Record<string, number>> = {
   GB: 22, IE: 22, ES: 24, DE: 22, FR: 27, IT: 27, NL: 18, BE: 16, PT: 25, CH: 21, AT: 20, LU: 20, DK: 18, SE: 24, NO: 15,
   FI: 18, PL: 28, GR: 27, MT: 31, CY: 28, CZ: 24, HU: 28, RO: 24, HR: 21, SI: 19, SK: 24, EE: 20, LV: 21, LT: 20, IS: 26,
 };

@@ -13,7 +13,7 @@
 import { logCode } from "../_shared/log.ts";
 import type { OvernightState } from "../_shared/inbox/router.ts";
 import { resumeOvernight, routeOvernight } from "../_shared/inbox/router.ts";
-import type { MessagesBody, ModelResult } from "../_shared/inbox/model.ts";
+import { inboxRefusal, type MessagesBody, type ModelResult } from "../_shared/inbox/model.ts";
 import {
   beforePaidStep, callUsage, emptySummary, finalize, guarded, type JobOutcome, type PassSummary, prepare, routeFromStored, tally, type WorkerDeps,
   AiHeld, ConsentHeld, OverCeiling, Unrunnable,
@@ -31,6 +31,9 @@ const log = (deps: WorkerDeps, line: Record<string, string | number | boolean>) 
  *  request), or throws what the database refused with. */
 async function beginBatch(deps: WorkerDeps, task: string | null, body: MessagesBody, worstMicroUsd: number): Promise<number> {
   if (task === null) throw new Unrunnable("task_missing");
+  // The client refuses a whole batch for one bad request, so each is checked before it joins one.
+  const refused = inboxRefusal(body);
+  if (refused) throw new Unrunnable(refused);
   const begun = await deps.store.begin(task, body.model, "batch", worstMicroUsd);
   if (begun.allowed && begun.spend_id !== null) return begun.spend_id;
   switch (begun.reason) {

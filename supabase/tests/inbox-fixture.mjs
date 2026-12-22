@@ -713,6 +713,8 @@ TRIGGER_FUNCTIONS.push(...GDPR_TRIGGER_FUNCTIONS);
 // ── SL-1: task-based lanes (20261221100000_inbox_smart_lanes) ──────────────────────────────────────────────────────
 
 export const SMART_LANES_VERSION = "20261221100000";
+/** ClearList V2's ledger for features beside the inbox: it replaces three ledger functions, so a database without the ledger has none of it. */
+export const AI_GATEWAY_VERSION = "20261224100000";
 /** The reservation under its new signature: a third, defaulted argument (p_prefer). It replaces S1-15's two-argument one
  *  (S1_FIX_SERVICE_RPCS), so the full surface lists only this one. Service-only, as before. */
 export const SMART_LANES_SERVICE_RPCS = ["inbox_reserve_for_job(uuid,uuid,text)"];

@@ -232,7 +232,7 @@ export class Meter implements ModelClient {
     catch (e) { await this.store.end(begun.spend_id, ZERO, null); throw e; }
     this.calls++;
     const { usage, cost } = callUsage(r, "standard");
-    if (!r.ok) this.lastFailure = r.error;
+    if (!r.ok) this.lastFailure = r.detail ?? r.error;
     await this.store.end(begun.spend_id, usage, cost);
     return r;
   }

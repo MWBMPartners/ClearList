@@ -51,9 +51,43 @@ This would change if a project ever needs members different from both its group'
 CloudKit can't serve shared cooking, because Android has no access to it. The same idea as A5 applies: a week plan and a cooking session are lists, whose items (meals, steps) use the shared-list sync. A timer is stored as the moment it ends, never as a running count.
 
 ## A7. One AI boundary
-Today three functions build their own Anthropic requests, and only the inbox has a money ledger. V2 adds `supabase/functions/_shared/ai/`: a typed request, a provider adapter, an egress check, and reserve, call, settle around each call. The inbox moves behind it first, and new purposes can only be added there. Unknown price, model or purpose is refused. V1's receipt and trip calls move only after their tests prove the same behaviour.
+V1 has three functions that build their own Anthropic requests, and only the inbox has a money ledger. V2 adds one boundary, `supabase/functions/_shared/ai/`. The inbox is behind it. New purposes can only be added there.
+
+| File | What it does |
+| --- | --- |
+| `purposes.ts` | The allowlist: each purpose's provider, models, effort, output limit, calls, timeout, body size and the content classes it may send |
+| `egress.ts` | The check on the finished request body, and the placeholder step for text |
+| `provider.ts`, `anthropic.ts`, `mock.ts`, `openai.ts` | The adapter interface, the one real adapter, the test adapter, and a named provider that always refuses |
+| `contract.ts`, `gateway.ts`, `ledger.ts` | The versioned request and result, and one function, `ask`: read, look up, seal, check, reserve, call, settle |
+| `assistant.ts` | The Ask ClearList prompt and reply schema |
+| `proposals.ts` | The allowlist of 11 actions, their exact fields, and the approval token |
+
+- **An unknown purpose, model or price is refused before any call.** So is a body that isn't exactly the shape its purpose declares. The check runs inside the client, so retries, token counts and batches pass through it too.
+- **The inbox didn't move.** `supabase/tests/ai-inbox-wire.json` holds a hash of 894 raw requests recorded from the code before the boundary. The test compares method, URL, headers and body. The inbox keeps its own worker and its own `reserve` function; it shares only the client, the allowlist and the check.
+- **The model never decides.** A proposal is rejected if it has an unknown action or field, such as an owner, a role or an approval. An approval is an HMAC over the user, the target, its revision and the payload hash, and lasts 10 minutes. A changed payload needs a new approval.
+- **The assistant isn't reachable yet.** No Edge function calls `ask`. The function that will must supply `lookUp`, which reads the named records with the caller's own access and refuses the rest.
 
 The server can't read personal lists (they live on the device and in the person's iCloud). So the device chooses the context for Ask ClearList, trims it to what the question needs, and applies the approved action. The server checks shared targets again.
+
+### What moving receipts and trips would need
+Neither has moved. For both:
+1. **A recorded baseline first**, as for the inbox: hash the raw requests of every mode and retry from today's code, then compare after the move.
+2. **A purpose per prompt.** `receipt.grocery`, `receipt.bill`, `receipt.booking` and `trip.plan`, each with its prompt, schema, instruction pattern and content classes. The egress check compares the whole prompt, so none can share an entry.
+3. **Their real limits.** Both use Sonnet 5.5 with a server-side fallback. Receipts allow 8,000 output tokens and 75 seconds. Trips allow 16,000 at medium effort, 90 seconds for the model and 140 for the whole run.
+4. **Money as well as counts.** Both are limited by number of uses. They need the feature added to the ledger's CHECK, a worst case that includes the fallback model's price, and a reservation beside today's count. Today's counts, messages and refusal codes must not change.
+5. **A decision from the owner.** Once in the ledger, they would share the global caps and the breaker. Today neither stops a receipt scan. After the move, a low global cap would.
+
+Receipts also need:
+- a content class for the photo, whose pixels the check can't read, and for the text that goes with it
+- their existing booking consent kept as it is, not replaced by the ledger's consent
+- the retired-client and signed-in paths kept, since released apps call this endpoint
+
+Trips also need:
+- a content class for preferences and place names, tested against the check's stricter identifier rules, because addresses and opening hours contain long numbers
+- its own consent, switch and per-trip limits kept, with one ledger task per generation and one spend row per model call
+- its candidate reader (`readCandidates`) kept as the check on the reply; `readReply` in the gateway fits only the assistant
+
+The apps' own-key path sends straight from the device to Anthropic, so no server boundary can cover it (`audit/intelligence.md`).
 
 ## A8. Data changes
 Only additions: new columns are optional or defaulted, and nothing is renamed or dropped. SwiftData has no versioned schema, so a V2 field must load in a V1 store. New CloudKit fields need the owner to deploy the CloudKit schema to Production. Room gets one explicit, tested migration per step. New Supabase tables come with access rules, grants, account deletion, the data export, realtime and tests in the same migration.

@@ -19,7 +19,9 @@ Phase 1: iOS committed (`9e0354292`) and in simulator tests; Android port runnin
 | --- | --- | --- |
 | `v2/stay-planner` | Phase 7 and P4-2 engines: `StayPlanner`, `BookingShape` | Merged `e54deb2b8`. 63 and 102 shared cases pass on Swift and Kotlin; 102 on the server. No screens yet |
 | `v2/recipe-engines` | P6-2 and P6-4 engines: `RecipeMath`, `CookPlan` | Merged `4b684433d`. 289, 50 and 29 shared cases pass on Swift and Kotlin. No screens yet. A step marked done can't be undone yet: the cooking screens need a "reopened" event |
-| `v2/gateway` | Phase 3 server | Running |
+| `v2/gateway` | P3-1, P3-2, P3-3, P3-5 | Merged after a full read of the code. 422 of 422 affected backend tests pass on the merged branch; Deno check passes; full suite to be rerun. The inbox's outgoing requests are unchanged (894 recorded). The assistant is off with limits of 0. Migration `20261224100000` not applied anywhere |
+| `v2/ask-server` | P5-1 server and what the device sends | Running |
+| `v2/inbox-destinations` | P4-1, P4-4, P4-5 server and contract | Running |
 | `v2/projects` | P2-1 to P2-4 server, contract and `ProjectSummary` | Merged. 21 new server tests; full suite 2,009 of 2,009 run one at a time. 39 shared cases pass on Swift. Migration `20261223100000` not applied anywhere. Screens, sync and the Kotlin twin are left |
 | `v2/projects-ios` | Phase 2 on iOS: storage, sync, screens | Running |
 | `v2/eval-bank` | P8-1 cases | Merged. 1,357 made-up cases, 405 held out; 30 of 30 tests pass and every deliberately wrong mock is caught. Text only, one author, not checked case by case. No model has run (B1) |
