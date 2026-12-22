@@ -15,7 +15,9 @@ import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.BillSettlementSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.SettlementPlan
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
+import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.LocalProjectLink
 import com.mwbm.clearlist.core.model.Place
@@ -833,6 +835,35 @@ class ClearlistMigrationsTest {
                 val kept = pie.copy(isFavourite = true, tagsJSON = "[\"pie\"]", notes = "Good cold")
                 db.recipeDao().upsert(kept)
                 assertEquals(kept, db.recipeDao().recipe(id(20)))
+            } finally {
+                db.close()
+            }
+        }
+
+    /** ClearList V2 A12: version 15 adds a list's purpose and an item's details; every row reads as having neither. */
+    @Test
+    fun `a version 14 database migrates to version 15 with no purpose and no details`() =
+        runTest {
+            helper.createDatabase(14).apply {
+                execSQL(
+                    "INSERT INTO recipes (id, name, ingredientsJSON, instructionsJSON, createdAt, updatedAt, sharedRevision) " +
+                        "VALUES ('${id(20)}', 'Leek pie', '[]', '[]', '2026-12-18T09:15:30.000000000Z', " +
+                        "'2026-12-18T09:15:30.000000000Z', 0)",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(15, listOf(ClearlistMigrations.MIGRATION_14_15)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                assertEquals("Leek pie", db.recipeDao().recipe(id(20))!!.name)
+                val list = ClearList(name = "Bathroom", purpose = "Ideas")
+                val item = ListItem(name = "Tile", factsJson = "{\"v\":1}")
+                db.clearListDao().upsert(list.toEntity())
+                db.listItemDao().upsert(item.toEntity(list.id, PERSONAL_SCOPE))
+                assertEquals("Ideas", db.clearListDao().list(PERSONAL_SCOPE, list.id)!!.toDomain().purpose)
+                assertEquals("{\"v\":1}", db.listItemDao().item(PERSONAL_SCOPE, item.id)!!.toDomain().factsJson)
             } finally {
                 db.close()
             }

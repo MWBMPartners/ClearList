@@ -176,6 +176,7 @@ internal object InboxDestinationText {
             InboxChoiceProblem.Unavailable -> context.getString(R.string.inbox_choosing_unavailable)
             InboxChoiceProblem.Busy -> InboxSheetModel.message(InboxDecisionOutcome.Busy).orEmpty()
             InboxChoiceProblem.Stale -> InboxSheetModel.message(InboxDecisionOutcome.Stale).orEmpty()
+            InboxChoiceProblem.StaleDetails -> context.getString(R.string.item_action_stale)
             is InboxChoiceProblem.Failed -> InboxSheetModel.message(InboxDecisionOutcome.Failed(problem.error)).orEmpty()
         }
 

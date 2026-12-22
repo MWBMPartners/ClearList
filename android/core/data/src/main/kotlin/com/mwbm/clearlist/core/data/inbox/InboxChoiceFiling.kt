@@ -148,6 +148,7 @@ private suspend fun InboxApplier.writeChoice(
                 val items = allItems(account)
                 writeItems(payload, target(), items, existingIds(payload.itemIds, items))
             }
+            ITEM_SAVE_KIND, ITEM_SET_DETAILS_KIND -> writeItemAction(row.kind, row.applyPayload, ::target, account)
             else -> throw InboxChoiceRefusal("failed")
         }
     val ledger = InboxAppliedLedger(prefs, account)

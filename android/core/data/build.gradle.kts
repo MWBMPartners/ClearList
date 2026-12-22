@@ -38,6 +38,12 @@ tasks.withType<Test>().configureEach {
     inputs.file(inboxVectors).withPropertyName("inboxContractVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+// InboxItemActionsTest reads the shared item.save and item.set_details cases from the backend's tests folder.
+val itemActionVectors = rootProject.layout.projectDirectory.file("../supabase/tests/inbox-item-action-vectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(itemActionVectors).withPropertyName("inboxItemActionVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // InboxRecipeParityTest reads the recipe JSON-LD vectors from the backend's tests folder (never a copy).
 val recipeVectors = rootProject.layout.projectDirectory.file("../supabase/tests/recipe-jsonld-vectors.json")
 tasks.withType<Test>().configureEach {

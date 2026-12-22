@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Reviewing item.save and item.set_details (API_CONTRACT §19). The iPhone file is being written: ViewsInboxItemRows.swift. OWNER REVIEW. -->
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_not_sure">Not sure what this is</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_name">Name</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_save_to">Save to</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_name_first">Give it a name first.</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_more">Show all</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_dismiss">Dismiss</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_saved">Saved</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_unreadable">This can\'t be read by this version.</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_details_for">Details for %1$s</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_new">New: %1$s</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_now">Now: %1$s</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_yours">You set this. It stays unless you tick the new one.</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_nothing_new">Nothing new was found.</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_gone">That item is no longer here.</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_view_only">You can view that item but not change it.</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_add">Add to Item</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_stale">The item has changed. Check the values again.</string>
+</resources>

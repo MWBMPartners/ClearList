@@ -19,7 +19,15 @@ public data class InboxEnvelope(
     val locale: String,
     val source: Source? = null,
     val items: List<Item>,
+    /** Where the capture was started (API_CONTRACT §19.8): left out unless it was, and the server reads the general way. */
+    val origin: Origin? = null,
 ) {
+    @Serializable
+    public data class Origin(
+        val kind: String,
+        val id: String,
+    )
+
     @Serializable
     public data class Source(
         val title: String? = null,

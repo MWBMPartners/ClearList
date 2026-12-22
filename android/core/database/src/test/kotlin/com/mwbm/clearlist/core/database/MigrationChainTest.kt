@@ -56,10 +56,10 @@ class MigrationChainTest {
     )
 
     @Test
-    fun `every version from 1 to 13 opens at 14 with everything it held`() =
+    fun `every version from 1 to 13 opens at 15 with everything it held`() =
         runTest {
             val current = ClearlistDatabase.VERSION
-            assertEquals(14, current)
+            assertEquals(15, current)
             for (version in 1..13) {
                 // Through the migration test helper.
                 val seeded = seed(version)
@@ -131,7 +131,7 @@ class MigrationChainTest {
         currentTables: Map<String, Table>,
         query: suspend (String) -> List<Map<String, Any?>>,
     ) {
-        assertTrue("$label: version 14 has every table version ${seeded.version} had", currentTables.keys.containsAll(seeded.tables.keys))
+        assertTrue("$label: version 15 has every table version ${seeded.version} had", currentTables.keys.containsAll(seeded.tables.keys))
         for ((name, table) in currentTables) {
             val actual = query("SELECT * FROM `$name`").map { canonical(it) }.sorted()
             val before = seeded.rows[name].orEmpty()

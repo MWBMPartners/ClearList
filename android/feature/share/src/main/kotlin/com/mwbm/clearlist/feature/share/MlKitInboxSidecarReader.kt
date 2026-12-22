@@ -9,6 +9,8 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.exifinterface.media.ExifInterface
 import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
@@ -56,6 +58,28 @@ public class MlKitInboxSidecarReader
                 InboxSidecar()
             }
         }
+
+        /** iOS `InboxOCR.codes(imageAt:)`. Any failure is no codes. */
+        override fun codes(file: File): List<String> =
+            try {
+                val bitmap = decode(file) ?: return emptyList()
+                val scanner = BarcodeScanning.getClient()
+                try {
+                    Tasks
+                        .await(scanner.process(InputImage.fromBitmap(bitmap, rotation(file))), CODE_SECONDS, TimeUnit.SECONDS)
+                        .mapNotNull { it.rawValue }
+                } finally {
+                    scanner.close()
+                    bitmap.recycle()
+                }
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            } catch (_: OutOfMemoryError) {
+                emptyList()
+            }
 
         private fun readImage(
             file: File,
@@ -154,6 +178,8 @@ public class MlKitInboxSidecarReader
         }
 
         private companion object {
+            const val CODE_SECONDS = 5L
+
             /** Reading order: top to bottom, then left to right for lines at the same height (iOS `lines(from:)`, 1% of the height). */
             fun order(
                 text: Text,

@@ -169,6 +169,10 @@ struct ParityRun {
                 guard let input = try? decoder.decode(Input.self, from: data) else { return nil }
                 return try? JSONSerialization.data(withJSONObject: run(input), options: .fragmentsAllowed)
             }
+            func any(_ run: ([String: Any]) -> [String: Any]) -> Data? {
+                guard let input = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+                return try? JSONSerialization.data(withJSONObject: run(input), options: .withoutEscapingSlashes)
+            }
             let answer: Data?
             switch engine {
             case "shape": answer = typed(BookingShape.classify)
@@ -186,6 +190,11 @@ struct ParityRun {
             }
             case "triphub": answer = typed(TripHub.make)
             case "change": answer = typed(BookingChange.compare)
+            case "item_facts": answer = any(ItemFactsAnswer.answer)
+            case "item_dates": answer = any(ItemDatesAnswer.answer)
+            case "list_purpose": answer = any(ListPurposeAnswer.answer)
+            case "place_match": answer = any(PlaceMatchAnswer.answer)
+            case "item_details": answer = any(ItemDetailsAnswer.answer)
             default: fatalError("unknown engine")
             }
             FileHandle.standardOutput.write((answer ?? Data("{\"undecodable\":true}".utf8)) + Data("\n".utf8))

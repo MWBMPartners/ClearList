@@ -79,6 +79,9 @@ public object SupabaseRows {
                         put("project_budget_currency", JsonNull)
                     }
                 }
+                // Only a list that has a purpose names the column; one taken away is cleared by a sole writer.
+                metadata.purpose?.takeIf { it.isNotEmpty() }?.let { put("purpose", JsonPrimitive(it)) }
+                if (soleWriter && list.purpose == "" && UniversalColumns.live) put("purpose", JsonNull)
                 if (userId != null) put("user_id", JsonPrimitive(userId))
             },
         )
@@ -116,6 +119,7 @@ public object SupabaseRows {
                         if (item.mealJson == "") put("meal", JsonNull)
                         if (item.mealShoppingJson == "") put("meal_shopping", JsonNull)
                         if (item.cancelByText == "") put("cancel_by", JsonNull)
+                        if (item.factsJson == "" && UniversalColumns.live) put("facts", JsonNull)
                     }
                 },
         )

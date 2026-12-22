@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Details section on an item's page (A12). The iPhone file is being written: ViewsItemDetailsSection.swift. OWNER REVIEW. -->
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_section">Details</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_add">Add Detail</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_show_all">Show all</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_show_fewer">Show fewer</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_open_link">Open link</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_open_map">Show on map</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_edit">Edit Detail</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_name">Name</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_value">Value</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_unit">Unit</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_currency">Currency</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_choose_date">Choose date</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_kind_text">Text</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_kind_number">Number</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_kind_money">Amount</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_kind_flag">Yes or no</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_kind_date">Date</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_kind_link">Link</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_kind_place">Place</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_cancel">Cancel</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_save">Save</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_remove">Remove Detail</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_confirm">This is right</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_invalid">That can’t be saved. Check the value.</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_price_name">Price</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_notes_name">Notes</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_due_name">Due</string>
+</resources>
