@@ -378,14 +378,17 @@ public object TripDayRows {
      * "Overlaps \(previous name)" per plan id: a timed plan that starts before the previous timed, not crossed-out plan (in
      * day order) ends. [plans] are in day order ([DayOrder]).
      */
-    public fun overlaps(plans: List<DayRowPlan>): Map<String, String> {
+    public fun overlaps(plans: List<DayRowPlan>): Map<String, String> = overlapping(plans).mapValues { "Overlaps ${it.value}" }
+
+    /** The name of the plan each overlapping plan runs into, by the later plan's id. */
+    public fun overlapping(plans: List<DayRowPlan>): Map<String, String> {
         val result = linkedMapOf<String, String>()
         var previous: DayRowPlan? = null
         for (plan in plans) {
             if (plan.start == null || plan.crossedOut) continue
             val before = previous
             val end = before?.let { it.end ?: it.start }
-            if (before != null && end != null && plan.start < end) result[plan.id] = "Overlaps ${before.name}"
+            if (before != null && end != null && plan.start < end) result[plan.id] = before.name
             previous = plan
         }
         return result

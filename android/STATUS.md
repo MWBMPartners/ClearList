@@ -368,6 +368,9 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
   - [ ] M14g Play pre-launch report clean.
   - [ ] M14h Only the launcher and Assistant can run the shortcut intents (security, found by the parity audit): `MainActivity` is exported, so any installed app can send `clearlist://shortcut/<Intent>` without `CATEGORY_BROWSABLE` and run the write intents (Add Items, Create List, Check Off), stopped only by the AI & Automation switches; `clearlist://addItems` is open the same way (on iOS too). Options: an activity alias for the shortcut intents that only the launcher and Assistant reach, or a per-install token in the shortcuts' intents. **Owner decision** on the approach.
 
+## ClearList V2 (docs/clearlist-v2/PLAN.md), off by default and offered in debug builds only
+- [x] P1 shell and Home: Home, Lists and Groups tabs behind `clearlist.v2.shell`, Home and its cards, Groups, Insights, Customise Home, links and widgets landing as before. Shared ranking with iOS (`ios/ClearlistTests/HomeFeedVectors.json`). Not run on a device or emulator. The Android shell has no rail or wide layout, so V2 adds none. As on iOS, "Pack for …" cards don't appear yet (nothing counts unpacked items).
+
 ## Unverified Android code
 (Code written without an SDK to compile it. Must be built and tested before ticking.)
 - **Widgets, phases 1 to 3 and Wear (device checks):** written with JVM, Robolectric and Roborazzi tests, which the build notes describe; no device has run any of it, and nothing has run over a real Data Layer. On a device: the widget picker, the Quick Settings tiles and the widgets' refresh across a day's boundaries; the Shopping notice's counts from a second phone and a sealed `live` push; the Now and Next and Event notices in each style; "Code for a Watch" once the switch is turned on; the Wear screens, tile and complications on a watch face; TalkBack on the widgets.

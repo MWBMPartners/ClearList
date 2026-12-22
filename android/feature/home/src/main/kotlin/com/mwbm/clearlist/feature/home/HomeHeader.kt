@@ -222,7 +222,11 @@ internal class QuickAddState(
  * the field emptied and kept focused.
  */
 @Composable
-private fun CompactQuickAdd(state: QuickAddState) {
+internal fun CompactQuickAdd(
+    state: QuickAddState,
+    /** V2's Home says "Add an item…" (ViewsDashboardView.swift:168). */
+    placeholder: String = stringResource(R.string.home_quick_add),
+) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val haptics = rememberClearlistHaptics()
@@ -275,7 +279,7 @@ private fun CompactQuickAdd(state: QuickAddState) {
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) {
                         BasicText(
-                            stringResource(R.string.home_quick_add),
+                            placeholder,
                             style = fieldStyle.copy(color = colors.textTertiary),
                         )
                     }

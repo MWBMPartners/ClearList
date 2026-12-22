@@ -38,6 +38,8 @@ public class SharedListAccountTransitions(
         // one it can see (iOS `forgetOpenRequests`, ServicesSupabaseManager.swift `prepareIdentityTransition`). A sign-in that opens a
         // list asks for it once the change is complete (SignInFlow).
         settings?.let { stored -> scope.launch { forgetOpenRequests(stored) } }
+        // Home's dismissals and most-used lists name the account's lists and items (iOS `HomeFeedStore.shared.forget()`).
+        settings?.let { stored -> scope.launch { HomeFeedStore.forget(stored) } }
         shoppingActivities()?.endAll()
     }
 

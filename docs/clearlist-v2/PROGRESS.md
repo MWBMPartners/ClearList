@@ -28,7 +28,8 @@ Phase 1 on iOS works on the simulator: 6 of 6 tab tests pass in all five styles,
 | `v2/projects` | P2-1 to P2-4 server, contract and `ProjectSummary` | Merged. 21 new server tests; full suite 2,009 of 2,009 run one at a time. 39 shared cases pass on Swift. Migration `20261223100000` not applied anywhere. Screens, sync and the Kotlin twin are left |
 | `v2/projects-ios` | Phase 2 on iOS: storage, sync, screens | Code and screens read, sound. Waiting for its UI test |
 | `v2/eval-bank` | P8-1 cases | Merged. 1,357 made-up cases, 405 held out; 30 of 30 tests pass and every deliberately wrong mock is caught. Text only, one author, not checked case by case. No model has run (B1) |
-| `v2/android-shell` | Phase 1 on Android | Running |
+| `v2/android-shell` | Phase 1 on Android | Merged after review. All affected tests pass on the merged branch. The merge restored three icon entries the branch had dropped and removed the double card in Tint. Not run on an emulator or phone |
+| `v2/android-shell-2` | Phase 1 on Android, what is left: wide layouts, largest text, right to left, TalkBack, an emulator run | Running |
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
 | `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Merged `1d05de674`. 238 checks pass on Swift, and a step marked done can now be reopened. 1,302 of 1,302 Kotlin rule tests pass on the merged branch. No screens or storage yet |
 | `v2/meals` | P6-1 to P6-4 storage, sync and server | Running |
@@ -57,3 +58,6 @@ Seen in the Phase 1 screenshots and kept for the Phase 8 accessibility pass:
 Found on `main` too: with Native in dark mode, iOS 27's glass bars draw our icons black on black (`AppStyledModifier`). Fix written on this branch, being tested.
 
 Phases 2 to 8: servers and rules under way (the table above). No screens yet except projects on iOS.
+
+## To do in Phase 7
+- "Pack for …" cards never show on Home, on either platform: `HomeTripFact.unpacked` is never set, because nothing says which list is a trip's packing list. Set it on both when the trip hub gets its packing list.

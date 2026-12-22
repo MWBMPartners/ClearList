@@ -6,7 +6,7 @@
     parallel; the words follow DESIGN.md §5.6). None promises an outcome the server can't guarantee (the TXT-02 rule,
     docs/gdpr/IMAGE_REDACTION.md:298): history is "shown for 30 days", never "deleted" or "erased".
 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Home's group card (§5.3 1). OWNER REVIEW. -->
     <plurals name="groups_list_count">
         <item quantity="one">%1$d list</item>
@@ -147,4 +147,21 @@
         <item quantity="one">Cleared %1$d ticked item</item>
         <item quantity="other">Cleared %1$d ticked items</item>
     </plurals>
+
+    <!-- V2's Groups tab (ViewsGroupsHomeView.swift). -->
+    <!-- ViewsGroupsHomeView.swift:52 -->
+    <string name="groups_home_title">Groups</string>
+    <!-- ViewsGroupsHomeView.swift:62 -->
+    <string name="groups_home_new">New Group</string>
+    <!-- ViewsGroupsHomeView.swift:101 -->
+    <string name="groups_home_summary" tools:ignore="PluralsCandidate">%1$s · %2$d left</string>
+    <!-- ViewsGroupsHomeView.swift:119 -->
+    <plurals name="groups_home_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <!-- ViewsGroupsHomeView.swift:135 -->
+    <string name="groups_home_empty_title">No Groups Yet</string>
+    <!-- ViewsGroupsHomeView.swift:136 -->
+    <string name="groups_home_empty_text">Keep a household\'s or a friend group\'s lists together, and share them all at once.</string>
 </resources>
