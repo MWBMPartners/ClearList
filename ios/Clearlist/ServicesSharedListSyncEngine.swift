@@ -3144,6 +3144,9 @@ final class SharedListSyncEngine: ObservableObject {
         // The link price (M9e): without it a baseline saved on an item last written by a pull would look like a
         // remote echo and never push.
         hasher.combine(item.linkPriceBaseline)
+        // V2's meals, as they are sent: likewise.
+        hasher.combine(ServerBounds.stored(item.mealJSON, limit: PlannedMeal.maxLength))
+        hasher.combine(ServerBounds.stored(item.mealShoppingJSON, limit: MealShoppingRecord.maxLength))
         return hasher.finalize()
     }
 

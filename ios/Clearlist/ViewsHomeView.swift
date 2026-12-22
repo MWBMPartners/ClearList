@@ -1707,6 +1707,8 @@ enum ListDeletion {
                        failed: @escaping (String) -> Void) -> Task<Void, Never>? {
         guard ListViewSafety.isAvailable(list, in: context) else { return nil }
         guard list.isSharedRemotely else {
+            // In V2 it doesn't take the recipes imported into it.
+            if V2Flags.shell() { RecipeLibrary.adopt(in: context) }
             // A personal trip takes its stops and their plans with it (M5 design 4.7).
             let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
             let doomed = list.isItinerary ? TripTreeEdits.subtree(of: list, in: all) : [list]

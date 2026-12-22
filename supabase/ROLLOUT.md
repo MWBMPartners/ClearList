@@ -2717,7 +2717,7 @@ Order of release:
 2. An app build that can store a meal. Before step 1, a row with a meal answers `PGRST204`; a row without one is the same
    request as today, so a build with V2 off works on either server.
 3. V2 on. Before that, deploy the CloudKit schema to Production (owner; Apple's CloudKit Console) with the new fields:
-   `CD_mealJSON`, `CD_mealRecipeID`, `CD_mealShoppingJSON` on `CD_ListItem`, and `CD_documentJSON`, `CD_sharedRevision` on
+   `CD_mealJSON` and `CD_mealShoppingJSON` on `CD_ListItem`, and `CD_documentJSON` and `CD_sharedRevision` on
    `CD_Recipe`. Without it, iCloud refuses the records that carry them.
 
 No Edge function changes or needs redeploying.

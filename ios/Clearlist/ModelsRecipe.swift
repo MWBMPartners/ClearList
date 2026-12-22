@@ -24,8 +24,16 @@ final class Recipe {
     var instructionsJSON: String = "[]"
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
+    /// ClearList V2: the structured recipe (`RecipeDocument.encoded()`), beside the fields above, which V1 goes on
+    /// reading. Nil until V2 reads or saves the recipe. Optional with a nil default, so older builds keep decoding.
+    /// CloudKit: deploy `CD_documentJSON` and `CD_sharedRevision` on `CD_Recipe` to Production before V2 is on.
+    var documentJSON: String? = nil
+    /// The revision of the author's copy on the server this device last saw (`clearlist_save_recipe`,
+    /// API_CONTRACT §15.3). Nil: never put on a shared project.
+    var sharedRevision: Int? = nil
 
-    /// The list this recipe was imported into. Nil for standalone/archived recipes.
+    /// The list this recipe was imported into. Nil for standalone/archived recipes, and for every recipe in V2's
+    /// library (`RecipeLibrary.adopt`): a list takes its recipes with it when it is deleted.
     var list: ClearList?
 
     init(
