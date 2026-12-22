@@ -276,8 +276,11 @@ class InboxContractVectorTest {
     fun `the endpoint matches the apps Supabase configuration`() {
         // The iOS endpoint, read from its source: the same function URL and the same public anon key.
         val swift = IosSources.swift("ServicesInboxUploader.swift")
-        val url = Regex("URL\\(string: \"([^\"]+/inbox-ingest)\"\\)").find(swift)?.groupValues?.get(1)
-        assertEquals(url, InboxEndpoint.PRODUCTION.url)
+        // The project's address is written out once, for the released app; only a debug build can be pointed elsewhere.
+        val release = swift.substringAfter("#if DEBUG").substringAfter("#else").substringBefore("#endif")
+        val project = Regex("static let project = \"(https://[^\"]+)\"").find(release)?.groupValues?.get(1)
+        val path = Regex("URL\\(string: \"\\\\\\(project\\)([^\"]+/inbox-ingest)\"\\)").find(swift)?.groupValues?.get(1)
+        assertEquals("$project$path", InboxEndpoint.PRODUCTION.url)
         assertTrue("\"${InboxEndpoint.PRODUCTION.anonKey}\"" in swift)
     }
 
