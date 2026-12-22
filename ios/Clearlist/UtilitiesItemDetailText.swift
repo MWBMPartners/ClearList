@@ -187,20 +187,22 @@ enum ItemDetailText {
     /// Signs that several currencies are written with.
     private static let sharedSigns = [("$", ["USD", "CAD", "AUD", "NZD", "HKD", "SGD", "MXN"]), ("¥", ["JPY", "CNY"]),
                                       ("￥", ["JPY", "CNY"]), ("kr", ["SEK", "NOK", "DKK", "ISK"]),
-                                      ("Rs", ["INR", "PKR", "LKR", "NPR"]), ("₨", ["INR", "PKR", "LKR", "NPR"])]
+                                      ("Rs", ["INR", "PKR", "LKR", "NPR"]), ("₨", ["INR", "PKR", "LKR", "NPR"]),
+                                      ("£", ["GBP", "EGP", "LBP", "SDG", "SYP"])]
 
-    /// The amounts a price of unsettled currency can be (§19.1, `amount`): in the person's own currency first, then in each
-    /// one its sign can mean. A currency that can't hold the amount ("8.40" in yen) isn't offered.
+    /// The amounts a price of unsettled currency can be (§19.1, `amount`): in each currency its sign can mean, the person's own
+    /// first when it is one; with no sign, in their own. A currency that can't hold the amount ("8.40" in yen) isn't offered.
     static func currencyOffers(_ field: ItemFacts.Field, own: String) -> [ItemFacts.Value] {
         guard case .text(let text) = field.value, let amount = field.extra["amount"]?.stringValue, ItemFacts.isDecimal(amount),
               let number = Decimal(string: amount, locale: Locale(identifier: "en_US_POSIX")) else { return [] }
         let parts = text.components(separatedBy: " / ")
         let per = parts.count > 1 ? parts.last : nil
         let words = parts[0].split { !($0.isLetter || $0.isCurrencySymbol) }.map(String.init)
-        var codes = [own]
-        for (sign, meant) in sharedSigns where words.contains(where: { sign.first!.isLetter ? $0 == sign : $0.contains(sign) }) {
-            codes += meant.filter { !codes.contains($0) }
+        var meant: [String] = []
+        for (sign, codes) in sharedSigns where words.contains(where: { sign.first!.isLetter ? $0 == sign : $0.contains(sign) }) {
+            meant += codes.filter { !meant.contains($0) }
         }
+        let codes = words.isEmpty ? [own] : meant.filter { $0 == own } + meant.filter { $0 != own }
         return codes.compactMap { code in
             var scaled = number * pow(10, MinorUnits.exponent(code)), whole = Decimal()
             NSDecimalRound(&whole, &scaled, 0, .plain)
