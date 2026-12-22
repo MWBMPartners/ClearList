@@ -250,9 +250,12 @@ private struct StyledCardModifier: ViewModifier {
 private struct AppStyledModifier: ViewModifier {
     func body(content: Content) -> some View {
         let theme = Theme.current
+        // Native's main text colour is the system's. Given as a colour, iOS 27's glass bars read it as it is in light mode:
+        // black icons on a dark bar. The system's own level looks the same and adapts.
+        let text = theme.style == .native ? AnyShapeStyle(.primary) : AnyShapeStyle(theme.text)
         content
             .font(.app(.body))
-            .foregroundStyle(theme.text, theme.textSecondary, theme.textTertiary)
+            .foregroundStyle(text, theme.textSecondary, theme.textTertiary)
             .tint(theme.accent)
     }
 }

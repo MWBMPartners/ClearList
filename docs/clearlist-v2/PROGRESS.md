@@ -59,5 +59,7 @@ Found on `main` too: with Native in dark mode, iOS 27's glass bars draw our icon
 
 Phases 2 to 8: servers and rules under way (the table above). No screens yet except projects on iOS.
 
+**22 Dec, 04:35 (iPhone 18 Pro simulator).** `testDark`, `testLargestText`, `testRightToLeft` and the quick add test pass in all five styles, and the screenshots were read. Fixed since the last run: Native's bar icons were black on black in dark mode (V1 has this too, so `main` needs the fix), Tint's list rows sat in a second card, and at the largest text size the quick add's list picker had no room. Still open for Phase 8, in V1's shared list row: long words split at the largest text sizes, and the chevron isn't mirrored right to left. The folding iPhone run is next.
+
 ## To do in Phase 7
 - "Pack for …" cards never show on Home, on either platform: `HomeTripFact.unpacked` is never set, because nothing says which list is a trip's packing list. Set it on both when the trip hub gets its packing list.

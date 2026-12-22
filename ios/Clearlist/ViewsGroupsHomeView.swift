@@ -34,7 +34,7 @@ struct GroupsHomeView: View {
         NavigationStack(path: $path) {
             Group {
                 if groups.isEmpty {
-                    emptyState(theme)
+                    ScrollView { emptyState(theme) }.defaultScrollAnchor(.center, for: .alignment)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 12) {
@@ -81,13 +81,19 @@ struct GroupsHomeView: View {
     @ToolbarContentBuilder
     private func newButton(_ theme: Theme) -> some ToolbarContent {
         #if canImport(UIKit)
-        if theme.style == .native || StyleBarPlacement.resolve(style: theme.style, verticalEdge: verticalBarEdge) == .bottom {
+        if theme.style == .native {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showNewGroup = true } label: { BarIcon("New Group", systemImage: "plus") }
                     .tint(theme.accent)
                     .accessibilityLabel("New Group")
                     .accessibilityIdentifier("groups-new")
             }
+        } else if StyleBarPlacement.resolve(style: theme.style, verticalEdge: verticalBarEdge) == .bottom {
+            ToolbarItem(placement: .topBarTrailing) {
+                StyleIconButton(systemName: "plus", label: "New Group") { showNewGroup = true }
+                    .accessibilityIdentifier("groups-new")
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
         #else
         ToolbarItem(placement: .automatic) { Button("New Group") { showNewGroup = true } }
@@ -132,7 +138,8 @@ struct GroupsHomeView: View {
     private func emptyState(_ theme: Theme) -> some View {
         VStack(spacing: 10) {
             Image(systemName: "person.2").appFont(size: 36).foregroundStyle(theme.textTertiary).accessibilityHidden(true)
-            Text("No Groups Yet").appFont(size: 22, weight: .bold).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+            Text("No Groups Yet").appFont(size: 22, weight: .bold).foregroundStyle(theme.text).multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
             Text("Keep a household's or a friend group's lists together, and share them all at once.")
                 .appFont(size: 15).foregroundStyle(theme.textSecondary).multilineTextAlignment(.center)
             Button { showNewGroup = true } label: {
