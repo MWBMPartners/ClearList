@@ -64,6 +64,7 @@ for (const [name, [status, type, message]] of [["no credit", NO_CREDIT[0]], ["a 
       for (const j of await jobs()) assert.deepEqual(j, { state: "pending", attempts: 0, last_error: j.last_error, later: true }, "kept, and no attempt used");
       assert.ok((await jobs()).every((j) => ["provider_account", "breaker_open"].includes(j.last_error)));
       for (const e of [first, second]) assert.equal((await w.importRow(e.import_id)).status, "queued", "never failed, never dropped");
+      for (const e of [first, second]) assert.equal((await w.importRow(e.import_id)).last_error, "ai_paused", "and the phone is told why it waits");
       // Captures of one pass are read side by side, so each may have asked once before the stop was seen; never more.
       const asked = seen.count;
       assert.ok(asked >= 1 && asked <= 2, `${asked} calls`);
@@ -84,6 +85,12 @@ for (const [name, [status, type, message]] of [["no credit", NO_CREDIT[0]], ["a 
       await w.db.query("UPDATE inbox_jobs SET run_after = now() - interval '1 second'");
       await w.pass();
       for (const e of [first, second]) assert.equal((await w.importRow(e.import_id)).status, "needs_review");
+      // A wait for another reason no longer says AI is paused.
+      const third = await w.submitText(owner, "Dentist check-up on 4 March at 9:30, Mill Lane practice");
+      await w.db.query("UPDATE inbox_imports SET status = 'processing', last_error = 'ai_paused' WHERE id = $1", [third.import_id]);
+      const leased = (await w.db.query("UPDATE inbox_jobs SET state = 'leased', lease_token = gen_random_uuid(), leased_until = now() + interval '1 minute', attempts = 1 WHERE import_id = $1 RETURNING id, lease_token", [third.import_id])).rows[0];
+      await w.db.query("SELECT inbox_defer_job($1, $2, 'storage_unavailable', 60)", [leased.id, leased.lease_token]);
+      assert.deepEqual([(await w.importRow(third.import_id)).status, (await w.importRow(third.import_id)).last_error], ["queued", null]);
     } finally { await w.db.close(); }
   });
 }
