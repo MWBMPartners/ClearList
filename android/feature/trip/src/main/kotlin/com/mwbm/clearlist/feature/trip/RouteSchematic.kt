@@ -52,10 +52,11 @@ internal class RouteSchematic(
         focus: DayMapFocus?,
         onSelect: (String) -> Unit,
         modifier: Modifier,
+        route: Boolean,
     ) {
         // A map is geography: west stays left in a right-to-left language, so the pins and the line share one left-to-right frame.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Schematic(pins, selected, accent, onSelect, modifier)
+            Schematic(pins, selected, accent, onSelect, modifier, route)
         }
     }
 
@@ -66,6 +67,7 @@ internal class RouteSchematic(
         accent: Color,
         onSelect: (String) -> Unit,
         modifier: Modifier,
+        route: Boolean,
     ) {
         val colors = ClearlistTheme.colors
         val density = LocalDensity.current
@@ -87,7 +89,7 @@ internal class RouteSchematic(
                     drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
                     y += step
                 }
-                if (screen.size >= 2) {
+                if (route && screen.size >= 2) {
                     val dash = 6.dp.toPx()
                     for ((from, to) in screen.zipWithNext()) {
                         drawLine(
@@ -104,23 +106,31 @@ internal class RouteSchematic(
             for ((pin, at) in pins.zip(screen)) {
                 val isSelected = pin.id == selected
                 val half = with(density) { (if (isSelected) 18.dp else 14.dp).toPx() }
-                val label = stringResource(R.string.day_map_pin_label, pin.number, pin.name)
+                val label =
+                    when {
+                        route -> stringResource(R.string.day_map_pin_label, pin.number, pin.name)
+                        pin.stay -> stringResource(R.string.stay_map_bed, pin.name)
+                        else -> stringResource(R.string.stay_map_plan, pin.number, pin.name)
+                    }
                 Box(
                     Modifier
                         // Absolute, not mirrored: the route is geography, and the line is drawn in the same screen coordinates.
                         .absoluteOffset { IntOffset((at.x - half).roundToInt(), (at.y - half).roundToInt()) }
-                        .clickable(role = Role.Button) { onSelect(pin.id) }
+                        // Where to stay's pins aren't buttons: tapping one would do nothing.
+                        .then(if (route) Modifier.clickable(role = Role.Button) { onSelect(pin.id) } else Modifier)
                         .clearAndSetSemantics {
                             testTag = "day-map-pin-${pin.id}"
                             contentDescription = label
-                            role = Role.Button
-                            onClick {
-                                onSelect(pin.id)
-                                true
+                            if (route) {
+                                role = Role.Button
+                                onClick {
+                                    onSelect(pin.id)
+                                    true
+                                }
                             }
                         },
                 ) {
-                    DayMapBadge(pin.number, accent, isSelected, pin.checked)
+                    if (pin.stay) StayMapBed(accent) else DayMapBadge(pin.number, accent, isSelected, pin.checked)
                 }
             }
             if (fallback) {
