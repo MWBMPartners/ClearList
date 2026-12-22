@@ -25,7 +25,7 @@
 -- share one body under two names.
 --
 -- Step A. Non-destructive: one flag, two nullable columns, two tables, seven new functions, four constraints widened, and
--- eleven functions edited in place (same signatures, security and grants). Each edit stops the migration if the text it looks
+-- twelve functions edited in place (same signatures, security and grants). Each edit stops the migration if the text it looks
 -- for is gone. No existing row changes.
 
 INSERT INTO public.clearlist_inbox_flags (key) VALUES ('universal') ON CONFLICT (key) DO NOTHING;
@@ -112,7 +112,8 @@ CREATE TRIGGER inbox_imports_understanding_minimise AFTER UPDATE OF body_purged_
   EXECUTE FUNCTION public.inbox_understandings_minimise();
 
 -- The newest reading the same person already has of the same content, made by the same model, prompt, schema and policy; null
--- when there is none. p_key: {model, prompt, schema, policy}. The owner and the hash come from the leased job's import.
+-- when there is none: {understanding, own}, own when it is this import's, which paid for it. p_key: {model, prompt, schema,
+-- policy}. The owner and the hash come from the leased job's import.
 CREATE FUNCTION public.inbox_worker_understood(p_job uuid, p_token uuid, p_key jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
@@ -121,7 +122,7 @@ DECLARE
 BEGIN
   v_job := public.clearlist_inbox_leased(p_job, p_token);
   RETURN (
-    SELECT u.understanding FROM public.inbox_imports i
+    SELECT jsonb_build_object('understanding', u.understanding, 'own', u.import_id = i.id) FROM public.inbox_imports i
     JOIN public.inbox_understandings u ON u.owner_id = i.owner_id AND u.content_hash = i.content_hash
     WHERE i.id = v_job.import_id AND u.understanding <> '{}'::jsonb AND u.model = p_key ->> 'model' AND u.prompt_version = p_key ->> 'prompt'
       AND u.schema_version = p_key ->> 'schema' AND u.policy_version = p_key ->> 'policy'
@@ -305,6 +306,14 @@ BEGIN
       DETAIL = json_build_object('state', v_action.state)::text;
   END IF;
   IF v_action.state NOT IN ('approved', 'applying') THEN$a$],
+    -- A correction changes the parts of an item.set_details, never whose they are: inbox_choose says the same.
+    ['public.inbox_decide(uuid, text, jsonb, integer)',
+     $a$    IF v_error IS NOT NULL THEN$a$,
+     $a$    IF v_error IS NULL AND v_action.kind = 'item.set_details'
+       AND lower(p_payload #>> '{target,item}') IS DISTINCT FROM lower(v_action.payload #>> '{target,item}') THEN
+      v_error := 'target.item is not the item this was proposed for.';
+    END IF;
+    IF v_error IS NOT NULL THEN$a$],
     -- 'keep' has no id, like a new trip, and is for an item.save only. 'item' is for an item.set_details, and nothing else is.
     ['public.inbox_choose(uuid, integer, uuid, jsonb, jsonb)',
      $a$NOT IN ('list', 'group', 'project', 'trip', 'newTrip')$a$, $a$NOT IN ('list', 'group', 'project', 'trip', 'newTrip', 'keep', 'item')$a$],

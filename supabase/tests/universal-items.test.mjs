@@ -207,6 +207,21 @@ test("item.set_details: the parts accepted, each against what the item holds now
   assert.deepEqual([mine.state, mine.destination.checked, mine.destination.shared], ["applying", false, false]);
 }));
 
+test("a correction changes the parts of a details proposal, never the item it is for (API_CONTRACT §19.6)", () => withDb(inboxDeviceFixture, async (f) => {
+  const item = randomUUID(), parts = [{ part: "fields", new: FACTS.fields[0], old: null }];
+  const { action } = await f.seedProposal(owner, { action: { kind: "item.set_details", payload: { new_ids: {}, target: { item, checked: true }, parts } } });
+  for (const target of [{ item: randomUUID(), checked: true }, { item: action.id, checked: false }]) {
+    const r = await f.decide(owner, action.id, "correct", action.version, { ...action.payload, target });
+    assert.deepEqual([r.ok, r.hint, r.detail], [false, "invalid_payload", "target.item is not the item this was proposed for."]);
+  }
+  const row = await f.actionRow(action.id);
+  assert.deepEqual([row.state, row.version, row.payload.target.item], ["proposed", action.version, item]);
+  // The parts are the person's to change, and an id is an id in either case.
+  const less = { ...action.payload, target: { item: item.toUpperCase(), checked: true }, parts: [] };
+  const r = await f.decide(owner, action.id, "correct", action.version, less);
+  assert.deepEqual([r.data.action.state, r.data.action.payload.parts], ["approved", []]);
+}));
+
 test("where a capture was started is kept as it was said, and gives nothing", () => withDb(queueFixture, async (f) => {
   await f.open();
   const origin = { kind: "list", id: randomUUID() };
@@ -232,9 +247,10 @@ test("the reading: the job's own person, content and versions only; emptied with
   };
   const first = await lease(owner);
   const read = async (job, over = {}) => (await f.must("inbox_worker_understood", { ...job.args, p_key: { ...key, ...over } })) ?? null;
+  const kept = (own) => ({ understanding: reading, own });
   assert.equal(await read(first), null);
   await f.must("inbox_worker_understand", { ...first.args, p_key: key, p_understanding: reading });
-  assert.deepEqual(await read(first), reading);
+  assert.deepEqual(await read(first), kept(true));
   assert.equal((await f.db.query("SELECT content_hash FROM inbox_understandings")).rows[0].content_hash, hash);
   for (const over of [{ model: "n" }, { prompt: "p2" }, { schema: "s2" }, { policy: "y2" }]) assert.equal(await read(first, over), null);
   await f.complete(first.job.job_id, first.job.lease_token, "needs_review");
@@ -243,7 +259,7 @@ test("the reading: the job's own person, content and versions only; emptied with
   assert.equal(await read(await lease(other)), null);
   await f.db.query("UPDATE inbox_imports SET status = 'dismissed' WHERE id = $1", [first.id]);
   const again = await lease(owner);
-  assert.deepEqual(await read(again), reading);
+  assert.deepEqual(await read(again), kept(false));
   assert.equal((await f.svc("inbox_worker_understood", { ...again.args, p_token: randomUUID(), p_key: key })).ok, false);
   assert.equal((await f.svc("inbox_worker_understand", { ...first.args, p_key: key, p_understanding: reading })).ok, false);
 

@@ -6,6 +6,7 @@ import type { StructuredData } from "../_shared/inbox/adapter.ts";
 import type { MessagesBody } from "../_shared/inbox/model.ts";
 import type { ItemDetails, VisibleTrip } from "../_shared/inbox/details.ts";
 import type { EntityView, ReconcileRecord, RefKey } from "../_shared/inbox/reconcile.ts";
+import type { GeneralSoFar } from "../_shared/inbox/router.ts";
 import type { Rule } from "../_shared/inbox/rules.ts";
 
 export interface RpcClient {
@@ -38,7 +39,7 @@ export type Json = Record<string, unknown>;
 
 /** What `inbox_worker_load` answers (only the fields the pipeline reads). */
 export type Loaded = {
-  job: { id: string; attempts: number; lane: "instant" | "overnight"; carry: Carry | null };
+  job: { id: string; attempts: number; lane: "instant" | "overnight"; carry: Carry | Kept | null };
   import: {
     id: string; owner_id: string; kind: "text" | "url" | "file"; channel: string; status: string; lane: string; content_hash: string;
     text_body: string | null; url: string | null; source: Json; captured_at: string | null; created_at: string;
@@ -75,6 +76,8 @@ export type OriginItem = { id: string; state: "ok" | "unknown" | "gone" | "view_
 
 /** What an overnight job keeps between the batch submit and the batch result (inbox_jobs.carry). */
 export type Carry = { v: 1; batch_id: string; custom_id: string; spend_id: number; state: unknown; model: string; worst_micro_usd: number };
+/** What a job waiting for another attempt keeps there instead (V2 UNI): what its paid calls have settled (router.ts). */
+export type Kept = { v: 1; general: GeneralSoFar };
 
 export type ActionRow = { ordinal: number; kind: string; payload: unknown; match: unknown; question: unknown; policy: "auto" | "review"; state: "proposed" | "approved" };
 export type ExtractionRow = {
@@ -136,7 +139,7 @@ export class WorkerStore {
   originItem(job: Pick<Job, "job_id" | "lease_token">): Promise<OriginItem | null> {
     return this.call("inbox_worker_item", { p_job: job.job_id, p_token: job.lease_token });
   }
-  understood(job: Pick<Job, "job_id" | "lease_token">, key: Record<string, string>): Promise<unknown> {
+  understood(job: Pick<Job, "job_id" | "lease_token">, key: Record<string, string>): Promise<{ understanding: unknown; own: boolean } | null> {
     return this.call("inbox_worker_understood", { p_job: job.job_id, p_token: job.lease_token, p_key: key });
   }
   understand(job: Pick<Job, "job_id" | "lease_token">, key: Record<string, string>, understanding: unknown): Promise<void> {
@@ -202,7 +205,7 @@ export class WorkerStore {
   }
 
   // The overnight lane.
-  setCarry(job: Pick<Job, "job_id" | "lease_token">, carry: Carry | null): Promise<void> {
+  setCarry(job: Pick<Job, "job_id" | "lease_token">, carry: Carry | Kept | null): Promise<void> {
     return this.call("inbox_worker_set_carry", { p_job: job.job_id, p_token: job.lease_token, p_carry: carry });
   }
   batchOpen(jobIds: string[]): Promise<string> { return this.call("inbox_worker_batch_open", { p_job_ids: jobIds }); }
