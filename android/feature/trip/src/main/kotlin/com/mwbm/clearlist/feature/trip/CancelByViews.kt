@@ -68,6 +68,17 @@ import java.util.Locale
 // A booking's cancel-by date on the plan's own page (ClearList V2 G1; iOS ViewsCancelByRow.swift): typed, changed or
 // cleared, with its time zone. Nothing is written before Save.
 
+/** The row's button; none where the person may only read the trip (iOS `CancelByRow.button`). */
+internal fun cancelByButton(
+    hasDate: Boolean,
+    canEdit: Boolean,
+): Int? =
+    when {
+        !canEdit -> null
+        hasDate -> R.string.cancel_by_change
+        else -> R.string.cancel_by_add
+    }
+
 @Composable
 internal fun CancelByControl(
     item: ListItem,
@@ -75,6 +86,7 @@ internal fun CancelByControl(
     zone: ZoneId,
     now: Instant,
     actions: TripHubActions,
+    canEdit: Boolean,
 ) {
     var editing by rememberSaveable(item.id) { mutableStateOf(false) }
     var said by remember(item.id) { mutableStateOf<Int?>(null) }
@@ -82,8 +94,9 @@ internal fun CancelByControl(
     var ask by remember(item.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val stored = item.cancelBy
+    val title = cancelByButton(stored != null, canEdit) ?: return
     HubAction(
-        stringResource(if (stored == null) R.string.cancel_by_add else R.string.cancel_by_change),
+        stringResource(title),
         "clock",
         "plan-cancel-by-edit",
     ) { editing = true }

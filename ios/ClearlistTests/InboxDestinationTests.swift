@@ -35,6 +35,8 @@ final class ChoiceServer: InboxTransport {
     var missing = false
     /// The server has `inbox_mark_reviewed` (20261231100000).
     var reviews = true
+    /// A correction is approved and then claimed and applied by the device, not only closed.
+    var applies = false
     private(set) var calls: [(name: String, body: [String: Any])] = []
     var failures: [String: Error] = [:]
     var onCall: ((String) -> Void)?
@@ -48,6 +50,11 @@ final class ChoiceServer: InboxTransport {
         let row = Row(kind: kind, payload: payload, apply: apply, details: details)
         rows[row.id] = row
         return row.id
+    }
+
+    private static func json(_ value: Any) -> InboxJSON? {
+        guard JSONSerialization.isValidJSONObject(value), let data = try? JSONSerialization.data(withJSONObject: value) else { return nil }
+        return try? JSONDecoder().decode(InboxJSON.self, from: data)
     }
 
     private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
@@ -107,6 +114,8 @@ final class ChoiceServer: InboxTransport {
             let wanted = body["p_destination"] as! [String: Any]
             if r.claimDevice == device, r.state == "applying" || r.state == "applied" { return answer(id) }
             guard r.version == body["p_version"] as? Int else { return refuse("stale_version") }
+            // As the server: a choice with corrections is a `correct` of the action, then the choice.
+            if let corrected = body["p_payload"].flatMap(Self.json) { (r.payload, r.apply) = (corrected, nil) }
             r.destination = wanted.merging(["shared": false, "checked": false]) { _, new in new }
             r.askedAgain = nil
             r.state = "applying"
@@ -135,6 +144,27 @@ final class ChoiceServer: InboxTransport {
             r.claimDevice = nil
             r.version += 1
             rows[id] = r
+            return answer(id)
+        case "inbox_decide" where applies && body["p_decision"] as? String == "correct":
+            guard let id, var r = rows[id], let corrected = body["p_payload"].flatMap(Self.json) else { return refuse("not_found") }
+            guard r.version == body["p_version"] as? Int else { return refuse("stale_version") }
+            r.payload = corrected
+            r.state = "approved"
+            r.version += 1
+            rows[id] = r
+            return answer(id)
+        case "inbox_claim_apply" where applies:
+            guard let id, rows[id] != nil else { return refuse("not_found") }
+            rows[id]?.state = "applying"
+            rows[id]?.claimDevice = device
+            rows[id]?.version += 1
+            return answer(id)
+        case "inbox_ack_applied" where applies:
+            guard let id, rows[id] != nil else { return refuse("not_found") }
+            rows[id]?.state = "applied"
+            rows[id]?.applied = body["p_applied"] as? [String: String]
+            rows[id]?.claimDevice = nil
+            rows[id]?.version += 1
             return answer(id)
         case "inbox_mark_reviewed" where reviews, "inbox_decide":
             guard let id, var r = rows[id] else { return refuse("not_found") }
@@ -688,7 +718,7 @@ private struct Concert {
     }
 
     /// A trip with "Hotel Avenida" on it, then a confirmation with that stay on another night and a flight not on the trip.
-    private func stayAndFlight(_ rig: Rig) async throws -> (action: UUID, flight: InboxJSON) {
+    private func stayAndFlight(_ rig: Rig, flightReference: String = "QX7RTZ") async throws -> (action: UUID, flight: InboxJSON) {
         let trip = rig.phone.makeTrip("Lisbon", place: "Lisbon", from: "2027-03-11", to: "2027-03-14")
         let plan = ListItem(name: "Hotel Avenida", sortOrder: 0)
         plan.bookingRef = "HTL-99"
@@ -697,12 +727,12 @@ private struct Concert {
         trip.items.append(plan)
         try rig.phone.context.save()
         let stay = UUID(), flight = UUID()
-        let flightPlan: InboxJSON = ["kind": "flight", "title": "BA 501 to Lisbon", "start_date": "2027-03-11", "reference": "QX7RTZ"]
+        let flightPlan: InboxJSON = ["kind": "flight", "title": "BA 501 to Lisbon", "start_date": "2027-03-11", "reference": .string(flightReference)]
         let payload: InboxJSON = ["new_ids": ["plans": [text(stay), text(flight)]],
                                   "plans": [["kind": "hotel", "title": "Hotel Avenida", "start_date": "2027-03-12", "reference": "HTL-99"], flightPlan]]
         let details: InboxJSON = ["type": "travel", "facts": [
             ["plan": text(stay), "type": "hotel", "title": "Hotel Avenida", "startDate": "2027-03-12", "reference": "HTL-99"],
-            ["plan": text(flight), "type": "flight", "title": "BA 501", "number": "BA501", "startDate": "2027-03-11", "reference": "QX7RTZ"],
+            ["plan": text(flight), "type": "flight", "title": "BA 501", "number": "BA501", "startDate": "2027-03-11", "reference": .string(flightReference)],
         ]]
         let action = rig.server.add("trip.add_plans", payload, details: details)
         await rig.store.refresh()
@@ -740,6 +770,43 @@ private struct Concert {
         _ = await rig.store.decide(rig.action(id), .dismiss)
         #expect(rig.server.count("inbox_mark_reviewed") == 1 && rig.server.count("inbox_decide") == 0)
         #expect(rig.store.bookingAnswers().answers(for: id).isEmpty)
+    }
+
+    /// Both ways of filing: confirming (the device applies the correction) and choosing the trip.
+    @Test(arguments: [false, true]) func undoingAfterOnlyTheNewPlanWasAddedRemovesJustThat(chosen: Bool) async throws {
+        let rig = try Rig()
+        rig.server.applies = true
+        // The flight shares the stay's reference: it is added all the same, and Undo still knows it from the stay.
+        let (id, _) = try await stayAndFlight(rig, flightReference: "HTL-99")
+        let trip = try #require(rig.phone.all(ClearList.self).first)
+        let stay = try #require(rig.items.first)
+
+        // Accept the stay's new night, as the sheet does.
+        let request = try #require(rig.store.bookingReview(for: rig.action(id))?.request)
+        let lists = rig.phone.all(ClearList.self)
+        let input = TripBookingEdits.input(stay, captured: request.captured, sentAt: request.sentAt, said: request.said, in: lists)
+        let change = try #require(BookingPlan.compare(input).result.changes.first)
+        try TripBookingEdits.accept([change], input, on: stay, remembers: false, in: lists, context: rig.phone.context)
+        let part = try #require(rig.store.bookingReview(for: rig.action(id)) == nil ? nil : "\(stay.id.uuidString.lowercased())|start|\(change.new)")
+        rig.store.bookingAnswers().record(part, accepted: true, for: id)
+        #expect(stay.dayDate == "2027-03-12")
+
+        if chosen {
+            _ = await rig.store.choose(rig.action(id), place(trip, "trip"))
+        } else {
+            _ = await rig.store.decide(rig.action(id), .confirm)
+        }
+        #expect(rig.action(id).state == "applied")
+        #expect(Set(rig.items.map(\.name)) == ["Hotel Avenida", "BA 501 to Lisbon"])
+
+        _ = await rig.store.undo(rig.action(id))
+        #expect(rig.items.map(\.name) == ["Hotel Avenida"])
+        #expect(stay.dayDate == "2027-03-12", "an accepted change is the person's, not the filing's")
+        #expect(rig.phone.all(ClearList.self).map(\.id) == [trip.id])
+
+        _ = await rig.store.undo(rig.action(id))
+        #expect(rig.items.map(\.name) == ["Hotel Avenida"] && stay.dayDate == "2027-03-12")
+        #expect(rig.phone.all(ClearList.self).map(\.id) == [trip.id])
     }
 
     // MARK: Learning

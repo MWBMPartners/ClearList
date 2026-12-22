@@ -83,8 +83,8 @@ class InboxDestinationTest {
     private class ChoiceServer : InboxTransport {
         class Row(
             val kind: String,
-            val payload: JsonObject,
-            val apply: JsonObject? = null,
+            var payload: JsonObject,
+            var apply: JsonObject? = null,
             val details: JsonObject? = null,
         ) {
             val id: UUID = UUID.randomUUID()
@@ -107,6 +107,9 @@ class InboxDestinationTest {
         var onCall: (suspend (String) -> Unit)? = null
         /** A server with §15.7; without it the call is `404 PGRST202`. */
         var reviews = true
+
+        /** A correction is approved and then claimed and applied by the device, not only closed. */
+        var applies = false
         var levels = """[{"type":"travel","level":null,"can_file":true}]"""
 
         fun count(name: String) = calls.count { it.first == name }
@@ -205,6 +208,11 @@ class InboxDestinationTest {
                     if (row == null) return refuse("not_found")
                     if (row.claimDevice == device && row.state in listOf("applying", "applied")) return answer(row)
                     if (row.version != (body["p_version"] as JsonPrimitive).intOrNull) return refuse("stale_version")
+                    // As the server: a choice with corrections is a `correct` of the action, then the choice.
+                    (body["p_payload"] as? JsonObject)?.let {
+                        row.payload = it
+                        row.apply = null
+                    }
                     row.destination =
                         JsonObject(
                             body.getValue("p_destination").jsonObject +
@@ -240,11 +248,33 @@ class InboxDestinationTest {
                     row.version += 1
                     answer(row)
                 }
+                "inbox_claim_apply" -> {
+                    if (row == null || !applies) return missingReply
+                    row.state = "applying"
+                    row.claimDevice = device
+                    row.version += 1
+                    answer(row)
+                }
+                "inbox_ack_applied" -> {
+                    if (row == null || !applies) return missingReply
+                    row.state = "applied"
+                    row.applied = body["p_applied"] as? JsonObject
+                    row.claimDevice = null
+                    row.version += 1
+                    answer(row)
+                }
                 "inbox_mark_reviewed", "inbox_decide" -> {
                     if (name == "inbox_mark_reviewed" && !reviews) return missingReply
                     if (row == null) return refuse("not_found")
                     if (row.version != (body["p_version"] as JsonPrimitive).intOrNull) return refuse("stale_version")
-                    row.state = "dismissed"
+                    val corrected = body["p_payload"] as? JsonObject
+                    if (applies && string("p_decision") == "correct" && corrected != null) {
+                        row.payload = corrected
+                        row.apply = null
+                        row.state = "approved"
+                    } else {
+                        row.state = "dismissed"
+                    }
                     row.version += 1
                     answer(row)
                 }
@@ -503,13 +533,56 @@ class InboxDestinationTest {
             assertTrue(rig.store.bookingAnswers("$id").isEmpty())
         }
 
-    private fun hotelAndFlight(plans: List<UUID>) =
+    /** Both ways of filing: confirming (the device applies the correction) and choosing the trip. */
+    @Test
+    fun undoingAfterOnlyTheNewPlanWasAddedByConfirmingRemovesJustThat() = undoAfterNewPlansOnly(chosen = false)
+
+    @Test
+    fun undoingAfterOnlyTheNewPlanWasAddedByChoosingRemovesJustThat() = undoAfterNewPlansOnly(chosen = true)
+
+    private fun undoAfterNewPlansOnly(chosen: Boolean) =
+        runTest {
+            val rig = Rig(this)
+            rig.server.applies = true
+            val trip = rig.phone.makeTrip("Lisbon", "Lisbon", "2026-12-20", "2026-12-23", plan = "Hotel Avenida" to "HTL-99")
+            // The flight shares the stay's reference: it is added all the same, and Undo still knows it from the stay.
+            val shared = JsonObject(flightPlan + ("reference" to JsonPrimitive("HTL-99")))
+            val fixture = tripAction(listOf(hotelPlan, shared))
+            val id = rig.server.add("trip.add_plans", fixture.payload, details = hotelAndFlight(fixture.planIds, "HTL-99")).id
+
+            rig.store.refresh()
+            // An accepted change, as the sheet records and writes it.
+            // The stay has a day, the one the flight is on: the flight must not be taken for the stay.
+            rig.phone.lists.edit(trip.key) { saveItem(rig.itemsOf(trip).single().copy(dayDate = "2026-12-20")) }
+            val stay = rig.itemsOf(trip).single()
+            val part = assertNotNull(rig.store.bookingReview(rig.action(id))).review.open.first()
+            rig.store.answerBooking("$id", part, true)
+            rig.phone.lists.edit(trip.key) { saveItem(stay.copy(notes = "changed as accepted")) }
+
+            if (chosen) {
+                done(rig.store.choose(rig.action(id), Destination(false, "trip", trip.id.toString())))
+            } else {
+                rig.store.decide(rig.action(id), InboxDecision.Confirm)
+            }
+            assertEquals("applied", rig.action(id).state)
+            assertEquals(setOf("Hotel Avenida", "BA 501 to Lisbon"), rig.itemsOf(trip).map { it.name }.toSet())
+
+            repeat(2) {
+                rig.store.undo(rig.action(id))
+                val left = rig.itemsOf(trip).single()
+                assertEquals("Hotel Avenida", left.name)
+                assertEquals("changed as accepted", left.notes)
+                assertEquals(1, rig.items().size)
+            }
+        }
+
+    private fun hotelAndFlight(plans: List<UUID>, flightReference: String = "QX7RTZ") =
         Json
             .parseToJsonElement(
                 """
                 {"type":"travel","facts":[
                   {"plan":"${plans[0]}","type":"hotel","title":"Hotel Avenida","startDate":"2026-12-21","reference":"HTL-99"},
-                  {"plan":"${plans[1]}","type":"flight","title":"BA 501","number":"BA501","startDate":"2026-12-20","reference":"QX7RTZ"}]}
+                  {"plan":"${plans[1]}","type":"flight","title":"BA 501","number":"BA501","startDate":"2026-12-20","reference":"$flightReference"}]}
                 """,
             ).jsonObject
 

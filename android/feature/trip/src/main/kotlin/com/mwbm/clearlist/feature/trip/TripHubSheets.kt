@@ -809,7 +809,7 @@ internal fun BookingPlanRows(
                 style = appText(13f, ClearlistTheme.colors.textSecondary),
             )
         }
-        if (canEdit) CancelByControl(item, facts.zone(stop), ui.now, actions)
+        CancelByControl(item, facts.zone(stop), ui.now, actions, canEdit)
         if (offered) {
             HubAction(stringResource(R.string.booking_change_compare), "doc.on.doc", "plan-compare-booking", onCompare)
         }
