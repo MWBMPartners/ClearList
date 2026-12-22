@@ -3581,6 +3581,8 @@ Sorted keys, no spaces, empty lists left out. Codec: iOS and Android `StayDraft`
 | filed from the inbox | the item's `booking` and `sent_at` (§15.1); only the person who filed it has them | `remembers: false` |
 | added another way | `bookingSaidJSON` / `bookingSaidJson`, on this device (iOS: and the person's iCloud). **Never sent to the server** | `remembers: true` |
 
+When the inbox files a plan it also writes the booking's `cancelByText` (§15.1 `cancel_by`, first plan only) and, on that device, `bookingSaidJSON` (the plan's facts and `sent_at`), so a later message has something to compare with without the server: `InboxBooking.stamp`, `InboxBookingVectors.json`. A proposed confirmation about a plan already on a trip offers the Booking Changes sheet (`InboxBooking`, `bookingRequest`); the device keeps the newer of the server's `said` and its own.
+
 With neither, a difference may be the person's own edit: the comparison says so, and the app asks.
 
 ### 18.5 What the screens call
