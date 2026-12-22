@@ -31,6 +31,8 @@ public data class WatchState(
     val style: AppStyle = AppStyle.NATIVE,
     /** The next plans, at most four. */
     val nowNext: List<WatchNowNext> = emptyList(),
+    /** The cooking step in hand on the phone; null when nothing is cooking. Read only here. */
+    val cooking: CookingGlance? = null,
     /** Changes made on the watch the phone hasn't answered for yet (ticks, adds, reviews). */
     val queued: Int = 0,
 ) {
@@ -90,6 +92,7 @@ public class WatchSession(
                 groceryListId = cache.groceryListId(),
                 style = cache.style(),
                 nowNext = cache.nowNext(),
+                cooking = cache.cooking(),
                 queued = queuedCount(),
             )
         }
@@ -317,6 +320,7 @@ public class WatchSession(
                         isReadyForChanges = false,
                         style = AppStyle.NATIVE,
                         nowNext = emptyList(),
+                        cooking = null,
                         queued = 0,
                     )
                 }
@@ -336,7 +340,8 @@ public class WatchSession(
             val nowNext = context.decodedNowNext()
             cache.writeLists(lists, scope)
             cache.writeGroceryListId(context.groceryListId, scope)
-            cache.writeLook(context.style, nowNext, scope)
+            val cooking = CookingGlance.decode(context.cooking)
+            cache.writeLook(context.style, nowNext, scope, cooking)
             mutableState.update {
                 it.copy(
                     lists = shown(),
@@ -344,6 +349,7 @@ public class WatchSession(
                     isReadyForChanges = activated,
                     style = context.appStyle(),
                     nowNext = nowNext,
+                    cooking = cooking,
                     queued = queuedCount(),
                 )
             }

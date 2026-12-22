@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.featureslogic.HomeFeedFacts
 import com.mwbm.clearlist.core.featureslogic.NowNextEntries
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.model.ProjectType
+import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.network.ProjectWire
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,9 @@ public class HomeFactsFeed(
     private val io: CoroutineDispatcher = Dispatchers.Default,
     private val meals: (scope: String) -> Flow<MealRows> = { flowOf(MealRows()) },
     private val projectLinks: Flow<Map<UUID, ProjectWire.Links>> = flowOf(emptyMap()),
+    private val recipes: (scope: String) -> Flow<List<Recipe>> = { flowOf(emptyList()) },
+    /** When each recipe was last cooked on this device ([HomeFeedPrefs.cooked]). */
+    private val cooked: Flow<Map<String, Instant>> = flowOf(emptyMap()),
 ) {
     /**
      * The facts as of each moment [now] gives, and after each change. Saves come in bursts (sync, a shopping trip): after the
@@ -54,7 +58,9 @@ public class HomeFactsFeed(
             combine(
                 widgetData.map { it.accountScope }.distinctUntilChanged().flatMapLatest { meals(it) },
                 projectLinks,
-            ) { rows, links -> Meals(rows, links) }
+                widgetData.map { it.accountScope }.distinctUntilChanged().flatMapLatest { recipes(it) },
+                cooked.distinctUntilChanged(),
+            ) { rows, links, saved, log -> Meals(rows, links, saved, log) }
         val read =
             combine(
                 widgetData,
@@ -83,6 +89,8 @@ public class HomeFactsFeed(
     private class Meals(
         val rows: MealRows,
         val links: Map<UUID, ProjectWire.Links>,
+        val recipes: List<Recipe>,
+        val cooked: Map<String, Instant>,
     )
 
     private fun collect(
@@ -100,8 +108,10 @@ public class HomeFactsFeed(
         val plans = mealLists.filter { it.isProject && it.projectKind == ProjectType.MEAL_PLAN }
         val serverLinks =
             planned.links.mapValues { (_, found) -> found.links.filter { it.state == ProjectWire.Link.State.OPEN }.map { it.id } }
+        val meals = HomeFacts.meals(plans, planned.rows.items)
         return HomeFeedFacts(
-            meals = HomeFacts.meals(plans, planned.rows.items),
+            meals = meals,
+            recipes = HomeFacts.cookedRecipes(meals, planned.recipes, planned.cooked, now, zone),
             mealShopping = HomeFacts.mealShopping(plans, planned.rows.items, mealLists.mapTo(HashSet()) { it.id }, serverLinks),
             lists = data.lists,
             nowNext = NowNextEntries.of(rows.nowNext.plans, rows.nowNext.trips, now.epochSecond, locale),

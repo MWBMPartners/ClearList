@@ -3,6 +3,8 @@ package com.mwbm.clearlist.di
 import com.mwbm.clearlist.BuildConfig
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.AnalyticsStore
+import com.mwbm.clearlist.core.data.KitchenSource
 import com.mwbm.clearlist.core.data.HomeFactsFeed
 import com.mwbm.clearlist.core.data.HomeFeedStore
 import com.mwbm.clearlist.core.data.ListRepository
@@ -57,6 +59,7 @@ object HomeModule {
         purchases: PurchaseHistoryStore,
         settings: AppSettings,
         engine: SharedListSyncEngine,
+        homeStore: HomeFeedStore,
     ): HomeFactsFeed =
         HomeFactsFeed(
             widgetData = widgetLists.scoped,
@@ -67,7 +70,21 @@ object HomeModule {
             smartSuggestions = settings.flow(AppSetting.SMART_SUGGESTIONS),
             meals = store::mealRows,
             projectLinks = engine.projectLinks.links,
+            recipes = store::recipes,
+            cooked = homeStore.prefs.map { it.cooked },
         )
+
+    /** What the kitchen hints are worked out from (ClearList V2 G3). */
+    @Provides
+    @Singleton
+    fun kitchenSource(
+        purchases: PurchaseHistoryStore,
+        receipts: AnalyticsStore,
+        store: ListStore,
+        engine: SharedListSyncEngine,
+        settings: AppSettings,
+        clock: Clock,
+    ): KitchenSource = KitchenSource(purchases, receipts, store, engine, { settings[AppSetting.CURRENCY_CODE] }, clock)
 
     /** Ask ClearList's reads and writes on this device. */
     @Provides

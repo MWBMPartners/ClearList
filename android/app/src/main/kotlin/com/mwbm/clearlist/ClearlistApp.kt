@@ -33,6 +33,7 @@ import com.mwbm.clearlist.di.ApplicationScope
 import com.mwbm.clearlist.feature.inbox.InboxOriginals
 import com.mwbm.clearlist.feature.settings.removeStaleInboxExports
 import com.mwbm.clearlist.shortcuts.LauncherShortcuts
+import com.mwbm.clearlist.startup.CookingSurface
 import com.mwbm.clearlist.widget.WidgetUpdates
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -89,6 +90,8 @@ class ClearlistApp : Application() {
 
     @Inject lateinit var cookingLauncher: CookingLauncher
 
+    @Inject lateinit var cookingSurface: CookingSurface
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -128,6 +131,8 @@ class ClearlistApp : Application() {
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
         followCooking()
+        // The step in hand away from the cooking screen, and what was cooked.
+        cookingSurface.follow()
         // The kinds of notification, each with its own switch in Android's settings.
         ClearlistNotifications.createChannels(this)
         // Due reminders follow the lists from now on: a ticked, deleted or given-away item's goes.
@@ -144,9 +149,9 @@ class ClearlistApp : Application() {
         // (a store-arrival relaunch included): Android drops them with cleared data or Play services' own.
         scope.launch { location.register() }
         // The launcher's shortcuts follow AI & Automation (iOS's intents refuse while it's off).
-        launcherShortcuts.follow(scope)
+        launcherShortcuts.follow(scope, v2Switch.on, widgetLists.scoped)
         // A paired watch gets the widget's lists as they change (iOS sends the Watch its App Group snapshot).
-        watchCompanion.follow(widgetLists.scoped, scope, WatchLooks.flow(settings, nowNextFeed.data))
+        watchCompanion.follow(widgetLists.scoped, scope, WatchLooks.flow(settings, nowNextFeed.data), cookingSurface.glance)
     }
 
     /**

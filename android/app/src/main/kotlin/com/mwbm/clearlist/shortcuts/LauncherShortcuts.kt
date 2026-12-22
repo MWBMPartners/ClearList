@@ -13,8 +13,17 @@ import com.mwbm.clearlist.R
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppIntent
 import com.mwbm.clearlist.core.data.AppShortcuts
+import com.mwbm.clearlist.core.data.ScopedWidgetData
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -31,26 +40,86 @@ class LauncherShortcuts(
     /** Where the launcher is told (each call is a binder call to the system). */
     private val io: CoroutineDispatcher,
 ) {
-    /** Follows AI & Automation from now on. */
-    fun follow(scope: CoroutineScope) {
-        scope.launch { AppShortcuts.refusals(ai).collect { refusals -> withContext(io) { publish(refusals) } } }
+    /**
+     * Follows AI & Automation from now on, and with ClearList V2 on, the pinned lists: "Show today" and "Open a list"
+     * (iOS `ShowTodayIntent` and `OpenNamedListIntent`), which only open the app where asked.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun follow(
+        scope: CoroutineScope,
+        v2: Flow<Boolean> = flowOf(false),
+        lists: Flow<ScopedWidgetData> = emptyFlow(),
+    ) {
+        val pinned =
+            v2.distinctUntilChanged().flatMapLatest { on ->
+                if (!on) {
+                    flowOf(null)
+                } else {
+                    lists.map { scoped -> scoped.data.lists.filter { it.isPinned }.take(PINNED_LISTS).map { it.id to it.name } }
+                }
+            }
+        scope.launch {
+            combine(AppShortcuts.refusals(ai), pinned.distinctUntilChanged(), ::Pair).collect { (refusals, shown) ->
+                withContext(io) { publish(refusals, shown) }
+            }
+        }
     }
 
     /** Publishes the shortcuts allowed and turns off the others, given each one's refusal (null while it's allowed). */
-    fun publish(refusals: Map<AppIntent, String?>) {
+    fun publish(
+        refusals: Map<AppIntent, String?>,
+        /** The pinned lists' ids and names with V2 on; null with it off. */
+        pinned: List<Pair<String, String>>? = null,
+    ) {
         val allowed = AppShortcuts.DYNAMIC.filter { refusals[it] == null }
-        val shortcuts = allowed.mapIndexed { rank, intent -> shortcut(intent, rank) }
+        val today =
+            listOfNotNull(
+                pinned?.let {
+                    link(TODAY_ID, context.getString(R.string.shortcut_show_today), "clearlist://today", 0)
+                },
+            )
+        val opens =
+            pinned.orEmpty().mapIndexed { index, (id, name) ->
+                val rank = today.size + allowed.size + index
+                link(LIST_PREFIX + id, name, "clearlist://list?id=$id", rank)
+            }
+        val shortcuts = today + allowed.mapIndexed { rank, intent -> shortcut(intent, today.size + rank) } + opens
         // A pinned copy turned off before comes back first: a disabled shortcut isn't published again.
         if (shortcuts.isNotEmpty()) ShortcutManagerCompat.enableShortcuts(context, shortcuts)
         // Android limits how often an app in the background may set them, and the app starts in the background for an
         // alarm or a push: they're set only when they change.
         val published = ShortcutManagerCompat.getDynamicShortcuts(context).sortedBy { it.rank }.map { it.id }
-        if (published != allowed.map { it.id }) ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+        val wanted = shortcuts.map { it.id }
+        val renamed =
+            ShortcutManagerCompat.getDynamicShortcuts(context).any { old ->
+                shortcuts.any { it.id == old.id && it.shortLabel.toString() != old.shortLabel.toString() }
+            }
+        if (published != wanted || renamed) ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+        // A list that left (unpinned, signed out, V2 off) takes its pinned copy's name with it.
+        val gone = published.filter { (it == TODAY_ID || it.startsWith(LIST_PREFIX)) && it !in wanted }
+        if (gone.isNotEmpty()) {
+            ShortcutManagerCompat.disableShortcuts(context, gone, context.getString(R.string.shortcut_gone))
+        }
         refusals.entries
             .filter { it.value != null }
             .groupBy({ it.value!! }, { it.key.id })
             .forEach { (refusal, ids) -> ShortcutManagerCompat.disableShortcuts(context, ids, refusal) }
     }
+
+    private fun link(
+        id: String,
+        label: String,
+        uri: String,
+        rank: Int,
+    ): ShortcutInfoCompat =
+        ShortcutInfoCompat
+            .Builder(context, id)
+            .setShortLabel(label)
+            .setLongLabel(label)
+            .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_read_grocery_list))
+            .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(uri), context, MainActivity::class.java))
+            .setRank(rank)
+            .build()
 
     /** A shortcut or App Action ran [intent]: the launcher ranks the shortcut for it. */
     fun reportUsed(intent: AppIntent) {
@@ -80,6 +149,10 @@ class LauncherShortcuts(
     )
 
     companion object {
+        const val TODAY_ID = "ShowToday"
+        const val LIST_PREFIX = "list:"
+        private const val PINNED_LISTS = 2
+
         val LOOKS: Map<AppIntent, Look> =
             mapOf(
                 AppIntent.START_SHOPPING to

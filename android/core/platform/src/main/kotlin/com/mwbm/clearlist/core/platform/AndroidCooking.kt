@@ -9,7 +9,9 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import com.mwbm.clearlist.core.data.cooking.CookingAlerts
+import com.mwbm.clearlist.core.featureslogic.CookAlert
 import com.mwbm.clearlist.core.featureslogic.CookClock
+import com.mwbm.clearlist.core.featureslogic.CookControl
 
 /**
  * The cooking timers as AlarmManager alarms on the clock since boot, so a change of the phone's time or zone moves none.
@@ -63,11 +65,35 @@ public class AlarmManagerCookingAlerts(
     }
 
     override fun post(id: String) {
-        ClearlistNotifications.postCookingTimer(context, id)
+        val step = id.removePrefix(CookAlert.PREFIX)
+        ClearlistNotifications.postCookingTimer(context, id, control(context, receiver, CookControl.Action.DONE, step))
     }
 
     public companion object {
         public const val ACTION: String = "com.mwbm.clearlist.COOKING_TIMER"
+
+        /** A notification's button: [EXTRA_CONTROL] is a [CookControl.Action], [EXTRA_STEP] the step it was drawn for. */
+        public const val CONTROL: String = "com.mwbm.clearlist.COOKING_CONTROL"
+        public const val EXTRA_CONTROL: String = "control"
+        public const val EXTRA_STEP: String = "step"
+
+        /** A button that taps [step] in the app's process, so a late press never lands on another one. */
+        public fun control(
+            context: Context,
+            receiver: Class<out BroadcastReceiver>,
+            action: CookControl.Action,
+            step: String,
+        ): PendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                Intent(context, receiver)
+                    .setAction(CONTROL)
+                    .setData(Uri.fromParts("clearlist-cook-control", "${action.raw}:$step", null))
+                    .putExtra(EXTRA_CONTROL, action.raw)
+                    .putExtra(EXTRA_STEP, step),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
     }
 }
 

@@ -24,6 +24,8 @@ public data class HomeFeedPrefs(
     val snoozed: Map<String, Instant> = emptyMap(),
     /** By lowercase list id. */
     val opens: Map<String, List<Instant>> = emptyMap(),
+    /** When each recipe was last cooked here, by its title lowercased and trimmed ([StockEstimate.key]). */
+    val cooked: Map<String, Instant> = emptyMap(),
 ) {
     public data class Dismissal(
         val fingerprint: String,
@@ -89,8 +91,23 @@ public data class HomeFeedPrefs(
         shown: Boolean,
     ): HomeFeedPrefs = copy(hiddenSections = if (shown) hiddenSections - section else hiddenSections + section)
 
-    /** Puts Home back as it came. Which lists are used most is kept, as it isn't a choice. */
-    public fun reset(): HomeFeedPrefs = HomeFeedPrefs(opens = opens)
+    /** Puts Home back as it came. Which lists are used most and what was cooked are kept, as they aren't choices. */
+    public fun reset(): HomeFeedPrefs = HomeFeedPrefs(opens = opens, cooked = cooked)
+
+    public fun recordCooked(
+        titles: List<String>,
+        at: Instant,
+    ): HomeFeedPrefs {
+        var next = cooked
+        for (key in titles.map(StockEstimate::key)) {
+            if (key.isNotEmpty()) next = next + (key to maxOf(next[key] ?: at, at))
+        }
+        if (next.size > MAX_DISMISSED) {
+            val oldest = next.entries.sortedWith(compareBy({ it.value }, { it.key })).take(next.size - MAX_DISMISSED)
+            next = next - oldest.map { it.key }.toSet()
+        }
+        return copy(cooked = next)
+    }
 
     public fun recordOpen(
         listID: String,
@@ -136,6 +153,9 @@ public data class HomeFeedPrefs(
                     for ((id, at) in opens) put(id, buildJsonArray { at.forEach { add(JsonPrimitive(it.toString())) } })
                 },
             )
+            if (cooked.isNotEmpty()) {
+                put("cooked", buildJsonObject { for ((title, at) in cooked) put(title, JsonPrimitive(at.toString())) })
+            }
         }.toString()
 
     public companion object {
@@ -178,6 +198,11 @@ public data class HomeFeedPrefs(
                     (root["opens"] as? JsonObject)
                         .orEmpty()
                         .mapValues { (_, value) -> value.texts().mapNotNull(::instant) },
+                cooked =
+                    (root["cooked"] as? JsonObject)
+                        .orEmpty()
+                        .mapNotNull { (title, value) -> instant(value.text())?.let { title to it } }
+                        .toMap(),
             )
         }
 

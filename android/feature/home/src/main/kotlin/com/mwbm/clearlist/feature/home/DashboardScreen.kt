@@ -116,6 +116,8 @@ public fun DashboardScreen(
     inbox: HomeInbox = HomeInbox.Hidden,
     onGoToGroups: () -> Unit = {},
     onShare: (UUID) -> Unit = {},
+    /** "Cook it again" opens its recipe. */
+    onOpenRecipe: (UUID) -> Unit = {},
     /** The Balances sheet of a list, shared or not. */
     balancesSheet: @Composable (UUID, Boolean, () -> Unit) -> Unit = { _, _, _ -> },
 ) {
@@ -162,6 +164,8 @@ public fun DashboardScreen(
                 val id = card.listID?.let(::uuidOrNull)
                 if (card.kind == HomeCardKind.INBOX) {
                     inbox.onOpen()
+                } else if (card.kind == HomeCardKind.COOK_AGAIN) {
+                    card.itemID?.let(::uuidOrNull)?.let(onOpenRecipe)
                 } else if (id != null) {
                     viewModel.open(card, id, onOpenList)
                 }

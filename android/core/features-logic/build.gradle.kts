@@ -10,6 +10,7 @@ dependencies {
     api(project(":core:catalog"))
     // AI trip suggestions' wire values and words (TripAiPlacement reads TripAiState and TripAiText; AI trips A2).
     api(project(":core:network"))
+    api(project(":core:wear"))
     // WeatherRequest builds the weather function's JSON bodies (holiday plan M4), which :core:data sends.
     api(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)

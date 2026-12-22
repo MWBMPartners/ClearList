@@ -160,4 +160,9 @@ class DeepLinkTest {
         assertNull(DeepLink.parse("clearlist://"))
         assertEquals(DeepLink.OpenList(listId), DeepLink.parse("clearlist://list?id=$listId"))
     }
+
+    @Test
+    fun `show today opens Home`() {
+        assertEquals(DeepLink.Widget.Today, DeepLink.parse("clearlist://today"))
+    }
 }
