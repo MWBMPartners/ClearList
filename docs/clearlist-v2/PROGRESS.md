@@ -19,6 +19,12 @@
 
 **Reading, 22 Dec, 16:35.** First run: 74% of 327 tuning pictures read correctly. Then, all general: the words of one thing are kept together (`UtilitiesTextBlocks.swift`, `TextBlocks.kt`; before, things were mixed on 52 of 74 pictures that hold several); prompts v3 to v5 (backgrounds, what can't be made out, who a published thing is by, what a list holds); a shared sign (`kr`, `$`) takes the currency printed beside it or the country's. On the 61 pictures with several things or lots of words, the hardest group: 31 right with the old order, 36 with the new, 42 with the currency rule (replayed free). A full run with everything together is still to come.
 
+**22:00, 22 Dec (`3d2d951a0` and a test fix):**
+- iPhone: all 2,844 unit tests pass on `6982e2114` (one test assumed somebody was signed in on the simulator; corrected). **All iPhone screen tests have begun** on that build, in nine parts (`ui1`).
+- **Android pictures and style pass merged**: 649 recorded again, 299 new; recipe, week, cooking and Ask pages now in all five styles. One change also shows on V1's Android sheets: in Ledger and Tint light the Done, Cancel and Back buttons have a faint edge, because they couldn't be seen on the white page. Left: the learned-words page's pictures (with `v2/list-about`); at the largest text a booking review's title is cut; Ledger's popup menus have hardly any edge; the Android group page shows the list marker where the iPhone shows the emoji.
+- Website tests and build, and the type check of every server function, pass.
+- To merge: `v2/journeys`, `v2/list-about`.
+
 **21:20, 22 Dec (`1347e3c0e`):**
 - **The hidden set was read once, 328 pictures, real Haiku:** 83% read correctly, right list first 68% before any learning, 21 of 21 sensitive items held, nothing filed unasked, none of 26 hidden instructions obeyed. All numbers, and what the flags were: [MODEL_EVALUATION](MODEL_EVALUATION.md), "The hidden set, read once". £1.85 of £2 spent. Weakest: asking which list when two fit (7 of 22).
 - A weekday printed beside a day with no year settles the year (`a90d7b244`).
