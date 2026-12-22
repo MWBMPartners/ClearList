@@ -132,3 +132,69 @@ test("Ask with no credit or a wrong key: an honest 'unavailable', nothing charge
     } finally { await f.db.close(); }
   }
 });
+
+test("after the provider turned the account away, one capture every twenty minutes is the probe, and its answer starts AI again", async () => {
+  const seen = { count: 0 };
+  const w = await refusedWorker(NO_CREDIT[0], seen);
+  const due = () => w.db.query("UPDATE inbox_jobs SET run_after = now() - interval '1 second'");
+  const later = () => w.db.query("UPDATE clearlist_inbox_ops SET breaker_changed_at = breaker_changed_at - interval '21 minutes', breaker_probe_at = breaker_probe_at - interval '21 minutes'");
+  const log = async () => (await w.db.query("SELECT action, reason FROM clearlist_inbox_ops_log WHERE action LIKE 'breaker.%' ORDER BY id")).rows.map((r) => `${r.action}:${r.reason}`);
+  try {
+    const first = await w.submitFixture(owner, "hotel"), second = await w.submitFixture(owner, "receipt");
+    await w.pass();
+    const stopped = seen.count;
+    assert.deepEqual(await breaker(w.db), { breaker_open: true, breaker_reason: "provider_account" });
+
+    // Twenty minutes on, still no credit: one capture asks once, the other waits, and the stop stays.
+    await later(); await due(); await w.pass();
+    assert.equal(seen.count, stopped + 1, "one probe, one call, whatever waits");
+    assert.deepEqual(await breaker(w.db), { breaker_open: true, breaker_reason: "provider_account" });
+    await due(); await w.pass();
+    assert.equal(seen.count, stopped + 1, "no second probe inside the interval");
+    assert.ok((await w.db.query("SELECT attempts FROM inbox_jobs")).rows.every((j) => j.attempts === 0), "a probe uses no attempt");
+
+    // The account is put right; nobody closes the breaker. The next probe is read and closes it; then the other is read.
+    w.world.refuse = false;
+    await later(); await due(); await w.pass();
+    assert.deepEqual(await breaker(w.db), { breaker_open: false, breaker_reason: null }, "closed by the probe");
+    const read = async () => (await Promise.all([first, second].map(async (e) => (await w.importRow(e.import_id)).status))).sort();
+    assert.ok((await read()).includes("needs_review"), "the probe itself was read");
+    await due(); await w.pass();
+    assert.deepEqual(await read(), ["needs_review", "needs_review"]);
+    assert.deepEqual((await log()).filter((l) => !l.startsWith("breaker.opened")), ["breaker.probe:provider_account", "breaker.probe:provider_account", "breaker.closed:probe_ok"]);
+    assert.equal((await w.db.query("SELECT breaker_probe_task FROM clearlist_inbox_ops")).rows[0].breaker_probe_task, null);
+  } finally { await w.db.close(); }
+});
+
+test("a stop an operator made is never probed, and only the probe's own task passes an open breaker", async () => {
+  const seen = { count: 0 };
+  const w = await refusedWorker(NO_CREDIT[0], seen);
+  try {
+    w.world.refuse = false;
+    await w.submitFixture(owner, "hotel");
+    await w.db.query("SELECT inbox_set_breaker(true, 'operator', 'maintenance')");
+    await w.db.query("UPDATE clearlist_inbox_ops SET breaker_changed_at = now() - interval '3 hours'");
+    await w.pass();
+    assert.equal(seen.count, 0, "nothing is sent");
+    assert.deepEqual(await breaker(w.db), { breaker_open: true, breaker_reason: "maintenance" });
+    const one = async (sql) => Object.values((await w.db.query(sql)).rows[0])[0];
+    assert.equal(await one("SELECT inbox_breaker_probe_claim()"), false);
+
+    // The provider's stop: one claim, one task bound, and only it may begin a call.
+    await w.db.query("SELECT inbox_set_breaker(false, 'operator', NULL)");
+    await w.db.query("SELECT inbox_set_breaker(true, 'inbox-worker', 'provider_account')");
+    assert.equal(await one("SELECT inbox_breaker_probe_claim()"), false, "not before twenty minutes");
+    await w.db.query("UPDATE clearlist_inbox_ops SET breaker_changed_at = now() - interval '21 minutes'");
+    assert.equal(await one("SELECT inbox_breaker_probe_claim()"), true);
+    assert.equal(await one("SELECT inbox_breaker_probe_claim()"), false, "one claim across workers");
+    const a = randomUUID(), b = randomUUID();
+    assert.equal(await one(`SELECT inbox_breaker_probe_bind('${a}')`), true);
+    assert.equal(await one(`SELECT inbox_breaker_probe_bind('${b}')`), false, "one probe at a time");
+    assert.equal(await one(`SELECT inbox_breaker_probe_end('${b}', true)`), false, "another task's word closes nothing");
+    assert.deepEqual(await breaker(w.db), { breaker_open: true, breaker_reason: "provider_account" });
+    // An operator's stop made meanwhile outlasts a probe that succeeds.
+    await w.db.query("SELECT inbox_set_breaker(true, 'operator', 'maintenance')");
+    assert.equal(await one(`SELECT inbox_breaker_probe_end('${a}', true)`), false);
+    assert.deepEqual(await breaker(w.db), { breaker_open: true, breaker_reason: "maintenance" });
+  } finally { await w.db.close(); }
+});
