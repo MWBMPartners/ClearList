@@ -136,8 +136,11 @@ class ShellViewModel
          */
         fun launchTab(): ShellTab {
             val waiting =
-                settings[AppSetting.OPEN_LIST_ID].isNotEmpty() || settings[AppSetting.OPEN_RECEIPT_SCANNER] ||
-                    settings[AppSetting.OPEN_INBOX] || settings[AppSetting.OPEN_GROUP_ID].isNotEmpty() || openInbox.value != null
+                settings[AppSetting.OPEN_LIST_ID].isNotEmpty() ||
+                    settings[AppSetting.OPEN_RECEIPT_SCANNER] ||
+                    settings[AppSetting.OPEN_INBOX] ||
+                    settings[AppSetting.OPEN_GROUP_ID].isNotEmpty() ||
+                    openInbox.value != null
             return ShellRouting.initial(v2Switch.isOn, settings[AppSetting.V2_START_SCREEN], waiting)
         }
 

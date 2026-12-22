@@ -582,7 +582,8 @@ public class HomeViewModel
         public suspend fun quickAddItem(
             name: String,
             list: ClearList,
-        ): ListItem? {            if (name.isBlank() || list.isSharedViewer) return null
+        ): ListItem? {
+            if (name.isBlank() || list.isSharedViewer) return null
             val typed = ListAdd.typed(name, list)
             val itemName = typed?.name ?: name
             val amount = typed?.let { AmountDefault(it.quantity, it.unit) }

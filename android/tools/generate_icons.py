@@ -49,7 +49,6 @@ MIRRORED = {
     "rectangle.portrait.and.arrow.right",
     "figure.run",
     "questionmark.circle.fill",
-    "questionmark.circle",
     "text.magnifyingglass",
     "book",
     "books.vertical",

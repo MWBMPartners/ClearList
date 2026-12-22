@@ -102,7 +102,14 @@ class HomeFeedTest {
         val facts = HomeFacts.trips(listOf(trip), mapOf(trip.id to items), ClearList.GUEST_SCOPE, now, zone)
         assertEquals(1, facts.size)
         assertEquals(listOf("Museum"), facts.first().clashes.map { it.planName })
-        assertEquals("Lunch", facts.first().clashes.first().otherName)
+        assertEquals(
+            "Lunch",
+            facts
+                .first()
+                .clashes
+                .first()
+                .otherName,
+        )
     }
 
     @Test

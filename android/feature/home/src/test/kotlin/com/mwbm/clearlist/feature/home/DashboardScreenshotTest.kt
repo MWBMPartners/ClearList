@@ -57,6 +57,7 @@ class DashboardScreenshotTest(
                             accentColorHex = it.accentColorHex,
                             isPinned = false,
                             items = emptyList(),
+                            canAdd = true,
                         )
                     },
                 groceryID =

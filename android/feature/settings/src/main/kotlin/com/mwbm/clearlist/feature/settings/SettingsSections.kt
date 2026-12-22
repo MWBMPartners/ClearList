@@ -32,7 +32,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
@@ -50,6 +49,7 @@ import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
+import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.network.ShareLinks
 import com.mwbm.clearlist.core.platform.NotificationAccess
 
@@ -99,7 +99,6 @@ internal fun settingsSections(
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
         payments,
         inbox,
-        v2Section(state.v2, actions).takeIf { state.v2.isOffered },
         appearanceSection(state, actions, onCurrency),
         listsSection(state, actions),
         shoppingSection(state, actions),
@@ -110,6 +109,8 @@ internal fun settingsSections(
         aiSection(state, actions, onAiShortcuts),
         dataSection(state.data, actions, onClearHistory),
         aboutSection(version, actions, onCredits),
+        // iOS has it above Appearance. Here it comes after About: debug builds only, and V1's Settings screens stay as they are.
+        v2Section(state.v2, actions).takeIf { state.v2.isOffered },
         accountActionsSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, download),
     )
 

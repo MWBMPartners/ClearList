@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -231,7 +230,7 @@ internal fun DashboardFrame(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StyleIconButton("chevron.backward", stringResource(R.string.dashboard_back), { sectionRaw = null })
+                StyleIconButton("chevron.backward", stringResource(R.string.archive_back), { sectionRaw = null })
                 BasicText(
                     sectionTitle(section),
                     Modifier.weight(1f).semantics { heading() },
@@ -249,7 +248,11 @@ internal fun DashboardFrame(
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 if (section != null) {
-                    val cards = feed.blocks.firstOrNull { it.section == section }?.cards.orEmpty()
+                    val cards =
+                        feed.blocks
+                            .firstOrNull { it.section == section }
+                            ?.cards
+                            .orEmpty()
                     CardList(section, cards, 0, state, lists, actions, { explained = it }, {})
                 } else {
                     if (quickAdd != null && lists.quickAddLists.isNotEmpty()) QuickAdd(quickAdd(), added, actions)
@@ -260,7 +263,8 @@ internal fun DashboardFrame(
                                 if (recent) stringResource(R.string.dashboard_recent) else sectionTitle(block.section),
                                 Modifier.padding(horizontal = 4.dp),
                             )
-                            CardList(block.section, block.cards, block.more, state, lists, actions, { explained = it }) { sectionRaw = block.section.raw }
+                            val showMore = { sectionRaw = block.section.raw }
+                            CardList(block.section, block.cards, block.more, state, lists, actions, { explained = it }, showMore)
                         }
                     }
                     if (feed.blocks.isEmpty() && state.loaded) NothingNeedsYou(actions.goToLists)

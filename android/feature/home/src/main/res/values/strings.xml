@@ -295,10 +295,6 @@
     <string name="dashboard_for_you" tools:ignore="PluralsCandidate">%1$d for you</string>
     <!-- UtilitiesHomeCardText.swift:108 -->
     <string name="dashboard_under_way">Under way</string>
-    <!-- UtilitiesHomeCardText.swift:109 -->
-    <string name="dashboard_left" tools:ignore="PluralsCandidate">%1$d left</string>
-    <!-- UtilitiesHomeCardText.swift:110 -->
-    <string name="dashboard_left_to_pack" tools:ignore="PluralsCandidate">%1$d left to pack</string>
     <!-- UtilitiesHomeCardText.swift:111 -->
     <string name="dashboard_usual_pattern">Based on your usual shopping pattern</string>
     <!-- UtilitiesHomeCardText.swift:118 -->
@@ -367,8 +363,10 @@
     <string name="dashboard_reset">Reset Home</string>
     <!-- ViewsDashboardView.swift:497 -->
     <string name="dashboard_reset_footer">Shows every section again, and anything you dismissed or stopped.</string>
-    <!-- Android only: the section screen's back button, which UIKit's navigation bar labels "Back" itself. -->
-    <string name="dashboard_back">Back</string>
     <!-- ViewsDashboardView.swift:507 -->
     <string name="dashboard_done">Done</string>
+    <!-- UtilitiesHomeCardText.swift:109 -->
+    <string name="dashboard_event" tools:ignore="PluralsCandidate">%1$s · %2$d left</string>
+    <!-- UtilitiesHomeCardText.swift:110 -->
+    <string name="dashboard_packing" tools:ignore="PluralsCandidate">%1$d left to pack · %2$s</string>
 </resources>

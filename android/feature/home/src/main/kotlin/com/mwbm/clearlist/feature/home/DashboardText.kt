@@ -131,10 +131,8 @@ internal fun cardDetail(
         HomeCardKind.YOURS -> stringResource(R.string.dashboard_for_you, count)
         HomeCardKind.PINNED, HomeCardKind.RECENT -> ""
         HomeCardKind.TRIP -> if (days < 0) stringResource(R.string.dashboard_under_way) else starts(days)
-        HomeCardKind.EVENT ->
-            stringResource(R.string.dashboard_detail_join, inDays(days), stringResource(R.string.dashboard_left, count))
-        HomeCardKind.PACKING ->
-            stringResource(R.string.dashboard_detail_join, stringResource(R.string.dashboard_left_to_pack, count), starts(days))
+        HomeCardKind.EVENT -> stringResource(R.string.dashboard_event, inDays(days), count)
+        HomeCardKind.PACKING -> stringResource(R.string.dashboard_packing, count, starts(days))
         HomeCardKind.LOW_STOCK -> stringResource(R.string.dashboard_usual_pattern)
     }
 }

@@ -123,6 +123,7 @@
     <string name="settings_v2_start_lists">Lists</string>
     <!-- UtilitiesShellTab.swift:59 -->
     <string name="settings_v2_start_home">Home</string>
+    <!-- ViewsSettingsView.swift:442 -->
     <string name="settings_v2_footer">Adds Home and Groups tabs. Analytics moves to Insights, in Settings and on grocery lists. Your lists don\'t change, and you can turn this off at any time.</string>
 
     <!-- Receipt AI (ViewsSettingsView.swift:575-662). -->

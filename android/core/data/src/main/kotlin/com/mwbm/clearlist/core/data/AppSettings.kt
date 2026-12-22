@@ -2,11 +2,11 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
-import com.mwbm.clearlist.core.featureslogic.StartScreen
-import com.mwbm.clearlist.core.featureslogic.V2Flags
 import com.mwbm.clearlist.core.featureslogic.ShiftLaterPlans
+import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.featureslogic.SuggestionTally
 import com.mwbm.clearlist.core.featureslogic.TravelMode
+import com.mwbm.clearlist.core.featureslogic.V2Flags
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -356,6 +356,7 @@ public class AppSetting<T> private constructor(
                 LOCATION_REQUESTED_ALWAYS,
                 V2_SHELL,
                 V2_START_SCREEN,
+                HOME_FEED,
             )
 
         private val byKey: Map<String, AppSetting<*>> by lazy { ALL.associateBy { it.key } }

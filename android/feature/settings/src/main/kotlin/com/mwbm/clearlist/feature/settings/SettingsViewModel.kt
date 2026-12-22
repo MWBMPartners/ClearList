@@ -3,7 +3,6 @@ package com.mwbm.clearlist.feature.settings
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AisleMemoryStore
@@ -20,6 +19,7 @@ import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.featureslogic.ListsTextExport
+import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -54,10 +54,6 @@ import java.io.IOException
 import java.util.Locale
 import javax.inject.Inject
 
-/**
- * What Settings shows (iOS `SettingsView`'s `@AppStorage` values and account state, ViewsSettingsView.swift:15-113):
- * every setting it binds, as [AppSettings] holds it now, and the account section.
- */
 /** ClearList V2 Preview: shown only in a build that offers it. */
 @Immutable
 public data class V2Rows(
@@ -66,6 +62,10 @@ public data class V2Rows(
     val start: StartScreen = StartScreen.LISTS,
 )
 
+/**
+ * What Settings shows (iOS `SettingsView`'s `@AppStorage` values and account state, ViewsSettingsView.swift:15-113):
+ * every setting it binds, as [AppSettings] holds it now, and the account section.
+ */
 @Immutable
 public data class SettingsState(
     val style: AppStyle = AppSetting.APP_STYLE.default,
@@ -217,7 +217,7 @@ public class SettingsViewModel
         private val receiptAi: ReceiptAiSettings,
         private val unassignedLists: UnassignedListsBackup,
         private val travel: TravelDetectionService,
-        private val v2: V2Switch = V2Switch(settings, isOffered = false),
+        private val v2Switch: V2Switch = V2Switch(settings, isOffered = false),
     ) : ViewModel() {
         public companion object {
             /** Every switch Settings shows, in its order (Shopping, Features, AI & Automation, Travel, Lists). */
@@ -328,7 +328,7 @@ public class SettingsViewModel
                 temperatureUnit = settings[AppSetting.TEMPERATURE_UNIT],
                 defaultTravelMode = settings[AppSetting.DEFAULT_TRAVEL_MODE],
                 switches = SWITCHES.associateWith { settings[it] },
-                v2 = V2Rows(v2.isOffered, v2.isOn, settings[AppSetting.V2_START_SCREEN]),
+                v2 = V2Rows(v2Switch.isOffered, v2Switch.isOn, settings[AppSetting.V2_START_SCREEN]),
             )
 
         /** ClearList V2 Preview ▸ New Home and Groups. */

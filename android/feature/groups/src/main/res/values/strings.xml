@@ -154,9 +154,7 @@
     <!-- ViewsGroupsHomeView.swift:62 -->
     <string name="groups_home_new">New Group</string>
     <!-- ViewsGroupsHomeView.swift:101 -->
-    <string name="groups_home_summary">%1$s · %2$s</string>
-    <!-- ViewsGroupsHomeView.swift:101 -->
-    <string name="groups_home_left" tools:ignore="PluralsCandidate">%1$d left</string>
+    <string name="groups_home_summary" tools:ignore="PluralsCandidate">%1$s · %2$d left</string>
     <!-- ViewsGroupsHomeView.swift:119 -->
     <plurals name="groups_home_people">
         <item quantity="one">%1$d person</item>

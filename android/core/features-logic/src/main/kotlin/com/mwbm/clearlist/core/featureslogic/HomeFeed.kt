@@ -618,7 +618,12 @@ public data class StockEstimate(
             now: Instant,
             zone: ZoneId,
         ): StockEstimate? {
-            val days = purchases.filter { it <= now }.map { HomeDays.text(it, zone) }.toSortedSet().toList()
+            val days =
+                purchases
+                    .filter { it <= now }
+                    .map { HomeDays.text(it, zone) }
+                    .toSortedSet()
+                    .toList()
             if (days.size < MIN_DAYS) return null
             val last = days.last()
             val elapsed = HomeDays.between(last, HomeDays.text(now, zone)) ?: return null

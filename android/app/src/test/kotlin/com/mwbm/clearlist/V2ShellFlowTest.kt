@@ -145,18 +145,19 @@ class V2ShellFlowTest {
     fun `Home opens a list over itself, and a widget link brings Lists forward`() {
         switchOn(StartScreen.HOME)
         launch()
-        waitFor { selected("Home") && shows("list-Groceries").not() }
-        // Nothing pinned: Home offers the lists used most.
+        waitFor { selected("Home") }
+        // The seeded Groceries is pinned, so Home shows it.
         waitFor { runBlocking { lists.allLists() }.isNotEmpty() }
-        val card = "home-card-recent:${groceries().id.toString().lowercase()}"
-        waitFor { shows(card) || shows("home-card-recent:${groceries().id.toString().uppercase()}") }
-        compose.onNodeWithTag(if (shows(card)) card else "home-card-recent:${groceries().id.toString().uppercase()}").performClick()
+        val card = "home-card-pinned:${groceries().id}"
+        waitFor { shows(card) }
+        compose.onNodeWithTag(card).performClick()
         waitFor { !shows("dashboard") }
         back()
         waitFor { shows("dashboard") && selected("Home") }
 
         open("clearlist://list?id=${groceries().id}")
-        waitFor { settings[AppSetting.OPEN_LIST_ID].isEmpty() && !shows("dashboard") }
+        // The list is up, which hides the tabs: the request is cleared a frame before the list is pushed.
+        waitFor { settings[AppSetting.OPEN_LIST_ID].isEmpty() && !shows("dashboard") && !hasTab("Lists") }
         back()
         waitFor { selected("Lists") }
     }
@@ -174,7 +175,7 @@ class V2ShellFlowTest {
         launch()
         waitFor { shows("home-settings") }
         compose.onNodeWithTag("home-settings").performClick()
-        waitFor { shows("settings-insights") }
+        waitFor { shows("settings-insights") && shows("v2-shell") && shows("v2-start") }
         compose.onNodeWithTag("settings-insights").performScrollTo().performClick()
         waitFor { compose.onAllNodes(hasText("Insights")).fetchSemanticsNodes().isNotEmpty() && !shows("dashboard") }
         back()

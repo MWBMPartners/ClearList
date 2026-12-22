@@ -184,7 +184,7 @@ private fun GroupCardRow(
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
-                stringResource(R.string.groups_home_summary, groupCountText(row.listCount), stringResource(R.string.groups_home_left, row.left)),
+                stringResource(R.string.groups_home_summary, groupCountText(row.listCount), row.left),
                 style = appText(13f, colors.textSecondary),
             )
             if (row.listNames.isNotEmpty()) {

@@ -3,14 +3,14 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.featureslogic.HomeCardKind
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class HomeFeedStoreTest {
     private val settings = InMemoryAppSettings()
@@ -24,11 +24,23 @@ class HomeFeedStoreTest {
             val id = UUID.randomUUID()
             val store = store()
             store.recordOpen(id)
-            assertEquals(0, store.prefs.first().use(id.toString(), clock.instant()).count)
+            assertEquals(
+                0,
+                store.prefs
+                    .first()
+                    .use(id.toString(), clock.instant())
+                    .count,
+            )
 
             settings.set(AppSetting.V2_SHELL, true)
             store.recordOpen(id)
-            assertEquals(1, store.prefs.first().use(id.toString(), clock.instant()).count)
+            assertEquals(
+                1,
+                store.prefs
+                    .first()
+                    .use(id.toString(), clock.instant())
+                    .count,
+            )
         }
 
     @Test
@@ -49,10 +61,27 @@ class HomeFeedStoreTest {
             store.change { it.mute(HomeCardKind.LOW_STOCK) }
 
             store.reset()
-            assertTrue(store.prefs.first().mutedKinds.isEmpty())
-            assertEquals(1, store.prefs.first().use(id.toString(), clock.instant()).count)
+            assertTrue(
+                store.prefs
+                    .first()
+                    .mutedKinds
+                    .isEmpty(),
+            )
+            assertEquals(
+                1,
+                store.prefs
+                    .first()
+                    .use(id.toString(), clock.instant())
+                    .count,
+            )
 
             HomeFeedStore.forget(settings)
-            assertEquals(0, store.prefs.first().use(id.toString(), clock.instant()).count)
+            assertEquals(
+                0,
+                store.prefs
+                    .first()
+                    .use(id.toString(), clock.instant())
+                    .count,
+            )
         }
 }

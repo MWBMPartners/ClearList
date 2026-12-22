@@ -1310,7 +1310,15 @@ private fun MoreMenu(
                 }
                 // V2: spending is reached from the list it is about (ViewsListDetailView.swift:1301-1307).
                 actions.onViewInsights?.takeIf { content.list.listType == ListType.GROCERY && !content.list.isTemplate }?.let { open ->
-                    add(MenuEntry(stringResource(R.string.menu_view_insights), "chart.bar", divided = true, tag = "list-insights", onClick = open))
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_view_insights),
+                            "chart.bar",
+                            divided = true,
+                            tag = "list-insights",
+                            onClick = open,
+                        ),
+                    )
                 }
                 // Scan Bill and Bills (n), one section (iOS :1204-1219; templates have none).
                 val scanBill = actions.onScanBill?.takeIf { bills.offersScan }

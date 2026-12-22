@@ -47,7 +47,8 @@ class HomeFeedVectorsTest {
                 )
             val expected =
                 case.objects("expect").map { Triple(it.text("section")!!, it.strings("ids"), it.getValue("more").jsonPrimitive.int) }
-            check("feed: ${case.text("name")}", made.blocks.map { block -> Triple(block.section.raw, block.cards.map { it.id }, block.more) }, expected)
+            val actual = made.blocks.map { block -> Triple(block.section.raw, block.cards.map { it.id }, block.more) }
+            check("feed: ${case.text("name")}", actual, expected)
         }
         for (case in VectorCases.read(FILE, "stock")) {
             val made = StockEstimate.make(case.instants("purchases"), case.instant("now")!!, ZoneId.of(case.text("tz")))
