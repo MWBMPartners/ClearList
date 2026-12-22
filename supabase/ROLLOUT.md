@@ -76,6 +76,9 @@
 > ClearList V2 step P5-1 (branch `v2/ask-server`, 22 December 2026): Ask ClearList's server half, off. See "Ask ClearList"
 > below.
 >
+> **`20261228100000_trip_hub` is NOT applied to any database.** ClearList V2 phase 7 (branch `v2/trip-hub`, 22 December 2026):
+> a plan's cancel-by date, how many people go on a trip, and the draft of where to stay. See "Trip hub" below.
+>
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
 > - Before the push:
@@ -321,9 +324,10 @@ and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_liv
 `20261220100100_join_codes` (see "Live Activities and join codes"), nor the fifty-sixth,
 `20261221100000_inbox_smart_lanes` (see "Smart Inbox task-based lanes"), the fifty-seventh,
 `20261223100000_projects` (see "Projects"), the fifty-eighth, `20261224100000_ai_gateway_ledger` (see "AI gateway ledger"),
-the fifty-ninth, `20261225100000_inbox_destinations` (see "Smart Inbox destinations"), and the sixtieth,
-`20261227100000_assistant_records` (see "Ask ClearList").
-Step B, the one destructive file, waits for the legacy-table export. Fifty-one step A files sort after the drop
+the fifty-ninth, `20261225100000_inbox_destinations` (see "Smart Inbox destinations"), the sixtieth,
+`20261227100000_assistant_records` (see "Ask ClearList"), and the sixty-first,
+`20261228100000_trip_hub` (see "Trip hub").
+Step B, the one destructive file, waits for the legacy-table export. Fifty-two step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -336,7 +340,8 @@ Step B, the one destructive file, waits for the legacy-table export. Fifty-one s
 `20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`, `20261219100000`,
 `20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`, `20261223100000`, `20261224100000`,
 `20261225100000`,
-`20261227100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20261227100000`,
+`20261228100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -364,11 +369,11 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 20 December 2026 every file but the last five is live, so the
+# Expected: these files in this order. Since 20 December 2026 every file but the last six is live, so the
 # dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects, 20261224100000_ai_gateway_ledger,
-# 20261225100000_inbox_destinations and 20261227100000_assistant_records (push projects and the gateway ledger one at a
-# time, with the saves of "Undoing the two V2 migrations" before each; NOT applied; see "Smart Inbox task-based lanes",
-# "Projects", "AI gateway ledger", "Smart Inbox destinations" and "Ask ClearList").
+# 20261225100000_inbox_destinations, 20261227100000_assistant_records
+# and 20261228100000_trip_hub (push projects, the gateway ledger and the trip hub one at a time, with the saves of "Undoing the V2 migrations" before each; NOT applied; see "Smart Inbox task-based lanes",
+# "Projects", "AI gateway ledger", "Smart Inbox destinations", "Ask ClearList" and "Trip hub").
 # Earlier: all but the last twenty-two were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
@@ -445,6 +450,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261224100000_ai_gateway_ledger
 #   20261225100000_inbox_destinations
 #   20261227100000_assistant_records
+#   20261228100000_trip_hub
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2668,7 +2674,7 @@ After apply: `select to_regprocedure('public.clearlist_project_links(uuid)');` a
 `select has_table_privilege('authenticated', 'public.project_links', 'select');` answers false; anon calls to the three
 RPCs answer 401 `42501`.
 
-Rollback: "Undoing the two V2 migrations" below, whose first step must run **before** this file is applied. Evidence: `supabase/tests/projects-links.test.mjs`, `projects-lifecycle.test.mjs` and the GDPR erasure and
+Rollback: "Undoing the V2 migrations" below, whose first step must run **before** this file is applied. Evidence: `supabase/tests/projects-links.test.mjs`, `projects-lifecycle.test.mjs` and the GDPR erasure and
 export tests.
 
 ## AI gateway ledger (`20261224100000_ai_gateway_ledger`)
@@ -2704,7 +2710,7 @@ Order with the code: either way round. The `inbox-worker` of the same branch wor
 After apply: `select feature, monthly_tasks, daily_cap_pence from clearlist_ai_feature_limits;` answers `assistant, 0, 0`;
 `select count(*) from clearlist_ai_spend where feature <> 'inbox';` answers 0.
 
-Rollback: "Undoing the two V2 migrations" below, whose second step must run **before** this file is applied. Once the
+Rollback: "Undoing the V2 migrations" below, whose second step must run **before** this file is applied. Once the
 assistant has been used, don't undo it: turn it off with `select public.inbox_set_flag('purpose:assistant', 'off',
 '<operator>', '<reason>');`.
 
@@ -2794,15 +2800,44 @@ Rollback: turn the flag off, which stops asking and approving at once. Then, if 
 that drop the eight functions. No data goes with them. Changes people approved are ordinary items, assignments and trip
 details, and stay. Evidence: `supabase/tests/assistant-records.test.mjs`, `assistant.test.mjs` and `edge-secrets.test.mjs`.
 
-## Undoing the two V2 migrations
+## Trip hub (`20261228100000_trip_hub`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 7 (branch `v2/trip-hub`;
+`docs/clearlist-v2/ARCHITECTURE.md` A11, `android/docs/API_CONTRACT.md` §18). It needs `20261219100100_item_rules_history`,
+which is live. The apps' trip budget uses the columns of `20261223100000_projects`. Step A: non-destructive and re-runnable; no
+row changes.
+
+What applying it does:
+
+- Adds three nullable columns with a CHECK each: `list_items.cancel_by`, `grocery_lists.travellers` and
+  `grocery_lists.stay_draft`. Both tables are scanned once under a short exclusive lock: apply it at a quiet hour, because
+  `list_items` is the largest table.
+- Edits `clearlist_scrub_items` where it stands, so the 30-day scrub empties `cancel_by` too. It stops with an error if the
+  function no longer has the text it looks for. **A later migration that writes that whole function out again must keep the line.**
+
+It adds no table, function, policy or grant.
+
+Order: this file and `20261223100000_projects` first, then an app build that sends the columns (`PGRST204` otherwise). An app
+sends one only for a plan or a trip that has it, so a build with V2 off works on either server. Before V2 goes on, deploy the
+CloudKit schema to Production with the fields named in `API_CONTRACT.md` §18.6 (owner; Apple's CloudKit Console). No Edge function changes.
+
+After apply: `select count(*) from information_schema.columns where table_schema = 'public' and column_name in ('cancel_by',
+'travellers', 'stay_draft') and table_name in ('list_items', 'grocery_lists');` answers 3;
+`select prosrc like '%cancel_by = NULL%' from pg_proc where proname = 'clearlist_scrub_items';` answers true.
+
+Rollback: "Undoing the V2 migrations" below, whose save must run **before** this file is applied. Once people use it, keep it:
+an app that holds a cancel-by date would get `PGRST204`. Turn V2 off instead. Evidence: `supabase/tests/trip-hub.test.mjs`,
+`history-purge.test.mjs` and the GDPR erasure and export tests.
+
+## Undoing the V2 migrations
 
 `20261223100000_projects` and `20261224100000_ai_gateway_ledger` replace functions, and both edit
-`clearlist_account_export`. No migration file holds the version to go back to, so save each function just before it is
+`clearlist_account_export`; `20261228100000_trip_hub` edits `clearlist_scrub_items`. No migration file holds the version to go back to, so save each function just before it is
 replaced. `supabase/tests/v2-rollback.test.mjs` runs the SQL blocks of this section as they are written here.
 
-Everything runs as `postgres` (the SQL editor). **Push the two files separately**, with the save in between: leave
-`20261224100000_ai_gateway_ledger.sql` out of the staged copy for the first push. If both have gone in one push without a save,
-there is no saved copy and these steps don't apply.
+Everything runs as `postgres` (the SQL editor). **Push the three files separately**, with the save in between: leave
+the later ones out of the staged copy for the earlier push. If a file has gone in without its save, there is no saved copy
+and its steps don't apply.
 
 **1. Before `20261223100000_projects`:**
 
@@ -2828,6 +2863,19 @@ SELECT '20261224100000', f, pg_get_functiondef(f::regprocedure) FROM unnest(ARRA
   'public.clearlist_ai_reserve(uuid, text, text, text)',
   'public.clearlist_ai_call_begin(uuid, text, text, bigint)',
   'public.clearlist_account_export(text, integer)']) AS f;
+```
+
+**Before `20261228100000_trip_hub`** (the saves above needn't have run):
+
+```sql
+-- save: trip hub
+CREATE SCHEMA IF NOT EXISTS clearlist_rollout;
+REVOKE ALL ON SCHEMA clearlist_rollout FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS clearlist_rollout.saved (
+  migration text NOT NULL, signature text NOT NULL, definition text NOT NULL, PRIMARY KEY (migration, signature));
+INSERT INTO clearlist_rollout.saved
+SELECT '20261228100000', f, pg_get_functiondef(f::regprocedure) FROM unnest(ARRAY[
+  'public.clearlist_scrub_items(uuid[])']) AS f;
 ```
 
 Each save can run only once: a second run stops on the primary key, so it can't replace a saved copy with a new function.
@@ -2901,4 +2949,30 @@ The three `project_*` columns stay, empty; the file accepts them when it is appl
 history: `supabase migration repair --status reverted 20261224100000 --linked` (and `20261223100000`). Without it, the
 next push skips the file. The functions keep their grants throughout, since each is replaced and not dropped.
 
-**4. When neither will be undone any more:** `DROP SCHEMA clearlist_rollout CASCADE;`. It holds function text only.
+**The trip hub** shares no function with those two, so it can be undone before or after them, and while no app has written
+its columns. **A saved body is right only while nothing later has edited that function**: another migration that edits
+`clearlist_scrub_items` after this one must be undone first.
+
+```sql
+-- undo: trip hub
+DO $undo$
+DECLARE r record;
+BEGIN
+  IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20261228100000') <> 1 THEN
+    RAISE EXCEPTION 'No saved functions for the trip hub';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.list_items WHERE cancel_by IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM public.grocery_lists WHERE travellers IS NOT NULL OR stay_draft IS NOT NULL) THEN
+    RAISE EXCEPTION 'The trip hub is in use';
+  END IF;
+  FOR r IN SELECT definition FROM clearlist_rollout.saved WHERE migration = '20261228100000' LOOP
+    EXECUTE r.definition;
+  END LOOP;
+  DELETE FROM clearlist_rollout.saved WHERE migration = '20261228100000';
+END $undo$;
+```
+
+Its three columns stay, empty; the file accepts them when it is applied again. Then
+`supabase migration repair --status reverted 20261228100000 --linked`.
+
+**4. When none will be undone any more:** `DROP SCHEMA clearlist_rollout CASCADE;`. It holds function text only.

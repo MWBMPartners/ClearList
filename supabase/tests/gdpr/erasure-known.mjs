@@ -32,7 +32,7 @@ const accountKai = {
 const accountShared = Object.fromEntries([
   "public.bill_lines.name#ava", "public.bill_participants.name#ava", "public.bill_recurrences.name#ava", "public.bill_recurrences.payer_guest#ava",
   "public.bill_settlements.to_guest#ava", "public.bills.merchant#ava", "public.grocery_lists.event_place#ava", "public.grocery_lists.name#ava",
-  "public.grocery_lists.place_address#ava", "public.grocery_lists.place_name#ava", "public.grocery_lists.store_name#ava", "public.list_items.booking_ref#ava",
+  "public.grocery_lists.place_address#ava", "public.grocery_lists.place_name#ava", "public.grocery_lists.stay_draft#ava", "public.grocery_lists.store_name#ava", "public.list_items.booking_ref#ava",
   "public.list_items.link#ava", "public.list_items.name#ava", "public.list_items.notes#ava", "public.list_items.place_address#ava", "public.list_items.place_name#ava",
   "public.trip_ai_suggestions.name#ava", "public.trip_ai_suggestions.place_address#ava", "public.trip_ai_suggestions.place_name#ava", "public.trip_ai_suggestions.reason#ava",
 ].map(k => [k, a(SHARED)]));

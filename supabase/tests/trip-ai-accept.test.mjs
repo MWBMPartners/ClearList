@@ -519,7 +519,7 @@ test("accepted plans are valid rows for older apps", async () => {
     // Every column an older build reads or writes, as its own inserts leave them; the stamp trigger ran.
     const NULLS = ["emoji", "checked_at", "checked_by", "recipe_source", "estimated_price", "notes", "price", "cloudkit_record_id", "deleted_at",
       "assignee_id", "assignee_name", "due_at", "link", "crossed_out_at", "crossed_out_by", "duration_minutes", "booking_ref", "cost_minor",
-      "currency", "link_price_minor", "link_price_currency", "link_price_at", "link_price_key",
+      "currency", "link_price_minor", "link_price_currency", "link_price_at", "link_price_key", "cancel_by",
       // The server's own columns of 20261219100100 (who ticked, a pending tick, the removal and the scrub).
       "checked_by_id", "tick_pending_by", "tick_pending_at", "tick_pending_name", "removed_at", "removed_by", "removed_kind", "purged_at"];
     for (const c of NULLS) assert.equal(row[c], null, c);
