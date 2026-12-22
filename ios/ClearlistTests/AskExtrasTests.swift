@@ -139,8 +139,8 @@ private struct Store {
         let item = try #require(list.items.first)
         item.bookingRef = "AB12"
         item.notes = "Row C"
-        let trip = try store.list("London trip", .itinerary)
-        trip.layout = "itinerary"
+        let trip = try store.list("London trip")
+        trip.layout = TripLayout.itinerary
         try store.context.save()
 
         let card = try #require(store.actions.bookingMove("Move my theatre booking into the London trip"))

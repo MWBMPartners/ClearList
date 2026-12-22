@@ -169,8 +169,7 @@ struct DinnerPlanWriter {
             guard changes.dishes.isEmpty && changes.jobs.isEmpty || engine.canAdd(to: project) else {
                 throw refuse("This project's rules don't let you add to it.")
             }
-            let links = (changes.dishes.contains { $0.recipeID != nil } ? changes.dishes.filter { $0.recipeID != nil }.count : 0)
-                + (list == nil && !changes.shopping.isEmpty ? 1 : 0)
+            let links = changes.dishes.filter { $0.recipeID != nil }.count + (list == nil && !changes.shopping.isEmpty ? 1 : 0)
             guard project.localProjectLinks.count + links <= ProjectLayout.maxLinks else {
                 throw refuse(ProjectWire.message(for: .tooMany))
             }
