@@ -3,7 +3,7 @@
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
 ## Now
-Phase 1, iOS shell.
+Phase 1: iOS committed (`9e0354292`) and in simulator tests; Android port running.
 
 ## Phase 0
 | Task | Status | Evidence |
@@ -21,7 +21,8 @@ Phase 1, iOS shell.
 | `v2/recipe-engines` | P6-2 and P6-4 engines: `RecipeMath`, `CookPlan` | Merged `4b684433d`. 289, 50 and 29 shared cases pass on Swift and Kotlin. No screens yet. A step marked done can't be undone yet: the cooking screens need a "reopened" event |
 | `v2/gateway` | Phase 3 server | Running |
 | `v2/projects` | Phase 2 backend and rules | Running |
-| `v2/eval-bank` | P8-1 cases | Running |
+| `v2/eval-bank` | P8-1 cases | Merged. 1,357 made-up cases, 405 held out; 30 of 30 tests pass and every deliberately wrong mock is caught. Text only, one author, not checked case by case. No model has run (B1) |
+| `v2/android-shell` | Phase 1 on Android | Running |
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
 | `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Running |
 | `v2/commands` | P3-4 native commands | Running |
@@ -30,14 +31,14 @@ Phase 1, iOS shell.
 ## Phase 1
 | ID | iOS | Android | Evidence |
 | --- | --- | --- | --- |
-| P1-1 | In progress | Not started | |
-| P1-2 | In progress | Not started | |
-| P1-3 | In progress | Not started | |
-| P1-4 | In progress | Not started | |
-| P1-5 | Not started | Not started | |
-| P1-6 | Not started | Not started | |
-| P1-7 | Not started | Not started | |
-| P1-8 | Not started | Not started | |
-| P1-9 | Not started | Not started | |
+| P1-1 | Built, testing | Running | |
+| P1-2 | Built, testing | Running | |
+| P1-3 | Built, testing | Running | |
+| P1-4 | Built, testing | Running | |
+| P1-5 | Built, testing | Running | |
+| P1-6 | Built, testing | Running | |
+| P1-7 | Built, testing | Running | |
+| P1-8 | Built, testing | Running | |
+| P1-9 | Built, testing | Running | |
 
 Phases 2 to 8: not started.
