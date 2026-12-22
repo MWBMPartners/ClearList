@@ -20,7 +20,7 @@ const full = (f, list, author, removedDaysAgo, extra = {}) => f.item(list, autho
   last_modified_by: GE, assignee_id: GE, assignee_name: "Gene", due_at: ago(1), link: "https://example.test/x", start_at: ago(2), duration_minutes: 60,
   day_date: "2026-12-01", place_name: "Home", place_address: "1 Road", place_lat: 51, place_lng: 0, place_maps_id: "m1", place_tz: "Europe/London",
   booking_ref: "ABC", cost_minor: 100, currency: "GBP", travel_mode_to_next: "walk", link_price_minor: 500, link_price_currency: "GBP",
-  link_price_at: ago(1), link_price_key: "0123456789abcdef", cancel_by: "2026-11-20 18:00 Europe/London", deleted_at: ago(removedDaysAgo), removed_at: ago(removedDaysAgo), removed_by: GA,
+  link_price_at: ago(1), link_price_key: "0123456789abcdef", meal: "{}", meal_shopping: "{}", cancel_by: "2026-11-20 18:00 Europe/London", deleted_at: ago(removedDaysAgo), removed_at: ago(removedDaysAgo), removed_by: GA,
   removed_kind: "cleared", ...extra,
 });
 

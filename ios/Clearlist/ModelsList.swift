@@ -657,6 +657,9 @@ enum ListTemplates {
         copy.costMinor = item.costMinor
         copy.currency = item.currency
         copy.travelModeToNext = item.travelModeToNext
+        // And its meal, or what a meal plan put there (V2).
+        copy.mealJSON = item.mealJSON
+        copy.mealShoppingJSON = item.mealShoppingJSON
         return copy
     }
 

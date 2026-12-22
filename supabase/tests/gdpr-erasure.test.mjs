@@ -125,6 +125,10 @@ test("account deletion, as delete-account runs it: nothing of Ava survives excep
     assert.deepEqual(await kai("SELECT 1 FROM clearlist_live_activities WHERE user_id = $1 OR activity_token = $2", [AVA.userId, AVA.userId.replace(/-/g, "").repeat(2)]), []);
     // Her links on Kai's project (20261223100000): the one to her own list went with it, the one to the trip stays, unsigned.
     assert.deepEqual(await kai("SELECT target_list_id, role, created_by FROM project_links"), [{ target_list_id: ids.trip, role: "itinerary", created_by: null }]);
+    // Her recipe's document (20261226100000) and the cooking she started (20261226110000) are gone; in Kai's, her place and tap are unsigned.
+    assert.deepEqual(await kai("SELECT 1 FROM recipe_documents"), []);
+    assert.deepEqual(await kai("SELECT s.started_by, c.user_id, e.by_user FROM cooking_sessions s JOIN cooking_cooks c ON c.session_id = s.id JOIN cooking_events e ON e.session_id = s.id"),
+      [{ started_by: KAI.userId, user_id: null, by_user: null }]);
     // Her join code and her attempts (20261220100100) went with her account.
     assert.deepEqual(await kai("SELECT 1 FROM clearlist_join_codes WHERE created_by = $1 UNION ALL SELECT 1 FROM clearlist_join_code_attempts WHERE user_id = $1", [AVA.userId]), []);
     assert.deepEqual(await kai("SELECT 1 FROM clearlist_profiles WHERE id = $1 UNION ALL SELECT 1 FROM auth.users WHERE id = $1 UNION ALL SELECT 1 FROM inbox_settings WHERE owner_id = $1", [AVA.userId]), []);
@@ -229,7 +233,8 @@ const ACCOUNT_PATHS = {
   "public.trip_ai_votes": section("trip_ai_votes"), "public.trip_ai_consents": section("trip_ai_consents"),
   "public.clearlist_api_usage": section("api_usage"), "public.clearlist_ai_consents": section("ai_consents"), "public.clearlist_ai_tasks": section("ai_tasks"), "public.clearlist_ai_spend": section("ai_spend"),
   "public.clearlist_list_notifications": section("list_notifications"), "public.clearlist_tick_reviews": section("tick_reviews"),
-  "public.project_links": section("project_links"),
+  "public.project_links": section("project_links"), "public.recipe_documents": section("recipe_documents"),
+  "public.cooking_sessions": section("cooking_sessions"), "public.cooking_cooks": section("cooking_cooks"), "public.cooking_events": section("cooking_events"),
 };
 /** Columns an export leaves out on purpose (CONTRACT §16.5; the account export's header). */
 const LEFT_OUT = new Set([

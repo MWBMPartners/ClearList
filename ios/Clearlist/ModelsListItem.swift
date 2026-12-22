@@ -57,6 +57,13 @@ final class ListItem {
     var linkPriceAt: Date? = nil
     /// `LinkPriceBaseline.key` of the link the price was read from.
     var linkPriceKey: String? = nil
+    /// ClearList V2 (`list_items.meal` and `meal_shopping`, 20261226100000): on a meal plan, what is planned
+    /// (`PlannedMeal`); on a shopping list, what a plan put there (`MealShoppingRecord`). Read and written through
+    /// `meal` and `mealShopping`. Nil: never had one; "": had one that was taken away, which a personal list's next
+    /// backup clears on the server. Optional with nil defaults, never in `init`, so older builds keep decoding.
+    /// CloudKit: deploy `CD_mealJSON` and `CD_mealShoppingJSON` on `CD_ListItem` to Production before V2 is on.
+    var mealJSON: String? = nil
+    var mealShoppingJSON: String? = nil
 
     // MARK: Plan fields (holiday plan M5; ModelsTrip.swift). Optional with nil defaults, never in `init`, so
     // older builds keep decoding. CloudKit: deploy `CD_startAt`, `CD_endAt`, `CD_durationMinutes`, `CD_dayDate`,
@@ -171,6 +178,26 @@ extension ListItem {
     /// Still to get: neither collected nor crossed out. Every "remaining" count uses this.
     /// Reads the raw `crossedOutAt`: unchecked with a leftover one is crossed out, so not open.
     var isOpen: Bool { !isChecked && crossedOutAt == nil }
+
+    /// The meal planned on this item. Nil for none, or for one this version can't read (the item's name still says it).
+    var meal: PlannedMeal? { mealJSON.flatMap(PlannedMeal.decode) }
+
+    /// False, with nothing changed, when it is out of bounds. Nil takes the meal away.
+    @discardableResult func setMeal(_ meal: PlannedMeal?) -> Bool {
+        guard let text = meal.map({ $0.encoded() }) ?? "" else { return false }
+        if text != mealJSON ?? "" { mealJSON = text }
+        return true
+    }
+
+    /// What a meal plan put on this item, for `MealShopping.propose`.
+    var mealShopping: MealShoppingRecord? { mealShoppingJSON.flatMap(MealShoppingRecord.decode) }
+
+    /// False, with nothing changed, when it is out of bounds. Nil forgets it.
+    @discardableResult func setMealShopping(_ record: MealShoppingRecord?) -> Bool {
+        guard let text = record.map({ $0.encoded() }) ?? "" else { return false }
+        if text != mealShoppingJSON ?? "" { mealShoppingJSON = text }
+        return true
+    }
 
     /// The link's starting price (M9e §2.3): the four fields through `LinkPriceBaseline.bounded`, nil unless all
     /// four are within bounds. Setting it writes all four, or four nils, each only when it changes (CloudKit and

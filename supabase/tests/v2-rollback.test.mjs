@@ -14,6 +14,8 @@ const block = name => {
   return found[0];
 };
 const TRIP_HUB = "20261228100000";
+// Recipes and meals, and cooking, need the projects file.
+const MEALS = ["20261226100000", "20261226110000"];
 const COLUMNS = "('project_type','project_budget_minor','project_budget_currency')";
 /** Every function with its text and grants, table, column, constraint, index, trigger and policy in public; [without] the columns an undo leaves. */
 const shape = async (db, without = false) => (await db.query(`
@@ -36,7 +38,7 @@ const refuses = (f, name, message) => assert.rejects(f.db.exec(block(name)), mes
 
 /** The world before both files, taken through steps 1 and 2. */
 async function applied() {
-  const f = await projectsFixture({ skip: [PROJECTS, AI_GATEWAY_VERSION] });
+  const f = await projectsFixture({ skip: [PROJECTS, AI_GATEWAY_VERSION, ...MEALS] });
   await f.db.exec("UPDATE grocery_lists SET layout = NULL WHERE layout = 'project'");
   const before = await shape(f.db);
   await f.db.exec(block("save: projects"));

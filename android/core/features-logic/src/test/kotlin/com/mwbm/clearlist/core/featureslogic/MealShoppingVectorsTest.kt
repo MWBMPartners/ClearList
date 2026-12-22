@@ -2,8 +2,10 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.featureslogic.RecipeJson.Companion.obj
 import com.mwbm.clearlist.core.featureslogic.RecipeJson.Companion.string
+import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.testing.iossources.IosSources
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -73,6 +75,68 @@ class MealShoppingVectorsTest {
                 }
             assertSame(c["expect"], obj("entries" to RecipeJson.Arr(entries), "unscaled" to strings(result.unscaled)), c.text("case"))
         }
+    }
+
+    /** The value read, and what is written back: `written`, else the same text. */
+    private fun assertStored(
+        c: RecipeJson,
+        value: RecipeJson?,
+        written: String?,
+    ) {
+        assertSame(c["expect"], value ?: RecipeJson.Null, c.text("case"))
+        if (value != null) assertEquals(c.text("written") ?: c.text("text"), written, c.text("case"))
+    }
+
+    @Test
+    fun `planned meals`() {
+        for (c in root.cases("planned", 22)) {
+            val meal = PlannedMeal.decode(c.text("text")!!)
+            val value =
+                meal?.let {
+                    obj(
+                        "date" to string(it.date),
+                        "slot" to string(it.slot.id),
+                        "servings" to it.servings?.let(RecipeJson::int),
+                        "link" to string(it.link),
+                    )
+                }
+            val slot = MealShopping.Slot.entries.firstOrNull { it.id == c.text("setSlot") }
+            assertStored(c, value, (if (slot == null) meal else meal?.changed(slot = slot))?.encoded())
+        }
+        assertNull(PlannedMeal("2026-12-26", MealShopping.Slot.LUNCH, link = "Pie").encoded())
+    }
+
+    @Test
+    fun `records of what shopping added`() {
+        for (c in root.cases("records", 10)) {
+            val record = MealShoppingRecord.decode(c.text("text")!!)
+            val value =
+                record?.let {
+                    obj(
+                        "key" to string(it.key),
+                        "name" to string(it.name),
+                        "amount" to string(it.amount?.text),
+                        "unit" to string(it.unit?.id),
+                        "pack" to string(it.pack?.text),
+                        "link" to string(it.link),
+                    )
+                }
+            assertStored(c, value, record?.encoded())
+        }
+        assertNull(MealShoppingRecord("k".repeat(10_000), "n", null, null, link = "0a1b2c3d-0000-4000-8000-00000000000f").encoded())
+    }
+
+    @Test
+    fun `an item keeps a meal until it is taken away, and one out of bounds changes nothing`() {
+        val item = ListItem(name = "Pie")
+        assertEquals(item, item.withMeal(null))
+        val meal = PlannedMeal("2026-12-26", MealShopping.Slot.DINNER, servings = 6)
+        val planned = assertNotNull(item.withMeal(meal))
+        assertEquals(meal, planned.meal)
+        assertNull(planned.withMeal(meal.changed(date = "2026-02-30")))
+        assertEquals("", planned.withMeal(null)?.mealJson)
+        val record = MealShoppingRecord("k", "n", null, null, link = "0a1b2c3d-0000-4000-8000-00000000000f")
+        assertEquals(record, item.withMealShopping(record)?.mealShopping)
     }
 
     @Test

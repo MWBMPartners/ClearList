@@ -14,7 +14,8 @@ import java.util.UUID
 /**
  * An imported recipe (iOS `Recipe`, `ModelsRecipe.swift`). It belongs to the
  * list it was imported into, by that list's `(accountScope, id)`, and goes
- * when the list does (iOS cascade); both are null for a standalone recipe.
+ * when the list does (iOS cascade); both are null for a standalone recipe, and
+ * for every recipe in V2's library ([com.mwbm.clearlist.core.database.dao.RecipeDao.adoptAll]).
  * Ingredients and instructions stay JSON arrays of strings, as on iOS.
  */
 @Entity(
@@ -44,14 +45,17 @@ public data class RecipeEntity(
     val updatedAt: Instant = Instant.now(),
     val listAccountScope: String? = null,
     val listId: UUID? = null,
+    /** V2's structured recipe and the revision it has on the server; version 11 (`ClearlistMigrations.MIGRATION_10_11`). */
+    val documentJSON: String? = null,
+    val sharedRevision: Int? = null,
 )
 
 private val strings = ListSerializer(String.serializer())
 
-/** [this] recipe, kept with the list stored as `(listAccountScope, listId)`; ingredients and instructions as JSON arrays. */
+/** [this] recipe, kept with the list stored as `(listAccountScope, listId)`, or with none; ingredients and instructions as JSON arrays. */
 internal fun Recipe.toEntity(
-    listAccountScope: String,
-    listId: UUID,
+    listAccountScope: String? = null,
+    listId: UUID? = null,
 ): RecipeEntity =
     RecipeEntity(
         id = id,
@@ -67,6 +71,8 @@ internal fun Recipe.toEntity(
         updatedAt = updatedAt,
         listAccountScope = listAccountScope,
         listId = listId,
+        documentJSON = documentJson,
+        sharedRevision = sharedRevision,
     )
 
 /** The recipe; a JSON column that doesn't hold a list of strings reads as none (iOS stores "[]" when encoding fails). */
@@ -83,4 +89,6 @@ internal fun RecipeEntity.toDomain(): Recipe =
         instructions = runCatching { Json.decodeFromString(strings, instructionsJSON) }.getOrDefault(emptyList()),
         createdAt = createdAt,
         updatedAt = updatedAt,
+        documentJson = documentJSON,
+        sharedRevision = sharedRevision,
     )
