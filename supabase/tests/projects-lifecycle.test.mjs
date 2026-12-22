@@ -226,9 +226,12 @@ test("the backup prune takes a forgotten project with its links, never a shared 
   } finally { await f.db.close(); }
 });
 
+// 20261226100000_recipes_and_meals and 20261226110000_cooking_sessions need this migration.
+const LATER = ["20261226100000", "20261226110000"];
+
 test("upgrade: existing rows are untouched, and running the file again changes nothing", async () => {
   // The same world one migration earlier, with the project rows an unreleased build could already have stored.
-  const f = await projectsFixture({ skip: [PROJECTS] });
+  const f = await projectsFixture({ skip: [PROJECTS, ...LATER] });
   try {
     const TABLES = ["grocery_lists", "list_items", "list_shares", "trip_admins", "bills", "recipes", "list_activity"];
     const all = async () => { const out = {}; for (const t of TABLES) out[t] = (await f.db.query(`SELECT to_jsonb(x) AS r FROM ${t} x ORDER BY to_jsonb(x)::text`)).rows.map(x => x.r); return out; };
@@ -245,7 +248,8 @@ test("upgrade: existing rows are untouched, and running the file again changes n
     await f.db.exec(sqlForPglite(patch(PROJECTS)));
     assert.deepEqual(await all(), kept);
     assert.deepEqual((await f.stored(J)).map(l => l.id), [linkID]);
-    // Upgraded and built from nothing are the same schema.
+    // Upgraded and built from nothing are the same schema, once the later files that build on this one have run.
+    for (const v of LATER) await f.db.exec(sqlForPglite(patch(v)));
     const shape = async db => (await db.query(`SELECT 'c' AS k, table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable AS v FROM information_schema.columns
         WHERE table_schema='public' AND table_name IN ('grocery_lists','project_links')
       UNION ALL SELECT 'k', conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid IN ('public.grocery_lists'::regclass,'public.project_links'::regclass)

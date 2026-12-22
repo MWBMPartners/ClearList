@@ -223,6 +223,26 @@ public object ClearlistMigrations {
             }
         }
 
+    /**
+     * Version 11 (ClearList V2 Phase 6, docs/clearlist-v2/ARCHITECTURE.md A6): on `list_items` a planned meal and what a meal
+     * plan put on the item; on `recipes` the structured recipe and its revision on the server. Four nullable columns, each
+     * statement copied from the exported `schemas/.../11.json`'s tables. Every row keeps its values and reads as having none.
+     * The recipes' foreign key is as it was: V1 still deletes a list's recipes with it.
+     */
+    public val MIGRATION_10_11: Migration =
+        object : Migration(10, 11) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (statement in listOf(
+                    "ALTER TABLE `list_items` ADD COLUMN `mealJSON` TEXT",
+                    "ALTER TABLE `list_items` ADD COLUMN `mealShoppingJSON` TEXT",
+                    "ALTER TABLE `recipes` ADD COLUMN `documentJSON` TEXT",
+                    "ALTER TABLE `recipes` ADD COLUMN `sharedRevision` INTEGER",
+                )) {
+                    connection.execSQL(statement)
+                }
+            }
+        }
+
     public val all: List<Migration> =
         listOf(
             MIGRATION_1_2,
@@ -234,5 +254,6 @@ public object ClearlistMigrations {
             MIGRATION_7_8,
             MIGRATION_8_9,
             MIGRATION_9_10,
+            MIGRATION_10_11,
         )
 }

@@ -53,7 +53,10 @@ struct RecipeDocumentLogicCheck {
             expect(.string(generated(c["kind"]?.stringValue ?? "", count: c["count"]?.intValue ?? 0)), c["hash"],
                    "generated \(c["kind"]?.stringValue ?? "")")
         }
-        shoppingCases(cases(load(arguments[2]), "shopping"))
+        let shopping = load(arguments[2])
+        shoppingCases(cases(shopping, "shopping"))
+        plannedCases(cases(shopping, "planned"))
+        recordCases(cases(shopping, "records"))
         bounds()
         if failures.isEmpty {
             print("recipe-document: \(checked) checks passed")
@@ -284,6 +287,36 @@ struct RecipeDocumentLogicCheck {
         }
     }
 
+    /// The value read, and what is written back: `written`, else the same text.
+    static func stored(_ c: J, _ name: String, _ value: J?, _ written: String?) {
+        expect(value ?? .null, c["expect"], name)
+        if value != nil { expect(opt(written), c["written"] ?? c["text"], "\(name): written") }
+    }
+
+    static func plannedCases(_ cases: [J]) {
+        for c in cases {
+            var meal = PlannedMeal.decode(c["text"]?.stringValue ?? "")
+            let read = meal.map { m in
+                J.object(.init([("date", .string(m.date)), ("slot", .string(m.slot.id)), ("servings", m.servings.map { .int($0) }),
+                                ("link", m.link.map { .string($0) })]))
+            }
+            if let slot = MealShopping.Slot.allCases.first(where: { $0.id == c["setSlot"]?.stringValue }) { meal?.slot = slot }
+            stored(c, "planned: \(c["case"]?.stringValue ?? "")", read, meal?.encoded())
+        }
+    }
+
+    static func recordCases(_ cases: [J]) {
+        for c in cases {
+            let record = MealShoppingRecord.decode(c["text"]?.stringValue ?? "")
+            let read = record.map { r in
+                J.object(.init([("key", .string(r.key)), ("name", .string(r.name)), ("amount", r.amount.map { .string($0.text) }),
+                                ("unit", r.unit.map { .string($0.rawValue) }), ("pack", r.pack.map { .string($0.text) }),
+                                ("link", .string(r.link))]))
+            }
+            stored(c, "records: \(c["case"]?.stringValue ?? "")", read, record?.encoded())
+        }
+    }
+
     // MARK: Generated
 
     /// Pieces that make a reader work: structure, escapes, units, entities and some non-ASCII.
@@ -364,6 +397,9 @@ struct RecipeDocumentLogicCheck {
                .int(RecipeReading.maxDurations), "bounds: many times")
         let meal = MealShopping.Meal(id: "m", date: "d", slot: .dinner, document: RecipeDocument())
         let week = Array(repeating: meal, count: MealShopping.maxMeals + 1)
+        expect(.bool(PlannedMeal(date: "2026-12-26", slot: .lunch, link: "Pie").encoded() == nil), .bool(true), "bounds: a link")
+        expect(.bool(MealShoppingRecord(key: String(repeating: "k", count: 10_000), name: "n", amount: nil, unit: nil,
+                                        link: "0a1b2c3d-0000-4000-8000-00000000000f").encoded() == nil), .bool(true), "bounds: a record")
         expect(.bool(MealShopping.propose(week, items: [], added: [], assumed: .uk) == nil), .bool(true), "bounds: meals")
     }
 }

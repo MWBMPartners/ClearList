@@ -51,6 +51,14 @@ public data class ListItem(
      */
     val linkPrice: LinkPriceBaseline? = null,
     /**
+     * ClearList V2 (`list_items.meal` and `meal_shopping`, 20261226100000): on a meal plan, what is planned (`PlannedMeal`);
+     * on a shopping list, what a plan put there (`MealShoppingRecord`). Read and written through `ListItem.meal` and
+     * `mealShopping`. Null: never had one; "": had one that was taken away, which a personal list's next backup clears on
+     * the server (iOS `ListItem.mealJSON`, `mealShoppingJSON`).
+     */
+    val mealJson: String? = null,
+    val mealShoppingJson: String? = null,
+    /**
      * When the plan starts: an instant, shown in its stop's zone (`list_items.start_at`). This and the fields below are a
      * plan's (holiday plan M5; iOS ModelsListItem.swift:61-89; design §1.2): null on every plain list's items.
      */

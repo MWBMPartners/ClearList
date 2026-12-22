@@ -490,6 +490,9 @@ struct RemoteListItem: Decodable {
     var linkPriceCurrency: String? = nil
     var linkPriceAt:       String? = nil
     var linkPriceKey:      String? = nil
+    /// A planned meal, and what a meal plan put on the item (servers before 20261226100000 send neither).
+    var meal:              String? = nil
+    var mealShopping:      String? = nil
     /// Who added it and who ticked it (account ids; servers before 20261219100100 send neither), and a tick that
     /// waits for an admin (all three or none; never with `is_checked`). Server-stamped: a client never writes them.
     var userId:            String? = nil
@@ -504,7 +507,8 @@ struct RemoteListItem: Decodable {
     var purgedAt:          String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name, emoji, quantity, unit, category, notes, price, link, currency
+        case id, name, emoji, quantity, unit, category, notes, price, link, currency, meal
+        case mealShopping    = "meal_shopping"
         case userId          = "user_id"
         case checkedById     = "checked_by_id"
         case tickPendingBy   = "tick_pending_by"
@@ -703,6 +707,12 @@ enum SupabaseRows {
         row["list_id"] = listID.uuidString
         row["source"] = "manual"
         row["added_by"] = item.addedBy.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) as Any } ?? NSNull()
+        // Not in `optionalColumns`: only an item that had a meal names the columns, so a server without
+        // 20261226100000 takes every other row. One taken away ("") is cleared, as those columns are.
+        if soleWriter {
+            if item.mealJSON == "" { row["meal"] = NSNull() }
+            if item.mealShoppingJSON == "" { row["meal_shopping"] = NSNull() }
+        }
         if let userID { row["user_id"] = userID }
         return row
     }
