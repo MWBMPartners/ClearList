@@ -2278,6 +2278,7 @@ struct ListDetailView: View {
             list.markAsUpdated()
         }
         engine.itemToggled(item, in: list)
+        ItemPlaces.ticked([item], in: context)
         // Silence the "check you have everything" reminder once the list is fully
         // ticked (and re-arm it if an item was just un-ticked).
         if list.reminderEnabled {

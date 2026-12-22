@@ -110,8 +110,7 @@ private let tile = #"{"v":1,"type":"tile","concepts":["bathroom","flooring"],"fi
     @Test func twoFilingsBringAPlayfullyNamedListFirstForAThirdThingAndResetForgets() throws {
         let phone = try InboxPhone()
         let quacks = list("Quacks", on: phone)
-        _ = list("Odds and Ends", on: phone)
-        _ = list("Saturday", on: phone)
+        let others = [list("Odds and Ends", on: phone), list("Saturday", on: phone)]
         var memory = FilingMemory()
         for name in ["Physio", "Optician"] {
             let saved = item(name, in: quacks, on: phone)
@@ -119,6 +118,8 @@ private let tile = #"{"v":1,"type":"tile","concepts":["bathroom","flooring"],"fi
                           item: saved.id, choice: Destination(calendar: false, kind: "list", id: quacks.id.uuidString.lowercased()),
                           today: 100, belongs: ["health"])
         }
+        // Used since, so nothing but what was learned puts Quacks first.
+        for other in others { other.updatedAt = Date().addingTimeInterval(3600) }
         try phone.context.save()
         let payload = try JSONDecoder().decode(InboxJSON.self, from: Data(#"{"title":"Flu jab","item_id":"\#(UUID().uuidString.lowercased())"}"#.utf8))
         let action = InboxActionRow(id: UUID(), importID: UUID(), kind: "item.save", payload: payload, state: "proposed", version: 1)
@@ -130,7 +131,8 @@ private let tile = #"{"v":1,"type":"tile","concepts":["bathroom","flooring"],"fi
         let learned = choice(memory)
         #expect(learned.suggestions.first?.id == quacks.id.uuidString.lowercased())
         #expect(!learned.preselect)
-        #expect(!choice(FilingMemory()).suggestions.contains { $0.id == quacks.id.uuidString.lowercased() })
+        let forgotten = choice(FilingMemory()).suggestions
+        #expect(forgotten.first?.id != quacks.id.uuidString.lowercased() && !forgotten.contains { $0.reason == "purpose" })
 
         // Data stored before there were such words still reads.
         var old = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(memory)) as? [String: Any])
@@ -165,16 +167,43 @@ private let tile = #"{"v":1,"type":"tile","concepts":["bathroom","flooring"],"fi
         #expect(row.details.type == "tile")
     }
 
-    @Test func aPurchaseShownTwiceIsCountedOnce() throws {
+    @Test func anItemInTwoListsIsTickedPricedAndBoughtOnce() throws {
         let phone = try InboxPhone()
-        let shop = list("Shop", on: phone), other = list("Party", on: phone)
+        let shop = list("Shop", on: phone), party = list("Party", on: phone), friends = list("Friends", on: phone, shared: true)
         shop.listType = .grocery
-        other.listType = .grocery
+        party.listType = .grocery
         let original = item("Lemons", in: shop, on: phone)
-        let row = try #require(ItemPlaces.show(original, in: other, context: phone.context))
+        original.estimatedPrice = 2
+        let row = try #require(ItemPlaces.show(original, in: party, context: phone.context))
+        let shared = ListItem(name: "Lemons")
+        shared.sameItemID = original.id
+        phone.context.insert(shared)
+        friends.items.append(shared)
         try phone.context.save()
-        #expect(ItemPlaces.countsElsewhere(row, in: phone.context))
-        #expect(!ItemPlaces.countsElsewhere(original, in: phone.context))
+        func bought() throws -> Int { try phone.context.fetchCount(FetchDescriptor<PurchaseHistory>()) }
+
+        #expect(row.priced === original && party.estimatedTotal == 2)
+        #expect(ItemPlaces.combined([original, row, shared]) == (1, 1))
+        #expect(CombinedShoppingSession(lists: [shop, party, friends]).allItems.map(\.quantity) == [1])
+
+        row.toggleChecked()
+        ItemPlaces.ticked([row], in: phone.context)
+        PurchaseHistoryService.record(row, listName: party.name, in: phone.context)
+        #expect(original.isChecked && row.isChecked && !shared.isChecked)
+        #expect(try bought() == 1)
+
+        shared.toggleChecked()
+        ItemPlaces.ticked([shared], in: phone.context)
+        shared.toggleChecked()
+        ItemPlaces.ticked([shared], in: phone.context)
+        #expect(original.isChecked && row.isChecked)
+        #expect(try bought() == 1)
+
+        original.toggleChecked()
+        ItemPlaces.ticked([original], in: phone.context)
+        PurchaseHistoryService.unrecord(original, in: phone.context)
+        #expect(!row.isChecked)
+        #expect(try bought() == 0)
     }
 
     @Test func aSharedListGetsOnlyTheApprovedParts() {

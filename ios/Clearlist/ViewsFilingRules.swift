@@ -10,6 +10,7 @@
 //  `filing-remove-<id>`, `filing-add`, `filing-words`, `filing-list`, `filing-save`, `filing-reset`.
 //
 
+import SwiftData
 import SwiftUI
 
 struct FilingRuleSections: View {

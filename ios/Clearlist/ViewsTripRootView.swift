@@ -185,6 +185,7 @@ struct TripPlanOps {
             stop.markAsUpdated()
         }
         engine.itemToggled(item, in: stop)
+        ItemPlaces.ticked([item], in: context)
     }
 
     func toggleCrossOut(_ item: ListItem) {

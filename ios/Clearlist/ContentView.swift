@@ -607,6 +607,7 @@ struct ContentView: View {
             isChecked: item.isChecked,
             category:  item.category.rawValue,
             isPending: pending ? true : nil,
+            sameItemID: item.sameItemID?.uuidString,
             tick:      tick,
             pendingMine: mine ? true : nil,
             pendingBy: pendingBy,

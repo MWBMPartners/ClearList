@@ -946,7 +946,7 @@ struct HomeView: View {
 
     /// Items still to get across the open lists, and how many lists.
     private func openTotals(in lists: [ClearList]) -> (remaining: Int, lists: Int) {
-        (lists.reduce(0) { $0 + $1.uncheckedCount }, lists.count)
+        (ItemPlaces.combined(lists.flatMap { $0.items.filter(\.isOpen) }).left, lists.count)
     }
 
     /// The top of the list in each style: Native's subtitle under its large

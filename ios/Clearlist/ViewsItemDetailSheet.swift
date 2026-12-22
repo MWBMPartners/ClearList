@@ -99,6 +99,9 @@ struct ItemDetailSheet: View {
 
     // MARK: Body
 
+    /// The price field is the main item's: a row that shows another has none of its own (V2 A12).
+    private var priced: ListItem { item.priced }
+
     var body: some View {
         Group {
             if ListViewSafety.isAvailable(item, in: modelContext) {
@@ -183,7 +186,7 @@ struct ItemDetailSheet: View {
             }
             .linkPresenter($linkTarget)
             // A detail that went to the item's price (or its Undo) shows in the price field.
-            .onChange(of: item.estimatedPrice) { _, price in
+            .onChange(of: priced.estimatedPrice) { _, price in
                 guard CurrencyFormat.parseInput(priceString) != price else { return }
                 priceString = price.map {
                     String(format: "%.2f", $0).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
@@ -249,7 +252,7 @@ struct ItemDetailSheet: View {
                     try? await Task.sleep(for: .milliseconds(800))   // after the sheet has settled
                     if startsRenaming() { beginRenaming() }
                 }
-                if let price = item.estimatedPrice, price > 0 {
+                if let price = priced.estimatedPrice, price > 0 {
                     // Seed with the locale's decimal separator so the field matches
                     // what the decimal pad produces (e.g. "4,50" in comma locales),
                     // instead of a dot the user can't reproduce or cleanly edit.
@@ -613,9 +616,9 @@ struct ItemDetailSheet: View {
                             .onChange(of: priceString) {
                                 guard !isReadOnly else { return }
                                 if priceString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    item.estimatedPrice = nil
+                                    priced.estimatedPrice = nil
                                 } else if let price = CurrencyFormat.parseInput(priceString), price >= 0 {
-                                    item.estimatedPrice = price
+                                    priced.estimatedPrice = price
                                 }
                             }
                     }

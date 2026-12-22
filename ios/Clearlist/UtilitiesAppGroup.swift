@@ -634,6 +634,8 @@ nonisolated struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
     /// This person's tick is waiting for an admin's approval (list groups, docs/groups/DESIGN.md D33). Optional: older
     /// builds and snapshots have none.
     var isPending: Bool? = nil
+    /// `ListItem.sameItemID`: the item this row shows, so it is counted once across lists. Older snapshots have none.
+    var sameItemID: String? = nil
 
     // Snapshot v2 (docs/widgets/DESIGN.md §4.2).
     /// What a tap does now: "allowed", "pending" or "refused" (W10). Nil means not offered.

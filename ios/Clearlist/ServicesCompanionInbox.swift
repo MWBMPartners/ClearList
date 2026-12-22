@@ -133,6 +133,7 @@ final class CompanionInboxApplier {
             if applied, !wasPending, item.isTickPending, let list = item.list {
                 SharedListSyncEngine.shared.itemTickAsked(item, in: list)
             }
+            if applied, item.isChecked != wasChecked { ItemPlaces.ticked([item], in: context) }
             guard applied, item.isChecked != wasChecked,
                   let list = item.list, list.listType == .grocery else { continue }
             if item.isChecked {
