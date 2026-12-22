@@ -95,6 +95,14 @@
 > December 2026): details on any item, and saving any capture, behind a new inbox flag `universal` (seeded off). See
 > "Universal items" below.
 >
+> **A capture with nothing to review can be dismissed in production since 22 December 2026, 14:51 UTC** (with the owner's
+> approval); see "Dismissing an import with nothing to add" below.
+> - `20270102100000_inbox_dismiss_needs_review` was applied from a staged copy; the dry run listed only it. The live
+>   function has the new status list, and its grants are unchanged (`authenticated` only).
+> - `inbox-worker` v8 was deployed at 14:51:02 UTC: the code that was live (`d0c2643b0` with `965b6c2d4` and `0a232d334`)
+>   and `bc0073e40`'s functions, without the lanes files. The download equals the tested code; it answers 401 without
+>   credentials.
+>
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
 > - Before the push:
@@ -345,8 +353,10 @@ sixty-first, `20261226100000_recipes_and_meals` and `20261226110000_cooking_sess
 the sixty-second, `20261227100000_assistant_records` (see "Ask ClearList"), the sixty-third,
 `20261228100000_trip_hub` (see "Trip hub"), the sixty-fourth, `20261229100000_haiku_first` (see "Haiku"), the
 sixty-fifth, `20261230100000_ai_measures` (see "AI measures"), the sixty-sixth, `20261231100000_inbox_reviewed`
-(see "Smart Inbox reviewed"), and the sixty-seventh, `20270101100000_universal_items` (see "Universal items").
-Step B, the one destructive file, waits for the legacy-table export. Fifty-eight step A files sort after the drop
+(see "Smart Inbox reviewed"), the sixty-seventh, `20270101100000_universal_items` (see "Universal items"). The
+sixty-eighth, `20270102100000_inbox_dismiss_needs_review`, is live (see "Dismissing an import with nothing to add"), so the
+twelve before it go in after a newer version.
+Step B, the one destructive file, waits for the legacy-table export. Fifty-nine step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -366,7 +376,8 @@ Step B, the one destructive file, waits for the legacy-table export. Fifty-eight
 `20261229100000`,
 `20261230100000`,
 `20261231100000`,
-`20270101100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20270101100000`,
+`20270102100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -394,8 +405,9 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 20 December 2026 every file but the last twelve is live, so the
-# dry run lists only these (NOT applied; push projects, the gateway ledger, the trip hub, inbox reviewed and universal items one at a time, with the saves of
+# Expected: these files in this order. Since 22 December 2026 every file but these twelve is live, so the
+# dry run lists only these. They are dated before 20270102100000_inbox_dismiss_needs_review, which is live, so without
+# --include-all the CLI refuses them (NOT applied; push projects, the gateway ledger, the trip hub, inbox reviewed and universal items one at a time, with the saves of
 # "Undoing the V2 migrations" before each, and the two meals files as their section says):
 #   20261221100000_inbox_smart_lanes: "Smart Inbox task-based lanes"
 #   20261223100000_projects: "Projects"
@@ -492,6 +504,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261230100000_ai_measures
 #   20261231100000_inbox_reviewed
 #   20270101100000_universal_items
+#   20270102100000_inbox_dismiss_needs_review
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2629,6 +2642,75 @@ no table, column or grant.
 Code and scripts that ship with it, with no SQL: an ICS cancellation notice reaches reconciliation as a cancellation
 (`trip.cancel_plans`, always review); the cron lane has its own kick secret (see "Separate cron kick secret" under
 "Smart Inbox review follow-ups"); the iOS share-extension test and the scanned-PDF OCR fallback.
+
+## Dismissing an import with nothing to add (`20270102100000_inbox_dismiss_needs_review`)
+
+**Status: applied to production on 22 December 2026** (the migration file's own comment is older and stays as it is).
+Written the same day (branch `fix/v1-bugs`; `docs/universal-inbox/CONTRACT.md` §11.8). Step A: non-destructive and
+re-runnable. It needs only `20261218120000_inbox_s1_fixes`. The task-based lanes and the V2 files are dated before it and go
+in after it, so they need `--include-all`, which the push steps above already pass.
+
+The owner's inbox held two captures that said "Needs Review" with nothing to review and no way to clear them. The worker
+ends an import as `needs_review` with no action when nothing could be proposed; `inbox_decide` needs an action, and
+`inbox_dismiss_import` refused that status. Such an import never ended, so its original was never deleted either.
+
+What applying it does: replaces `inbox_dismiss_import(uuid)` in place (same signature, answer and grant) so that it also
+accepts `needs_review`. A running job or an open action is still refused. The dismissed import gets `resolved_at`, and the
+hourly retention pass deletes its original, its text and its body `retention_days` later. No row changes when it is applied.
+
+Order: this file, then the app versions that call it. The apps in the stores don't call it, and an app that does shows
+"ClearList can't dismiss this yet" against a database without it.
+
+After apply, `select prosrc like '%''needs_review'', ''consent_held''%' from pg_proc where oid =
+'public.inbox_dismiss_import(uuid)'::regprocedure;` answers `t`, and calling the RPC without a session still answers 401
+`42501`. Imports that are stuck now:
+
+```sql
+-- check: imports with nothing to review
+SELECT i.id, i.owner_id, i.domain, i.last_error, i.created_at FROM public.inbox_imports i
+WHERE i.status = 'needs_review' AND NOT EXISTS (
+  SELECT 1 FROM public.inbox_actions a WHERE a.import_id = i.id AND a.state IN ('proposed', 'approved', 'applying', 'applied'))
+ORDER BY i.created_at;
+```
+
+Rollback: the block below puts the previous function back. Imports dismissed in the meantime stay dismissed. Evidence:
+`supabase/tests/inbox-dismiss.test.mjs`, which runs this block as written.
+
+```sql
+-- undo: dismiss needs_review
+CREATE OR REPLACE FUNCTION public.inbox_dismiss_import(p_import uuid)
+RETURNS json
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_imp public.inbox_imports%ROWTYPE;
+BEGIN
+  IF v_uid IS NULL OR NOT public.clearlist_user_active(v_uid) THEN
+    RAISE EXCEPTION 'Account unavailable' USING ERRCODE = '42501', HINT = 'account_unavailable';
+  END IF;
+  IF p_import IS NULL THEN
+    RAISE EXCEPTION 'Invalid inbox import' USING ERRCODE = '22023', HINT = 'invalid_request';
+  END IF;
+  SELECT * INTO v_imp FROM public.inbox_imports i WHERE i.id = p_import AND i.owner_id = v_uid FOR UPDATE;
+  IF v_imp.id IS NULL THEN
+    RAISE EXCEPTION 'Inbox import not found' USING ERRCODE = 'P0002', HINT = 'not_found';
+  END IF;
+  IF v_imp.status <> 'dismissed' THEN
+    IF v_imp.status NOT IN ('consent_held', 'quota_held', 'failed', 'duplicate')
+       OR EXISTS (SELECT 1 FROM public.inbox_jobs j WHERE j.import_id = v_imp.id AND j.state IN ('pending', 'leased'))
+       OR EXISTS (SELECT 1 FROM public.inbox_actions a WHERE a.import_id = v_imp.id AND a.state IN ('proposed', 'approved', 'applying', 'applied')) THEN
+      RAISE EXCEPTION 'This import can''t be dismissed' USING ERRCODE = 'P0001', HINT = 'invalid_state',
+        DETAIL = json_build_object('state', v_imp.status)::text;
+    END IF;
+    UPDATE public.inbox_imports i SET status = 'dismissed', resolved_at = now() WHERE i.id = v_imp.id;
+    PERFORM public.inbox_record_event(v_uid, v_imp.id, 'user', 'import.dismissed', jsonb_build_object('from', v_imp.status));
+  END IF;
+  RETURN json_build_object('import', public.inbox_import_json(v_imp.id), 'unresolved', public.inbox_unresolved(v_uid));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.inbox_dismiss_import(uuid) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.inbox_dismiss_import(uuid) TO authenticated;
+```
 
 ## Smart Inbox task-based lanes (`20261221100000_inbox_smart_lanes`)
 

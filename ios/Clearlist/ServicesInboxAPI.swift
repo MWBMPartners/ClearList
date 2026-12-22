@@ -209,6 +209,12 @@ nonisolated struct InboxActionReply: Decodable, Equatable, Sendable {
     var unresolved: Int?
 }
 
+/// What dismissing a whole import answers.
+nonisolated struct InboxImportReply: Decodable, Equatable, Sendable {
+    var `import`: InboxImportRow
+    var unresolved: Int?
+}
+
 nonisolated struct InboxCaptureRegistration: Decodable, Equatable, Sendable {
     let keyID: UUID
     let token: String
@@ -323,6 +329,11 @@ struct InboxAPI {
 
     func undo(action: UUID, version: Int) async throws -> InboxActionReply {
         try await call("inbox_undo", ["p_action": Self.id(action), "p_version": version], as: InboxActionReply.self)
+    }
+
+    /// Dismisses an import that has no action to dismiss (CONTRACT section 11.8).
+    func dismissImport(_ importID: UUID) async throws -> InboxImportReply {
+        try await call("inbox_dismiss_import", ["p_import": Self.id(importID)], as: InboxImportReply.self)
     }
 
     // MARK: Capture keys (S1-01)

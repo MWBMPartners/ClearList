@@ -34,7 +34,7 @@ final class InboxFakeServer: InboxTransport {
         var claimDevice: UUID?, applied: [String: String]?, undoID: UUID?
         var seq = 0
     }
-    struct Import { var id: UUID, itemID: UUID?, status: String, seq = 0 }
+    struct Import { var id: UUID, itemID: UUID?, status: String, seq = 0, understanding: [String: Any]? = nil }
 
     var actions: [UUID: Action] = [:]
     var imports: [UUID: Import] = [:]
@@ -43,6 +43,10 @@ final class InboxFakeServer: InboxTransport {
     /// One-shot failures by RPC name.
     var failures: [String: (status: Int, body: String)] = [:]
     var onCall: ((String) -> Void)?
+    /// False: a database without 20270102100000_inbox_dismiss_needs_review.
+    var dismissesNeedsReview = true
+    /// Every call fails as it does with no connection.
+    var offline = false
     var registrations = 0
     var revoked: [String] = []
 
@@ -95,7 +99,7 @@ final class InboxFakeServer: InboxTransport {
     private func importJSON(_ row: Import) -> [String: Any] {
         ["id": row.id.uuidString.lowercased(), "status": row.status, "kind": "text", "channel": "ios_share",
          "item_id": row.itemID.map { $0.uuidString.lowercased() } as Any, "captured_at": "2026-12-18T09:30:00Z",
-         "created_at": "2026-12-18T09:30:00Z"]
+         "created_at": "2026-12-18T09:30:00Z", "understanding": row.understanding as Any]
     }
 
     private func actionJSON(_ a: Action) -> [String: Any] {
@@ -123,6 +127,7 @@ final class InboxFakeServer: InboxTransport {
     func rpc(_ name: String, _ body: [String: Any]) async throws -> (status: Int, data: Data) {
         calls.append((name, body))
         onCall?(name)
+        if offline { throw URLError(.notConnectedToInternet) }
         if let failure = failures.removeValue(forKey: name) { return (failure.status, Data(failure.body.utf8)) }
         switch name {
         case "inbox_state":
@@ -181,6 +186,16 @@ final class InboxFakeServer: InboxTransport {
             a.state = "undone"; a.undoID = UUID(); a.version += 1; a.seq = tick(); actions[id] = a
             refreshImport(a.importID)
             return answer(id)
+        case "inbox_dismiss_import":
+            guard let id = uuid(body, "p_import"), let held = imports[id] else { return refusal("not_found", status: 404) }
+            if held.status != "dismissed" {
+                let open = actions.values.contains { $0.importID == id && ["proposed", "approved", "applying", "applied"].contains($0.state) }
+                let accepted = ["consent_held", "quota_held", "failed", "duplicate"] + (dismissesNeedsReview ? ["needs_review"] : [])
+                guard accepted.contains(held.status), !open else { return refusal("invalid_state", details: ["state": held.status]) }
+                imports[id]?.status = "dismissed"
+                imports[id]?.seq = tick()
+            }
+            return (200, try JSONSerialization.data(withJSONObject: ["import": importJSON(imports[id]!), "unresolved": unresolved] as [String: Any]))
         case "inbox_register_capture_key":
             registrations += 1
             let keyID = UUID().uuidString.lowercased()

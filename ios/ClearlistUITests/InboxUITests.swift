@@ -15,10 +15,11 @@ final class InboxUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(seeded: Bool) -> XCUIApplication {
+    private func launch(seeded: Bool, nothingFound: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-ClearlistStyle", "native"]
             + (seeded ? ["-clearlist.uiTestSeedInbox", "YES"] : [])
+            + (nothingFound ? ["-clearlist.uiTestSeedInboxNothingFound", "YES"] : [])
         app.launch()
         return app
     }
@@ -112,6 +113,33 @@ final class InboxUITests: XCTestCase {
         dismiss.tap()
         XCTAssertTrue(waitUntil { !self.element(app, "inbox-row-\(self.receiptImport)").exists }, "A dismissed item leaves the inbox")
         XCTAssertTrue(element(app, "inbox-row-\(linkImport)").exists)
+    }
+
+    @MainActor
+    func testACaptureWithNothingToReviewCanBeDismissed() {
+        let empty = "11111111-0000-4000-8000-000000000003"
+        let app = launch(seeded: true, nothingFound: true)
+        openSheet(app)
+        let dismiss = element(app, "inbox-dismiss-capture-\(empty)")
+        reveal(dismiss, in: app)
+        XCTAssertTrue(app.staticTexts["Nothing to add was found."].exists)
+        XCTAssertEqual(dismiss.label, "Dismiss Page.png")
+        XCTAssertGreaterThanOrEqual(dismiss.frame.height, 44)
+        dismiss.tap()
+        XCTAssertTrue(waitUntil { !self.element(app, "inbox-row-\(empty)").exists }, "A dismissed capture leaves the inbox")
+        XCTAssertTrue(element(app, "inbox-row-\(linkImport)").exists)
+    }
+
+    @MainActor
+    func testSwipingACaptureWithNothingToReviewDismissesIt() {
+        let empty = "11111111-0000-4000-8000-000000000003"
+        let app = launch(seeded: true, nothingFound: true)
+        openSheet(app)
+        reveal(element(app, "inbox-dismiss-capture-\(empty)"), in: app)
+        element(app, "inbox-status-\(empty)").swipeLeft()
+        let swiped = element(app, "inbox-swipe-dismiss-\(empty)")
+        if swiped.waitForExistence(timeout: 5) { swiped.tap() }
+        XCTAssertTrue(waitUntil { !self.element(app, "inbox-row-\(empty)").exists })
     }
 
     @MainActor

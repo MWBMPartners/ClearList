@@ -65,6 +65,50 @@ class InboxSheetModelTest {
         assertNotNull(InboxSheetModel.holdNote(row(status = InboxStatus.LOCAL_PENDING, importId = null)))
     }
 
+    /**
+     * Every status a capture can have, with no action, each open action state and each finished one: where it waits for the person
+     * there is exactly one kind of way out (decide the action, or dismiss the capture) and a line saying what happened.
+     */
+    @Test
+    fun `what waits for the person always has a way out`() {
+        val waiting = listOf("needs_review", "failed", "quota_held", "consent_held")
+        val moving = listOf("received", "queued", "processing", "ready")
+        val ended = listOf("filed", "duplicate", "dismissed", "undone")
+        val open = listOf("proposed", "approved", "applying", "applied")
+        val done = listOf("dismissed", "undone", "superseded")
+        for (server in waiting + moving + ended) {
+            val status = InboxStatus.fromServerStatus(server) ?: InboxStatus.PROCESSING.takeIf { server == "ready" }
+            for (state in listOf<String?>(null) + open + done) {
+                for (kind in listOf("list.add_link", "item.save")) {
+                    val actions = listOfNotNull(state?.let { action(kind, obj("url" to text("https://a.example")), state = it) })
+                    val row = row(status = status, server = server, actions = actions)
+                    val name = "$server, $kind ${state ?: "no action"}"
+                    assertEquals(name, server in waiting && state !in open, row.canDismiss)
+                    if (row.canDismiss) {
+                        assertTrue(name, InboxSheetModel.holdNote(row) != null)
+                        assertEquals(name, InboxRowGroup.NEEDS_YOU, InboxSheetModel.group(row))
+                    }
+                }
+            }
+        }
+        // On this device only: one that failed to send can go; one still waiting to be sent goes by itself.
+        assertTrue(row(status = InboxStatus.FAILED, importId = null).canDismiss)
+        assertFalse(row(status = InboxStatus.LOCAL_PENDING, importId = null).canDismiss)
+    }
+
+    @Test
+    fun `a capture with nothing to decide says so and names what dismiss takes away`() {
+        assertEquals("Nothing to add was found.", InboxSheetModel.holdNote(InboxSamples.nothingFound))
+        assertEquals("Dismiss Page.png", InboxSheetModel.dismissLabel(InboxSamples.nothingFound))
+        // With a proposal the card speaks for itself.
+        assertNull(InboxSheetModel.holdNote(InboxSamples.needsYou))
+        assertNull(InboxSheetModel.message(InboxDecisionOutcome.Dismissed))
+        assertEquals(
+            "ClearList can't dismiss this yet. Try again later.",
+            InboxSheetModel.message(InboxDecisionOutcome.Failed(InboxApiError.Refused(InboxApiError.Hint.INVALID_STATE))),
+        )
+    }
+
     @Test
     fun `rows group and resolved ones leave`() {
         val asking =

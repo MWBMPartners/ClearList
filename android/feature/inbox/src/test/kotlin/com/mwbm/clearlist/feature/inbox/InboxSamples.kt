@@ -164,6 +164,19 @@ object InboxSamples {
             capturedAt = "2026-12-18T09:29:30Z",
         )
 
+    /** Read, and nothing came of it: no action, so the capture itself is dismissed. */
+    val nothingFound =
+        InboxRow(
+            id = id(1007),
+            importId = id(1007),
+            kind = "file",
+            channel = "ios_share",
+            serverStatus = "needs_review",
+            status = InboxStatus.NEEDS_REVIEW,
+            title = "Page.png",
+            capturedAt = "2026-12-18T09:28:00Z",
+        )
+
     val organised =
         InboxRow(
             id = id(1006),
@@ -206,6 +219,7 @@ class FakeInboxHost(
     val decided = ArrayList<Pair<String, InboxDecision>>()
     val answered = ArrayList<Pair<String, InboxTripChoice>>()
     val undone = ArrayList<String>()
+    val dismissed = ArrayList<String>()
     var refreshes = 0
 
     override suspend fun refresh() {
@@ -230,6 +244,11 @@ class FakeInboxHost(
 
     override suspend fun undo(action: InboxActionRow): InboxDecisionOutcome {
         undone += action.id
+        return outcome
+    }
+
+    override suspend fun dismiss(row: InboxRow): InboxDecisionOutcome {
+        dismissed += row.id
         return outcome
     }
 

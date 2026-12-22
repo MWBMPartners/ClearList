@@ -36,6 +36,7 @@ public class InboxFakeServer : InboxTransport {
         val itemId: UUID?,
         var status: String,
         var seq: Int = 0,
+        var understanding: JsonObject? = null,
     )
 
     public val actions: MutableMap<UUID, Action> = LinkedHashMap()
@@ -46,6 +47,12 @@ public class InboxFakeServer : InboxTransport {
     /** One-shot failures by RPC name: the status and body to answer once. */
     public val failures: MutableMap<String, Pair<Int, String>> = HashMap()
     public var onCall: ((String) -> Unit)? = null
+
+    /** False: a database without 20270102100000_inbox_dismiss_needs_review. */
+    public var dismissesNeedsReview: Boolean = true
+
+    /** Every call fails as it does with no connection. */
+    public var offline: Boolean = false
     public var registrations: Int = 0
     public val revoked: MutableList<String> = ArrayList()
 
@@ -119,6 +126,7 @@ public class InboxFakeServer : InboxTransport {
             put("item_id", row.itemId?.toString())
             put("captured_at", "2026-12-18T09:30:00Z")
             put("created_at", "2026-12-18T09:30:00Z")
+            row.understanding?.let { put("understanding", it) }
         }
 
     private fun actionJson(a: Action): JsonObject =
@@ -175,6 +183,7 @@ public class InboxFakeServer : InboxTransport {
     ): HttpResponse {
         recorded += name to body
         onCall?.invoke(name)
+        if (offline) throw java.io.IOException("offline")
         failures.remove(name)?.let { return HttpResponse(it.first, it.second) }
         return when (name) {
             "inbox_state" -> state(body)
@@ -182,6 +191,7 @@ public class InboxFakeServer : InboxTransport {
             "inbox_claim_apply" -> claim(body)
             "inbox_ack_applied" -> ack(body)
             "inbox_undo" -> undo(body)
+            "inbox_dismiss_import" -> dismissImport(body)
             "inbox_register_capture_key" -> {
                 registrations += 1
                 val keyId = UUID.randomUUID().toString()
@@ -299,6 +309,26 @@ public class InboxFakeServer : InboxTransport {
         a.seq = tick()
         refreshImport(a.importId)
         return answer(a.id)
+    }
+
+    private fun dismissImport(body: JsonObject): HttpResponse {
+        val held = body.uuid("p_import")?.let { imports[it] } ?: return refusal("not_found", status = 404)
+        if (held.status != "dismissed") {
+            val open = actions.values.any { it.importId == held.id && it.state in setOf("proposed", "approved", "applying", "applied") }
+            val accepted =
+                held.status in setOf("consent_held", "quota_held", "failed", "duplicate") ||
+                    (held.status == "needs_review" && dismissesNeedsReview)
+            if (!accepted || open) return refusal("invalid_state", buildJsonObject { put("state", held.status) })
+            held.status = "dismissed"
+            held.seq = tick()
+        }
+        return HttpResponse(
+            200,
+            buildJsonObject {
+                put("import", importJson(held))
+                put("unresolved", unresolved)
+            }.toString(),
+        )
     }
 
     public companion object {

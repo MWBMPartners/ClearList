@@ -15,7 +15,7 @@
 //  • APPLY. Approved actions go to `InboxApplier`; an undone one is compensated by fingerprint. Replies update
 //    the held rows.
 //  • DECIDE. `decide` sends the version the person saw. A `stale_version` refusal fetches the state again and
-//    answers `.stale`; nothing is retried blind.
+//    answers `.stale`; nothing is retried blind. `dismiss` clears a whole capture that has nothing to decide.
 //  • ACCOUNT. Everything is keyed by the account scope. A reply that comes back after the account changed is
 //    dropped, and another account's rows never reach the applier.
 //
@@ -40,6 +40,8 @@ nonisolated enum InboxDecision: Equatable, Sendable {
 enum InboxDecisionOutcome: Equatable {
     /// The server accepted it; the action as it now stands.
     case done(InboxActionRow)
+    /// A whole capture was dismissed (`dismiss(_:)`): it had no action, so there is none to answer with.
+    case dismissed
     /// The action had moved (another device, the worker): the state was fetched again, so the rows are current.
     case stale
     /// Another device holds the apply lease (an undo meanwhile is refused until it finishes).
@@ -88,6 +90,9 @@ nonisolated struct InboxRow: Identifiable, Equatable, Sendable {
     /// Something here waits for the person (a proposal to confirm, correct or dismiss).
     /// (A typed draft held for later is never a proposal: nothing to confirm.)
     var hasProposal: Bool { actions.contains { $0.state == "proposed" && !InboxActionKind.isTypedDraft($0.kind) } }
+    /// It waits for the person and has no open action to decide or undo, so the capture itself is what they dismiss. By status
+    /// and action state only, never by why nothing was proposed. The states are the ones `inbox_dismiss_import` refuses.
+    var canDismiss: Bool { isUnresolved && !actions.contains { ["proposed", "approved", "applying", "applied"].contains($0.state) } }
 }
 
 @MainActor @Observable
@@ -504,6 +509,40 @@ final class InboxStore {
         reconcileOutbox(scope: account)
         rebuild()
         return .done(actions[action.id] ?? result.action)
+    }
+
+    /// Dismisses a capture that waits with nothing to decide (`InboxRow.canDismiss`). One that never reached the server exists
+    /// only in the outbox, so it is removed there, online or not.
+    @discardableResult
+    func dismiss(_ row: InboxRow) async -> InboxDecisionOutcome {
+        let account = scopeProvider()
+        guard account != "guest", scope == account else { return .failed(.unauthorized) }
+        guard let importID = row.importID else {
+            do { _ = try outbox()?.remove(id: row.id, scope: account) } catch { return .failed(.malformed) }
+            rebuild()
+            return .dismissed
+        }
+        do {
+            let reply = try await api.dismissImport(importID)
+            guard scopeProvider() == account, scope == account else { return .failed(.cancelled) }
+            imports[reply.import.id] = reply.import
+            if let unresolved = reply.unresolved { serverUnresolved = unresolved }
+        } catch {
+            let refused = InboxAPIError.from(thrown: error)
+            let outcome = await failure(refused)
+            guard scopeProvider() == account, scope == account else { return .failed(.cancelled) }
+            // Fetched again and nothing moved: the server refuses it (one that can't dismiss these yet), so say that and not
+            // that it changed.
+            guard outcome == .stale, rows.contains(where: { $0.id == row.id && $0.canDismiss }) else { return outcome }
+            guard case .refused(.notFound, _) = refused else { return .failed(refused) }
+            // The server no longer has it, and the state never names a deleted import: only this device's copy is left.
+            imports[importID] = nil
+            actions = actions.filter { $0.value.importID != importID }
+        }
+        saveCache()
+        reconcileOutbox(scope: account)
+        rebuild()
+        return .dismissed
     }
 
     private func failure(_ error: InboxAPIError) async -> InboxDecisionOutcome {

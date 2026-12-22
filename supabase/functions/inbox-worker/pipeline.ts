@@ -784,9 +784,17 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
     const scopes = scopesOf(action.kind, action.payload, loaded.import.url ?? sourceUrl);
     rule = decideRules(scopes, owned.rules, { automation: autoFile && loaded.flags.auto_file === true, now: deps.now() });
   }
-  // Read, but its own proposal can't be made: what was read is kept as lines for a list (reconciliation has seen no action).
+  // The reader's own proposal can't be made (reconciliation has seen no action). With the general reading on (V2 UNI), what the
+  // capture is becomes the proposal, below; without one that recognised something, what was read is kept as lines for a list.
+  const g = ctx.general;
+  // The stored reading is asked for by a rerun, and for a draft whose reader the rules chose: then both runs find the same one.
+  const understood = async () => route.understanding ?? (g && (reused || route.status === "extracted") ? (await g.reading.stored())?.u ?? null : null);
+  const linesInstead = async () => {
+    const lines = keptLines(route);
+    return lines && !(await understood())?.subjects.length ? lines : null;
+  };
   let kept = false;
-  if (!action) { action = keptLines(route); kept = action !== null; }
+  if (!action) { action = await linesInstead(); kept = action !== null; }
   let decision = decide({
     ...fromRoute(route), domain: policyDomainOf(route.domain, draft), action, rule, duplicate: false, consent: loaded.consent, quota: "ok",
     autoFile, flagsOn, thresholdMet: deps.thresholdMet === true,
@@ -815,7 +823,7 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
     if (!made.ok) {
       reasons.push("invalid_payload");
       decision = { ...decision, status: "needs_review", policy: "review" };
-      const lines = kept ? null : keptLines(route);
+      const lines = kept ? null : await linesInstead();
       if (lines) {
         kept = true;
         siblings = [];
@@ -834,10 +842,9 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   const isHeld = held(decision.status);
   // V2 UNI: no reader proposed anything, so what the capture is becomes the proposal; one nobody could name can still be saved.
   // Never for sensitive content, which is held as it always was.
-  const g = ctx.general;
-  const items = g && !action && !isHeld && loaded.consent && route.status === "review" && !route.sensitive
-    ? itemActions(route.understanding ?? (reused ? (await g.reading.stored())?.u ?? null : null), g, loaded, reasons, deps.newUuid) : [];
-  const extractionRow = items.length && !reused ? describedRow(route, g!.key) : extractionRowOf(route, reused);
+  const items = g && !allocated && !isHeld && loaded.consent && !route.sensitive ? itemActions(await understood(), g, loaded, reasons, deps.newUuid) : [];
+  // A draft is stored as its reader left it, so a rerun reads the same draft and ends here again.
+  const extractionRow = items.length && !reused && route.status === "review" ? describedRow(route, g!.key) : extractionRowOf(route, reused);
   const first: ActionRow[] = !allocated || isHeld ? [] : [{
     ordinal: 0, kind: allocated.kind, payload: allocated.payload,
     match: {

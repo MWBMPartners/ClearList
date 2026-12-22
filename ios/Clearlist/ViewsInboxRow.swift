@@ -9,6 +9,7 @@
 //  Identifiers (kebab-case, `<id>` is the lower-case import or action id): `inbox-row-<id>`, `inbox-status-<id>`,
 //  `inbox-confirm-<id>`, `inbox-edit-<id>`, `inbox-save-<id>`, `inbox-cancel-edit-<id>`, `inbox-dismiss-<id>`,
 //  `inbox-undo-<id>`, `inbox-kept-<id>`, `inbox-question-<id>`, `inbox-option-<trip id>`, `inbox-new-trip-<id>`,
+//  `inbox-dismiss-capture-<import id>` and its swipe `inbox-swipe-dismiss-<import id>` (a capture with nothing to decide),
 //  `inbox-open-<id>`, `inbox-original-<id>`, `inbox-note-<id>`, `inbox-field-<id>-<field>`; S2-02 rules:
 //  `inbox-rules-note-<id>` ("Filed by your rule: …"), `inbox-rules-always-<id>` and `inbox-rules-saved-<id>`.
 //  S2-11: `inbox-alternatives-<bill id>` with `inbox-alternative-just-me-`, `-split-` and `-dismiss-<bill id>`,
@@ -166,6 +167,16 @@ struct InboxRowView: View {
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("inbox-original-\(rowID)")
             }
+            if row.canDismiss {
+                Button { Task { await dismissCapture() } } label: {
+                    // 30 and the bordered style's own padding make 44 points to tap.
+                    Text("Dismiss").frame(minHeight: 30)
+                }
+                .buttonStyle(.bordered)
+                .disabled(working)
+                .accessibilityLabel(InboxSheetModel.dismissLabel(row))
+                .accessibilityIdentifier("inbox-dismiss-capture-\(rowID)")
+            }
             if let note {
                 Text(note)
                     .appFont(size: 13)
@@ -175,6 +186,15 @@ struct InboxRowView: View {
             }
         }
         .padding(.vertical, 6)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if row.canDismiss {
+                // Not the destructive role: it takes the row away at once, and a refusal or no connection has to leave it.
+                Button("Dismiss") { Task { await dismissCapture() } }
+                    .tint(.red)
+                    .disabled(working)
+                    .accessibilityIdentifier("inbox-swipe-dismiss-\(rowID)")
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("inbox-row-\(rowID)")
         .task(id: row.actions.map { "\($0.id)\($0.version)" }) { loadCandidates() }
@@ -592,6 +612,14 @@ struct InboxRowView: View {
         defer { working = false }
         let outcome = await store.decide(action, decision)
         finish(outcome, announce: announce ?? (decision == .dismiss ? "Dismissed" : "Confirmed"))
+    }
+
+    /// Dismisses the capture itself, which has no action to decide.
+    private func dismissCapture() async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
+        finish(await store.dismiss(row), announce: "Dismissed")
     }
 
     private func answer(_ action: InboxActionRow, _ choice: InboxTripChoice) async {

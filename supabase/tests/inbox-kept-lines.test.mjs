@@ -8,6 +8,7 @@ import { ALL_ADAPTERS, proposeKeptLines, receiptAdapter } from "../functions/_sh
 import { allocateIds } from "../functions/_shared/inbox/policy.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 import { fileItem, owner, workerFixture } from "./inbox-worker-harness.mjs";
+import "./inbox-test-ref-key.mjs";
 
 const checked = (totals) => ({ level: "partial", abstained: [], issues: [], checks: totals ? { totals } : {}, flags: [] });
 const lines = (domain, draft, totals) => proposeKeptLines(domain, draft, checked(totals))?.payload.items.map((i) => i.name) ?? null;
@@ -128,5 +129,101 @@ test("a rerun after a crash keeps the line, its id and one charge", async () => 
     assert.deepEqual(after.map((a) => [a.id, a.payload]), [[before.id, before.payload]]);
     assert.equal(w.model.sends.length, 1);
     assert.equal((await w.importRow(e.import_id)).status, "needs_review");
+  } finally { await w.db.close(); }
+});
+
+// ---------------------------------------------------------------- with the general reading on (V2 UNI)
+
+const seen = (title, helper) => ({ ...emptyReply(SCHEMAS.understand), sensitive: "none", helper, subjects: [{ title, type: "page", look: "other", concepts: [], summary: "", fields: [], dates: [], places: [], links: [], missing: [], contradictions: [], actions: [] }] });
+
+for (const [name, domain, draft, line] of [
+  ["a link read from a picture", "link", { kind: "link", title: "Ten walks near Bath" }, "Ten walks near Bath"],
+  ["a receipt with no shop", "receipt", total, "Receipt, £23.40"],
+]) {
+  test(`the general reading: ${name} is saved as the item it recognised, or kept as a line when it named nothing; a rerun gives the same`, async () => {
+    for (const named of [true, false]) {
+      const simulator = (body) => cannedMessage(body, body.output_config.format.schema === SCHEMAS.understand
+        ? named ? seen("What it is", domain) : { ...emptyReply(SCHEMAS.understand), sensitive: "none", helper: domain, subjects: [] }
+        : { ...emptyReply(body.output_config.format.schema), ...(body.output_config.format.schema === SCHEMAS[domain] ? draft : {}) });
+      const w = await workerFixture({ simulator });
+      try {
+        await w.enable("destinations"); await w.enable("universal"); await w.enable("auto_file");
+        const bytes = "\xff\xd8\xff a photo";
+        const e = await w.submitItem(owner, fileItem(bytes, { declared_mime: "image/jpeg", name: "IMG_0001.JPG" }));
+        await w.putObject(e, bytes, "image/jpeg");
+        const real = w.store.complete.bind(w.store);
+        w.store.complete = async () => { throw new Error("crash"); };
+        await w.run({ thresholdMet: true });
+        const before = await w.actions(e.import_id);
+        w.store.complete = real;
+        await w.ready(e.import_id);
+        await w.run({ thresholdMet: true });
+        const acts = await w.actions(e.import_id);
+        assert.deepEqual(acts.map((a) => [a.id, a.payload]), before.map((a) => [a.id, a.payload]));
+        assert.deepEqual(acts.map((a) => [a.kind, a.state, a.policy]), [[named ? "item.save" : "list.add_items", "proposed", "review"]]);
+        assert.equal(named ? acts[0].payload.title : acts[0].payload.items[0].name, named ? "What it is" : line);
+        assert.equal((await w.db.query("SELECT count(*)::int AS n FROM inbox_entities")).rows[0].n, 0);
+        assert.equal((await w.taskOf(e.import_id)).state, "settled");
+        assert.equal(w.model.sends.length, 2, "nothing is read twice");
+      } finally { await w.db.close(); }
+    }
+  });
+}
+
+/** One capture of [bytes] with the general reading on; [go] runs the worker, [then] reads the result. */
+async function general(simulator, { row = {}, deps = {}, overnight = false } = {}, then) {
+  const w = await workerFixture({ simulator });
+  try {
+    await w.enable("destinations"); await w.enable("universal");
+    const bytes = "\xff\xd8\xff a photo";
+    const e = await w.submitItem(owner, fileItem(bytes, { declared_mime: "image/jpeg", name: "IMG_0001.JPG" }), { ...(overnight ? { lane: "overnight" } : {}), row });
+    await w.putObject(e, bytes, "image/jpeg");
+    if (overnight) { await w.submitNight(); await w.poll(deps); await w.poll(deps); } else await w.run(deps);
+    await then(w, e.import_id, await w.actions(e.import_id));
+  } finally { await w.db.close(); }
+}
+const understandsThen = (subjects, domain, draft) => (body) => cannedMessage(body, body.output_config.format.schema === SCHEMAS.understand
+  ? { ...(subjects ? seen("What it is", domain) : { ...emptyReply(SCHEMAS.understand), sensitive: "none", helper: domain, subjects: [] }) }
+  : { ...emptyReply(body.output_config.format.schema), ...draft });
+
+test("the general reading: a proposal the contract refuses gives way to the item too, and with nothing else to keep it is saved without a name", async () => {
+  const whole = { ...total, merchant: "Harbour Stores" };
+  const refused = (over) => ({ adapters: { ...ALL_ADAPTERS, receipt: { ...receiptAdapter, proposeAll: (d, i) => receiptAdapter.proposeAll(d, i).map((a) => ({ ...a, payload: { ...a.payload, ...over } })) } } });
+  const long = refused({ merchant: "x".repeat(201) });
+  await general(understandsThen(true, "receipt", whole), {}, async (w, id, acts) => assert.deepEqual(acts.map((a) => a.kind), ["receipt.create"], "a whole receipt keeps its own"));
+  await general(understandsThen(true, "receipt", whole), { deps: long }, async (w, id, acts) => {
+    assert.deepEqual(acts.map((a) => [a.kind, a.payload.title, a.policy]), [["item.save", "What it is", "review"]]);
+    assert.ok(acts[0].match.policy_reasons.includes("invalid_payload"));
+    assert.equal((await w.db.query("SELECT count(*)::int AS n FROM inbox_entities WHERE origin_action IS NOT NULL")).rows[0].n, 0);
+  });
+  await general(understandsThen(false, "receipt", whole), { deps: long }, async (w, id, acts) => assert.deepEqual(acts.map((a) => [a.kind, a.payload.items]), [["list.add_items", [{ name: "Harbour Stores, £23.40" }]]]));
+  await general(understandsThen(false, "link", { kind: "link", description: "A page" }), {}, async (w, id, acts) => assert.deepEqual(acts.map((a) => [a.kind, a.payload.title]), [["item.save", undefined]]));
+});
+
+test("the general reading overnight: the item it recognised, for one charge", () => general(understandsThen(true, "link", { kind: "link", title: "Ten walks near Bath" }), { overnight: true }, async (w, id, acts) => {
+  assert.deepEqual(acts.map((a) => [a.kind, a.payload.title]), [["item.save", "What it is"]]);
+  assert.equal((await w.taskOf(id)).state, "settled");
+}));
+
+test("the general reading: a capture started from an item offers its details, never a line", () => general(understandsThen(true, "link", { kind: "link", title: "Ten walks near Bath" }), { row: { origin: { kind: "item", id: "aaaaaaaa-0000-4000-8000-0000000000aa" } } }, async (w, id, acts) => {
+  assert.deepEqual(acts.map((a) => [a.kind, a.payload.target.item]), [["item.set_details", "aaaaaaaa-0000-4000-8000-0000000000aa"]]);
+}));
+
+test("the general reading: a reader the rules chose is still one call, and its line is the same after a rerun", async () => {
+  const w = await workerFixture({ simulator: (body) => cannedMessage(body, { ...emptyReply(body.output_config.format.schema), ...(body.output_config.format.schema === SCHEMAS.receipt ? total : {}) }) });
+  try {
+    await w.enable("destinations"); await w.enable("universal");
+    const e = await w.submitText(owner, "RECEIPT\n17/12/2026\nSubtotal £23.40\nVAT £0.00\nTOTAL £23.40\nCard payment contactless");
+    const real = w.store.complete.bind(w.store);
+    w.store.complete = async () => { throw new Error("crash"); };
+    await w.run();
+    const before = await w.actions(e.import_id);
+    w.store.complete = real;
+    await w.ready(e.import_id);
+    await w.run();
+    const after = await w.actions(e.import_id);
+    assert.deepEqual(after.map((a) => [a.kind, a.payload.items]), [["list.add_items", [{ name: "Receipt, £23.40" }]]]);
+    assert.deepEqual(after.map((a) => [a.id, a.payload]), before.map((a) => [a.id, a.payload]));
+    assert.equal(w.model.sends.length, 1);
   } finally { await w.db.close(); }
 });

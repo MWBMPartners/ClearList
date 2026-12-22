@@ -9,10 +9,14 @@ import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxStatus
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.network.InMemoryInboxCaptureKeyStore
+import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import com.mwbm.clearlist.core.network.inbox.InboxCaptureKey
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.putJsonArray
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -313,6 +317,116 @@ class InboxStoreTest {
                     .first()
                     .version,
             )
+        }
+
+    // MARK: A capture with nothing to decide (iOS InboxStoreTests)
+
+    @Test
+    fun `every capture that waits with nothing to decide can be dismissed`() =
+        runTest {
+            for (status in listOf("needs_review", "failed", "quota_held", "consent_held")) {
+                val rig = Rig(this)
+                val sent = rig.outbox.enqueueText("A page title", ALICE, UUID.randomUUID())
+                val importId = rig.phone.server.addImport(status, sent.id)
+                rig.store.refresh()
+                val row = rig.store.rows.first { it.importId == importId.toString() }
+                assertTrue(status, row.canDismiss && rig.store.unresolvedCount == 1)
+                assertEquals(status, InboxDecisionOutcome.Dismissed, rig.store.dismiss(row))
+                val body =
+                    rig.phone.server
+                        .bodies("inbox_dismiss_import")
+                        .first()
+                assertEquals(importId.toString(), body["p_import"]?.jsonPrimitive?.content)
+                assertTrue(status, rig.store.rows.all { it.serverStatus == "dismissed" && !it.canDismiss })
+                assertEquals(status, 0, rig.store.unresolvedCount)
+                // The copy this device kept for sending goes with it.
+                assertNull(status, rig.outbox.item(sent.id, ALICE))
+            }
+        }
+
+    @Test
+    fun `a capture the server only described can be dismissed`() =
+        runTest {
+            val rig = Rig(this)
+            val importId = rig.phone.server.addImport("needs_review")
+            rig.phone.server.imports
+                .getValue(importId)
+                .understanding =
+                buildJsonObject { putJsonArray("subjects") { add(buildJsonObject { put("missing", JsonArray(emptyList())) }) } }
+            rig.store.refresh()
+            val row = rig.store.rows.first()
+            assertTrue(row.canDismiss)
+            assertEquals(InboxDecisionOutcome.Dismissed, rig.store.dismiss(row))
+            assertEquals(0, rig.store.unresolvedCount)
+        }
+
+    @Test
+    fun `a server that cannot dismiss it yet says so and keeps the row`() =
+        runTest {
+            val rig = Rig(this)
+            rig.phone.server.dismissesNeedsReview = false
+            rig.phone.server.addImport("needs_review")
+            rig.store.refresh()
+            val outcome = rig.store.dismiss(rig.store.rows.first())
+            val error = (outcome as InboxDecisionOutcome.Failed).error as InboxApiError.Refused
+            assertEquals(InboxApiError.Hint.INVALID_STATE, error.hint)
+            assertEquals(listOf(true), rig.store.rows.map { it.canDismiss })
+            assertEquals(1, rig.store.unresolvedCount)
+            // Not retried.
+            assertEquals(1, rig.phone.server.count("inbox_dismiss_import"))
+        }
+
+    @Test
+    fun `a capture that moved meanwhile is fetched again`() =
+        runTest {
+            val rig = Rig(this)
+            val importId = rig.phone.server.addImport("needs_review")
+            rig.store.refresh()
+            val row = rig.store.rows.first()
+            // Read again on the server: now there is something to decide.
+            rig.phone.server.addAction("list.add_link", link(), state = "proposed", importId = importId)
+            assertEquals(InboxDecisionOutcome.Stale, rig.store.dismiss(row))
+            val now = rig.store.rows.first()
+            assertTrue(now.hasProposal && !now.canDismiss)
+        }
+
+    @Test
+    fun `a capture the server no longer has leaves`() =
+        runTest {
+            val rig = Rig(this)
+            val importId = rig.phone.server.addImport("needs_review")
+            rig.store.refresh()
+            val row = rig.store.rows.first()
+            rig.phone.server.imports
+                .remove(importId)
+            assertEquals(InboxDecisionOutcome.Dismissed, rig.store.dismiss(row))
+            assertTrue(rig.store.rows.isEmpty() && rig.store.unresolvedCount == 0)
+        }
+
+    @Test
+    fun `offline nothing is dismissed and the row stays`() =
+        runTest {
+            val rig = Rig(this)
+            rig.phone.server.addImport("needs_review")
+            rig.store.refresh()
+            rig.phone.server.offline = true
+            assertEquals(InboxDecisionOutcome.Failed(InboxApiError.Offline), rig.store.dismiss(rig.store.rows.first()))
+            assertEquals(listOf(true), rig.store.rows.map { it.canDismiss })
+        }
+
+    @Test
+    fun `a capture that never reached the server is removed here even offline`() =
+        runTest {
+            val rig = Rig(this)
+            val stuck = rig.outbox.enqueueText("Too long", ALICE, UUID.randomUUID())
+            rig.outbox.move(stuck.id, ALICE, InboxStatus.FAILED, "too_large")
+            rig.store.refresh()
+            val row = rig.store.rows.first()
+            assertTrue(row.isLocalOnly && row.canDismiss)
+            rig.phone.server.offline = true
+            assertEquals(InboxDecisionOutcome.Dismissed, rig.store.dismiss(row))
+            assertTrue(rig.store.rows.isEmpty() && rig.store.unresolvedCount == 0)
+            assertTrue(rig.outbox.items(ALICE).isEmpty())
         }
 
     @Test
