@@ -164,10 +164,10 @@ test("personal values leave as placeholders in every part and every retry, and c
   assert.equal(new Set(JSON.parse(w.sent[0]).messages[0].content.map(b => b.source?.data ?? "").join(" ").match(/⟦EMAIL_\d+⟧/g)).size, 1, "one person's address is one placeholder across the request");
   assert.equal(JSON.stringify(w.logs).includes("Maria"), false);
   // The detector finds a name by the words around it, so a bare one in a request can be missed (SECURITY_PRIVACY.md, "Known
-  // gaps"). A name the server knows is replaced wherever it stands.
+  // gaps"). A name the server knows is replaced; one word of it alone only when capitalised, so "will" stays a word.
   const k = world(reply());
-  await ask(request({ command: "what did quibble add" }), { userId: owner, knownNames: ["Quibble"] }, k.deps);
-  assert.equal(/quibble/i.test(k.sent[0]), false);
+  await ask(request({ command: "What did maria lopez add, and did Maria pay?" }), { userId: owner, knownNames: ["Maria Lopez"] }, k.deps);
+  assert.equal(/maria|lopez/i.test(k.sent[0]), false);
 });
 
 test("text in a document or a shared list can't steer what the server accepts, even if the model obeys it", async () => {

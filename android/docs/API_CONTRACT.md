@@ -3002,7 +3002,7 @@ Status: the RPC is written and tested (`supabase/tests/gdpr-account-export.test.
   - `bills` (created by the user), `bill_lines` and `bill_participants` (of those bills, and the user's own participant rows elsewhere), `bill_claims` (of either), `settlements` (paid, received, recorded or confirmed by the user), `recurring_bills` (created by, paid by or shared with the user); none with `last_modified_by`;
   - `recipes` (authored), `recipe_ingredients` (of those), `recipe_imports` (the user's);
   - `trip_ai_runs` (no `snapshot_hash`), `trip_ai_suggestions` (of the user's runs, the user's private ones, those the user decided), `trip_ai_votes`, `trip_ai_consents`;
-  - `api_usage`, `ai_tasks`, `ai_spend` (the usage and AI ledger rows about the user), `list_notifications` (the user's own send times).
+  - `api_usage`, `ai_tasks`, `ai_spend`, `ai_consents` (the usage, AI ledger and AI consent rows about the user), `list_notifications` (the user's own send times).
   - A section with no rows on a page is absent from that page. An unknown section name must be kept, not dropped: later servers may add sections.
 - **Never in it:** tokens, token hashes, keyed hashes, capture-key hashes, push keys, and other people's rows. Other people's names and ids appear only where the user already sees them on their own rows (who ticked their item, the other side of a settlement).
 - **Refusals:** `42501` `account_unavailable` (no session, or a deletion in progress); `22023` `invalid_request` (a bad cursor or limit). A server without the migration answers `404 PGRST202`: say the export isn't available yet.
