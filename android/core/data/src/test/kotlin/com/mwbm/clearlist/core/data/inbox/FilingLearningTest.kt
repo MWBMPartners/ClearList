@@ -42,7 +42,9 @@ import kotlin.test.assertTrue
  * The curve is printed: `./gradlew :core:data:testDebugUnitTest --tests '*FilingLearningTest*' -i | grep -A16 'right list first'`.
  */
 class FilingLearningTest {
-    private class Thing(json: JsonObject) {
+    private class Thing(
+        json: JsonObject,
+    ) {
         val title: String = json.text("title")!!
         val type: String? = json.text("type")
         val concepts: List<String> = json.texts("concepts")
@@ -107,13 +109,22 @@ class FilingLearningTest {
             specs
                 .map { spec ->
                     val type = ListType.entries.firstOrNull { it.raw == spec.text("type") } ?: ListType.GENERAL
-                    val list = ClearList(id = UUID.fromString(spec.text("id")), name = spec.text("name")!!, listType = type, purpose = spec.text("purpose"))
+                    val list =
+                        ClearList(
+                            id = UUID.fromString(spec.text("id")),
+                            name = spec.text("name")!!,
+                            listType = type,
+                            purpose = spec.text("purpose"),
+                        )
                     Held(spec.text("key")!!, list, spec.text("kind") ?: "list", spec["shared"]?.jsonPrimitive?.booleanOrNull == true)
                 }.toMutableList()
         val filed = HashMap<String, Filed>()
 
         init {
-            for ((index, held) in lists.withIndex()) held.items = specs[index].texts("items").map { ListItem(id = newId(), name = it, createdAt = stamp()) }
+            for ((index, held) in lists.withIndex()) {
+                held.items =
+                    specs[index].texts("items").map { ListItem(id = newId(), name = it, createdAt = stamp()) }
+            }
         }
 
         /** Nothing is kept in memory between two runs of the app: these are made anew each time, over what was stored. */
@@ -135,7 +146,15 @@ class FilingLearningTest {
                 saveModel(
                     InboxItemSave(UUID.randomUUID(), thing.title, null, thing.facts),
                     null,
-                    lists.map { DestinationContainer(it.list.id.toString(), it.list.name, it.kind, archived = it.list.isArchived, shared = it.shared) },
+                    lists.map {
+                        DestinationContainer(
+                            it.list.id.toString(),
+                            it.list.name,
+                            it.kind,
+                            archived = it.list.isArchived,
+                            shared = it.shared,
+                        )
+                    },
                     lists.map { it.list },
                     { list -> lists.first { it.list.id == list.id }.items },
                     account,
@@ -262,10 +281,16 @@ class FilingLearningTest {
             name: String,
             mine: List<Curve>,
         ): String {
-            val cells = checkpoints.indices.map { i -> "%3d".format(share(mine.sumOf { it.points[i].first }, mine.sumOf { it.points[i].asked })) }
+            val cells =
+                checkpoints.indices.map { i ->
+                    "%3d".format(share(mine.sumOf { it.points[i].first }, mine.sumOf { it.points[i].asked }))
+                }
             val last = checkpoints.size - 1
             val offered = share(mine.sumOf { it.points[last].offered }, mine.sumOf { it.points[last].asked })
-            val unused = listOf(0, last).map { i -> share(mine.sumOf { it.points[i].unusedFirst }, mine.sumOf { it.points[i].unusedAsked }) }
+            val unused =
+                listOf(0, last).map { i ->
+                    share(mine.sumOf { it.points[i].unusedFirst }, mine.sumOf { it.points[i].unusedAsked })
+                }
             return "${name.padEnd(8).take(8)} | ${cells.joinToString(" ")} | offered ${"%3d".format(offered)}" +
                 " | unused lists ${"%3d".format(unused[0])} -> ${"%3d".format(unused[1])}" +
                 " | marked ${"%3d".format(mine.sumOf { it.marked })} wrong ${"%2d".format(mine.sumOf { it.wrong })}"
@@ -300,7 +325,11 @@ class FilingLearningTest {
                 "undo" -> phone.undo(step.text("filing")!!)
                 "move" -> phone.move(step.text("filing")!!, step.text("to")!!)
                 "rename" -> phone.held(step.text("list")!!)?.let { it.list = it.list.copy(name = step.text("name")!!) }
-                "archive" -> phone.held(step.text("list")!!)?.let { it.list = it.list.copy(isArchived = step["archived"]!!.jsonPrimitive.booleanOrNull!!) }
+                "archive" ->
+                    phone.held(step.text("list")!!)?.let {
+                        it.list =
+                            it.list.copy(isArchived = step["archived"]!!.jsonPrimitive.booleanOrNull!!)
+                    }
                 "delete" -> phone.lists.removeAll { it.key == step.text("list") }
                 "days" -> phone.day += step["n"]!!.jsonPrimitive.intOrNull!!
                 // The phone keeps nothing of this in memory: every read above is made anew from what was stored.
@@ -308,13 +337,24 @@ class FilingLearningTest {
                 "clear" -> phone.memory.forgetLearning()
                 "signOut" -> removeAccountNotes(phone.account, prefs)
                 "account" -> phone.account = step.text("key")!!
-                "writeRule" -> phone.held(step.text("list")!!)?.let { phone.memory.write(step.text("words")!!, Destination(false, it.kind, it.list.id.toString())) }
+                "writeRule" ->
+                    phone.held(step.text("list")!!)?.let {
+                        phone.memory.write(step.text("words")!!, Destination(false, it.kind, it.list.id.toString()))
+                    }
                 "expectEmpty" -> {
-                    if (step["learned"]?.jsonPrimitive?.booleanOrNull == true && phone.memory.learned(phone.day).isNotEmpty()) fail("something learned is still in force")
-                    if (step["chosen"]?.jsonPrimitive?.booleanOrNull == true && (phone.memory.chosen.isNotEmpty() || phone.memory.keptUnder.isNotEmpty())) {
+                    if (step["learned"]?.jsonPrimitive?.booleanOrNull == true &&
+                        phone.memory.learned(phone.day).isNotEmpty()
+                    ) {
+                        fail("something learned is still in force")
+                    }
+                    if (step["chosen"]?.jsonPrimitive?.booleanOrNull == true &&
+                        (phone.memory.chosen.isNotEmpty() || phone.memory.keptUnder.isNotEmpty())
+                    ) {
                         fail("a choice is still remembered")
                     }
-                    if (step["stored"]?.jsonPrimitive?.booleanOrNull == true && prefs.keys("clearlist.").any { it.endsWith(".${phone.account}") }) {
+                    if (step["stored"]?.jsonPrimitive?.booleanOrNull == true &&
+                        prefs.keys("clearlist.").any { it.endsWith(".${phone.account}") }
+                    ) {
                         fail("something is still stored")
                     }
                 }
@@ -322,12 +362,22 @@ class FilingLearningTest {
                     val offers = phone.offers(thing!!)
                     if ("first" in step) {
                         val want = (step["first"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.let(::id)
-                        if (offers.ids.firstOrNull() != want) fail("first is ${offers.ids.firstOrNull() ?: "nothing"}, not ${want ?: "nothing"}")
+                        if (offers.ids.firstOrNull() !=
+                            want
+                        ) {
+                            fail("first is ${offers.ids.firstOrNull() ?: "nothing"}, not ${want ?: "nothing"}")
+                        }
                     }
                     step["preselect"]?.jsonPrimitive?.booleanOrNull?.let { if (offers.preselect != it) fail("marked: ${offers.preselect}") }
                     for (key in step.texts("offered")) if (id(key) !in offers.ids) fail("$key isn't offered")
                     for (key in step.texts("absent")) if (id(key) in offers.ids) fail("$key is offered")
-                    step.text("reason")?.let { if (offers.reasons.firstOrNull() != it) fail("the reason is ${offers.reasons.firstOrNull() ?: "none"}") }
+                    step.text("reason")?.let {
+                        if (offers.reasons.firstOrNull() !=
+                            it
+                        ) {
+                            fail("the reason is ${offers.reasons.firstOrNull() ?: "none"}")
+                        }
+                    }
                 }
                 else -> fail("an op this test doesn't know")
             }
@@ -353,20 +403,54 @@ class FilingLearningTest {
         fun share(i: Int) = held.sumOf { it.points[i].first } * 100 / maxOf(1, held.sumOf { it.points[i].asked })
         for ((i, checkpoint) in checkpoints.withIndex()) {
             val least = (floors["first"] as? JsonObject)?.get(checkpoint.toString())?.jsonPrimitive?.intOrNull
-            if (least != null && share(i) < least) failures += "after $checkpoint filings the right list is first for ${share(i)}%, under the floor of $least%"
-            if (i > 0 && share(i) + 2 < share(i - 1)) failures += "it got worse between ${checkpoints[i - 1]} and $checkpoint filings: ${share(i - 1)}% to ${share(i)}%"
+            if (least != null &&
+                share(i) < least
+            ) {
+                failures +=
+                    "after $checkpoint filings the right list is first for ${share(i)}%, under the floor of $least%"
+            }
+            if (i > 0 &&
+                share(i) + 2 < share(i - 1)
+            ) {
+                failures +=
+                    "it got worse between ${checkpoints[i - 1]} and $checkpoint filings: ${share(i - 1)}% to ${share(i)}%"
+            }
         }
         val last = checkpoints.size - 1
-        floors["gain"]?.jsonPrimitive?.intOrNull?.let { if (share(last) - share(0) < it) failures += "learning gained ${share(last) - share(0)} points, under $it" }
+        floors["gain"]?.jsonPrimitive?.intOrNull?.let {
+            if (share(last) - share(0) <
+                it
+            ) {
+                failures += "learning gained ${share(last) - share(0)} points, under $it"
+            }
+        }
         val unused = listOf(0, last).map { i -> held.sumOf { it.points[i].unusedFirst } }
-        if (unused[1] < unused[0]) failures += "lists nobody used got worse: ${unused[0]} right at first, ${unused[1]} at the end: " +
-            held.flatMap { c -> c.points[last].unusedNotes.filterIndexed { i, note -> note != c.points[0].unusedNotes[i] } }.joinToString("; ")
+        if (unused[1] < unused[0]) {
+            failures += "lists nobody used got worse: ${unused[0]} right at first, ${unused[1]} at the end: " +
+                held
+                    .flatMap { c ->
+                        c.points[last].unusedNotes.filterIndexed { i, note -> note != c.points[0].unusedNotes[i] }
+                    }.joinToString("; ")
+        }
         val marked = held.sumOf { it.marked }
         val wrong = held.sumOf { it.wrong }
         floors["wrongMarks"]?.jsonPrimitive?.intOrNull?.let { if (wrong > it) failures += "$wrong wrong marks, over $it" }
-        floors["wrongMarksPerHundred"]?.jsonPrimitive?.intOrNull?.let { if (wrong * 100 > it * maxOf(1, marked)) failures += "$wrong of $marked marks were wrong, over $it in a hundred" }
+        floors["wrongMarksPerHundred"]?.jsonPrimitive?.intOrNull?.let {
+            if (wrong * 100 >
+                it * maxOf(1, marked)
+            ) {
+                failures += "$wrong of $marked marks were wrong, over $it in a hundred"
+            }
+        }
         (floors["exact"] as? JsonArray)?.let { exact ->
-            assertEquals(exact.map { it.jsonPrimitive.content }.joinToString("\n"), lines.joinToString("\n"), "the curve isn't the one written down: both phones must print the same")
+            assertEquals(
+                exact
+                    .map {
+                        it.jsonPrimitive.content
+                    }.joinToString("\n"),
+                lines.joinToString("\n"),
+                "the curve isn't the one written down: both phones must print the same",
+            )
         }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
@@ -374,6 +458,9 @@ class FilingLearningTest {
     private companion object {
         fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-        fun JsonObject.texts(key: String): List<String> = (this[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        fun JsonObject.texts(key: String): List<String> =
+            (this[key] as? JsonArray).orEmpty().mapNotNull {
+                (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content
+            }
     }
 }
