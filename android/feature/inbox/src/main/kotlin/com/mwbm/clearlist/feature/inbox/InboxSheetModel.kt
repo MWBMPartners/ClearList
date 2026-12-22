@@ -156,7 +156,7 @@ public object InboxSheetModel {
         }
     }
 
-    /** One plain line for a hold, or null. Quota and consent say what to do about it. */
+    /** One plain line for a hold, or for a capture with nothing to decide, or null. Quota and consent say what to do about it. */
     public fun holdNote(row: InboxRow): String? =
         when (row.status) {
             InboxStatus.QUOTA_HELD -> "You've used this month's Smart Inbox reading. It'll carry on when your allowance renews."
@@ -164,6 +164,8 @@ public object InboxSheetModel {
             InboxStatus.FAILED ->
                 if (row.isLocalOnly) "This didn't reach ClearList. It'll try again when you're online." else "ClearList couldn't read this."
             InboxStatus.LOCAL_PENDING -> "Saved on this device. It hasn't reached ClearList yet."
+            // OWNER REVIEW: the words. Nothing was proposed, whatever the reason.
+            InboxStatus.NEEDS_REVIEW -> if (row.canDismiss) "Nothing to add was found." else null
             else -> null
         }
 
@@ -206,6 +208,9 @@ public object InboxSheetModel {
 
     // MARK: Actions
 
+    /** What TalkBack reads for a whole capture's Dismiss, so two of them can be told apart. OWNER REVIEW: the words. */
+    public fun dismissLabel(row: InboxRow): String = "Dismiss ${title(row)}"
+
     public fun canUndo(action: InboxActionRow): Boolean = action.state == "applied"
 
     /** "You've changed 2 things since; they were kept." */
@@ -215,7 +220,7 @@ public object InboxSheetModel {
     /** A plain sentence for a decision that didn't finish; null when it did. */
     public fun message(outcome: InboxDecisionOutcome): String? =
         when (outcome) {
-            is InboxDecisionOutcome.Done -> null
+            is InboxDecisionOutcome.Done, InboxDecisionOutcome.Dismissed -> null
             InboxDecisionOutcome.Stale -> "This changed somewhere else. It's up to date now."
             InboxDecisionOutcome.Busy -> "Another device is adding this. Try again in a moment."
             is InboxDecisionOutcome.Failed ->
@@ -223,10 +228,11 @@ public object InboxSheetModel {
                     InboxApiError.Offline -> "You're offline. Try again when you're connected."
                     InboxApiError.Unauthorized -> "Sign in to ClearList to review this."
                     is InboxApiError.Refused ->
-                        if (error.hint == InboxApiError.Hint.INVALID_PAYLOAD) {
-                            "That isn't something ClearList can add. Check the details."
-                        } else {
-                            "ClearList couldn't do that. Try again."
+                        when (error.hint) {
+                            // Only a whole capture's dismissal gets here: an action's `invalid_state` is Stale. OWNER REVIEW: the words.
+                            InboxApiError.Hint.INVALID_STATE -> "ClearList can't dismiss this yet. Try again later."
+                            InboxApiError.Hint.INVALID_PAYLOAD -> "That isn't something ClearList can add. Check the details."
+                            else -> "ClearList couldn't do that. Try again."
                         }
                     else -> "ClearList couldn't do that. Try again."
                 }

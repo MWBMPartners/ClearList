@@ -181,6 +181,94 @@ private final class StoreRig {
         #expect(rig.store.rows.first?.actions.first?.version == 2)
     }
 
+    // MARK: A capture with nothing to decide
+
+    @Test func everyCaptureThatWaitsWithNothingToDecideCanBeDismissed() async throws {
+        for status in ["needs_review", "failed", "quota_held", "consent_held"] {
+            let rig = try StoreRig()
+            let sent = try rig.outbox.enqueueText("A page title", scope: "alice", captureID: UUID())
+            let importID = rig.phone.server.addImport(status: status, itemID: sent.id)
+            await rig.store.refresh()
+            let row = try #require(rig.store.rows.first { $0.importID == importID })
+            #expect(row.canDismiss && rig.store.unresolvedCount == 1, "\(status)")
+            #expect(await rig.store.dismiss(row) == .dismissed, "\(status)")
+            #expect(rig.phone.server.bodies("inbox_dismiss_import").first?["p_import"] as? String == importID.uuidString.lowercased())
+            #expect(InboxSheetModel.grouped(rig.store.rows).isEmpty && rig.store.unresolvedCount == 0, "\(status)")
+            // The copy this device kept for sending goes with it.
+            #expect(try rig.outbox.item(id: sent.id, scope: "alice") == nil, "\(status)")
+        }
+    }
+
+    @Test func aCaptureTheServerOnlyDescribedCanBeDismissed() async throws {
+        let rig = try StoreRig()
+        let importID = rig.phone.server.addImport(status: "needs_review")
+        rig.phone.server.imports[importID]?.understanding = ["helper": NSNull(), "subjects": [["facts": ["v": 1], "missing": [String]()]]]
+        await rig.store.refresh()
+        #expect(rig.store.importRow(importID)?.understanding?["subjects"]?.array?.count == 1)
+        let row = try #require(rig.store.rows.first)
+        #expect(row.canDismiss && InboxSheetModel.holdNote(row) != nil)
+        #expect(await rig.store.dismiss(row) == .dismissed)
+        #expect(rig.store.unresolvedCount == 0)
+    }
+
+    @Test func aServerThatCannotDismissItYetSaysSoAndKeepsTheRow() async throws {
+        let rig = try StoreRig()
+        rig.phone.server.dismissesNeedsReview = false
+        rig.phone.server.addImport(status: "needs_review")
+        await rig.store.refresh()
+        let row = try #require(rig.store.rows.first)
+        let outcome = await rig.store.dismiss(row)
+        guard case .failed(.refused(.invalidState, _)) = outcome else { Issue.record("\(outcome)"); return }
+        #expect(InboxSheetModel.message(for: outcome) == "ClearList can't dismiss this yet. Try again later.")
+        #expect(rig.store.rows.first?.canDismiss == true && rig.store.unresolvedCount == 1)
+        #expect(rig.phone.server.count("inbox_dismiss_import") == 1)       // not retried
+    }
+
+    @Test func aCaptureThatMovedMeanwhileIsFetchedAgain() async throws {
+        let rig = try StoreRig()
+        let importID = rig.phone.server.addImport(status: "needs_review")
+        await rig.store.refresh()
+        let row = try #require(rig.store.rows.first)
+        // Read again on the server: now there is something to decide.
+        rig.phone.server.addAction(kind: "list.add_link", payload: link(), state: "proposed", importID: importID)
+        #expect(await rig.store.dismiss(row) == .stale)
+        #expect(rig.store.rows.first?.hasProposal == true && rig.store.rows.first?.canDismiss == false)
+    }
+
+    @Test func aCaptureTheServerNoLongerHasLeaves() async throws {
+        let rig = try StoreRig()
+        let importID = rig.phone.server.addImport(status: "needs_review")
+        await rig.store.refresh()
+        let row = try #require(rig.store.rows.first)
+        rig.phone.server.imports[importID] = nil
+        #expect(await rig.store.dismiss(row) == .dismissed)
+        #expect(rig.store.rows.isEmpty && rig.store.unresolvedCount == 0)
+    }
+
+    @Test func offlineNothingIsDismissedAndTheRowStays() async throws {
+        let rig = try StoreRig()
+        rig.phone.server.addImport(status: "needs_review")
+        await rig.store.refresh()
+        let row = try #require(rig.store.rows.first)
+        rig.phone.server.offline = true
+        let outcome = await rig.store.dismiss(row)
+        #expect(outcome == .failed(.offline) && InboxSheetModel.message(for: outcome)?.contains("offline") == true)
+        #expect(rig.store.rows.first?.canDismiss == true)
+    }
+
+    @Test func aCaptureThatNeverReachedTheServerIsRemovedHereEvenOffline() async throws {
+        let rig = try StoreRig()
+        let stuck = try rig.outbox.enqueueText("Too long", scope: "alice", captureID: UUID())
+        _ = try rig.outbox.move(id: stuck.id, scope: "alice", to: .failed, error: "too_large")
+        await rig.store.refresh()
+        let row = try #require(rig.store.rows.first)
+        #expect(row.isLocalOnly && row.canDismiss)
+        rig.phone.server.offline = true
+        #expect(await rig.store.dismiss(row) == .dismissed)
+        #expect(rig.store.rows.isEmpty && rig.store.unresolvedCount == 0)
+        #expect(try rig.outbox.items(scope: "alice").isEmpty)
+    }
+
     @Test func confirmingAppliesAtOnceAndUndoCompensates() async throws {
         let rig = try StoreRig()
         rig.phone.server.addAction(kind: "list.add_link", payload: link(), state: "proposed")
@@ -390,5 +478,9 @@ private final class StoreRig {
         #expect(state["p_since"] as? String == "c|1" && state["p_limit"] as? Int == 200)
         let decide = try #require(server.bodies("inbox_decide").first)
         #expect(Set(decide.keys) == ["p_action", "p_decision", "p_version", "p_payload"] && decide["p_decision"] as? String == "correct")
+        let importID = server.addImport(status: "failed")
+        #expect(try await api.dismissImport(importID).import.status == "dismissed")
+        let dismiss = try #require(server.bodies("inbox_dismiss_import").first)
+        #expect(Set(dismiss.keys) == ["p_import"] && dismiss["p_import"] as? String == importID.uuidString.lowercased())
     }
 }

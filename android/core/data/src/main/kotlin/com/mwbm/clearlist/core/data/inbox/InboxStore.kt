@@ -68,7 +68,7 @@ import kotlin.coroutines.cancellation.CancellationException
  *   import that was dismissed, undone or merged as a duplicate drops its outbox item.
  * - APPLY. Approved actions go to [InboxApplier]; an undone one is compensated by fingerprint. Replies update the held rows.
  * - DECIDE. [InboxStore.decide] sends the version the person saw. A `stale_version` refusal fetches the state again and answers
- *   [InboxDecisionOutcome.Stale]; nothing is retried blind.
+ *   [InboxDecisionOutcome.Stale]; nothing is retried blind. [InboxStore.dismiss] clears a whole capture that has nothing to decide.
  * - ACCOUNT. Everything is keyed by the account scope. A reply that comes back after the account changed is dropped, and another
  *   account's rows never reach the applier.
  *
@@ -96,6 +96,9 @@ public sealed interface InboxDecisionOutcome {
     public data class Done(
         val action: InboxActionRow,
     ) : InboxDecisionOutcome
+
+    /** A whole capture was dismissed ([InboxStore.dismiss]): it had no action, so there is none to answer with. */
+    public data object Dismissed : InboxDecisionOutcome
 
     /** The action had moved (another device, the worker): the state was fetched again, so the rows are current. */
     public data object Stale : InboxDecisionOutcome
@@ -148,6 +151,13 @@ public data class InboxRow(
      * proposal: nothing to confirm.
      */
     val hasProposal: Boolean get() = actions.any { it.state == "proposed" && !InboxActionKind.isTypedDraft(it.kind) }
+
+    /**
+     * It waits for the person and has no open action to decide or undo, so the capture itself is what they dismiss. By status and
+     * action state only, never by why nothing was proposed. The states are the ones `inbox_dismiss_import` refuses.
+     */
+    val canDismiss: Boolean get() =
+        isUnresolved && actions.none { it.state in setOf("proposed", "approved", "applying", "applied") }
 }
 
 /** Where something just filed went: the person's own list or trip, or one of the app's pages. */
@@ -702,6 +712,46 @@ public class InboxStore(
         reconcileOutbox(account)
         rebuild()
         return InboxDecisionOutcome.Done(actions[action.id] ?: result.action)
+    }
+
+    /**
+     * Dismisses a capture that waits with nothing to decide ([InboxRow.canDismiss]). One that never reached the server exists only
+     * in the outbox, so it is removed there, online or not.
+     */
+    public suspend fun dismiss(row: InboxRow): InboxDecisionOutcome {
+        val account = scopeProvider()
+        if (account == ClearList.GUEST_SCOPE || scope != account) return InboxDecisionOutcome.Failed(InboxApiError.Unauthorized)
+        val importId = row.importId
+        val id = Ids.parse(importId ?: row.id) ?: return InboxDecisionOutcome.Failed(InboxApiError.Malformed)
+        if (importId == null) {
+            val removed = withContext(io) { runCatching { outbox()?.remove(id, account) } }
+            if (removed.isFailure) return InboxDecisionOutcome.Failed(InboxApiError.Malformed)
+            rebuild()
+            return InboxDecisionOutcome.Dismissed
+        }
+        try {
+            val reply = api.dismissImport(id)
+            if (scopeProvider() != account || scope != account) return InboxDecisionOutcome.Failed(InboxApiError.Cancelled)
+            imports[reply.import.id] = reply.import
+            reply.unresolved?.let { serverUnresolved = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val refused = InboxApiError.from(e)
+            val outcome = failure(refused)
+            if (scopeProvider() != account || scope != account) return InboxDecisionOutcome.Failed(InboxApiError.Cancelled)
+            // Fetched again and nothing moved: the server refuses it (one that can't dismiss these yet), so say that and not that
+            // it changed.
+            if (outcome != InboxDecisionOutcome.Stale || rows.none { it.id == row.id && it.canDismiss }) return outcome
+            if ((refused as? InboxApiError.Refused)?.hint != InboxApiError.Hint.NOT_FOUND) return InboxDecisionOutcome.Failed(refused)
+            // The server no longer has it, and the state never names a deleted import: only this device's copy is left.
+            imports.remove(importId)
+            actions.values.removeAll { it.importId == importId }
+        }
+        saveCache()
+        reconcileOutbox(account)
+        rebuild()
+        return InboxDecisionOutcome.Dismissed
     }
 
     private suspend fun failure(error: InboxApiError): InboxDecisionOutcome {

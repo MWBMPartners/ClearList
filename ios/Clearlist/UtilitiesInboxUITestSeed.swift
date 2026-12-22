@@ -6,7 +6,8 @@
 //  Supabase. `-clearlist.uiTestSeedInbox YES` makes the inbox store read and write a fake server with:
 //    • a shared link ("Kettle"), needs review: one `list.add_link` proposal (id `UITestInboxSeed.linkAction`)
 //    • a scanned receipt ("Corner Shop"), needs review: one `receipt.create` proposal (`receiptAction`)
-//  so the toolbar badge starts at 2. The fake answers `inbox_state`, `inbox_decide` (confirm, correct, dismiss) and
+//  so the toolbar badge starts at 2. `-clearlist.uiTestSeedInboxNothingFound YES` adds a picture ("Page.png") that needs
+//  review with nothing proposed (`emptyImport`), so it starts at 3. The fake answers `inbox_dismiss_import`, `inbox_state`, `inbox_decide` (confirm, correct, dismiss) and
 //  `inbox_undo` (and `inbox_rule_from_action`, which answers a made-up explicit rule) the way the server does, with versions and counts; a confirmed action comes back `applied` (the
 //  device-side write is covered by the unit tests, not here). Without the argument nothing in the inbox changes:
 //  the toolbar icon stays hidden.
@@ -23,12 +24,15 @@ import SwiftData
 
 enum UITestInboxSeed {
     static let launchKey = "clearlist.uiTestSeedInbox"
+    static let nothingFoundKey = "clearlist.uiTestSeedInboxNothingFound"
     static let scope = "uitest-inbox"
 
     static let linkImport = UUID(uuidString: "11111111-0000-4000-8000-000000000001")!
     static let linkAction = UUID(uuidString: "11111111-0000-4000-8000-0000000000a1")!
     static let receiptImport = UUID(uuidString: "11111111-0000-4000-8000-000000000002")!
     static let receiptAction = UUID(uuidString: "11111111-0000-4000-8000-0000000000a2")!
+
+    static let emptyImport = UUID(uuidString: "11111111-0000-4000-8000-000000000003")!
 
     static var isActive: Bool { UserDefaults.standard.bool(forKey: launchKey) }
     static var choosing: Bool { UserDefaults.standard.bool(forKey: "clearlist.uiTestSeedDestinations") }
@@ -125,6 +129,11 @@ final class FakeInboxServer: InboxTransport {
             payload: ["new_ids": ["receipt": "22222222-0000-4000-8000-000000000002", "items": ["22222222-0000-4000-8000-000000000003"]],
                       "merchant": "Corner Shop", "purchased_on": "2026-12-01", "currency": "GBP", "total_minor": 350,
                       "items": [["name": "Milk", "total_minor": 350]]])
+        if UserDefaults.standard.bool(forKey: UITestInboxSeed.nothingFoundKey) {
+            let id = UITestInboxSeed.emptyImport, now = ISO8601DateFormatter().string(from: Date())
+            imports[id] = ["id": id.uuidString.lowercased(), "channel": "ios_share", "kind": "file", "status": "needs_review",
+                           "source": ["title": "Page.png"], "captured_at": now, "created_at": now]
+        }
     }
 
     private var unresolved: Int {
@@ -168,6 +177,10 @@ final class FakeInboxServer: InboxTransport {
             action["state"] = "dismissed"
             settle(action, import: "dismissed")
             return reply(id)
+        case "inbox_dismiss_import":
+            guard let id = (body["p_import"] as? String).flatMap(UUID.init(uuidString:)), imports[id] != nil else { return refusal("not_found") }
+            imports[id]?["status"] = "dismissed"
+            return json(["import": imports[id] as Any, "unresolved": unresolved])
         case "inbox_undo":
             guard let id = (body["p_action"] as? String).flatMap(UUID.init(uuidString:)), var action = actions[id] else { return refusal("not_found") }
             guard action["version"] as? Int == body["p_version"] as? Int else { return refusal("stale_version") }

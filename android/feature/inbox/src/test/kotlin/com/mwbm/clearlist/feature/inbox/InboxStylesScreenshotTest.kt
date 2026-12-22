@@ -105,6 +105,9 @@ class InboxStylesScreenshotTest(
         )
 
     @Test
+    fun nothingFound() = shoot("nothing-found", sheet(InboxSamples.state(InboxSamples.nothingFound, InboxSamples.held)))
+
+    @Test
     fun nothingToReview() = shoot("empty", sheet(InboxSamples.state()))
 
     @Test

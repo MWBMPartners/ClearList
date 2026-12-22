@@ -68,6 +68,11 @@ class InboxApiWireTest {
             val decide = server.bodies("inbox_decide").first()
             assertEquals(setOf("p_action", "p_decision", "p_version", "p_payload"), decide.keys)
             assertEquals("correct", decide["p_decision"]?.jsonPrimitive?.content)
+            val importId = server.addImport("failed")
+            assertEquals("dismissed", api.dismissImport(importId).import.status)
+            val dismiss = server.bodies("inbox_dismiss_import").first()
+            assertEquals(setOf("p_import"), dismiss.keys)
+            assertEquals(importId.toString(), dismiss["p_import"]?.jsonPrimitive?.content)
         }
 
     @Test

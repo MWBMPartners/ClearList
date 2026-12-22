@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxPayloads
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReports
+import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
@@ -225,6 +226,8 @@ public class InboxViewModel
                 override fun isClaimedHere(action: InboxActionRow) = store.isClaimedHere(action)
 
                 override fun claimRanOut(action: InboxActionRow) = store.claimRanOut(action)
+
+                override suspend fun dismiss(row: InboxRow): InboxDecisionOutcome = store.dismiss(row)
 
                 override suspend fun tripCandidates(action: InboxActionRow) = applier.tripCandidates(action)
 

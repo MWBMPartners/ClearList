@@ -134,6 +134,8 @@ public fun inboxCancelEditTag(id: String): String = "inbox-cancel-edit-$id"
 
 public fun inboxDismissTag(id: String): String = "inbox-dismiss-$id"
 
+public fun inboxDismissCaptureTag(id: String): String = "inbox-dismiss-capture-$id"
+
 public fun inboxUndoTag(id: String): String = "inbox-undo-$id"
 
 public fun inboxKeptTag(id: String): String = "inbox-kept-$id"
@@ -260,6 +262,9 @@ public interface InboxHost {
     public fun isClaimedHere(action: InboxActionRow): Boolean = true
 
     public fun claimRanOut(action: InboxActionRow): Boolean = false
+
+    /** Dismisses a capture that has nothing to decide ([InboxRow.canDismiss]). */
+    public suspend fun dismiss(row: InboxRow): InboxDecisionOutcome
 
     public suspend fun tripCandidates(action: InboxActionRow): List<InboxApplier.TripCandidate>
 
@@ -915,6 +920,23 @@ internal fun InboxRowView(
                 BasicText(stringResource(R.string.inbox_view_original), style = appText(17f, colors.accent))
             }
         }
+        if (row.canDismiss) {
+            PillButton(
+                stringResource(R.string.inbox_dismiss),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxDismissCaptureTag(id),
+                onClick = {
+                    scope.launch {
+                        ui.working = true
+                        finish(host.dismiss(row), R.string.inbox_announce_dismissed)
+                        ui.working = false
+                    }
+                },
+                minHeight = 44.dp,
+                label = InboxSheetModel.dismissLabel(row),
+            )
+        }
         ui.note?.let { note ->
             BasicText(note, Modifier.testTag(inboxNoteTag(id)), style = appText(13f, WarningText.color()))
         }
@@ -1540,7 +1562,10 @@ private fun AppliedControls(
     }
 }
 
-/** iOS's `.borderedProminent` (the accent) and `.bordered` (the field grey) capsule buttons, 44 points tall at least. */
+/**
+ * iOS's `.borderedProminent` (the accent) and `.bordered` (the field grey) capsule buttons, in a row 44 points tall; one that stands
+ * alone takes that as its own [minHeight]. [label] is what TalkBack reads when the text alone doesn't say what it acts on.
+ */
 @Composable
 internal fun PillButton(
     text: String,

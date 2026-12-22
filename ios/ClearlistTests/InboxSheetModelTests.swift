@@ -72,6 +72,47 @@ import Testing
         #expect(InboxSheetModel.holdNote(row(status: .localPending, importID: nil)) != nil)
     }
 
+    // MARK: Always a way out
+
+    /// Every status a capture can have, with no action, each open action state and each finished one: where it waits for the
+    /// person there is exactly one kind of way out (decide the action, or dismiss the capture) and a line saying what happened.
+    @Test func whatWaitsForThePersonAlwaysHasAWayOut() {
+        let waiting = ["needs_review", "failed", "quota_held", "consent_held"]
+        let moving = ["received", "queued", "processing", "ready"]
+        let ended = ["filed", "duplicate", "dismissed", "undone"]
+        let open = ["proposed", "approved", "applying", "applied"]
+        let done = ["dismissed", "undone", "superseded"]
+        for server in waiting + moving + ended {
+            let status = InboxStatus(serverStatus: server) ?? (server == "ready" ? .processing : nil)
+            for state in [nil] + (open + done).map(Optional.some) {
+                for kind in ["list.add_link", "item.save"] {
+                    let actions = state.map { [action(kind, ["url": "https://a.example"], state: $0)] } ?? []
+                    let row = self.row(status: status, server: server, actions: actions)
+                    let isOpen = state.map(open.contains) ?? false
+                    let name = "\(server), \(kind) \(state ?? "no action")"
+                    #expect(row.canDismiss == (waiting.contains(server) && !isOpen), "\(name)")
+                    if row.canDismiss {
+                        #expect(InboxSheetModel.holdNote(row) != nil, "\(name)")
+                        #expect(InboxSheetModel.group(of: row) == .needsYou, "\(name)")
+                    }
+                }
+            }
+        }
+        // On this device only: one that failed to send can go; one still waiting to be sent goes by itself.
+        #expect(row(status: .failed, importID: nil).canDismiss)
+        #expect(!row(status: .localPending, importID: nil).canDismiss)
+    }
+
+    @Test func aCaptureWithNothingToDecideSaysSoAndNamesWhatDismissTakesAway() {
+        var empty = row(status: .needsReview, server: "needs_review")
+        empty.title = "Page.png"
+        #expect(InboxSheetModel.holdNote(empty) == "Nothing to add was found.")
+        #expect(InboxSheetModel.dismissLabel(empty) == "Dismiss Page.png")
+        // With a proposal the card speaks for itself.
+        #expect(InboxSheetModel.holdNote(row(status: .needsReview, server: "needs_review", actions: [action("receipt.create", receipt)])) == nil)
+        #expect(InboxSheetModel.message(for: .dismissed) == nil)
+    }
+
     // MARK: Grouping
 
     @Test func rowsGroupAndResolvedOnesLeave() {

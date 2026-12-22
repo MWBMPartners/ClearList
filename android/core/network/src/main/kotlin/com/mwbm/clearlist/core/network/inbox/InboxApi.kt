@@ -133,6 +133,13 @@ public data class InboxAutonomy(
     val canFile: Boolean,
 )
 
+/** What dismissing a whole import answers. */
+@Serializable
+public data class InboxImportReply(
+    @SerialName("import") val import: InboxImportRow,
+    val unresolved: Int? = null,
+)
+
 /** What `inbox_register_capture_key` answers; [token] is the `X-ClearList-Capture` header value. */
 @Serializable
 public data class InboxCaptureRegistration(
@@ -527,6 +534,10 @@ public class InboxApi(
             },
             InboxActionReply.serializer(),
         )
+
+    /** Dismisses an import that has no action to dismiss (CONTRACT section 11.8). */
+    public suspend fun dismissImport(import: UUID): InboxImportReply =
+        call("inbox_dismiss_import", buildJsonObject { put("p_import", Ids.wire(import)) }, InboxImportReply.serializer())
 
     /** `inbox_register_capture_key`: a new key for this device (an older one of it is revoked by the server). */
     public suspend fun registerCaptureKey(

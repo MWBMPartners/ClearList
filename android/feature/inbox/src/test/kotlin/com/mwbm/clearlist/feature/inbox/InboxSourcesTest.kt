@@ -96,6 +96,7 @@ class InboxSourcesTest {
             inboxOpenTag("\\(id)"),
             inboxOriginalTag("\\(rowID)"),
             inboxNoteTag("\\(rowID)"),
+            inboxDismissCaptureTag("\\(rowID)"),
         )) {
             assertTrue(tag, ids.contains("\"$tag\""))
         }

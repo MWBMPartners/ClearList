@@ -134,13 +134,15 @@ nonisolated enum InboxSheetModel {
         }
     }
 
-    /// One plain line for a hold, or nil. Quota and consent say what to do about it.
+    /// One plain line for a hold, or for a capture with nothing to decide, or nil. Quota and consent say what to do about it.
     static func holdNote(_ row: InboxRow) -> String? {
         switch row.status {
         case .quotaHeld?: return "You've used this month's Smart Inbox reading. It'll carry on when your allowance renews."
         case .consentHeld?: return "ClearList needs your OK to read what you send. Turn it on in Settings under Smart Inbox."
         case .failed?: return row.isLocalOnly ? "This didn't reach ClearList. It'll try again when you're online." : "ClearList couldn't read this."
         case .localPending?: return "Saved on this device. It hasn't reached ClearList yet."
+        // OWNER REVIEW: the words. Nothing was proposed, whatever the reason.
+        case .needsReview? where row.canDismiss: return "Nothing to add was found."
         default: return nil
         }
     }
@@ -170,6 +172,9 @@ nonisolated enum InboxSheetModel {
 
     // MARK: Actions
 
+    /// What VoiceOver reads for a whole capture's Dismiss, so two of them can be told apart. OWNER REVIEW: the words.
+    static func dismissLabel(_ row: InboxRow) -> String { "Dismiss \(title(row))" }
+
     static func canUndo(_ action: InboxActionRow) -> Bool { action.state == "applied" }
 
     /// Rows with something filed without asking in the last seven days.
@@ -191,13 +196,15 @@ nonisolated enum InboxSheetModel {
     /// A plain sentence for a decision that didn't finish; nil when it did.
     static func message(for outcome: InboxDecisionOutcome) -> String? {
         switch outcome {
-        case .done: return nil
+        case .done, .dismissed: return nil
         case .stale: return "This changed somewhere else. It's up to date now."
         case .busy: return "Another device is adding this. Try again in a moment."
         case .failed(let error):
             switch error {
             case .offline: return "You're offline. Try again when you're connected."
             case .unauthorized: return "Sign in to ClearList to review this."
+            // Only a whole capture's dismissal gets here: an action's `invalid_state` is `.stale`. OWNER REVIEW: the words.
+            case .refused(.invalidState, _): return "ClearList can't dismiss this yet. Try again later."
             case .refused(.invalidPayload, _): return "That isn't something ClearList can add. Check the details."
             default: return "ClearList couldn't do that. Try again."
             }
