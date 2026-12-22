@@ -30,11 +30,22 @@ A project is a `ClearList` with layout `project`, as a group is one with layout 
 
 - Its items are its tasks, so assignees, due dates, ticking, approval, history, offline edits and merging already work.
 - Put in a group, it inherits the group's members through the rules lists already follow. On its own, it shares like a list.
-- An older app shows it as an ordinary list of tasks and can't damage it.
+- An older app shows it as an ordinary list of tasks. Its edits keep the layout, the type, the budget and the links.
 - `project_links` holds what it points to (a list, trip or recipe, with a role such as Shopping or Menu). A link grants no access: someone who can't open the target sees that a private item is linked, not its name.
 - `parent_list_id` is never used for this: older apps would file the project as a trip stop.
 
 This would change if a project ever needs members different from both its group's and its own.
+
+**Tested on 22 December 2026; the decision holds** (migration `20261223100000_projects`, not applied; contract: `android/docs/API_CONTRACT.md` §14). What testing it against the released apps and the live rules showed:
+
+- **An older app can un-make a project, but loses nothing.** Its owner still sees "Make This a Trip", and outside a group the server allows it: it's their list. The type, budget and links stay. A list with a `project_type` but another layout was a project, so V2 can suggest making it one again. In a group the server refuses, as for any list.
+- **Turning a shared list into a project removed its admins.** The rule that drops trip admins ran on any change of layout. The migration limits it: a list keeps its admins when it becomes a project, or stops being one.
+- **What a list lacked:** a type and a budget with a currency. The list's own `budget` has none, so each phone reads it in its own. The due date is the list's `event_at`.
+- **Links are closed to clients.** A row holds the target's id, so reading one would reveal a private target. Three server functions check edit on the project and read on the target at each write, and answer per reader. For the same reason the table isn't in the realtime feed: a change to a link touches the project's row, which everyone on it already hears.
+- **Links are added or removed, never edited**, so two people can't conflict. They need a connection; nothing is queued.
+- **As for any list:** a project with bills can't join or leave a group, it counts towards the group's 50 lists, and ownership, succession and account deletion hand it over. Stops can't go under it.
+- **Personal projects** live on the device and in the owner's iCloud, so their links do too, until the project is shared. A personal list must be uploaded before a shared project can link to it.
+- **For V2 clients to handle:** a project looks like an everyday list to code that picks a default list (quick add, the inbox); and clearing ticked items removes finished tasks from its progress.
 
 ## A6. Meals and cooking (decided in outline; checked again in Phase 6)
 CloudKit can't serve shared cooking, because Android has no access to it. The same idea as A5 applies: a week plan and a cooking session are lists, whose items (meals, steps) use the shared-list sync. A timer is stored as the moment it ends, never as a running count.

@@ -55,6 +55,8 @@ test("the account export holds the caller's own data and points at the inbox exp
     // Jam (she removed it) and Tea (her pending tick) are hers through 20261219100100's removed_by and tick_pending_by.
     assert.deepEqual(rows.items.filter(i => i.user_id === KAI.userId).map(i => i.name).sort(), ["Bread", "Eggs", "Jam", `Lunch with ${AVA.displayName}`, "Tea"]);
     assert.equal(rows.items.filter(i => i.user_id === AVA.userId).length, 3);
+    // The links she made on Kai's project (20261223100000), with their targets.
+    assert.deepEqual(rows.project_links.map(l => [l.project_id, l.target_list_id]).sort(), [[ids.shared, ids.mine], [ids.shared, ids.trip]].sort());
     // The feed rows she wrote, and those about her on a list she is on.
     assert.deepEqual(rows.activity.map(a => a.action).sort(), ["added", "admin_added", "assigned"]);
     for (const s of ["bills", "bill_lines", "bill_participants", "bill_claims", "settlements", "recurring_bills", "recipes", "recipe_ingredients",
@@ -77,6 +79,8 @@ test("owner only: another account's export holds none of her own data, and hers 
     assert.equal(kai.account.profile.id, KAI.userId);
     assert.equal((kai.rows.lists ?? []).some(l => l.user_id !== KAI.userId), false);
     assert.equal((kai.rows.items ?? []).some(i => i.list_id === ids.mine), false, "never her private list's items");
+    // Her links on his project: that they exist, not what they point to or that she made them.
+    assert.deepEqual(kai.rows.project_links.map(l => Object.keys(l).sort().join()), Array(2).fill("created_at,id,project_id,role"));
     const ava = JSON.stringify(await exportAll(w, AVA.userId));
     const others = PERSONAS.map(p => p.id).filter(id => id !== "ava");
     assert.deepEqual(findLeaks(ava, { personas: others, kinds: ["email", "phone"] }).leaks, []);
