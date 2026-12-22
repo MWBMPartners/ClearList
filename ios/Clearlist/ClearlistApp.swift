@@ -205,6 +205,15 @@ struct ClearlistApp: App {
             BillClaim.self,
             BillSettlement.self,
         ])
+        #if DEBUG && canImport(UIKit)
+        // The screenshot tour's fixtures never reach the saved store.
+        if StyleTour.isOn,
+           let memory = try? ModelContainer(for: schema, configurations: [
+               ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+           ]) {
+            return memory
+        }
+        #endif
         return openContainer(
             schema: schema,
             cloudKit: ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .automatic),
@@ -290,6 +299,9 @@ struct ClearlistApp: App {
                 }
             }
             .id(supabase.accountGeneration)
+            #if DEBUG && canImport(UIKit)
+            .styleTour()
+            #endif
             .preferredColorScheme(preferredColorScheme)
             // The chosen style's type, text colours and accent across every
             // screen and system control (nav links, toggles, text cursors).

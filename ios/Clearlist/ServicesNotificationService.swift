@@ -46,6 +46,9 @@ final class NotificationService {
     /// whether notifications are usable; never prompts twice.
     @discardableResult
     func requestAuthorizationIfNeeded() async -> Bool {
+        #if DEBUG && canImport(UIKit)
+        if StyleTour.isOn { return false }
+        #endif
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         switch settings.authorizationStatus {
