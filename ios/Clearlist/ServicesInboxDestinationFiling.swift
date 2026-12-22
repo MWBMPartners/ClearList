@@ -184,7 +184,16 @@ extension InboxApplier {
         var written: Written
         switch row.kind {
         case "trip.add_plans":
-            let payload = try InboxPayloads.trip(row.plansPayload)
+            var plans = row.plansPayload
+            // `event.create` carries no trip; a new one still takes the name and id the action has for it.
+            if destination.kind == "newTrip", var object = plans.object, object["new_trip"] == nil, var ids = object["new_ids"]?.object,
+               let details = row.payload["new_trip"], let id = row.payload["new_ids"]?["trip"] {
+                object["new_trip"] = details
+                ids["trip"] = id
+                object["new_ids"] = .object(ids)
+                plans = .object(object)
+            }
+            let payload = try InboxPayloads.trip(plans)
             let here = existingItemIDs(payload.planIDs, in: context)
             var skip = Set(payload.planIDs.indices.filter { here.contains(payload.planIDs[$0]) })
             if destination.kind == "newTrip" {
