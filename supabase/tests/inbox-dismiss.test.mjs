@@ -7,9 +7,10 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { DISMISS_REVIEW_VERSION, IMPORT_STATUSES, other, owner, queueFixture, S1_FIXES_VERSION, SMART_LANES_VERSION, UNRESOLVED_STATUSES } from "./inbox-fixture.mjs";
 import { ALL_ADAPTERS } from "../functions/_shared/inbox/adapters/index.ts";
+import { STRONG_MODEL } from "../functions/_shared/inbox/cost.ts";
 import { cannedMessage } from "../functions/_shared/inbox/model.ts";
 import { fileItem, flightLd, pageWith, recordedSimulator, workerFixture } from "./inbox-worker-harness.mjs";
-import { patch } from "./schema-fixture.mjs";
+import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
 import "./inbox-test-ref-key.mjs";
 
 async function withQueue(fn, options) {
@@ -112,7 +113,12 @@ const PATHS = [
     return e;
   }],
   ["a refused request", "model_refused", { simulator: (body) => cannedMessage(body, "", { stop_reason: "refusal", content: [] }) }, async (w) => { const e = await w.submitFixture(owner, "flight"); await w.run(); return e; }],
-  ["no money left for another call", "over_ceiling", { simulator: () => ({ timeout: true }) }, async (w) => { const e = await w.submitFixture(owner, "flight"); await twice(w, e, () => w.run()); return e; }],
+  ["no money left for another call", "over_ceiling", { simulator: () => ({ timeout: true }) }, async (w) => {
+    // Haiku's two timeouts stay under the limit; a dearer model's don't.
+    await w.setOps({ model_classify: STRONG_MODEL, model_extract: STRONG_MODEL });
+    const e = await w.submitFixture(owner, "flight"); await twice(w, e, () => w.run());
+    return e;
+  }],
   ["a paused domain", "domain_paused", {}, async (w) => { await w.setFlag("pause:receipt", "on"); const e = await w.submitFixture(owner, "receipt"); await w.run(); return e; }],
   ["two nights that failed", "batch_failed", { simulator: (body, mode) => mode === "batch" ? { expired: true } : recordedSimulator(body) }, async (w) => {
     const e = await w.submitFixture(owner, "flight", night);
@@ -160,12 +166,14 @@ const shape = async (db) => (await db.query(`
   UNION ALL SELECT c.table_name || '.' || c.column_name || ' ' || c.data_type FROM information_schema.columns c WHERE c.table_schema = 'public'
   UNION ALL SELECT tgrelid::regclass || ' ' || tgname FROM pg_trigger WHERE NOT tgisinternal
   UNION ALL SELECT tablename || ' ' || policyname FROM pg_policies WHERE schemaname = 'public' ORDER BY 1`)).rows.map((r) => r.v);
+/** The files that wait while this one is live (ROLLOUT.md): the task-based lanes and V2's, all dated before it. */
+const WAITING = pendingPatches.map((p) => p.version).filter((v) => v >= SMART_LANES_VERSION && v < DISMISS_REVIEW_VERSION);
 const undo = [...(await readFile(new URL("../ROLLOUT.md", import.meta.url), "utf8")).matchAll(/```sql\n([\s\S]*?)```/g)]
   .map((m) => m[1]).filter((sql) => sql.startsWith("-- undo: dismiss needs_review\n"));
 const check = [...(await readFile(new URL("../ROLLOUT.md", import.meta.url), "utf8")).matchAll(/```sql\n([\s\S]*?)```/g)]
   .map((m) => m[1]).filter((sql) => sql.startsWith("-- check: imports with nothing to review\n"));
 
-test("on the live V1 schema (no task-based lanes) it applies alone and twice, changes one function's text and nothing else, and the undo gives it back", () => withQueue(async (f) => {
+test("on the live V1 schema (no task-based lanes, no V2) it applies alone and twice, changes one function's text and nothing else, and the undo gives it back", () => withQueue(async (f) => {
   const sql = patch(DISMISS_REVIEW_VERSION);
   const changed = (a, b) => a.filter((v) => !b.includes(v)).map((v) => v.split(" ")[0]);
   const grants = (rows) => rows.find((v) => v.startsWith("inbox_dismiss_import(uuid) ")).split(" ")[2];
@@ -189,7 +197,16 @@ test("on the live V1 schema (no task-based lanes) it applies alone and twice, ch
   assert.equal((await f.importRow(imp.id)).status, "dismissed", "what was dismissed stays dismissed");
   const { imp: next } = await seed(f, "needs_review", null);
   assert.deepEqual(refused(await dismiss(f, owner, next.id)), INVALID);
-}, { skip: [SMART_LANES_VERSION, DISMISS_REVIEW_VERSION] }));
+}, { skip: [...WAITING, DISMISS_REVIEW_VERSION] }));
+
+test("production's order, with the twelve older files after this one, ends in the same database as version order", async () => {
+  assert.equal(WAITING.length, 12);
+  const live = await baseDb({ skip: WAITING }), fresh = await baseDb();
+  try {
+    for (const version of WAITING) await live.db.exec(patch(version));
+    assert.deepEqual(await shape(live.db), await shape(fresh.db));
+  } finally { await live.db.close(); await fresh.db.close(); }
+});
 
 test("it holds no destructive statement and needs only the file that made the function", () => {
   const sql = patch(DISMISS_REVIEW_VERSION);
