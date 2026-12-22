@@ -30,6 +30,13 @@ nonisolated enum InboxOutboxError: LocalizedError, Equatable {
     }
 }
 
+/// The list, group, project or trip a capture was started from (the envelope's `origin`, API_CONTRACT §19): evidence for
+/// where to suggest it, never access to anything.
+nonisolated struct InboxOrigin: Codable, Equatable, Sendable {
+    var kind: String
+    var id: String
+}
+
 nonisolated struct InboxOutboxItem: Codable, Identifiable, Equatable, Sendable {
     enum Kind: String, Codable, Sendable { case text, url, file }
     /// The envelope `item_id`.
@@ -53,6 +60,8 @@ nonisolated struct InboxOutboxItem: Codable, Identifiable, Equatable, Sendable {
     var channel: String?
     /// Page count of a PDF or scan, sent as the envelope's `pages`. nil when unknown.
     var pages: Int?
+    /// Where the capture was started, when it was from a list. nil in indexes written before it.
+    var origin: InboxOrigin?
 }
 
 nonisolated struct InboxOutbox: Sendable {
@@ -90,7 +99,7 @@ nonisolated struct InboxOutbox: Sendable {
 
     @discardableResult
     func enqueueText(_ text: String, scope: String, captureID: UUID, title: String? = nil,
-                     itemID: UUID = UUID(), channel: String = "ios_share") throws -> InboxOutboxItem {
+                     itemID: UUID = UUID(), channel: String = "ios_share", origin: InboxOrigin? = nil) throws -> InboxOutboxItem {
         guard !Self.isGuest(scope) else { throw InboxOutboxError.signInRequired }
         let data = Data(text.utf8)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw InboxOutboxError.invalidInput }
@@ -101,13 +110,13 @@ nonisolated struct InboxOutbox: Sendable {
         let item = InboxOutboxItem(id: itemID, captureID: captureID, accountScope: scope, kind: .text, title: title,
                                    fileName: "text.txt", mimeType: "text/plain", byteCount: Int64(data.count),
                                    sha256: Self.hex(SHA256.hash(data: data)), status: .localPending, attempts: 0,
-                                   createdAt: .now, updatedAt: .now, channel: channel)
+                                   createdAt: .now, updatedAt: .now, channel: channel, origin: origin)
         return try commit(item, part: part)
     }
 
     @discardableResult
     func enqueueURL(_ link: String, scope: String, captureID: UUID, title: String? = nil,
-                    itemID: UUID = UUID(), channel: String = "ios_share") throws -> InboxOutboxItem {
+                    itemID: UUID = UUID(), channel: String = "ios_share", origin: InboxOrigin? = nil) throws -> InboxOutboxItem {
         guard !Self.isGuest(scope) else { throw InboxOutboxError.signInRequired }
         // No fragment, tracker or token parameter is kept (GDPR sweep DEV-07).
         let url = InboxURLSanitizer.clean(link)
@@ -115,7 +124,7 @@ nonisolated struct InboxOutbox: Sendable {
         else { throw InboxOutboxError.invalidInput }
         let item = InboxOutboxItem(id: itemID, captureID: captureID, accountScope: scope, kind: .url, url: url,
                                    title: title, byteCount: 0, status: .localPending, attempts: 0,
-                                   createdAt: .now, updatedAt: .now, channel: channel)
+                                   createdAt: .now, updatedAt: .now, channel: channel, origin: origin)
         return try commit(item, part: nil)
     }
 
@@ -124,7 +133,7 @@ nonisolated struct InboxOutbox: Sendable {
     @discardableResult
     func enqueueFile(copying source: URL, name: String? = nil, mimeType: String?, scope: String, captureID: UUID,
                      itemID: UUID = UUID(), channel: String = "ios_share", sidecar: String? = nil,
-                     pages: Int? = nil, holdForText: Bool = false) throws -> InboxOutboxItem {
+                     pages: Int? = nil, holdForText: Bool = false, origin: InboxOrigin? = nil) throws -> InboxOutboxItem {
         guard !Self.isGuest(scope) else { throw InboxOutboxError.signInRequired }
         try prepareDirectories()
         let part = filesDirectory.appendingPathComponent("\(itemID.uuidString).part")
@@ -162,7 +171,7 @@ nonisolated struct InboxOutbox: Sendable {
         let item = InboxOutboxItem(id: itemID, captureID: captureID, accountScope: scope, kind: .file,
                                    fileName: Self.safeName(name ?? source.lastPathComponent), mimeType: mimeType,
                                    byteCount: total, sha256: Self.hex(hasher.finalize()), status: .localPending,
-                                   attempts: 0, createdAt: .now, updatedAt: .now, channel: channel, pages: pages)
+                                   attempts: 0, createdAt: .now, updatedAt: .now, channel: channel, pages: pages, origin: origin)
         // The device's text for the file (S2-07) is written before the index entry, so an upload never
         // sees the file without it. A sidecar that can't be written is dropped: the file still goes.
         let sidecarFile = sidecarURL(forID: itemID)

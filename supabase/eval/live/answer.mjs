@@ -34,11 +34,23 @@ function subjectOf(action) {
 /** The described subjects of an import, each { title, facts }. Empty when the general reading didn't run or found nothing. */
 export const subjectsOf = (imported) => (imported?.understanding?.subjects ?? []).filter(isObject);
 
+/** A date with no year has its time beside it; the answers write the two as one. */
+const timed = (d) => ({ ...d, ...(d.time ? { start: `${d.start}T${d.time}` } : {}), ...(d.endTime ? { end: `${d.end ?? d.start}T${d.endTime}` } : {}) });
+
 /** A description with what the specialist readers added to it, as the person sees both. */
 const joined = (s, readers) => ({
   ...s, fields: [...s.fields, ...readers.flatMap((r) => r.fields)],
   dates: [...s.dates, ...readers.flatMap((r) => r.dates).filter((d) => !s.dates.some((x) => x.start === d.start || x.end === d.start))],
 });
+
+/** Which of the subjects a reader's proposal is about isn't said: it is the one that says most of the same things, else the
+ *  first, the one the capture is mainly about. */
+function aboutWhich(reader, subjects) {
+  const plain = (v) => JSON.stringify(v).normalize("NFKC").toLowerCase(), said = subjects.map(plain);
+  const values = [...new Set(reader.fields.map((f) => f.text).concat(reader.dates.map((d) => d.start)))].map((v) => plain(v).slice(1, -1)).filter((v) => v.length > 2);
+  const shared = said.map((s) => values.filter((v) => s.includes(v)).length);
+  return shared.indexOf(Math.max(...shared));
+}
 
 /**
  * { raw, saved, status, held } for an import and its actions. `caseOf` turns an import's or an item's id into the id the
@@ -49,9 +61,8 @@ export function answerOf(imported, actions, caseOf) {
   const specialist = actions.filter((a) => !["item.save", "item.set_details"].includes(a.kind));
   const readers = specialist.map(subjectOf);
   const subjects = described.length
-    ? described.map(({ title, belongs, facts = {} }) => ({ title, belongs, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: facts.fields ?? [], dates: facts.dates ?? [], places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
-      // Which of several subjects a reader's proposal is about isn't said: it is the first, the one the capture is mainly about.
-      .map((s, i) => i === 0 ? joined(s, readers) : s)
+    ? described.map(({ title, belongs, facts = {} }) => ({ title, belongs, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: (facts.fields ?? []).map(timed), dates: (facts.dates ?? []).map(timed), places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
+      .map((s, i, all) => joined(s, readers.filter((r) => aboutWhich(r, all) === i)))
     : readers;
   const suggested = described.flatMap((s) => s.actions ?? []).map((kind) => ({ kind: SUGGESTED[kind] ?? kind }));
   const raw = JSON.stringify({ outcome: subjects.length ? "understood" : "unknown", subjects, actions: [...actions.map((a) => ({ kind: ACTIONS[a.kind] ?? a.kind })), ...suggested] });

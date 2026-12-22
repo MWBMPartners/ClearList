@@ -286,6 +286,16 @@ test("S1-L3: originals are stored with Cache-Control max-age=0, so a signed URL'
   } finally { await f.db.close(); }
 });
 
+test("an original that isn't stored yet is stored: Storage answers 400, not 404, for an object that isn't there", async () => {
+  // storage-js's `exists` as it answers against the live project: false together with the error it got.
+  const answers = (r) => supabaseInboxStorage({ from: () => ({ exists: async () => r }) }).exists("a/b/c");
+  for (const status of [400, 404]) assert.equal(await answers({ data: false, error: { status, message: "{}" } }), false, `${status}`);
+  assert.equal(await answers({ data: true, error: null }), true);
+  // Anything else is no answer, and must not be taken for "not there".
+  await assert.rejects(answers({ data: null, error: { status: 500 } }), { name: "StorageUnavailable" });
+  await assert.rejects(answers({ data: null, error: { status: 403 } }), { name: "StorageUnavailable" });
+});
+
 test("S1-L11: a device's decision between the worker's write and its completion is kept: the import follows its live actions", () => withQueue(async (f) => {
   await f.open();
   const [imp] = (await f.submit(owner, [textItem("Decided in between")])).data.imports;

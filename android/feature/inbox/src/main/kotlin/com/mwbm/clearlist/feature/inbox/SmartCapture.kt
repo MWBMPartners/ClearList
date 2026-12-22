@@ -1,5 +1,18 @@
 package com.mwbm.clearlist.feature.inbox
 
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.UUID
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Deferred
+import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
+import com.mwbm.clearlist.core.featureslogic.CapturePlace
+import com.mwbm.clearlist.core.data.PhotoPlaces
+import com.mwbm.clearlist.core.data.CaptureLocationStore
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -121,25 +134,82 @@ public class SmartCaptureViewModel
         private val sidecars: InboxSidecarReader,
         private val upload: InboxUploadTrigger,
         private val store: InboxStore,
+        private val prefs: PreferenceStore,
+        private val places: PhotoPlaces,
     ) : ViewModel() {
         /** Where the next capture is started. */
         internal var origin: CaptureOrigin? = null
 
+        /** A position being read for the photo just taken. */
+        private class Taken(
+            val at: Long,
+            val fix: Deferred<PlaceMatch.Fix?>,
+        )
+
+        private var taken: Taken? = null
+
+        /** What is kept once the capture is saved: its id, the reading and the words read on the photo. */
+        private var noted: (() -> Unit)? = null
+
+        /** Whether the person lets ClearList note where their photos are taken. */
+        internal var notesPlace: Boolean
+            get() = CaptureLocationStore.isOn(prefs)
+            set(on) = CaptureLocationStore.setOn(prefs, on)
+
+        internal fun mayReadPlace(): Boolean = places.isAllowed()
+
+        /** The camera took a photo: the position is read once, now, and only if the person turned that on. */
+        internal fun photographed() {
+            taken =
+                if (notesPlace && places.isAllowed()) {
+                    Taken(System.currentTimeMillis() / 1000, viewModelScope.async { places.reading() })
+                } else {
+                    null
+                }
+        }
+
+        /** Another kind of capture starts: a photo's place never goes with it. */
+        internal fun forgetPhoto() {
+            taken = null
+        }
+
+        private fun capture(): InboxAppCapture {
+            val place = taken.also { taken = null }
+            val id = UUID.randomUUID()
+            val lines = CopyOnWriteArrayList<String>()
+            val account = scope()
+            noted =
+                place?.let {
+                    {
+                        viewModelScope.launch {
+                            val fix = it.fix.await() ?: return@launch
+                            if (!CapturePlace.usable(fix, it.at)) return@launch
+                            CaptureLocationStore(prefs, account)
+                                .add(CaptureLocationStore.Record(id.toString(), fix = fix, takenAt = it.at, lines = lines.toList()))
+                        }
+                    }
+                }
+            return InboxAppCapture(
+                outbox,
+                scope = ::scope,
+                smartFilingEnabled = { InboxSmartFiling.isEnabled(settings) },
+                sidecars = sidecars,
+                // Only a server that says `universal` takes an origin; any other refuses the whole envelope (§19.8).
+                origin = origin?.takeIf { store.state.value.universal }?.let { InboxEnvelope.Origin(it.kind, it.id) },
+                readCodes = true,
+                captureId = id,
+                onRead = place?.let { { text -> lines.addAll(text.lines()) } },
+            )
+        }
+
         internal val model =
             InboxCaptureModel(
                 viewModelScope,
-                capture = {
-                    InboxAppCapture(
-                        outbox,
-                        scope = ::scope,
-                        smartFilingEnabled = { InboxSmartFiling.isEnabled(settings) },
-                        sidecars = sidecars,
-                        // Only a server that says `universal` takes an origin; any other refuses the whole envelope (§19.8).
-                        origin = origin?.takeIf { store.state.value.universal }?.let { InboxEnvelope.Origin(it.kind, it.id) },
-                        readCodes = true,
-                    )
+                capture = ::capture,
+                afterSave = {
+                    noted?.also { noted = null }?.invoke()
+                    runCatching { upload.kick() }
                 },
-                afterSave = { runCatching { upload.kick() } },
             )
 
         private fun scope(): String = auth.accountScope.takeIf { auth.isAuthenticated } ?: InboxAppCapture.GUEST_SCOPE
@@ -191,6 +261,7 @@ private fun SmartCaptureButton(
                     session = rememberCameraXSession(),
                     onPhoto = { bitmap ->
                         cameraAccess = null
+                        viewModel.photographed()
                         model.load { InboxPickedFiles.page(bitmap, 1, context.cacheDir) }
                     },
                     onCancel = { cameraAccess = null },
@@ -200,8 +271,16 @@ private fun SmartCaptureButton(
         }
     }
 
+    var notesPlace by remember { mutableStateOf(viewModel.notesPlace) }
+    var locationRefused by remember { mutableStateOf(false) }
+    val location =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+            if (answers.values.none { it }) locationRefused = true
+        }
+
     fun start(action: () -> Unit) {
         open = false
+        viewModel.forgetPhoto()
         viewModel.origin = origin
         val why = viewModel.refusal()
         if (why == null) action() else refused = why
@@ -248,8 +327,40 @@ private fun SmartCaptureButton(
             }
             entry(R.string.capture_choose_files, "folder", "capture-files") { files.launch(arrayOf("application/pdf", "image/*")) }
             entry(R.string.capture_paste, "doc.on.clipboard", "capture-paste") { paste(context, model, nothingToPaste) }
+            if (hasCamera) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.capture_note_place), color = colors.text) },
+                    onClick = {
+                        open = false
+                        notesPlace = !notesPlace
+                        viewModel.notesPlace = notesPlace
+                        if (notesPlace && !viewModel.mayReadPlace()) {
+                            location.launch(
+                                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                            )
+                        }
+                    },
+                    trailingIcon = { Symbol(if (notesPlace) "checkmark" else "location", 17f, colors.text) },
+                    modifier = Modifier.testTag("capture-location").semantics { toggleableState = ToggleableState(notesPlace) },
+                )
+            }
         }
         CaptureStatus(state, model::dismissStatus)
+    }
+
+    if (locationRefused) {
+        val close = { locationRefused = false }
+        Prompt(
+            title = stringResource(R.string.capture_location_off),
+            onDismiss = close,
+            buttons = {
+                PromptButton(stringResource(R.string.capture_not_now), close)
+                PromptButton(stringResource(R.string.capture_open_settings), {
+                    close()
+                    context.openAppSettings()
+                })
+            },
+        ) { PromptMessage(stringResource(R.string.capture_location_off_body)) }
     }
 
     refused?.let { why ->

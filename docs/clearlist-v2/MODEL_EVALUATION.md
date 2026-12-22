@@ -86,6 +86,9 @@ node --test supabase/tests/eval-open*.test.mjs
 - 310 cases, unevenly spread, do not support 99% for any silent action.
 
 ## Fixing what the live test finds (the owner, 22 December)
+
+A change after the model's reply is tried free on a run's stored replies: `node supabase/eval/live/run.mjs --images <folder> --replay <run folder> --out <new folder>`. A change to a prompt needs a new run.
+
 A fix must improve how ClearList handles things in general. It must never be a route for the case that failed.
 
 1. Group failures by cause (for example "a range was read as two dates"), not by picture. A cause seen once, with no general reason behind it, is recorded and left.

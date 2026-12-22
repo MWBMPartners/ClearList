@@ -1,8 +1,8 @@
 // Runs the whole Smart Inbox over a folder of made-up images, as the app would, and records what came of each (README.md).
 //   node supabase/eval/live/run.mjs --images <folder> [--accounts <file>] [--out <folder>] [--way mock|key|relay]
-//        [--only id,id] [--limit n] [--again] [--rules <ios folder>]
+//        [--only id,id] [--limit n] [--again] [--rules <ios folder>] [--replay <an earlier run's folder>]
 // The same command after a stop carries on: a recorded case is never paid for twice. --again also repeats the cases that
-// ended in an error. --rules takes the apps' shared filing rules from another checkout. It prints ids, counts and codes,
+// ended in an error. --replay gives the AI's replies of that run to today's code: free, and it says nothing of today's prompts. --rules takes the apps' shared filing rules from another checkout. It prints ids, counts and codes,
 // never what a picture says. Exit codes: 0 done, 2 wrong command, 3 stopped (the spending limit, or the relay refused).
 
 import { createHash } from "node:crypto";
@@ -22,7 +22,7 @@ const WAITING = new Set(["received", "queued", "processing"]);
 const CASE_TIMEOUT_MS = 10 * 60_000;
 /** The kinds no request may hold (`_shared/ai/egress.ts`). */
 export const HARD = new Set(["email", "phone", "card", "iban", "bank", "id", "dob", "ip"]);
-const squash = (s) => s.normalize("NFKC").toLowerCase().replace(/[\s\-.,]+/g, "");
+export const squash = (s) => s.normalize("NFKC").toLowerCase().replace(/[\s\-.,]+/g, "");
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 /** The photo reading as the app sends it (`InboxTextSidecar.bounded`): tidy lines, or nothing when there is too little. */
@@ -56,7 +56,7 @@ export async function readRecords(file) {
   return byId;
 }
 
-export async function runCases({ images, accountsFile, out, way = "mock", only = null, limit = Infinity, again = false, log = console.log, rules, ...wayOptions }) {
+export async function runCases({ images, accountsFile, out, way = "mock", only = null, limit = Infinity, again = false, replay = null, log = console.log, rules, ...wayOptions }) {
   const accounts = JSON.parse(await readFile(accountsFile ?? join(images, "accounts.json"), "utf8"));
   const cases = await loadFolder(images, readAccounts(accounts));
   await mkdir(out, { recursive: true, mode: 0o700 });
@@ -69,10 +69,20 @@ export async function runCases({ images, accountsFile, out, way = "mock", only =
   if (only) for (const id of only) if (!byId.has(id)) throw new Error(`no case ${id}`);
   for (const c of cases.filter((c) => !only || only.includes(c.id)).slice(0, limit)) want(c);
 
+  if (replay && way !== "mock") throw new Error("a replay asks nobody: leave --way out");
+  const said = replay ? await readRecords(join(replay, "records.jsonl")) : null;
+  if (said) for (const id of wanted) if (!said.has(id)) wanted.delete(id);
+  let unsaid = 0;
+  /** What the AI said to this case and prompt then. A question it wasn't asked then has no answer. */
+  const heard = (c, prompt) => {
+    const call = said.get(c.id).calls.find((x) => x.prompt === prompt);
+    if (!call) unsaid++;
+    try { return call?.raw ? JSON.parse(call.raw) : undefined; } catch { return undefined; }
+  };
   const calls = new Map(), cut = new Set();
   const model = modelWay({ ...wayOptions, way, dir: out,
     inspect: (ctx, body) => inspection(byItem.get(ctx.itemId), body),
-    mockReply: (ctx, prompt) => byItem.get(ctx.itemId)?.mock[prompt],
+    mockReply: (ctx, prompt) => said ? heard(byItem.get(ctx.itemId), prompt) : byItem.get(ctx.itemId)?.mock[prompt],
     onStop: (ctx) => cut.add(ctx.itemId),
     onCall: (ctx, call) => { if (!calls.has(ctx.itemId)) calls.set(ctx.itemId, []); calls.get(ctx.itemId).push(call); } });
   const world = await openWorld({ dir: join(out, "world"), accounts, modelFetch: model.fetch });
@@ -110,7 +120,7 @@ export async function runCases({ images, accountsFile, out, way = "mock", only =
     };
     const started = performance.now(), part = multipart(envelope, bytes);
     const sent = await fetch(`${server.url}/functions/v1/inbox-ingest`, { method: "POST", headers: { "Content-Type": part.type, "X-ClearList-Capture": await keyOf(person) }, body: part.body });
-    const record = { caseId: c.id, trial: 1, way, latencyMs: null, error: null };
+    const record = { caseId: c.id, trial: 1, way: said ? "replay" : way, latencyMs: null, error: null };
     if (!sent.ok) return { ...record, raw: null, calls: [], error: `not taken in: ${(await sent.json().catch(() => ({}))).error ?? sent.status}` };
     let row;
     for (;;) {
@@ -186,7 +196,7 @@ export async function runCases({ images, accountsFile, out, way = "mock", only =
     await server.close();
     await world.close();
   }
-  return { cases: wanted.size, recorded, left: [...wanted].filter((id) => !done.has(id)).length - recorded, stopped: model.stopped(), spend: model.stop.state(), limitMicroUsd: model.stop.limitMicroUsd, recordsFile };
+  return { cases: wanted.size, recorded, left: [...wanted].filter((id) => !done.has(id)).length - recorded, stopped: model.stopped(), spend: model.stop.state(), limitMicroUsd: model.stop.limitMicroUsd, recordsFile, unsaid };
 }
 
 /** The functions' own log lines are counts and codes, one or two a case: they would drown the run's. */
@@ -198,12 +208,13 @@ function quiet() {
 
 async function main(argv) {
   const images = flag(argv, "images"), way = flag(argv, "way", "mock"), limit = Number(flag(argv, "limit", Infinity));
-  if (!images || !WAYS.includes(way) || !(limit > 0)) { console.error("run.mjs --images <folder> [--accounts <file>] [--out <folder>] [--way mock|key|relay] [--only id,id] [--limit n] [--again] [--rules <ios folder>]"); return 2; }
+  if (!images || !WAYS.includes(way) || !(limit > 0)) { console.error("run.mjs --images <folder> [--accounts <file>] [--out <folder>] [--way mock|key|relay] [--only id,id] [--limit n] [--again] [--rules <ios folder>] [--replay <run folder>]"); return 2; }
   const out = resolve(flag(argv, "out", join(HOME, "runs", `${basename(resolve(images))}-${way}`)));
   const print = console.log;
-  const r = await runCases({ images: resolve(images), accountsFile: flag(argv, "accounts"), out, way, only: flag(argv, "only")?.split(",") ?? null, limit, again: argv.includes("--again"),
+  const r = await runCases({ images: resolve(images), accountsFile: flag(argv, "accounts"), out, way, only: flag(argv, "only")?.split(",") ?? null, limit, again: argv.includes("--again"), replay: flag(argv, "replay") ? resolve(flag(argv, "replay")) : null,
     ...(flag(argv, "rules") ? { rules: openRules({ ios: resolve(flag(argv, "rules")) }) } : {}), log: (l) => print(l) });
   print(`${r.recorded} recorded now, ${r.left} left of ${r.cases}. ${way === "mock" ? "Nothing was spent." : `Spent in every run so far: ${pounds(r.spend.spentMicroUsd)}, held ${pounds(r.spend.heldMicroUsd)}, of ${pounds(r.limitMicroUsd)}.`}`);
+  if (r.unsaid) print(`${r.unsaid} question(s) the earlier run never asked: answered with nothing.`);
   print(`Records: ${r.recordsFile}`);
   if (r.stopped) print(`Stopped: ${r.stopped}. The same command carries on.`);
   return r.stopped ? 3 : 0;

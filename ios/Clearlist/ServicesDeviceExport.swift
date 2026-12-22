@@ -5,7 +5,7 @@
 //  The part of "Download My Data" that only this device (and its iCloud) holds (ClearList V2 G12): the server's export
 //  has the rows it stores, but not the recipe library with its favourites, tags and notes, a personal project's links, or
 //  anything on a list that was never uploaded. So V2 adds `clearlist-device-export.json`: recipes, projects with their
-//  tasks and links, planned meals, what meal plans put on shopping lists, and stay drafts. No other person's name is in it.
+//  tasks and links, planned meals, what meal plans put on shopping lists, stay drafts, item details and what lists are for. No other person's name is in it.
 //
 
 import Foundation
@@ -26,6 +26,7 @@ enum DeviceExport {
         let recipeNames = Dictionary(recipes.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
 
         var projects: [[String: Any]] = [], meals: [[String: Any]] = [], shopping: [[String: Any]] = [], stays: [[String: Any]] = []
+        var details: [[String: Any]] = [], purposes: [[String: Any]] = []
         for list in lists {
             let items = list.items.sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
             if list.isProject || list.wasProject {
@@ -46,6 +47,11 @@ enum DeviceExport {
                 let base: [String: Any] = ["list_id": id(list.id), "list": list.name, "item_id": id(item.id), "name": item.name]
                 if let meal = item.mealJSON { meals.append(base.merging(["meal": value(meal)]) { old, _ in old }) }
                 if let record = item.mealShoppingJSON { shopping.append(base.merging(["record": value(record)]) { old, _ in old }) }
+                // All of them: where a photo was taken is only here.
+                if let facts = item.factsJSON, !facts.isEmpty { details.append(base.merging(["facts": value(facts)]) { old, _ in old }) }
+            }
+            if let purpose = list.purpose, !purpose.isEmpty {
+                purposes.append(["list_id": id(list.id), "list": list.name, "purpose": purpose])
             }
             if let draft = list.stayDraftJSON {
                 stays.append(["trip_id": id(list.id), "trip": list.name, "draft": value(draft)])
@@ -60,6 +66,8 @@ enum DeviceExport {
             "planned_meals": meals,
             "shopping_records": shopping,
             "stay_drafts": stays,
+            "item_details": details,
+            "list_purposes": purposes,
         ]
         return try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])
     }

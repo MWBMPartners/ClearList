@@ -93,6 +93,8 @@ struct ItemDetailSheet: View {
     @State private var notesSelection: TextSelection?
     @FocusState private var nameFocused: Bool
     @State private var nameSelection: TextSelection?
+    @State private var capture = InboxCaptureModel()
+    @State private var details = ItemDetailsModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: Body
@@ -119,6 +121,11 @@ struct ItemDetailSheet: View {
                             .disabled(isReadOnly)
                         photoSection
                             .disabled(isReadOnly)
+                        if V2Flags.shell() && !isReadOnly {
+                            SmartCaptureButton(model: capture, origin: InboxOrigin(item), titled: true)
+                                .padding(.horizontal, 14)
+                                .styledCard()
+                        }
                         ItemLinkSection(link: editableBinding(\.link), baseline: editableBinding(\.linkPriceBaseline),
                                         accentColor: accentColor,
                                         ink: Theme.current.listColors(item.list?.accentColorHex ?? "#8E8E93").ink,
@@ -128,9 +135,16 @@ struct ItemDetailSheet: View {
                         if item.isPlan {
                             PlanDetailsSection(item: item)
                                 .disabled(isReadOnly)
+                            if V2Flags.shell() && (!isReadOnly || !item.details.isEmpty) {
+                                VStack(spacing: 0) {
+                                    sectionHeader("More Details")
+                                    detailsBlock
+                                        .padding(16)
+                                        .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                }
+                            }
                         } else {
                             quickDetailsSection
-                                .disabled(isReadOnly)
                             if let stats = itemStats {
                                 purchaseIntelligenceSection(stats)
                             }
@@ -167,6 +181,15 @@ struct ItemDetailSheet: View {
                 }
             }
             .linkPresenter($linkTarget)
+            // A detail that went to the item's price (or its Undo) shows in the price field.
+            .onChange(of: item.estimatedPrice) { _, price in
+                guard CurrencyFormat.parseInput(priceString) != price else { return }
+                priceString = price.map {
+                    String(format: "%.2f", $0).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
+                } ?? ""
+            }
+            .smartCapture(capture)
+            .modifier(ItemDetailsPresentations(item: item, model: details))
             .sheet(isPresented: $showEmojiPicker) {
                 if ListViewSafety.isAvailable(item, in: modelContext) {
                     EmojiPickerSheet(selectedEmoji: chosenEmojiBinding)
@@ -480,6 +503,12 @@ struct ItemDetailSheet: View {
             sectionHeader("Details")
 
             VStack(spacing: 12) {
+            // What the item holds comes first; an item with nothing extra has only Add Detail.
+            if V2Flags.shell() {
+                detailsBlock
+                Divider()
+            }
+            VStack(spacing: 12) {
                 if !people.isEmpty { assigneeRow }
                 dueRow
 
@@ -590,8 +619,16 @@ struct ItemDetailSheet: View {
                     }
                 }
             }
+            .disabled(isReadOnly)
+            }
             .padding(16)
             .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    private var detailsBlock: some View {
+        ItemDetailsBlock(item: item, model: details, accent: accentColor, readOnly: isReadOnly) {
+            linkTarget = LinkTarget(url: $0)
         }
     }
 

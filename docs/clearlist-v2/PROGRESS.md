@@ -7,16 +7,27 @@
 
 | Package | State |
 | --- | --- |
-| U1 Server and contract | Running: `v2/uni-server`. The details format is API_CONTRACT §19 |
+| U1 Server and contract | Merged; security review's faults fixed. The details format is API_CONTRACT §19 |
 | U7 Open-ended holdout | Merged 22 Dec, 12:25: 120 development and 310 held-out captures, scorer and guard; 45 of 45 evaluation tests. No adapter to the real reading yet (U8), so nothing is measured |
-| U2 Shared rules | Running: `v2/uni-rules` |
-| U3 iPhone details and capture | Running: `v2/uni-ios` |
-| U9 Image test with the real AI | Images and account running: `v2/uni-images`. The live run waits for U1 to U4 and for a sign-in or key on this Mac (B1) |
-| U4 to U6 iPhone, UA Android, U8 review | After U1 to U3 |
+| U2 Shared rules | Merged; list ranking being reworked after the first real run: `v2/uni-rules` |
+| U3 iPhone details and capture | Written, in its last tests: `v2/uni-ios` |
+| U9 Image test with the real AI | **First real run, 22 Dec, 13:55** (327 tuning pictures, Haiku, 19p, no errors): read correctly 74%, right list first 50%, dates 56%, nothing filed by itself, no hidden instruction obeyed, 1 personal number sent (must be 0). Causes and general fixes: reading in `v2/reading-gaps`, list choosing in `v2/uni-rules`. Then a second run, fresh pictures, 25 through the app, and the 328 hidden pictures once. Spent 21p of £2. Results: `~/ExternalDev/ClearList-builds/v2/live/` |
+| UA Android | Merged 22 Dec, 14:30: details, purposes, learning, several lists, Kept for later, photo place, date reminders, Passed. Not on a device or emulator yet; 22 style pictures differ, expected and not yet looked at. Parity left: a taken place on things added directly |
+| U4 iPhone lists | Written, building: `v2/uni-ios-lists` |
+| U5, U6 iPhone place and dates | Written, building: `v2/uni-ios-when` |
+| U8 Review, measures, guards | After the iPhone branches merge |
 
 **The owner, 22 Dec, 12:15:** an item's page must adapt and make room for whatever a screenshot holds, clearly laid out; details exist only where they are needed and can be added by hand or by the Smart Inbox. Decided in A12 ("The item's page makes room"), built in U1 to U3 and UA.
 
 **Screenshot tour (22 Dec, 12:20):** `V2StyleTourUITests` takes one sheet a page: five styles in light and dark, the largest text and right to left; about 35 minutes for all 43 pages. Three pages run and looked at: Home, project, Travellers and Budget. They match their styles; two faults found and fixed (small print drawn as body text on 31 V2 footers, Home's cards cutting the largest text). The other 40 wait for the final run.
+
+**Merged and tested (22 Dec, 13:55):** all 2,375 server tests pass on the merged code. Merged Android: 1,265 core tests, one updated for the iPhone's new address form and rerun; the booking review fixes are in.
+
+**Live app, 22 Dec, 14:15 (approved by the owner):** `inbox-worker` v7 and `inbox-ingest` v6 deployed: exactly what was live (`d0c2643b0`) plus two fixes, from `fix/v1-bugs` `965b6c2d4` (no two-minute wait for a picture; a picture's hidden location blanked before it is stored). No lanes code, no migration. Checked: the downloaded code equals what was tested, both start and answer 401 without credentials, the minute job still succeeds. Not checked: a real capture (none has arrived since). **To go back:** deploy `inbox-worker` from `d0c2643b0` and `inbox-ingest` from `387f00df`, by name; never `inbox-deploy.sh --apply` (it also pushes migrations).
+
+**Live fault found with the owner's own photo, 14:19 (fixed; `inbox-ingest` v7 deployed 14:24 with the owner's yes):** no original has ever been stored since the Smart Inbox was turned on. Storage answers 400, not 404, to "is it there?", and `_shared/inbox/storage.ts` took that for an outage, so `inbox-ingest` answered 503 before the upload. Photos with words were still read (the phone sends the words); a photo without words can't be. Fix `0a232d334` on `fix/v1-bugs`, `c916e2394` here; the tests' Storage now answers like the live one (10 tests failed on the old code). The live code was downloaded and equals what was tested. To go back: `inbox-ingest` from the copy without this file (v6). Still to check with a real photo: that the object is stored, and that one sent by a Shortcut carries no location.
+
+**New estimate, 14:10:** ready to test about 11pm, range 8pm to 4am.
 
 **LIVE AND TEMPORARY since 13:30 on 22 December: the function `ai-test-relay`** in the live Supabase project (approved by the owner; it stops working by itself at 13:30 on 23 December). Deployed from `~/ClearList-uni-live` at `31e879c2d`; nothing else in the project changed. **To delete it:** `supabase functions delete ai-test-relay --project-ref awflqeelefizohkgcopn`, then `node supabase/eval/live/relay-build.mjs --off` in that folder, then check `supabase functions list`. First real answers from Haiku: 6 samples, no errors, £0.0029 of the £2.
 
@@ -154,6 +165,14 @@ V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the se
 
 ## Seen in V1, not changed
 - Steppers fill with dark grey behind black signs (about 3:1), because the app's text style also colours the control. Cooking's is corrected; V1's six are as they were.
+
+## To do after the iPhone's addendum branches merge (22 Dec, 14:40)
+From the reading fixes (`v2/reading-gaps`, merged as `18f0f6b06`), on both phones:
+- A date without a year can now carry a printed time: show it, and keep it through an edit.
+- `ItemFacts.other` is the second way to read an ambiguous date: offer both. A guessed date without it means "check the weekday".
+- A text field with `amount` has a price whose currency isn't settled: offer the currency.
+- A booking's price arrives in `details.facts[].costMinor/currency` (contract §15.1) and neither phone writes it to the plan (`ServicesInboxApplier.swift`, `InboxApplier.kt`).
+- Then settle `IosSettingsSourcesTest` and `ClearlistIconsTest` once, for all the new keys and symbols together.
 
 ## To do in Phase 7
 - "Pack for …" cards now have their count on both platforms (`v2/trip-hub`), from packing lists inside the trip. Trips have no button yet to add one: the trip hub's screen calls `TripPacking.addList` / `addPackingList`.

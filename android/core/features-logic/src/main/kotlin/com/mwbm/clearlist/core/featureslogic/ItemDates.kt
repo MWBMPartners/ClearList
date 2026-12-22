@@ -69,12 +69,13 @@ public data class DateState(
 )
 
 public object ItemDates {
-    internal val ROLES = ItemFacts.DateRole.entries.take(8)
+    /** The roles that can cause a reminder. */
+    public val ROLES: List<ItemFacts.DateRole> = ItemFacts.DateRole.entries.take(8)
 
     /** The last moment counts for these, the first for the others. */
     private val DEADLINES =
         setOf(ItemFacts.DateRole.ENDS, ItemFacts.DateRole.BOOK_BY, ItemFacts.DateRole.CANCEL_BY, ItemFacts.DateRole.EXPIRES)
-    private const val MAX_DAYS_BEFORE = 5
+    public const val MAX_DAYS_BEFORE: Int = 5
 
     /** An expiry whose first reminder is further off than this has none unless the person asks for it on the item itself. */
     private const val FAR_EXPIRY = 366 * 86_400L

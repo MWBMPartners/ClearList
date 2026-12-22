@@ -39,6 +39,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.detailDate
 import com.mwbm.clearlist.core.designsystem.component.detailHowFar
 import com.mwbm.clearlist.core.designsystem.component.detailMark
+import com.mwbm.clearlist.core.designsystem.component.detailMeaning
 import com.mwbm.clearlist.core.designsystem.component.detailRole
 import com.mwbm.clearlist.core.designsystem.component.detailStatus
 import com.mwbm.clearlist.core.designsystem.component.detailValue
@@ -58,6 +59,7 @@ internal object DetailTags {
     const val SECTION = "details-section"
     const val ADD = "details-add"
     const val SHOW_ALL = "details-show-all"
+    const val UNDO = "details-undo"
 
     fun part(part: String): String = "details-$part"
 }
@@ -94,7 +96,9 @@ internal fun ItemFactsSection(
     change: (String, DetailChange) -> Unit,
     today: LocalDate = LocalDate.now(),
     builtIn: List<ItemDetailsLayout.BuiltIn> = emptyList(),
+    undo: () -> Unit = {},
 ) {
+    var changed by remember(item.id) { mutableStateOf(false) }
     val reading = remember(item.factsJson) { ItemFacts.read(item.factsJson) }
     val newer = reading == ItemFacts.Reading.Newer
     val facts = (reading as? ItemFacts.Reading.Facts)?.facts ?: ItemFacts()
@@ -144,11 +148,18 @@ internal fun ItemFactsSection(
             if (rows.any { it.isFolded }) {
                 Divider()
                 Action(
-                    stringResource(if (showAll) R.string.details_show_fewer else R.string.details_show_all),
+                    if (showAll) stringResource(R.string.details_show_fewer) else stringResource(R.string.details_show_all, rows.size),
                     if (showAll) "chevron.up" else "chevron.down",
                     accent,
                     DetailTags.SHOW_ALL,
                 ) { showAll = !showAll }
+            }
+            if (changed && !readOnly) {
+                Divider()
+                Action(stringResource(R.string.details_undo), "arrow.uturn.backward", accent, DetailTags.UNDO) {
+                    undo()
+                    changed = false
+                }
             }
             if (!readOnly && !newer) {
                 if (rows.isNotEmpty()) Divider()
@@ -165,8 +176,11 @@ internal fun ItemFactsSection(
             basis = draft.part?.let { basisOf(facts, it) },
             accent = accent,
             locale = locale,
-            save = save,
-            change = change,
+            save = { save(it).also { kept -> if (kept) changed = true } },
+            change = { part, what ->
+                change(part, what)
+                changed = true
+            },
             onDismiss = { editing = null },
         )
     }
@@ -221,7 +235,10 @@ private fun line(
                     part,
                     stringResource(detailRole(it.role)),
                     detailDate(it.date, locale),
-                    note = detailHowFar(it.date, today),
+                    note =
+                        listOfNotNull(detailHowFar(it.date, today), detailMeaning(it.role)?.let { words -> stringResource(words) })
+                            .joinToString(" · ")
+                            .ifEmpty { null },
                     mark = detailMark(it.basis),
                 )
             }
@@ -236,6 +253,7 @@ private fun line(
                     part,
                     stringResource(label),
                     words.ifEmpty { target },
+                    note = if (place.role == ItemFacts.PlaceRole.TAKEN) takenNote(place) else null,
                     mark = detailMark(place.basis),
                     open = R.string.details_open_map to { context -> context.openMap(target) },
                 )
@@ -253,6 +271,14 @@ private fun line(
         else -> null
     }
 }
+
+/** How exact a photo's position is, and that it isn't where the thing is. */
+@Composable
+private fun takenNote(place: ItemFacts.Place): String =
+    listOfNotNull(
+        place.accuracy?.let { stringResource(R.string.place_within, it) },
+        stringResource(R.string.place_taken_note),
+    ).joinToString(" · ")
 
 @Composable
 private fun fieldLine(

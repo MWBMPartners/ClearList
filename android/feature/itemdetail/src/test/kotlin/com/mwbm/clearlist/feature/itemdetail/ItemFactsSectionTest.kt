@@ -84,7 +84,7 @@ class ItemFactsSectionTest {
     @Test
     fun `details from a newer version are shown as such and can't be added to`() {
         show("""{"v":2}""")
-        compose.onNodeWithText("Details from a newer version").assertIsDisplayed()
+        compose.onNodeWithText("Details from a newer version of ClearList. Update to see them.").assertIsDisplayed()
         compose.onNodeWithTag(DetailTags.ADD).assertDoesNotExist()
     }
 }

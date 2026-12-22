@@ -25,7 +25,7 @@ const base = { capturedAt: "2026-12-18T10:00:00Z", timeZone: "Europe/London", lo
 function kept(text, raw, more = {}) {
   assert.equal(conforms(raw, SCHEMAS.understand), null);
   const input = { ...base, text, ...more }, source = prepareSource(input);
-  return readUnderstanding(raw, { haystack: source.hasText ? source.evidence : null, locale: input.locale, map: placeholdered(source, input.knownNames).map, knownNames: input.knownNames, url: input.url });
+  return readUnderstanding(raw, { haystack: source.hasText ? source.evidence : null, locale: input.locale, map: placeholdered(source, input.knownNames, true).map, knownNames: input.knownNames, url: input.url });
 }
 const only = (text, s, more) => kept(text, reply([subject({ type: "loan slip", ...s })]), more).understanding.subjects[0];
 
@@ -64,17 +64,25 @@ test("a quote that isn't in the content, or a value its quote doesn't print, is 
     places: [{ role: "event", name: "Riverside Studio", address: "1 Mill Lane", basis: "printed", said: "Riverside Studio" }],
   });
   // The model's own wording of a real quote is shown as a guess, not as printed.
-  assert.deepEqual(s.facts, { v: 1, type: "loan slip", look: "other", fields: [{ id: "f1", label: "Shelf size", kind: "text", text: "45 cm square", basis: "guessed", said: "Shelf size 450 x 450 mm" }] });
+  // An amount is right without the word for what one buys, so only that word goes.
+  assert.deepEqual(s.facts, { v: 1, type: "loan slip", look: "other", fields: [{ id: "f1", label: "Deposit", kind: "money", minor: 1250, currency: "GBP", basis: "printed", said: "£12.50 per shelf" }, { id: "f2", label: "Shelf size", kind: "text", text: "45 cm square", basis: "guessed", said: "Shelf size 450 x 450 mm" }] });
 });
 
 test("a date is only as exact as printed: no invented year, time, day or month", () => {
   const dates = (text, ...d) => only(text, { dates: d }).facts.dates?.map((x) => [x.start, x.end, x.exact]) ?? [];
   const poster = "Open studio 17–20 December, doors 7pm";
   assert.deepEqual(dates(poster, date("--12-17", "17–20 December", { end: "--12-20" })), [["--12-17", "--12-20", "dayNoYear"]]);
-  for (const start of ["2026-12-17", "2026-12-17T19:00", "2026-12", "2026"]) assert.deepEqual(dates(poster, date(start, poster)), [], start);
-  assert.deepEqual(dates("Made in May 2019", date("2019-05", "May 2019"), date("2019", "May 2019"), date("2019-05-01", "May 2019"), date("2019-06", "May 2019")), [["2019-05", undefined, "month"], ["2019", undefined, "year"]]);
+  // What the words don't say at all is left off; what they say otherwise is never put right.
+  assert.deepEqual(dates(poster, date("2026-12-17", poster)), [["--12-17", undefined, "dayNoYear"]]);
+  for (const start of ["2026-12-19", "2026-11-17", "2026-12", "2026"]) assert.deepEqual(dates(poster, date(start, poster)), [], start);
+  assert.deepEqual(dates("Made in May 2019", date("2019-05", "May 2019"), date("2019", "May 2019"), date("2019-06", "May 2019")), [["2019-05", undefined, "month"], ["2019", undefined, "year"]]);
+  for (const [start, quote, as] of [["2031-06-01", "Good until June 2031", "2031-06"], ["2031-12-31", "Good until the end of 2031", "2031"], ["2031-12", "Good until the end of 2031", "2031"], ["2031-06-14T17:00", "Good until 14 June 2031", "2031-06-14"], ["2031-06-14T17:00", "Good until 14 June, 5pm", "--06-14"]]) assert.deepEqual(dates(quote, date(start, quote)).map((d) => d[0]), [as], start);
+  for (const [start, quote] of [["2031-12-31", "Good until June 2031"], ["2031-06-01", "Good until 14 June 2031"], ["2031-12", "Good until 06/2031"], ["2031-06-14", "Good until 14 June 2030"]]) assert.deepEqual(dates(quote, date(start, quote)), [], `${start} ${quote}`);
   assert.deepEqual(dates("Due 03/04/2027", date("2027-04-03", "03/04/2027"), date("--04-03", "03/04/2027")), [["2027-04-03", undefined, "day"]]);
-  assert.deepEqual(dates("Due 4 May 2027", date("2027-05-04T09:00", "4 May 2027"), date("2027-02-30", "4 May 2027"), date("tomorrow", "4 May 2027"), date("2027-05-04", "4 May 2027", { end: "2027-05-01" })), []);
+  assert.deepEqual(dates("Due 4 May 2027", date("2027-02-30", "4 May 2027"), date("tomorrow", "4 May 2027")), []);
+  // A range whose end isn't one is still its start.
+  assert.deepEqual(dates("Due 4 May 2027", date("2027-05-04", "4 May 2027", { end: "2027-05-01" })), [["2027-05-04", undefined, "day"]]);
+  assert.deepEqual(dates("Open 4 May 2027 at 09:00, to 6 May 2027", date("2027-05-04T09:00", "4 May 2027 at 09:00, to 6 May 2027", { end: "2027-05-06" })), [["2027-05-04", "2027-05-06", "day"]]);
 });
 
 /** The one date kept of [quote], alone in the content or with [more] of it: its moment and what else it can mean. */
@@ -121,6 +129,39 @@ test("a date that can be read two ways is settled by the content, or kept as a g
   assert.deepEqual(oneDate("2029-11", "11/29"), { start: "2029-11", basis: "guessed", or: { start: "--11-29" } });
 });
 
+test("an amount keeps what it is counted in as printed, and stands without it when the words have none", () => {
+  const one = (kind, value, unit, quote) => {
+    const [f] = kept(`Workshop\n${quote}`, reply([subject({ type: "note", fields: [field("Rate", value, quote, { kind, ...(kind === "money" ? { unit: "GBP", per: unit } : { unit }) })] })])).understanding.subjects[0].facts.fields ?? [];
+    return f && [f.kind === "money" ? f.minor : f.number, (kind === "money" ? f.per : f.unit) ?? null];
+  };
+  for (const [value, unit, quote, as] of [["40", "minutes", "Rest 40 mins", "mins"], ["3", "hours", "Allow 3 hrs", "hrs"], ["12", "people", "Room for 12", null], ["12", "people", "12 seats", null], ["2.5", "metres", "2.5 metres of cord", "metres"]]) assert.deepEqual(one("number", value, unit, quote), [value, as], quote);
+  for (const [unit, quote, as] of [["hour", "£18.20 p/h", "p/h"], ["person", "£18.20 pp", "pp"], ["night", "£18.20 / night", "night"], ["order", "£18.20", null], ["order", "£18.20 total", null]]) assert.deepEqual(one("money", "18.20", unit, quote), [1820, as], quote);
+  // The amount itself is still held to the words.
+  assert.equal(one("number", "45", "minutes", "Rest 40 mins"), undefined);
+});
+
+test("a shop beside a label like a person's is still a shop, and a thing's own serial number is one of its details", () => {
+  const text = "Loft ladder\nmade by Larch Harbour\nSerial no. LD-4471902\nContact: Priya Nair";
+  const s = only(text, { fields: [field("Seller", "Larch Harbour", "made by Larch Harbour"), field("Serial number", "⟦NUM_1⟧", "Serial no. ⟦NUM_1⟧"), field("Contact", "⟦NAME_1⟧", "Contact: ⟦NAME_1⟧"), field("Seller", "Priya Nair", "", { basis: "guessed" })] });
+  assert.deepEqual(s.facts.fields.map((f) => [f.label, f.text]), [["Seller", "Larch Harbour"], ["Serial number", "LD-4471902"]]);
+});
+
+test("a reminder is only offered for something with a day", () => {
+  const offered = (...dates) => only("Good until the end of 2031, or 14 June", { dates, actions: ["remind", "calendar"] }).actions;
+  assert.deepEqual(offered(), []);
+  assert.deepEqual(offered(date("2031", "the end of 2031", { role: "expires" })), []);
+  assert.deepEqual(offered(date("--06-14", "14 June", { role: "expires" })), ["remind"]);
+});
+
+test("a picture nobody could make out is nothing recognised, whatever name the reply made up for it", () => {
+  const count = (text, s) => kept(text, reply([subject(s)])).understanding.subjects.length;
+  for (const title of ["A smudged photo", "Signal strength", ""]) assert.equal(count(null, { title, summary: "Too dark to tell", concepts: ["photo"] }), 0, title);
+  // Saying what it is, a detail that held, or words the content really has: something was recognised.
+  assert.equal(count(null, { title: "Loft ladder", type: "ladder" }), 1);
+  assert.equal(count(null, { title: "Something tall", fields: [field("Height", "2.4 m", "2.4 m")] }), 1);
+  assert.equal(count("Loft ladder, ask Tuesday", { title: "Loft ladder" }), 1);
+});
+
 test("belongs: a few words to choose a list by, asked for in the phone's language, and never one of the item's details", () => {
   const s = only("Loft ladder", { title: "Loft ladder", belongs: ["home", "Home", "do-it-yourself", "write to pat@example.org", "loft", "storage", "repairs", "tools", "garage"] });
   assert.deepEqual(s.belongs, ["home", "do-it-yourself", "loft", "storage", "repairs", "tools"]);
@@ -135,13 +176,20 @@ test("belongs: a few words to choose a list by, asked for in the phone's languag
   }
 });
 
+test("a date whose weekday is another day's is kept as a guess", () => {
+  for (const [start, quote, basis] of [["2027-08-07", "Saturday 7 August 2027", "printed"], ["2027-08-07", "Samstag, 7. August 2027", "printed"], ["2027-08-07", "Sunday 7 August 2027", "guessed"], ["2027-08-07", "domingo, 7 de agosto de 2027", "guessed"], ["2027-08-07", "2027年8月7日日曜日", "guessed"],
+    // A short word can be something else, and "mars" is a month somewhere.
+    ["2027-03-03", "3 mar 2027", "printed"], ["2027-03-03", "3 mars 2027", "printed"]]) assert.deepEqual(oneDate(start, quote), { start, basis }, quote);
+  assert.deepEqual(oneDate("2027-08-07", "Saturday 7 to 9 August 2027", { end: "2027-08-09" }), { start: "2027-08-07", end: "2027-08-09", basis: "printed" });
+});
+
 test("a time printed with a date that has no year stands beside it", () => {
   assert.deepEqual(oneDate("--10-09T18:45", "9 October, 6.45pm"), { start: "--10-09", time: "18:45", basis: "printed" });
   assert.deepEqual(oneDate("--10-09T18:45", "9 October 18:45 to 21:15", { end: "--10-09T21:15" }), { start: "--10-09", time: "18:45", endTime: "21:15", basis: "printed" });
   assert.deepEqual(oneDate("--10-09T18:45", "9–11 October, first night 18:45", { end: "--10-11" }), { start: "--10-09", end: "--10-11", time: "18:45", basis: "printed" });
   for (const [quote, at] of [["9. Oktober, 18 Uhr", "18:00"], ["10月9日 午後6時45分", "18:45"], ["10월 9일 오후 6:45", "18:45"], ["9 octobre à 18h45", "18:45"], ["٩ أكتوبر ٦:٤٥ م", "18:45"]]) assert.deepEqual(oneDate(`--10-09T${at}`, quote), { start: "--10-09", time: at, basis: "printed" }, quote);
   // A time nobody printed isn't one, and a printed year still isn't left out.
-  assert.equal(oneDate("--10-09T18:45", "9 October"), undefined);
+  assert.deepEqual(oneDate("--10-09T18:45", "9 October"), { start: "--10-09", basis: "printed" });
   assert.equal(oneDate("--10-09T18:45", "9 October 2027, 18:45"), undefined);
 });
 

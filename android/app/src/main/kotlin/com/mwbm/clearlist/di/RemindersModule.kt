@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.designsystem.component.dateReminderWords
+import com.mwbm.clearlist.core.data.ItemDateReminders
 import android.content.Context
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -77,7 +79,33 @@ object RemindersModule {
             zone = ZoneId::systemDefault,
             cancelByPlans = { scope -> cancelByPlans(store, v2, scope) },
             cancelByWords = { stored, at -> tripCancelByWords(context.resources, stored, at) },
+            datedItems = { scope -> datedItems(store, v2, scope) },
+            dated = ItemDateReminders(prefs) { role, day -> dateReminderWords(context, role, day) },
         )
+
+    /** The items with details on the lists on Home and inside its trips and projects; nothing is read while V2 is off. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun datedItems(
+        store: ListStore,
+        v2: V2Switch,
+        scope: String,
+    ): Flow<List<Pair<ListItem, ClearList>>> =
+        v2.on.distinctUntilChanged().flatMapLatest { on ->
+            if (!on) return@flatMapLatest flowOf(emptyList())
+            store
+                .activeLists(scope)
+                .map { lists -> lists.filterNot { it.isTemplate }.map { it.id } }
+                .distinctUntilChanged()
+                .flatMapLatest { roots ->
+                    val trees =
+                        roots.map { root ->
+                            combine(store.observeTree(root, scope), store.observeTreeItems(root, scope)) { lists, items ->
+                                lists.flatMap { list -> items[list.id].orEmpty().filter { !it.factsJson.isNullOrEmpty() }.map { it to list } }
+                            }
+                        }
+                    if (trees.isEmpty()) flowOf(emptyList()) else combine(trees) { it.toList().flatten() }
+                }
+        }
 
     /** The plans with a cancel-by date on the trips on Home; nothing is read while V2 is off. */
     @OptIn(ExperimentalCoroutinesApi::class)

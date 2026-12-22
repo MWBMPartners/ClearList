@@ -43,6 +43,7 @@ struct ProjectPage: View {
     @State private var errorText: String?
     @State private var ask = AskHome()
     @State private var showReview = false
+    @State private var capture = InboxCaptureModel()
 
     private var store: ProjectLinkStore { engine.projectLinks }
     private var readOnly: Bool { project.isSharedViewer }
@@ -147,6 +148,7 @@ struct ProjectPage: View {
         .frame(maxWidth: .infinity)
         .styledCanvas()
         .accessibilityIdentifier("project-page")
+        .smartCapture(capture)
         .navigationTitle("\(project.emoji) \(project.name)")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
@@ -270,7 +272,8 @@ struct ProjectPage: View {
         Section {
             ForEach(tasks, id: \.persistentModelID) { item in taskRow(item, people) }
             if !readOnly, engine.canAdd(to: project) {
-                CompactQuickAdd(lists: [project], targetID: .constant(project.id), fallback: project, prompt: "Add a task…") { name, list in
+                CompactQuickAdd(lists: [project], targetID: .constant(project.id), fallback: project, prompt: "Add a task…",
+                                capture: capture, capturesFor: InboxOrigin(project)) { name, list in
                     ListDetailView.addItem(named: name, to: list, smartSuggestions: smartSuggestions, in: modelContext) != nil
                 }
                 .accessibilityIdentifier("project-add-task")

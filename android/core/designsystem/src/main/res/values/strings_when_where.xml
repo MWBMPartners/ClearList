@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Reminders for items' dates (V2 A12, UNI-06). The iPhone's words. OWNER REVIEW. -->
+    <!-- ViewsWhenWhere.swift:272 -->
+    <string name="reminders_list_title">Date Reminders</string>
+    <!-- ViewsWhenWhere.swift:278 -->
+    <string name="reminders_done">Done</string>
+    <!-- ViewsWhenWhere.swift:225 -->
+    <string name="reminders_list_on">Remind Me About Dates</string>
+    <!-- Android only: the iPhone's sentence names the iPhone. OWNER REVIEW. -->
+    <string name="reminders_list_footer">For items on this list with a date. Only for you, on this phone. An item can have its own setting.</string>
+    <!-- ViewsWhenWhere.swift:233 -->
+    <string name="reminders_off_list">Notifications are off for ClearList, so reminders won\'t arrive.</string>
+    <!-- ViewsWhenWhere.swift:97 -->
+    <string name="reminders_open_settings">Open Settings</string>
+    <!-- ViewsWhenWhere.swift:239 -->
+    <string name="reminders_which">Which Dates</string>
+    <!-- ViewsWhenWhere.swift:323 -->
+    <string name="reminders_item_title">Reminder</string>
+    <!-- ViewsWhenWhere.swift:328 -->
+    <string name="reminders_cancel">Cancel</string>
+    <!-- ViewsWhenWhere.swift:330 -->
+    <string name="reminders_save">Save</string>
+    <!-- ViewsWhenWhere.swift:315 -->
+    <string name="reminders_item_on">Remind Me About This</string>
+    <!-- ViewsWhenWhere.swift:167 -->
+    <string name="reminders_how_long">How Long Before</string>
+    <!-- ViewsWhenWhere.swift:183 -->
+    <string name="reminders_at">At</string>
+    <!-- ViewsWhenWhere.swift:189 -->
+    <string name="reminders_on_day">On the day</string>
+    <!-- ViewsWhenWhere.swift:190 -->
+    <string name="reminders_one_day">1 day before</string>
+    <!-- ViewsWhenWhere.swift:42 -->
+    <string name="reminders_days" tools:ignore="PluralsCandidate">%1$d days before</string>
+    <!-- ViewsWhenWhere.swift:176 -->
+    <string name="reminders_another">Another: %1$s</string>
+    <!-- ViewsWhenWhere.swift:178 -->
+    <string name="reminders_add">Add %1$s</string>
+    <!-- ViewsWhenWhere.swift:250 -->
+    <string name="reminders_followups">Follow-ups</string>
+    <!-- ViewsWhenWhere.swift:251 -->
+    <string name="reminders_followups_none">None</string>
+    <!-- ViewsWhenWhere.swift:252 -->
+    <string name="reminders_followups_once">Once More</string>
+    <!-- ViewsWhenWhere.swift:253 -->
+    <string name="reminders_followups_twice">Twice More</string>
+    <!-- ViewsWhenWhere.swift:255 -->
+    <string name="reminders_quiet">Quiet Hours</string>
+    <!-- ViewsWhenWhere.swift:259 -->
+    <string name="reminders_from">From</string>
+    <!-- ViewsWhenWhere.swift:262 -->
+    <string name="reminders_until">Until</string>
+    <!-- UtilitiesItemDetailText.swift:92 -->
+    <string name="details_means_book_by">The last chance to book</string>
+    <!-- UtilitiesItemDetailText.swift:93 -->
+    <string name="details_means_cancel_by">The last chance to cancel</string>
+    <!-- UtilitiesItemDetailText.swift:94 -->
+    <string name="details_means_expires">It can\'t be used after this</string>
+    <!-- UtilitiesItemDetailText.swift:95 -->
+    <string name="details_means_delivery">When it should arrive</string>
+    <!-- UtilitiesItemDetailText.swift:96 -->
+    <string name="details_means_renews">It renews on this date</string>
+    <!-- UtilitiesItemDetailText.swift:97 -->
+    <string name="details_means_service_due">A service is due</string>
+    <!-- UtilitiesItemDetailText.swift:98 -->
+    <string name="details_means_issued">When it was issued, not a deadline</string>
+    <!-- UtilitiesItemDetailText.swift:99 -->
+    <string name="details_means_made">When it was made, not a deadline</string>
+</resources>

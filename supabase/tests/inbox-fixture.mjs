@@ -163,7 +163,8 @@ export function storageClient(f) {
           const down = outage("exists");
           if (down) return down;
           if (!await bucketOf(bucket)) return failure(404, "Bucket not found");
-          return { data: await exists(bucket, name), error: null };
+          // As storage-js answers for the live project: false comes with an error, whose status is 400 (a HEAD reply has no body).
+          return await exists(bucket, name) ? { data: true, error: null } : { data: false, error: { name: "StorageUnknownError", message: "{}", status: 400 } };
         },
         async createSignedUrl(name, expiresIn) {
           calls.push(["createSignedUrl", bucket, name, expiresIn]);

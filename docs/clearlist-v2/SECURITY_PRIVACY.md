@@ -12,6 +12,8 @@ This is a working record. It is not a compliance certificate, and no independent
 | 5 Ask ClearList | The question, and the records shown to the person first. Built, off, not deployed | Anthropic, once the owner turns it on and the person agrees |
 | 6 Recipes, meals, cooking | A recipe, once its author puts it on a shared plan; planned meals; a cooking session's plan, cooks and taps | Supabase, as for shared lists. Nothing goes to Anthropic |
 | 7 Trips | A trip's number of travellers and its draft of where to stay (places, dates, prices the person typed); a booking's cancel-by date. For a shared trip, everyone on it reads them. What a confirmation said stays with the person who added it | Supabase, as for shared lists. Nothing new goes to Anthropic |
+| Addendum: anything, with details | A capture's picture or words, as the inbox sends them today. Coordinates are never sent, and a photo's hidden location is blanked before it is stored | Supabase, then Anthropic, as for the inbox |
+| Addendum: where a photo was taken | Only when turned on for that capture, and only when the person looks for the place: the name typed or read and the position go to the phone's own map service. **Apple Maps on iPhone; Android's Geocoder, which is normally Google's, on Android** | Apple or the maker of the phone's map service. The owner's agreement and the privacy notice: BLOCKERS B20 |
 
 ## Threats and controls
 
@@ -65,6 +67,7 @@ The contracts, transfer terms and the privacy notice are the owner's to check (B
 ## How long data is kept
 | Data | Kept | Leaves with |
 | --- | --- | --- |
+| Details and a list's purpose on a **shared** list | With the list. They stay for the other members after the person who wrote them deletes their account, like that person's items do. **For the owner: the privacy page should say so before V2 is on** | The list, or its owner's account |
 | Projects, links, meals, trip details | Until deleted. A deleted shared list leaves a marker, so every member's device removes it | The list, or its owner's account |
 | A shared recipe | Until its author deletes it. Taking it off a plan stops others reading it at once | The recipe, or the author's account |
 | A cooking session | At most a day after it ends, then an hourly job removes it | The plan, or the account of whoever started it |

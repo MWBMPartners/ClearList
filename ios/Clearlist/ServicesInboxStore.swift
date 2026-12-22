@@ -108,6 +108,8 @@ final class InboxStore {
     private(set) var suggestionsByAction: [UUID: [InboxSuggestedItem]] = [:]
     /// Whether this person can choose where items are saved now: ClearList V2 is on here and the server says so (§15).
     private(set) var canChoose = false
+    /// §19.4 `universal`, as last heard: kept with the cache, so a capture made offline still says where it was started.
+    private(set) var universal = false
     /// The level set for each item type (§15.5); empty until read, or where choosing is off.
     private(set) var levels: [String: String] = [:]
     /// ClearList V2: what was just filed, for "Added to … · Undo" on whichever screen the person is on.
@@ -283,6 +285,7 @@ final class InboxStore {
         suggestionsByAction = [:]
         lastError = nil
         canChoose = false
+        universal = false
         levels = [:]
         filed = nil
         v2Missing = false
@@ -355,7 +358,7 @@ final class InboxStore {
         }
         if wantsChoosing {
             if let reply = try await api.stateV2(since: cursor, limit: pageSize) {
-                if scopeProvider() == account { canChoose = reply.destinations }
+                if scopeProvider() == account { canChoose = reply.destinations; universal = reply.universal }
                 return reply
             }
             guard scopeProvider() == account else { throw InboxAPIError.cancelled }
@@ -364,6 +367,7 @@ final class InboxStore {
             cursor = nil
         }
         canChoose = false
+        universal = false
         return try await api.state(since: cursor, limit: pageSize)
     }
 
@@ -423,6 +427,8 @@ final class InboxStore {
         if var row = reply.import {
             if row.details == nil { row.details = imports[row.id]?.details }
             if row.booking == nil { row.booking = imports[row.id]?.booking }
+            if row.understanding == nil { row.understanding = imports[row.id]?.understanding }
+            if row.origin == nil { row.origin = imports[row.id]?.origin }
             imports[row.id] = row
         }
         if let unresolved = reply.unresolved { serverUnresolved = unresolved }
@@ -528,7 +534,7 @@ final class InboxStore {
         let add = newPlansOnly(action)
         let payload = add.isEmpty ? payload : InboxBooking.narrowed(payload ?? action.applyPayload, to: add)
         // The device's own targets are checked first, so nothing is claimed for one that can't take the item.
-        if destination.kind != nil, destination.kind != "newTrip",
+        if destination.kind != nil, !["newTrip", "keep", "item"].contains(destination.kind),
            case .unavailable(let reason) = places(scope: account).target(destination, inGroup: inGroup) {
             return .refused(InboxDestinationText.askedAgain(reason))
         }
@@ -571,8 +577,15 @@ final class InboxStore {
             default:
                 break
             }
-            if case .applied(let created, _, _, _) = result.outcome, created > 0 { noteFiled(id) }
-            if !destination.calendar { learn(row, destination, scope: account) }
+            if case .applied(let created, let skipped, _, _) = result.outcome {
+                if created > 0 { noteFiled(id) }
+                if row.kind == "item.set_details", skipped > 0 {
+                    filed = InboxFiledNotice(action: id, place: "", serial: (filed?.serial ?? 0) + 1,
+                                             note: String(localized: "Some values had changed, so they were left as they were."))   // OWNER REVIEW
+                }
+            }
+            // What fits nowhere teaches nothing, and an item's details say nothing about where things go.
+            if !destination.calendar && !row.kind.hasPrefix("item.") { learn(row, destination, scope: account) }
         }
         let drafts = destination.calendar ? calendarDrafts(for: actions[id] ?? row) : []
         return finishChoice(scope: account, .done(calendar: drafts))
@@ -745,9 +758,19 @@ final class InboxStore {
     // MARK: Just filed (V2 G8)
 
     private static let addingKinds: Set<String> = ["trip.add_plans", "receipt.create", "recipe.create", "list.add_link",
-                                                  "list.add_items", "expense.create", "bill.draft_split"]
+                                                  "list.add_items", "expense.create", "bill.draft_split",
+                                                  "item.save", "item.set_details"]
+
+    /// The person chose to replace these of an item's own values, as they saw them (`InboxDetailJournal`).
+    func allowReplacing(_ action: UUID, _ seen: [String: String]) {
+        InboxDetailJournal(defaults: applier.defaults, scope: scopeProvider()).setSeen(seen.isEmpty ? nil : seen, for: action)
+    }
+
+    /// The row an action came with.
+    func importRow(_ id: UUID) -> InboxImportRow? { imports[id] }
 
     /// Says where an item went, once its records are here. Only with ClearList V2 on.
+
     private func noteFiled(_ id: UUID) {
         guard destinationsOn(), var action = actions[id], Self.addingKinds.contains(action.kind) else { return }
         // Filed here even while the server hasn't heard yet.
@@ -963,6 +986,7 @@ final class InboxStore {
         var version = 1
         var cursor: String?
         var contract: Int?
+        var universal: Bool?
         var unresolved: Int
         var imports: [InboxImportRow]
         var actions: [InboxActionRow]
@@ -978,6 +1002,7 @@ final class InboxStore {
               cache.version == 1 else { return }
         cursor = cache.cursor
         contract = cache.contract ?? 1
+        universal = cache.universal ?? false
         serverUnresolved = cache.unresolved
         imports = Dictionary(cache.imports.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         for var row in cache.actions {
@@ -988,7 +1013,7 @@ final class InboxStore {
 
     private func saveCache() {
         guard scope != "guest" else { return }
-        let cache = Cache(cursor: cursor, contract: contract, unresolved: serverUnresolved, imports: Array(imports.values), actions: Array(actions.values))
+        let cache = Cache(cursor: cursor, contract: contract, universal: universal, unresolved: serverUnresolved, imports: Array(imports.values), actions: Array(actions.values))
         guard let data = try? JSONEncoder().encode(cache) else { return }
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         try? data.write(to: cacheURL(scope), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

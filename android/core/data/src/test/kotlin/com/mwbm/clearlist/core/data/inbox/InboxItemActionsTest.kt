@@ -92,6 +92,9 @@ class InboxItemActionsTest {
         // Changed meanwhile: it is not replaced.
         val moved = held.replace("\"Sage\"", "\"Grey\"")
         assertEquals(ItemFacts.Value.Text("Grey"), facts(InboxDetailRules.apply(parts, moved)?.text).fields[1].value)
+        assertEquals(0, InboxDetailRules.changedSince(parts, held))
+        assertEquals(1, InboxDetailRules.changedSince(parts, moved))
+        assertEquals(0, InboxDetailRules.changedSince(parts, written))
         val later = written.replace("Matt tile", "Mine")
         val undone = facts(InboxDetailRules.undo(parts, later)?.text)
         assertEquals("Mine", undone.summary)

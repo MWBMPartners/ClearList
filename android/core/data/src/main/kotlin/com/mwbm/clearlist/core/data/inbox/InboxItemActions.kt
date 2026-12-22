@@ -1,5 +1,12 @@
 package com.mwbm.clearlist.core.data.inbox
 
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
+import com.mwbm.clearlist.core.featureslogic.CapturePlace
+import com.mwbm.clearlist.core.data.CaptureLocationStore
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
+import com.mwbm.clearlist.core.data.holding
+import com.mwbm.clearlist.core.data.detailBuiltIns
+import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
@@ -219,12 +226,27 @@ public object InboxDetailRules {
     ): Stored? {
         var facts = held(stored) ?: return null
         for (part in parts) {
-            val current = now(facts, part)
-            val unchanged = current == part.old || (part.old == null && current is JsonArray && current.isEmpty())
-            if (unchanged) facts = put(facts, part, part.new)
+            if (unchanged(now(facts, part), part)) facts = put(facts, part, part.new)
         }
         return written(facts)
     }
+
+    /** How many accepted [parts] the item no longer holds as the person saw them, and doesn't already say. */
+    public fun changedSince(
+        parts: List<InboxDetailPart>,
+        stored: String?,
+    ): Int {
+        val facts = held(stored) ?: return 0
+        return parts.count { part ->
+            val current = now(facts, part)
+            !unchanged(current, part) && current != part.new
+        }
+    }
+
+    private fun unchanged(
+        current: JsonElement?,
+        part: InboxDetailPart,
+    ): Boolean = current == part.old || (part.old == null && current is JsonArray && current.isEmpty())
 
     /** Undo: `old` put back, or the entry taken out, only where the item still holds what was written. */
     public fun undo(
@@ -281,6 +303,8 @@ public data class InboxDetailTarget(
     val name: String,
     val facts: String?,
     val editable: Boolean,
+    val item: ListItem? = null,
+    val isPlan: Boolean = false,
 )
 
 internal suspend fun InboxApplier.locate(
@@ -298,7 +322,8 @@ internal suspend fun InboxApplier.locate(
 /** What Undo compares: an item changed since it was saved is kept. */
 private fun savedFingerprint(item: ListItem): String {
     val facts = (ItemFacts.read(item.factsJson) as? ItemFacts.Reading.Facts)?.facts?.stored ?: item.factsJson
-    return InboxFingerprint.make(listOf("saved", item.name, item.notes ?: "-", facts ?: "-"))
+    val own = listOf(item.estimatedPrice, item.costMinor, item.link).joinToString("|")
+    return InboxFingerprint.make(listOf("saved", item.name, item.notes ?: "-", facts ?: "-", own))
 }
 
 /** Writes a chosen `item.save` or `item.set_details`. */
@@ -307,8 +332,11 @@ internal suspend fun InboxApplier.writeItemAction(
     payload: JsonElement,
     into: () -> ClearList,
     account: String,
+    actionId: UUID,
 ): InboxApplier.Written {
     val written = InboxApplier.Written()
+    val records = InboxHomesStore(prefs, account)
+    val homes = records.of(actionId)
     if (kind == ITEM_SAVE_KIND) {
         val save = InboxItemPayloads.save(payload) ?: throw InboxChoiceRefusal("failed")
         val name = save.title ?: throw InboxChoiceRefusal("failed")
@@ -319,8 +347,8 @@ internal suspend fun InboxApplier.writeItemAction(
         }
         val codes = codeLinks()
         val added =
-            repository.addItems(into()) { _, existing ->
-                listOf(
+            repository.addItems(into()) { list, existing ->
+                var item =
                     ListItem(
                         id = save.itemId,
                         name = ServerBounds.text(name, ServerBounds.NAME_LENGTH),
@@ -328,8 +356,11 @@ internal suspend fun InboxApplier.writeItemAction(
                         factsJson = InboxDetailRules.savedFacts(save.facts, codes),
                         sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1,
                         createdAt = now(),
-                    ),
-                )
+                    )
+                item = item.keepingFor(list, homes)
+                // Where the photo was taken, noted on this phone; a sync never sends it.
+                CaptureLocationStore(prefs, account).forItem(save.itemId)?.let { item = item.taken(it.fix) }
+                listOf(item)
             }
         for (item in added) {
             written.fingerprints[item.id.toString()] = savedFingerprint(item)
@@ -342,9 +373,53 @@ internal suspend fun InboxApplier.writeItemAction(
     if (!canAdd(list)) throw InboxChoiceRefusal("view_only")
     InboxDetailRules.apply(details.parts, item.factsJson) ?: throw InboxChoiceRefusal("failed")
     repository.editItem(list, item.id) { latest ->
-        InboxDetailRules.apply(details.parts, latest.factsJson)?.let { latest.copy(factsJson = it.text) } ?: latest
+        // Looked at again just before writing: what somebody changed meanwhile is left, and said.
+        written.duplicates = InboxDetailRules.changedSince(details.parts, latest.factsJson)
+        written.created = if (written.duplicates < details.parts.size) 1 else 0
+        val stored = InboxDetailRules.apply(details.parts, latest.factsJson) ?: return@editItem latest
+        val added = latest.copy(factsJson = stored.text)
+        if (homes == null || homes.homes.isEmpty()) return@editItem added
+        val moved = added.movingHome(homes, list.isTripNode)
+        records.set(actionId, homes.copy(before = latest.values, after = moved.values))
+        moved
     }
     return written
+}
+
+/**
+ * A new item as [list] may hold it: a list others see gets only the parts a preview shows, and a price goes to the item's own
+ * place for it, so there is one copy (iOS `writeSavedItem`).
+ */
+private fun ListItem.keepingFor(
+    list: ClearList,
+    chosen: InboxHomes?,
+): ListItem {
+    var facts = (ItemFacts.read(factsJson) as? ItemFacts.Reading.Facts)?.facts ?: return this
+    if (list.isSharedRemotely) facts = facts.sharedCopy(keep = facts.shareableParts.toSet())
+    var item = this
+    if (chosen != null) {
+        val currency = chosen.currency
+        for (field in facts.fields) {
+            val home = ItemDetailsLayout.place(field, item.detailBuiltIns(BuiltInNames(price = chosen.priceName), currency, list.isTripNode))
+            if (home.slot != ItemDetailsLayout.Slot.PRICE || home.has != "nothing") continue
+            val value = field.value ?: continue
+            item = item.holding(ItemDetailsLayout.Slot.PRICE, value, currency, list.isTripNode) ?: continue
+            facts = facts.remove("fields:${field.id}")
+        }
+    }
+    return item.copy(factsJson = if (facts.isEmpty) null else facts.stored)
+}
+
+private fun ListItem.taken(fix: PlaceMatch.Fix): ListItem {
+    val facts =
+        when (val reading = ItemFacts.read(factsJson)) {
+            is ItemFacts.Reading.Facts -> reading.facts
+            ItemFacts.Reading.None -> ItemFacts()
+            // Another version's details are never written over.
+            else -> return this
+        }
+    val next = CapturePlace.adding(fix, facts)
+    return if (next == facts) this else copy(factsJson = next.stored)
 }
 
 /** Undo of either, after the server said so; safe to run again, and on any device for details. */
@@ -368,9 +443,16 @@ internal suspend fun InboxApplier.undoItemAction(
         val details = InboxItemPayloads.details(payload)
         val found = details?.let { locate(it.item, account) }
         if (details != null && found != null && canAdd(found.first)) {
+            val records = InboxHomesStore(prefs, account)
+            val record = records.of(actionId)
+            val before = record?.before
+            val after = record?.after
             repository.editItem(found.first, found.second.id) { latest ->
-                InboxDetailRules.undo(details.parts, latest.factsJson)?.let { latest.copy(factsJson = it.text) } ?: latest
+                // What went into the item's own places comes out again, then whatever is still in `facts`.
+                val restored = if (before != null && after != null) latest.restored(before, after) else latest
+                InboxDetailRules.undo(details.parts, restored.factsJson)?.let { restored.copy(factsJson = it.text) } ?: restored
             }
+            records.set(actionId, null)
         }
     }
     return InboxUndoReport(removed, kept)

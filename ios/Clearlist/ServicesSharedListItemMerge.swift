@@ -20,6 +20,8 @@ nonisolated enum ServerBounds {
     static let maxAmount = 99_999_999.99
     /// `list_items.link`'s CHECK (20261107120000): at most 2048 characters.
     static let linkLength = 2048
+    /// `grocery_lists.purpose`'s CHECK (20270101100000): 1-280 characters.
+    static let purposeLength = 280
 
     /// A link the server's CHECK accepts, unchanged, else nil: it starts with
     /// "https://", has at most `linkLength` Unicode scalars (Postgres
@@ -490,6 +492,10 @@ struct SyncedItemFields: Equatable, Codable {
     /// A booking's cancel-by date (20261228100000), one text that merges whole. Nil in journals written before it.
     var cancelBy: String? = nil
 
+    /// An item's details (20270101100000), one JSON value that merges whole (`ItemFactsWire.shared`). Nil in journals
+    /// written before them.
+    var facts: String? = nil
+
     init(_ item: ListItem) {
         name = item.name
         emoji = item.emoji
@@ -516,6 +522,7 @@ struct SyncedItemFields: Equatable, Codable {
         setLinkPrice(item.linkPriceBaseline)
         setMeals(item.mealJSON, item.mealShoppingJSON)
         cancelBy = ServerBounds.cancelBy(item.cancelByText)
+        facts = ItemFactsWire.shared(item.factsJSON)
     }
 
     private mutating func setMeals(_ meal: String?, _ shopping: String?) {
@@ -588,6 +595,8 @@ struct SyncedItemFields: Equatable, Codable {
                                             at: SupabaseTimestamp.parse(remote.linkPriceAt), key: remote.linkPriceKey))
         setMeals(remote.meal, remote.mealShopping)
         cancelBy = ServerBounds.cancelBy(remote.cancelBy)
+        // A realtime row can leave out a long value that didn't change: not sent is never "taken away".
+        facts = remote.sendsFacts ? ItemFactsWire.text(remote.facts) : ItemFactsWire.shared(item.factsJSON)
     }
 
     /// Remote state with every field the user changed locally since `base`
@@ -602,7 +611,7 @@ struct SyncedItemFields: Equatable, Codable {
         }
         keep(\.name); keep(\.emoji); keep(\.quantity); keep(\.unit)
         keep(\.category); keep(\.sortOrder); keep(\.notes); keep(\.price)
-        keep(\.recipeSource); keep(\.dueAt); keep(\.link); keep(\.meal); keep(\.mealShopping); keep(\.cancelBy)
+        keep(\.recipeSource); keep(\.dueAt); keep(\.link); keep(\.meal); keep(\.mealShopping); keep(\.cancelBy); keep(\.facts)
         // Checked state, who and when travel together. The condition mirrors
         // `changes(since:)` so a local re-attribution (checkedBy/checkedAt changed
         // without isChecked flipping) is carried forward, not silently dropped.
@@ -707,7 +716,8 @@ struct SyncedItemFields: Equatable, Codable {
     /// A server without a column answers PGRST204 to every such row, so a column
     /// joins this list only once its migration is live or ROLLOUT requires it
     /// before the apps ship. `meal`, `meal_shopping` (20261226100000) and `cancel_by` (20261228100000) aren't in it: V1
-    /// must back up to a server without them, so `SupabaseRows.item` names them only for an item that had one.
+    /// must back up to a server without them, so `SupabaseRows.item` names them only for an item that had one. So too
+    /// `facts` (20270101100000).
     static let optionalColumns = ["assignee_id", "assignee_name",       // 20261017120000 (live)
                                   "due_at",                            // 20261019120000 (live)
                                   "link",                              // 20261107120000
@@ -747,6 +757,7 @@ struct SyncedItemFields: Equatable, Codable {
         if let meal { fields["meal"] = meal }
         if let mealShopping { fields["meal_shopping"] = mealShopping }
         if let cancelBy { fields["cancel_by"] = cancelBy }
+        if let facts { fields["facts"] = ItemFactsWire.column(facts) }
         return fields
     }
 
@@ -818,6 +829,7 @@ struct SyncedItemFields: Equatable, Codable {
         add("meal", \.meal) { $0.map { $0 as Any } ?? NSNull() }
         add("meal_shopping", \.mealShopping) { $0.map { $0 as Any } ?? NSNull() }
         add("cancel_by", \.cancelBy) { $0.map { $0 as Any } ?? NSNull() }
+        add("facts", \.facts) { $0.map(ItemFactsWire.column) ?? NSNull() }
         return patch
     }
 
@@ -879,6 +891,10 @@ struct SyncedItemFields: Equatable, Codable {
             item.mealShoppingJSON = mealShopping
         }
         if ServerBounds.cancelBy(item.cancelByText) != cancelBy { item.cancelByText = cancelBy }
+        // Likewise; this device's photo position and capture stay with the server's value.
+        if ItemFactsWire.shared(item.factsJSON) != facts {
+            item.factsJSON = facts.map { ItemFactsWire.keepingLocal($0, from: item.factsJSON) }
+        }
     }
 }
 
