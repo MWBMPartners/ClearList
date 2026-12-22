@@ -58,6 +58,11 @@ final class AskHome {
 
     /// Return in the box. True clears the field.
     func submit(_ text: String, to list: ClearList, actions: AskActions) -> Bool {
+        if var move = actions.bookingMove(text) {
+            move.buttons.append(.init(title: "Add as Item", press: .addAsItem))
+            show(move)
+            return true
+        }
         let input = actions.commandInput(text, defaultListID: list.id)
         let outcome = NativeCommand.read(input)
         switch AskRouting.route(text, outcome, askAvailable: available) {
@@ -82,14 +87,24 @@ final class AskHome {
         return true
     }
 
-    /// False when Ask can't open: the words stay in the box.
+    func move(itemID: String, tripID: String, actions: AskActions) {
+        let text = card?.text ?? ""
+        if case .card(var next) = AskCommands(actions: actions).applied(actions.moveBooking(itemID: itemID, tripID: tripID)) {
+            next.text = text
+            show(next)
+        }
+    }
+
+    /// False when Ask can't open: the words stay in the box. `pickedIDs` are records already chosen; `composes` opens
+    /// the field with the words in it, and nothing is prepared until the person says.
     @discardableResult
-    func ask(_ text: String, actions: AskActions) -> Bool {
+    func ask(_ text: String, actions: AskActions, pickedIDs: [String] = [], composes: Bool = false) -> Bool {
         guard let status, available, let client = makeClient() else { return false }
         card = nil
         let asked = scope
         session = AskSession(question: text, status: status, client: client, actions: actions,
-                             ledger: AskAppliedLedger(scope: SupabaseManager.shared.accountScope)) { [weak self] in
+                             ledger: AskAppliedLedger(scope: SupabaseManager.shared.accountScope), pickedIDs: pickedIDs,
+                             composes: composes) { [weak self] in
             if self?.scope == asked { self?.status = $0 }
         }
         return true

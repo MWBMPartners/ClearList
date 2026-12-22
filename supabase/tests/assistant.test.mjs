@@ -482,6 +482,19 @@ test("undo: someone removed from the list since can't reach back into it", () =>
   assert.ok((await names(A)).includes("Semolina"));
 }));
 
+test("the operator's figures count edits, approvals and undos of proposals, with nobody's name; a count that fails changes nothing", () => f.tx(async () => {
+  await f.db.exec("DELETE FROM clearlist_ai_measures");
+  const { w, proposal, token } = await proposed(LE);
+  const [, edited] = await w.revise(LE, proposal);
+  const [, done] = await w.approve(LE, edited.proposal, edited.approval);
+  await w.post(LE, { op: "undo", undo: done.undo });
+  assert.deepEqual((await f.db.query("SELECT event, model, proposals FROM clearlist_ai_measures ORDER BY id")).rows,
+    [["request", 1], ["edited", 0], ["approved", 0], ["undone", 0]].map(([event, proposals]) => ({ event, model: "claude-haiku-5-5", proposals })));
+  w.fault = fn => fn === "clearlist_ai_measure" ? { data: null, error: { code: "42883" } } : null;
+  assert.equal((await w.approve(LE, proposal, token))[0], 200);
+  assert.equal((await w.ask(LE, question([GROCERIES]), [A]))[0], 200);
+}));
+
 // ---------------------------------------------------------------- the parts
 
 test("an account being deleted can't ask or agree", async () => {

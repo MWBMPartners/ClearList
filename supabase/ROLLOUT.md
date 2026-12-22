@@ -85,6 +85,8 @@
 >
 > **`20261229100000_haiku_first` is NOT applied to any database.** Production already uses Haiku (22 December 2026); the file makes it the default. See "Haiku" below.
 >
+> **`20261230100000_ai_measures` is NOT applied to any database.** ClearList V2 package G11: the daily AI report. See "AI measures" below.
+>
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
 > - Before the push:
@@ -333,8 +335,9 @@ and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_liv
 the fifty-ninth, `20261225100000_inbox_destinations` (see "Smart Inbox destinations"), the sixtieth and
 sixty-first, `20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions` (see "Recipes, meals and cooking"),
 the sixty-second, `20261227100000_assistant_records` (see "Ask ClearList"), the sixty-third,
-`20261228100000_trip_hub` (see "Trip hub"), and the sixty-fourth, `20261229100000_haiku_first` (see "Haiku").
-Step B, the one destructive file, waits for the legacy-table export. Fifty-five step A files sort after the drop
+`20261228100000_trip_hub` (see "Trip hub"), the sixty-fourth, `20261229100000_haiku_first` (see "Haiku"), and the
+sixty-fifth, `20261230100000_ai_measures` (see "AI measures").
+Step B, the one destructive file, waits for the legacy-table export. Fifty-six step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -351,7 +354,8 @@ Step B, the one destructive file, waits for the legacy-table export. Fifty-five 
 `20261226110000`,
 `20261227100000`,
 `20261228100000`,
-`20261229100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20261229100000`,
+`20261230100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -379,7 +383,7 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 20 December 2026 every file but the last eight is live, so the
+# Expected: these files in this order. Since 20 December 2026 every file but the last ten is live, so the
 # dry run lists only these (NOT applied; push projects, the gateway ledger and the trip hub one at a time, with the saves of
 # "Undoing the V2 migrations" before each, and the two meals files as their section says):
 #   20261221100000_inbox_smart_lanes: "Smart Inbox task-based lanes"
@@ -391,6 +395,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261227100000_assistant_records: "Ask ClearList"
 #   20261228100000_trip_hub: "Trip hub"
 #   20261229100000_haiku_first: "Haiku"
+#   20261230100000_ai_measures: "AI measures"
 # Earlier: all but the last twenty-three were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
@@ -471,6 +476,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261227100000_assistant_records
 #   20261228100000_trip_hub
 #   20261229100000_haiku_first
+#   20261230100000_ai_measures
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2955,6 +2961,35 @@ For the newest Sonnet alone, use `'claude-sonnet-5-6'` in the first line instead
 `parse-receipt` and `trip-ai` name their model in code: deploying them from this release moves them to Haiku, and
 redeploying `main` at `83d935562` moves them back to Sonnet 5.5. The apps' own-key receipt reading uses Haiku from the next app build.
 Evidence: `supabase/tests/haiku-first.test.mjs`, `inbox-confidence.test.mjs`, `ai-models.test.mjs`.
+
+## AI measures (`20261230100000_ai_measures`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 package G11. It needs
+`20261218100100_inbox_queue_ledger`, which is live, and the report also needs `20261225100000_inbox_destinations`.
+Additive: no existing table, function or row changes, and nothing is locked.
+
+What applying it does:
+
+- Adds `clearlist_ai_measures` (service role only; a day, a purpose, a model, codes and counts; no person) and
+  `clearlist_ai_measure(...)`, which the `assistant` function calls.
+- Adds `clearlist_ai_report(integer)`, the daily report (service role only, reads only). How to read it:
+  `docs/clearlist-v2/OPERATIONS.md`, "AI measures".
+
+Order with the code: either way round. An `assistant` function without the file answers as before and records nothing.
+No app changes.
+
+After apply: `select count(*) from clearlist_ai_report(30);` runs without an error.
+
+Rollback, at any time (only these figures are lost; the report's other sources stay):
+
+```sql
+-- undo: ai measures
+DROP FUNCTION public.clearlist_ai_report(integer);
+DROP FUNCTION public.clearlist_ai_measure(text, text, text, text, integer, boolean, integer);
+DROP TABLE public.clearlist_ai_measures;
+```
+
+Then `supabase migration repair --status reverted 20261230100000 --linked`. Evidence: `supabase/tests/ai-measures.test.mjs`.
 
 ## Undoing the V2 migrations
 

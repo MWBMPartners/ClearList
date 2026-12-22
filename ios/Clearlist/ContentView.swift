@@ -37,6 +37,10 @@ struct ContentView: View {
     /// V2's cooking, opened from the bar above the tabs, a timer's alert or Start Cooking.
     @State private var cooking: CookingRequest?
     @AppStorage(CookingEngine.openKey) private var openCooking = false
+    /// V2's Ask, opened by its shortcut with the words filled in.
+    @AppStorage(AskShortcut.openKey) private var openAsk = false
+    @State private var ask = AskHome()
+    @State private var askUnavailable: String?
 
     /// Written here, observed by HomeView to trigger list navigation from widgets.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
@@ -73,6 +77,24 @@ struct ContentView: View {
     @State private var keptBookings: Set<UUID> = []
     @State private var bookingToast: String?
     #endif
+
+    private func openShortcut(_ words: String) async {
+        ask.accountChanged(to: supabase.accountScope)
+        // At a cold start the session may still be coming back.
+        for _ in 0..<3 {
+            await ask.refresh()
+            if ask.available { break }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        if !ask.ask(words, actions: AskActions(context: modelContext), composes: true) { askUnavailable = words }
+    }
+
+    private func addAsked(_ words: String) {
+        let writable = CompanionInboxApplier.activeLists(in: modelContext, accountScope: accountScope)
+            .filter { CompanionInboxApplier.mayFile(into: $0) }
+        guard let list = CompanionInboxApplier.primaryWritableList(in: writable, preferredID: nativeGroceryListID) else { return }
+        _ = ask.addPlain(words, to: list, actions: AskActions(context: modelContext))
+    }
 
     var body: some View {
         // Native keeps the system tab bar; the other styles draw their own on
@@ -111,6 +133,21 @@ struct ContentView: View {
             .modifier(V2ShellModifier(isV2: isV2, selectedTab: $selectedTab, showInsights: $showInsights))
         }
         .cookingCover($cooking)
+        .modifier(AskPresenter(home: ask, isOn: false, onOpen: { openListID = $0.uuidString; select(.lists) },
+                               onAddAsItem: { addAsked($0) }))
+        .onChange(of: openAsk, initial: true) {
+            guard openAsk else { return }
+            let words = AskShortcut.take()
+            guard isV2 else { return }
+            Task { await openShortcut(words) }
+        }
+        .alert("Ask ClearList isn't available right now", isPresented: .init(
+            get: { askUnavailable != nil }, set: { if !$0 { askUnavailable = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(askUnavailable.flatMap { $0.isEmpty ? nil : "You asked: \($0)" } ?? "Check you are signed in and online.")
+        }
         .onChange(of: isV2) {
             if isV2 { CookingEngine.shared.restore() } else { CookingEngine.shared.turnedOff() }
         }

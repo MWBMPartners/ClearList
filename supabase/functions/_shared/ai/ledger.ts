@@ -14,6 +14,13 @@ export type Reservation = {
 export type Begun = { allowed: boolean; spend_id: number | null; reason: string | null };
 export type CallUsage = { tokensIn: number; tokensOut: number; cacheRead: number; cacheWrite: number };
 
+/** One line of the operator's figures (20261230100000_ai_measures): codes, counts and a time, never a person or content. */
+export type Measure = {
+  purpose: string; model: string; event: "request" | "edited" | "approved" | "undone";
+  /** For a request only: how it ended, how long it took, whether a second model was asked and how many proposals it made. */
+  outcome?: string; ms?: number; second?: boolean; proposals?: number;
+};
+
 export interface Ledger {
   reserve(userId: string, feature: string, unit: string): Promise<Reservation>;
   begin(task: string, model: string, maxCostMicroUsd: number): Promise<Begun>;
@@ -21,6 +28,7 @@ export interface Ledger {
   end(spend: number, usage: CallUsage, cost: number | null): Promise<unknown>;
   settle(task: string): Promise<unknown>;
   release(task: string, reason: string): Promise<unknown>;
+  measure(m: Measure): Promise<unknown>;
 }
 
 /** The ledger over the service-role client's `rpc`, which resolves to the function's result or throws. */
@@ -33,5 +41,9 @@ export function ledgerOver(rpc: (fn: string, args: Record<string, unknown>) => P
     }),
     settle: (task) => rpc("clearlist_ai_settle", { p_task: task }),
     release: (task, reason) => rpc("clearlist_ai_release", { p_task: task, p_reason: reason }),
+    measure: (m) => rpc("clearlist_ai_measure", {
+      p_purpose: m.purpose, p_model: m.model, p_event: m.event, p_outcome: m.outcome ?? null,
+      p_ms: m.ms === undefined ? null : Math.round(m.ms), p_second: m.second ?? false, p_proposals: m.proposals ?? 0,
+    }),
   };
 }

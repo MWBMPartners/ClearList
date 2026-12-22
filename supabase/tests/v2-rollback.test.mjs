@@ -13,7 +13,7 @@ const block = name => {
   assert.equal(found.length, 1, name);
   return found[0];
 };
-const TRIP_HUB = "20261228100000";
+const TRIP_HUB = "20261228100000", MEASURES = "20261230100000";
 // Recipes and meals, and cooking, need the projects file.
 const MEALS = "20261226100000", COOKING = "20261226110000";
 const COLUMNS = "('project_type','project_budget_minor','project_budget_currency')";
@@ -142,3 +142,17 @@ test("the saved functions are closed to the apps", async () => {
   const { f } = await applied();
   try { for (const uid of [O, null]) assert.equal((await f.attempt(uid, "SELECT * FROM clearlist_rollout.saved")).code, "42501"); } finally { await f.db.close(); }
 });
+
+test("the AI measures come out again as written, leaving the schema as it was, and apply again", async () => {
+  const f = await projectsFixture({ skip: [MEASURES] });
+  try {
+    const before = await shape(f.db);
+    await apply(f, MEASURES);
+    const applied = await shape(f.db);
+    await f.db.exec(block("undo: ai measures"));
+    assert.deepEqual(await shape(f.db), before);
+    await apply(f, MEASURES);
+    assert.deepEqual(await shape(f.db), applied);
+  } finally { await f.db.close(); }
+});
+

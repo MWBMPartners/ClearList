@@ -219,6 +219,7 @@ struct DashboardView: View {
             ask.run(outcome, boxListID: writable.first { $0.id == quickAddListID }?.id ?? fallback?.id, actions: actions)
             if let id = ask.takeOpenRequest() { open(id) }
         case .addAsItem: addTyped(ask.card?.text ?? "")
+        case .moveBooking(let itemID, let tripID): ask.move(itemID: itemID, tripID: tripID, actions: actions)
         case .instead(let items, let listID): ask.instead(items, listID: listID, actions: actions)
         case .share(let id): shareList = list(id)
         case .balances(let id): balancesList = list(id)

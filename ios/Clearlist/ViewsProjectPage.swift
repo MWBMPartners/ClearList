@@ -41,6 +41,8 @@ struct ProjectPage: View {
     @State private var opened: ClearList?
     @State private var openedRecipe: LinkRow?
     @State private var errorText: String?
+    @State private var ask = AskHome()
+    @State private var showReview = false
 
     private var store: ProjectLinkStore { engine.projectLinks }
     private var readOnly: Bool { project.isSharedViewer }
@@ -125,6 +127,15 @@ struct ProjectPage: View {
                 Section { Text(errorText).appFont(size: 13).foregroundStyle(Color.warningText) }.styledRow()
             }
             overview(summary, theme)
+            if project.projectKind == .dinnerParty && !readOnly {
+                Section {
+                    Button { showReview = true } label: {
+                        Label("Review Project", systemImage: "checklist").frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("project-review")
+                }
+                .styledRow()
+            }
             taskSection(people, theme)
             suggestionSection(theme)
             peopleSection(summary, theme)
@@ -142,6 +153,10 @@ struct ProjectPage: View {
         #endif
         .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
         .sheet(isPresented: $showEdit) { ProjectSheet(project: project) }
+        .sheet(isPresented: $showReview) { DinnerReviewSheet(project: project) }
+        .modifier(AskPresenter(home: ask, isOn: true, onOpen: { id in
+            if id != project.id, let list = allLists.first(where: { $0.id == id }) { onOpen(list) }
+        }, onAddAsItem: { _ = ask.addPlain($0, to: project, actions: AskActions(context: modelContext, smartSuggestions: smartSuggestions)) }))
         .sheet(isPresented: $showShare) { ShareEntrySheet(list: project) }
         .sheet(isPresented: $showAddLink) { ProjectLinkSheet(project: project) }
         .sheet(item: $detailItem) { item in
@@ -174,6 +189,13 @@ struct ProjectPage: View {
             if !readOnly {
                 Button { showEdit = true } label: { Label("Edit Project…", systemImage: "pencil") }
                     .accessibilityIdentifier("project-edit")
+            }
+            if ask.available {
+                Button {
+                    ask.ask("", actions: AskActions(context: modelContext, smartSuggestions: smartSuggestions),
+                            pickedIDs: [AskActions.id(project.id)], composes: true)
+                } label: { Label("Ask ClearList…", systemImage: "bubble.left.and.text.bubble.right") }
+                    .accessibilityIdentifier("project-ask")
             }
             Button { showShare = true } label: { Label("Share…", systemImage: "person.2") }
                 .accessibilityIdentifier("project-share")

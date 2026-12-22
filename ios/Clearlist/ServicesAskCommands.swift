@@ -18,6 +18,8 @@ struct AskCommandCard {
         case run(NativeCommand.Outcome)
         /// The typed words as an item after all.
         case addAsItem
+        /// A booking into a trip, tapped (`ServicesAskBooking`).
+        case moveBooking(itemID: String, tripID: String)
         /// Both readings of an "and": take this one back and add the other.
         case instead([NativeCommand.NewItem], listID: UUID)
         case share(UUID)
@@ -71,7 +73,7 @@ struct AskCommands {
         items.map(\.name).joined(separator: ", ")
     }
 
-    private func applied(_ outcome: AskApplied) -> Result {
+    func applied(_ outcome: AskApplied) -> Result {
         switch outcome {
         case .closed(let message): return Self.note(message)
         case .done(let change):
