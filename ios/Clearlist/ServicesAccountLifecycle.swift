@@ -107,6 +107,7 @@ enum AccountDataMigration {
         AIScanNotice.forget(accountID: scope, defaults: defaults)
         AskAppliedLedger(defaults: defaults, scope: scope).forget()
         CaptureLocationStore.forget(scope: scope, defaults: defaults)
+        InboxDetailJournal.removeAll(scope: scope, defaults: defaults)
     }
 
     static func adoptUnassignedPersonalLists(in context: ModelContext, scope: String) throws {
