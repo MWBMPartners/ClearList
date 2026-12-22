@@ -97,7 +97,8 @@ test("item.save and item.set_details: one answer from the SQL and the TypeScript
 test("a released app never sees either kind; a newer one does, with the import's origin and reading", () => withDb(inboxDeviceFixture, async (f) => {
   await f.enable(DESTINATIONS_FLAG);
   const origin = { kind: "item", id: randomUUID() }, reading = { helper: null, subjects: [{ title: "Tile", facts: FACTS, missing: [], contradictions: [], actions: ["save"] }] };
-  const { imp, action } = await f.seedProposal(owner, { imp: { domain: "unknown", last_error: "unknown_domain", origin }, action: { kind: "item.save", payload: save() } });
+  const { imp, action } = await f.seedProposal(owner, { imp: { domain: "unknown", last_error: "unknown_domain" }, action: { kind: "item.save", payload: save() } });
+  await f.insert("inbox_origins", { import_id: imp.id, owner_id: owner, kind: origin.kind, target_id: origin.id });
   const twin = await f.seedProposal(owner, { imp: { domain: "unknown", last_error: "unknown_domain" } });
   await f.insert("inbox_understandings", { import_id: imp.id, owner_id: owner, content_hash: imp.content_hash, model: "m", prompt_version: "p", schema_version: "s", policy_version: "y", understanding: reading });
   const details = await f.seedAction(twin.imp, { ordinal: 1, kind: "item.set_details", payload: { new_ids: {}, target: { item: origin.id, checked: false }, parts: [] } });
@@ -211,8 +212,9 @@ test("where a capture was started is kept as it was said, and gives nothing", ()
   const origin = { kind: "list", id: randomUUID() };
   const send = (row) => f.submit(owner, envelope([textItem(`A tile ${randomUUID()}`)], row));
   const { data } = await send({ origin });
-  assert.deepEqual((await f.importRow(data.imports[0].import_id)).origin, origin);
-  assert.equal((await f.importRow((await send({})).data.imports[0].import_id)).origin, null);
+  const kept = async (id) => (await f.db.query("SELECT kind, target_id AS id FROM inbox_origins WHERE import_id = $1 AND owner_id = $2", [id, owner])).rows;
+  assert.deepEqual(await kept(data.imports[0].import_id), [origin]);
+  assert.deepEqual(await kept((await send({})).data.imports[0].import_id), []);
   for (const bad of [null, "list", [], {}, { kind: "list" }, { kind: "keep", id: origin.id }, { kind: "list", id: "1" }, { ...origin, name: "Bathroom" }, { ...origin, lat: 51.5 }]) {
     assert.equal((await send({ origin: bad })).hint, "invalid_envelope", JSON.stringify(bad));
   }

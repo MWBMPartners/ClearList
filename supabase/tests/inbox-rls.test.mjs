@@ -20,7 +20,8 @@ const SOME_COLUMN = { inbox_imports: "status", inbox_attachments: "byte_size", i
   inbox_events: "event", inbox_settings: "digest", inbox_capture_keys: "label", clearlist_inbox_flags: "state",
   clearlist_inbox_beta_users: "added_at", clearlist_inbox_ops: "breaker_open", inbox_jobs: "state", inbox_batches: "state",
   inbox_entities: "state", inbox_entity_versions: "relation", inbox_entity_refs: "ref_kind", inbox_typed_drafts: "state",
-  inbox_import_details: "cancels", inbox_destinations: "calendar" };
+  inbox_import_details: "cancels", inbox_destinations: "calendar",
+  inbox_understandings: "model", inbox_origins: "kind" };
 const denied = e => e.code === "42501";
 const unavailable = e => e.code === "42501" && e.hint === "account_unavailable";
 const invalid = e => e.code === "22023" && e.hint === "invalid_request";

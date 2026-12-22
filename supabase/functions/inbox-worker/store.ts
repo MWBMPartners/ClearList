@@ -70,6 +70,9 @@ export type Related = {
   draft: unknown; evidence: unknown; trip_id: string | null;
 };
 
+/** The item a capture was started from, as its owner may change it now (inbox_worker_item). `facts` only when they may. */
+export type OriginItem = { id: string; state: "ok" | "unknown" | "gone" | "view_only" | "archived"; facts: Record<string, unknown> | null };
+
 /** What an overnight job keeps between the batch submit and the batch result (inbox_jobs.carry). */
 export type Carry = { v: 1; batch_id: string; custom_id: string; spend_id: number; state: unknown; model: string; worst_micro_usd: number };
 
@@ -127,6 +130,17 @@ export class WorkerStore {
   }
   details(job: Pick<Job, "job_id" | "lease_token">, details: ItemDetails): Promise<void> {
     return this.call("inbox_worker_details", { p_job: job.job_id, p_token: job.lease_token, p_details: details });
+  }
+  /** V2 UNI (20270101100000), only called while the owner has the general reading: the item the capture was started from, or
+   *  null; what the same person's same content was understood as before, under the same versions; and what it is now. */
+  originItem(job: Pick<Job, "job_id" | "lease_token">): Promise<OriginItem | null> {
+    return this.call("inbox_worker_item", { p_job: job.job_id, p_token: job.lease_token });
+  }
+  understood(job: Pick<Job, "job_id" | "lease_token">, key: Record<string, string>): Promise<unknown> {
+    return this.call("inbox_worker_understood", { p_job: job.job_id, p_token: job.lease_token, p_key: key });
+  }
+  understand(job: Pick<Job, "job_id" | "lease_token">, key: Record<string, string>, understanding: unknown): Promise<void> {
+    return this.call("inbox_worker_understand", { p_job: job.job_id, p_token: job.lease_token, p_key: key, p_understanding: understanding });
   }
   /** Ends the job; `status` is where the import ended (its live actions decide once there are any: S1-L11). */
   complete(job: Pick<Job, "job_id" | "lease_token">, status: string, charge: boolean, error: string | null): Promise<{ task_state: string | null; status?: string }> {

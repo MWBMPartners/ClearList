@@ -768,7 +768,7 @@ CLIENT_RPCS.push(...REVIEWED_CLIENT_RPCS);
 
 export const UNIVERSAL_VERSION = "20270101100000";
 /** Service-only, RLS on, the restrictive policy: the owner reads it through inbox_state_v2. */
-export const UNIVERSAL_TABLES = ["inbox_understandings"];
+export const UNIVERSAL_TABLES = ["inbox_understandings", "inbox_origins"];
 /** The worker's (EXECUTE to service_role only). */
 export const UNIVERSAL_SERVICE_RPCS = ["inbox_worker_understood(uuid,uuid,jsonb)", "inbox_worker_understand(uuid,uuid,jsonb,jsonb)",
   "inbox_worker_item(uuid,uuid)"];
@@ -783,3 +783,5 @@ INBOX_TABLES.push(...UNIVERSAL_TABLES);
 SERVICE_RPCS.push(...UNIVERSAL_SERVICE_RPCS);
 TRIGGER_FUNCTIONS.push(...UNIVERSAL_TRIGGER_FUNCTIONS);
 FLAGS.push(UNIVERSAL_FLAG);
+/** The checks it replaces with wider ones: `gone(b, a)` of an older migration's "it only adds" test leaves these out. */
+export const UNIVERSAL_WIDENED = /^con:inbox_(actions:inbox_actions_(kind_values|review_only)|destinations:inbox_destinations_(kind_values|target)):/;

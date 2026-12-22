@@ -11,6 +11,9 @@
 //   5. when that reading isn't sure enough (confidence.ts), couldn't name what the item is, or was refused, one more by the
 //      `escalate` model, if one is configured and it still fits. If it can't be made, the first reading stands. A sensitive
 //      item is never sent on.
+// With the general reading on (V2 UNI, `RouterDeps.understand`), 3 to 5 become: rules that settle the domain still lead
+// straight to its reader; anything else gets one general reading, which describes the capture and may name one reader; a
+// reader that finds nothing leaves the description. Two calls at most. See "the general reading" below.
 // Everything the model returns is validated (schemas.ts) and stays a draft: the router calls no tool, writes nothing
 // and logs nothing. S1-08 calls `routeImport` on the instant lane, and `routeOvernight` then `resumeOvernight` around
 // a Message Batches round trip on the overnight lane.
@@ -34,6 +37,7 @@ import { restore, restoreJson, type Tokenised } from "../pii/tokenise.ts";
 import {
   type ChangeDraft, parseReply, rejected, SCHEMA_VERSION, SCHEMAS, validateChange, validateDraft, type ValidationContext,
 } from "./schemas.ts";
+import { readUnderstanding, type Understanding, withoutCoordinates } from "./understand.ts";
 
 export type CallRecord = {
   role: ModelRole; task: PromptTask; model: string; mode: CallMode;
@@ -74,6 +78,19 @@ export type RouteResult = {
   charge: boolean;
   retryable: boolean;
   retryAfterS: number | null;
+  /** V2 UNI: what the general reading says the capture is, read now or stored before. Absent without one. */
+  understanding?: Understanding;
+};
+
+/** V2 UNI: what the general reading needs from the worker. */
+export type GeneralReading = {
+  /** The same person's answer about the same content from the same model, prompt, schema and policy, or null. Asked only
+   *  when the reading is due. */
+  stored: () => Promise<Understanding | null>;
+  /** Keeps a new answer before anything is built on it, so a second attempt never pays for it again. */
+  save: (u: Understanding) => Promise<void>;
+  /** The capture is about an item that exists: only its details matter, so no reader is run (A12, "Add from Photo or File"). */
+  forItem: boolean;
 };
 
 export type RouterDeps = {
@@ -91,6 +108,8 @@ export type RouterDeps = {
   /** V2: the domain to read a text with when its words name none (item-type.ts `domainHint`): one guided call, in which the
    *  model still confirms the domain or names another, instead of a classification first. Absent: today's requests. */
   hint?: ExtractDomain | null;
+  /** V2 UNI: the general reading, when it is on for this person. Absent: today's requests and results. */
+  understand?: GeneralReading;
 };
 
 // ---------------------------------------------------------------- the run
@@ -116,11 +135,13 @@ function digest(text: string): string {
   return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
 }
 
-function open(input: ExtractionInput, deps: RouterDeps, lane: Lane, carried?: { spent: number; flags: Flag[] }): Run | RouteResult {
+/** `general`: on the general reading's path, where no request holds coordinates (understand.ts). */
+function open(input: ExtractionInput, deps: RouterDeps, lane: Lane, carried?: { spent: number; flags: Flag[] }, general = deps.understand !== undefined): Run | RouteResult {
   const source = prepareSource(input);
   const spent = carried?.spent ?? Math.max(0, deps.spentMicroUsd ?? 0);
+  const pii = placeholdered(source, input.knownNames);
   const run: Run = {
-    input, deps, models: deps.models, lane, source, pii: placeholdered(source, input.knownNames), flags: new Set(carried?.flags ?? []), spent, calls: [],
+    input, deps, models: deps.models, lane, source, pii: general ? { ...pii, text: withoutCoordinates(pii.text) } : pii, flags: new Set(carried?.flags ?? []), spent, calls: [],
     domain: "unknown", bookingKind: null, sensitive: null,
   };
   const models = modelConfigFrom(deps.models);
@@ -426,6 +447,7 @@ export async function routeImport(input: ExtractionInput, deps: RouterDeps): Pro
   if (!("source" in run)) return run;
   const det = deterministic(run);
   if (det) return det;
+  if (deps.understand) return generalImport(run, deps.understand);
   let c = await classify(run);
   if (!c.ok) return c.result;
 
@@ -471,7 +493,7 @@ async function attemptExtraction(run: Run, task: ExtractTask, content: PromptCon
 /** What the worker keeps between submitting an overnight batch request and reading its result. JSON-serialisable. */
 export type OvernightState = {
   v: 1;
-  task: ExtractTask;
+  task: ExtractTask | "understand";
   domain: InboxDomain;
   bookingKind: BookingKind | null;
   role: "extract" | "escalate";
@@ -487,6 +509,9 @@ export type OvernightState = {
    *  it from the stored item, and this check refuses to restore with a map that would differ (a detector changed by a
    *  deploy in between). Absent on states written before G-D1. */
   pii?: string;
+  /** V2 UNI: on the general reading's path. `read`: this task paid for the reading; `nothing`: a reader already ran and
+   *  found nothing, for this reason. */
+  general?: { read: boolean; nothing: RouteReason | null };
 };
 
 /** `calls` on a batch step are the calls this invocation made before it (a model classification), for the ledger. */
@@ -505,6 +530,7 @@ export async function routeOvernight(input: ExtractionInput, deps: RouterDeps): 
   if (!("source" in run)) return { kind: "done", result: run };
   const det = deterministic(run);
   if (det) return { kind: "done", result: det };
+  if (deps.understand) return generalOvernight(run, deps.understand);
   let c = await classify(run);
   if (!c.ok) return { kind: "done", result: c.result };
   if (c.onePass) {
@@ -525,7 +551,7 @@ async function batchStep(run: Run, task: ExtractTask, content: PromptContent, ro
   return first && step.kind === "batch" ? { ...step, otherwise: settle(run, first) } : step;
 }
 
-function batchOf(run: Run, p: Planned, task: ExtractTask, role: "extract" | "escalate", previous: OvernightState["previous"]): OvernightStep {
+function batchOf(run: Run, p: Planned, task: OvernightState["task"], role: "extract" | "escalate", previous: OvernightState["previous"]): OvernightStep {
   return {
     kind: "batch", body: p.body, calls: run.calls,
     state: { v: 1, task, domain: run.domain, bookingKind: run.bookingKind, role, spentMicroUsd: run.spent, flags: [...run.flags], worstMicroUsd: p.worst, trimmed: p.trimmed, previous, pii: digest(run.pii.text) },
@@ -538,7 +564,7 @@ function batchOf(run: Run, p: Planned, task: ExtractTask, role: "extract" | "esc
  * request; otherwise the result is final.
  */
 export async function resumeOvernight(input: ExtractionInput, state: OvernightState, result: ModelResult, deps: RouterDeps): Promise<OvernightStep> {
-  const opened = open(input, deps, "overnight", { spent: state.spentMicroUsd, flags: state.flags });
+  const opened = open(input, deps, "overnight", { spent: state.spentMicroUsd, flags: state.flags }, state.general !== undefined);
   if (!("source" in opened)) return { kind: "done", result: opened };
   const run = opened;
   run.domain = state.domain;
@@ -558,8 +584,15 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
   const p: Planned = { body, task: state.task, role: state.role, mode: "batch", worst: state.worstMicroUsd, trimmed: state.trimmed };
   // The reply is restored with the map of what was sent; a further request (`content`) is made from today's text.
   run.pii = sent;
+  if (state.task === "understand") {
+    // The switch was turned off while the batch ran: what was read is recorded as spent, and a person decides.
+    if (!deps.understand) { record(run, p, result, result.ok ? "ok" : "failed"); return { kind: "done", result: done(run, "review", "unknown_domain") }; }
+    const read = await interpretGeneral(run, deps.understand, p, result);
+    return "status" in read ? { kind: "done", result: read } : generalNext(run, deps.understand, { ...read, nothing: state.general?.nothing ?? null }, content);
+  }
   const attempt = interpret(run, state.task, p, result);
   run.pii = now;
+  if (state.general && deps.understand) return generalAfterReader(run, deps.understand, settle(run, attempt), state.general.read, content);
   if (attempt.kind === "routed") {
     // A shopping list or an invoice, named in one pass: the next batch request reads it with its own prompt.
     if (hasExtractor(run, attempt.domain)) return batchStep(run, attempt.domain, content, state.role, model, state.previous && { kind: "reply", ...state.previous });
@@ -568,6 +601,129 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
   const best = state.previous ? better({ kind: "reply", ...state.previous }, attempt) : attempt;
   if (state.role === "extract" && run.models.escalate && unsure(attempt)) return batchStep(run, state.task, content, "escalate", run.models.escalate, attempt);
   return { kind: "done", result: settle(run, best) };
+}
+
+// ---------------------------------------------------------------- the general reading (V2 UNI; ARCHITECTURE.md A12)
+
+/** The most model calls one capture gets on this path, however many models are configured. */
+const GENERAL_CALLS = 2;
+type Read = { u: Understanding; read: boolean };
+
+/** `result` with what the capture is. A reading that recognised something is a task even when no reader found a draft in it;
+ *  one reused, or one that recognised nothing, isn't. */
+const described = (result: RouteResult, { u, read }: Read): RouteResult =>
+  ({ ...result, understanding: u, charge: result.charge || (result.status === "review" && !result.sensitive && read && u.subjects.length > 0) });
+
+/** Where the capture goes first: held, to the reader that rules already chose, or to the general reading. */
+function generalStart(run: Run, g: GeneralReading): { result: RouteResult } | { reader: ExtractDomain | null; content: PromptContent } {
+  run.sensitive = sensitiveGate(run.source.text, run.pii.text);
+  if (run.sensitive) return { result: done(run, "review", "sensitive") };
+  const content = extractionContent(run), cls = classifyByRules(run.input, run.source, run.sensitive);
+  if (cls) { run.domain = cls.domain; run.bookingKind = cls.bookingKind; run.sensitive = cls.sensitive; }
+  if (run.sensitive) return { result: done(run, "review", "sensitive") };
+  if (!content) return { result: done(run, "review", cls?.domain === "link" ? "no_extractor" : "unreadable") };
+  return { content, reader: cls && cls.domain !== "unknown" && !g.forItem && hasExtractor(run, cls.domain) ? cls.domain : null };
+}
+
+/** The reader `u` names, if this capture may have one. */
+function readerOf(run: Run, g: GeneralReading, u: Understanding): ExtractDomain | null {
+  return u.helper && !g.forItem && hasExtractor(run, u.helper) ? u.helper : null;
+}
+
+/** Reads the general reply as untrusted data, and keeps the answer; or the result that ends the run. */
+async function interpretGeneral(run: Run, g: GeneralReading, p: Planned, r: ModelResult): Promise<Read | RouteResult> {
+  if (!r.ok) { record(run, p, r, "failed"); return done(run, "failed", "model_error", { failure: r }); }
+  const reply = r.reply;
+  if (reply.stopReason === "refusal") { record(run, p, r, "refused"); return done(run, "review", "model_refused"); }
+  const parsed = !reply.toolUse && reply.stopReason === "end_turn" ? parseReply("understand", reply.text) : null;
+  if (!parsed?.ok) { record(run, p, r, reply.stopReason === "max_tokens" ? "truncated" : "invalid"); return done(run, "review", "validation_failed"); }
+  record(run, p, r, "ok");
+  if (p.trimmed) run.flags.add("truncated");
+  const { sensitive, understanding } = readUnderstanding(parsed.raw, {
+    haystack: run.source.hasText ? run.source.evidence : null, locale: run.input.locale, map: run.pii.map, knownNames: run.input.knownNames, url: run.input.url,
+  });
+  if (sensitive) { run.sensitive = sensitive; return done(run, "review", "sensitive"); }
+  await g.save(understanding);
+  return { u: understanding, read: true };
+}
+
+async function readGeneral(run: Run, g: GeneralReading, content: PromptContent): Promise<Read | RouteResult> {
+  const stored = await g.stored();
+  if (stored) return { u: stored, read: false };
+  const p = await plan(run, "understand", "extract", run.models.extract, "standard", content);
+  return p ? interpretGeneral(run, g, p, await run.deps.client.send(p.body)) : done(run, "review", "over_ceiling");
+}
+
+/** The operator paused this reader (the worker's DomainPaused). */
+const paused = (e: unknown): boolean => (e as { name?: unknown } | null)?.name === "DomainPaused";
+
+/** The instant lane's general path. */
+async function generalImport(run: Run, g: GeneralReading): Promise<RouteResult> {
+  const start = generalStart(run, g);
+  if ("result" in start) return start.result;
+  const { content } = start;
+  const reader = async (domain: ExtractDomain): Promise<RouteResult> => {
+    run.domain = domain;
+    const first = await attemptExtraction(run, domain, content, "extract", run.models.extract);
+    if (first === null) return done(run, "review", "over_ceiling");
+    return settle(run, run.calls.length < GENERAL_CALLS ? await checked(run, domain, content, first) : first);
+  };
+  // What a reader that found nothing leaves: its reason, and the money for one more call.
+  let nothing: RouteResult | null = null;
+  if (start.reader) {
+    nothing = await reader(start.reader);
+    if (nothing.status !== "review" || nothing.sensitive || run.calls.length >= GENERAL_CALLS) return nothing;
+  }
+  let read: Read | RouteResult;
+  try { read = await readGeneral(run, g, content); } catch (e) { if (!nothing || !heldBack(e)) throw e; return again(run, nothing); }
+  if ("status" in read) return nothing && read.status === "review" && !read.sensitive ? again(run, nothing) : read;
+  if (nothing) return described(again(run, nothing), read);
+  const domain = readerOf(run, g, read.u);
+  if (!domain) { run.domain = "unknown"; run.bookingKind = null; return described(done(run, "review", "unknown_domain"), read); }
+  try { return described(await reader(domain), read); } catch (e) {
+    // No money for the reader, or it is paused: the description stands.
+    if (!heldBack(e) && !paused(e)) throw e;
+    return described(done(run, "review", "over_ceiling"), read);
+  }
+}
+
+/** `result` again, with every call made since. */
+const again = (run: Run, result: RouteResult): RouteResult => ({ ...result, calls: run.calls, costMicroUsd: run.calls.reduce((s, c) => s + c.costMicroUsd, 0) });
+
+/** The overnight lane's general path: the same steps, each call a batch request of its own. */
+async function generalOvernight(run: Run, g: GeneralReading): Promise<OvernightStep> {
+  const start = generalStart(run, g);
+  if ("result" in start) return { kind: "done", result: start.result };
+  if (start.reader) return generalBatch(run, start.reader, start.content, { read: false, nothing: null }, null);
+  const stored = await g.stored();
+  return stored ? generalNext(run, g, { u: stored, read: false, nothing: null }, start.content) : generalBatch(run, "understand", start.content, { read: false, nothing: null }, null);
+}
+
+/** One batch request on the general path. `otherwise`: what is known already, which stands when this request doesn't fit, can't
+ *  be paid for, or asks a paused reader; null for the first one, which then waits or goes to review like any other. */
+async function generalBatch(run: Run, task: ExtractDomain | "understand", content: PromptContent, general: NonNullable<OvernightState["general"]>, otherwise: RouteResult | null): Promise<OvernightStep> {
+  if (task !== "understand") run.domain = task;
+  let p: Planned | null;
+  try { p = await plan(run, task, "extract", run.models.extract, "batch", content); } catch (e) { if (!otherwise || (!heldBack(e) && !paused(e))) throw e; p = null; }
+  if (!p) return { kind: "done", result: otherwise ?? done(run, "review", "over_ceiling") };
+  const step = batchOf(run, p, task, "extract", null);
+  return step.kind === "batch" ? { ...step, state: { ...step.state, general }, ...(otherwise ? { otherwise } : {}) } : step;
+}
+
+/** After the general reading: the reader it names, unless one has run, else what it says. */
+async function generalNext(run: Run, g: GeneralReading, { nothing, ...read }: Read & { nothing: RouteReason | null }, content: PromptContent): Promise<OvernightStep> {
+  const domain = nothing ? null : readerOf(run, g, read.u);
+  if (domain) { run.domain = domain; return generalBatch(run, domain, content, { read: read.read, nothing: null }, described(done(run, "review", "over_ceiling"), read)); }
+  if (!nothing) { run.domain = "unknown"; run.bookingKind = null; }
+  return { kind: "done", result: described(done(run, "review", nothing ?? "unknown_domain"), read) };
+}
+
+/** After a reader: its draft, or the general reading when there has been none. */
+async function generalAfterReader(run: Run, g: GeneralReading, result: RouteResult, read: boolean, content: PromptContent): Promise<OvernightStep> {
+  if (result.status === "failed" || result.sensitive) return { kind: "done", result };
+  const stored = await g.stored();
+  if (stored) return { kind: "done", result: described(result, { u: stored, read }) };
+  return result.status === "extracted" ? { kind: "done", result } : generalBatch(run, "understand", content, { read: false, nothing: result.reason }, result);
 }
 
 // ---------------------------------------------------------------- change notices (S2-03)

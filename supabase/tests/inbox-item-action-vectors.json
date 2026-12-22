@@ -1,0 +1,986 @@
+{
+  "valid": [
+    {
+      "name": "item.save with a title and details",
+      "kind": "item.save",
+      "payload": {
+        "new_ids": {
+          "item": "00000000-0000-4000-8000-000000000602"
+        },
+        "title": "Winter lights at the harbour",
+        "facts": {
+          "v": 1,
+          "type": "outdoor light trail",
+          "look": "event",
+          "source": {
+            "import": "00000000-0000-4000-8000-000000000601",
+            "subject": 0,
+            "captured": "2026-12-22T11:04:00Z"
+          }
+        }
+      }
+    },
+    {
+      "name": "item.save with a note",
+      "kind": "item.save",
+      "payload": {
+        "new_ids": {
+          "item": "00000000-0000-4000-8000-000000000602"
+        },
+        "title": "Winter lights at the harbour",
+        "facts": {
+          "v": 1,
+          "type": "outdoor light trail",
+          "look": "event",
+          "source": {
+            "import": "00000000-0000-4000-8000-000000000601",
+            "subject": 0,
+            "captured": "2026-12-22T11:04:00Z"
+          }
+        },
+        "note": "By the slipway"
+      }
+    },
+    {
+      "name": "item.save nobody could name",
+      "kind": "item.save",
+      "payload": {
+        "new_ids": {
+          "item": "00000000-0000-4000-8000-000000000602"
+        },
+        "facts": {
+          "v": 1,
+          "source": {
+            "import": "00000000-0000-4000-8000-000000000601",
+            "subject": 0,
+            "captured": "2026-12-22T11:04:00Z"
+          }
+        }
+      }
+    },
+    {
+      "name": "item.save with details from a newer version",
+      "kind": "item.save",
+      "payload": {
+        "new_ids": {
+          "item": "00000000-0000-4000-8000-000000000602"
+        },
+        "title": "Winter lights at the harbour",
+        "facts": {
+          "v": 2,
+          "source": {
+            "import": "00000000-0000-4000-8000-000000000601",
+            "subject": 0,
+            "captured": "2026-12-22T11:04:00Z"
+          }
+        }
+      }
+    },
+    {
+      "name": "item.set_details with nothing new",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {},
+        "target": {
+          "item": "00000000-0000-4000-8000-000000000603",
+          "checked": true
+        },
+        "parts": []
+      }
+    },
+    {
+      "name": "item.set_details with a new field, as proposed for an item the server can't see",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {},
+        "target": {
+          "item": "00000000-0000-4000-8000-000000000603",
+          "checked": false
+        },
+        "parts": [
+          {
+            "part": "fields",
+            "new": {
+              "id": "f1",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "item.set_details with a value beside the one it would replace",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {},
+        "target": {
+          "item": "00000000-0000-4000-8000-000000000603",
+          "checked": true
+        },
+        "parts": [
+          {
+            "part": "fields",
+            "new": {
+              "id": "f2",
+              "label": "Price",
+              "kind": "money",
+              "minor": 2650,
+              "currency": "GBP",
+              "basis": "printed",
+              "said": "£26.50"
+            },
+            "old": {
+              "id": "f2",
+              "label": "Price",
+              "kind": "money",
+              "minor": 2450,
+              "currency": "GBP",
+              "basis": "you",
+              "said": "£26.50"
+            }
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f1",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "item.set_details with every whole-value part",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {},
+        "target": {
+          "item": "00000000-0000-4000-8000-000000000603",
+          "checked": true
+        },
+        "parts": [
+          {
+            "part": "type",
+            "new": "ceramic tile sample",
+            "old": null
+          },
+          {
+            "part": "look",
+            "new": "product",
+            "old": null
+          },
+          {
+            "part": "summary",
+            "new": "Matt sage tile",
+            "old": null
+          },
+          {
+            "part": "concepts",
+            "new": [
+              "tile"
+            ],
+            "old": []
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "item.save without details",
+      "kind": "item.save",
+      "payload": {
+        "new_ids": {
+          "item": "00000000-0000-4000-8000-000000000602"
+        },
+        "title": "Lights"
+      }
+    },
+    {
+      "name": "item.save with a place where a photo was taken",
+      "kind": "item.save",
+      "payload": {
+        "new_ids": {
+          "item": "00000000-0000-4000-8000-000000000602"
+        },
+        "title": "Winter lights at the harbour",
+        "facts": {
+          "v": 1,
+          "places": [
+            {
+              "id": "p1",
+              "role": "taken",
+              "lat": 1.5,
+              "lon": 2.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "item.save naming a list",
+      "kind": "item.save",
+      "payload": {
+        "new_ids": {
+          "item": "00000000-0000-4000-8000-000000000602"
+        },
+        "title": "Winter lights at the harbour",
+        "facts": {
+          "v": 1,
+          "type": "outdoor light trail",
+          "look": "event",
+          "source": {
+            "import": "00000000-0000-4000-8000-000000000601",
+            "subject": 0,
+            "captured": "2026-12-22T11:04:00Z"
+          }
+        },
+        "list_hint": "Trips"
+      }
+    },
+    {
+      "name": "item.save with an id that isn't a UUID",
+      "kind": "item.save",
+      "payload": {
+        "new_ids": {
+          "item": "item-1"
+        },
+        "title": "Winter lights at the harbour",
+        "facts": {
+          "v": 1,
+          "type": "outdoor light trail",
+          "look": "event",
+          "source": {
+            "import": "00000000-0000-4000-8000-000000000601",
+            "subject": 0,
+            "captured": "2026-12-22T11:04:00Z"
+          }
+        }
+      }
+    },
+    {
+      "name": "item.save with a title of 201 characters",
+      "kind": "item.save",
+      "payload": {
+        "new_ids": {
+          "item": "00000000-0000-4000-8000-000000000602"
+        },
+        "title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+        "facts": {
+          "v": 1,
+          "type": "outdoor light trail",
+          "look": "event",
+          "source": {
+            "import": "00000000-0000-4000-8000-000000000601",
+            "subject": 0,
+            "captured": "2026-12-22T11:04:00Z"
+          }
+        }
+      }
+    },
+    {
+      "name": "item.set_details without a target",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {},
+        "parts": []
+      }
+    },
+    {
+      "name": "item.set_details with new ids",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {
+          "item": "00000000-0000-4000-8000-000000000602"
+        },
+        "target": {
+          "item": "00000000-0000-4000-8000-000000000603",
+          "checked": true
+        },
+        "parts": []
+      }
+    },
+    {
+      "name": "item.set_details with a part twice",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {},
+        "target": {
+          "item": "00000000-0000-4000-8000-000000000603",
+          "checked": true
+        },
+        "parts": [
+          {
+            "part": "fields",
+            "new": {
+              "id": "f1",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            }
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f1",
+              "label": "Size",
+              "kind": "text",
+              "text": "30 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "item.set_details with an old value under another id",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {},
+        "target": {
+          "item": "00000000-0000-4000-8000-000000000603",
+          "checked": true
+        },
+        "parts": [
+          {
+            "part": "fields",
+            "new": {
+              "id": "f1",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": {
+              "id": "f9",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "item.set_details with a part that isn't a detail",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {},
+        "target": {
+          "item": "00000000-0000-4000-8000-000000000603",
+          "checked": true
+        },
+        "parts": [
+          {
+            "part": "title",
+            "new": "Tile",
+            "old": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "item.set_details with a place where a photo was taken",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {},
+        "target": {
+          "item": "00000000-0000-4000-8000-000000000603",
+          "checked": true
+        },
+        "parts": [
+          {
+            "part": "places",
+            "new": {
+              "id": "p1",
+              "role": "taken",
+              "lat": 1.5,
+              "lon": 2.5
+            },
+            "old": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "item.set_details with 46 parts",
+      "kind": "item.set_details",
+      "payload": {
+        "new_ids": {},
+        "target": {
+          "item": "00000000-0000-4000-8000-000000000603",
+          "checked": true
+        },
+        "parts": [
+          {
+            "part": "fields",
+            "new": {
+              "id": "f0",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f1",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f2",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f3",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f4",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f5",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f6",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f7",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f8",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f9",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f10",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f11",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f12",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f13",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f14",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f15",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f16",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f17",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f18",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f19",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f20",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f21",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f22",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f23",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f24",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f25",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f26",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f27",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f28",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f29",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f30",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f31",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f32",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f33",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f34",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f35",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f36",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f37",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f38",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f39",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f40",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f41",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f42",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f43",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f44",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          },
+          {
+            "part": "fields",
+            "new": {
+              "id": "f45",
+              "label": "Size",
+              "kind": "text",
+              "text": "20 × 20 cm",
+              "basis": "printed",
+              "said": "20 × 20 cm"
+            },
+            "old": null
+          }
+        ]
+      }
+    }
+  ]
+}

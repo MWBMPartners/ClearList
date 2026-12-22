@@ -7,6 +7,8 @@ import {
 } from "../functions/_shared/inbox/contract.ts";
 
 const vectors = JSON.parse(await readFile(new URL("./inbox-contract-vectors.json", import.meta.url), "utf8"));
+/** The two kinds only newer apps know (V2 UNI). Not in the file above: released apps' tests run every action in it. */
+const itemActions = JSON.parse(await readFile(new URL("./inbox-item-action-vectors.json", import.meta.url), "utf8"));
 const iosCopy = await readFile(new URL("../../ios/ClearlistTests/InboxContractVectors.json", import.meta.url), "utf8");
 const fromHex = (h) => Uint8Array.from(Buffer.from(h, "hex"));
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -58,13 +60,13 @@ for (const v of vectors.check) {
   });
 }
 
-for (const v of vectors.actions.valid) {
+for (const v of [...vectors.actions.valid, ...itemActions.valid]) {
   test(`valid action: ${v.name}`, () => {
     const r = validateActionPayload(v.kind, structuredClone(v.payload));
     assert.equal(r.ok, true, JSON.stringify(r));
   });
 }
-for (const v of vectors.actions.invalid) {
+for (const v of [...vectors.actions.invalid, ...itemActions.invalid]) {
   test(`invalid action: ${v.name}`, () => {
     const r = validateActionPayload(v.kind, structuredClone(v.payload));
     assert.equal(r.ok, false);
@@ -73,7 +75,7 @@ for (const v of vectors.actions.invalid) {
 }
 
 test("the vectors cover every action kind", () => {
-  for (const kind of ACTION_KINDS) assert.ok(vectors.actions.valid.some((v) => v.kind === kind), kind);
+  for (const kind of ACTION_KINDS) assert.ok([...vectors.actions.valid, ...itemActions.valid].some((v) => v.kind === kind), kind);
 });
 
 test("a client-supplied owner field is rejected at every depth and spelling, on both routes", () => {

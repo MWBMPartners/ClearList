@@ -12,7 +12,7 @@ import { ASSISTANT_INSTRUCTION, ASSISTANT_SCHEMA, ASSISTANT_SYSTEM } from "./ass
 import type { ProviderName } from "./provider.ts";
 
 /** Changes with any row below; it goes in the logs beside a call's outcome. */
-export const POLICY_VERSION = "ai-policy-v3";
+export const POLICY_VERSION = "ai-policy-v4";
 
 // ---------------------------------------------------------------- content classes
 
@@ -61,7 +61,7 @@ export type PurposePolicy = {
 };
 
 const inboxPrompts = (tasks: PromptTask[]) => tasks.map((t) => ({ system: SYSTEM_PROMPTS[t], schema: SCHEMAS[t] }));
-const READ_TASKS = (Object.keys(SYSTEM_PROMPTS) as PromptTask[]).filter((t) => t !== "classify");
+const READ_TASKS = (Object.keys(SYSTEM_PROMPTS) as PromptTask[]).filter((t) => t !== "classify" && t !== "understand");
 /** A placeholder can be longer than the value it replaced ("⟦NAME_1⟧" for two letters), so text may grow past the inbox's limit. */
 const INBOX_TEXT = { parts: 1, chars: INBOX_LIMITS.maxTextChars * 5 };
 const INBOX_FILE = { parts: 1, chars: Math.ceil(INBOX_LIMITS.maxFileBytes / 3) * 4 };
@@ -74,6 +74,8 @@ const INBOX = {
 export const PURPOSES = {
   "inbox.classify": { ...INBOX, maxOutputTokens: MAX_OUTPUT_TOKENS.classify, prompts: inboxPrompts(["classify"]) },
   "inbox.extract": { ...INBOX, maxOutputTokens: Math.max(...READ_TASKS.map((t) => MAX_OUTPUT_TOKENS[t])), prompts: inboxPrompts(READ_TASKS) },
+  /** Any capture described in general terms, behind the inbox flag `universal` (docs/clearlist-v2/ARCHITECTURE.md A12). */
+  "inbox.understand": { ...INBOX, maxOutputTokens: MAX_OUTPUT_TOKENS.understand, prompts: inboxPrompts(["understand"]) },
   /** Ask ClearList: one bounded request, answered or turned into proposals. Off until the owner sets its limits and flag. */
   "assistant.command": {
     feature: "assistant", provider: "anthropic", models: [SMALL_MODEL, STRONG_MODEL], second: SECOND_MODEL, effort: "low", maxOutputTokens: 2000, fallback: false,
