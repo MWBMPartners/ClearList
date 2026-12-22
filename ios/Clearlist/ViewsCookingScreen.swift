@@ -97,7 +97,11 @@ struct CookingScreen: View {
                     }
                     undo(state, live, theme)
                     timers(state, live, except: focus, theme)
-                    if state.isShared { people(state, live, theme) }
+                    if state.isShared {
+                        people(state, live, theme)
+                        Text(CookingText.seenByAll).appFont(size: 12).foregroundStyle(theme.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     allSteps(state, plan, live, scroll, theme)
                 }
                 .padding(.horizontal, 16)
@@ -190,7 +194,6 @@ struct CookingScreen: View {
                     banner(late, "exclamationmark.triangle", theme, warning: true)
                 }
             }
-            if state.isShared { Text(CookingText.seenByAll).appFont(size: 12).foregroundStyle(theme.textSecondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -414,6 +414,19 @@ private let second = "a/s3"
         #expect(rig.engine.state?.offProject == ["sam"])
     }
 
+    @Test func someoneElsesTimerIsNotShownOverAStepICanStart() async throws {
+        let rig = Rig()
+        var doc = document()
+        doc.steps[1].after = []
+        var payload = CookPayload.make([CookingDish(document: doc)])
+        payload.serveAt = rig.phone.clock.wall + 3600
+        try await rig.engine.startTogether(payload, project: UUID(), me: "me", cooks: ["me", "sam"], names: [:])
+        rig.server.events = [CookEvent(id: "x", kind: "started", step: second, at: rig.server.now, by: "sam", seq: 1)]
+        await rig.engine.sync()
+        let state = rig.engine.state!
+        #expect(state.focus(live: state.live(plan: state.plan, now: rig.engine.now), picked: nil) == first)
+    }
+
     @Test func aSessionEndedBySomeoneElseStops() async throws {
         let rig = Rig()
         try await rig.together()

@@ -275,8 +275,9 @@ nonisolated struct CookSessionState: Codable, Hashable, Sendable {
         if let picked, payload.steps.contains(where: { $0.id == picked }) { return picked }
         let mine = live.cooks.first { $0.id == me }
         if let step = mine?.current ?? mine?.next ?? live.readyWaiting.first { return step }
-        return (live.steps.first { $0.status == .running } ?? live.steps.first { $0.status == .paused }
-            ?? live.steps.first { $0.status == .ready } ?? live.steps.first { $0.status == .blocked })?.id
+        // Something to do before someone else's timer.
+        return (live.steps.first { $0.status == .ready } ?? live.steps.first { $0.status == .running }
+            ?? live.steps.first { $0.status == .paused } ?? live.steps.first { $0.status == .blocked })?.id
     }
 
     /// The open step to show after `step`: this cook's in planned order, else any.
