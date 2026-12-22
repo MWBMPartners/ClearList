@@ -31,6 +31,8 @@ nonisolated enum InboxDecision: Equatable, Sendable {
     case confirm
     case correct(InboxJSON)
     case dismiss
+    /// A booking's changes were gone through one at a time, and the accepted ones are made: closed, not turned down.
+    case reviewed
 }
 
 /// How a `decide` or `undo` ended.
@@ -437,6 +439,9 @@ final class InboxStore {
             case .confirm: result = try await api.decide(action: action.id, .confirm, version: action.version)
             case .correct(let payload): result = try await api.decide(action: action.id, .correct, payload: payload, version: action.version)
             case .dismiss: result = try await api.decide(action: action.id, .dismiss, version: action.version)
+            case .reviewed:
+                if let closed = try await api.markReviewed(action: action.id, version: action.version) { result = closed }
+                else { result = try await api.decide(action: action.id, .dismiss, version: action.version) }
             }
         } catch {
             return await failure(InboxAPIError.from(thrown: error))

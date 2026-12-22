@@ -16,12 +16,22 @@ extension InboxAPI {
     func stateV2(since cursor: String?, limit: Int = 100) async throws -> InboxStateReply? {
         var body: [String: Any] = ["p_limit": min(max(limit, 1), 200), "p_contract": 2]
         if let cursor { body["p_since"] = cursor }
+        return try await newer("inbox_state_v2", body, as: InboxStateReply.self)
+    }
+
+    /// `inbox_mark_reviewed` (§15.7); nil from a server without it, which means dismiss.
+    func markReviewed(action: UUID, version: Int) async throws -> InboxActionReply? {
+        try await newer("inbox_mark_reviewed", ["p_action": Self.id(action), "p_version": version], as: InboxActionReply.self)
+    }
+
+    /// `call`, or nil from a server that doesn't have the function yet.
+    private func newer<T: Decodable>(_ name: String, _ body: [String: Any], as type: T.Type) async throws -> T? {
         let reply: (status: Int, data: Data)
-        do { reply = try await transport.rpc("inbox_state_v2", body) }
+        do { reply = try await transport.rpc(name, body) }
         catch { throw InboxAPIError.from(thrown: error) }
         if reply.status == 404, BillWire.errorCode(reply.data) == "PGRST202" { return nil }
         guard (200..<300).contains(reply.status) else { throw InboxAPIError.from(status: reply.status, data: reply.data) }
-        do { return try JSONDecoder().decode(InboxStateReply.self, from: reply.data) }
+        do { return try JSONDecoder().decode(T.self, from: reply.data) }
         catch { throw InboxAPIError.malformed }
     }
 

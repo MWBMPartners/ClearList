@@ -154,7 +154,8 @@ struct InboxChooserView<Extra: View>: View {
             reason: ruled ? "rule" : suggestion.reason, by: suggestion.by, field: suggestion.field,
             title: plan?["title"]?.string ?? action.payload["title"]?.string, place: plan?["place"]?.string,
             sender: provider ?? store.sender(of: action),
-            date: start?.date.flatMap(InboxDestinationText.day), time: start?.time, ruleLabel: match?["rule"]?["label"]?.string))
+            date: start?.date.flatMap(InboxDestinationText.day), time: start?.time, ruleLabel: match?["rule"]?["label"]?.string,
+            quotes: model.details?.quotes[id]))
     }
 
     @ViewBuilder

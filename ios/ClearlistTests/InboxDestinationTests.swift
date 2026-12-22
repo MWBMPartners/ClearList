@@ -33,6 +33,8 @@ final class ChoiceServer: InboxTransport {
     var rows: [UUID: Row] = [:]
     var destinationsOn = true
     var missing = false
+    /// The server has `inbox_mark_reviewed` (20261231100000).
+    var reviews = true
     private(set) var calls: [(name: String, body: [String: Any])] = []
     var failures: [String: Error] = [:]
     var onCall: ((String) -> Void)?
@@ -131,6 +133,14 @@ final class ChoiceServer: InboxTransport {
             if let applied = body["p_applied"] as? [String: String] { r.applied = applied }
             if let calendar { r.outcome = calendar }
             r.claimDevice = nil
+            r.version += 1
+            rows[id] = r
+            return answer(id)
+        case "inbox_mark_reviewed" where reviews, "inbox_decide":
+            guard let id, var r = rows[id] else { return refuse("not_found") }
+            guard r.version == body["p_version"] as? Int else { return refuse("stale_version") }
+            guard r.state == "proposed" else { return refuse("invalid_state") }
+            r.state = "dismissed"
             r.version += 1
             rows[id] = r
             return answer(id)
@@ -708,6 +718,86 @@ private struct Concert {
         server.levels = [["type": "travel", "level": "auto", "can_file": true], ["level": "ask"], ["type": "new", "level": NSNull()]]
         let levels = try await InboxAPI(transport: server).autonomy()
         #expect(levels == [InboxAutonomy(type: "travel", level: "auto", canFile: true), InboxAutonomy(type: "new", level: nil, canFile: false)])
+    }
+
+    // MARK: Reviewed changes, printed quotes, learned filing
+
+    @Test func aReviewedChangeClosesAsReviewedAndNeverAsDismissed() async throws {
+        let rig = try Rig()
+        let a = Concert().add(to: rig.server)
+        await rig.store.refresh()
+        let action = rig.action(a)
+        guard case .done(let closed) = await rig.store.decide(action, .reviewed) else { Issue.record("not closed"); return }
+        #expect(closed.state == "dismissed" && closed.version == 2)
+        #expect(rig.server.count("inbox_mark_reviewed") == 1 && rig.server.count("inbox_decide") == 0)
+        #expect(Set(rig.server.body("inbox_mark_reviewed")!.keys) == ["p_action", "p_version"], "which changes were accepted is never sent")
+        #expect(rig.items.isEmpty, "closing files nothing")
+        // A refusal is a refusal: it never falls back to dismissing.
+        #expect(await rig.store.decide(action, .reviewed) == .stale)
+        #expect(rig.server.count("inbox_decide") == 0)
+    }
+
+    @Test func anOlderServerDismissesInsteadButAFailureDoesNot() async throws {
+        let rig = try Rig()
+        rig.server.reviews = false
+        let a = Concert().add(to: rig.server), b = Concert().add(to: rig.server)
+        await rig.store.refresh()
+        guard case .done(let closed) = await rig.store.decide(rig.action(a), .reviewed) else { Issue.record("not closed"); return }
+        #expect(closed.state == "dismissed" && rig.server.body("inbox_decide")?["p_decision"] as? String == "dismiss")
+
+        rig.server.failures["inbox_mark_reviewed"] = URLError(.notConnectedToInternet)
+        #expect(await rig.store.decide(rig.action(b), .reviewed) == .failed(.offline))
+        #expect(rig.server.count("inbox_decide") == 1 && rig.server.rows[b]?.state == "proposed")
+    }
+
+    @Test func printedQuotesAreReadForTheirOwnAction() throws {
+        let json = #"""
+        {"type":"event","quotes":[{"action":"11111111-0000-4000-8000-0000000000A1","field":"date","text":"Fri 12 March 2027"},
+          {"action":"11111111-0000-4000-8000-0000000000a2","field":"title","text":"Another"},{"action":"x","field":7},"?",
+          {"action":"11111111-0000-4000-8000-0000000000a1","field":"colour","text":"red"}]}
+        """#
+        let details = try #require(InboxDetails(try JSONDecoder().decode(InboxJSON.self, from: Data(json.utf8))))
+        #expect(details.quotes["11111111-0000-4000-8000-0000000000a1"] == ["date": "Fri 12 March 2027", "colour": "red"])
+        #expect(details.quotes.count == 2)
+        #expect(try #require(InboxDetails(Concert().details)).quotes.isEmpty, "a server that sends none")
+    }
+
+    @Test func theLearnedSwitchStopsOnlyLearnedFilingWhereTheServerCan() async {
+        var learned: Bool? = true
+        var sent: [String] = [], failing = false
+        let api = InboxSettingsAPI { path, body in
+            let name = path.components(separatedBy: "/").last ?? ""
+            sent.append(name)
+            if failing { throw URLError(.notConnectedToInternet) }
+            switch name {
+            case "inbox_get_settings", "inbox_set_settings":
+                return (200, Data(#"{"smart_filing":true,"auto_file":true,"auto_file_available":true}"#.utf8))
+            case "inbox_learned_filing", "inbox_set_learned_filing":
+                guard learned != nil else { return (404, Data(#"{"code":"PGRST202"}"#.utf8)) }
+                if let on = body["p_on"] as? Bool { learned = on }
+                return (200, Data(#"{"learned_filing":\#(learned!)}"#.utf8))
+            default: return (400, Data())
+            }
+        }
+        let model = InboxSettingsModel(api: api, setDevice: { _ in })
+        await model.loadWithLearned()
+        #expect(model.isLoaded && model.learnedFiling == true && model.settings.autoFile)
+        await model.setLearnedFiling(false)
+        #expect(model.learnedFiling == false && model.settings.autoFile && !sent.contains("inbox_set_settings"))
+        #expect(InboxLearnedText.approvalNote(filesByItself: true, learned: false) != InboxLearnedText.approvalNote(filesByItself: true))
+        #expect(InboxLearnedText.approvalNote(filesByItself: false, learned: false) == InboxLearnedText.approvalNote(filesByItself: false))
+        failing = true
+        await model.setLearnedFiling(true)
+        #expect(model.learnedFiling == false && model.message != nil, "a failure keeps what the server last said")
+
+        // Offline at first, no switch is offered; an older server keeps the one for all filing by itself.
+        let offline = InboxSettingsModel(api: api, setDevice: { _ in })
+        await offline.loadWithLearned()
+        #expect(!offline.isLoaded && offline.learnedFiling == nil && offline.message != nil)
+        failing = false
+        learned = nil
+        await offline.loadWithLearned()
+        #expect(offline.isLoaded && offline.learnedFiling == nil && offline.message == nil)
     }
 
     @Test func onlyRecentAutomaticFilingsAreListed() {
