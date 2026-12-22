@@ -63,8 +63,9 @@ function wordsOf(part: "month" | "weekday", days: number[], styles: readonly ("l
 /** Months from 1. */
 const months = lazy(() => wordsOf("month", [0, ...Array.from({ length: 12 }, (_, i) => Date.UTC(2000, i, 15))]));
 const WEEK = Array.from({ length: 7 }, (_, i) => Date.UTC(2023, 0, 1 + i));
+const allWeekdays = lazy(() => wordsOf("weekday", WEEK));
 /** Weekdays from Sunday, 0; not the shortest forms, which are other words too. */
-const weekdays = lazy(() => new Map([...wordsOf("weekday", WEEK)].filter(([w]) => w.length >= (UNSPACED.test(w) ? 2 : 3))));
+const weekdays = lazy(() => new Map([...allWeekdays()].filter(([w]) => w.length >= (UNSPACED.test(w) ? 2 : 3))));
 
 /** Weekdays by their full names, but for any that is a month somewhere too. */
 const fullWeekdays = lazy(() => new Map([...wordsOf("weekday", WEEK, ["long"])].filter(([w]) => !months().has(w))));
@@ -234,6 +235,27 @@ export function dayIn(text: string, quote: string, s: Setting): Printed {
 export function otherWeekday(day: string, quote: string): boolean {
   const said = mentions(plainDigits(quote), fullWeekdays());
   return said.length > 0 && !said.some((means) => means.has(new Date(`${day}T00:00:00Z`).getUTCDay()));
+}
+
+/** The weekdays `q` (`plainDigits`) names beside a day of `month`; not the word that names the month itself ("3 mar"). One
+ *  character is a weekday where it stands in brackets: "6月6日(日)"; two are one right before the day, in a language that calls
+ *  the month what `q` does: "Sa., 5. Juni". */
+function weekdaysBeside(q: string, month: number): Set<number> {
+  const plain = new Map([...weekdays()].filter(([w]) => !months().get(w)?.has(month)));
+  const marked = [...q.matchAll(/\(\s*(\p{L})\s*\)/gu)].flatMap(([, c]) => UNSPACED.test(c) ? [...allWeekdays().get(c)?.keys() ?? []] : []);
+  const spoken = new Set(mentions(q, months()).flatMap((means) => [...means.get(month) ?? []]));
+  const before = [...q.matchAll(/(?<![\p{L}\p{N}])(\p{L}{2})[.,]{0,2} ?(?=\d)/gu)].flatMap(([, w]) =>
+    [...allWeekdays().get(w) ?? []].filter(([, langs]) => [...langs].some((l) => spoken.has(l))).map(([day]) => day));
+  return new Set([...mentions(q, plain).flatMap((means) => [...means.keys()]), ...marked, ...before]);
+}
+
+/** The year of `day` (`--MM-DD`) that the weekday beside it in `quote` settles: the one of its two turns nearest `today`
+ *  (`YYYY-MM-DD`), before and after, that falls on it. The two never fall on the same weekday. Null when the quote names no
+ *  weekday, or neither turn is on it. */
+export function yearByWeekday(day: string, quote: string, today: string): number | null {
+  const [m, d] = day.slice(2).split("-").map(Number), said = weekdaysBeside(plainDigits(quote), m);
+  const next = Number(today.slice(0, 4)) + (day.slice(1) < today.slice(4) ? 1 : 0);
+  return [next, next - 1].find((y) => isDay(y, m, d) && said.has(new Date(Date.UTC(y, m - 1, d)).getUTCDay())) ?? null;
 }
 
 /** How `quote` prints a month (`YYYY-MM`) or a year (`YYYY`). */

@@ -25,7 +25,7 @@ const base = { capturedAt: "2026-12-18T10:00:00Z", timeZone: "Europe/London", lo
 function kept(text, raw, more = {}) {
   assert.equal(conforms(raw, SCHEMAS.understand), null);
   const input = { ...base, text, ...more }, source = prepareSource(input);
-  return readUnderstanding(raw, { haystack: source.hasText ? source.evidence : null, locale: input.locale, map: placeholdered(source, input.knownNames, true).map, knownNames: input.knownNames, url: input.url });
+  return readUnderstanding(raw, { haystack: source.hasText ? source.evidence : null, locale: input.locale, map: placeholdered(source, input.knownNames, true).map, knownNames: input.knownNames, url: input.url, capturedAt: input.capturedAt });
 }
 const only = (text, s, more) => kept(text, reply([subject({ type: "loan slip", ...s })]), more).understanding.subjects[0];
 
@@ -90,6 +90,34 @@ test("a date is only as exact as printed: no invented year, time, day or month",
   // A range whose end isn't one is still its start.
   assert.deepEqual(dates("Due 4 May 2027", date("2027-05-04", "4 May 2027", { end: "2027-05-01" })), [["2027-05-04", undefined, "day"]]);
   assert.deepEqual(dates("Open 4 May 2027 at 09:00, to 6 May 2027", date("2027-05-04T09:00", "4 May 2027 at 09:00, to 6 May 2027", { end: "2027-05-06" })), [["2027-05-04", "2027-05-06", "day"]]);
+});
+
+test("a weekday beside a day with no year settles the year, and nothing else does", () => {
+  const input = { ...base, capturedAt: "2026-12-22T09:00:00Z" };
+  const read = (quote, start, end = "", more = {}) => {
+    const [d] = kept(`Loft ladder\n${quote}`, reply([subject({ type: "note", dates: [date(start, quote, { end })] })]), { ...input, ...more }).understanding.subjects[0].facts.dates ?? [];
+    return d && [d.start, d.end, d.exact, d.time, d.basis];
+  };
+  // 6 June 2027 is a Sunday, 3 March 2027 a Wednesday, 9 October 2026 (gone) a Friday, 31 December 2026 a Thursday.
+  assert.deepEqual(read("Sunday 6 June", "--06-06"), ["2027-06-06", undefined, "day", undefined, "printed"]);
+  assert.deepEqual(read("Wed 3 March, 7.30pm", "--03-03T19:30"), ["2027-03-03T19:30", undefined, "minute", undefined, "printed"]);
+  assert.deepEqual(read("miércoles 3 de marzo", "--03-03"), ["2027-03-03", undefined, "day", undefined, "printed"]);
+  assert.deepEqual(read("6月6日(日)", "--06-06"), ["2027-06-06", undefined, "day", undefined, "printed"]);
+  assert.equal(read("Friday 9 October", "--10-09")[0], "2026-10-09");
+  for (const quote of ["Sat 5 June", "sáb. 5 jun.", "Sa., 5. Juni", "sam. 5 juin"]) assert.equal(read(quote, "--06-05")[0], "2027-06-05", quote);
+  // Two letters that are no weekday where they stand, or in another language than the month's.
+  for (const quote of ["Do this by 5 June", "sa 5 June"]) assert.equal(read(quote, "--06-05")[0], "--06-05", quote);
+  // The word is the month here, not a Tuesday.
+  assert.equal(read("9 mar", "--03-09")[0], "--03-09");
+  assert.deepEqual(read("Thu 31 December to Sat 2 January", "--12-31", "--01-02").slice(0, 3), ["2026-12-31", "2027-01-02", "day"]);
+  assert.deepEqual(read("Thu 31 December 22:00 to 02:00", "--12-31T22:00", "--12-31T02:00")[0], "2026-12-31T22:00");
+  // No weekday, another day's, a day that can be read two ways, or no day it was captured on: no year.
+  assert.deepEqual(read("6 June", "--06-06"), ["--06-06", undefined, "dayNoYear", undefined, "printed"]);
+  assert.equal(read("Monday 6 June", "--06-06")[0], "--06-06");
+  assert.equal(read("Sunday 6 June", "--06-06", "", { capturedAt: undefined })[0], "--06-06");
+  // A leap day is only in a leap year.
+  assert.equal(read("Tuesday 29 February", "--02-29")[0], "--02-29");
+  assert.equal(read("Tuesday 29 February", "--02-29", "", { capturedAt: "2027-06-01T09:00:00Z" })[0], "2028-02-29");
 });
 
 /** The one date kept of [quote], alone in the content or with [more] of it: its moment and what else it can mean. */

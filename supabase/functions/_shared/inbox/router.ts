@@ -658,7 +658,7 @@ async function interpretGeneral(run: Run, g: GeneralReading, p: Planned, r: Mode
   record(run, p, r, "ok");
   if (p.trimmed) run.flags.add("truncated");
   const { sensitive, understanding } = readUnderstanding(parsed.raw, {
-    haystack: run.source.hasText ? run.source.evidence : null, locale: run.input.locale, map: run.pii.map, knownNames: run.input.knownNames, url: run.input.url,
+    haystack: run.source.hasText ? run.source.evidence : null, locale: run.input.locale, map: run.pii.map, knownNames: run.input.knownNames, url: run.input.url, capturedAt: run.input.capturedAt,
   });
   if (sensitive) { run.sensitive = sensitive; return done(run, "review", "sensitive"); }
   await g.save(understanding);

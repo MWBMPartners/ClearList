@@ -14,7 +14,7 @@ import { incoming } from "../../trip-ai/sanitize.ts";
 import { EXTRACT_DOMAINS, type ExtractDomain, SENSITIVE_CLASSES, type SensitiveClass } from "./adapter.ts";
 import { type Basis, DATE_ROLES, EXACT, type FactDate, type FactField, type FactLink, type FactPlace, type FactsSource, type ItemFacts, LOOKS, REPEAT_UNITS, type When } from "./facts.ts";
 import { norm } from "./prompts.ts";
-import { amountAt, clockIn, currencyIn, dayIn, monthOrYearIn, namesMonth, otherWeekday, plainDigits, printsDate, type Setting, signFits } from "./printed.ts";
+import { amountAt, clockIn, currencyIn, dayIn, monthOrYearIn, namesMonth, otherWeekday, plainDigits, printsDate, type Setting, signFits, yearByWeekday } from "./printed.ts";
 import { amountInQuote, ianaZone, SUBJECT_ACTIONS } from "./schemas.ts";
 
 export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][]; belongs?: string[] };
@@ -66,6 +66,8 @@ export type ReadContext = {
   knownNames?: readonly string[];
   /** The link that was shared, already checked by the contract. */
   url: string | null;
+  /** When it was captured (ISO). What a day with no year is counted from, when a weekday settles the year. */
+  capturedAt?: string;
 };
 
 /** One subject's reader: what the model said, as it may be kept. */
@@ -157,6 +159,19 @@ class Reader {
     if (every && Number(every[1]) > 0) out.repeats = { every: Number(every[1]), unit: every[2] as (typeof REPEAT_UNITS)[number] };
     return out;
   }
+  /** `when` with the year its weekday settles ("Sat 17 April"). As it was when nothing does, or its words can mean two days. */
+  private inYear(when: When, quote: string): When {
+    if (when.exact !== "dayNoYear" || when.or || !this.ctx.capturedAt) return when;
+    const year = yearByWeekday(when.start, quote, this.ctx.capturedAt.slice(0, 10));
+    if (year === null) return when;
+    const { time, endTime, ...rest } = when, start = `${year}${when.start.slice(1)}`;
+    let end = when.end && `${year + (when.end < when.start ? 1 : 0)}${when.end.slice(1)}`;
+    if (!time) return { ...rest, start, exact: "day", ...(end ? { end } : {}) };
+    // The days are the range when only the first has a time. "22:00 to 02:00" ends the next morning.
+    if (end && !endTime) return { ...rest, start, exact: "day", end };
+    if (endTime) end ??= endTime > time ? start : new Date(Date.parse(start) + 86_400_000).toISOString().slice(0, 10);
+    return { ...rest, start: `${start}T${time}`, exact: "minute", ...(end ? { end: `${end}T${endTime}` } : {}) };
+  }
   /** `known`, or a guess for a date whose words can mean two, or whose weekday is another day's: nothing acts on it until the
    *  person has looked. */
   dated(when: When, q: { check: string; keep?: string }): { basis: Basis; said?: string } {
@@ -234,7 +249,7 @@ class Reader {
     const q = this.quote(raw.said);
     if (!q || raw.basis === "guessed") return null;
     const when = this.when(raw.start, raw.end, raw.zone, raw.repeats, q.check);
-    return when && { id, role: raw.role as (typeof DATE_ROLES)[number], ...when, ...this.dated(when, q) };
+    return when && { id, role: raw.role as (typeof DATE_ROLES)[number], ...this.inYear(when, q.check), ...this.dated(when, q) };
   }
 
   place(raw: Record<string, unknown>, id: string): FactPlace | null {
