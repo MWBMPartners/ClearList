@@ -3,6 +3,15 @@
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
 ## Now
+**22 Dec, 12:10: the owner added [ADDENDUM_UNIVERSAL.md](ADDENDUM_UNIVERSAL.md).** ClearList must understand and file any kind of thing, not a fixed list of kinds. Audited and mapped as UNI-01 to UNI-10 in [PLAN.md](PLAN.md); the design is ARCHITECTURE A12; packages U1 to U8 and UA. Nothing finished is redone: work already running (G3 to G9 on Android, G7 and G12 on iPhone, the inbox's "reviewed" state) is kept by the addendum and carries on. No new category-specific inbox work starts before U1.
+
+| Package | State |
+| --- | --- |
+| U1 Server and contract | Starting: `v2/uni-server` |
+| U7 Open-ended holdout | Next free place |
+| U2 Shared rules | Next free place |
+| U3 to U6 iPhone, UA Android, U8 review | After U1 and U2 |
+
 **22 Dec, 10:30.** Phase 1 is done on both phones. Servers and storage for phases 2 to 7 are merged, all off. Finished and waiting to merge: Ask (both phones), recipes (both), cooking on Android, inbox destinations on Android. In their last tests: inbox destinations on iPhone, trips (both), the Home gaps (G2).
 
 **Owner's decisions, 22 Dec.** (1) Haiku reads everything for now, with the newest Haiku and Sonnet only. Sonnet's second reading is built and off; it may later be kept only for planning something with a group. See [MODEL_EVALUATION.md](MODEL_EVALUATION.md). **The live app moved to Haiku the same day, at the owner's request:** `parse-receipt` and `trip-ai` were deployed from `fix/v1-haiku` (`main` with only the model changed), and the inbox's ops row names Haiku. (1a) V2 shares V1's one Supabase project and must work beside V1: there is no separate project. (2) Every page on both phones must match all five styles: package G14.

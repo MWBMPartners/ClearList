@@ -50,6 +50,9 @@ A recorded result file is JSON lines: a header `{adapter, model, datasetVersion,
 - Tune prompts on the development split only. Don't read held-out failures to fix a prompt.
 - A new failure goes in `regressions.json`, never into the holdout.
 
+## The open-ended holdout (UNI-09)
+A second bank, `supabase/eval/open/`, tests things nobody planned for. Its author isn't shown the reading prompt, and whoever writes prompts or routing must not open its `holdout/` folder. The brief's examples are for development only. A test fails if a word from the holdout appears in a prompt or in routing code. It scores separately: kept with something useful, correct abstention, details with evidence, invented details, the right list among those offered, the meaning of dates, and what was actually saved.
+
 ## Honest limits
 
 - **Synthetic and template-made.** One author wrote both the documents and the expected answers. Nobody has checked the cases one by one, and they contain only the variation the templates were given. Real documents are messier.

@@ -205,7 +205,7 @@ The review screen shows the first of these that applies, and only that one:
 | New trip | The plan, and the trip if nothing else is in it | |
 | Phone's calendar | Nothing | The entry. ClearList can't find it again (A9). The person deletes it in Calendar |
 
-**No new prompt yet.** The page's own markup, the provider table and plain words name most types without AI. A new prompt and schema could add the kinds the reader lacks (hire car, coach, ferry, restaurant, appointment, delivery), a quoted cancel-by date and the type of an unknown document. It would go behind its own flag. A live test would first need to show, on the evaluation set, that types improve while dates, references and amounts are no worse, sensitive items are still held, and the cost per item stays within the present ceiling.
+**No new prompt yet** (superseded by A12, 22 December). The page's own markup, the provider table and plain words name most types without AI. A new prompt and schema could add the kinds the reader lacks (hire car, coach, ferry, restaurant, appointment, delivery), a quoted cancel-by date and the type of an unknown document. It would go behind its own flag. A live test would first need to show, on the evaluation set, that types improve while dates, references and amounts are no worse, sensitive items are still held, and the cost per item stays within the present ceiling.
 
 ## A11. What a trip stores
 The trip hub needed five things. Three small columns hold what nothing did (migration `20261228100000_trip_hub`, not applied; contract: `android/docs/API_CONTRACT.md` §18).
@@ -239,6 +239,47 @@ The trip hub needed five things. Three small columns hold what nothing did (migr
 
 **For later:** an app from before V2 that moves a plan to another stop makes a new row, and the cancel-by date is lost with the old one, as for every later field.
 
+## A12. Understanding anything
+From the owner's addendum (UNI-01 to UNI-10). One general path takes any capture; the specialist readers become helpers on it. A new kind of thing needs no code.
+
+**One reading, then a helper if it is worth it.** When the page's own markup, the provider or plain rules settle an item, nothing changes and no model is asked. Otherwise one `understand` call replaces today's "which of six kinds is it?" call. Its answer describes up to five subjects and may name a helper (booking, receipt, recipe, shopping list, invoice, link). Only then does the helper's own reading run, so the limit stays at two calls, as today. An answer that names no helper is saved from the description alone. The same capture, schema, model and policy version reuse the stored answer.
+
+**The answer is data and has no power.** It carries words, typed values, dates, places and quotes. It can't name an owner, a list, a permission or an approval, and its suggested actions are limited to the fixed list. Every printed value needs a quote found in the text. What was only seen in a picture is marked as seen, never as printed. The model's own confidence is not used.
+
+**Item details are one optional value on the item** (`facts`, at most 16 KB, versioned), like the cancel-by date. Unknown versions are left alone and never overwritten.
+
+| Part | Holds | Limits |
+| --- | --- | --- |
+| `type` | What it is, in open words ("ceramic tile sample") | 60 characters |
+| `look` | Which icon to show, from a fixed set: place, event, product, document, plant, vehicle, home, food, media, person's note, other | Never used to decide anything |
+| `concepts` | Words for search and matching | 12, 40 characters each |
+| `summary` | One line | 280 characters |
+| `fields` | An open label and a typed value: text, number with unit, money, yes or no, date, link, place, status | 24 |
+| `dates` | A role, a start, an end, how exact it is, the zone or none, a repeat only if printed | 8 |
+| `places` | A role: where the photo was taken, what it shows, or where it happens | 4 |
+| `links` | An address and where it came from (printed, code, shared). Never opened by itself | 5 |
+| `status` | saved, to do, confirmed, done, cancelled | Set by the person or by a confirmation |
+
+Each field, date and place says how it is known: `printed`, `seen`, `checked` (a second source agrees), `guessed`, or `you`. `you` is never replaced.
+
+**Dates have roles:** starts, ends, book by, cancel by, expires, delivery, renews, service due, issued, made, past, unknown. Only the first eight can cause a reminder, and only when printed, checked or `you`. A missing year stays missing.
+
+**Passed and expired are worked out, never stored.** They come from the last date and today, so every device agrees and nothing needs undoing. Passed never means attended or done. A list may tuck passed items into a closed section; that only changes what is shown.
+
+**Reminders are worked out too.** A pure rule takes the item's dates, the list's settings and now, and returns the exact reminders that should exist, each with a stable id. The app makes the phone match. An edit, a changed booking, a restart or a second run gives the same set, never a second copy. A reminder whose time has gone is dropped; one is shown soon only if there is still something to do. Settings are per person, never on the shared list, and off until the person accepts them.
+
+**What a list is for** is worked out on the phone from its name, a purpose the person may write, its contents and what they confirmed there. Capture words from the reading (concepts, near-synonyms) are matched against it. No list name, purpose or history is sent anywhere. The order is fixed: where the capture was started, a rule the person wrote, a rule they accepted, a proven relation, then ranking. If two are close, both are shown and none is chosen.
+
+**One item in several lists.** The item lives in one private place. Another list holds an ordinary row that points to it and carries no price, reminder or details of its own that count. So an older app shows it as a plain item and nothing is counted twice. Adding it to a shared list makes a copy of the parts the person sees and approves; where the photo was taken, the original and private notes are never among them. Removing one place leaves the others.
+
+**Fits nowhere?** It is kept in one private list, "Kept for later", made once per person with an id worked out from theirs so two devices can't make two. A group of three or more confirmed related things may bring one suggestion of a list, with a preview and Undo.
+
+**Location** is asked for only when the person turns it on for the camera, is read once, and stays on the device with its accuracy and time. It is never in a request to a model. A photo from the library has only what its own file says, if the person allows it. A place is `checked` only when a sign's words and a nearby search result agree and no other result is close; otherwise the person picks, drops a pin or leaves it.
+
+**Released apps see what they see today.** The new kind of proposal and the description appear only in `inbox_state_v2`.
+
+**Rejected:** a table per kind of thing; a separate items database (search, sync, sharing and Undo would be built twice); storing "passed"; sending list names to be ranked; word-vector search (iPhone has one built in and Android doesn't, so the two would disagree; look again if measurements call for it).
+
 ## Failure modes
 | Failure | Behaviour |
 | --- | --- |
@@ -246,3 +287,5 @@ The trip hub needed five things. Three small columns hold what nothing did (migr
 | Offline | Everything above works on local data; shared edits queue as today |
 | A V2 flag turned off again | V1's tabs return and data stays. A project shows as a list |
 | Access removed | The existing revocation path removes the list. Its links show as private |
+| A capture nobody can name | Kept privately with its original and an honest "Not sure what this is"; the person can name it, file it or leave it |
+| The general reading is off or out of budget | The capture is saved and can be filed by hand |
