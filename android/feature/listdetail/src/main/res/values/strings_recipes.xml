@@ -261,6 +261,16 @@
     <string name="plan_update_list">Update Shopping List…</string>
     <!-- ViewsMealPlanPage.swift:248. OWNER REVIEW -->
     <string name="plan_shopping_hint">Plan a meal from a recipe to make a shopping list from it.</string>
+    <!-- UtilitiesCookSession.swift:403. OWNER REVIEW -->
+    <string name="recipe_start_cooking">Start Cooking</string>
+    <!-- ViewsMealPlanPage.swift:113. OWNER REVIEW -->
+    <string name="plan_cook_meal">Cook Today\'s Meal</string>
+    <!-- ViewsMealPlanPage.swift:113. OWNER REVIEW -->
+    <string name="plan_cook_slot">Cook Today\'s %1$s</string>
+    <!-- ViewsMealPlanPage.swift:152. OWNER REVIEW -->
+    <string name="plan_cook_nothing">That recipe has no steps to follow, or can\'t be opened now.</string>
+    <!-- ViewsMealPlanPage.swift:153. OWNER REVIEW -->
+    <string name="plan_cook_left_out">A recipe that can\'t be opened, or has no steps, was left out.</string>
     <!-- ViewsMealSheets.swift:20. OWNER REVIEW -->
     <string name="meal_breakfast">Breakfast</string>
     <!-- ViewsMealSheets.swift:21. OWNER REVIEW -->

@@ -96,7 +96,7 @@ class RecipeScreenshotTest(
     @Test
     fun page() =
         capture("recipe-page") {
-            RecipeContent(RecipeUi(soup.name, mine = soup, document = document), 6, {}, {}, {}, {}, {}, {}, {}, {})
+            RecipeContent(RecipeUi(soup.name, mine = soup, document = document), 6, {}, {}, {}, {}, {}, {}, {}, {}, {})
         }
 
     @Test

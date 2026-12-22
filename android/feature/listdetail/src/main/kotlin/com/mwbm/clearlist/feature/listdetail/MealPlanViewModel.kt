@@ -7,11 +7,17 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.MealPlanner
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.core.featureslogic.CookingDish
+import com.mwbm.clearlist.core.featureslogic.CookingRequest
 import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.featureslogic.ListMember
+import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.featureslogic.MealWeek
+import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
+import com.mwbm.clearlist.core.featureslogic.document
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.Recipe
@@ -47,6 +53,8 @@ internal data class PlanMeal(
     val cook: AssignablePerson? = null,
     /** The author's choice for a recipe on this shared plan; null when the link isn't one of theirs on the server. */
     val share: RecipeWire.Share? = null,
+    /** Its recipe has steps to follow, as far as this device knows: someone else's is read when it is opened. */
+    val canCook: Boolean = false,
 ) {
     val id: UUID get() = meal.item.id
 }
@@ -64,7 +72,15 @@ internal data class PlanUi(
     val shoppingLists: List<ClearList>,
     val canEdit: Boolean,
     val failure: String? = null,
+    /** Today's uneaten meals that can be cooked, whichever week is shown. */
+    val cookToday: List<PlanMeal> = emptyList(),
+    /** Cooking is being opened. */
+    val opening: Boolean = false,
+    val cookingProblem: CookingProblem? = null,
 )
+
+/** Why cooking didn't open with every meal asked for. */
+internal enum class CookingProblem { NOTHING_TO_FOLLOW, LEFT_OUT }
 
 /** A week's meal plan (iOS `MealPlanPage` and `MealSheet`, ViewsMealPlanPage.swift and ViewsMealSheets.swift). */
 @HiltViewModel(assistedFactory = MealPlanViewModel.Factory::class)
@@ -77,6 +93,7 @@ public class MealPlanViewModel
         private val engine: SharedListSyncEngine,
         private val auth: AuthClient,
         private val clock: Clock,
+        private val cooking: CookingLauncher,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -89,6 +106,12 @@ public class MealPlanViewModel
 
         private val anchor = MutableStateFlow(today())
         private val failure = MutableStateFlow<String?>(null)
+        private val opening = MutableStateFlow(Opening())
+
+        private data class Opening(
+            val busy: Boolean = false,
+            val problem: CookingProblem? = null,
+        )
 
         private fun today(): LocalDate = LocalDate.now(clock)
 
@@ -116,7 +139,8 @@ public class MealPlanViewModel
                     People(household, members[planId].orEmpty().map { ListMember(it.userId, it.role, it.displayName) })
                 },
                 combine(anchor, failure, ::Shown),
-            ) { (lists, items), server, people, shown ->
+                opening,
+            ) { (lists, items), server, people, shown, opened ->
                 val plan = lists.firstOrNull { it.id == planId } ?: return@combine null
                 val all = items[plan.key].orEmpty()
                 val known = MealPlanner.Server(server.links[planId], server.recipes[planId].orEmpty())
@@ -131,10 +155,11 @@ public class MealPlanViewModel
                         auth.currentUserId?.lowercase(),
                         engine.myName,
                     )
-                val meals =
+                val today = MealWeek.day(today())
+                val planned =
                     MealPlanner
                         .meals(all)
-                        .filter { it.meal.date in days }
+                        .filter { it.meal.date in days || it.meal.date == today }
                         .map { meal ->
                             val source = MealPlanner.source(plan, meal.meal, known, recipes)
                             val cook = meal.item.assigneeKey?.let { key -> assignable.firstOrNull { it.id == key } }
@@ -143,20 +168,103 @@ public class MealPlanViewModel
                                     .firstOrNull { it.mine && it.linkId.toString() == meal.meal.link }
                                     ?.share
                                     ?.takeIf { links.isShared(plan) }
-                            PlanMeal(meal, MealPlanner.title(meal, source), source, cook, share)
+                            PlanMeal(meal, MealPlanner.title(meal, source), source, cook, share, canCook(source))
                         }
                 val shopping = MealPlanner.shoppingListIds(plan, known)
                 PlanUi(
                     plan = plan,
                     days = days,
-                    today = MealWeek.day(today()),
-                    meals = meals,
+                    today = today,
+                    meals = planned.filter { it.meal.meal.date in days },
                     people = assignable,
                     shoppingLists = shopping.mapNotNull { id -> lists.firstOrNull { it.id == id && !it.isArchived } },
                     canEdit = planner.canEdit(plan),
                     failure = shown.failure,
+                    cookToday = planned.filter { it.meal.meal.date == today && !it.meal.item.isChecked && it.canCook },
+                    opening = opened.busy,
+                    cookingProblem = opened.problem,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(RECIPE_SUBSCRIBED_MILLIS), null)
+
+        private fun canCook(source: MealPlanner.Source): Boolean =
+            when (source) {
+                is MealPlanner.Source.Mine -> {
+                    source.recipe.document
+                        ?.steps
+                        ?.isNotEmpty() == true
+                }
+
+                is MealPlanner.Source.Shared -> {
+                    true
+                }
+
+                MealPlanner.Source.None, MealPlanner.Source.Unavailable -> {
+                    false
+                }
+            }
+
+        /** Today's meals at [slot], to be ready together. */
+        internal fun cookToday(slot: MealShopping.Slot) {
+            cook(
+                state.value
+                    ?.cookToday
+                    .orEmpty()
+                    .filter { it.meal.meal.slot == slot },
+            )
+        }
+
+        internal fun cookMeal(itemId: UUID) {
+            cook(listOfNotNull(meal(itemId)?.takeIf { it.canCook }))
+        }
+
+        /** Opens cooking with these meals (iOS `MealPlanPage.cook`). A shared plan is cooked together. */
+        private fun cook(meals: List<PlanMeal>) {
+            val plan = plan ?: return
+            if (meals.isEmpty() || opening.value.busy) return
+            opening.value = Opening(busy = true)
+            viewModelScope.launch {
+                val dishes =
+                    meals.mapNotNull { meal ->
+                        document(meal.source)
+                            ?.takeIf { it.steps.isNotEmpty() }
+                            ?.let { CookingDish(it, meal.meal.meal.servings) }
+                    }
+                opening.value =
+                    Opening(
+                        problem =
+                            when {
+                                dishes.isEmpty() -> CookingProblem.NOTHING_TO_FOLLOW
+                                dishes.size < meals.size -> CookingProblem.LEFT_OUT
+                                else -> null
+                            },
+                    )
+                if (dishes.isNotEmpty()) cooking.open(CookingRequest(dishes, planId = plan.id))
+            }
+        }
+
+        private suspend fun document(source: MealPlanner.Source): RecipeDocument? =
+            when (source) {
+                is MealPlanner.Source.Mine -> {
+                    source.recipe.document
+                }
+
+                is MealPlanner.Source.Shared -> {
+                    try {
+                        links.recipes
+                            .read(source.recipeId)
+                            .document
+                            ?.let(RecipeDocument::decode)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+
+                MealPlanner.Source.None, MealPlanner.Source.Unavailable -> {
+                    null
+                }
+            }
 
         /** The page appeared: what the plan's members may open is read. */
         internal fun shown() {

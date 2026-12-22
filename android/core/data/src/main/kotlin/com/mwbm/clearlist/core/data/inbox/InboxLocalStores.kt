@@ -41,9 +41,10 @@ public interface RecipeStore {
 
     /**
      * Takes every recipe off its list, so deleting a list keeps its recipes: V2's library (docs/clearlist-v2/ARCHITECTURE.md
-     * A6; iOS `RecipeLibrary.adopt`). For V2 only, when the app starts. Returns how many moved.
+     * A6; iOS `RecipeLibrary.adopt`). For V2 only, when the app starts. One on a list [accountScope] can't see stays there:
+     * away from it, nothing would say whose it is. Returns how many moved.
      */
-    public suspend fun adopt(): Int
+    public suspend fun adopt(accountScope: String): Int
 }
 
 private val MAPS = MapSerializer(String.serializer(), MapSerializer(String.serializer(), String.serializer()))

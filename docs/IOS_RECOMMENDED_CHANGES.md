@@ -123,6 +123,8 @@ Three link losses were fixed on iOS on 22 December 2026, before any release. One
 
 - **The shopping preview doesn't say a list is shared.** `ViewsShoppingSheet.swift:80` says only "Nothing changes until you tap the button." Android adds "Others on this list will see these changes." when the chosen list is shared.
 
+- **A meal that can't be cooked says nothing when nothing is planned today.** `MealPlanPage.cookingSection` (`ViewsMealPlanPage.swift`) shows `cookingError` only as the footer of today's buttons, so "Start Cooking" on another day's meal can fail silently. Android shows the message whether or not there is a button.
+
 ## Not recommended
 
 - **Speech that stops after a pause:** Android's speech recogniser ends a session after a pause, where iOS listens until the mic is tapped. iOS's behaviour is the better one; Android is limited by its recogniser.

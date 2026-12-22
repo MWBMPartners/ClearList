@@ -32,6 +32,7 @@ import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.featureslogic.MealShopping
 import java.util.UUID
 
 /** What the plan page's buttons do. */
@@ -49,6 +50,8 @@ internal class PlanActions(
     val onRemove: (UUID) -> Unit,
     val onOpenList: (UUID) -> Unit,
     val onShopping: () -> Unit,
+    val onCookToday: (MealShopping.Slot) -> Unit = {},
+    val onCookMeal: (UUID) -> Unit = {},
 )
 
 /**
@@ -93,6 +96,8 @@ internal fun MealPlanDestination(
             onRemove = { removing = it.toString() },
             onOpenList = onOpenList,
             onShopping = { shopping = true },
+            onCookToday = viewModel::cookToday,
+            onCookMeal = viewModel::cookMeal,
         ),
         modifier,
     )
@@ -192,8 +197,36 @@ internal fun MealPlanContent(
                 }
             }
         }
-        // COOKING ENTRY (plan page): "Start cooking" / "Cooking together" goes here, between the week and its days. Whoever
-        // builds cooking adds its item here, from `ui.meals` (each with its recipe's source). Nothing shows yet.
+        // A button for each time of day with something to cook today: its dishes are cooked to be ready together.
+        for (slot in MealShopping.Slot.entries.filter { slot -> ui.cookToday.any { it.meal.meal.slot == slot } }) {
+            item(key = "cook-${slot.id}") {
+                RecipeAction(
+                    if (slot == MealShopping.Slot.OTHER) {
+                        stringResource(R.string.plan_cook_meal)
+                    } else {
+                        stringResource(R.string.plan_cook_slot, slotTitle(slot))
+                    },
+                    "frying.pan",
+                    { actions.onCookToday(slot) },
+                    Modifier.testTag("plan-cook-${slot.id}"),
+                    enabled = !ui.opening,
+                )
+            }
+        }
+        ui.cookingProblem?.let { problem ->
+            item(key = "cooking-problem") {
+                BasicText(
+                    stringResource(
+                        when (problem) {
+                            CookingProblem.NOTHING_TO_FOLLOW -> R.string.plan_cook_nothing
+                            CookingProblem.LEFT_OUT -> R.string.plan_cook_left_out
+                        },
+                    ),
+                    Modifier.testTag("plan-cooking-problem"),
+                    style = appText(13f, WarningText.color()),
+                )
+            }
+        }
         for (day in ui.days) {
             val meals = ui.meals.filter { it.meal.meal.date == day }
             item(key = "day-$day") {
@@ -264,6 +297,7 @@ private fun MealRow(
         }
     val eaten = stringResource(R.string.plan_eaten).takeIf { meal.meal.item.isChecked }
     val detail = listOfNotNull(slotTitle(planned.slot), servings, cook, eaten).joinToString(" · ")
+    val start = stringResource(R.string.recipe_start_cooking)
     val change = stringResource(R.string.plan_change)
     val earlier = stringResource(R.string.plan_earlier)
     val later = stringResource(R.string.plan_later)
@@ -282,7 +316,8 @@ private fun MealRow(
                     menu,
                     onDismiss = { menu = false },
                     entries =
-                        listOf(
+                        listOfNotNull(
+                            MenuEntry(start, "frying.pan") { actions.onCookMeal(meal.id) }.takeIf { meal.canCook },
                             MenuEntry(change, "pencil") { actions.onOpenMeal(meal.id) },
                             MenuEntry(earlier, "arrow.up") { actions.onMoveDay(meal.id, -1) },
                             MenuEntry(later, "arrow.down") { actions.onMoveDay(meal.id, 1) },

@@ -29,12 +29,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.featureslogic.CookingDish
+import com.mwbm.clearlist.core.featureslogic.CookingRequest
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.RecipeLineText
 import com.mwbm.clearlist.core.featureslogic.RecipeMath
@@ -105,6 +108,7 @@ public class RecipeViewModel
         engine: SharedListSyncEngine,
         private val auth: AuthClient,
         private val clock: Clock,
+        private val cooking: CookingLauncher,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -186,6 +190,12 @@ public class RecipeViewModel
             } catch (_: Exception) {
                 // Offline: it goes the next time the recipe is opened or saved.
             }
+        }
+
+        /** Opens cooking with this recipe for [servings], null as written; someone else's too. */
+        internal fun startCooking(servings: Int?) {
+            val document = state.value?.document?.takeIf { it.steps.isNotEmpty() } ?: return
+            cooking.open(CookingRequest(listOf(CookingDish(document, servings))))
         }
 
         internal fun toggleFavourite() {
@@ -270,6 +280,7 @@ public fun RecipeScreen(
         onAddIngredients = { adding = true },
         onAddToPlan = { planning = true },
         onResolve = viewModel::resolve,
+        onStartCooking = { viewModel.startCooking(wanted) },
         modifier = modifier,
     )
     val document = ui.document
@@ -316,6 +327,7 @@ internal fun RecipeContent(
     onAddIngredients: () -> Unit,
     onAddToPlan: () -> Unit,
     onResolve: (Boolean) -> Unit,
+    onStartCooking: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val favourite = stringResource(R.string.recipes_favourite)
@@ -362,7 +374,18 @@ internal fun RecipeContent(
         when {
             ui.gone ->
                 item { RecipeNotice(stringResource(R.string.recipe_gone_title), stringResource(R.string.recipe_gone_body)) }
-            document != null -> recipeBody(ui, document, wanted ?: document.servings, onWanted, onAddIngredients, onAddToPlan, onResolve)
+            document != null -> {
+                recipeBody(
+                    ui,
+                    document,
+                    wanted ?: document.servings,
+                    onWanted,
+                    onAddIngredients,
+                    onAddToPlan,
+                    onResolve,
+                    onStartCooking,
+                )
+            }
             ui.unreadable != null ->
                 item {
                     val why =
@@ -389,6 +412,7 @@ private fun LazyListScope.recipeBody(
     onAddIngredients: () -> Unit,
     onAddToPlan: () -> Unit,
     onResolve: (Boolean) -> Unit,
+    onStartCooking: () -> Unit,
 ) {
     ui.failure?.let { failure ->
         item(key = "failure") {
@@ -427,8 +451,17 @@ private fun LazyListScope.recipeBody(
             )
         }
     }
-    // COOKING ENTRY (recipe page): "Start cooking" goes here, under the actions and above the ingredients. Whoever builds
-    // cooking adds its item here; `document` and `servings` are the dish and how many it is for. Nothing shows yet.
+    // A recipe with no steps has nothing to follow.
+    if (document.steps.isNotEmpty()) {
+        item(key = "start-cooking") {
+            RecipeAction(
+                stringResource(R.string.recipe_start_cooking),
+                "frying.pan",
+                onStartCooking,
+                Modifier.testTag("recipe-start-cooking"),
+            )
+        }
+    }
     item(key = "ingredients-title") { StyleSectionTitle(stringResource(R.string.recipe_ingredients), Modifier.padding(top = 8.dp)) }
     if (document.ingredients.isEmpty()) {
         item { RecipeCard { BasicText(stringResource(R.string.recipe_no_ingredients), style = recipeSecondary()) } }

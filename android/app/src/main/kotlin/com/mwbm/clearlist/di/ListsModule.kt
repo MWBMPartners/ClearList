@@ -73,7 +73,7 @@ object ListsModule {
     fun recipeAdoption(
         v2: V2Switch,
         recipes: RecipeStore,
-    ): RecipeAdoption = RecipeAdoption(v2, recipes)
+    ): RecipeAdoption = RecipeAdoption(v2, recipes) { auth.accountScope }
 
     /** Groups: creating, filling, sharing and deleting them, and the List Rules (docs/groups/DESIGN.md §5.2). */
     @Provides
