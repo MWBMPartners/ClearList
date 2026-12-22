@@ -39,6 +39,7 @@ struct ProjectPage: View {
     @State private var showAsList = false
     @State private var detailItem: ListItem?
     @State private var opened: ClearList?
+    @State private var openedRecipe: LinkRow?
     @State private var errorText: String?
 
     private var store: ProjectLinkStore { engine.projectLinks }
@@ -54,7 +55,7 @@ struct ProjectPage: View {
 
     // MARK: Links
 
-    private struct LinkRow: Identifiable {
+    private struct LinkRow: Identifiable, Hashable {
         var id: UUID
         var role: ProjectRole
         /// Nil for a private link: nothing else is shown.
@@ -62,6 +63,7 @@ struct ProjectPage: View {
         var emoji: String = "🔒"
         var note: String = ""
         var list: ClearList? = nil
+        var recipeID: UUID? = nil
     }
 
     private func visibleList(_ id: UUID?) -> ClearList? {
@@ -75,7 +77,8 @@ struct ProjectPage: View {
             case .gone: LinkRow(id: link.id, role: link.role, name: "Deleted item", emoji: "🗑️")
             case .open: LinkRow(id: link.id, role: link.role, name: link.name ?? "Item", emoji: link.emoji ?? "🔗",
                                 note: link.kind.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "",
-                                list: link.kind == "recipe" ? nil : visibleList(link.targetID))
+                                list: link.kind == "recipe" ? nil : visibleList(link.targetID),
+                                recipeID: link.kind == "recipe" ? link.targetID : nil)
             }
         }
         let local: [LinkRow] = project.localProjectLinks.map { link in
@@ -90,7 +93,7 @@ struct ProjectPage: View {
                     return LinkRow(id: link.id, role: link.role, name: "Deleted item", emoji: "🗑️")
                 }
                 return LinkRow(id: link.id, role: link.role, name: recipe.name, emoji: "📖", note: "Recipe" + device,
-                               list: visibleList(recipe.list?.id))
+                               recipeID: recipe.id)
             }
         }
         return server + local
@@ -146,6 +149,13 @@ struct ProjectPage: View {
         }
         .navigationDestination(isPresented: $showAsList) { ListDetailView(list: project) }
         .navigationDestination(item: $opened) { ListDestination(list: $0, onOpen: onOpen) }
+        .navigationDestination(item: $openedRecipe) { row in
+            if let recipe = recipes.first(where: { $0.id == row.recipeID }) {
+                RecipePage(subject: .mine(recipe))
+            } else if let id = row.recipeID {
+                RecipePage(subject: .shared(recipeID: id, name: row.name ?? "Recipe"))
+            }
+        }
         .task(id: project.isSharedRemotely) {
             guard store.isShared(project) else { return }
             await store.uploadPending(project)
@@ -426,7 +436,9 @@ struct ProjectPage: View {
         let title = row.name ?? "Private item"
         let detail = row.name == nil ? "" : [row.role.title, row.note].filter { !$0.isEmpty }.joined(separator: " · ")
         return HStack(spacing: 8) {
-            Button { opened = row.list } label: {
+            Button {
+                if row.recipeID != nil { openedRecipe = row } else { opened = row.list }
+            } label: {
                 HStack(spacing: 12) {
                     Text(row.emoji).appFont(size: 20).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
@@ -439,7 +451,7 @@ struct ProjectPage: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(row.list == nil)
+            .disabled(row.list == nil && row.recipeID == nil)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(row.name == nil ? "project-link-private" : "project-link-\(title)")
             if canEdit {

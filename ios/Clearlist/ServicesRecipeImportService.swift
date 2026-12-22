@@ -101,6 +101,17 @@ struct RecipeImportService {
 
     /// Fetch a URL and extract Schema.org Recipe JSON-LD data.
     static func importRecipe(from urlString: String) async throws -> ParsedRecipe {
+        let html = try await fetchHTML(from: urlString)
+        for block in extractJSONLD(from: html) {
+            if let recipe = parseRecipeFromJSONLD(block, sourceURL: urlString) {
+                return recipe
+            }
+        }
+        throw RecipeImportError.noRecipeFound
+    }
+
+    /// The page at a link, fetched safely.
+    static func fetchHTML(from urlString: String) async throws -> String {
         // SSRF guard: only fetch https public hosts. A user-supplied URL (or a
         // redirect from one) must not be able to reach http://, localhost, the
         // link-local metadata address, or an internal/private network.
@@ -143,15 +154,7 @@ struct RecipeImportService {
             throw RecipeImportError.parsingFailed
         }
 
-        let jsonLDBlocks = extractJSONLD(from: html)
-
-        for block in jsonLDBlocks {
-            if let recipe = parseRecipeFromJSONLD(block, sourceURL: urlString) {
-                return recipe
-            }
-        }
-
-        throw RecipeImportError.noRecipeFound
+        return html
     }
 
     // MARK: - JSON-LD Extraction

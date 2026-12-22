@@ -17,7 +17,7 @@ import Testing
 @Suite struct RecipeLibraryTests {
     private static let models: [any PersistentModel.Type] = [ClearList.self, ListItem.self, Recipe.self, StoreLayout.self]
     /// What Phase 6 added. Everything else in the three models is as a released app has it.
-    private static let added = ["ListItem": ["mealJSON", "mealShoppingJSON"], "Recipe": ["documentJSON", "sharedRevision"]]
+    private static let added = ["ListItem": ["mealJSON", "mealShoppingJSON"], "Recipe": ["documentJSON", "sharedRevision", "isFavourite", "tagsJSON", "notes"]]
 
     /// A store file as a released app leaves it, with a list, two items, its recipe and an inbox recipe: written by
     /// today's models, then taken back to the layout without what Phase 6 added. (A second set of model classes would do it
@@ -87,6 +87,7 @@ import Testing
         let found = try recipes(context)
         #expect(found.map(\.name) == ["Inbox soup", "Pie"] && found.map(\.list?.name) == [nil, "Dinner"])
         #expect(found.allSatisfy { $0.ingredientsJSON == #"["200 g pasta","2 leeks"]"# && $0.documentJSON == nil && $0.sharedRevision == nil })
+        #expect(found.allSatisfy { !$0.isFavourite && $0.tagsJSON == nil && $0.notes == nil })
 
         // The new fields are kept, with what was there.
         let meal = PlannedMeal(date: "2026-12-26", slot: .dinner, servings: 6)

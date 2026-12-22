@@ -23,10 +23,11 @@ import SwiftUI
 enum InboxDestination {
     case list(UUID)
     case receipt(Receipt)
+    case recipe(Recipe)
 
     var buttonTitle: String {
         switch self {
-        case .list: return "Open"
+        case .list, .recipe: return "Open"
         case .receipt: return "Open Receipt"
         }
     }
@@ -53,7 +54,11 @@ enum InboxDestination {
             if let receipt = (try? context.fetch(FetchDescriptor<Receipt>(predicate: #Predicate { $0.id == id })))?.first { return .receipt(receipt) }
         case "recipe.create":
             guard let id = uuid(ids?["recipe"]) else { return nil }
-            if let list = (try? context.fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })))?.first?.list { return .list(list.id) }
+            if let recipe = Recipe.find(id, in: context) {
+                // V2's library keeps a recipe off every list, so it opens its own page.
+                if V2Flags.shell() { return .recipe(recipe) }
+                if let list = recipe.list { return .list(list.id) }
+            }
         case "list.add_link":
             if let id = uuid(ids?["item"]), let list = item(id)?.list { return .list(list.id) }
         case "trip.update_plans", "trip.cancel_plans":
@@ -76,6 +81,7 @@ struct InboxRowView: View {
     /// Opens a list or trip on Home (the sheet closes first).
     let openList: (UUID) -> Void
     let openReceipt: (Receipt) -> Void
+    var openRecipe: (Recipe) -> Void = { _ in }
 
     @Environment(\.modelContext) private var modelContext
     @State private var original: InboxOriginalFile?
@@ -394,6 +400,7 @@ struct InboxRowView: View {
                     switch destination {
                     case .list(let list): openList(list)
                     case .receipt(let receipt): openReceipt(receipt)
+                    case .recipe(let recipe): openRecipe(recipe)
                     }
                 }
                 .buttonStyle(.bordered)
