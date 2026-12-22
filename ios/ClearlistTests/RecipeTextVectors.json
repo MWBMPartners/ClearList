@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "name": "headings, bullets, numbers and servings",
+      "text": "Tomato soup\nServes 4\n\nIngredients:\n- 400 g tomatoes\n• 1 onion\nsalt\n\nMethod\n1. Chop the onion.\n2) Simmer for 20 minutes.",
+      "title": "Tomato soup",
+      "servings": 4,
+      "ingredients": ["400 g tomatoes", "1 onion", "salt"],
+      "steps": ["Chop the onion.", "Simmer for 20 minutes."]
+    },
+    {
+      "name": "no headings: amounts are ingredients",
+      "text": "Pancakes\n100g flour\n2 eggs\n300 ml milk\nWhisk everything together until smooth.\n1. Fry in a hot pan.",
+      "title": "Pancakes",
+      "servings": null,
+      "ingredients": ["100g flour", "2 eggs", "300 ml milk"],
+      "steps": ["Whisk everything together until smooth.", "Fry in a hot pan."]
+    },
+    {
+      "name": "a range of servings is left unknown",
+      "text": "Stew\nServes 4-6\nIngredients\n1 kg potatoes",
+      "title": "Stew",
+      "servings": null,
+      "ingredients": ["1 kg potatoes"],
+      "steps": []
+    }
+  ]
+}
