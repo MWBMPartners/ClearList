@@ -263,6 +263,11 @@ nonisolated enum NativeCommand {
 
     // MARK: - The reader
 
+    /// Lower case, without accents, emoji or punctuation: how names are compared here and in `AskContext`.
+    static func folded(_ text: String) -> String { Reader.fold(text) }
+    /// `folded`, less a leading "the", "my" or "our".
+    static func bareFolded(_ text: String) -> String { Reader.bare(Reader.fold(text)) }
+
     private nonisolated struct Reader {
         let input: Input
         let us: Bool
