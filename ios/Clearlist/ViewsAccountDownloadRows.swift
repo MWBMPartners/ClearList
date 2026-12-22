@@ -3,21 +3,27 @@
 //  Clearlist
 //
 //  Settings ▸ Account ▸ Download My Data (GDPR E-01; owner decision 12-18: the row sits in Account, beside Delete Account,
-//  because it exports the whole account, the Smart Inbox included). One zip: the account export, the Smart Inbox export
-//  and a README (`InboxDataModel.export`, ServicesInboxExport.swift), offered through the share sheet. Shown to every
+//  because it exports the whole account, the Smart Inbox included). One zip: the account export, the Smart Inbox export,
+//  in V2 the on-device file (`ServicesDeviceExport.swift`), and a README (`InboxDataModel.export`, ServicesInboxExport.swift), offered through the share sheet. Shown to every
 //  signed-in person; "Delete Smart Inbox Data" stays in Settings ▸ Smart Inbox.
 //
 //  Identifiers: `account-download-my-data`, `account-download-my-data-note`.
 //
 
+import SwiftData
 import SwiftUI
 
 struct AccountDownloadRows: View {
     @State private var data = InboxDataModel()
+    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         Group {
-            Button { Task { await data.export() } } label: {
+            Button {
+                let context = modelContext
+                data.deviceData = V2Flags.shell() ? { try DeviceExport.json(in: context) } : nil
+                Task { await data.export() }
+            } label: {
                 // OWNER REVIEW: row title (was "Export Smart Inbox Data").
                 Label("Download My Data", systemImage: "square.and.arrow.up")
             }

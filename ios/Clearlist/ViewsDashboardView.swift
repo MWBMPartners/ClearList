@@ -190,15 +190,18 @@ struct DashboardView: View {
             // OWNER REVIEW.
             CompactQuickAdd(lists: writable, targetID: $quickAddListID, fallback: fallback, prompt: "Add or ask anything…",
                             fieldLabel: "Add or ask anything",
-                            onAsk: ask.available ? { ask.ask($0, actions: actions) } : nil) { text, list in
-                let taken = ask.submit(text, to: list, actions: actions)
-                if let id = ask.takeOpenRequest() { open(id) }
-                return taken
-            }
+                            onAsk: ask.available ? { ask.ask($0, actions: actions) } : nil, dictates: true,
+                            onAddSpoken: { submit($0, to: $1, spoken: true) }) { submit($0, to: $1) }
             if let card = ask.card {
                 AskCommandCardView(card: card) { press($0, writable: writable, fallback: fallback) }
             }
         }
+    }
+
+    private func submit(_ text: String, to list: ClearList, spoken: Bool = false) -> Bool {
+        let taken = ask.submit(text, to: list, spoken: spoken, actions: actions)
+        if let id = ask.takeOpenRequest() { open(id) }
+        return taken
     }
 
     private var actions: AskActions { AskActions(context: modelContext, smartSuggestions: smartSuggestions) }

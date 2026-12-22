@@ -56,13 +56,15 @@ final class AskHome {
 
     // MARK: The box
 
-    /// Return in the box. True clears the field.
-    func submit(_ text: String, to list: ClearList, actions: AskActions) -> Bool {
+    /// Return in the box. True clears the field. `spoken`: dictated words that are no command are each an item, as
+    /// dictation on a list adds them.
+    func submit(_ text: String, to list: ClearList, spoken: Bool = false, actions: AskActions) -> Bool {
         let input = actions.commandInput(text, defaultListID: list.id)
         let outcome = NativeCommand.read(input)
         switch AskRouting.route(text, outcome, askAvailable: available) {
         case .add:
-            return addPlain(text, to: list, actions: actions)
+            return spoken ? addPlain(ItemNameSplitting.names(in: text), to: list, actions: actions)
+                : addPlain(text, to: list, actions: actions)
         case .ask:
             return ask(text, actions: actions)
         case .command(let outcome):
@@ -73,10 +75,14 @@ final class AskHome {
     }
 
     /// Quick add, as it has always worked (F3 §1: a typed amount), with an Undo.
-    func addPlain(_ text: String, to list: ClearList, actions: AskActions) -> Bool {
-        guard let item = ListDetailView.addItem(named: text, to: list, smartSuggestions: actions.smartSuggestions, in: actions.context)
-        else { return false }
-        let change = actions.added([item], to: list)
+    func addPlain(_ text: String, to list: ClearList, actions: AskActions) -> Bool { addPlain([text], to: list, actions: actions) }
+
+    private func addPlain(_ names: [String], to list: ClearList, actions: AskActions) -> Bool {
+        let items = names.compactMap {
+            ListDetailView.addItem(named: $0, to: list, smartSuggestions: actions.smartSuggestions, in: actions.context)
+        }
+        guard !items.isEmpty else { return false }
+        let change = actions.added(items, to: list)
         show(AskCommandCard(title: change.message, buttons: [.init(title: "Open", press: .open(list.id)), .init(title: "Undo", press: .undo)],
                             undo: change.undo))
         return true
