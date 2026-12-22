@@ -64,3 +64,9 @@ val commandVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistT
 tasks.withType<Test>().configureEach {
     inputs.file(commandVectors).withPropertyName("nativeCommandVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// AskContextVectorsTest runs iOS's vectors for what goes with a question to Ask ClearList: an edit there reruns it.
+val askVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/AskContextVectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(askVectors).withPropertyName("askContextVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

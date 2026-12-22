@@ -396,8 +396,8 @@ public object NativeCommand {
             Character.COMBINING_SPACING_MARK,
         ).map { it.toInt() }.toSet()
 
-    /** Lower case, without accents, emoji or punctuation. */
-    private fun fold(text: String): String {
+    /** Lower case, without accents, emoji or punctuation: how names are compared here and in [AskContext]. */
+    internal fun fold(text: String): String {
         val out = StringBuilder()
         Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).codePoints().forEach { c ->
             when {
@@ -416,7 +416,7 @@ public object NativeCommand {
         return folded.ifEmpty { spaced(text.lowercase()).joinToString(" ") }
     }
 
-    private fun bare(folded: String): String {
+    internal fun bare(folded: String): String {
         for (lead in listOf("the ", "my ", "our ")) {
             if (folded.startsWith(lead) && folded.length > lead.length) return folded.drop(lead.length)
         }
