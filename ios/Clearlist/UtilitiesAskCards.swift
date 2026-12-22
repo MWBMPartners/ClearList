@@ -370,6 +370,9 @@ nonisolated struct AskAppliedLedger {
         guard !contains(approval) else { return }
         defaults.set(Array((keys + [approval]).suffix(Self.limit)), forKey: key)
     }
+
+    /// The change wasn't made after all, so the approval can be used again.
+    func remove(_ approval: String) { defaults.set(keys.filter { $0 != approval }, forKey: key) }
 }
 
 // MARK: - Commands in words
