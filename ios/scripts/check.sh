@@ -59,6 +59,9 @@ run_check() {
 # The widget logic on macOS, with no simulator (docs/widgets/DESIGN.md W43): every case in ClearlistTests/WidgetVectors.json.
 run_check widget-logic bash "$ios_root/scripts/check-widgets.sh"
 
+# The project summary on macOS, with no simulator: every case in ClearlistTests/ProjectVectors.json.
+run_check project-logic bash "$ios_root/scripts/check-projects.sh"
+
 # Every widget and Live Activity #Preview, and the in-app gallery, compile; no simulator is booted.
 run_check widget-debug-build xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
