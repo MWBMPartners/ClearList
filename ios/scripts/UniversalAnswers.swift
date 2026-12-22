@@ -294,7 +294,7 @@ enum ItemDetailsAnswer {
         if let text = input["text"] as? String {
             var only = ItemFacts()
             if let value = Layout.guessKind(text, decoded(input["writing"], Layout.Writing.self)!) {
-                only.fields = [ItemFacts.Field(id: "f", label: "L", kind: value.kind, value: value, basis: .you)]
+                only.fields = [ItemFacts.Field(id: "f1", label: "L", kind: value.kind, value: value, basis: .you)]
                 var guess = encoded(ItemFacts.shown(only.fields[0])) as! [String: Any]
                 if case .date(let when) = value { guess["start"] = when.start }
                 out["guess"] = guess

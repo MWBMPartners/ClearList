@@ -500,9 +500,161 @@ def change(r):
             "cancelled": maybe(r, lambda: r.random() < 0.3, 0.5), "cancels": maybe(r, lambda: r.random() < 0.3, 0.5)}
 
 
+# Things of any kind: details as they are stored, most of them right and some not.
+LABELS = ["Glaze", "glaze", "GLAZE", "Height", "Price", "Notes", "Straße", "الطول", "高さ", "★", "Place", "Link", "Date"]
+CONCEPTS = ["workshop", "Workshops", "ceramics", "glaze", "outdoor", "陶芸教室", "陶芸", "ورشة", "TV", "x", "2027", "the", "", "canal paddle", "paddle"]
+URLS = ["https://a.test", "https://a.test/x", "HTTP://B.test:80/?q=1", "https://u@a.test", "ftp://a.test", "a.test", "https://", "https://a.test/ x"]
+BASES = ["guessed", "seen", "printed", "checked", "you", "sure", None]
+
+
+def written(r, anchor):
+    text = pick(r, [day(r, anchor, 40), day(r, anchor, 40), day(r, anchor, 40), day(r, anchor, 2)[:7], "2027", "--05-04", "--02-30", "soon"])
+    return text + "T" + clock(r) if len(text) == 10 and r.random() < 0.4 else text
+
+
+def when(r, anchor):
+    return {"start": written(r, anchor), "end": maybe(r, lambda: written(r, anchor), 0.2), "zone": maybe(r, lambda: zone(r), 0.3),
+            "repeats": maybe(r, lambda: {"every": pick(r, [1, 1, 2, 0, 1000]), "unit": pick(r, ["day", "week", "month", "year", "hour"])}, 0.15),
+            "exact": maybe(r, lambda: pick(r, ["day", "minute", "month"]), 0.05)}
+
+
+def value(r, anchor):
+    kind = pick(r, ["text", "number", "money", "flag", "date", "link", "place", "choice", "path"])
+    v = {"text": lambda: {"text": text(r)}, "place": lambda: {"text": text(r)}, "choice": lambda: {"text": text(r, 0.1)}, "path": dict,
+         "number": lambda: {"number": pick(r, ["3", "3.0", "-3", "12.50", "007", "1e5", ".5", "123456789012345", "0"]), "unit": maybe(r, lambda: pick(r, ["cm", "CM", "m", text(r)]), 0.6)},
+         "money": lambda: {"minor": pick(r, [0, 5, -5, 1250, 2500, 2**53 - 1, 2**53]), "currency": pick(r, ["GBP", "GBP", "EUR", "gbp", "£"]), "per": maybe(r, lambda: pick(r, ["night", "Night"]), 0.2)},
+         "flag": lambda: {"flag": r.random() < 0.5}, "date": lambda: when(r, anchor), "link": lambda: {"url": pick(r, URLS)}}[kind]()
+    return {"kind": kind, **v}
+
+
+def details(r, anchor, base=None):
+    def rows(make, most):
+        return maybe(r, lambda: [make() for _ in range(r.randrange(most))], 0.7)
+
+    def row(prefix):
+        return {"id": pick(r, [prefix + str(r.randrange(1, 5)), prefix + str(r.randrange(1, 30)), prefix + "1", "é", None]), "basis": pick(r, BASES),
+                "said": maybe(r, lambda: text(r), 0.2), "later": maybe(r, lambda: {"b": 1, "a": [True]}, 0.05)}
+
+    out = {"v": pick(r, [1] * 40 + [2, "1", None]), "type": maybe(r, lambda: pick(r, CONCEPTS), 0.6), "summary": maybe(r, lambda: text(r), 0.4),
+           "look": maybe(r, lambda: pick(r, ["place", "product", "rocket"]), 0.3), "concepts": maybe(r, lambda: [pick(r, CONCEPTS) for _ in range(r.randrange(6))], 0.7),
+           "fields": rows(lambda: {**row("f"), "label": pick(r, LABELS), **value(r, anchor)}, pick(r, [3, 6, 28])),
+           "dates": rows(lambda: {**row("d"), "role": pick(r, ["starts", "starts", "ends", "bookBy", "cancelBy", "expires", "renews", "issued", "past", "unknown", "odd"]), **when(r, anchor)}, pick(r, [2, 4, 10])),
+           "places": rows(lambda: {**row("p"), "role": pick(r, ["taken", "shows", "event", "odd"]), "name": maybe(r, lambda: text(r)), "address": maybe(r, lambda: text(r), 0.3),
+                                   "lat": maybe(r, lambda: pick(r, [1, 51.5, 91]), 0.4), "lon": maybe(r, lambda: pick(r, [1, -0.5, 181]), 0.4), "accuracy": maybe(r, lambda: 5, 0.3), "at": maybe(r, lambda: "2027-01-01T10:00Z", 0.3)}, 5),
+           "links": rows(lambda: {**row("l"), "url": pick(r, URLS), "from": pick(r, ["printed", "code", "shared", "you", "odd"])}, 7),
+           "status": maybe(r, lambda: {"value": pick(r, ["saved", "todo", "confirmed", "done", "cancelled", "odd"]), "basis": pick(r, BASES)}, 0.5),
+           "source": maybe(r, lambda: {"record": "r1"}, 0.3), "later": maybe(r, lambda: {"x": 1}, 0.05)}
+    if base:
+        for key in ("fields", "dates", "places", "links", "status", "type"):
+            if r.random() < 0.4 and base.get(key):
+                out[key] = base[key]
+    return out
+
+
+def sound(r, anchor, base=None):
+    """Details that can be read."""
+    return {**details(r, anchor, base), "v": 1}
+
+
+def item_facts(r):
+    anchor = pick(r, ANCHORS)
+    base = details(r, anchor)
+    parts = [p + ":" + p[0] + str(n) for p in ("fields", "dates", "places", "links") for n in range(1, 5)] + ["type", "status", "summary"]
+    you = [pick(r, [{"op": "confirm", "text": pick(r, parts)}, {"op": "remove", "text": pick(r, parts)}, {"op": "type", "text": text(r)}, {"op": "link", "text": pick(r, URLS)}]) for _ in range(r.randrange(4))]
+    return {"facts": base, "you": you, "merge": maybe(r, lambda: sound(r, anchor, base), 0.6), "keep": [p for p in parts if r.random() < 0.5],
+            "sort": ["type", "status", "date", "field:glaze", "field:Height", "field:高さ"], "queries": [text(r), "glaze", "2027", "test"],
+            "filters": [{"concepts": [pick(r, CONCEPTS)]}, {"field": pick(r, LABELS), "value": maybe(r, lambda: text(r, 0.1), 0.5)}, {"from": day(r, anchor), "to": day(r, anchor, 30)}]}
+
+
+def item_dates(r):
+    # Not in Havana: Apple's and Java's zone data disagree about its winter from 2027.
+    anchor = pick(r, ANCHORS[:8] + ["2027-12-31", "2027-06-15"])
+    now = day(r, anchor, 45, 0) + "T%02d:%02dZ" % (r.randrange(24), pick(r, [0, 1, 30, 59]))
+    known = sound(r, anchor)
+    if r.random() < 0.7:
+        # Dates still to come that can cause a reminder.
+        known["dates"] = [{"id": "d%d" % n, "basis": pick(r, ["printed", "you"]), "role": pick(r, ["starts", "starts", "ends", "bookBy", "expires", "renews"]), **when(r, now[:10]), "start": day(r, now[:10], 60, 0) + pick(r, ["", "T" + clock(r)])}
+                          for n in range(r.randrange(1, 4))]
+        known["status"] = {"value": pick(r, ["saved", "confirmed", "confirmed", "cancelled"]), "basis": "you"}
+    return {"item": pick(r, ["i", "I", "é"]), "facts": known, "now": now, "since": maybe(r, lambda: day(r, now[:10], 20, 0) + "T10:00Z", 0.6),
+            "zone": pick(r, [z for z in ZONES if z != "America/Havana"]), "closed": maybe(r, lambda: r.random() < 0.3, 0.4),
+            "settings": {"on": r.random() < 0.9, "roles": maybe(r, lambda: ["starts", "expires", "bookBy", "issued", "odd"][:r.randrange(6)], 0.4),
+                         "daysBefore": pick(r, [[1], [0], [7, 1], [1, 1, 30], [], [-1, 3], [400]]), "time": clock(r), "followUps": pick(r, [0, 0, 1, 2, 3, -1]),
+                         "quietFrom": maybe(r, lambda: pick(r, ["22:00", "00:00", clock(r)]), 0.4), "quietTo": maybe(r, lambda: pick(r, ["08:00", "00:00", clock(r)]), 0.4)}}
+
+
+def list_purpose(r):
+    def item():
+        return {"title": text(r, 0.2), "type": maybe(r, lambda: pick(r, CONCEPTS), 0.5), "concepts": [pick(r, CONCEPTS) for _ in range(r.randrange(4))], "chosen": maybe(r, lambda: r.random() < 0.5, 0.5)}
+
+    def meaning():
+        return {"title": maybe(r, lambda: text(r, 0.2)), "type": maybe(r, lambda: pick(r, CONCEPTS), 0.8), "concepts": [pick(r, CONCEPTS) for _ in range(r.randrange(5))],
+                "evidence": pick(r, [b for b in BASES if b]), "confirmed": r.random() < 0.4}
+
+    lists = [{"id": ident(r), "name": text(r, 0.2), "purpose": maybe(r, lambda: pick(r, CONCEPTS), 0.3), "items": [item() for _ in range(r.randrange(5))],
+              "kind": pick(r, ["list", "list", "list", "group", "project", "trip", "odd"]), "groupId": maybe(r, lambda: ident(r), 0.2), "editable": r.random() < 0.9,
+              "archived": r.random() < 0.1, "shared": maybe(r, lambda: r.random() < 0.5, 0.4), "lastUsed": maybe(r, lambda: pick(r, [1, 2, 3]), 0.5)} for _ in range(pick(r, [0, 1, 3, 8]))]
+
+    def target():
+        one = pick(r, lists) if lists and r.random() < 0.9 else {"kind": "list", "id": "gone"}
+        return {"calendar": r.random() < 0.3, "kind": one["kind"], "id": one["id"]} if r.random() < 0.9 else {"calendar": r.random() < 0.7}
+
+    today = day(r, "2027-06-15", 3, 0)
+    main = meaning()
+    dated = r.random() < 0.4
+    return {"lists": lists, "meaning": main, "words": [text(r)], "today": today, "type": pick(r, ["event", "travel", "receipt", "notSure", "odd"]),
+            "sender": maybe(r, lambda: text(r, 0.1), 0.3), "startDate": day(r, today) if dated else None, "startedIn": maybe(r, target, 0.15), "related": maybe(r, target, 0.2),
+            "shape": maybe(r, lambda: {"decision": pick(r, ["joinTrip", "newTrip", "event", "ask"]), "reason": pick(r, ["daysAndPlace", "daysOnly"]), "tripId": maybe(r, lambda: ident(r)), "problems": [],
+                                       "choices": maybe(r, lambda: [{"kind": pick(r, ["joinTrip", "newTrip"]), "tripId": maybe(r, lambda: ident(r))} for _ in range(3)], 0.5)}, 0.3),
+            "rules": [{"origin": pick(r, ["written", "accepted", "odd"]), "type": maybe(r, lambda: pick(r, [main.get("type"), pick(r, CONCEPTS)]), 0.5), "concepts": maybe(r, lambda: [pick(r, main["concepts"] + CONCEPTS)], 0.6),
+                       "sender": maybe(r, lambda: text(r, 0.1), 0.1), "target": target(), "until": maybe(r, lambda: day(r, today), 0.3)} for _ in range(pick(r, [0, 0, 1, 3]))],
+            "learn": maybe(r, lambda: [{"op": pick(r, ["record", "record", "record", "undo", "correct"]), "account": pick(r, ["me", "me", "me", "you"]), "meaning": pick(r, [main, main, meaning()]),
+                                        "choice": target(), "to": target(), "day": day(r, today, 200, 0), "times": pick(r, [1, 3])} for _ in range(r.randrange(1, 5))], 0.5),
+            "kept": [{"id": ident(r) + str(n % 7), "title": "x", "concepts": [pick(r, CONCEPTS) for _ in range(r.randrange(4))], "confirmed": r.random() < 0.9} for n in range(pick(r, [0, 3, 6, 20]))],
+            "dismissed": maybe(r, lambda: [pick(r, CONCEPTS)], 0.2)}
+
+
+def place_match(r):
+    names = ["The Kiln", "Kiln", "Kiln Yard", "Boot", "Boots", "Père’s", "PERES", "مقهى الفخار", "喫茶 陶", "Studio 54", "54", "", "ΟΔΟΣ", "Straße"]
+
+    def point():
+        return {"lat": pick(r, [54.5, 54.5001, 54.501, 54.52, 0, 91, -54.5]), "lon": pick(r, [-3.2, -3.2002, 0, 180, -181])}
+
+    at = 1800000000
+    return {"sign": {"lines": [pick(r, names + [text(r)]) for _ in range(r.randrange(5))], "fix": maybe(r, lambda: {**(point() if r.random() < 0.3 else {"lat": 54.5, "lon": -3.2}), "accuracy": pick(r, [5, 5, 60.5, 100, 100.5, 0, -1]), "at": at + pick(r, [0, 0, 120, -121])}, 0.9),
+                     "takenAt": maybe(r, lambda: at, 0.9), "isCamera": r.random() < 0.9, "isPoster": r.random() < 0.1},
+            "results": [{"id": ident(r), "name": pick(r, names + [text(r)]), "aliases": maybe(r, lambda: [pick(r, names)], 0.2) or [], **(point() if r.random() < 0.5 else {"lat": 54.5001, "lon": -3.2})} for _ in range(r.randrange(6))]}
+
+
+MONTHS = [["January", "Jan"], ["February"], ["March", "Mar"], ["April"], ["May", "mai"], ["June"], ["July"], ["août"], ["Sept"], ["October"], ["مايو"], ["December"]]
+WRITINGS = [{"decimal": d, "group": g, "currency": c, "dateOrder": o, "months": MONTHS, "joins": ["de"], "yes": ["Yes", "Sí"], "no": ["No"], "notUnits": ["th", "pm"],
+             "currencies": [{"code": "GBP", "symbols": ["£"], "digits": 2}, {"code": "USD", "symbols": ["$"], "digits": 2}, {"code": "CAD", "symbols": ["$"], "digits": 2}, {"code": "JPY", "symbols": ["¥", "円"], "digits": 0}, {"code": "KWD", "symbols": ["د.ك"], "digits": 3}]}
+            for d, g, c, o in [(".", ",", "GBP", "dmy"), (",", ".", "USD", "mdy"), (",", "\u202f", "JPY", "ymd"), ("٫", "٬", None, "dmy"), (".", "", "KWD", "dmy"), (".", "’", "GBP", "mdy")]]
+
+
+def item_details(r):
+    anchor = pick(r, ["2027-03-28", "2028-02-29", "2027-12-31"])
+    typed = "".join(pick(r, ["1", "12", "2027", "0", "234", "٣", "５", ".", ",", " ", " ", "\u202f", "’", "/", "-", ":", "£", "$", "GBP", "円", "د.ك", "kg", "m2", "%", "May", "mai", "de", "th", "yes", "https://a.test", "年", "月", "日", "°C", "½", "e\u0301"]) for _ in range(r.randrange(1, 7)))
+    if r.random() < 0.6:
+        d, m, y = str(r.randrange(1, 32)), r.randrange(1, 13), pick(r, ["2027", "2028", "27", "0000"])
+        n = pick(r, ["12", "1,234", "1.234", "1,234.50", "1.234,50", "12.5", "1\u202f234,5", "12,34,567", "٣٫٥", "1’000", "0,5"])
+        c = pick(r, ["£", "$", "¥", "円", "GBP", "KWD", "د.ك", "€", "kg", "m2", "%", "رطل", "ＫＧ", "ft"])
+        typed = pick(r, [d + pick(r, ["/", ".", "-", ". "]) + str(m) + pick(r, ["/", ".", "-", ". "]) + y, y + "-%02d-" % m + d.zfill(2), d + " " + pick(r, MONTHS[m - 1]) + " " + y, pick(r, MONTHS[m - 1]).upper() + " " + pick(r, [d, y]),
+                         y + "年" + str(m) + "月" + d + "日", n + pick(r, ["", " "]) + c, pick(r, ["", "-"]) + c + pick(r, ["", " ", "-"]) + n, c + n + "/" + pick(r, ["night", "h", "2"]), n, d + " " + pick(r, MONTHS[m - 1]) + " de " + y + " " + clock(r)])
+    base = sound(r, anchor)
+    slots = [{"slot": "price", "label": "Price", "value": {"kind": "money", "minor": 1250, "currency": "GBP"}}, {"slot": "link", "label": "Link", "value": {"kind": "link", "url": "https://a.test"}},
+             {"slot": "date", "label": "Date", "value": {"kind": "date", "start": anchor}}, {"slot": "place", "label": "Place", "value": {"kind": "place", "text": "Paris"}}, {"slot": "notes", "label": "Notes", "value": {"kind": "text", "text": "Trip"}}]
+    built = [s if r.random() < 0.5 else {k: s[k] for k in ("slot", "label")} for s in slots if r.random() < 0.7]
+    others = [sound(r, anchor) for _ in range(r.randrange(5))]
+    return {"facts": base, "builtIn": built, "today": day(r, anchor, 30, 0), "largeText": r.random() < 0.2, "text": typed, "writing": pick(r, WRITINGS),
+            "item": base, "others": others, "missing": [pick(r, LABELS), text(r)], "existing": base, "new": sound(r, anchor, base), "choosing": ["fields:f1", "fields:f2", "dates:d1", "places:p1", "status", "type"][:r.randrange(7)],
+            "items": others, "by": pick(r, LABELS), "descending": r.random() < 0.5, "chosen": [pick(r, LABELS) for _ in range(r.randrange(4))]}
+
+
 ENGINES = {"shape": (shape, 20000), "stay": (stay, 6000), "recipe_parse": (recipe_parse, 40000), "recipe_math": (recipe_math, 20000),
            "recipe_combine": (recipe_combine, 10000), "cook": (cook, 12000), "destination": (destination, 15000), "learning": (learning, 8000),
-           "calendar": (calendar, 20000), "tripcopy": (tripcopy, 10000), "triphub": (triphub, 12000), "change": (change, 20000)}
+           "calendar": (calendar, 20000), "tripcopy": (tripcopy, 10000), "triphub": (triphub, 12000), "change": (change, 20000),
+           "item_facts": (item_facts, 15000), "item_dates": (item_dates, 15000), "list_purpose": (list_purpose, 15000), "place_match": (place_match, 20000), "item_details": (item_details, 15000)}
 
 if __name__ == "__main__":
     out, seed, scale = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
