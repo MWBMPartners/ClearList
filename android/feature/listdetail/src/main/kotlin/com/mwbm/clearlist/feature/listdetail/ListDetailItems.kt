@@ -82,6 +82,7 @@ import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.detailStatus
 import com.mwbm.clearlist.core.designsystem.component.detailValue
 import com.mwbm.clearlist.core.designsystem.component.rememberLinkIcon
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -96,7 +97,10 @@ import com.mwbm.clearlist.core.featureslogic.ItemDates
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ItemSection
+import com.mwbm.clearlist.core.featureslogic.ListDetailChoice
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
+import com.mwbm.clearlist.core.featureslogic.ListDetailFilter
+import com.mwbm.clearlist.core.featureslogic.ListDetails
 import com.mwbm.clearlist.core.featureslogic.TickOutcome
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -143,6 +147,19 @@ internal sealed interface ListEntry {
         override val key: Any get() = item.id
     }
 
+    /** A run of items sorted by a detail; the aisles give way to these. */
+    data class RunTitle(
+        val index: Int,
+        val title: ListDetails.Title,
+    ) : ListEntry {
+        override val key: Any get() = "run-$index"
+    }
+
+    /** A filter hides some items; one tap shows them all. */
+    data object ShowingSome : ListEntry {
+        override val key: Any get() = "showing-some"
+    }
+
     /** An aisle being reordered: its rows together, so one can be dragged among the others. */
     data class Reorder(
         val section: ItemSection,
@@ -176,12 +193,22 @@ internal sealed interface ListEntry {
             reordering: Boolean,
             passed: Set<UUID> = emptySet(),
             passedExpanded: Boolean = false,
+            order: DetailOrder? = null,
         ): List<ListEntry> =
             buildList {
                 content.filterEmpty?.let { add(FilterEmpty(it)) }
                 val folded = if (reordering) emptySet() else passed
-                for (all in content.sections) {
-                    val section = if (folded.isEmpty()) all else all.copy(items = all.items.filterNot { it.id in folded })
+                // While rows are dragged they are all there, in their aisles.
+                val detail = order.takeUnless { reordering }
+                val shown = { item: ListItem -> detail?.shows(item) != false }
+                if (detail?.isFiltering == true) add(ShowingSome)
+                val sorted = detail?.runs(content.sections.flatMap { it.items }.filter { it.id !in folded && shown(it) })
+                sorted?.forEachIndexed { run, (title, items) ->
+                    add(RunTitle(run, title))
+                    items.forEachIndexed { index, item -> add(Item(item, RowPosition.of(index, items.size))) }
+                }
+                for (all in if (sorted == null) content.sections else emptyList()) {
+                    val section = all.copy(items = all.items.filter { it.id !in folded && shown(it) })
                     if (section.items.isEmpty()) continue
                     // The aisle's count leaves crossed-out rows out (iOS `CategorySectionHeader(count:)`, design §6).
                     add(SectionTitle(section.category, section.items.count { !it.isCrossedOut }))
@@ -191,15 +218,16 @@ internal sealed interface ListEntry {
                         section.items.forEachIndexed { index, item -> add(Item(item, RowPosition.of(index, section.items.size))) }
                     }
                 }
-                val past = content.sections.flatMap { it.items }.filter { it.id in folded }
+                val past = content.sections.flatMap { it.items }.filter { it.id in folded && shown(it) }
                 if (past.isNotEmpty()) {
                     add(PassedTitle(past.size))
                     if (passedExpanded) past.forEachIndexed { index, item -> add(Item(item, RowPosition.of(index, past.size))) }
                 }
-                if (content.collected.isNotEmpty()) {
-                    add(CollectedTitle(content.collected.size))
+                val collected = content.collected.filter(shown)
+                if (collected.isNotEmpty()) {
+                    add(CollectedTitle(collected.size))
                     if (collectedExpanded) {
-                        content.collected.forEachIndexed { index, item -> add(Item(item, RowPosition.of(index, content.collected.size))) }
+                        collected.forEachIndexed { index, item -> add(Item(item, RowPosition.of(index, collected.size))) }
                     }
                 }
                 add(BottomSpace)
@@ -362,6 +390,9 @@ internal fun ItemsList(
                     val animated = Modifier.animateItem()
                     when (entry) {
                         is ListEntry.FilterEmpty -> FilterEmptyText(entry.kind)
+                        is ListEntry.RunTitle -> TitleChrome(animated) { StyleSectionTitle(runTitle(entry.title)) }
+                        ListEntry.ShowingSome ->
+                            SomeHidden(animated) { smart?.setDetailFilter(content.list.id, null) }
                         is ListEntry.SectionTitle ->
                             TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
                         is ListEntry.Item -> {
@@ -398,6 +429,39 @@ internal fun ItemsList(
         }
     }
 }
+
+/** "Some items are hidden. Show All": the whole row is the button. */
+@Composable
+private fun SomeHidden(
+    modifier: Modifier,
+    onShowAll: () -> Unit,
+) {
+    val accent = ClearlistTheme.tokens.colors.accent
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = MinTouch)
+            .clickable(role = Role.Button, onClick = onShowAll)
+            .testTag("list-details-showing-some")
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol("line.3.horizontal.decrease.circle", 14f, accent)
+        BasicText(stringResource(R.string.details_some_hidden), style = appText(14f, accent, FontWeight.Medium))
+    }
+}
+
+/** iOS `ListDetails.runs`' headings. */
+@Composable
+private fun runTitle(title: ListDetails.Title): String =
+    when (title) {
+        is ListDetails.Title.Status -> stringResource(detailStatus(title.status))
+        ListDetails.Title.ByDate -> stringResource(R.string.detail_by_date_run)
+        ListDetails.Title.NoDate -> stringResource(R.string.detail_no_date)
+        is ListDetails.Title.Without -> stringResource(R.string.detail_without, title.name)
+        is ListDetails.Title.Field -> listOfNotNull(title.name, title.unit, title.per?.let { "/ $it" }).joinToString(" ")
+    }
 
 private val LocalPlaceLines = compositionLocalOf<Map<UUID, String>> { emptyMap() }
 
@@ -976,5 +1040,23 @@ private fun PassedHeader(
     ) {
         StyleSectionTitle(stringResource(R.string.passed_title, count))
         Symbol(if (expanded) "chevron.down" else "chevron.forward", 13f, ClearlistTheme.colors.textSecondary)
+    }
+}
+
+/** The list's items as the chosen detail orders and narrows them (V2 A12). */
+internal class DetailOrder(
+    private val facts: (ListItem) -> ItemFacts,
+    private val choice: ListDetailChoice,
+    private val filter: ListDetailFilter?,
+    private val today: Int,
+) {
+    val isFiltering: Boolean get() = filter != null
+
+    fun shows(item: ListItem): Boolean = filter == null || ListDetails.matches(facts(item), filter, today)
+
+    /** The runs of [items]; null in the list's own order. */
+    fun runs(items: List<ListItem>): List<Pair<ListDetails.Title, List<ListItem>>>? {
+        val sort = choice.sort ?: return null
+        return ListDetails.runs(items.map(facts), sort, choice.descending).map { run -> run.title to run.items.map { items[it] } }
     }
 }

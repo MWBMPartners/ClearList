@@ -283,7 +283,7 @@ abstract class ViewModelTestBase {
 }
 
 /** No position and no places. */
-private object NoPhotoPlaces : PhotoPlaces {
+internal object NoPhotoPlaces : PhotoPlaces {
     override fun isAllowed(): Boolean = false
 
     override suspend fun reading(): PlaceMatch.Fix? = null

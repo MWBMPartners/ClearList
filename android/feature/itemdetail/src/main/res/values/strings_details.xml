@@ -61,4 +61,8 @@
     <string name="details_add_time">Add time</string>
     <!-- Android only: Android's time picker button; the iPhone has a Time switch. OWNER REVIEW. -->
     <string name="details_no_time">No time</string>
+    <!-- ViewsItemDetails.swift:303 -->
+    <string name="details_move_up">Move Up</string>
+    <!-- ViewsItemDetails.swift:306 -->
+    <string name="details_move_down">Move Down</string>
 </resources>

@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.KeptItem
+import com.mwbm.clearlist.core.featureslogic.ListDetailChoice
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.PurposeItem
 import com.mwbm.clearlist.core.featureslogic.RelatedCluster
@@ -71,6 +72,9 @@ public suspend fun ListStore.isLinked(
     item: ListItem,
     scope: String,
 ): Boolean = item.sameItemId != null || visibleItems(scope).first().values.any { rows -> rows.any { it.sameItemId == item.id } }
+
+/** Marks a sort as reversed; "+" otherwise. */
+private const val DESCENDING = "-"
 
 public class ListExtras(
     private val store: ListStore,
@@ -146,7 +150,37 @@ public class ListExtras(
         return shown.filterNotNull().mapNotNull { one -> facts.fields.firstOrNull { it.id == one.id } }
     }
 
+    /** The rows, the order and its direction chosen for [list]; kept on this phone. */
+    public fun detailChoice(list: UUID): ListDetailChoice {
+        val sort = prefs.getString(sortKey(list))
+        return ListDetailChoice(
+            rows = detailRows(list),
+            sort = sort?.drop(1),
+            descending = sort?.startsWith(DESCENDING) == true,
+        )
+    }
+
+    public fun setDetailSort(
+        list: UUID,
+        sort: String?,
+        descending: Boolean,
+    ) {
+        if (sort == null) {
+            prefs.remove(sortKey(list))
+        } else {
+            prefs.putString(sortKey(list), (if (descending) DESCENDING else "+") + sort)
+        }
+    }
+
+    /** "Show as Usual". */
+    public fun resetDetails(list: UUID) {
+        prefs.remove(detailsKey(list))
+        prefs.remove(sortKey(list))
+    }
+
     private fun detailsKey(list: UUID) = "clearlist.listDetails.$list"
+
+    private fun sortKey(list: UUID) = "${detailsKey(list)}.sort"
 
     /** Whether "What This List Is For" is offered (iOS `ListPurposeSheet.offered`). */
     public fun offersPurpose(list: ClearList): Boolean =

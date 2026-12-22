@@ -17,6 +17,8 @@
     <string name="purpose_for_shared">Written for this list</string>
     <!-- ViewsListPurpose.swift:71 -->
     <string name="purpose_remove">Remove</string>
+    <!-- ViewsListPurpose.swift:60 -->
+    <string name="purpose_example">For example: places to eat in Lisbon</string>
     <!-- ViewsListPurpose.swift:78 -->
     <string name="purpose_suggestion">Suggested from what’s in the list</string>
     <!-- Android only: the iPhone's sentence names the iPhone. OWNER REVIEW. -->
@@ -57,6 +59,34 @@
     <string name="places_kept_in">Details are kept in %1$s</string>
     <!-- ViewsListDetailsMenu.swift:19 -->
     <string name="menu_show_on_rows">Show on Rows</string>
+    <!-- ViewsListDetailsMenu.swift:53 -->
+    <string name="menu_details">Details</string>
+    <!-- ViewsListDetailsMenu.swift:26 -->
+    <string name="menu_sort_by_detail">Sort by Detail</string>
+    <!-- ViewsListDetailsMenu.swift:27 -->
+    <string name="sort_list_order">List Order</string>
+    <!-- ViewsListDetailsMenu.swift:32 -->
+    <string name="sort_reverse">Reverse Order</string>
+    <!-- ViewsListDetailsMenu.swift:34 -->
+    <string name="menu_filter">Filter</string>
+    <!-- ViewsListDetailsMenu.swift:47 -->
+    <string name="details_show_usual">Show as Usual</string>
+    <!-- ViewsListDetailsMenu.swift:59 -->
+    <string name="detail_by_status">Status</string>
+    <!-- ViewsListDetailsMenu.swift:59 -->
+    <string name="detail_by_date">Date</string>
+    <!-- UtilitiesListDetails.swift:99 -->
+    <string name="detail_no_date">No date</string>
+    <!-- UtilitiesListDetails.swift:101 -->
+    <string name="detail_coming_up">Coming up</string>
+    <!-- UtilitiesListDetails.swift:101 -->
+    <string name="detail_passed">Passed</string>
+    <!-- UtilitiesListDetails.swift:152 -->
+    <string name="detail_by_date_run">By date</string>
+    <!-- UtilitiesListDetails.swift:161 -->
+    <string name="detail_without">Without %1$s</string>
+    <!-- ViewsListDetailView.swift:1006 -->
+    <string name="details_some_hidden">Some items are hidden. Show All</string>
     <!-- UtilitiesItemDetailText.swift:198 -->
     <string name="rows_price_name">Price</string>
 </resources>

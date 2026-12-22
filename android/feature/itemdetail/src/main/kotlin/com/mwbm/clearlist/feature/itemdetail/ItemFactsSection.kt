@@ -209,6 +209,7 @@ internal fun ItemFactsSection(
                 changed = true
             },
             onDismiss = { editing = null },
+            moves = draft.part?.let { (facts.move(it, -1) != null) to (facts.move(it, 1) != null) } ?: (false to false),
         )
     }
 }
@@ -268,8 +269,10 @@ private fun line(
                     stringResource(detailRole(it.role)),
                     detailDate(it.date, locale),
                     note =
-                        listOfNotNull(detailHowFar(it.date, today), detailMeaning(it.role)?.let { words -> stringResource(words) })
-                            .joinToString(" · ")
+                        listOfNotNull(
+                            detailHowFar(it.date, today, it.role == ItemFacts.DateRole.EXPIRES),
+                            detailMeaning(it.role)?.let { words -> stringResource(words) },
+                        ).joinToString(" · ")
                             .ifEmpty { null },
                     mark = if (ItemFacts.isDoubtful(it)) DesignR.string.details_check_weekday else detailMark(it.basis),
                 )
