@@ -284,7 +284,13 @@ test("a timeout isn't retried, and what it may have cost stays counted; a passin
   const slow = world(status(429, { "retry-after": "60" }), reply());
   assert.deepEqual(await slow.ask(request()), refused("unavailable", 60));
   assert.equal(slow.sent.length, 1, "a wait past the deadline is the caller's to make");
-  for (const s of [400, 401, 403]) { const w = world(status(s)); assert.deepEqual(await w.ask(request()), refused("unavailable")); assert.equal(w.sent.length, 1); }
+  for (const s of [400, 401, 403]) {
+    const w = world(status(s)); assert.deepEqual(await w.ask(request()), refused("unavailable")); assert.equal(w.sent.length, 1);
+    // A refused key stops the calls for everyone (ai-account-outage.test.mjs); a bad request stops nobody.
+    const { rows: [ops] } = await f.db.query("SELECT breaker_open, breaker_reason FROM clearlist_inbox_ops");
+    assert.deepEqual(ops, s === 400 ? { breaker_open: false, breaker_reason: null } : { breaker_open: true, breaker_reason: "provider_account" });
+    await f.db.query("SELECT inbox_set_breaker(false, 'test', NULL)");
+  }
   await limits({ task_ceiling_pence: (held.max * 1.5 / PENNY).toFixed(4) });
   const tight = world(status(503), reply());
   assert.deepEqual(await tight.ask(request()), refused("unavailable"), "the first call may still be billed, so a second doesn't fit");
@@ -295,7 +301,7 @@ test("a server that dies during the call leaves its money held; the ledger faili
   const raw = request();
   const dead = world(() => new Promise(() => {}));
   void dead.ask(raw); // never answered: the server is gone
-  while ((await calls()).length === 0) await new Promise(r => setTimeout(r, 5));
+  for (let i = 0; (await calls()).length === 0; i++) { assert.ok(i < 2000, "the call was never begun"); await new Promise(r => setTimeout(r, 5)); }
   assert.deepEqual((await tasks()).map(t => t.state), ["reserved"]);
   await f.db.query("UPDATE clearlist_ai_tasks SET reserved_at = reserved_at - interval '11 minutes'");
   const w = world(reply());
