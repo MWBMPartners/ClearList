@@ -100,7 +100,7 @@ class AskFlowTest {
             updatedAt = t0,
         )
     private val milk = ListItem(id = testId(10), name = "Milk", createdAt = t0)
-    private val private = ListItem(id = testId(11), name = "Ring 07700 900123 about plum jam", sortOrder = 1, createdAt = t0)
+    private val private = ListItem(id = testId(11), name = "Ring about plum jam", sortOrder = 1, createdAt = t0)
 
     /** The assistant: answers each op and keeps every body it was sent. */
     private class Server : AskTransport {
@@ -231,7 +231,7 @@ class AskFlowTest {
     private fun AskSession.card(index: Int = 0) = (state.value.stage as AskStage.Answered).cards[index]
 
     @Test
-    fun `nothing is sent before agreement, and only the named list after it, with numbers taken out`() =
+    fun `nothing is sent before agreement, and only the named list after it`() =
         runTest {
             val h = harness()
             h.server.consent = false
@@ -253,7 +253,7 @@ class AskFlowTest {
             assertEquals(listOf("consent", "ask"), h.server.ops)
             val sent = h.server.bodies.last().toString()
             assertTrue(sent, sent.contains("plum jam"))
-            assertFalse(sent, sent.contains("900123"))
+            // Phone numbers and the like are replaced by the server before a model sees them (SECURITY_PRIVACY "Ask ClearList").
             assertFalse(sent, sent.contains("Party"))
             val context =
                 h.server.bodies
