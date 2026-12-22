@@ -1560,7 +1560,9 @@ public class InboxStore(
                     channel = row.channel,
                     serverStatus = row.status,
                     status = statusOf(row.status),
-                    title = (row.source as? JsonObject)?.get("title").text() ?: item?.title ?: item?.fileName,
+                    title =
+                        (row.source as? JsonObject)?.get("title").text() ?: item?.title
+                            ?: readTitle(row.understanding, live[row.id].orEmpty().map { it.payload }) ?: item?.fileName,
                     url = row.url ?: (row.source as? JsonObject)?.get("url").text(),
                     textPreview = row.textPreview,
                     capturedAt = row.capturedAt,

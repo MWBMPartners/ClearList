@@ -1000,6 +1000,19 @@ final class InboxStore {
 
     // MARK: Rows
 
+    /// What the reading called the capture: its first subject's title, else the first proposal's, and how many more there
+    /// are. It names a row before the file's own name does ("IMG_2752.PNG" says nothing). Android: `readTitle`, InboxSaving.kt.
+    nonisolated static func readTitle(understanding: InboxJSON?, actions: [InboxActionRow]) -> String? {
+        func clean(_ text: String?) -> String? {
+            guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return text
+        }
+        var titles = (understanding?["subjects"]?.array ?? []).compactMap { clean($0["title"]?.string) }
+        if titles.isEmpty { titles = actions.compactMap { clean($0.payload["title"]?.string) } }
+        guard let first = titles.first else { return nil }
+        return titles.count == 1 ? first : "\(first) and \(titles.count - 1) more"
+    }
+
     private func rebuild() {
         guard scope != "guest" else {
             rows = []
@@ -1021,7 +1034,8 @@ final class InboxStore {
             built.append((row.capturedAt ?? row.createdAt ?? "", InboxRow(
                 id: row.id, importID: row.id, outboxItemID: item?.id ?? row.itemID, kind: row.kind, channel: row.channel,
                 serverStatus: row.status, status: status,
-                title: row.source?["title"]?.string ?? item?.title ?? item?.fileName,
+                title: row.source?["title"]?.string ?? item?.title
+                    ?? Self.readTitle(understanding: row.understanding, actions: live[row.id] ?? []) ?? item?.fileName,
                 url: row.url ?? row.source?["url"]?.string, textPreview: row.textPreview,
                 capturedAt: row.capturedAt, lastError: row.lastError, original: Self.keptOriginal(row.original),
                 actions: live[row.id] ?? [], details: row.details)))
