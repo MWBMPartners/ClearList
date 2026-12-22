@@ -117,7 +117,7 @@ enum HomeCardText {
 
     static func detail(_ card: HomeCard, now: Date, calendar: Calendar = .current) -> String {
         switch card.kind {
-        case .cancelBy: "\(cancelBy(card.cancelBy, now: now)) · \(card.otherName ?? "")"
+        case .cancelBy: "\(TripHubText.cancelBy(card.cancelBy, now: Int(now.timeIntervalSince1970)) ?? "") · \(card.otherName ?? "")"
         case .unassigned: "\(card.name) · Due within 3 days"
         case .mealToday: "\(mealSlot(card.slot)) · \(card.otherName ?? "")"
         case .mealPrep: "\(card.count ?? 0) still to tick · \(card.name)"
@@ -157,21 +157,6 @@ enum HomeCardText {
         case "pack": "Next: finish packing"
         case "addDates": "Next: add the trip's dates"
         default: nil
-        }
-    }
-
-    /// A stored cancel-by in the trip hub's words (`TripHubText.cancelBy`, which replaces this once the trip screens merge):
-    /// an assumed zone says so.
-    static func cancelBy(_ stored: String?, now: Date, locale: Locale = .current) -> String {
-        guard let stored = StoredCancelBy(stored) else { return "" }
-        let moment = [TripText.headerDate(stored.by.date, locale: locale), stored.by.time].compactMap { $0 }.joined(separator: ", ")
-        let city = stored.by.zone.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? stored.by.zone
-        let text = stored.zoneAssumed ? "\(moment) (\(city) time, assumed)" : "\(moment) (\(city) time)"
-        let mention = stored.by.mention(now: Int(now.timeIntervalSince1970))
-        switch mention.level {
-        case "today": return "Cancel by today: \(text)"
-        case "soon", "coming": return mention.daysLeft == 1 ? "Cancel by \(text): 1 day left" : "Cancel by \(text): \(mention.daysLeft) days left"
-        default: return "Cancel by \(text)"
         }
     }
 

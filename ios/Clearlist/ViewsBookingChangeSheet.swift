@@ -92,7 +92,7 @@ private struct BookingChangeContent: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("booking-done")
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }.accessibilityIdentifier("booking-done")
                 }
             }
         }
@@ -156,7 +156,7 @@ private struct BookingChangeContent: View {
         let old = BookingChangeText.value(change.field, change.old)
         let new = BookingChangeText.value(change.field, change.new)
         let note = BookingChangeText.byHand(change.byHand)
-        return Section(name) {
+        return Section {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Plan: \(old)").appFont(size: 15)
                 Text("Message: \(new)").appFont(size: 15, weight: .semibold)
@@ -176,6 +176,8 @@ private struct BookingChangeContent: View {
                 .accessibilityLabel("Accept the new \(name.lowercased()): \(new)")
                 .accessibilityIdentifier("booking-accept-\(change.field)")
             }
+        } header: {
+            StyleSectionTitle(title: name)
         }
     }
 

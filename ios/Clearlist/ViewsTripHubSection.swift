@@ -349,11 +349,11 @@ private struct TripFactsSheet: View {
                             .accessibilityLabel("Number of people travelling")
                             .accessibilityIdentifier("trip-travellers")
                     } header: {
-                        Text("Travellers")
+                        StyleSectionTitle(title: "Travellers")
                     } footer: {
                         Text("Count everyone going, whether or not they use ClearList.")
                     }
-                    Section("Budget") {
+                    Section {
                         TextField("No budget", text: $budget)
                             #if canImport(UIKit)
                             .keyboardType(.decimalPad)
@@ -366,6 +366,8 @@ private struct TripFactsSheet: View {
                             LabeledContent("Currency", value: CurrencyCatalog.summary(for: currency))
                         }
                         .accessibilityIdentifier("trip-budget-currency")
+                    } header: {
+                        StyleSectionTitle(title: "Budget")
                     }
                     if let errorText {
                         Section { Text(errorText).foregroundStyle(Color.warningText) }
@@ -379,9 +381,9 @@ private struct TripFactsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.accessibilityIdentifier("trip-facts-save")
+                    BarButton("Save", systemImage: "checkmark") { save() }.accessibilityIdentifier("trip-facts-save")
                 }
             }
         }

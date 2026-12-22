@@ -273,9 +273,10 @@ import Testing
 
     @Test func anAssumedCancelByZoneIsSaid() {
         let british = Locale(identifier: "en_GB")
-        let text = HomeCardText.cancelBy("2026-12-24 18:00 Europe/Rome assumed", now: Self.morning, locale: british)
+        let now = Int(Self.morning.timeIntervalSince1970)
+        let text = TripHubText.cancelBy("2026-12-24 18:00 Europe/Rome assumed", now: now, locale: british) ?? ""
         #expect(text.hasSuffix("18:00 (Rome time, assumed): 1 day left"), "\(text)")
-        #expect(!HomeCardText.cancelBy("2026-12-24 18:00 Europe/Rome", now: Self.morning, locale: british).contains("assumed"))
+        #expect(TripHubText.cancelBy("2026-12-24 18:00 Europe/Rome", now: now, locale: british)?.contains("assumed") == false)
     }
 }
 
