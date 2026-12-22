@@ -107,10 +107,18 @@ and checked by a test named there; everything else is open. Numbers are from com
 - Ask: `node supabase/eval/ask/run.mjs` (free); `--cost` says what a live run would hold (at most about 2p). No live run is wired.
 - Which list, free replay of the full run: `node supabase/eval/live/refile.mjs --images <blocks-in> --out <full-t-r2> --misses`.
 
-## Seen on the full run, not changed
+## Seen on the full run, then fixed (22 December, second round)
 
-- A reminder was offered on a date with a condition beside it ("if the ice holds"). The reading did say so (a field
-  and the action `ask`), but neither reaches the phone's reminder rule. General fix: carry "ask" into the item's
-  facts and leave that date's reminder unticked. It touches the wire contract and both phones' date rules.
-- Changes missed (four): the readings have the words ("moved to", "your time has changed", "cancelled") but the
-  capture isn't joined to the item saved before, so it becomes a new item or a plain review.
+- **Conditional dates.** A subject the reader marks `ask` without `remind` has `ask: true` on its dates (additive);
+  both phones make no reminder for such a date until the person confirms it or turns reminders on for the item.
+  Tuning replay: dates and reminders right 79 to 80 of 89, and the one reminder on a date that mustn't have one is gone.
+- **Changes not joined.** Three causes. The bench didn't recognise a booking change that names the earlier proposal
+  (marking only: 16 to 17 of 20). The general reading never looked at what was saved before: it now offers the
+  capture's details for the earlier item as well as saving it (`same.ts`, migration `20270106100000`), 17 to 19 of 20
+  with no join the truth calls wrong on the tuning run. On the fresh run, which was not used to shape the rule, 4 of
+  317 captures got such an offer the truth doesn't want (each beside the save; nothing is changed by it). Still
+  missed: a change read by the general reader about something an earlier capture saved as a booking; it needs the
+  booking reader to be asked, which a free replay can't show.
+  Open for the phones: when the earlier capture is still waiting in the inbox, the card says the item isn't on the
+  phone, until that capture is saved.
+- **Ask.** A sentence that states a fact dropped for a false quote is dropped too; an answer with none left is refused.

@@ -180,7 +180,8 @@ nonisolated enum ItemDates {
         let wanted = Set(override?.roles ?? settings.roles)
         let since = min(since, now)
         let isAsked = override?.on == true || override?.roles != nil
-        let all = relevant(facts)
+        // A date the reader wasn't sure can be acted on waits for the person: theirs to say it is right, or to ask for reminders.
+        let all = relevant(facts).filter { isAsked || !$0.isAsk }
         var found: [(reminder: ItemReminder, until: Int)] = []
         var soon: (reminder: ItemReminder, until: Int)?
         for date in all {

@@ -241,7 +241,9 @@ test("with the second reading on, the strong model answers once when the small o
     ["refused", [() => Response.json(message("", { stop_reason: "refusal", content: [] })), good], [HAIKU, SONNET], "£48.20 is due."],
     ["neither knows", [abstain, abstain], [HAIKU, SONNET], abstain.text],
     ["the second fails, the first stands", [abstain, new Response("", { status: 503 })], [HAIKU, SONNET], abstain.text],
-    ["the second is worse, the first stands", [invented, abstain], [HAIKU, SONNET], "£99 is due."],
+    // The first one's only sentence states the amount its own fact was dropped for: it is no answer, so the honest one stands.
+    ["a false sentence gives way to not knowing", [invented, abstain], [HAIKU, SONNET], abstain.text],
+    ["a true sentence beside a false one stands without it", [reply({ text: "It is invoice INV-7. £99 is due.", fields: [{ ...fact, value: "£99", quote: "Total due £99" }] }), abstain], [HAIKU, SONNET], "It is invoice INV-7."],
     ["after a retry", [new Response("", { status: 503 }), abstain, good], [HAIKU, HAIKU, SONNET], "£48.20 is due."],
   ];
   for (const [name, answers, asked, text] of cases) {
