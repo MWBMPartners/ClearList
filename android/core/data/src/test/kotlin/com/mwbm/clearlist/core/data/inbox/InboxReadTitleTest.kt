@@ -2,9 +2,9 @@ package com.mwbm.clearlist.core.data.inbox
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** What names a capture's row once it was read: the reading's own title, before the file's name (iOS `InboxStore.readTitle`). */
 class InboxReadTitleTest {
