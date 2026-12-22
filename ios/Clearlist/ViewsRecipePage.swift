@@ -337,6 +337,13 @@ struct RecipePage: View {
         }
     }
 
+    /// The link to where a recipe came from, named by the address's own host: never by the name its author gave the site.
+    /// Nil, and no link, for an address that hides where it goes.
+    static func sourceLink(_ source: RecipeDocument.Source) -> (url: URL, host: String)? {
+        guard let address = source.url, let host = ItemFacts.host(address), let url = URL(string: address) else { return nil }
+        return (url, host)
+    }
+
     private func headerSection(_ document: RecipeDocument, _ theme: Theme) -> some View {
         Section {
             if let image = document.imageURL, URL(string: image)?.scheme == "https" {
@@ -347,11 +354,12 @@ struct RecipePage: View {
                 .accessibilityIdentifier("recipe-title")
             let by = [document.source.author, document.source.publisher].compactMap { $0 }
             if !by.isEmpty { Text("By \(by.joined(separator: ", "))").appFont(size: 14).foregroundStyle(theme.textSecondary) }
-            if let url = document.source.url.flatMap(URL.init(string:)), ["https", "http"].contains(url.scheme?.lowercased()) {
-                Link(destination: url) { Label(document.source.site ?? url.host() ?? "Original recipe", systemImage: "link") }
+            if let link = Self.sourceLink(document.source) {
+                Link(destination: link.url) { Label(link.host, systemImage: "link") }
                     .foregroundStyle(theme.accent)
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Original recipe on \(document.source.site ?? url.host() ?? "the web")")
+                    .accessibilityLabel("Original recipe on \(link.host)")
+                    .accessibilityIdentifier("recipe-source")
             }
         }
         .styledRow()
