@@ -3,9 +3,9 @@
 // that something is approved. The person comes from the verified session, beside the request (`Scope`), and flags,
 // consent and limits are read on the server. Pure TypeScript: no network, no logs.
 
-import { epochDay, isObject } from "../json.ts";
+import { epochDay } from "../json.ts";
 import type { ResultKind } from "./assistant.ts";
-import { type Proposal, TARGET_TYPES, type Target, type TargetType } from "./proposals.ts";
+import { only, type Proposal, RECORD_ID, RECORD_REVISION, TARGET_TYPES, type Target, type TargetType } from "./proposals.ts";
 import type { Purpose } from "./purposes.ts";
 
 export const SCHEMA_VERSION = 1;
@@ -54,13 +54,12 @@ export type IntelligenceResult = {
 export const REQUEST_LIMITS = { command: 2_000, context: 30, title: 200, lines: 100, line: 300, evidence: 4, evidenceChars: 30_000 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const only = (v: unknown, keys: readonly string[]): v is Record<string, unknown> => isObject(v) && Object.keys(v).length === keys.length && keys.every((k) => Object.hasOwn(v, k));
 const text = (v: unknown, min: number, max: number): v is string => typeof v === "string" && v.length <= max && v.trim().length >= min;
 
 function contextItem(v: unknown): ContextItem | null {
   if (!only(v, ["ref", "type", "id", "revision", "shared", "title", "lines"])) return null;
   if (typeof v.ref !== "string" || !/^[A-DF-Z][1-9]\d?$/.test(v.ref) || !TARGET_TYPES.includes(v.type as TargetType)) return null;
-  if (typeof v.id !== "string" || !/^[A-Za-z0-9._:-]{1,100}$/.test(v.id) || typeof v.revision !== "string" || !/^[A-Za-z0-9._:+-]{1,64}$/.test(v.revision)) return null;
+  if (typeof v.id !== "string" || !RECORD_ID.test(v.id) || typeof v.revision !== "string" || !RECORD_REVISION.test(v.revision)) return null;
   if (typeof v.shared !== "boolean" || !text(v.title, 1, REQUEST_LIMITS.title)) return null;
   if (!Array.isArray(v.lines) || v.lines.length > REQUEST_LIMITS.lines || !v.lines.every((l) => text(l, 1, REQUEST_LIMITS.line))) return null;
   return v as ContextItem;

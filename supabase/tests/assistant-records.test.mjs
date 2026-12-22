@@ -44,7 +44,7 @@ test("grants: the person's three run only as a signed-in person, with their righ
 
 test("status: yes only with the flag on and every limit above 0, and it never says which is missing", () => f.tx(async () => {
   const status = async () => (await f.service("SELECT clearlist_ai_feature_status($1, 'assistant') AS r", [O]))[0].r;
-  assert.deepEqual(await status(), { available: false, consent: false, consent_version: 1 }, "as the migration leaves it");
+  assert.deepEqual(await status(), { available: false, consent: false, consent_version: 1, rate_limited: true }, "as the migration leaves it");
   await f.service("SELECT inbox_set_flag('purpose:assistant', 'on', 'test')");
   assert.equal((await status()).available, false, "on, with limits of 0");
   const all = { monthly_tasks: 10, monthly_spend_cap_pence: 100, task_ceiling_pence: 1, daily_cap_pence: 10, max_concurrent: 1, tasks_per_minute: 1, calls_per_task: 1 };
@@ -56,9 +56,11 @@ test("status: yes only with the flag on and every limit above 0, and it never sa
     await f.service(`UPDATE clearlist_ai_feature_limits SET ${k} = $1`, [all[k]]);
   }
   await f.service("SELECT clearlist_ai_set_consent($1, 'assistant', 1)", [O]);
-  assert.deepEqual(await status(), { available: true, consent: true, consent_version: 1 });
+  assert.deepEqual(await status(), { available: true, consent: true, consent_version: 1, rate_limited: false });
   await f.service("UPDATE clearlist_ai_feature_limits SET consent_version = 2");
-  assert.deepEqual(await status(), { available: true, consent: false, consent_version: 2 }, "new wording asks again");
+  assert.deepEqual(await status(), { available: true, consent: false, consent_version: 2, rate_limited: false }, "new wording asks again");
+  await f.service("INSERT INTO clearlist_ai_tasks (user_id, feature, unit_ref, tier, lane, period_month, ceiling_micro_usd) VALUES ($1, 'assistant', 'u', 'free', 'instant', '2026-12-01', 1)", [O]);
+  assert.equal((await status()).rate_limited, true, "one a minute, and one was asked");
   assert.equal((await f.service("SELECT clearlist_ai_feature_status($1, 'assistant') AS r", [D]))[0].r.available, false, "an account being deleted");
 }));
 

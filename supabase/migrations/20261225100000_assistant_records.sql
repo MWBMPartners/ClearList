@@ -11,8 +11,9 @@
 
 -- ── For the function (service role) ─────────────────────────────────────────
 
--- Whether feature p_feature is there for p_user, and their consent: {available, consent, consent_version}. Only yes or no:
--- which switch or limit is the reason, how much is left and what anyone else has used are never said.
+-- Whether feature p_feature is there for p_user, and their consent: {available, consent, consent_version, rate_limited}.
+-- Only yes or no: which switch or limit is the reason, how much is left and what anyone else has used are never said.
+-- rate_limited is for the function, to refuse before it reads anything: clearlist_ai_reserve still decides.
 CREATE FUNCTION public.clearlist_ai_feature_status(p_user uuid, p_feature text)
 RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -21,7 +22,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
       AND l.monthly_tasks > 0 AND l.task_ceiling_pence > 0 AND l.monthly_spend_cap_pence > 0 AND l.daily_cap_pence > 0
       AND l.max_concurrent > 0 AND l.tasks_per_minute > 0 AND l.calls_per_task > 0,
     'consent', public.clearlist_ai_feature_consent_ok(p_user, l.feature),
-    'consent_version', l.consent_version)
+    'consent_version', l.consent_version,
+    'rate_limited', (SELECT count(*) FROM public.clearlist_ai_tasks t WHERE t.user_id = p_user AND t.feature = l.feature
+      AND t.reserved_at > now() - interval '1 minute') >= l.tasks_per_minute)
   FROM public.clearlist_ai_feature_limits l WHERE l.feature = p_feature;
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_ai_feature_status(uuid, text) FROM PUBLIC, anon, authenticated;

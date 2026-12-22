@@ -4,8 +4,10 @@
 // approved or success, a label the server didn't hand out, a value over its bound) rejects the proposal. The server, not
 // the model, says whose data the target is, what the risk is and whether a person must approve.
 //
-// An approval is bound to one person and to the exact proposal: its action, its target's id and revision, and every
-// field. Change any of them and it no longer fits, so the person is asked again. Whoever carries the action out builds the
+// An approval is bound to one person, to the step it was shown as (the request, and the proposal's place in its answer) and
+// to the exact proposal: its action, its target's id and revision, and every field. Change any of them and it no longer
+// fits, so the person is asked again. The step is also what idempotencyKey is made from, so one approval has one key: it
+// can't be sent again as another request. Whoever carries the action out builds the
 // proposal from the target's revision as it stands then, and still checks the person's access and the command's own rules.
 // Pure TypeScript: no network, no logs, and the time is an argument.
 
@@ -172,12 +174,15 @@ export function readProposals(raw: unknown, ctx: ProposalContext): { ok: true; v
 
 // ---------------------------------------------------------------- reading a proposal the app sends back
 
-const only = (v: unknown, keys: readonly string[]): v is Record<string, unknown> => isObject(v) && Object.keys(v).length === keys.length && keys.every((k) => Object.hasOwn(v, k));
+/** Whether `v` is an object with exactly these keys. */
+export const only = (v: unknown, keys: readonly string[]): v is Record<string, unknown> => isObject(v) && Object.keys(v).length === keys.length && keys.every((k) => Object.hasOwn(v, k));
+
+export const RECORD_ID = /^[A-Za-z0-9._:-]{1,100}$/, RECORD_REVISION = /^[A-Za-z0-9._:+-]{1,64}$/;
 
 /** A record as a proposal names it, or null. */
 function readBound(v: unknown): Bound | null {
   if (!only(v, ["type", "id", "revision", "shared"]) || !TARGET_TYPES.includes(v.type as TargetType) || typeof v.shared !== "boolean") return null;
-  if (typeof v.id !== "string" || !/^[A-Za-z0-9._:-]{1,100}$/.test(v.id) || typeof v.revision !== "string" || !/^[A-Za-z0-9._:+-]{1,64}$/.test(v.revision)) return null;
+  if (typeof v.id !== "string" || !RECORD_ID.test(v.id) || typeof v.revision !== "string" || !RECORD_REVISION.test(v.revision)) return null;
   return v as Bound;
 }
 
@@ -239,21 +244,24 @@ const hmacKey = (key: string) => {
   if (typeof key !== "string" || key.length < MIN_KEY_CHARS) throw new Error("approval key too short");
   return crypto.subtle.importKey("raw", utf8(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 };
-const signed = (user: string, expires: number, hash: string) => utf8(`clearlist-approval|${PROPOSALS_VERSION}|${user}|${expires}|${hash}`);
+/** Who was shown a proposal, and where: the request it answered and its place in that answer. */
+export type Step = { user: string; requestId: string; index: number };
+const signed = (step: Step, expires: number, hash: string) => utf8(`clearlist-approval|${PROPOSALS_VERSION}|${canonical(step)}|${expires}|${hash}`);
 
-/** The token `user` holds for having been shown exactly `p`, good for ten minutes from `nowS` (Unix seconds). */
-export async function approvalToken(p: Proposal, user: string, nowS: number, key: string): Promise<string> {
+/** The token `step.user` holds for having been shown exactly `p` there, good for ten minutes from `nowS` (Unix seconds). */
+export async function approvalToken(p: Proposal, step: Step, nowS: number, key: string): Promise<string> {
   const expires = Math.floor(nowS) + APPROVAL_TTL_S;
-  return `v${PROPOSALS_VERSION}.${expires}.${hex(await crypto.subtle.sign("HMAC", await hmacKey(key), signed(user, expires, await proposalHash(p))))}`;
+  return `v${PROPOSALS_VERSION}.${expires}.${hex(await crypto.subtle.sign("HMAC", await hmacKey(key), signed(step, expires, await proposalHash(p))))}`;
 }
 
-/** Whether `token` approves exactly `p` for `user`. `p` must hold the target's revision as it stands now. `mismatch` covers a
- *  changed field, target or revision, another person's token and a forged one: each needs a fresh approval. */
-export async function checkApproval(token: unknown, p: Proposal, user: string, nowS: number, key: string): Promise<"ok" | "expired" | "mismatch"> {
+/** Whether `token` approves exactly `p` at `step`. `p` must hold the target's revision as it stands now. `mismatch` covers a
+ *  changed field, target or revision, another request or place, another person's token and a forged one: each needs a fresh
+ *  approval. */
+export async function checkApproval(token: unknown, p: Proposal, step: Step, nowS: number, key: string): Promise<"ok" | "expired" | "mismatch"> {
   const m = typeof token === "string" ? /^v1\.(\d{1,12})\.([0-9a-f]{64})$/.exec(token) : null;
   if (!m) return "mismatch";
   const expires = Number(m[1]), mac = Uint8Array.from(m[2].match(/../g)!, (h) => parseInt(h, 16));
-  if (!await crypto.subtle.verify("HMAC", await hmacKey(key), mac, signed(user, expires, await proposalHash(p)))) return "mismatch";
+  if (!await crypto.subtle.verify("HMAC", await hmacKey(key), mac, signed(step, expires, await proposalHash(p)))) return "mismatch";
   return nowS < expires ? "ok" : "expired";
 }
 

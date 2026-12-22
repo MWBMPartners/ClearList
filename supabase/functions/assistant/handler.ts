@@ -1,0 +1,199 @@
+/** The assistant handler (Ask ClearList; API_CONTRACT §15). A signed-in person only; what they may see and change is
+ *  decided by the database as them. SDK-free like the other handlers. Logs codes, counts and times only. */
+
+import { authenticate, jwtUserWithNames, type ServiceClient } from "../_shared/auth.ts";
+import { fail, json, postHandler, readObject } from "../_shared/http.ts";
+import { isObject } from "../_shared/json.ts";
+import { readRequest, type Scope } from "../_shared/ai/contract.ts";
+import { ask, type GatewayDeps, type GatewayError, oversized } from "../_shared/ai/gateway.ts";
+import { ledgerOver } from "../_shared/ai/ledger.ts";
+import { approvalToken, boundsOf, checkApproval, idempotencyKey, MAX_PROPOSALS, only, type Proposal, readProposal, readUndo, rebound, type Step, type Undo, undoToken } from "../_shared/ai/proposals.ts";
+import { PURPOSES } from "../_shared/ai/purposes.ts";
+import { current, isUuid, namesIn, type PersonRpc, resolve } from "./records.ts";
+
+export const MAX_BODY_BYTES = 262_144;
+const FEATURE = "assistant", PURPOSE = "assistant.command";
+
+export interface AssistantDeps {
+  /** The service role's client: who a session belongs to, the switch, consent and the ledger. */
+  client: ServiceClient;
+  /** The database as the person whose session this is: row-level security and the list rules apply. */
+  person(jwt: string): Pick<ServiceClient, "rpc">;
+  /** Null until the provider's key is set. */
+  providers: GatewayDeps["providers"] | null;
+  /** Signs approvals and undos; at least 32 characters. */
+  approvalKey: string;
+  now(): number;
+  sleep?: GatewayDeps["sleep"];
+}
+
+type Status = { available: boolean; consent: boolean; consent_version: number; rate_limited: boolean };
+/** The actions the server carries out itself on a shared list. Anything else, once approved, is the app's to do. */
+const CARRIED: ReadonlySet<string> = new Set(["item.add", "item.mark", "assignment.propose", "trip.change"]);
+const OUTCOMES: ReadonlySet<string> = new Set(["done", "pending", "already", "changed", "not_found", "read_only", "refused", "dates", "needs_app"]);
+
+// ---------------------------------------------------------------- answers
+
+const invalid = () => fail(422, "invalid_request", "Invalid request");
+const unavailable = () => fail(403, "ask_unavailable", "Ask isn't available");
+const notFound = () => fail(404, "not_found", "Not found");
+
+const FAILURES: Readonly<Record<GatewayError, [number, string, string]>> = {
+  invalid_request: [422, "invalid_request", "Invalid request"], unknown_purpose: [422, "invalid_request", "Invalid request"],
+  not_found: [404, "not_found", "Not found"],
+  too_large: [413, "too_large", "That is too much to ask about at once"], egress_refused: [422, "cannot_send", "This can't be asked"],
+  provider_not_implemented: [403, "ask_unavailable", "Ask isn't available"], disabled: [403, "ask_unavailable", "Ask isn't available"],
+  consent_required: [403, "consent_required", "Consent is needed first"],
+  limit_reached: [429, "limit_reached", "No questions left this month"],
+  busy: [429, "rate_limited", "Too many questions at once"], rate_limited: [429, "rate_limited", "Too many questions at once"],
+  paused: [503, "paused", "Ask is resting. Try again later"],
+  in_progress: [409, "in_progress", "Still working on it"], already_answered: [409, "already_answered", "Already answered"],
+  unavailable: [503, "try_again", "Couldn't answer. Try again"], timeout: [504, "try_again", "Couldn't answer. Try again"],
+  model_refused: [422, "no_answer", "No answer to that"], invalid_output: [502, "no_answer", "No answer to that"],
+};
+
+function refused(error: GatewayError, retryAfterS: number | null): Response {
+  const [status, code, message] = FAILURES[error];
+  const res = fail(status, code, message, retryAfterS === null ? {} : { retryAfter: retryAfterS });
+  if (retryAfterS !== null) res.headers.set("Retry-After", String(retryAfterS));
+  return res;
+}
+
+// ---------------------------------------------------------------- the database
+
+/** `rpc` that gives the function's result or throws the database's refusal. */
+const over = (client: Pick<ServiceClient, "rpc">): PersonRpc => async (fn, args) => {
+  const { data, error } = await client.rpc(fn, args);
+  if (error) throw Object.assign(new Error(`${fn} failed`), { refusal: isObject(error) ? { code: error.code, hint: error.hint } : {} });
+  return data;
+};
+/** A refusal the caller can be told of; anything else is thrown on, and is a 500. */
+function known(e: unknown): Response {
+  const refusal = isObject(e) && isObject((e as { refusal?: unknown }).refusal) ? (e as { refusal: { code?: unknown; hint?: unknown } }).refusal : null;
+  if (refusal?.hint === "account_unavailable") return fail(403, "account_unavailable", "Account unavailable");
+  // 22023 is ours, or an unknown time zone.
+  if (refusal?.code === "22023") return invalid();
+  throw e;
+}
+
+// ---------------------------------------------------------------- the handler
+
+export function createAssistantHandler(deps: AssistantDeps): (req: Request) => Promise<Response> {
+  const service = over(deps.client);
+  const configured = deps.providers !== null && deps.approvalKey.length >= 32;
+  const nowS = () => deps.now() / 1000;
+
+  async function statusOf(user: string): Promise<Status> {
+    const s = await service("clearlist_ai_feature_status", { p_user: user, p_feature: FEATURE });
+    if (!isObject(s) || typeof s.available !== "boolean" || typeof s.consent !== "boolean" || typeof s.consent_version !== "number" || typeof s.rate_limited !== "boolean") throw new Error("Invalid status");
+    return { available: configured && s.available, consent: s.consent, consent_version: s.consent_version, rate_limited: s.rate_limited };
+  }
+  /** Asking and approving need Ask to be on and the person's consent, and asking a place in the minute: looked at each time,
+   *  before anything is read. Null when they hold. The ledger checks all of it again before a call. */
+  async function closed(user: string, asking: boolean): Promise<Response | null> {
+    const s = await statusOf(user);
+    if (!s.available) return unavailable();
+    if (!s.consent) return fail(403, "consent_required", "Consent is needed first", { consent_version: s.consent_version });
+    return asking && s.rate_limited ? refused("rate_limited", 60) : null;
+  }
+  async function status(user: string): Promise<Response> {
+    const { available, consent, consent_version } = await statusOf(user);
+    return json({ v: 1, available, consent, consent_version });
+  }
+  /** Where a proposal was shown: signed into its approval, so it is good for that place only. */
+  const stepOf = (user: string, { requestId, index }: Record<string, unknown>): Step | null =>
+    isUuid(requestId) && Number.isInteger(index) && index as number >= 0 && index as number < MAX_PROPOSALS ? { user, requestId, index: index as number } : null;
+
+  async function answer(user: Scope & { names: string[] }, person: PersonRpc, body: Record<string, unknown>): Promise<Response> {
+    const request = readRequest(body.request);
+    if (!request || request.purpose !== PURPOSE || !Array.isArray(body.picked) || body.picked.length > 30 || !body.picked.every(isUuid)) return invalid();
+    if (oversized(request, PURPOSES[PURPOSE])) return refused("too_large", null);
+    const records = await resolve(person, request.context, body.picked, request.timeZone);
+    if (!records.ok) return records.error === "not_found" ? notFound() : fail(422, "list_not_picked", "Choose the shared list first");
+    const known = await service("clearlist_assistant_names", { p_user: user.userId });
+    const knownNames = namesIn([...user.names, ...known as string[]], records.context, [request.command, ...request.evidence.map((e) => e.text)]);
+    if (knownNames === null) return refused("too_large", null);
+    const outcome = await ask(body.request, { userId: user.userId, knownNames }, {
+      ledger: ledgerOver(service), providers: deps.providers!, lookUp: () => Promise.resolve(records.context), now: deps.now, sleep: deps.sleep,
+      log: (line) => console.log(JSON.stringify({ fn: "assistant", ...line })),
+    });
+    if (!outcome.ok) return refused(outcome.error, outcome.retryAfterS);
+    // One token for each proposal that needs a yes, in the proposals' order.
+    const approvals = await Promise.all(outcome.result.proposals.map((p, index) =>
+      p.needsApproval ? approvalToken(p, { user: user.userId, requestId: request.requestId, index }, nowS(), deps.approvalKey) : null));
+    return json({ v: 1, ...outcome.result, approvals });
+  }
+
+  /** The proposal with the records it names as they are now, or null when one can't be seen. */
+  async function asItStands(person: PersonRpc, p: Proposal, zone: string): Promise<Proposal | null> {
+    const bounds = boundsOf(p), now = await current(person, bounds, zone);
+    return now.includes(null) ? null : rebound(p, (b) => now[bounds.findIndex((x) => x.type === b.type && x.id === b.id)]!);
+  }
+
+  /** An edited proposal, checked again and with a token of its own. */
+  async function revise(user: string, person: PersonRpc, body: Record<string, unknown>): Promise<Response> {
+    const sent = readProposal(body.proposal), step = stepOf(user, body);
+    if (!sent || !sent.needsApproval || !step || typeof body.timeZone !== "string") return invalid();
+    const proposal = await asItStands(person, sent, body.timeZone);
+    if (!proposal) return notFound();
+    return json({ v: 1, proposal, approval: await approvalToken(proposal, step, nowS(), deps.approvalKey) });
+  }
+
+  /** What `body.token` approves, carried out once if it still stands. */
+  async function approve(user: string, person: PersonRpc, body: Record<string, unknown>): Promise<Response> {
+    const p = readProposal(body.proposal), step = stepOf(user, body);
+    if (!p || !p.needsApproval || !step || typeof body.timeZone !== "string") return invalid();
+    const token = await checkApproval(body.token, p, step, nowS(), deps.approvalKey);
+    if (token !== "ok") return fail(409, token === "expired" ? "approval_expired" : "approval_invalid", "Look at it again and approve it again");
+    // The token covers the request and the place the key is made from, so one approval is carried out once, however often it is sent.
+    const key = await idempotencyKey(user, step.requestId, step.index, p);
+    if (p.target?.shared && CARRIED.has(p.action) && !(p.action === "trip.change" && (p.params.field === "destination" || p.params.field === "note"))) {
+      // The database reads the target again as the person, in the transaction that changes it, and compares its revision.
+      const params = p.action === "assignment.propose" ? { assignee: (p.params.assignee as { id: string }).id } : p.params;
+      const r = await person("clearlist_assistant_apply", { p_action: p.action, p_target: p.target.id, p_revision: p.target.revision, p_params: params, p_key: key, p_zone: body.timeZone });
+      if (!isObject(r) || !OUTCOMES.has(r.state as string)) throw new Error("Invalid outcome");
+      const undo = r.undo === null ? null : await undoToken({ action: p.action, target: p.target.id, undo: r.undo } as Undo, user, nowS(), deps.approvalKey);
+      return json({ v: 1, state: r.state, undo, key });
+    }
+    // The app's to do. Every shared record it names must still be there, at the revision shown, and nothing sent as private
+    // may have become shared.
+    const bounds = boundsOf(p), now = await current(person, bounds, body.timeZone);
+    const state = now.includes(null) ? "not_found" : now.some((b, i) => b!.revision !== bounds[i].revision || b!.shared !== bounds[i].shared) ? "changed" : "device";
+    return json({ v: 1, state, undo: null, key });
+  }
+
+  async function undo(user: string, person: PersonRpc, body: Record<string, unknown>): Promise<Response> {
+    if (!configured) return unavailable();
+    const u = await readUndo(body.undo, user, nowS(), deps.approvalKey);
+    if (typeof u === "string") return fail(409, u === "expired" ? "undo_expired" : "undo_invalid", "This can't be undone here any more");
+    const r = await person("clearlist_assistant_undo", { p_action: u.action, p_target: u.target, p_undo: u.undo });
+    if (!isObject(r) || typeof r.state !== "string") throw new Error("Invalid outcome");
+    return json({ v: 1, state: r.state, kept: r.kept });
+  }
+
+  return postHandler(async (req) => {
+    let jwt = "";
+    const user = await authenticate(req, (token) => { jwt = token; return jwtUserWithNames(deps.client, token); });
+    if (user instanceof Response) return user;
+    const body = await readObject(req, MAX_BODY_BYTES);
+    if (body instanceof Response) return body;
+    let own: ReturnType<AssistantDeps["person"]> | undefined;
+    const person = over({ rpc: (fn, args) => (own ??= deps.person(jwt)).rpc(fn, args) });
+    try {
+      if (body.op === "status" && only(body, ["op"])) return await status(user.id);
+      if (body.op === "consent" && only(body, ["op", "version"]) && (body.version === null || Number.isSafeInteger(body.version))) {
+        // Agreeing needs Ask to be there. Taking it back never does.
+        if (body.version !== null && !(await statusOf(user.id)).available) return unavailable();
+        await service("clearlist_ai_set_consent", { p_user: user.id, p_feature: FEATURE, p_version: body.version });
+        return await status(user.id);
+      }
+      if (body.op === "undo" && only(body, ["op", "undo"])) return await undo(user.id, person, body);
+      const run = body.op === "ask" && only(body, ["op", "request", "picked"]) ? () => answer({ userId: user.id, names: user.knownNames }, person, body)
+        : body.op === "revise" && only(body, ["op", "requestId", "index", "proposal", "timeZone"]) ? () => revise(user.id, person, body)
+        : body.op === "approve" && only(body, ["op", "requestId", "index", "proposal", "token", "timeZone"]) ? () => approve(user.id, person, body) : null;
+      return run ? await closed(user.id, body.op === "ask") ?? await run() : invalid();
+    } catch (e) {
+      return known(e);
+    }
+  });
+}

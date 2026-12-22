@@ -261,3 +261,6 @@ function liveClient(options: LiveOptions): ModelClient {
     },
   };
 }
+
+/** The adapter over the live API, behind the egress check. */
+export const liveAdapter = (options: LiveOptions): ProviderAdapter => anthropicAdapter((purposeOf) => anthropicClient(options, purposeOf));
