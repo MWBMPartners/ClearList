@@ -119,6 +119,8 @@ public class InboxAppCapture(
     private val origin: InboxEnvelope.Origin? = null,
     /** V2: codes in a photo are read on the device. */
     private val readCodes: Boolean = false,
+    /** V2: the text of a picture is read in blocks ([InboxReadsBlocks]). */
+    private val readBlocks: Boolean = false,
     /** Chosen beforehand when something is kept beside the capture (where its photo was taken). */
     private val captureId: UUID? = null,
     /** The words read from each file, for what is kept beside the capture. */
@@ -161,6 +163,7 @@ public class InboxAppCapture(
                 sidecars = sidecars,
                 origin = origin,
                 readCodes = readCodes,
+                readBlocks = readBlocks,
                 captureId = captureId ?: UUID.randomUUID(),
                 onRead = onRead,
             ).capture(inputs)

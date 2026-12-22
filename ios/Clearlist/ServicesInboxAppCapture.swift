@@ -47,7 +47,7 @@ nonisolated struct InboxAppCapture: Sendable {
     var scope: @Sendable () -> String?
     var smartFilingEnabled: @Sendable () -> Bool = { InboxSmartFiling.isEnabled }
     /// The device's text for a file. Replaceable so tests need no Vision.
-    var reader: @Sendable (URL, String) async -> InboxOCRResult = { await InboxOCR.read($0, mime: $1, codes: V2Flags.shell()) }
+    var reader: @Sendable (URL, String) async -> InboxOCRResult = { await InboxOCR.read($0, mime: $1, codes: V2Flags.shell(), blocks: InboxOCR.inBlocks) }
     /// The list the capture was started from (V2).
     var origin: InboxOrigin?
 

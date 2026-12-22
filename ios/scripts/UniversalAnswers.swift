@@ -278,6 +278,13 @@ enum PlaceMatchAnswer {
     }
 }
 
+enum TextBlocksAnswer {
+    static func answer(_ input: [String: Any]) -> [String: Any] {
+        let pieces = (input["pieces"] as! [[Any]]).map { TextPiece(text: $0[0] as! String, corners: ($0[1] as! [NSNumber]).map(\.doubleValue)) }
+        return ["text": TextBlocks.text(pieces)]
+    }
+}
+
 enum ItemDetailsAnswer {
     static func answer(_ input: [String: Any]) -> [String: Any] {
         typealias Layout = ItemDetailsLayout

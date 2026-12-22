@@ -88,7 +88,7 @@ nonisolated enum InboxShareSidecar {
     /// once. With too little memory, a failed or slow reading, it is held for the app. A PDF: the text layer, else held.
     static func plan(for url: URL, mime: String,
                      headroom: () -> Int? = { Int(os_proc_available_memory()) },
-                     imageReader: (URL) -> String? = { InboxOCR.recognizeForExtension(imageAt: $0) },
+                     imageReader: (URL) -> String? = { InboxOCR.recognizeForExtension(imageAt: $0, blocks: InboxOCR.inBlocks) },
                      now: () -> Date = Date.init) -> Plan {
         guard mime.hasPrefix("image/") else {
             return plan(mime: mime, layer: mime == "application/pdf" ? InboxPDFTextLayer.read(url) : nil)

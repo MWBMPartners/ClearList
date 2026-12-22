@@ -13,16 +13,19 @@ const OPEN = new Set(["proposed"]);
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** A specialist reader's proposal as a subject, for a capture the general reading didn't describe. */
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+const isDate = (v) => /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?/.exec(v)?.[0];
+
+/** A specialist reader's proposal as a subject, for a capture the general reading didn't describe. A row's id isn't the picture's,
+ *  and a new trip's own days are the app's, from the plans in it. */
 function subjectOf(action) {
   const p = action.payload ?? {}, texts = [];
   const walk = (v, key = "") => {
     if (Array.isArray(v)) for (const x of v) walk(x, key);
-    else if (isObject(v)) for (const [k, x] of Object.entries(v)) { if (k !== "new_ids" && k !== "facts") walk(x, k); }
-    else if ((typeof v === "string" && v !== "") || typeof v === "number") texts.push([key, String(v)]);
+    else if (isObject(v)) for (const [k, x] of Object.entries(v)) { if (k !== "new_ids" && k !== "facts") walk(k === "new_trip" ? { ...x, start_date: null, end_date: null } : x, k); }
+    else if ((typeof v === "string" && v !== "" && !UUID.test(v)) || typeof v === "number") texts.push([key, String(v)]);
   };
   walk(p);
-  const isDate = (v) => /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?/.exec(v)?.[0];
   return {
     title: texts.find(([k]) => ["title", "name", "merchant", "payee"].includes(k))?.[1] ?? null, type: action.kind.split(".")[0], concepts: [],
     fields: texts.filter(([, v]) => !isDate(v)).map(([k, v]) => ({ label: k, kind: "text", text: v })),

@@ -23,6 +23,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxListChoices
 import com.mwbm.clearlist.core.data.inbox.InboxListMatcher
 import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxPayloads
+import com.mwbm.clearlist.core.data.inbox.InboxReadsBlocks
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReports
 import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
@@ -132,6 +133,7 @@ public class InboxViewModel
                         smartFilingEnabled = { InboxSmartFiling.isEnabled(settings) },
                         sidecars = sidecars,
                         readCodes = settings[AppSetting.V2_SHELL],
+                        readBlocks = InboxReadsBlocks.isOn(settings),
                     )
                 },
                 afterSave = { runCatching { upload.kick() } },

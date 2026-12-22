@@ -17,7 +17,7 @@ const PEOPLE = [
 ];
 
 export const MAIN = {
-  id: "i-main", name: "Main account", locale: "en_GB", people: PEOPLE,
+  id: "i-main", name: "Main account", locale: "en_GB", timeZone: "Europe/London", people: PEOPLE,
   lists: [
     L("m01|Big shop|list|grocery|owner|p-priyanka", "Oat milk;Eggs;Sourdough;Bananas;Tinned tomatoes;Chickpeas;Washing-up liquid;Coffee beans;Spring onions;Halloumi;Kitchen roll;Greek yoghurt;Limes;Basmati rice;Peanut butter;Frozen peas;Parmesan;Cat litter ✓;Bin bags ✓"),
     L("m02|Sunday pot thing|list|general|owner||Things to cook when there's time", "Aubergine miso stew;Leek and butter bean pie;Grandma's plum crumble;Black dal;Lemon drizzle;Mushroom barley risotto;Shakshuka;Flatbreads;Pumpkin gnocchi;Ribollita;Cardamom buns;Green goddess soup"),
@@ -95,7 +95,7 @@ const MORE = {
 for (const l of MAIN.lists) if (MORE[l.id]) l.items.push(...MORE[l.id].split(";").map((name) => ({ name, checked: false })));
 
 export const SECOND = {
-  id: "i-second", name: "Second account: plans by person", locale: "en_GB", people: [PEOPLE[1]],
+  id: "i-second", name: "Second account: plans by person", locale: "en_GB", timeZone: "Europe/London", people: [PEOPLE[1]],
   lists: [
     L("s01|Larder|list|grocery", "Rice;Miso;Butter;Apples;Tahini;Flour;Yeast"),
     L("s02|Dinners|list|general|owner||What to cook this month", "Dumplings;Fish pie;Kimchi pancakes;Soup rota"),
@@ -123,7 +123,7 @@ export const SECOND = {
 };
 
 export const THIRD = {
-  id: "i-third", name: "Third account: a small workshop", locale: "es_ES", people: [],
+  id: "i-third", name: "Third account: a small workshop", locale: "es_ES", timeZone: "Europe/Madrid", people: [],
   lists: [
     L("t01|Compra|list|grocery", "Leche;Pan;Tomates;Aceite"),
     L("t02|Taller|project|todo|owner||Furniture repair workshop: materials and tools", "Lija 120;Cola de carpintero;Barniz mate;Sierra;Tornillos 4x40;Gafas"),

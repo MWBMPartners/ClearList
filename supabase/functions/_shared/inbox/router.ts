@@ -148,7 +148,7 @@ function digest(text: string): string {
 
 /** `general`: on the general reading's path, where no request holds coordinates (understand.ts). */
 function open(input: ExtractionInput, deps: RouterDeps, lane: Lane, carried?: { spent: number; flags: Flag[] }, general = deps.understand !== undefined): Run | RouteResult {
-  const source = prepareSource(input);
+  const source = prepareSource(input, undefined, general);
   const spent = carried?.spent ?? Math.max(0, deps.spentMicroUsd ?? 0);
   // Before the placeholders, which can take one half of a pair and leave the other. A link's query is left to its own placeholder,
   // so a kept link comes back whole; the second pass is for one that got none.

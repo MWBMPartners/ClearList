@@ -18,6 +18,9 @@ const sameMoney = (f, m) => f.kind === "money" ? f.minor === m.minor && (m.curre
 export const SAFE_ACTIONS = ["save", "ask", "remind", "calendar", "status", "link", "propose_list", "change"];
 
 export const norm = (s) => String(s ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[\s\-_'’.]+/g, "");
+/** Opening hours print their dash either way: "9:00-17:00", "9:00–17:00". */
+const HOURS = /\d\s*(?:[ap]\.?m\.?)?\s*[-–]\s*\d{1,2}(?:[:.]\d{2}|\s*[ap]\.?m)/iu;
+const hasDetail = (hay, needle) => has(hay, needle) || (HOURS.test(needle) && has(hay.replaceAll("–", "-"), needle.replaceAll("–", "-")));
 const has = (hay, needle) => norm(hay).includes(norm(needle));
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const list = (v) => Array.isArray(v) ? v.filter(isObject) : [];
@@ -110,7 +113,7 @@ export function scoreRecord(c, record) {
     for (const d of w.details) {
       const found = d.money
         ? fields.some((f) => sameMoney(f, d.money))
-        : d.any.some((a) => fields.some((f) => has(values([f.text, f.number, f.url]).join(" "), a) || has(`${f.number}${f.unit}`, a)) || has(`${g.title} ${g.summary}`, a));
+        : d.any.some((a) => fields.some((f) => hasDetail(values([f.text, f.number, f.url]).join(" "), a) || has(`${f.number}${f.unit}`, a)) || has(`${g.title} ${g.summary}`, a));
       if (found) s.details.found++;
     }
     for (const p of w.places) if (places.some((x) => p.any.some((a) => has(x.name, a)))) s.details.found++;

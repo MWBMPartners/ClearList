@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyManager
 import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
 import com.mwbm.clearlist.core.data.inbox.InboxMarkers
 import com.mwbm.clearlist.core.data.inbox.InboxOutbox
+import com.mwbm.clearlist.core.data.inbox.InboxReadsBlocks
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
@@ -205,11 +206,15 @@ object InboxModule {
             keys,
             drain = { trigger.kick() },
             // P1-M2: every sign-out, forced sign-out, account switch and deletion turns the device's switch off.
-            clearSmartFiling = { InboxSmartFiling.setEnabled(settings, false) },
+            clearSmartFiling = {
+                InboxSmartFiling.setEnabled(settings, false)
+                InboxReadsBlocks.set(settings, false)
+            },
             // P1-L3: forgetting an account and deleting its inbox data stop its sends in flight.
             cancelUploads = { account -> uploader.get().cancelAll(account) },
             // Choosing where an item is saved (API_CONTRACT §15) is V2's.
             destinations = { v2.isOn },
+            noteUniversal = { on -> runCatching { InboxReadsBlocks.set(settings, on) } },
         )
 
     // A-04: Settings ▸ Smart Inbox, Learned Rules, Export and Delete.

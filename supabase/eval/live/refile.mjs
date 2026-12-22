@@ -47,7 +47,7 @@ async function refile(person, answers, given = byHand, language = null) {
     if (own && subject.belongs) subject.belongs = subject.belongs.map((b) => own[b.toLowerCase()] ?? b);
     const filing = { chosen: null, offered: [], words: [] };
     if (facts.concepts) {
-      const { places } = await rules.ask(question(person, subject, { now: new Date(c.now ?? "2026-12-22T09:00:00Z").toISOString(), zone: c.timeZone }));
+      const { places } = await rules.ask(question(person, subject, { now: new Date(c.now ?? "2026-12-22T09:00:00Z").toISOString(), zone: person.timeZone ?? c.timeZone }));
       filing.offered = places.suggestions.map((s) => s.id).filter(Boolean);
       filing.words = places.suggestions.filter((s) => s.id).map((s) => `${s.reason === "purpose" ? s.field : s.reason}:${(s.words ?? []).join("+")}`);
       if (places.preselect) filing.chosen = filing.offered[0] ?? null;
