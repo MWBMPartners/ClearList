@@ -676,6 +676,8 @@ public class InboxStore(
         if (closing == InboxDecision.Dismiss || closing == InboxDecision.Reviewed) {
             InboxBookingAnswers(applier.prefs, account).clear(action.id)
         }
+        // A dismissed item counts for nothing.
+        if (closing == InboxDecision.Dismiss && action.kind.startsWith("item.")) forgetChoice(action, account)
         absorb(result, account)
         saveCache()
         reconcileOutbox(account)
@@ -1099,6 +1101,31 @@ public class InboxStore(
 
     public fun learnedToday(): Int = today()
 
+    /** What one list is known by from the things the person filed there. */
+    public data class KeptUnder(
+        val list: String,
+        val name: String,
+        val words: List<String>,
+        /** The items the words came with, for forgetting them. */
+        val items: List<String>,
+    )
+
+    /** For each list, by name: the words that came with what is on it now. Things moved by hand count where they are. */
+    public suspend fun keptUnder(): List<KeptUnder> {
+        val account = scopeProvider()
+        val kept = filing(account).keptUnder
+        if (kept.isEmpty()) return emptyList()
+        val items = applier.allItems(account)
+        return applier
+            .places(account)
+            .lists
+            .mapNotNull { list ->
+                val held = items[list.key].orEmpty().map { it.id.toString() }.filter { it in kept }
+                if (held.isEmpty()) return@mapNotNull null
+                KeptUnder(list.id.toString(), list.name, held.flatMap { kept.getValue(it) }.distinct(), held)
+            }.sortedBy { it.name.lowercase() }
+    }
+
     /** Who an item is from, as the learner remembers it: the provider, else the site it was shared from. */
     private fun sender(action: InboxActionRow): String? {
         val row = imports[action.importId] ?: return null
@@ -1401,6 +1428,7 @@ public class InboxStore(
             subjectWords(understanding, save.facts, "belongs"),
             filing(account).rules.map { it.rule },
             filing(account).chosen,
+            filing(account).keptUnder,
         ).copy(
             missing = missingLabels(understanding, save.facts),
             contradictions = subjectWords(understanding, save.facts, "contradictions"),
@@ -1436,7 +1464,8 @@ public class InboxStore(
         if (save == null || choice.kind == "keep" || journal.entry(id)?.learned == true) return
         val meaning = meaningOf(action) ?: return
         val today = CivilDate.day(TripTime.localDate(clock(), zone())) ?: return
-        filing(account).record(meaning, item, choice, today)
+        val belongs = subjectWords(imports[action.importId]?.understanding, save.facts, "belongs")
+        filing(account).record(meaning, item, choice, today, belongs)
         journal.update(id) { it.copy(learned = true) }
     }
 

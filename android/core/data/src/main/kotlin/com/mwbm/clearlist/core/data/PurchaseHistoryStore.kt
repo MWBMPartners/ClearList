@@ -40,8 +40,8 @@ public interface PurchaseHistoryStore {
  */
 public class PurchaseHistoryRecorder(
     private val store: PurchaseHistoryStore,
-    /** A plain row of an item whose own list records purchases: the purchase is counted there, once ([countsElsewhere]). */
-    private val countsElsewhere: suspend (ListItem) -> Boolean,
+    /** One item in several lists: the repository records it once, as its ticks follow ([ListRepository]). */
+    private val isLinked: suspend (ListItem) -> Boolean,
     private val clock: () -> Instant,
 ) {
     public constructor(store: PurchaseHistoryStore, clock: () -> Instant = Instant::now) : this(store, { false }, clock)
@@ -51,9 +51,16 @@ public class PurchaseHistoryRecorder(
         list: ClearList,
         item: ListItem,
     ) {
+        if (!isLinked(item)) record(list, item)
+    }
+
+    /** [toggled] without that check. */
+    public suspend fun record(
+        list: ClearList,
+        item: ListItem,
+    ) {
         val now = clock()
         if (item.isChecked) {
-            if (countsElsewhere(item)) return
             store.save(PurchaseHistory.record(item, list.name, now))
         } else {
             PurchaseHistory.recordToUndo(item, store.records(PurchaseHistory.key(item.name)), now)?.let { store.delete(it) }

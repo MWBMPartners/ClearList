@@ -1,7 +1,7 @@
 package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.common.DeviceZone
-import com.mwbm.clearlist.core.data.countsElsewhere
+import com.mwbm.clearlist.core.data.isLinked
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BarcodeLookup
@@ -66,7 +66,8 @@ object ListsModule {
         auth: AuthClient,
         clock: Clock,
         adoption: RecipeAdoption,
-    ): ListRepository = ListRepository(store, engine, auth, clock::instant, adoption::run)
+        recorder: PurchaseHistoryRecorder,
+    ): ListRepository = ListRepository(store, engine, auth, clock::instant, adoption::run, recorder::record)
 
     /** V2's recipes stay off lists. */
     @Provides
@@ -182,7 +183,7 @@ object ListsModule {
         lists: ListStore,
         auth: AuthClient,
     ): PurchaseHistoryRecorder =
-        PurchaseHistoryRecorder(store, { item -> lists.countsElsewhere(item, auth.accountScope) }, clock::instant)
+        PurchaseHistoryRecorder(store, { item -> lists.isLinked(item, auth.accountScope) }, clock::instant)
 
     /** Store routes learned from shopping trips, which order a list's aisles. */
     @Provides

@@ -100,7 +100,8 @@ public data class HomeContent(
                     .sortedWith(compareBy<ClearList, String>(names) { it.name }.thenBy { it.id.toString().uppercase() })
 
             fun itemsOf(list: ClearList) = items[list.key].orEmpty()
-            val stats = (lists + shownTemplates).associate { it.key to ListStats(itemsOf(it), it.budget) }
+            val priced = SameItem.withItemAmounts(items)
+            val stats = (lists + shownTemplates).associate { it.key to ListStats(priced[it.key].orEmpty(), it.budget) }
             val yours = lists.associate { it.key to ListAssignments.openItemsForMe(it, itemsOf(it), myUserId, myHouseholdName) }
             val writable = lists.filter { !it.isSharedViewer }
             return HomeContent(
@@ -108,7 +109,7 @@ public data class HomeContent(
                 lists = lists,
                 stats = stats,
                 yours = yours,
-                openTotals = OpenTotals(lists.sumOf { stats.getValue(it.key).uncheckedCount }, lists.count { !it.isGroup }),
+                openTotals = OpenTotals(SameItem.across(items, lists) { it.isOpen }.left, lists.count { !it.isGroup }),
                 // Stops are filed in the archive by convention but never counted there (ViewsHomeView.swift:102-110).
                 archivedCount = archived.count { it.isArchived && it.parentListId == null && isShown(it) },
                 primaryWritableList =

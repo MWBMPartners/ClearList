@@ -55,4 +55,8 @@
     <string name="places_also_in">Also in %1$s</string>
     <!-- ServicesItemPlaces.swift:27 -->
     <string name="places_kept_in">Details are kept in %1$s</string>
+    <!-- ViewsListDetailsMenu.swift:19 -->
+    <string name="menu_show_on_rows">Show on Rows</string>
+    <!-- UtilitiesItemDetailText.swift:198 -->
+    <string name="rows_price_name">Price</string>
 </resources>

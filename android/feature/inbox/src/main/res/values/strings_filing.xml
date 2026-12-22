@@ -39,4 +39,10 @@
     <string name="filing_save">Save</string>
     <!-- ViewsFilingRules.swift:152 -->
     <string name="filing_cancel">Cancel</string>
+    <!-- Android only: awaiting the iPhone's. OWNER REVIEW. -->
+    <string name="filing_words">What Your Lists Are Known By</string>
+    <!-- Android only: awaiting the iPhone's. OWNER REVIEW. -->
+    <string name="filing_words_footer">Words from things you filed in these lists. Used only to put lists in order, and kept on this phone.</string>
+    <!-- Android only: awaiting the iPhone's. OWNER REVIEW. -->
+    <string name="filing_words_forget_spoken">Forget the words for %1$s</string>
 </resources>

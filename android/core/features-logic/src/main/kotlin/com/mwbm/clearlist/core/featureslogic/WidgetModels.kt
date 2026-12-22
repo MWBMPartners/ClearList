@@ -200,7 +200,14 @@ public data class TodayModel(
             zone: ZoneId,
         ): TodayModel {
             val startOfTomorrow = WidgetTimelines.startOfTomorrow(now, zone)
-            val unticked = lists.flatMap { list -> list.items.filter { !it.isChecked }.map { WidgetListedItem(list, it) } }
+            // One item in several lists shows once: its own row when that is among them.
+            val unticked =
+                lists
+                    .flatMap { list -> list.items.filter { !it.isChecked }.map { WidgetListedItem(list, it) } }
+                    .sortedBy { it.item.sameItem != null }
+                    .distinctBy { it.item.sameItem ?: it.item.id }
+                    .toSet()
+                    .let { once -> lists.flatMap { list -> list.items.map { WidgetListedItem(list, it) } }.filter { it in once } }
             val due =
                 unticked
                     .withIndex()
@@ -220,6 +227,8 @@ public data class TodayModel(
 public data class GroupWidgetModel(
     val rows: List<Row>,
     val totalLeft: Int,
+    /** The group's items, one in several lists counted once. */
+    val total: Int = rows.sumOf { it.total },
 ) {
     public data class Row(
         val listID: String,
@@ -239,11 +248,12 @@ public data class GroupWidgetModel(
             // The first of any repeated id, as iOS keeps it.
             val byId = LinkedHashMap<String, WidgetListSnapshot>()
             for (list in lists) byId.putIfAbsent(list.id, list)
-            val rows =
-                group.listIDs.mapNotNull { byId[it] }.map {
-                    Row(it.id, it.emoji, it.name, it.accentColorHex, ListWidgetModel.left(it), it.items.size)
-                }
-            return GroupWidgetModel(rows, rows.sumOf { it.left })
+            val shown = group.listIDs.mapNotNull { byId[it] }
+            val rows = shown.map { Row(it.id, it.emoji, it.name, it.accentColorHex, ListWidgetModel.left(it), it.items.size) }
+            // One item in several of the group's lists counts once, done when its own row is.
+            val items = shown.flatMap { it.items }.groupBy { it.sameItem ?: it.id }
+            val done = items.count { (id, held) -> (held.firstOrNull { it.id == id } ?: held.first()).isChecked }
+            return GroupWidgetModel(rows, items.size - done, items.size)
         }
     }
 }

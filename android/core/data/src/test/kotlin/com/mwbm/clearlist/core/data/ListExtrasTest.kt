@@ -103,6 +103,58 @@ class ListExtrasTest {
     }
 
     @Test
+    fun `two things filed in a playful list bring it first for a third, and reset forgets`() {
+        val quacks = ClearList(id = UUID.randomUUID(), name = "Quacks")
+        val other = ClearList(id = UUID.randomUUID(), name = "Jobs")
+        val memory = FilingMemory(InMemoryPreferenceStore(), "me")
+        val filed = listOf(ListItem(name = "Mallard"), ListItem(name = "Teal"))
+        for (item in filed) {
+            memory.record(CaptureMeaning(null, null, listOf("feathers")), item.id, target, 100, listOf("  bath   toys "))
+        }
+
+        fun model() =
+            saveModel(
+                InboxItemSave(UUID.randomUUID(), "Squeaky frog", null, JsonObject(emptyMap())),
+                null,
+                listOf(other, quacks).map { DestinationContainer(id = it.id.toString(), name = it.name, kind = "list") },
+                listOf(other, quacks),
+                { if (it.id == quacks.id) filed else emptyList() },
+                "me",
+                "2027-01-01",
+                DestinationLearningState(),
+                null,
+                belongs = listOf("bath toys"),
+                chosen = memory.chosen,
+                keptUnder = memory.keptUnder,
+            )
+
+        assertEquals(listOf("bath toys"), memory.keptUnder.values.first())
+        assertEquals(quacks.id.toString(), model().suggestions.first().id)
+        // It ranks; it never chooses for the person.
+        assertTrue(!model().preselect)
+
+        memory.reset()
+        assertTrue(memory.keptUnder.isEmpty())
+        assertTrue(model().suggestions.none { it.id == quacks.id.toString() && it.field == "chosen" })
+        assertTrue(!model().preselect)
+    }
+
+    @Test
+    fun `filed words still load when stored without them, and undo takes them back`() {
+        val prefs = InMemoryPreferenceStore()
+        prefs.putString("clearlist.filing.me", """{"chosen":["a"],"rules":[]}""")
+        val memory = FilingMemory(prefs, "me")
+        assertEquals(setOf("a"), memory.chosen)
+        assertTrue(memory.keptUnder.isEmpty())
+        val item = UUID.randomUUID()
+        memory.record(kiln, item, target, 100, List(8) { "word$it " + "x".repeat(60) })
+        assertEquals(6, memory.keptUnder.getValue(item.toString()).size)
+        assertTrue(memory.keptUnder.getValue(item.toString()).all { it.length <= 40 })
+        memory.forget(kiln, item, target)
+        assertTrue(memory.keptUnder.isEmpty())
+    }
+
+    @Test
     fun `an item in several lists reminds once, and the kept list is private`() {
         val original = ListItem(name = "Passport")
         val row = ListItem(name = "Passport", sameItemId = original.id)

@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
 import java.text.Collator
 import java.time.Instant
 import java.util.Locale
@@ -160,10 +161,17 @@ public class CombinedShoppingSession(
         locale: Locale = Locale.getDefault(),
     ): List<CombinedItem> {
         val seen = LinkedHashMap<String, CombinedItem>()
+        // One item in several of these lists is one thing to get (ClearList V2 A12).
+        val once =
+            SameItem
+                .across(snapshot.items.mapKeys { ListKey(it.key, null) }, sourceLists(snapshot).map { it.copy(sharedAccountScope = null) }) {
+                    !it.isCrossedOut && (!it.isChecked || it.id in participating)
+                }.shown
+                .toSet()
         for (list in sourceLists(snapshot)) {
             // Each id once: a shared row can briefly arrive twice.
             for (item in snapshot.items[list.id].orEmpty().distinctBy { it.id }) {
-                if (item.isCrossedOut || (item.isChecked && item.id !in participating)) continue
+                if (item.isCrossedOut || (item.isChecked && item.id !in participating) || item.id.toString() !in once) continue
                 val name = item.name.lowercase().trim()
                 // Length-prefixing keeps names and units containing separators distinct.
                 val key = "${name.toByteArray(Charsets.UTF_8).size}:$name${item.unit}"

@@ -191,7 +191,7 @@ private fun GroupSmall(
     val p = skin.palette
     val m = skin.metrics
     val density = context.resources.displayMetrics.density
-    val total = model.rows.sumOf { it.total }
+    val total = model.total
     val progress = if (total > 0) (total - model.totalLeft).toDouble() / total else 0.0
     val ringColor = p.ringProgress.resolve(context)
     val track = p.ringTrack.resolve(context)

@@ -79,6 +79,8 @@ internal fun saveModel(
     rules: List<FilingRule> = emptyList(),
     /** Items the person chose the list for themselves (lower-case ids). */
     chosen: Set<String> = emptySet(),
+    /** What each of [chosen] is kept under ([PurposeItem.belongs]). */
+    keptUnder: Map<String, List<String>> = emptyMap(),
 ): InboxSaveModel {
     // "Kept for later" is offered by itself, never as a place among the lists.
     val kept = keptListId(account).toString()
@@ -94,7 +96,8 @@ internal fun saveModel(
                 list.purpose,
                 items(list).sortedByDescending { it.createdAt }.map { item ->
                     val own = factsOf(item.factsJson)
-                    PurposeItem(item.name, own?.type, own?.concepts.orEmpty(), chosen = item.id.toString() in chosen)
+                    val id = item.id.toString()
+                    PurposeItem(item.name, own?.type, own?.concepts.orEmpty(), id in chosen, keptUnder[id].orEmpty())
                 },
                 list.listType.everydayWords,
             )

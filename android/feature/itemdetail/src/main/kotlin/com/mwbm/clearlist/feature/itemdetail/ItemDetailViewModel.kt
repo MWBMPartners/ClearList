@@ -376,19 +376,29 @@ public class ItemDetailViewModel
                 People(household, members[listId].orEmpty().map { ListMember(it.userId, it.role, it.displayName) })
             }
 
+        /** For a linked row of one's own lists: the item it shows, whose price the field shows and edits (`SameItem.amountRow`). */
+        private val priced: StateFlow<Pair<ClearList, ListItem>?> =
+            combine(read, store.visibleItems(scope)) { current, items ->
+                val list = current?.list ?: return@combine null
+                val target = current.item?.sameItemId?.takeUnless { list.isSharedRemotely } ?: return@combine null
+                items.entries.firstNotNullOfOrNull { (key, held) ->
+                    held.firstOrNull { it.id == target }?.let { main -> store.list(key)?.let { it to main } }
+                }
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
         public val state: StateFlow<ItemDetailState> =
             combine(
                 read,
                 photo,
                 remembered,
                 combine(stats, settings.flow(AppSetting.CURRENCY_CODE), ::Pair),
-                combine(combine(people, preview, picture, priceInputs, ::Extras), trip, ::Pair),
-            ) { current, image, emoji, (figures, currency), (extras, planTrip) ->
+                combine(combine(people, preview, picture, priceInputs, ::Extras), trip, priced, ::Triple),
+            ) { current, image, emoji, (figures, currency), (extras, planTrip, main) ->
                 val (everyone, found, linkImage, prices) = extras
                 ItemDetailState(
                     loaded = current != null,
                     list = current?.list,
-                    item = current?.item,
+                    item = current?.item?.let { item -> main?.let { item.copy(estimatedPrice = it.second.estimatedPrice) } ?: item },
                     isGone = current != null && (current.list == null || current.item == null),
                     photo = image.takeIf { current?.item != null },
                     rememberedEmoji = emoji,
@@ -529,10 +539,17 @@ public class ItemDetailViewModel
             text: String,
             locale: Locale = Locale.getDefault(),
         ) {
-            when (val change = ItemDetail.priceEdit(text, locale)) {
-                ItemDetail.PriceEdit.Clear -> edit { it.copy(estimatedPrice = null) }
-                is ItemDetail.PriceEdit.Set -> edit { it.copy(estimatedPrice = change.price) }
-                null -> Unit
+            val price =
+                when (val change = ItemDetail.priceEdit(text, locale)) {
+                    ItemDetail.PriceEdit.Clear -> null
+                    is ItemDetail.PriceEdit.Set -> change.price
+                    null -> return
+                }
+            val main = priced.value
+            if (main == null) {
+                edit { it.copy(estimatedPrice = price) }
+            } else if (editable() != null) {
+                write { repository.editItem(main.first, main.second.id) { it.copy(estimatedPrice = price) } }
             }
         }
 

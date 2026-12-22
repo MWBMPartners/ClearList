@@ -1,6 +1,6 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.featureslogic.ListAdd
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.Flow
 import com.mwbm.clearlist.core.data.inbox.FilingMemory
@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.featureslogic.CaptureContext
 import com.mwbm.clearlist.core.featureslogic.CaptureMeaning
 import com.mwbm.clearlist.core.featureslogic.DestinationInput
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.KeptItem
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
@@ -65,16 +66,11 @@ internal suspend fun ListStore.placeRows(scope: String): List<Pair<ClearList, Li
     return everyList(scope).flatMap { list -> items[list.key].orEmpty().filter { it.sameItemId != null }.map { list to it } }
 }
 
-/** A tick on a plain row whose own list records purchases is counted there, once (iOS `ItemPlaces.countsElsewhere`). */
-public suspend fun ListStore.countsElsewhere(
+/** Whether [item] shows, or is shown, in another list. */
+public suspend fun ListStore.isLinked(
     item: ListItem,
     scope: String,
-): Boolean {
-    val target = item.sameItemId ?: return false
-    val items = visibleItems(scope).first()
-    val list = everyList(scope).firstOrNull { list -> items[list.key].orEmpty().any { it.id == target } } ?: return false
-    return ListAdd.recordsPurchases(list)
-}
+): Boolean = item.sameItemId != null || visibleItems(scope).first().values.any { rows -> rows.any { it.sameItemId == item.id } }
 
 public class ListExtras(
     private val store: ListStore,
@@ -83,6 +79,70 @@ public class ListExtras(
     private val account: () -> String,
 ) {
     public fun isKept(list: ClearList): Boolean = isKeptPrivate(list, account())
+
+    // What each row shows of its item's details (iOS `ListDetails` and `ListDetailChoice`, UtilitiesListDetails.swift).
+
+    /** The names of the details chosen for [list]'s rows, at most two; kept on this phone. */
+    public fun detailRows(list: UUID): List<String> =
+        prefs.getString(detailsKey(list))?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+
+    /** Chooses or drops a name; a third takes the oldest one's place. */
+    public fun toggleDetailRow(
+        list: UUID,
+        name: String,
+    ): List<String> {
+        val rows = detailRows(list)
+        val plain = ItemFacts.plain(name)
+        val next =
+            if (rows.any { ItemFacts.plain(it) == plain }) {
+                rows.filterNot { ItemFacts.plain(it) == plain }
+            } else {
+                (rows + name).takeLast(ItemDetailsLayout.MAX_ROW_DETAILS)
+            }
+        if (next.isEmpty()) prefs.remove(detailsKey(list)) else prefs.putString(detailsKey(list), next.joinToString("\n"))
+        return next
+    }
+
+    /** An item's details as they are compared: its price counts as a detail, though the app keeps it elsewhere. */
+    public fun compared(
+        item: ListItem,
+        priceName: String,
+        currency: String,
+    ): ItemFacts {
+        val facts = factsOf(item) ?: ItemFacts()
+        val price =
+            item
+                .detailBuiltIns(BuiltInNames(price = priceName), currency, isPlan = false)
+                .firstOrNull { it.slot == ItemDetailsLayout.Slot.PRICE }
+                ?.value ?: return facts
+        if (facts.fields.any { ItemFacts.plain(it.label) == ItemFacts.plain(priceName) }) return facts
+        return facts.setField(priceName, price) ?: facts
+    }
+
+    /** The names the items use, the most common first. */
+    public fun detailNames(
+        items: List<ListItem>,
+        priceName: String,
+        currency: String,
+    ): List<String> =
+        ItemDetailsLayout
+            .suggestedLabels(ItemFacts(), items.map { compared(it, priceName, currency) }, emptyList())
+            .map { it.label }
+
+    /** The chosen details [item] has, in the chosen order. */
+    public fun rowFields(
+        item: ListItem,
+        chosen: List<String>,
+        priceName: String,
+        currency: String,
+    ): List<ItemFacts.Field> {
+        if (chosen.isEmpty()) return emptyList()
+        val facts = compared(item, priceName, currency)
+        val shown = ItemDetailsLayout.rowDetails(listOf(facts), chosen).firstOrNull().orEmpty()
+        return shown.filterNotNull().mapNotNull { one -> facts.fields.firstOrNull { it.id == one.id } }
+    }
+
+    private fun detailsKey(list: UUID) = "clearlist.listDetails.$list"
 
     /** Whether "What This List Is For" is offered (iOS `ListPurposeSheet.offered`). */
     public fun offersPurpose(list: ClearList): Boolean =
@@ -178,7 +238,9 @@ public class ListExtras(
     ): ListItem? {
         if (item.sameItemId != null || !repository.mayAdd(target)) return null
         val facts = if (target.isSharedRemotely) factsOf(item)?.sharedCopy(keep)?.takeUnless { it.isEmpty } else null
-        val row = ListItem(id = UUID.randomUUID(), name = item.name, emoji = item.emoji, sameItemId = item.id, factsJson = facts?.stored)
+        val row =
+            ListItem(id = UUID.randomUUID(), name = item.name, emoji = item.emoji, sameItemId = item.id, factsJson = facts?.stored)
+                .copy(isChecked = SameItem.startsDone(item.isChecked, target.isSharedRemotely))
         return repository
             .addItems(target) { _, existing -> listOf(row.copy(sortOrder = next(existing))) }
             .firstOrNull()
@@ -234,7 +296,7 @@ public class ListExtras(
             DestinationSuggest.eligible(places.containers).filter {
                 (it.kind == "list" || it.kind == "project") && it.id != kept.id.toString()
             }
-        val profiles = profiles(lists.filter { list -> containers.any { it.id == list.id.toString() } }, items, memory.chosen)
+        val profiles = profiles(lists.filter { list -> containers.any { it.id == list.id.toString() } }, items, memory.chosen, memory.keptUnder)
         val learned = InboxMeaningStore(prefs, scope).state
         val rules = memory.rules.map { it.rule }
         val today = TripTime.localDate(Instant.now(), ZoneId.systemDefault())
@@ -268,6 +330,7 @@ public class ListExtras(
         lists: List<ClearList>,
         items: Map<ListKey, List<ListItem>>,
         chosen: Set<String>,
+        keptUnder: Map<String, List<String>>,
     ) = lists.map { list ->
         ListPurpose.profile(
             list.id.toString(),
@@ -275,7 +338,8 @@ public class ListExtras(
             list.purpose,
             items[list.key].orEmpty().sortedByDescending { it.createdAt }.map { item ->
                 val facts = factsOf(item)
-                PurposeItem(item.name, facts?.type, facts?.concepts.orEmpty(), chosen = item.id.toString() in chosen)
+                val id = item.id.toString()
+                PurposeItem(item.name, facts?.type, facts?.concepts.orEmpty(), id in chosen, keptUnder[id].orEmpty())
             },
             list.listType.everydayWords,
         )
@@ -301,7 +365,7 @@ public class ListExtras(
         val items = store.visibleItems(scope).first()
         val own = items[kept.key].orEmpty().filter { !it.isChecked }
         val memory = FilingMemory(prefs, scope)
-        val profiles = profiles(store.activeLists(scope).first().filter { it.id != kept.id }, items, memory.chosen)
+        val profiles = profiles(store.activeLists(scope).first().filter { it.id != kept.id }, items, memory.chosen, memory.keptUnder)
         val found =
             RelatedCluster.find(
                 own.map {

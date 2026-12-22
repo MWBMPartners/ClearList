@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.SwiftText
@@ -64,6 +65,8 @@ public class ListRepository(
     private val clock: () -> Instant = Instant::now,
     /** Run before a list is deleted: V2 takes its recipes off it first ([RecipeAdoption]). */
     private val beforeDelete: suspend () -> Unit = {},
+    /** A linked item became bought, or stopped being: the row to record or remove it as ([PurchaseHistoryRecorder.record]). */
+    private val purchased: suspend (ClearList, ListItem) -> Unit = { _, _ -> },
 ) {
     /** Whether [list] is "Kept for later", which is private. */
     public fun isKept(list: ClearList): Boolean = isKeptPrivate(list, auth.accountScope)
@@ -488,10 +491,49 @@ public class ListRepository(
                 writeItem(list, itemId, touchesList = true) { current, item ->
                     item.withChecked(!item.isChecked, if (current.isSharedRemotely) name else null, clock())
                 } ?: return@localEdit null
+            // Before anything is sent, so this never gives a send time to finish early.
+            tickOthers(written, item)
             engine.itemToggled(item, written)
             engine.listEdited(written)
             item
         }
+
+    /**
+     * After [item] on [list] was ticked or unticked, one item in several lists follows ([SameItem.tick]): the other rows on
+     * the person's own lists, never a shared list's, and the purchase once.
+     */
+    private suspend fun tickOthers(
+        list: ClearList,
+        item: ListItem,
+    ) {
+        val identity = item.sameItemId ?: item.id
+        val family =
+            store.visibleItems(auth.accountScope).first().flatMap { (key, held) ->
+                held.filter { (it.sameItemId ?: it.id) == identity }.map { key to it }
+            }
+        if (family.size < 2) return
+        val rows = family.mapNotNull { (key, row) -> store.list(key)?.let { it to row } }
+        val before =
+            rows.map { (held, row) ->
+                val ticked = if (row.id == item.id) !item.isChecked else row.isChecked
+                SameItem.row(row, held.isSharedRemotely, ListAdd.recordsPurchases(held)).copy(done = ticked)
+            }
+        val tick = SameItem.tick(before, item.id.toString(), item.isChecked)
+        for ((other, row) in rows) {
+            if (row.id == item.id || row.id.toString() !in tick.changed) continue
+            val (written, changed) =
+                store.edit(other.key) { current ->
+                    val stored = item(row.id) ?: return@edit null
+                    val changed = stored.withChecked(item.isChecked, null, clock()).asStored(current)
+                    saveItem(changed)
+                    current.copy(updatedAt = clock()).asStored().also { saveList(it) } to changed
+                } ?: continue
+            engine.itemToggled(changed, written)
+            engine.listEdited(written)
+        }
+        val (held, row) = rows.firstOrNull { it.second.id.toString() == tick.purchaseRow } ?: return
+        purchased(held, row.copy(isChecked = tick.purchase == "record"))
+    }
 
     /**
      * Collects ([checked]) or uncollects an item only if it isn't already (shopping mode's swipes; iOS `checkItem` and
@@ -520,6 +562,8 @@ public class ListRepository(
                     saveItem(changed)
                     current.copy(updatedAt = clock()).asStored().also { saveList(it) } to changed
                 } ?: return@localEdit null
+            // Before anything is sent, so this never gives a send time to finish early.
+            tickOthers(written, item)
             engine.itemToggled(item, written)
             engine.listEdited(written)
             item
@@ -555,6 +599,7 @@ public class ListRepository(
                     saveItem(changed)
                     touched.asStored().also { saveList(it) } to (item to changed)
                 } ?: return@localEdit null
+            if (change.first.isChecked != change.second.isChecked) tickOthers(written, change.second)
             // A tick that waits for approval goes up as an in-app tick does, so it shows as waiting at once (no feed entry, as ever).
             if (holds) engine.pushItem(change.second, written) else engine.itemEdited(change.second, written)
             engine.listEdited(written)

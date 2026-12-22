@@ -77,12 +77,14 @@ internal class InboxLearnedViewModel
         private var containers: List<DestinationContainer> = emptyList()
         private var targets: List<DestinationContainer> = emptyList()
         private var saving = false
+        private var keptUnder: List<InboxStore.KeptUnder> = emptyList()
 
         private fun filing(): FilingState {
             val memory = store.filing()
             return FilingState(
                 memory.learned(store.learnedToday()).map { it to memory.words(it) },
                 memory.rules,
+                keptUnder,
                 containers,
                 targets,
                 !memory.isEmpty,
@@ -95,7 +97,16 @@ internal class InboxLearnedViewModel
                 forget = { store.filing().forgetLearned(it).also { publish() } },
                 remove = { store.filing().remove(it).also { publish() } },
                 write = { words, target -> store.filing().write(words, target).also { publish() } },
-                reset = { store.filing().reset().also { publish() } },
+                reset = {
+                    store.filing().reset()
+                    keptUnder = emptyList()
+                    publish()
+                },
+                forgetWords = { items ->
+                    store.filing().forgetKeptUnder(items)
+                    keptUnder = keptUnder.filterNot { it.items == items }
+                    publish()
+                },
             )
 
         private fun publish() {
@@ -118,6 +129,7 @@ internal class InboxLearnedViewModel
             viewModelScope.launch {
                 containers = store.places()
                 targets = store.rulePlaces()
+                keptUnder = store.keptUnder()
                 publish()
                 model.loadWithLearned()
                 publish()
