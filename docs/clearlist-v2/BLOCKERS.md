@@ -1,0 +1,18 @@
+# ClearList V2: blockers and owner actions
+
+None of these stops Phases 1 to 3. Unblocked work continues around them.
+
+| ID | Needed from the owner | What it affects | What happens meanwhile |
+| --- | --- | --- | --- |
+| B1 | Approval and a spend cap for live model tests | Model comparison, any claim about accuracy or cost, silent filing | Mock providers and made-up data. No accuracy is claimed |
+| B2 | Approval for each production deployment | Every backend change | Migrations and functions are tested locally only |
+| B3 | A yes or no on OpenAI, even for made-up test data | The Luna and Terra comparison | The adapter interface allows it; no OpenAI code is called |
+| B4 | Keep or retire "use your own Anthropic key" | The brief wants no direct calls from the app; V1 has this feature | V1 unchanged. V2 features don't use it |
+| B5 | Physical iPhone, Watch and Android testing | Share sheet, Siri, notifications, timers | Simulator and emulator results only, labelled as such |
+| B6 | Deploy the CloudKit schema to Production when new fields are added | Personal data syncing between a person's own devices | Fields are additive; the app works without it on one device |
+| B7 | A provider for live hotel prices and availability | Live accommodation data | Places the person adds, with no prices invented |
+| B8 | Apple's terms for showing Apple Maps places on Android's OpenStreetMap map | A trip-wide map on Android | The existing day map only |
+| B9 | Legal review: privacy notice, impact assessment, processor terms | Release of AI, calendar and dietary features | Controls are built; compliance is not claimed |
+| B10 | The Part 2 email brief and the six design images | Phase 9; visual comparison | Email stays off. The design follows the app's styles and the brief's words |
+| B11 | How tests run at each deployment, since GitHub's checks aren't used | The brief's "on every deployment" gate | One local release command, planned in Phase 8 |
+| B12 | V1's outstanding items: deploy the lane change, website billing, CodeQL default setup | V1 only | Not part of V2 |
