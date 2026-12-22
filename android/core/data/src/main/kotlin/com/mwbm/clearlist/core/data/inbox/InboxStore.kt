@@ -290,6 +290,8 @@ public class InboxStore(
     private val cancelUploads: suspend (scope: String) -> Unit = {},
     /** ClearList V2 is on here; off, the store calls the server exactly as V1 does. */
     private val destinations: () -> Boolean = { false },
+    /** Hears whether the server reads any kind of capture for this account, whenever it says ([InboxReadsBlocks]). */
+    private val noteUniversal: suspend (Boolean) -> Unit = {},
     private val clock: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : InboxStateForgetter {
@@ -524,6 +526,7 @@ public class InboxStore(
             val reply = api.stateV2(cursor, pageSize)
             if (reply != null) {
                 if (scopeProvider() == account) mutable.update { it.copy(canChoose = reply.destinations, universal = reply.universal) }
+                if (scopeProvider() == account) noteUniversal(reply.universal)
                 // A server that reads this way has the columns too (§19.3).
                 if (reply.universal) UniversalColumns.seen()
                 return reply
@@ -534,6 +537,7 @@ public class InboxStore(
             cursor = null
         }
         mutable.update { it.copy(canChoose = false, universal = false) }
+        noteUniversal(false)
         return api.state(cursor, pageSize)
     }
 

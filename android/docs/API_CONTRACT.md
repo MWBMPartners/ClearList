@@ -3728,6 +3728,8 @@ A JSON object of at most 16,384 bytes, counted as `octet_length(facts::text)`: P
 
 At the top: **`universal`**, true when this person's captures get the general reading. False, or absent on an older server: send no `origin`, and expect no `understanding`, `item.save` or `item.set_details`.
 
+While it is true, a photo's sidecar text is written in blocks: lines that stand together on the page follow each other, a table's rows stay on one line, and a blank line parts two blocks (iOS `TextBlocks`, Android `TextBlocks.kt`; both run `TextBlocksVectors.json`). The general reading sees the blank lines; every other reading gets the text without them, as before. False: the text is V1's, every line by its height. The phone keeps the last answer (`clearlist.inbox.universal`), off until it is heard and when the account leaves.
+
 On each **import**:
 
 | Field | Meaning |

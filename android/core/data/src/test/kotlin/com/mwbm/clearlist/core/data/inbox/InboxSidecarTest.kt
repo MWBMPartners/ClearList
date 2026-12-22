@@ -313,6 +313,42 @@ class InboxSidecarTest {
         }
 
     @Test
+    fun `a capture asks for V1's text unless it is told to read in blocks`() =
+        runBlocking {
+            val reader =
+                object : InboxSidecarReader {
+                    override fun read(
+                        file: File,
+                        mime: String,
+                        timeoutMillis: Long,
+                    ) = InboxSidecar("the text as V1 sends it")
+
+                    override fun readBlocks(
+                        file: File,
+                        mime: String,
+                        timeoutMillis: Long,
+                    ) = InboxSidecar("the text\n\nin blocks")
+                }
+
+            suspend fun sent(blocks: Boolean?): String? {
+                val box = box()
+                val capture =
+                    if (blocks == null) {
+                        InboxShareCapture(box, "alice", sidecars = reader)
+                    } else {
+                        InboxShareCapture(box, "alice", sidecars = reader, readBlocks = blocks)
+                    }
+                val report = capture.capture(listOf(InboxShareInput.Stream("a.pdf", "application/pdf") { ByteArrayInputStream(pdf) }))
+                return envelopeItem(box, assertNotNull(box.item(report.saved.single(), "alice"))).text
+            }
+            assertEquals("the text as V1 sends it", sent(null))
+            assertEquals("the text as V1 sends it", sent(false))
+            assertEquals("the text\n\nin blocks", sent(true))
+            // A reader with no blocks of its own gives its text.
+            assertEquals("plain", InboxSidecarReader { _, _, _ -> InboxSidecar("plain") }.readBlocks(File("a.png"), "image/png", 1).text)
+        }
+
+    @Test
     fun `with too little time left a capture saves the file and reads no text`() =
         runBlocking {
             val box = box()

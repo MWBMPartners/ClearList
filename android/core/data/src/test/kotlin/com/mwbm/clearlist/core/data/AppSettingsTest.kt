@@ -306,4 +306,11 @@ class AppSettingsTest {
         assertFalse(AppSetting.INBOX_SMART_FILING.backedUp)
         assertFalse(AppSetting.INBOX_SMART_FILING.default)
     }
+
+    // V1's text until the server says otherwise for this account, on this phone.
+    @Test
+    fun `reading in blocks is not backed up and is off by default`() {
+        assertFalse(AppSetting.INBOX_UNIVERSAL.backedUp)
+        assertFalse(AppSetting.INBOX_UNIVERSAL.default)
+    }
 }
