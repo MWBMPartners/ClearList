@@ -136,12 +136,7 @@ struct InboxItemSaveCard<Extra: View>: View {
     private var id: String { action.id.uuidString.lowercased() }
     private var payload: InboxItemSave? { try? InboxPayloads.itemSave(action.applyPayload) }
 
-    private var understanding: InboxJSON? {
-        guard let payload else { return nil }
-        let subject = payload.facts["source"]?["subject"]?.int ?? 0
-        let subjects = store.importRow(action.importID)?.understanding?["subjects"]?.array ?? []
-        return subjects.indices.contains(subject) ? subjects[subject] : nil
-    }
+    private var understanding: InboxJSON? { store.importRow(action.importID)?.subject(of: action) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
