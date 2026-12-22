@@ -112,6 +112,9 @@ struct ContentView: View {
             }
         }
         .cookingCover($cooking)
+        .onChange(of: isV2) {
+            if isV2 { CookingEngine.shared.restore() } else { CookingEngine.shared.turnedOff() }
+        }
         .onChange(of: openCooking, initial: true) {
             guard openCooking else { return }
             openCooking = false

@@ -157,7 +157,9 @@ enum CookingPeople {
 
 private struct CookingChooser: View {
     let choose: (CookingDish) -> Void
-    @Query(sort: \Recipe.name) private var recipes: [Recipe]
+    @Query(sort: \Recipe.name) private var stored: [Recipe]
+
+    private var recipes: [Recipe] { stored.filter(\.isVisibleToCurrentAccount) }
 
     var body: some View {
         Group {
@@ -411,6 +413,8 @@ private struct CookingReview: View {
                 ForEach(draft.payload.equipment.keys.sorted(), id: \.self) { name in
                     let count = draft.payload.equipment[name, default: 0]
                     Stepper("\(name.capitalized): \(count)", value: Binding(get: { count }, set: { equipment[name] = $0 }), in: 1...10)
+                        // The app's grey text style would fill the control with dark grey behind its black signs.
+                        .foregroundStyle(theme.text, theme.field)
                         .frame(minHeight: 44)
                 }
                 ForEach(CookingText.sharing(draft.payload), id: \.self) { line in

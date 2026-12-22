@@ -221,6 +221,19 @@ private let second = "a/s3"
         #expect(rig.engine.state == nil)
     }
 
+    @Test func turningV2OffSilencesTheAlertsAndKeepsTheSession() async {
+        let rig = Rig()
+        rig.alone()
+        await rig.engine.tap(.started, step: first)
+        rig.engine.turnedOff()
+        #expect(rig.center.ids.isEmpty)
+        #expect(rig.engine.state == nil)
+        rig.phone.wait(60)
+        rig.engine.restore()
+        #expect(rig.status(first)?.status == .running)
+        #expect(rig.center.ids == [CookAlert.prefix + first])
+    }
+
     @Test func alertsWithNoSessionAreSweptAway() async {
         let rig = Rig()
         rig.center.seed([CookAlert.prefix + "a/s1", "clearlist.due.x"])

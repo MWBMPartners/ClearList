@@ -201,6 +201,13 @@ final class CookingEngine {
         }
     }
 
+    /// ClearList V2 was turned off: no alert for a screen that can't be opened. The session waits on disk.
+    func turnedOff() {
+        cancelAlerts(state)
+        state = nil
+        notice = nil
+    }
+
     /// Removes alerts no session wants any more, such as one whose file is gone.
     func sweepAlerts() async {
         let wanted = Set(CookAlert.wanted(state, now: now).map(\.id))
