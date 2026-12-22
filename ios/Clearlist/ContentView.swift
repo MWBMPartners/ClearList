@@ -34,6 +34,9 @@ struct ContentView: View {
     @AppStorage(V2Flags.shellKey) private var v2Stored = false
     private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }
     @State private var showInsights = false
+    /// V2's cooking, opened from the bar above the tabs, a timer's alert or Start Cooking.
+    @State private var cooking: CookingRequest?
+    @AppStorage(CookingEngine.openKey) private var openCooking = false
 
     /// Written here, observed by HomeView to trigger list navigation from widgets.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
@@ -103,7 +106,16 @@ struct ContentView: View {
         }
         .modifier(V2ShellModifier(isV2: isV2, selectedTab: $selectedTab, showInsights: $showInsights))
         .safeAreaInset(edge: .top, spacing: 0) {
-            if storeIsTemporary { TemporaryStoreBanner() }
+            VStack(spacing: 0) {
+                if storeIsTemporary { TemporaryStoreBanner() }
+                if isV2 { CookingBar { cooking = CookingRequest() } }
+            }
+        }
+        .cookingCover($cooking)
+        .onChange(of: openCooking, initial: true) {
+            guard openCooking else { return }
+            openCooking = false
+            if isV2 { cooking = CookingRequest() }
         }
         .displayNamePrompt(before: $joinAfterNamePrompt)
         #if canImport(UIKit)
@@ -124,6 +136,13 @@ struct ContentView: View {
             guard isCurrentAccount else { return }
             if scenePhase == .active { endStaleLiveActivitiesOnce(); AppDelegate.inboxForeground() }
             guard !storeIsTemporary else { return }
+            if isV2 {
+                CookingEngine.shared.restore()
+                await CookingEngine.shared.sweepAlerts()
+                #if DEBUG
+                if let demo = await CookingDemo.requested() { cooking = demo }
+                #endif
+            }
             RememberedEmoji.shared.reload(from: modelContext)
             #if DEBUG
             StyleGallery.seedIfNeeded(in: modelContext)
@@ -197,6 +216,7 @@ struct ContentView: View {
                 applyExtensionQueues()
                 drainReviewQueue()
                 SharedListSyncEngine.shared.handleScenePhaseActive()
+                if isV2 { CookingEngine.shared.restore() }
                 seedOrSettleStarterList()
                 archiveEndedPermanentTrips()
                 // Run any recurring list resets that came due while closed, and

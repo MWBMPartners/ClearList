@@ -80,6 +80,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         // iOS can skip the Notification Service Extension: a tapped alert may still hold its sealed envelope
         // (`e2e`). Open it here, so the tap routes the same; one that won't open routes by its category only.
         let userInfo = PushE2E.routingInfo(response.notification.request.content.userInfo) { PushKeyRing.live.key(forKid: $0) }
+        // A cooking timer's alert opens cooking.
+        if userInfo[CookingEngine.openKey] != nil {
+            await MainActor.run { UserDefaults.standard.set(true, forKey: CookingEngine.openKey) }
+            return
+        }
         // A Smart Inbox digest or urgent alert opens the inbox sheet (it names no list).
         if let inbox = InboxNotifyRoute(userInfo: userInfo) {
             await MainActor.run { inbox.store(in: .standard) }
