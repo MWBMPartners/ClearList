@@ -536,6 +536,8 @@ class StringResourcesTest {
         val UNTRANSLATABLE = setOf("settings_key_placeholder")
 
         /** The reason every string of `:feature:groups` is here: new copy awaiting the owner's review, with no iOS line to cite yet. */
+        private const val ASK_ASSEMBLED_COPY: String =
+            "Ask ClearList: iOS's words, built in Swift from ternaries, joins and quoting helpers (the lines strings_ask.xml cites)"
         private const val NEW_GROUPS_COPY: String =
             "New copy for list groups and item rules, OWNER REVIEW (docs/groups/DESIGN.md section 5.6); iOS's screens are built in parallel"
 
@@ -561,6 +563,44 @@ class StringResourcesTest {
          */
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
+                "ask_change_first_day" to ASK_ASSEMBLED_COPY,
+                "ask_change_last_day" to ASK_ASSEMBLED_COPY,
+                "ask_change_name" to ASK_ASSEMBLED_COPY,
+                "ask_change_note" to ASK_ASSEMBLED_COPY,
+                "ask_change_place" to ASK_ASSEMBLED_COPY,
+                "ask_day_at" to ASK_ASSEMBLED_COPY,
+                "ask_days" to ASK_ASSEMBLED_COPY,
+                "ask_due" to ASK_ASSEMBLED_COPY,
+                "ask_due_row" to ASK_ASSEMBLED_COPY,
+                "ask_due_row_when" to ASK_ASSEMBLED_COPY,
+                "ask_give_to" to ASK_ASSEMBLED_COPY,
+                "ask_kind_group" to ASK_ASSEMBLED_COPY,
+                "ask_kind_list" to ASK_ASSEMBLED_COPY,
+                "ask_kind_project" to ASK_ASSEMBLED_COPY,
+                "ask_kind_recipe" to ASK_ASSEMBLED_COPY,
+                "ask_kind_trip" to ASK_ASSEMBLED_COPY,
+                "ask_list_and" to ASK_ASSEMBLED_COPY,
+                "ask_new_list" to ASK_ASSEMBLED_COPY,
+                "ask_new_project" to ASK_ASSEMBLED_COPY,
+                "ask_nothing_due" to ASK_ASSEMBLED_COPY,
+                "ask_notifications_off_after" to ASK_ASSEMBLED_COPY,
+                "ask_on_day" to ASK_ASSEMBLED_COPY,
+                "ask_on_day_at" to ASK_ASSEMBLED_COPY,
+                "ask_option" to ASK_ASSEMBLED_COPY,
+                "ask_option_detail" to ASK_ASSEMBLED_COPY,
+                "ask_option_shared" to ASK_ASSEMBLED_COPY,
+                "ask_partly_server" to ASK_ASSEMBLED_COPY,
+                "ask_quote" to ASK_ASSEMBLED_COPY,
+                "ask_quote_in" to ASK_ASSEMBLED_COPY,
+                "ask_reminder_for" to ASK_ASSEMBLED_COPY,
+                "ask_tick_off_on" to ASK_ASSEMBLED_COPY,
+                "ask_tick_off_quoted" to ASK_ASSEMBLED_COPY,
+                "ask_ticked" to ASK_ASSEMBLED_COPY,
+                "ask_untick_on" to ASK_ASSEMBLED_COPY,
+                "ask_untick_quoted" to ASK_ASSEMBLED_COPY,
+                "ask_unticked" to ASK_ASSEMBLED_COPY,
+                "ask_weeks" to ASK_ASSEMBLED_COPY,
+                "ask_weeks_and_days" to ASK_ASSEMBLED_COPY,
                 "plan_copy_to_action" to "iOS builds it from the verb and the stop's name (ViewsPlanCard.swift:404, `ItemMove.verb`)",
                 // List groups, item rules, List Rules and the history (docs/groups/DESIGN.md §5.6): new copy, marked OWNER REVIEW in
                 // feature/groups/src/main/res/values/strings.xml, which iOS words the same once its screens are built in parallel.

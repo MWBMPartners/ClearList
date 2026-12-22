@@ -317,8 +317,6 @@
     <string name="dashboard_ok">OK</string>
     <!-- ViewsDashboardView.swift:146 -->
     <string name="dashboard_customise">Customise Home</string>
-    <!-- ViewsDashboardView.swift:177 -->
-    <string name="dashboard_open">Open</string>
     <!-- ViewsDashboardView.swift:189 -->
     <string name="dashboard_recent">Recent</string>
     <!-- ViewsDashboardView.swift:200 -->
