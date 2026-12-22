@@ -170,7 +170,8 @@ private struct Store {
         row.sameItemID = item.id
         let trip = try store.list("London trip")
         trip.layout = TripLayout.itinerary
-        (trip.isSharedRemotely, trip.sharedAccountScope, trip.shareRole) = (true, SupabaseManager.shared.accountScope, "owner")
+        // The scope that shows while signed out, so the test doesn't depend on who is signed in on the simulator.
+        (trip.isSharedRemotely, trip.sharedAccountScope, trip.shareRole) = (true, "uitest-votes", "owner")
         try store.context.save()
 
         // The server has the details column, so members get them.
