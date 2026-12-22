@@ -7,7 +7,7 @@ Phase 1 is done on iOS and merged on Android, where an emulator run is left. Ser
 
 Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 is the next free one. The full backend suite passes with every V2 migration to date, trip hub included: 2,229 of 2,229, one file at a time, and the Deno check (22 Dec, 07:18).
 
-The iPhone unit run on the merged projects branch passed 2,524 of 2,528. The four that failed measure elapsed time (`ShoppingActivityLifecycleTests`, `BookingImportFlowTests`, `ListAlertsProgressTests`, `PlaceResolverTests`) and ran while the Mac was overloaded; they are being rerun on their own, so the cause isn't confirmed yet.
+iPhone on the merged projects branch (before the trip hub): 2,524 of 2,528 unit tests passed in the full run. The four that failed measure elapsed time and ran while the Mac was overloaded (load up to 88); their four suites passed alone, 70 of 70 in 0.9 seconds. 14 of 14 UI tests passed (`ProjectUITests`, `V2ShellUITests`, `CrossOutUITests`).
 
 ## Phase 0
 | Task | Status | Evidence |
