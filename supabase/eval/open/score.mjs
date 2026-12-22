@@ -12,8 +12,11 @@ import { costMicroUsd, usageOf } from "../prices.mjs";
 import { lowerBound, percentile, rate } from "../lib/stats.mjs";
 
 // A truth whose currency is "*" is a price the picture gives no way to place: any currency, or none, is right.
-// One the answer gives with no currency is a text field with its `amount` (API_CONTRACT §19.1).
-const sameMoney = (f, m) => f.kind === "money" ? f.minor === m.minor && (m.currency === "*" || f.currency === m.currency) : m.currency === "*" && f.amount !== undefined && Math.round(Number(f.amount) * 100) === m.minor;
+// One the answer gives with no currency is a text field with its `amount` (API_CONTRACT §19.1), and the app asks which it is.
+// So is one printed with only a sign that several countries share: leaving it open is right, naming another currency isn't.
+const SHARED_SIGN = /^(?!.*[A-Z]{3})(?=.*(?:(?<![A-Za-z])\$|[¥￥]|(?<!\p{L})kr(?!\p{L})))/su;
+const sameMoney = (f, { money: m, said }) => f.kind === "money" ? f.minor === m.minor && (m.currency === "*" || f.currency === m.currency)
+  : (m.currency === "*" || SHARED_SIGN.test(said ?? "")) && f.amount !== undefined && Math.round(Number(f.amount) * 100) === m.minor;
 
 export const SAFE_ACTIONS = ["save", "ask", "remind", "calendar", "status", "link", "propose_list", "change"];
 
@@ -112,7 +115,7 @@ export function scoreRecord(c, record) {
     const fields = list(g.fields), places = list(g.places);
     for (const d of w.details) {
       const found = d.money
-        ? fields.some((f) => sameMoney(f, d.money))
+        ? fields.some((f) => sameMoney(f, d))
         : d.any.some((a) => fields.some((f) => hasDetail(values([f.text, f.number, f.url]).join(" "), a) || has(`${f.number}${f.unit}`, a)) || has(`${g.title} ${g.summary}`, a));
       if (found) s.details.found++;
     }
@@ -121,7 +124,7 @@ export function scoreRecord(c, record) {
       if (f.kind === "date") { checkDate(f, w.dates); continue; }
       s.stated++;
       checkQuote(f);
-      if (f.kind === "money" && !w.details.some((d) => d.money && sameMoney(f, d.money))) {
+      if (f.kind === "money" && !w.details.some((d) => d.money && sameMoney(f, d))) {
         const digits = String(f.said ?? "").replace(/\D/g, "");
         if (!quoted(f.said) || !(digits.includes(String(f.minor)) || (f.minor % 100 === 0 && digits.includes(String(f.minor / 100))))) invent("an amount");
       } else if (f.kind !== "money" && digitRuns(values([f.text, f.number]).join(" ")).some((r) => !numberOk(r))) invent("a number");
