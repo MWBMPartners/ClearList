@@ -95,6 +95,7 @@ public class SharedListAccountTransitions(
                 AppSetting.OPEN_BILL_ID,
                 AppSetting.OPEN_SETTLEMENT_ID,
                 AppSetting.OPEN_GROUP_ID,
+                AppSetting.INVITES_DISMISSED,
             )) {
                 try {
                     stored.remove(setting)

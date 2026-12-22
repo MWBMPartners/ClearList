@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
+import com.mwbm.clearlist.core.featureslogic.AttentionInvites
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
@@ -1763,6 +1764,28 @@ public class SharedListSyncEngine(
     public suspend fun refreshInvites(listId: UUID): List<ShareInvite> =
         withLease {
             backend.fetchShareInvites(channelRoot(requireList(listId)).id)
+        }
+
+    /** The links of the shared lists this account owns among [listIds], for the Groups tab's Invitations (iOS `inviteLinks`). */
+    public suspend fun inviteLinks(listIds: List<UUID>): List<AttentionInvites.Link> =
+        withLease {
+            val owned =
+                listIds
+                    .mapNotNull { store.list(it, accountScope) }
+                    .map { channelRoot(it) }
+                    .filter { it.isSharedRemotely && it.shareRole == ShareRole.OWNER }
+                    .map { it.id }
+                    .distinct()
+                    .sortedBy { it.toString() }
+            if (owned.isEmpty()) return@withLease emptyList()
+            val since = clock().minusSeconds(AttentionInvites.REMEMBERED)
+            backend.fetchShareInviteStates(owned, since).mapNotNull { row ->
+                val created = SupabaseTimestamp.parse(row.createdAt) ?: return@mapNotNull null
+                val expires = SupabaseTimestamp.parse(row.expiresAt) ?: return@mapNotNull null
+                val used = row.usedBy != null || (row.useCount ?: 0) >= (row.maxUses ?: 1)
+                val listId = row.listId.lowercase()
+                AttentionInvites.Link(row.id, listId, created.epochSecond, expires.epochSecond, used, row.revokedAt != null)
+            }
         }
 
     public suspend fun revokeInvite(invite: ShareInvite): Unit = withLease { backend.revokeShareInvite(invite.id) }

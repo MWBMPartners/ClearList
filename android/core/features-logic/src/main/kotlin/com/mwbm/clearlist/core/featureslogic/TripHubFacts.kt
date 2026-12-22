@@ -99,6 +99,30 @@ public class TripHubFacts(
             }
         }
 
+    /** What [SavedPlaces.rows] takes: the trip's and its stops' ideas, their plans with a place, and its checklists' items with a place. */
+    public fun savedPlaces(): List<SavedPlaces.Entry> =
+        lists.flatMap { list ->
+            val checklist = isChecklist(list)
+            val days = if (checklist) emptySet() else TripTree.days(list, byId, fallback).toSet()
+            plans(list).mapNotNull { item ->
+                val place = item.place
+                val day = item.dayDate?.takeIf { it in days }
+                val idea = !checklist && day == null
+                if (!idea && place == null) return@mapNotNull null
+                SavedPlaces.Entry(
+                    id = item.id.toString(),
+                    name = item.name,
+                    placeName = place?.name,
+                    lat = place?.latitude,
+                    lng = place?.longitude,
+                    mapsId = place?.appleMapsId,
+                    day = day,
+                    list = list.name.takeIf { checklist },
+                    crossedOut = item.isCrossedOut,
+                )
+            }
+        }
+
     /** What [TripHub.make] takes. [bills] are those the trip's bills list shows. */
     public fun input(
         now: Instant,

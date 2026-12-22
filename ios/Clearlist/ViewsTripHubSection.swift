@@ -21,12 +21,14 @@ struct TripHubSection: View {
     let lists: [ClearList]
     let access: TripAccess
     let actions: TripNodeActions
+    /// Gives the screen's add bar the keyboard, for an idea; nil where the screen has no add bar.
+    var addIdea: (() -> Void)?
 
     @AppStorage(V2Flags.shellKey) private var v2Stored = false
 
     var body: some View {
         if V2Flags.isShellOn(stored: v2Stored), node.parentListID == nil, node.isItinerary {
-            TripHubCards(root: node, lists: lists, access: access, actions: actions)
+            TripHubCards(root: node, lists: lists, access: access, actions: actions, addIdea: addIdea)
         }
     }
 }
@@ -41,6 +43,7 @@ private struct TripHubCards: View {
     let lists: [ClearList]
     let access: TripAccess
     let actions: TripNodeActions
+    let addIdea: (() -> Void)?
 
     @Environment(\.modelContext) private var modelContext
     /// Only so the budget follows a personal bill as it changes.
@@ -48,6 +51,7 @@ private struct TripHubCards: View {
     @State private var sheet: TripHubSheet?
     @State private var detailItem: ListItem?
     @State private var errorText: String?
+    @State private var allPlaces = false
 
     private var accent: Color { Theme.current.listBaseColor(root.accentColorHex) }
 
@@ -70,6 +74,7 @@ private struct TripHubCards: View {
             if hub.phase != "over" { gettingThere() }
             bookingList(bookings, hub: hub, now: input.now)
             packing()
+            savedPlaces()
             planning(hub, days: TripTree.tripDays(rootID: root.id, in: lists))
         }
         .padding(.bottom, 12)
@@ -328,6 +333,44 @@ private struct TripHubCards: View {
             }
         } catch {
             errorText = "Couldn't save the packing list."
+        }
+    }
+
+    // MARK: Saved places
+
+    @ViewBuilder private func savedPlaces() -> some View {
+        let places = SavedPlaces.rows(TripHubFacts.savedPlaces(root, in: lists))
+        if !places.isEmpty {
+            card("Saved places") {
+                ForEach(places.prefix(allPlaces ? places.count : SavedPlaces.shown)) { place in
+                    let detail = TripHubText.savedPlace(place)
+                    Button { detailItem = item(place.id) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            line(place.title, secondary: false)
+                            line(detail)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(place.title), \(detail)")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("trip-hub-place-\(place.title)")
+                }
+                if places.count > SavedPlaces.shown, !allPlaces {
+                    Button { allPlaces = true } label: { actionLabel("Show All \(places.count) Places", symbol: "chevron.down") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.current.accent)
+                        .accessibilityIdentifier("trip-hub-all-places")
+                }
+                if let addIdea {
+                    Button { addIdea() } label: { actionLabel("Add an Idea", symbol: "lightbulb") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.current.accent)
+                        .accessibilityIdentifier("trip-hub-add-idea")
+                }
+            }
         }
     }
 

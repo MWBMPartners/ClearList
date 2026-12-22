@@ -17,6 +17,10 @@ import SwiftUI
 struct GroupsHomeView: View {
     @Binding var selectedTab: ShellTab
     let tabs: [ShellTab]
+    /// An invite link this phone opened and hasn't joined, and what to do about it (`ContentView` holds it).
+    var invitationWaiting = false
+    var onOpenInvitation: () -> Void = {}
+    var onForgetInvitation: () -> Void = {}
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.verticalBarEdge) private var verticalBarEdge
@@ -46,13 +50,24 @@ struct GroupsHomeView: View {
         let theme = Theme.current
         let groups = groups
         let projects = projects(besides: groups)
+        let invitations = InvitationsSection(
+            lists: groups + groups.flatMap { GroupTree.lists(in: $0.id, from: everyList).filter { !$0.isArchived } } + projects,
+            opened: invitationWaiting, onOpenInvitation: onOpenInvitation, onForgetInvitation: onForgetInvitation,
+            gap: groups.isEmpty && projects.isEmpty ? 24 : 12)
         NavigationStack(path: $path) {
             Group {
                 if groups.isEmpty && projects.isEmpty {
-                    ScrollView { emptyState(theme) }.defaultScrollAnchor(.center, for: .alignment)
+                    ScrollView {
+                        VStack(spacing: 24) {
+                            invitations.padding(.horizontal, 16)
+                            emptyState(theme)
+                        }
+                    }
+                    .defaultScrollAnchor(.center, for: .alignment)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 12) {
+                            invitations
                             ForEach(groups, id: \.persistentModelID) { row($0, theme) }
                             if !projects.isEmpty {
                                 StyleSectionTitle(title: "Projects").padding(.horizontal, 4)

@@ -81,6 +81,24 @@ enum TripHubFacts {
         }
     }
 
+    /// What `SavedPlaces.rows` takes: the trip's and its stops' ideas, their plans with a place, and its checklists' items
+    /// with a place.
+    static func savedPlaces(_ root: ClearList, in lists: [ClearList]) -> [SavedPlaces.Entry] {
+        TripTree.tree(rootID: root.id, in: lists).flatMap { list -> [SavedPlaces.Entry] in
+            let checklist = isChecklist(list, of: root)
+            let days = Set(checklist ? [] : TripTree.days(of: list, in: lists))
+            return TripPlanEdits.plans(of: list).compactMap { item -> SavedPlaces.Entry? in
+                let place = item.place
+                let day = item.dayDate.flatMap { days.contains($0) ? $0 : nil }
+                let idea = !checklist && day == nil
+                guard idea || place != nil else { return nil }
+                return SavedPlaces.Entry(id: id(item.id), name: item.name, placeName: place?.name, lat: place?.latitude,
+                                         lng: place?.longitude, mapsID: place?.appleMapsID, day: day,
+                                         list: checklist ? list.name : nil, crossedOut: item.isCrossedOut)
+            }
+        }
+    }
+
     /// What `TripHub.make` takes. `bills` are those the trip's bills list shows (`TripBills.scope`).
     static func input(_ root: ClearList, in lists: [ClearList], bills: [BillSnapshot] = [], now: Date = Date()) -> TripHubInput {
         let days = TripTree.tripDays(rootID: root.id, in: lists)

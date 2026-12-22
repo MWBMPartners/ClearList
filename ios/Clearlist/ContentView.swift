@@ -114,7 +114,8 @@ struct ContentView: View {
                     .tabItem { tabLabel(.lists) }
                     .tag(ShellTab.lists)
                 if isV2 {
-                    GroupsHomeView(selectedTab: $selectedTab, tabs: ShellTab.v2)
+                    GroupsHomeView(selectedTab: $selectedTab, tabs: ShellTab.v2, invitationWaiting: !pendingInviteToken.isEmpty,
+                                   onOpenInvitation: openWaitingInvite, onForgetInvitation: { rememberInvite("") })
                         .tabItem { tabLabel(.groups) }
                         .tag(ShellTab.groups)
                 } else {
@@ -943,6 +944,15 @@ struct ContentView: View {
             } catch {
                 notice = ("Couldn't Join List", ErrorText.message(for: error))
             }
+        }
+    }
+
+    /// The Groups tab's waiting invitation, tapped: the same question, or the same "sign in first".
+    private func openWaitingInvite() {
+        if supabase.isAuthenticated {
+            presentPendingInviteIfPossible()
+        } else {
+            notice = ("Sign In to Join", LinkConfirmationCopy.signInToJoin)
         }
     }
 
