@@ -47,6 +47,8 @@ struct InboxSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @State private var receipt: Receipt?
+    /// ClearList V2: a filed recipe opens its library page here.
+    @State private var recipe: Recipe?
     @State private var headsUp: [InboxFinding] = []
     @State private var capture = InboxCaptureModel()
 
@@ -75,6 +77,7 @@ struct InboxSheet: View {
                 }
             }
             .navigationDestination(item: $receipt) { ReceiptDetailView(receipt: $0) }
+            .navigationDestination(item: $recipe) { RecipePage(subject: .mine($0)) }
         }
         .accessibilityIdentifier("inbox-sheet")
         .presentationDetents([.medium, .large])
@@ -103,7 +106,7 @@ struct InboxSheet: View {
                         InboxRowView(row: row, store: store, openList: { id in
                             dismiss()
                             openList(id)
-                        }, openReceipt: { receipt = $0 })
+                        }, openReceipt: { receipt = $0 }, openRecipe: { recipe = $0 })
                     }
                 } header: {
                     Text(section.group.title)
@@ -141,7 +144,8 @@ struct InboxSheet: View {
     private func canOpen(_ finding: InboxFinding) -> Bool {
         guard finding.link.kind == "recipe" else { return true }
         guard let id = UUID(uuidString: finding.link.id) else { return false }
-        return (try? modelContext.fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })))?.first?.list != nil
+        let found = Recipe.find(id, in: modelContext)
+        return V2Flags.shell() ? found != nil : found?.list != nil
     }
 
     private func recomputeHeadsUp() { headsUp = InboxHeadsUp.findings(in: modelContext) }
@@ -153,7 +157,9 @@ struct InboxSheet: View {
         case "receipt":
             receipt = (try? modelContext.fetch(FetchDescriptor<Receipt>(predicate: #Predicate { $0.id == id })))?.first
         case "recipe":
-            if let list = (try? modelContext.fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })))?.first?.list {
+            if V2Flags.shell() {
+                recipe = Recipe.find(id, in: modelContext)
+            } else if let list = Recipe.find(id, in: modelContext)?.list {
                 dismiss()
                 openList(list.id)
             }

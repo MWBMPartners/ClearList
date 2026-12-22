@@ -61,6 +61,10 @@ struct HomeView: View {
     @State private var showSettings     = false
     @State private var showReceiptScanner = false
     @State private var showArchive = false
+    /// ClearList V2's recipe library.
+    @State private var showRecipes = false
+    @AppStorage(V2Flags.shellKey) private var v2Stored = false
+    private var showsRecipes: Bool { V2Flags.isShellOn(stored: v2Stored) }
     /// Smart Inbox: the icon shows once smart filing is on (or the inbox holds something); the sheet is its one surface.
     @State private var showInbox = false
     @State private var launchInboxScanner = false
@@ -400,6 +404,9 @@ struct HomeView: View {
         .sheet(isPresented: $showArchive) {
             ArchivedListsView(archived: archivedLists, deleter: deleter) { selectedList = $0 }
         }
+        .sheet(isPresented: $showRecipes) {
+            RecipeLibraryView(openInbox: smartFilingOn ? { showRecipes = false; showInbox = true } : nil)
+        }
         .sheet(isPresented: $showInbox) {
             InboxSheet(store: InboxStore.shared, openList: { openListID = $0.uuidString.lowercased() },
                        launchScanner: $launchInboxScanner)
@@ -488,6 +495,9 @@ struct HomeView: View {
             .sharedBackgroundVisibility(.hidden)
         }
         if theme.style == .native {
+            if showsRecipes {
+                ToolbarItem(placement: .topBarTrailing) { recipesButton(theme) }
+            }
             if inboxShown {
                 ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
             }
@@ -504,6 +514,10 @@ struct HomeView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
+            if showsRecipes {
+                ToolbarItem(placement: .topBarTrailing) { recipesButton(theme) }
+                    .sharedBackgroundVisibility(.hidden)
+            }
             if inboxShown {
                 ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
                     .sharedBackgroundVisibility(.hidden)
@@ -517,6 +531,9 @@ struct HomeView: View {
         }
         #else
         ToolbarItem(placement: .automatic) { settingsButton(theme) }
+        if showsRecipes {
+            ToolbarItem(placement: .automatic) { recipesButton(theme) }
+        }
         if inboxShown {
             ToolbarItem(placement: .automatic) { inboxButton(theme) }
         }
@@ -533,6 +550,7 @@ struct HomeView: View {
             StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
                 .accessibilityIdentifier("new-list")
         }
+        if showsRecipes { recipesButton(theme) }
         if inboxShown { inboxButton(theme) }
         if archivedCount > 0 { archiveButton(theme, archivedCount: archivedCount) }
         settingsButton(theme)
@@ -547,6 +565,20 @@ struct HomeView: View {
         } else {
             StyleIconButton(systemName: "slider.horizontal.3", label: "Settings") { showSettings = true }
         }
+    }
+
+    @ViewBuilder
+    private func recipesButton(_ theme: Theme) -> some View {
+        Group {
+            if theme.style == .native {
+                Button { showRecipes = true } label: { BarIcon("Recipes", systemImage: "book") }
+                    .tint(theme.accent)
+                    .accessibilityLabel("Recipes")
+            } else {
+                StyleIconButton(systemName: "book", label: "Recipes") { showRecipes = true }
+            }
+        }
+        .accessibilityIdentifier("recipes-button")
     }
 
     /// Smart Inbox: nothing for someone who hasn't turned it on and has nothing in it.

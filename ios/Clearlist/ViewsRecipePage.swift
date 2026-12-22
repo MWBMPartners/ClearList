@@ -1,0 +1,372 @@
+//
+//  ViewsRecipePage.swift
+//  Clearlist
+//
+//  A recipe (ClearList V2 Phase 6, BRIEF §2.7): the person's own, from their library, or someone's shared on a plan, to
+//  read only. Servings scale what is shown and nothing stored; an amount that can't be read keeps its own words. Dietary
+//  and allergen information is only what the source or the author said, and its absence is "unknown", never "safe".
+//  Words are OWNER REVIEW.
+//
+//  Identifiers: `recipe-page`, `recipe-title`, `recipe-servings`, `recipe-ingredient-<n>`, `recipe-add-ingredients`,
+//  `recipe-add-to-plan`, `recipe-favourite`, `recipe-more`, `recipe-edit`, `recipe-delete`, `recipe-dietary`,
+//  `recipe-conflict-mine`, `recipe-conflict-theirs`.
+//
+
+import SwiftData
+import SwiftUI
+
+struct RecipePage: View {
+    enum Subject {
+        case mine(Recipe)
+        /// Someone's recipe on a shared plan.
+        case shared(recipeID: UUID, name: String)
+    }
+
+    let subject: Subject
+    /// The meal's servings, when opened from a plan.
+    var initialServings: Int? = nil
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var engine = SharedListSyncEngine.shared
+
+    @State private var wanted: Int?
+    @State private var read: RecipeWire.Read?
+    @State private var errorText: String?
+    @State private var conflict = false
+    @State private var showEdit = false
+    @State private var showAdd = false
+    @State private var showPlan = false
+    @State private var confirmDelete = false
+
+    private var store: RecipeShareStore { engine.projectLinks.recipes }
+
+    private var recipe: Recipe? {
+        guard case .mine(let recipe) = subject, !recipe.isDeleted, recipe.modelContext != nil else { return nil }
+        return recipe
+    }
+
+    private var document: RecipeDocument? { recipe?.document ?? read?.document }
+
+    private var title: String {
+        if let recipe { return recipe.name }
+        if case .shared(_, let name) = subject { return read?.document?.title ?? name }
+        return "Recipe"
+    }
+
+    var body: some View {
+        let theme = Theme.current
+        Group {
+            if case .mine = subject, recipe == nil {
+                ContentUnavailableView("Recipe Not Available", systemImage: "book.closed", description: Text("It was deleted."))
+            } else if let document {
+                content(document, theme)
+            } else if let errorText {
+                ContentUnavailableView("Recipe Not Available", systemImage: "book.closed", description: Text(errorText))
+            } else if recipe != nil {
+                ContentUnavailableView("Recipe Too Large", systemImage: "book.closed",
+                                       description: Text("This recipe is too long to open here."))
+            } else {
+                ProgressView().accessibilityLabel("Opening the recipe").frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .styledCanvas()
+        .navigationTitle("Recipe")
+        #if canImport(UIKit)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar { toolbar(theme) }
+        .task { await load() }
+    }
+
+    private func load() async {
+        if wanted == nil { wanted = initialServings }
+        switch subject {
+        case .shared(let id, _):
+            do {
+                let result = try await store.read(id)
+                read = result
+                if result.document == nil { errorText = "Its author hasn't added the details." }
+            } catch { errorText = error.localizedDescription }
+        case .mine:
+            await publish()
+        }
+    }
+
+    /// A recipe on a shared plan is kept up to date there.
+    private func publish() async {
+        guard let recipe, recipe.sharedRevision != nil, SupabaseManager.shared.isAuthenticated else { return }
+        do {
+            conflict = try await !store.publish(recipe)
+            try? modelContext.save()
+        } catch {
+            // Offline: it goes the next time the recipe is opened or saved.
+        }
+    }
+
+    // MARK: Content
+
+    private func content(_ document: RecipeDocument, _ theme: Theme) -> some View {
+        let servings = wanted ?? document.servings
+        return List {
+            if let errorText {
+                Section { Text(errorText).appFont(size: 13).foregroundStyle(Color.warningText) }.styledRow()
+            }
+            if conflict { conflictSection(theme) }
+            headerSection(document, theme)
+            servingsSection(document, servings, theme)
+            if recipe != nil {
+                Section {
+                    Button { showAdd = true } label: { Label("Add Ingredients to a List", systemImage: "cart.badge.plus") }
+                        .frame(minHeight: 44)
+                        .disabled(document.ingredients.isEmpty)
+                        .accessibilityIdentifier("recipe-add-ingredients")
+                    Button { showPlan = true } label: { Label("Add to Meal Plan", systemImage: "calendar.badge.plus") }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("recipe-add-to-plan")
+                }
+                .foregroundStyle(theme.accent)
+                .styledRow()
+            }
+            cookingSection
+            ingredientSection(document, servings, theme)
+            stepSection(document, theme)
+            if let recipe, !recipe.tags.isEmpty || !(recipe.notes ?? "").isEmpty {
+                Section {
+                    if !recipe.tags.isEmpty { Text(recipe.tags.joined(separator: " · ")).appFont(size: 15) }
+                    if let notes = recipe.notes, !notes.isEmpty { Text(notes).appFont(size: 15) }
+                } header: {
+                    StyleSectionTitle(title: "Your tags and notes")
+                }
+                .styledRow()
+            }
+            dietarySection(document, theme)
+        }
+        .styledList()
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("recipe-page")
+        .sheet(isPresented: $showEdit) {
+            if let recipe { RecipeEditorSheet(recipe: recipe, base: document) { _ in Task { await publish() } } }
+        }
+        .sheet(isPresented: $showAdd) {
+            ShoppingSheet(document: document, recipeName: title, servings: servings)
+        }
+        .sheet(isPresented: $showPlan) {
+            if let recipe { AddMealSheet(recipe: recipe, servings: servings) }
+        }
+        .confirmationDialog("Delete \u{201C}\(title)\u{201D}?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Recipe", role: .destructive) { delete() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Meals that use it keep their names.")
+        }
+    }
+
+    // COOKING ENTRY (recipe page): "Start cooking" goes here, under the actions and above the ingredients. The agent
+    // building cooking fills this section; `document` and `wanted` are the dish and its servings.
+    @ViewBuilder private var cookingSection: some View {
+        EmptyView()
+    }
+
+    @ToolbarContentBuilder
+    private func toolbar(_ theme: Theme) -> some ToolbarContent {
+        if let recipe {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    recipe.isFavourite.toggle()
+                    try? modelContext.save()
+                } label: {
+                    Image(systemName: recipe.isFavourite ? "heart.fill" : "heart").frame(minWidth: 44, minHeight: 44)
+                }
+                .tint(theme.accent)
+                .accessibilityLabel("Favourite")
+                .accessibilityAddTraits(recipe.isFavourite ? .isSelected : [])
+                .accessibilityIdentifier("recipe-favourite")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button { showEdit = true } label: { Label("Edit Recipe…", systemImage: "pencil") }
+                        .disabled(document?.isReadOnly ?? true)
+                        .accessibilityIdentifier("recipe-edit")
+                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Recipe…", systemImage: "trash") }
+                        .accessibilityIdentifier("recipe-delete")
+                } label: {
+                    Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
+                }
+                .tint(theme.accent)
+                .accessibilityLabel("More options")
+                .accessibilityIdentifier("recipe-more")
+            }
+        }
+    }
+
+    private func conflictSection(_ theme: Theme) -> some View {
+        Section {
+            Text("This recipe changed on another device. Which should people on your plans see?")
+                .appFont(size: 15).foregroundStyle(theme.text)
+            Button("Keep This One") { resolve(keepMine: true) }
+                .frame(minHeight: 44).accessibilityIdentifier("recipe-conflict-mine")
+            Button("Use the Other One") { resolve(keepMine: false) }
+                .frame(minHeight: 44).accessibilityIdentifier("recipe-conflict-theirs")
+        }
+        .foregroundStyle(theme.accent)
+        .styledRow()
+    }
+
+    private func resolve(keepMine: Bool) {
+        guard let recipe else { return }
+        errorText = nil
+        Task {
+            do {
+                try await store.resolve(recipe, keepMine: keepMine)
+                try? modelContext.save()
+                conflict = false
+            } catch { errorText = error.localizedDescription }
+        }
+    }
+
+    private func delete() {
+        guard let recipe else { return }
+        errorText = nil
+        Task {
+            do {
+                try await store.deleteShared(recipe)
+                modelContext.delete(recipe)
+                try? modelContext.save()
+                dismiss()
+            } catch {
+                errorText = "Not deleted. It's shared on a plan, so ClearList needs a connection to take it off. \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func headerSection(_ document: RecipeDocument, _ theme: Theme) -> some View {
+        Section {
+            if let image = document.imageURL.flatMap(URL.init(string:)), image.scheme == "https" {
+                AsyncImage(url: image) { $0.resizable().scaledToFill() } placeholder: { theme.field }
+                    .frame(height: 180)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            Text(title).appFont(size: 24, weight: .bold).foregroundStyle(theme.text)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("recipe-title")
+            let by = [document.source.author, document.source.publisher].compactMap { $0 }
+            if !by.isEmpty { Text("By \(by.joined(separator: ", "))").appFont(size: 14).foregroundStyle(theme.textSecondary) }
+            if let url = document.source.url.flatMap(URL.init(string:)), ["https", "http"].contains(url.scheme?.lowercased()) {
+                Link(destination: url) { Label(document.source.site ?? url.host() ?? "Original recipe", systemImage: "link") }
+                    .foregroundStyle(theme.accent)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Original recipe on \(document.source.site ?? url.host() ?? "the web")")
+            }
+        }
+        .styledRow()
+    }
+
+    private func servingsSection(_ document: RecipeDocument, _ servings: Int?, _ theme: Theme) -> some View {
+        Section {
+            if let base = document.servings, let servings {
+                Stepper(value: Binding(get: { servings }, set: { wanted = $0 }), in: 1...Int(RecipeMath.maxServings)) {
+                    Text("Servings: \(servings)").appFont(size: 17)
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("recipe-servings")
+                if servings != base {
+                    Text("Scaled from \(base). Cooking times and tin sizes don't change.")
+                        .appFont(size: 13).foregroundStyle(theme.textSecondary)
+                }
+            } else {
+                Text(document.servingsText.map { "Makes: \($0)" } ?? "Servings not stated")
+                    .appFont(size: 15).foregroundStyle(theme.textSecondary).frame(minHeight: 44)
+            }
+            if let time = document.prepMinutes.map(RecipeReading.timeText) ?? document.prepText {
+                LabeledContent("Preparation", value: time).appFont(size: 15)
+            }
+            if let time = document.cookMinutes.map(RecipeReading.timeText) ?? document.cookText {
+                LabeledContent("Cooking", value: time).appFont(size: 15)
+            }
+        }
+        .styledRow()
+    }
+
+    private func ingredientSection(_ document: RecipeDocument, _ servings: Int?, _ theme: Theme) -> some View {
+        Section {
+            if document.ingredients.isEmpty {
+                Text("No ingredients listed").foregroundStyle(theme.textSecondary).frame(minHeight: 44)
+            }
+            ForEach(Array(document.ingredients.enumerated()), id: \.element.id) { index, ingredient in
+                let line = RecipeLineText.line(ingredient, servings: document.servings, wanted: servings)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let section = ingredient.section, index == 0 || document.ingredients[index - 1].section != section {
+                        Text(section).appFont(size: 13, weight: .semibold).foregroundStyle(theme.textSecondary)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    Text(line.text).appFont(size: 16).foregroundStyle(theme.text)
+                        .accessibilityIdentifier("recipe-ingredient-\(index + 1)")
+                    if let original = line.asWritten {
+                        Text("As written: \(original)").appFont(size: 12).foregroundStyle(theme.textSecondary)
+                    } else if servings != document.servings, ingredient.amount == nil {
+                        Text("Amount unclear, so not scaled").appFont(size: 12).foregroundStyle(theme.textSecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+        } header: {
+            StyleSectionTitle(title: "Ingredients")
+        }
+        .styledRow()
+    }
+
+    private func stepSection(_ document: RecipeDocument, _ theme: Theme) -> some View {
+        Section {
+            if document.steps.isEmpty {
+                Text("No method listed").foregroundStyle(theme.textSecondary).frame(minHeight: 44)
+            }
+            ForEach(Array(document.steps.enumerated()), id: \.element.id) { index, step in
+                let detail = [step.minutes.map(RecipeReading.timeText), step.equipment.isEmpty ? nil : step.equipment.joined(separator: ", ")]
+                    .compactMap { $0 }.joined(separator: " · ")
+                VStack(alignment: .leading, spacing: 4) {
+                    if let section = step.section, index == 0 || document.steps[index - 1].section != section {
+                        Text(section).appFont(size: 13, weight: .semibold).foregroundStyle(theme.textSecondary)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    Text("\(index + 1). \(step.text)").appFont(size: 16).foregroundStyle(theme.text)
+                    if !detail.isEmpty { Text(detail).appFont(size: 12).foregroundStyle(theme.textSecondary) }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+        } header: {
+            StyleSectionTitle(title: "Method")
+        }
+        .styledRow()
+    }
+
+    private func dietarySection(_ document: RecipeDocument, _ theme: Theme) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(document.dietary.enumerated()), id: \.offset) { _, note in
+                    let who = note.fromSource ? "The recipe says" : recipe != nil ? "Your note" : "The author's note"
+                    Text("\(who): \(note.text)").appFont(size: 15).foregroundStyle(theme.text)
+                }
+                if read?.dietaryWithheld == true {
+                    Text("Its author has notes they haven't shared.").appFont(size: 15).foregroundStyle(Color.warningText)
+                }
+                if document.dietary.isEmpty {
+                    Text("Unknown. There's no dietary or allergen information for this recipe.")
+                        .appFont(size: 15).foregroundStyle(theme.text)
+                }
+                Text("ClearList doesn't check for allergens. Check the labels yourself.")
+                    .appFont(size: 13).foregroundStyle(theme.textSecondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("recipe-dietary")
+        } header: {
+            StyleSectionTitle(title: "Dietary and allergens")
+        }
+        .styledRow()
+    }
+}

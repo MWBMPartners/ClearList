@@ -126,8 +126,12 @@ extension SupabaseManager {
         return links
     }
 
-    func addProjectLink(project: UUID, role: ProjectRole, list: UUID? = nil, recipe: UUID? = nil) async throws {
-        _ = try await projectRPC(ProjectWire.addPath, ProjectWire.addBody(project: project, role: role, list: list, recipe: recipe))
+    /// Returns the link's id (the one already there, for a repeat).
+    @discardableResult
+    func addProjectLink(project: UUID, role: ProjectRole, list: UUID? = nil, recipe: UUID? = nil) async throws -> UUID? {
+        let data = try await projectRPC(ProjectWire.addPath, ProjectWire.addBody(project: project, role: role, list: list, recipe: recipe))
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return (object?["linkId"] as? String).flatMap(UUID.init(uuidString:))
     }
 
     func removeProjectLink(project: UUID, link: UUID) async throws {
@@ -144,8 +148,13 @@ final class ProjectLinkStore {
     private(set) var isUnavailable = false
     @ObservationIgnored private let supabase: SupabaseManager
     @ObservationIgnored private var uploading: Set<UUID> = []
+    /// What the shared plans' recipe links lead to (§16).
+    let recipes: RecipeShareStore
 
-    init(supabase: SupabaseManager) { self.supabase = supabase }
+    init(supabase: SupabaseManager) {
+        self.supabase = supabase
+        recipes = RecipeShareStore(supabase: supabase)
+    }
 
     /// Whether the project's links are the server's.
     func isShared(_ project: ClearList) -> Bool {
@@ -178,6 +187,7 @@ final class ProjectLinkStore {
     func reset() {
         links = [:]
         isUnavailable = false
+        recipes.reset()
     }
 
     /// A shared project: added on the server now, or not at all. A personal one: kept on the device.
@@ -196,13 +206,54 @@ final class ProjectLinkStore {
         try keep(.recipe, recipe, role: role, on: project)
     }
 
-    private func keep(_ kind: LocalProjectLink.Kind, _ target: UUID, role: ProjectRole, on project: ClearList) throws {
+    /// The plan's link to the person's own recipe, made if there is none: what a meal holds. On a shared plan the recipe
+    /// goes to the server first, and linking shares nothing. Without the server's functions the link stays here.
+    func link(recipe: Recipe, to project: ClearList) async throws -> UUID {
+        if let link = localLink(to: recipe.id, on: project) { return link }
+        guard isShared(project), !isUnavailable else { return try keep(.recipe, recipe.id, role: .menu, on: project) }
+        if let link = links[project.id]?.links.first(where: { $0.targetID == recipe.id }) { return link.id }
+        do {
+            guard try await recipes.publish(recipe) else {
+                throw RecipeSharingError(refusal: .conflict)
+            }
+            let id = try await supabase.addProjectLink(project: project.id, role: .menu, recipe: recipe.id)
+            await refresh(project.id)
+            await recipes.refresh(project.id)
+            guard let id else { throw ProjectError(refusal: .other(200)) }
+            return id
+        } catch let error as RecipeSharingError where error.refusal == .unavailable {
+            return try keep(.recipe, recipe.id, role: .menu, on: project)
+        }
+    }
+
+    /// The plan's link to a shopping list, made if there is none: what a shopping item holds.
+    func link(shoppingList: ClearList, to project: ClearList) async throws -> UUID {
+        if let link = localLink(to: shoppingList.id, on: project) { return link }
+        if isShared(project), let link = links[project.id]?.links.first(where: { $0.targetID == shoppingList.id && $0.role == .shopping }) {
+            return link.id
+        }
+        guard isShared(project), !isUnavailable else { return try keep(.list, shoppingList.id, role: .shopping, on: project) }
+        try await upload(shoppingList)
+        let id = try await supabase.addProjectLink(project: project.id, role: .shopping, list: shoppingList.id)
+        await refresh(project.id)
+        guard let id else { throw ProjectError(refusal: .other(200)) }
+        return id
+    }
+
+    private func localLink(to target: UUID, on project: ClearList) -> UUID? {
+        project.localProjectLinks.first { $0.target == target }?.id
+    }
+
+    @discardableResult
+    private func keep(_ kind: LocalProjectLink.Kind, _ target: UUID, role: ProjectRole, on project: ClearList,
+                      id: UUID = UUID()) throws -> UUID {
         var local = project.localProjectLinks
-        guard !local.contains(where: { $0.target == target && $0.role == role }) else { return }
+        if let held = local.first(where: { $0.target == target && $0.role == role }) { return held.id }
         guard local.count < ProjectLayout.maxLinks else { throw ProjectError(refusal: .tooMany) }
-        local.append(LocalProjectLink(role: role, kind: kind, target: target))
+        local.append(LocalProjectLink(id: id, role: role, kind: kind, target: target))
         project.localProjectLinks = local
         project.markAsUpdated()
+        return id
     }
 
     func remove(link: UUID, from project: ClearList) async throws {
@@ -220,32 +271,68 @@ final class ProjectLinkStore {
         guard isShared(project), project.shareRole != "viewer", !isUnavailable, let context = project.modelContext,
               uploading.insert(project.id).inserted else { return }
         defer { uploading.remove(project.id) }
-        let pending = project.localProjectLinks.filter { $0.kind == .list }
+        let pending = project.localProjectLinks
         guard !pending.isEmpty else { return }
         for link in pending {
             let id = link.target
-            let target = try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id })).first
-            var done = target == nil
-            if let target {
-                do {
-                    try await upload(target)
-                    try await supabase.addProjectLink(project: project.id, role: link.role, list: id)
-                    done = true
-                } catch let error as ProjectError where error.refusal == .targetUnavailable || error.refusal == .notLinkable {
-                    done = true   // It can never go: drop it rather than ask again for good.
-                } catch {}
+            var done = false
+            var newID: UUID?
+            var target: ClearList?
+            switch link.kind {
+            case .list:
+                target = try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id })).first
+                done = target == nil
+                if let target {
+                    do {
+                        try await upload(target)
+                        newID = try await supabase.addProjectLink(project: project.id, role: link.role, list: id)
+                        done = true
+                    } catch let error as ProjectError where error.refusal == .targetUnavailable || error.refusal == .notLinkable {
+                        done = true   // It can never go: drop it rather than ask again for good.
+                    } catch {}
+                }
+            case .recipe:
+                // Kept when it can't go: the recipe may still be arriving from iCloud, or the server has no functions.
+                if let recipe = Recipe.find(id, in: context), (try? await recipes.publish(recipe)) == true {
+                    newID = (try? await supabase.addProjectLink(project: project.id, role: link.role, recipe: id)) ?? nil
+                    done = newID != nil
+                }
             }
-            if done, !project.isDeleted { project.localProjectLinks.removeAll { $0.id == link.id } }
+            guard done, !project.isDeleted else { continue }
+            // Its meals and shopping items follow the link's new id in the same step (§16.1).
+            if let newID { Self.moveLinks([link.id: newID], on: project, target: target) }
+            project.localProjectLinks.removeAll { $0.id == link.id }
         }
         try? context.save()
         await refresh(project.id)
     }
 
-    /// Stop Sharing: the server forgets the links, so the ones this person can open stay on the device.
+    /// Rewrites the link ids held by the plan's meals and by what it put on a shopping list.
+    static func moveLinks(_ ids: [UUID: UUID], on project: ClearList, target: ClearList?) {
+        var changed = false
+        for item in project.items where !item.isDeleted {
+            if let meal = MealLinks.moved(meal: item.mealJSON, ids) { item.mealJSON = meal; changed = true }
+        }
+        if changed { project.markAsUpdated() }
+        guard let target, !target.isDeleted else { return }
+        var moved = false
+        for item in target.items where !item.isDeleted {
+            if let record = MealLinks.moved(shopping: item.mealShoppingJSON, ids) { item.mealShoppingJSON = record; moved = true }
+        }
+        if moved { target.markAsUpdated() }
+    }
+
+    /// Stop Sharing: the server forgets the links, so the ones this person can open stay on the device, under the same
+    /// ids, which their meals and shopping items hold.
     func keepOnDevice(_ project: ClearList) {
         guard let open = links[project.id]?.links else { return }
-        for link in open where link.state == .open && link.kind != "recipe" {
-            if let target = link.targetID { try? keep(.list, target, role: link.role, on: project) }
+        for link in open where link.state == .open {
+            guard let target = link.targetID else { continue }
+            if link.kind != "recipe" {
+                _ = try? keep(.list, target, role: link.role, on: project, id: link.id)
+            } else if let context = project.modelContext, Recipe.find(target, in: context) != nil {
+                _ = try? keep(.recipe, target, role: link.role, on: project, id: link.id)
+            }
         }
     }
 
