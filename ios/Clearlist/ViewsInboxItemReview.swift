@@ -105,8 +105,14 @@ enum InboxItemReview {
 
     private static func words(_ part: String, _ facts: ItemFacts) -> (String, String) {
         switch part {
-        case "fields": return facts.fields.first.map { ($0.label, ItemDetailText.value($0)) } ?? ("", "")
-        case "dates": return facts.dates.first.map { (ItemDetailText.role($0.role), ItemDetailText.date($0.when)) } ?? ("", "")
+        case "fields":
+            return facts.fields.first.map { field in
+                if case .date(let when)? = field.value { return (field.label, ItemDetailText.date(when, or: ItemFacts.other(field))) }
+                return (field.label, ItemDetailText.value(field))
+            } ?? ("", "")
+        case "dates":
+            return facts.dates.first.map { (ItemDetailText.role($0.role), ItemDetailText.date($0.when, or: ItemFacts.other($0))) }
+                ?? ("", "")
         case "places": return (String(localized: "Place"), facts.places.first.map(ItemDetailText.place) ?? "")
         case "links": return (String(localized: "Link"), facts.links.first.map { ItemFacts.host($0.url) ?? $0.url } ?? "")
         case "type": return (String(localized: "What it is"), facts.type ?? "")

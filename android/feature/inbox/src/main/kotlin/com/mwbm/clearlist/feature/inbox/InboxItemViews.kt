@@ -69,6 +69,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.DetailWords
 import com.mwbm.clearlist.core.designsystem.component.PillChip
+import com.mwbm.clearlist.core.designsystem.component.ReadingOffers
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.detailWords
@@ -247,6 +248,20 @@ private fun SaveProposal(
                     edited = facts.remove(words.part)
                     editing = null
                 },
+                offers = {
+                    ReadingOffers(
+                        facts,
+                        words.part,
+                        currency,
+                        locale,
+                        null,
+                        onReading = { other -> facts.choose(words.part, other)?.let { edited = it } },
+                        onCurrency = { price ->
+                            val id = words.part.substringAfter(':')
+                            facts.setField(words.label, price, id)?.let { edited = it }
+                        },
+                    )
+                },
                 onRetype = { text ->
                     retyped(facts, words.part, text, detailWriting(locale, currency, yes, no), locale)?.let { edited = it }
                     editing = null
@@ -381,10 +396,12 @@ private fun EditableDetail(
     onOpen: () -> Unit,
     onRemove: () -> Unit,
     onRetype: (String) -> Unit,
+    offers: @Composable () -> Unit,
 ) {
     val edit = stringResource(R.string.item_action_edit)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = edit, onClick = onOpen)) { Words(words) }
+        offers()
         if (open) {
             var text by remember(words.part) { mutableStateOf(words.value) }
             if (canRetype) TextBox(words.label, text, InboxItemTags.VALUE) { text = it }

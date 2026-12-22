@@ -679,7 +679,8 @@ public data class ItemFacts(
     ): ItemFacts? {
         val old = fields.firstOrNull { it.id == id }
         if (id != null && old?.value == null) return null
-        val field = Field("", label, value.kind, value, Basis.YOU, old?.said, old?.extra ?: RecipeJson.Obj())
+        // The person's value: nothing is left to ask about it.
+        val field = Field("", label, value.kind, value, Basis.YOU, old?.said, old?.extra?.without("or", "amount") ?: RecipeJson.Obj())
         return put(fields, field, id, FIELDS)?.let { copy(fields = it) }
     }
 
@@ -689,7 +690,7 @@ public data class ItemFacts(
         id: String? = null,
     ): ItemFacts? {
         val old = dates.firstOrNull { it.id == id }
-        val row = DateFact("", role, date, Basis.YOU, old?.said, old?.extra ?: RecipeJson.Obj())
+        val row = DateFact("", role, date, Basis.YOU, old?.said, old?.extra?.without("or") ?: RecipeJson.Obj())
         return put(dates, row, id, DATES)?.let { copy(dates = it) }
     }
 
@@ -715,11 +716,24 @@ public data class ItemFacts(
     /** The person says a value is right as it stands. */
     public fun confirm(part: String): ItemFacts =
         copy(
-            fields = fields.map { if ("fields:${it.id}" == part) it.copy(basis = Basis.YOU) else it },
-            dates = dates.map { if ("dates:${it.id}" == part) it.copy(basis = Basis.YOU) else it },
+            fields = fields.map { if ("fields:${it.id}" == part) it.copy(basis = Basis.YOU, extra = it.extra.without("or")) else it },
+            dates = dates.map { if ("dates:${it.id}" == part) it.copy(basis = Basis.YOU, extra = it.extra.without("or")) else it },
             places = places.map { if ("places:${it.id}" == part) it.copy(basis = Basis.YOU) else it },
             status = if (part == "status") status?.copy(basis = Basis.YOU) else status,
         )
+
+    /** The person's answer to a date that can be read two ways: the first reading, or the [other]. Null: there is no such part. */
+    public fun choose(
+        part: String,
+        other: Boolean,
+    ): ItemFacts? {
+        if (!other) return confirm(part)
+        dates.firstOrNull { "dates:${it.id}" == part }?.let { date ->
+            return other(date)?.let { setDate(date.role ?: DateRole.UNKNOWN, it, date.id) }
+        }
+        val field = fields.firstOrNull { "fields:${it.id}" == part } ?: return null
+        return other(field)?.let { setField(field.label, Value.Date(it), field.id) }
+    }
 
     public fun remove(part: String): ItemFacts =
         when (part) {
@@ -1243,6 +1257,11 @@ public data class ItemFacts(
                 ).takeIf { it.isValid && it != date }
         }
 
+        /** A guessed date with no second reading: its weekday isn't that day's, so the person is asked to look. */
+        public fun isDoubtful(date: DateFact): Boolean = date.basis == Basis.GUESSED && other(date) == null
+
+        public fun isDoubtful(field: Field): Boolean = field.value is Value.Date && field.basis == Basis.GUESSED && other(field) == null
+
         public fun shown(date: When): ShownWhen? {
             val start = date.first ?: return null
             val end = if ((date.end ?: date.start) == date.start && date.endTime == null) null else date.last
@@ -1384,3 +1403,5 @@ public data class ItemFacts(
         private fun sortKey(date: When): String? = if (date.first?.exact == Exact.DAY_NO_YEAR) null else date.start
     }
 }
+
+private fun RecipeJson.Obj.without(vararg keys: String): RecipeJson.Obj = RecipeJson.Obj(members - keys.toSet())

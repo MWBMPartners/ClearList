@@ -30,7 +30,9 @@ enum ItemDetailText {
         case .month: style = style.month(.wide).year()
         case .day: style = style.day().month(.abbreviated).year()
         case .minute: style = style.day().month(.abbreviated).year().hour().minute()
-        case .dayNoYear: style = style.day().month(.abbreviated)
+        case .dayNoYear:
+            style = style.day().month(.abbreviated)
+            if m.minute != nil { style = style.hour().minute() }
         }
         return date.formatted(style)
     }
@@ -43,6 +45,34 @@ enum ItemDetailText {
     }
 
     static func date(_ when: ItemFacts.When) -> String { ItemFacts.shown(when).map(date) ?? when.start }
+
+    /// Both readings of an ambiguous date, or the one.
+    static func date(_ when: ItemFacts.When, or other: ItemFacts.When?) -> String {
+        guard let other else { return date(when) }
+        return String(localized: "\(date(when)) or \(date(other))")   // OWNER REVIEW
+    }
+
+    static var checkWeekday: String { String(localized: "Check the date: its weekday doesn't match.") }   // OWNER REVIEW
+
+    /// Where the date picker starts: the date's own day, or the next one when no year was printed.
+    static func pickerDate(_ when: ItemFacts.When, now: Date = .now, calendar: Calendar = .current) -> Date? {
+        if let due = due(when) { return due }
+        guard let m = when.first, let month = m.month, let day = m.day else { return nil }
+        let minute = m.minute ?? 18 * 60
+        return calendar.nextDate(after: calendar.startOfDay(for: now).addingTimeInterval(-1),
+                                 matching: DateComponents(month: month, day: day, hour: minute / 60, minute: minute % 60),
+                                 matchingPolicy: .nextTime)
+    }
+
+    /// What the picker now holds, for a date that was `old`. A date with no year stays one while its day is unchanged.
+    static func picked(_ date: Date, time: Bool, was old: ItemFacts.When, calendar: Calendar = .current) -> ItemFacts.When {
+        let typed = when(date, time: time, calendar: calendar)
+        guard old.first?.exact == .dayNoYear, old.start.suffix(5) == typed.start.dropFirst(5).prefix(5) else { return typed }
+        var out = old
+        out.time = time ? String(typed.start.suffix(5)) : nil
+        out.endTime = time ? old.endTime : nil
+        return out
+    }
 
     static func repeating(_ repeats: ItemFacts.Repeats) -> String {
         switch (repeats.unit, repeats.every) {
@@ -150,6 +180,33 @@ enum ItemDetailText {
         guard !query.isEmpty else { return nil }
         parts?.queryItems = query
         return parts?.url
+    }
+
+    // MARK: - A price whose currency isn't settled
+
+    /// Signs that several currencies are written with.
+    private static let sharedSigns = [("$", ["USD", "CAD", "AUD", "NZD", "HKD", "SGD", "MXN"]), ("¥", ["JPY", "CNY"]),
+                                      ("￥", ["JPY", "CNY"]), ("kr", ["SEK", "NOK", "DKK", "ISK"]),
+                                      ("Rs", ["INR", "PKR", "LKR", "NPR"]), ("₨", ["INR", "PKR", "LKR", "NPR"])]
+
+    /// The amounts a price of unsettled currency can be (§19.1, `amount`): in the person's own currency first, then in each
+    /// one its sign can mean. A currency that can't hold the amount ("8.40" in yen) isn't offered.
+    static func currencyOffers(_ field: ItemFacts.Field, own: String) -> [ItemFacts.Value] {
+        guard case .text(let text) = field.value, let amount = field.extra["amount"]?.stringValue, ItemFacts.isDecimal(amount),
+              let number = Decimal(string: amount, locale: Locale(identifier: "en_US_POSIX")) else { return [] }
+        let parts = text.components(separatedBy: " / ")
+        let per = parts.count > 1 ? parts.last : nil
+        let words = parts[0].split { !($0.isLetter || $0.isCurrencySymbol) }.map(String.init)
+        var codes = [own]
+        for (sign, meant) in sharedSigns where words.contains(where: { sign.first!.isLetter ? $0 == sign : $0.contains(sign) }) {
+            codes += meant.filter { !codes.contains($0) }
+        }
+        return codes.compactMap { code in
+            var scaled = number * pow(10, MinorUnits.exponent(code)), whole = Decimal()
+            NSDecimalRound(&whole, &scaled, 0, .plain)
+            guard whole == scaled, abs(whole) < 1_000_000_000_000_000 else { return nil }
+            return .money(minor: NSDecimalNumber(decimal: whole).int64Value, currency: code, per: per)
+        }
     }
 
     // MARK: - How the person writes

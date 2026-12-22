@@ -1106,6 +1106,10 @@ final class InboxApplier {
         item.bookingRef = ServerBounds.bookingRef(plan.reference)
         if let stamp = bookingStamp(id) {
             if let cancelBy = stamp.cancelBy { item.cancelByText = cancelBy }
+            // The price the confirmation printed (§15.1). The item is new, so there is none of the person's to keep.
+            if let minor = stamp.said?.facts.costMinor, let code = stamp.said?.facts.currency, !code.isEmpty, item.costMinor == nil {
+                (item.costMinor, item.currency) = (minor, code)
+            }
             item.bookingSaid = stamp.said
         }
         if let day = item.dayDate {
