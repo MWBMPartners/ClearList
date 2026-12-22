@@ -25,6 +25,8 @@ nonisolated struct DestinationContainer: Codable, Equatable, Sendable {
     var shared: Bool?
     /// Seconds since 1970.
     var lastUsed: Int?
+    /// A trip's last day, "YYYY-MM-DD". Once it is over, nothing is suggested for it.
+    var lastDay: String?
 }
 
 /// What a suggestion files to: the calendar, a container, or both.
@@ -229,14 +231,21 @@ nonisolated enum DestinationSuggest {
             offer("datesInTrip", here("trip", trip), "related", may: shape?.reason == "daysAndPlace")
         }
 
-        let ranked = ListPurpose.rank(meaning, (capture.profiles ?? []).filter { byID[$0.id] != nil && inTime($0.id) })
+        // A trip that is over takes only what was started in it or has a rule of its own.
+        let today = CivilDate.day(input.today)
+        func isOver(_ id: String) -> Bool {
+            guard let today, let last = byID[id]?.lastDay.flatMap(CivilDate.day) else { return false }
+            return last < today
+        }
+        func isOpen(_ id: String) -> Bool { inTime(id) && !isOver(id) }
+
+        let ranked = ListPurpose.rank(meaning, (capture.profiles ?? []).filter { byID[$0.id] != nil && isOpen($0.id) })
         let strong = ranked.filter(\.strong)
         /// What they usually do is only chosen when nothing else fits well.
         func agrees(_ target: Destination) -> Bool { strong.allSatisfy { $0.id == target.id } }
-        let today = CivilDate.day(input.today)
         let usual = today.map { MeaningLearning.rules(capture.learned, account: capture.account, meaning, today: $0) } ?? []
         for rule in usual {
-            guard let target = usable(rule.choice), target.id.map(inTime) ?? true else { continue }
+            guard let target = usable(rule.choice), target.id.map(isOpen) ?? true else { continue }
             add(DestinationSuggestion(calendar: target.calendar, kind: target.kind, id: target.id, reason: "learned", count: rule.count, by: rule.by),
                 "learned", may: usual.count == 1 && meaning.isClear && agrees(target))
         }
@@ -245,7 +254,7 @@ nonisolated enum DestinationSuggest {
             add(learned, "learned", may: learned.by == "sender" && usual.isEmpty && agrees(learned.destination))
         }
 
-        let named = matches(input, type, containers).filter { $0.tier != Match.hint && inTime($0.container.id) }
+        let named = matches(input, type, containers).filter { $0.tier != Match.hint && $0.isTelling && isOpen($0.container.id) }
         let whole = named.filter { $0.tier == Match.whole }
         func purpose(_ match: ListPurpose.Match, _ word: String, may: Bool) {
             add(DestinationSuggestion(calendar: calendar, kind: byID[match.id]!.kind, id: match.id, reason: "purpose", count: match.items,
@@ -256,14 +265,15 @@ nonisolated enum DestinationSuggest {
                                       field: match.field), "weak", may: false)
         }
         if calendar && shape?.decision == "newTrip" { offer("newTrip", here("newTrip", nil), "weak", may: false) }
-        if let best = strong.first {
-            let rival = strong.count > 1 && ListPurpose.isClose(best, strong[1]) || whole.contains { $0.container.id != best.id }
-            purpose(best, rival ? "close" : "strong", may: !rival && meaning.isClear && evidence != .guessed)
-            strong.dropFirst().prefix(1).forEach { purpose($0, "strong", may: false) }
+        let lead = ranked.prefix { $0.strong }.prefix(2)
+        if let best = lead.first {
+            let rival = ranked.count > 1 && ListPurpose.isClose(best, ranked[1]) || whole.contains { $0.container.id != best.id }
+            purpose(best, rival ? "close" : "strong", may: !rival && meaning.isClear && evidence.isFirm)
+            lead.dropFirst().forEach { purpose($0, "strong", may: false) }
         }
         whole.prefix(2).forEach(name)
-        if calendar { offer("dated", here(nil, nil), "weak", may: type.isCalendarFirst && strong.isEmpty) }
-        (strong.dropFirst(2) + ranked.filter { !$0.strong }).prefix(maxSuggestions).forEach { purpose($0, "weak", may: false) }
+        if calendar { offer("dated", here(nil, nil), "weak", may: type.isCalendarFirst && lead.isEmpty) }
+        ranked.dropFirst(lead.count).prefix(maxSuggestions).forEach { purpose($0, "weak", may: false) }
         named.filter { $0.tier != Match.whole }.prefix(maxSuggestions).forEach(name)
         trips.prefix(2).forEach { offer("tripNearby", here("trip", $0), "weak", may: false) }
         if dated && !calendar && type.goesInCalendar { offer("dated", Destination(calendar: true), "weak", may: false) }
@@ -358,6 +368,13 @@ nonisolated enum DestinationSuggest {
         var rank: Int
         var name: String
         var field: String?
+        /// `part`: how many words the name has, and which are there.
+        var length = 0
+        var shared: [String] = []
+        /// The whole name, its group's, or at least half of it, without words people use of everything.
+        var isTelling: Bool {
+            tier != Self.part || words * 2 >= length && !shared.allSatisfy(ListPurpose.wide.contains)
+        }
         var reason: String { tier == Self.group ? "groupMatch" : tier == Self.hint ? "typeMatch" : "nameMatch" }
     }
 
@@ -403,7 +420,8 @@ nonisolated enum DestinationSuggest {
             let text = name.joined(separator: " ")
             if let best {
                 found.append(Match(container: container, tier: best.tier, words: best.words, rank: best.rank,
-                                   name: text, field: best.field))
+                                   name: text, field: best.field, length: name.count,
+                                   shared: fields.first { $0.name == best.field }.map { f in name.filter(f.words.contains) } ?? []))
             } else if container.groupId.map(groups.contains) == true {
                 found.append(Match(container: container, tier: Match.group, words: 0, rank: 0, name: text))
             } else if !name.isEmpty && name.allSatisfy(type.nameHints.contains) {

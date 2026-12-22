@@ -16,6 +16,7 @@ xcrun swiftc -parse-as-library -swift-version 5 -default-isolation MainActor -O 
   "$ios_root/Clearlist/UtilitiesDestinationSuggest.swift" \
   "$ios_root/Clearlist/UtilitiesDestinationLearning.swift" \
   "$ios_root/Clearlist/UtilitiesListPurpose.swift" \
+  "$ios_root/Clearlist/UtilitiesListTypeWords.swift" \
   "$ios_root/Clearlist/UtilitiesTravelPoint.swift" \
   "$ios_root/Clearlist/UtilitiesPlaceMatch.swift" \
   "$ios_root/Clearlist/UtilitiesItemDetailsLayout.swift" \

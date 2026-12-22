@@ -249,6 +249,15 @@ public class FakeBackend : SharedListBackend {
         return patchMatches
     }
 
+    /** What asking the server for the details columns finds. */
+    public var onProbe: () -> Unit = {}
+
+    override suspend fun probeUniversalColumns() {
+        reachable()
+        calls += "probe"
+        onProbe()
+    }
+
     /** Thrown by the next metadata PATCH (a tree refusal, say), then cleared. */
     public var metadataFailure: Exception? = null
 

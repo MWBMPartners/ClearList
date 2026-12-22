@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ClearList V2 A12, U4. New words: OWNER REVIEW. -->
 <resources>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListDetailView.swift:1379 -->
     <string name="purpose_menu">What This List Is For</string>
     <!-- ViewsListPurpose.swift:97 -->
     <string name="purpose_title">What this list is for</string>

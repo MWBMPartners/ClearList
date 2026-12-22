@@ -1344,6 +1344,7 @@ public class InboxStore(
             TripTime.localDate(clock(), zone()),
             InboxLearningStore(applier.prefs, account).state,
             InboxMeaningStore(applier.prefs, account).state,
+            subjectWords(understanding, save.facts, "belongs"),
             filing(account).rules.map { it.rule },
             filing(account).chosen,
         ).copy(
