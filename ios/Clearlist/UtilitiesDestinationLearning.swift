@@ -31,7 +31,7 @@ nonisolated struct DestinationLearningState: Codable, Equatable, Sendable {
 
 nonisolated struct DestinationRule: Codable, Equatable, Sendable {
     var key: String
-    /// sender or type.
+    /// What it was learned under: sender or type; what or concept (`MeaningLearning`).
     var by: String
     var choice: Destination
     var count: Int
@@ -56,10 +56,16 @@ nonisolated enum DestinationLearning {
     /// The person saved an item of this type and sender to `choice`.
     static func record(_ state: DestinationLearningState, type: String, sender: String?, choice: Destination,
                        today: Int) -> DestinationLearningState {
+        record(state, keys: keys(type: type, sender: sender), choice: choice, today: today, maxEntries: maxEntries)
+    }
+
+    /// Under any keys (`MeaningLearning` has its own).
+    static func record(_ state: DestinationLearningState, keys: [String], choice: Destination, today: Int,
+                       maxEntries: Int) -> DestinationLearningState {
         // A new trip is a different trip each time.
         let repeatable = choice.kind == nil ? choice.calendar : choice.kind != "newTrip" && choice.id != nil
         var out = state
-        for key in keys(type: type, sender: sender) {
+        for key in keys {
             var entry = out.entries.first { $0.key == key } ?? .init(key: key, events: [])
             entry.events.removeAll { $0.day < today - windowDays }
             entry.events.append(.init(choice: repeatable ? choice : nil, day: today))
@@ -74,8 +80,11 @@ nonisolated enum DestinationLearning {
     /// The person took back a save to `choice`: its latest record becomes a break.
     static func undo(_ state: DestinationLearningState, type: String, sender: String?,
                      choice: Destination) -> DestinationLearningState {
+        undo(state, keys: keys(type: type, sender: sender), choice: choice)
+    }
+
+    static func undo(_ state: DestinationLearningState, keys: [String], choice: Destination) -> DestinationLearningState {
         var out = state
-        let keys = keys(type: type, sender: sender)
         for index in out.entries.indices where keys.contains(out.entries[index].key) {
             if let last = out.entries[index].events.lastIndex(where: { $0.choice == choice }) {
                 out.entries[index].events[last].choice = nil
@@ -99,7 +108,7 @@ nonisolated enum DestinationLearning {
         guard let choice = live.last?.choice else { return nil }
         let count = live.reversed().prefix { $0.choice == choice }.count
         guard count >= threshold else { return nil }
-        return DestinationRule(key: key, by: key.hasPrefix("sender:") ? "sender" : "type", choice: choice, count: count)
+        return DestinationRule(key: key, by: String(key.prefix { $0 != ":" }), choice: choice, count: count)
     }
 
     /// Every rule in force, for the screen that shows and resets them: the most recently used first.

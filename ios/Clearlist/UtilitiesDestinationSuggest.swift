@@ -39,14 +39,17 @@ nonisolated struct DestinationSuggestion: Codable, Equatable, Sendable {
     var calendar: Bool
     var kind: String?
     var id: String?
-    /// learned, datesInTrip, newTrip, dated, nameMatch, groupMatch, typeMatch, tripNearby or recent.
+    /// learned, datesInTrip, newTrip, dated, nameMatch, groupMatch, typeMatch, tripNearby or recent. With a `capture` also
+    /// startedHere, rule, related and purpose, and never typeMatch.
     var reason: String
-    /// `learned`: how many times in a row.
+    /// `learned`: how many times in a row. `purpose`: how many of the list's items share what fits.
     var count: Int?
-    /// `learned`: sender or type.
+    /// `learned`: sender, type, what or concept. `rule`: written or accepted.
     var by: String?
-    /// `nameMatch`: sender, title or place.
+    /// `nameMatch`: sender, title or place. `purpose`: chosen, contents, purpose or name.
     var field: String?
+    /// `purpose`: the capture's own words that fit, best first.
+    var words: [String]?
 
     var destination: Destination { Destination(calendar: calendar, kind: kind, id: id) }
 }
@@ -66,6 +69,8 @@ nonisolated struct DestinationInput: Codable, Equatable, Sendable {
     var learning: DestinationLearningState?
     /// "YYYY-MM-DD", for the learned choices' expiry.
     var today: String
+    /// What the capture means and where it was started, for a thing of any kind. Absent: only the rules above.
+    var capture: CaptureContext?
 }
 
 nonisolated struct DestinationResult: Codable, Equatable, Sendable {
@@ -73,6 +78,8 @@ nonisolated struct DestinationResult: Codable, Equatable, Sendable {
     var suggestions: [DestinationSuggestion]
     /// Whether the screen may preselect the first one. The person still confirms.
     var preselect: Bool
+    /// Why, part by part; only with a `capture`.
+    var check: DestinationCheck?
 }
 
 nonisolated enum DestinationItemType: String, CaseIterable, Sendable {
@@ -102,7 +109,7 @@ nonisolated enum DestinationItemType: String, CaseIterable, Sendable {
 nonisolated enum DestinationSuggest {
     static let maxSuggestions = 4
     static let maxContainers = 2000
-    private static let filler: Set<String> = ["the", "a", "an", "my", "our", "of", "and", "for", "to", "list", "new"]
+    static let filler: Set<String> = ["the", "a", "an", "my", "our", "of", "and", "for", "to", "list", "new"]
     private static let kinds: Set<String> = ["list", "group", "project", "trip"]
 
     /// The containers that may be suggested: editable, not archived (nor in an archived group), each id once.
@@ -120,6 +127,7 @@ nonisolated enum DestinationSuggest {
     }
 
     static func suggest(_ input: DestinationInput) -> DestinationResult {
+        if let capture = input.capture { return suggest(input, capture) }
         let type = DestinationItemType(rawValue: input.type) ?? .notSure
         let containers = eligible(input.containers)
         let byID = Dictionary(uniqueKeysWithValues: containers.map { ($0.id, $0) })
@@ -159,15 +167,140 @@ nonisolated enum DestinationSuggest {
             offer("newTrip", "newTrip", nil)
         }
         named.dropFirst(2).prefix(maxSuggestions).forEach(offer)
-        if !calendar {
-            containers.filter { $0.kind == "list" && $0.lastUsed != nil }
-                .sorted { a, b in a.lastUsed! != b.lastUsed! ? a.lastUsed! > b.lastUsed! : precedes(a.id, b.id) }
-                .prefix(maxSuggestions)
-                .forEach { offer("recent", "list", $0.id) }
-        }
+        if !calendar { recent(containers).forEach { offer("recent", "list", $0) } }
 
         out = Array(out.prefix(maxSuggestions))
         return DestinationResult(suggestions: out, preselect: preselect(out.first, type, shape, byID, named))
+    }
+
+    /// The same for a thing of any kind. The order is fixed: where it was started, a rule the person wrote, a rule they
+    /// accepted, a certain relation, then what they usually do and what fits. Understanding, evidence, match and risk are asked
+    /// one by one, so a good answer to one never makes up for a bad answer to another.
+    private static func suggest(_ input: DestinationInput, _ capture: CaptureContext) -> DestinationResult {
+        let type = DestinationItemType(rawValue: input.type) ?? .notSure
+        let meaning = capture.meaning
+        let containers = eligible(input.containers)
+        let byID = Dictionary(uniqueKeysWithValues: containers.map { ($0.id, $0) })
+        let shape = input.shape
+        let dated = shape?.calendar != nil || input.startDate.flatMap(CivilDate.day) != nil
+        // Being interested in something isn't having it in the calendar.
+        let calendar = dated && type.goesInCalendar && meaning.confirmed
+        let evidence = ItemFacts.Basis(rawValue: meaning.evidence) ?? .guessed
+
+        func usable(_ target: Destination) -> Destination? {
+            var target = target
+            target.calendar = target.calendar && dated
+            guard let kind = target.kind else { return target.calendar ? target : nil }
+            guard let id = target.id, byID[id]?.kind == kind else { return nil }
+            return target
+        }
+        let trips = ([shape?.decision == "joinTrip" ? shape?.tripId : nil] + (shape?.choices ?? []).filter { $0.kind == "joinTrip" }.map(\.tripId))
+            .compactMap { $0 }.filter { byID[$0]?.kind == "trip" }
+        /// A trip has its own days: a dated item goes there only when the dates say it could.
+        func inTime(_ id: String) -> Bool { byID[id]?.kind != "trip" || !dated || trips.contains(id) }
+
+        var check = DestinationCheck(understanding: meaning.isClear ? "clear" : "thin", evidence: meaning.evidence, match: "none", risk: "none")
+        var out: [DestinationSuggestion] = []
+        var seen: Set<Destination> = []
+        var may = false
+        /// `match` and `may` count for the first one only.
+        func add(_ suggestion: DestinationSuggestion, _ match: String, may choose: Bool) {
+            if out.isEmpty { (check.match, may) = (match, choose) }
+            if seen.insert(suggestion.destination).inserted { out.append(suggestion) }
+        }
+        func offer(_ reason: String, _ target: Destination, _ match: String, may: Bool, by: String? = nil) {
+            add(DestinationSuggestion(calendar: target.calendar, kind: target.kind, id: target.id, reason: reason, by: by), match, may: may)
+        }
+        func here(_ kind: String?, _ id: String?) -> Destination { Destination(calendar: calendar, kind: kind, id: id) }
+
+        if let started = capture.startedIn {
+            if let target = usable(started) { offer("startedHere", target, "started", may: true) } else { check.risk = "gone" }
+        }
+        for origin in ["written", "accepted"] {
+            let rules = narrowest(capture.rules ?? [], origin, input, meaning)
+            let targets = rules.compactMap(usable)
+            if targets.count < rules.count && out.isEmpty { check.risk = "gone" }
+            for target in targets { offer("rule", target, "rule", may: targets.count == 1 && meaning.isClear, by: origin) }
+        }
+        if let related = capture.related.flatMap(usable) {
+            offer("related", related, "related", may: evidence.isFirm)
+        }
+        if shape?.decision == "joinTrip", let trip = trips.first, trip == shape?.tripId {
+            offer("datesInTrip", here("trip", trip), "related", may: shape?.reason == "daysAndPlace")
+        }
+
+        let ranked = ListPurpose.rank(meaning, (capture.profiles ?? []).filter { byID[$0.id] != nil && inTime($0.id) })
+        let strong = ranked.filter(\.strong)
+        /// What they usually do is only chosen when nothing else fits well.
+        func agrees(_ target: Destination) -> Bool { strong.allSatisfy { $0.id == target.id } }
+        let today = CivilDate.day(input.today)
+        let usual = today.map { MeaningLearning.rules(capture.learned, account: capture.account, meaning, today: $0) } ?? []
+        for rule in usual {
+            guard let target = usable(rule.choice), target.id.map(inTime) ?? true else { continue }
+            add(DestinationSuggestion(calendar: target.calendar, kind: target.kind, id: target.id, reason: "learned", count: rule.count, by: rule.by),
+                "learned", may: usual.count == 1 && meaning.isClear && agrees(target))
+        }
+        if let learned = learned(input, type, byID, dated: dated, trips: trips) {
+            // "The last three events" is too wide to go on by itself.
+            add(learned, "learned", may: learned.by == "sender" && usual.isEmpty && agrees(learned.destination))
+        }
+
+        let named = matches(input, type, containers).filter { $0.tier != Match.hint && inTime($0.container.id) }
+        let whole = named.filter { $0.tier == Match.whole }
+        func purpose(_ match: ListPurpose.Match, _ word: String, may: Bool) {
+            add(DestinationSuggestion(calendar: calendar, kind: byID[match.id]!.kind, id: match.id, reason: "purpose", count: match.items,
+                                      field: match.from, words: match.words), word, may: may)
+        }
+        func name(_ match: Match) {
+            add(DestinationSuggestion(calendar: calendar, kind: match.container.kind, id: match.container.id, reason: match.reason,
+                                      field: match.field), "weak", may: false)
+        }
+        if calendar && shape?.decision == "newTrip" { offer("newTrip", here("newTrip", nil), "weak", may: false) }
+        if let best = strong.first {
+            let rival = strong.count > 1 && ListPurpose.isClose(best, strong[1]) || whole.contains { $0.container.id != best.id }
+            purpose(best, rival ? "close" : "strong", may: !rival && meaning.isClear && evidence != .guessed)
+            strong.dropFirst().prefix(1).forEach { purpose($0, "strong", may: false) }
+        }
+        whole.prefix(2).forEach(name)
+        if calendar { offer("dated", here(nil, nil), "weak", may: type.isCalendarFirst && strong.isEmpty) }
+        (strong.dropFirst(2) + ranked.filter { !$0.strong }).prefix(maxSuggestions).forEach { purpose($0, "weak", may: false) }
+        named.filter { $0.tier != Match.whole }.prefix(maxSuggestions).forEach(name)
+        trips.prefix(2).forEach { offer("tripNearby", here("trip", $0), "weak", may: false) }
+        if dated && !calendar && type.goesInCalendar { offer("dated", Destination(calendar: true), "weak", may: false) }
+        if !calendar { recent(containers).forEach { offer("recent", here("list", $0), "none", may: false) } }
+
+        out = Array(out.prefix(maxSuggestions))
+        // Saving to something shared shows it to other people: that is always asked.
+        if out.first?.id.flatMap({ byID[$0] })?.shared == true { check.risk = "shared" }
+        return DestinationResult(suggestions: out, preselect: may && check.risk == "none", check: check)
+    }
+
+    /// The targets of the rules that hold and ask for the most, each once.
+    private static func narrowest(_ rules: [FilingRule], _ origin: String, _ input: DestinationInput, _ meaning: CaptureMeaning) -> [Destination] {
+        func plain(_ text: String?) -> String { words(text).joined(separator: " ") }
+        let known = Set((meaning.concepts + [meaning.type].compactMap { $0 }).map(plain))
+        var best = 1
+        var out: [Destination] = []
+        for rule in rules where rule.origin == origin {
+            if let until = rule.until {
+                guard let last = CivilDate.day(until), let today = CivilDate.day(input.today), today <= last else { continue }
+            }
+            let concepts = Set((rule.concepts ?? []).map(plain))
+            guard concepts.isSubset(of: known), !concepts.contains("") else { continue }
+            if let type = rule.type, plain(type).isEmpty || plain(type) != plain(meaning.type) { continue }
+            if let sender = rule.sender, plain(sender).isEmpty || plain(sender) != plain(input.sender) { continue }
+            let asks = concepts.count + (rule.type == nil ? 0 : 1) + (rule.sender == nil ? 0 : 1)
+            if asks < best { continue }
+            if asks > best { (best, out) = (asks, []) }
+            if !out.contains(rule.target) { out.append(rule.target) }
+        }
+        return out
+    }
+
+    private static func recent(_ containers: [DestinationContainer]) -> [String] {
+        containers.filter { $0.kind == "list" && $0.lastUsed != nil }
+            .sorted { a, b in a.lastUsed! != b.lastUsed! ? a.lastUsed! > b.lastUsed! : precedes(a.id, b.id) }
+            .prefix(maxSuggestions).map(\.id)
     }
 
     private static func preselect(

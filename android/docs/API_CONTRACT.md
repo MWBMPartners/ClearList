@@ -3667,7 +3667,7 @@ The design is `docs/clearlist-v2/ARCHITECTURE.md` A12. The server and both apps 
 
 ### 19.1 `facts`, version 1
 
-A JSON object of at most 16,384 bytes. Every key but `v` is optional; an empty one is left out. A reader ignores a key it doesn't know and keeps it when it writes. A value with another `v` is shown as "Details from a newer version" and never written over.
+A JSON object of at most 16,384 bytes, counted as `octet_length(facts::text)`: Postgres writes a space after each comma and colon, and the apps count them too. Every text is one line with no control or direction-override characters, and a character is a code point. Every key but `v` is optional; an empty one is left out. A reader ignores a key it doesn't know and keeps it when it writes. A value with another `v` is shown as "Details from a newer version" and never written over. A row that can't be read is ignored and kept in the same way.
 
 ```json
 {
@@ -3697,18 +3697,18 @@ A JSON object of at most 16,384 bytes. Every key but `v` is optional; an empty o
 | `type`, `summary` | One line of plain text, at most 60 and 280 characters |
 | `look` | `place`, `event`, `product`, `document`, `plant`, `vehicle`, `home`, `food`, `media`, `note` or `other`. An unknown word is read as `other`. It chooses an icon and nothing else |
 | `concepts` | At most 12, 40 characters each, compared without case or accents |
-| `fields` | At most 24. `label` at most 40 characters. `kind` is `text` (`text`, 500), `number` (`number` as a decimal string, `unit`), `money` (`minor` as an integer, `currency`, `per`), `flag` (`flag`), `date` (as in `dates`, without a role), `link` (`url`), `place` (`text`) or `choice` (`text`). An unknown kind is shown by its `said` and can't be edited |
-| `dates` | At most 8. `role`: `starts`, `ends`, `bookBy`, `cancelBy`, `expires`, `delivery`, `renews`, `serviceDue`, `issued`, `made`, `past`, `unknown`. `start` and `end` are `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`; `exact` is `year`, `month`, `day` or `minute` and matches. `zone` is an IANA name, or absent when unknown. A date with no printed year has `start` as `--MM-DD` and `exact` `dayNoYear`. `repeats` is `{"every": 1, "unit": "day|week|month|year"}`, only when printed or set by the person |
-| `places` | At most 4. `role`: `taken` (where the camera was), `shows`, `event`. Optional `name`, `address`, `lat`, `lon`, `accuracy` (metres), `at`, `maps` |
-| `links` | At most 5, `http` or `https`. `from`: `printed`, `code`, `shared`, `you` |
+| `fields` | At most 24. `label` at most 40 characters. `kind` is `text` (`text`, 500), `number` (`number` as a decimal string of at most 15 digits and 9 decimals, `unit`, 40), `money` (`minor` as an integer, `currency` as three capitals, `per`, 40), `flag` (`flag`), `date` (as in `dates`, without a role), `link` (`url`), `place` (`text`) or `choice` (`text`). An unknown kind is shown by its `said` and can't be edited |
+| `dates` | At most 8. `role`: `starts`, `ends`, `bookBy`, `cancelBy`, `expires`, `delivery`, `renews`, `serviceDue`, `issued`, `made`, `past`, `unknown`. `start` and `end` are `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`; `exact` is `year`, `month`, `day` or `minute` and matches; both ends are equally exact, and the end isn't before the start. `zone` is an IANA name, or absent when unknown. A date with no printed year has `start` as `--MM-DD` and `exact` `dayNoYear`. `repeats` is `{"every": 1, "unit": "day|week|month|year"}` with `every` from 1 to 999, only when printed or set by the person |
+| `places` | At most 4. `role`: `taken` (where the camera was), `shows`, `event`. At least one of `name` (200), `address` (300), `lat` with `lon`, and `maps` (the provider's id, 200). Optional `accuracy` (metres), `at` |
+| `links` | At most 5, `http` or `https`, at most 2,000 characters, with no spaces, quotes, `<`, `>`, `\` or a name before an `@`. `from`: `printed`, `code`, `shared`, `you` |
 | `status` | `saved`, `todo`, `confirmed`, `done`, `cancelled`. Passed and expired are worked out, never sent |
 | `basis` | `printed`, `seen`, `checked`, `guessed`, `you`. Nothing may replace a `you` value but the person |
 | `said` | The source's own words, at most 200 characters |
-| `id` | At most 24 characters, unique within its part, kept through edits |
+| `id` | At most 24 ASCII letters, digits, `-` or `_`, unique within its part, kept through edits |
 
 ### 19.2 What a shared list never gets
 
-`places` with role `taken`, `source`, and any field the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two.
+`places` with role `taken`, `source`, and any part the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two. The apps also remove what a preview doesn't show: every `said`, a place's `accuracy` and `at` (they describe the camera), and keys they don't know.
 
 ### 19.3 The two columns (migration `20270101100000_universal_items`, NOT applied to any database)
 
