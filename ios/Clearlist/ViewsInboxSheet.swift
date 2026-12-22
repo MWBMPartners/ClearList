@@ -17,6 +17,18 @@ import SwiftData
 import SwiftUI
 
 /// The count on the toolbar icon. Hidden from VoiceOver: the icon's value says the same.
+extension View {
+    /// The inbox button's count, seen and spoken. In Native the button is a system bar item, which an overlaid badge
+    /// leaves dead to taps (iOS 27), so the bar's own badge is used there.
+    @ViewBuilder
+    func inboxCount(_ unresolved: Int, native: Bool) -> some View {
+        let button = accessibilityValue(InboxSheetModel.buttonValue(unresolved: unresolved) ?? "")
+            .accessibilityIdentifier("inbox-button")
+        if native { button.badge(unresolved) }
+        else { button.overlay(alignment: .topTrailing) { InboxBadge(count: unresolved) } }
+    }
+}
+
 struct InboxBadge: View {
     let count: Int
 
