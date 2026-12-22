@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
@@ -31,6 +33,8 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
+import com.mwbm.clearlist.core.featureslogic.BookingFacts
+import com.mwbm.clearlist.core.featureslogic.BookingSaid
 import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -53,7 +57,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
@@ -149,7 +152,7 @@ class JourneyFlowTest {
 
     // region A. Lists first
 
-    /** Not shown: an upgrade over V1's data (`ClearlistDatabaseMigrationTest`), a scan (camera and server), sharing. */
+    /** Not shown: an upgrade over V1's data (`UpgradeSafetyTest`), a scan (camera and server), sharing. */
     @Test
     fun `journey A, lists first`() {
         launch()
@@ -203,8 +206,9 @@ class JourneyFlowTest {
         signIn()
         startOn(StartScreen.HOME)
         smartFiling()
+        runBlocking { lists.get().insertList(ClearList(id = DAYS_OUT, name = "Days Out", backupAccountScope = ACCOUNT), emptyList()) }
         launch("clearlist.uiTestSeedTrip" to "YES")
-        waitFor("the seeded trip") { list(TripSeed.TRIP_NAME) != null }
+        waitFor("the seeded trip") { items(TripSeed.LONDON_NAME).any { it.name == "British Museum" } }
         giveTheTripItsFacts()
         launch()
 
@@ -223,7 +227,10 @@ class JourneyFlowTest {
 
         waitFor("back on Home") { shown("dashboard") }
         compose.onAllNodes(tagStartsWith("home-card-cancelBy")).onFirst().performClick()
-        waitFor("the card opens the trip") { shown("trip-hub") }
+        // The card opens the trip at the plan's own day; Back leads out to the trip and its hub.
+        waitFor("the card opens the plan's day") { !shown("dashboard") && showsText("British Museum") }
+        repeat(2) { if (!scrolledTo("trip-hub")) back() }
+        waitFor("the trip's hub") { scrolledTo("trip-hub") }
 
         // A pasted confirmation is reviewed and added; the same one again adds nothing twice.
         readBooking()
@@ -231,17 +238,17 @@ class JourneyFlowTest {
         waitFor("added") { shown("booking-added") }
         val added = tripItems().size
         readBooking()
-        waitFor("every row is already in the trip") { scrolledTo("booking-duplicate-0") }
+        waitFor("every row is already in the trip") {
+            (0..1).all { compose.onAllNodesWithTag("booking-duplicate-$it", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        }
         click("booking-cancel")
         if (showsText("Discard")) clickText("Discard")
         waitFor("closed") { !shown("booking-import") }
         assertEquals("Nothing was added twice", added, tripItems().size)
 
-        // Where to stay: compared from what is saved, chosen, and never booked. Its place search has no canned answer in
-        // the app's graph, so the journey stops at the sheet (`HubScreenTest` compares and adds).
-        click("trip-hub-stay")
-        waitFor("the where-to-stay sheet") { shown("stay-add-place") }
-        click("stay-close")
+        // Where to stay is offered but not opened: its sheet draws MapLibre's native map, which can't load on the JVM
+        // (`TripHubScreenTest` compares and adds).
+        waitFor("where to stay is offered") { scrolledTo("trip-hub-stay") }
 
         // An amended confirmation: the difference is shown and only what is accepted changes.
         click("trip-hub-booking-British Museum")
@@ -278,6 +285,8 @@ class JourneyFlowTest {
         type("recipe-form-servings", "2")
         type("recipe-form-ingredient-1", "200 g spaghetti")
         type("recipe-form-step-1", "Boil the pasta for 10 minutes")
+        // A step is timed by its Minutes box; a time in the words is only offered as a suggestion.
+        type("recipe-form-step-minutes-1", "10")
         click("recipe-form-save")
         waitFor("the saved recipe opens") { shown("recipe-title") }
 
@@ -323,7 +332,7 @@ class JourneyFlowTest {
 
     // region D. Learn without bothering
 
-    /** Not shown: the rule not firing for a revoked group or a hostile document (`DestinationVectors`, `FilingVectors`). */
+    /** Not shown: the rule not firing for a revoked group or a hostile document (server: `inbox-rules-policy`, `inbox-destinations`). */
     @Test
     fun `journey D, learning`() {
         signIn()
@@ -338,6 +347,9 @@ class JourneyFlowTest {
 
         listOf(CONCERT, SECOND, THIRD).forEach(::saveToDaysOut)
 
+        // A card already on screen keeps the suggestion it was built with: the inbox is opened again, as for the next capture.
+        click("inbox-done")
+        click("inbox-button")
         waitFor("the fourth again") { scrolledTo("inbox-suggestion-$FOURTH") }
         waitFor("learned, with its reason") {
             text("inbox-suggestion-$FOURTH").let { "Days Out" in it && "You saved the last 3" in it }
@@ -350,11 +362,19 @@ class JourneyFlowTest {
         val forget = tagStartsWith("inbox-learned-forget-")
         waitFor("what was learned is listed") { exists(forget) }
         repeat(4) {
-            if (exists(forget)) compose.onAllNodes(forget).onFirst().performScrollTo().performClick()
+            if (exists(forget)) {
+                compose
+                    .onAllNodes(forget)
+                    .onFirst()
+                    .performScrollTo()
+                    .performClick()
+            }
             compose.waitForIdle()
         }
         waitFor("forgotten") { !exists(forget) }
         back()
+        click("inbox-done")
+        click("inbox-button")
         waitFor("the fourth once more") { scrolledTo("inbox-suggestion-$FOURTH") }
         waitFor("no longer learned") { "You saved" !in text("inbox-suggestion-$FOURTH") }
     }
@@ -368,9 +388,10 @@ class JourneyFlowTest {
     fun `journey E, ask and commands`() {
         signIn()
         startOn(StartScreen.HOME)
+        runBlocking { lists.get().insertList(ClearList(id = DAYS_OUT, name = "Days Out", backupAccountScope = ACCOUNT), emptyList()) }
         launch("clearlist.uiTestSeedTrip" to "YES")
         waitFor("the seeded trip") { list(TripSeed.TRIP_NAME) != null }
-        waitFor("Groceries") { list("Groceries") != null }
+        runBlocking { lists.get().insertList(ClearList(name = "Groceries", backupAccountScope = ACCOUNT), emptyList()) }
 
         ask("add milk to groceries")
         waitFor("done on the device, with Undo") { hasButton("Undo") }
@@ -386,7 +407,7 @@ class JourneyFlowTest {
         assertTrue(showsText("Spring tour, a trip"))
         assertFalse("Only the trip, not the whole account", showsText("Groceries, a"))
         assertTrue(canned.assistantOps.none { it == "ask" })
-        back()
+        clickText("Done")
         waitFor("closed") { !shown("ask-sheet") }
 
         ask("add Theatre tickets to groceries")
@@ -406,8 +427,12 @@ class JourneyFlowTest {
         if (shown("ask-option-0")) click("ask-option-0")
         click("ask-send")
         waitFor("the failure is said") { hasButton("Try Again") }
-        back()
+        clickText("Done")
+        waitFor("closed again") { !shown("ask-sheet") }
         ask("add bread to groceries")
+        waitFor("the command is shown first") { showsText("Add bread to Groceries?") }
+        assertTrue(items("Groceries").none { it.name.equals("bread", true) })
+        clickText("Add")
         waitFor("lists work without the service") { items("Groceries").any { it.name.equals("bread", true) } }
     }
 
@@ -420,6 +445,7 @@ class JourneyFlowTest {
     fun `journey F, abuse`() {
         signIn()
         startOn(StartScreen.HOME)
+        runBlocking { lists.get().insertList(ClearList(id = DAYS_OUT, name = "Days Out", backupAccountScope = ACCOUNT), emptyList()) }
         launch("clearlist.uiTestSeedTrip" to "YES")
         waitFor("the seeded trip") { list(TripSeed.TRIP_NAME) != null }
         ask("share my groceries")
@@ -476,6 +502,7 @@ class JourneyFlowTest {
         waitFor("the picker") { shown("inbox-picker-save") }
         click("inbox-picker-place-$DAYS_OUT")
         click("inbox-picker-calendar")
+        compose.onNodeWithTag("inbox-picker-calendar").assertIsOff()
         click("inbox-picker-save")
         waitFor("where it went, with Undo") { shown("inbox-filed") }
         click("inbox-filed-close")
@@ -499,20 +526,26 @@ class JourneyFlowTest {
         val today = LocalDate.now(ZoneId.of("Europe/London"))
         val visit = today.plusDays(TripSeed.FIRST_DAY_OFFSET)
         runBlocking {
-            lists.get().edit(london) { current, rows ->
-                current to
-                    rows.map {
-                        if (it.id != museum.id) {
-                            it
-                        } else {
-                            it.copy(
-                                cancelByText = "${visit.minusDays(1)} 18:00 Europe/London",
-                                bookingSaidJson =
-                                    """{"type":"activity","reference":"ABC123","startDate":"$visit","startTime":"10:30",""" +
-                                        """"startZone":"Europe/London","costMinor":2600,"currency":"GBP"}""",
-                            )
-                        }
-                    }
+            lists.get().edit(london.key) { _ ->
+                val it = checkNotNull(item(museum.id))
+                saveItem(
+                    it.copy(
+                        cancelByText = "${visit.minusDays(1)} 18:00 Europe/London",
+                        bookingSaidJson =
+                            BookingSaid(
+                                BookingFacts(
+                                    type = "activity",
+                                    reference = "ABC123",
+                                    startDate = "$visit",
+                                    startTime = "10:30",
+                                    startZone = "Europe/London",
+                                    costMinor = 2600,
+                                    currency = "GBP",
+                                ),
+                                10,
+                            ).text,
+                    ),
+                )
             }
         }
     }
@@ -596,21 +629,28 @@ class JourneyFlowTest {
             .onAllNodes(hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
             .fetchSemanticsNodes()
             .joinToString(" ") { node ->
-                val words = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
-                words + " " + node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
+                val words =
+                    node.config
+                        .getOrNull(SemanticsProperties.Text)
+                        ?.joinToString(" ") { it.text }
+                        .orEmpty()
+                words + " " +
+                    node.config
+                        .getOrNull(SemanticsProperties.ContentDescription)
+                        ?.joinToString(" ")
+                        .orEmpty()
             }
 
     private fun list(name: String): ClearList? =
         runBlocking {
             val store = lists.get()
-            val scope = if (sessions.loadState()?.session != null) ACCOUNT else GUEST
+            val scope = if (sessions.loadState().session != null) ACCOUNT else GUEST
             (store.activeLists(scope).first() + store.archivedLists(scope).first()).firstOrNull { it.name == name }
         }
 
-    private fun items(name: String): List<ListItem> = list(name)?.let { runBlocking { lists.get().items(it) } }.orEmpty()
+    private fun items(name: String): List<ListItem> = list(name)?.let { runBlocking { lists.get().items(it.key) } }.orEmpty()
 
-    private fun tripItems(): List<ListItem> =
-        items(TripSeed.TRIP_NAME) + items(TripSeed.LONDON_NAME) + items(TripSeed.PARIS_NAME)
+    private fun tripItems(): List<ListItem> = items(TripSeed.TRIP_NAME) + items(TripSeed.LONDON_NAME) + items(TripSeed.PARIS_NAME)
 
     // endregion
 
@@ -786,11 +826,16 @@ class JourneyFlowTest {
                 "inbox_state", "inbox_state_v2" -> {
                     val extra = if (name == "inbox_state_v2") ""","v":2,"destinations":true""" else ""
                     ok(
-                        """{"cursor":"1","more":false,"unresolved":$unresolved,"counts":{},"imports":${JsonArray(imports.values.toList())},""" +
+                        """{"cursor":"1","more":false,"unresolved":$unresolved,"counts":{},"imports":${JsonArray(
+                            imports.values.toList(),
+                        )},""" +
                             """"actions":${JsonArray(actions.values.toList())}$extra}""",
                     )
                 }
-                "inbox_autonomy" -> ok("""[{"type":"event","level":null,"can_file":false},{"type":"travel","level":null,"can_file":true}]""")
+                "inbox_autonomy" ->
+                    ok(
+                        """[{"type":"event","level":null,"can_file":false},{"type":"travel","level":null,"can_file":true}]""",
+                    )
                 "inbox_choose" -> {
                     val action = actions.getValue(id)
                     val destination = body.getValue("p_destination").jsonObject.with("shared" to JsonPrimitive(false))
