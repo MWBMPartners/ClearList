@@ -1,0 +1,480 @@
+=== s13a en GB health email story=s13:new
+Sightline Opticians
+Eye test
+9 March 2027 at 10:15
+Ref {ref:SL-2209}
++ab Eye test|booking|appointment|Sightline Opticians
++f Sightline Opticians
++d 2027-03-09T10:15 starts R @9 March 2027 at 10:15
++st confirmed
+=== s13b en GB health chat,email story=s13:change:s13a
+Sightline Opticians: your time has changed
+Eye test
+now 16 March 2027 at 15:40
+Ref {ref:SL-2209}
++ab Eye test|booking|change|Sightline Opticians
++d 2027-03-16T15:40 starts R @16 March 2027 at 15:40
++st confirmed
+=== s14a en GB pet email story=s14:new
+Paws & Whiskers
+Nail trim for Mothball
+12 February 2027 at 17:00
+Ref {ref:PW-118}
++ab Nail trim for Mothball|booking|appointment|Paws & Whiskers
++f Paws & Whiskers
++d 2027-02-12T17:00 starts R @12 February 2027 at 17:00
++st confirmed
+=== s14c en GB pet email,web story=s14:cancel:s14a
+Cancelled: Nail trim for Mothball
+Paws & Whiskers
+Ref {ref:PW-118}
+Nothing more to do
++ab cancel|Nail trim for Mothball|Paws & Whiskers
++st cancelled
++no remind
+=== s15a en GB bike email story=s15:new
+Spoke & Sprocket
+Wheel truing
+20 January 2027 at 09:00
+Ref {ref:SS-5521}
++ab Wheel truing|booking|appointment|Spoke & Sprocket
++f Spoke & Sprocket
++d 2027-01-20T09:00 starts R @20 January 2027 at 09:00
++st confirmed
+=== s15b en GB bike chat,email story=s15:change:s15a
+Spoke & Sprocket: your time has changed
+Wheel truing
+now 22 January 2027 at 12:00
+Ref {ref:SS-5521}
++ab Wheel truing|booking|change|Spoke & Sprocket
++d 2027-01-22T12:00 starts R @22 January 2027 at 12:00
++st confirmed
+=== s16a en GB appliance email story=s16:new
+Hearthside Heating
+Boiler service visit
+6 April 2027 at 11:00
+Ref {ref:HH-7702}
++ab Boiler service visit|booking|appointment|Hearthside Heating
++f Hearthside Heating
++d 2027-04-06T11:00 starts R @6 April 2027 at 11:00
++st confirmed
+=== s16b en GB appliance chat,email story=s16:change:s16a
+Hearthside Heating: your time has changed
+Boiler service visit
+now 13 April 2027 at 08:30
+Ref {ref:HH-7702}
++ab Boiler service visit|booking|change|Hearthside Heating
++d 2027-04-13T08:30 starts R @13 April 2027 at 08:30
++st confirmed
+=== s16c en GB appliance email,web story=s16:cancel:s16a
+Cancelled: Boiler service visit
+Hearthside Heating
+Ref {ref:HH-7702}
+Nothing more to do
++ab cancel|Boiler service visit|Hearthside Heating
++st cancelled
++no remind
+=== s17a en GB class email story=s17:new
+Crumb School
+Pasta evening class
+25 February 2027 at 18:30
+Ref {ref:CS-040}
++ab Pasta evening class|booking|appointment|Crumb School
++f Crumb School
++d 2027-02-25T18:30 starts R @25 February 2027 at 18:30
++st confirmed
+=== s17b en GB class chat,email story=s17:change:s17a
+Crumb School: your time has changed
+Pasta evening class
+now 4 March 2027 at 18:30
+Ref {ref:CS-040}
++ab Pasta evening class|booking|change|Crumb School
++d 2027-03-04T18:30 starts R @4 March 2027 at 18:30
++st confirmed
+=== s18a en GB visit email story=s18:new
+Wrenmouth Museum
+Behind the scenes tour
+22 May 2027 at 13:00
+Ref {ref:WM-9031}
++ab Behind the scenes tour|booking|appointment|Wrenmouth Museum
++f Wrenmouth Museum
++d 2027-05-22T13:00 starts R @22 May 2027 at 13:00
++st confirmed
+=== s18c en GB visit email,web story=s18:cancel:s18a
+Cancelled: Behind the scenes tour
+Wrenmouth Museum
+Ref {ref:WM-9031}
+Nothing more to do
++ab cancel|Behind the scenes tour|Wrenmouth Museum
++st cancelled
++no remind
+=== s19a en GB health email story=s19:new
+Riverbend Physio
+Physio session
+14 January 2027 at 07:45
+Ref {ref:RB-3317}
++ab Physio session|booking|appointment|Riverbend Physio
++f Riverbend Physio
++d 2027-01-14T07:45 starts R @14 January 2027 at 07:45
++st confirmed
+=== s19b en GB health chat,email story=s19:change:s19a
+Riverbend Physio: your time has changed
+Physio session
+now 15 January 2027 at 16:15
+Ref {ref:RB-3317}
++ab Physio session|booking|change|Riverbend Physio
++d 2027-01-15T16:15 starts R @15 January 2027 at 16:15
++st confirmed
+=== s19c en GB health email,web story=s19:cancel:s19a
+Cancelled: Physio session
+Riverbend Physio
+Ref {ref:RB-3317}
+Nothing more to do
++ab cancel|Physio session|Riverbend Physio
++st cancelled
++no remind
+=== s20a en GB restaurant email story=s20:new
+Marram & Salt
+Dinner table for 6
+17 April 2027 at 13:00
+Ref {ref:MS-6610}
++ab Dinner table for 6|booking|appointment|Marram & Salt
++f Marram & Salt
++d 2027-04-17T13:00 starts R @17 April 2027 at 13:00
++st confirmed
+=== s20b en GB restaurant chat,email story=s20:change:s20a
+Marram & Salt: your time has changed
+Dinner table for 6
+now 17 April 2027 at 14:30
+Ref {ref:MS-6610}
++ab Dinner table for 6|booking|change|Marram & Salt
++d 2027-04-17T14:30 starts R @17 April 2027 at 14:30
++st confirmed
+=== s21a en GB comedy poster,social story=s21:new
+# Wilf Okonjo: Small Talk
+The Wagtail
+18 February 2027, 20:00
+Tickets £12
++ab gig|show|concert|play|film|Wilf Okonjo: Small Talk
++f Wilf Okonjo: Small Talk
++f $GBP:1200 @£12
++d 2027-02-18T20:00 starts R @18 February 2027, 20:00
++p event:The Wagtail
+=== s21b en GB comedy ticket,email story=s21:related:s21a
+YOUR TICKET — The Wagtail
+Wilf Okonjo: Small Talk
+18 February 2027, 20:00
+Total paid £24.00
+Ref {ref:TK-21924}
++ab ticket|Wilf Okonjo: Small Talk
++f The Wagtail
++f $GBP:2400 @£24
++d 2027-02-18T20:00 starts R @18 February 2027, 20:00
++st confirmed
+=== s22a en GB theatre poster,social story=s22:new
+# The Ferryman's Daughters
+Juniper Hall
+27 March 2027, 19:30
+Tickets £17
++ab gig|show|concert|play|film|The Ferryman's Daughters
++f The Ferryman's Daughters
++f $GBP:1700 @£17
++d 2027-03-27T19:30 starts R @27 March 2027, 19:30
++p event:Juniper Hall
+=== s22b en GB theatre ticket,email story=s22:related:s22a
+YOUR TICKET — Juniper Hall
+The Ferryman's Daughters
+27 March 2027, 19:30
+Total paid £34.00
+Ref {ref:TK-22934}
++ab ticket|The Ferryman's Daughters
++f Juniper Hall
++f $GBP:3400 @£34
++d 2027-03-27T19:30 starts R @27 March 2027, 19:30
++st confirmed
+=== s23a en GB cinema poster,social story=s23:new
+# Glass Orchard (restored)
+Picture Shed
+24 January 2027, 16:00
+Tickets £8
++ab gig|show|concert|play|film|Glass Orchard (restored)
++f Glass Orchard (restored)
++f $GBP:800 @£8
++d 2027-01-24T16:00 starts R @24 January 2027, 16:00
++p event:Picture Shed
+=== s23b en GB cinema ticket,email story=s23:related:s23a
+YOUR TICKET — Picture Shed
+Glass Orchard (restored)
+24 January 2027, 16:00
+Total paid £16.00
+Ref {ref:TK-23916}
++ab ticket|Glass Orchard (restored)
++f Picture Shed
++f $GBP:1600 @£16
++d 2027-01-24T16:00 starts R @24 January 2027, 16:00
++st confirmed
+=== s24a en GB gig poster,social story=s24:new
+# Brass & Bramble
+The Granary
+1 May 2027, 19:00
+Tickets £15
++ab gig|show|concert|play|film|Brass & Bramble
++f Brass & Bramble
++f $GBP:1500 @£15
++d 2027-05-01T19:00 starts R @1 May 2027, 19:00
++p event:The Granary
+=== s24b en GB gig ticket,email story=s24:related:s24a
+YOUR TICKET — The Granary
+Brass & Bramble
+1 May 2027, 19:00
+Total paid £30.00
+Ref {ref:TK-24930}
++ab ticket|Brass & Bramble
++f The Granary
++f $GBP:3000 @£30
++d 2027-05-01T19:00 starts R @1 May 2027, 19:00
++st confirmed
+=== s25a en GB recipe web story=s25:new
+# Charred leek gratin
+Serves 4
+4 leeks, 200ml cream
+Bake 25 minutes
++ab recipe|gratin|leek
++f leeks
++f Serves 4|4
+=== s25b en GB recipe web story=s25:same:s25a
+# Charred leek gratin
+Serves 4
+4 leeks, 200ml cream
+Bake 25 minutes
++ab recipe|gratin|leek
++f leeks
++f Serves 4|4
+=== s26a en GB book social story=s26:new
+Staff pick: The Eel Road
+by Hanne Lisle
+Paperback £9.99
++ab book|novel
++f Eel Road
++f Hanne Lisle
++f $GBP:999 @£9.99
+=== s26b en GB book social story=s26:same:s26a
+Staff pick: The Eel Road
+by Hanne Lisle
+Paperback £9.99
++ab book|novel
++f Eel Road
++f Hanne Lisle
++f $GBP:999 @£9.99
+=== s27a en GB plant shop story=s27:new
+Japanese quince
+3 L pot, £18.50
+Flowers in early spring
++ab quince|plant|shrub
++f 3 L|3L
++f $GBP:1850 @£18.50
+=== s27b en GB plant shop story=s27:same:s27a
+Japanese quince
+3 L pot, £18.50
+Flowers in early spring
++ab quince|plant|shrub
++f 3 L|3L
++f $GBP:1850 @£18.50
+=== s28a en GB groceries chat story=s28:new
+> we're out of rice, honey and washing tabs
+< noted
++ab shopping|grocery|list
++f rice
++f honey
+=== s28b en GB groceries chat story=s28:same:s28a
+> we're out of rice, honey and washing tabs
+< noted
++ab shopping|grocery|list
++f rice
++f honey
+=== s29a en GB bill email story=s29:new
+Gullhaven Broadband
+December invoice £31.00
+Collected by direct debit 8 January 2027
++ab broadband|invoice|bill
++f $GBP:3100 @£31.00
++d 2027-01-08 unknown,expires R @8 January 2027
+=== s29b en GB bill email story=s29:same:s29a
+Gullhaven Broadband
+December invoice £31.00
+Collected by direct debit 8 January 2027
++ab broadband|invoice|bill
++f $GBP:3100 @£31.00
++d 2027-01-08 unknown,expires R @8 January 2027
+=== s30a en GB other shop story=s30:new newlist=bee|beekeep|hive
+National hive starter kit
+cedar, flat packed
+£142
++ab hive|beekeeping|bee
++f $GBP:14200 @£142
++f cedar
++list main=?m04,m26 second=- third=-
+=== s30b en GB class poster story=s30:related:s30a
+BEEKEEPING FOR BEGINNERS
+6 March 2027, Mill Field
+£30
++ab bee|course|class
++f Mill Field
++f $GBP:3000 @£30
++d 2027-03-06 starts R @6 March 2027
++list main=?m27,m04 second=?s03,s11 third=t07
+=== s30c en GB clothing shop story=s30:related:s30a
+Beekeeper's smock with veil
+size L, £39
++ab bee|smock|veil|suit
++f $GBP:3900 @£39
++list main=?m22,m04 second=- third=-
+=== s31a en GB gift email story=s31:new newlist=wedding|bea and ren|celebration
+Save the date: Bea & Ren
+Saturday 24 July 2027
+Invitation to follow
++ab wedding|save the date|invitation
++d 2027-07-24 starts R @24 July 2027
++list main=- second=s03 third=-
+=== s31b en GB hotel-other web story=s31:related:s31a
+The Old Customs House
+rooms from £96
+4 miles from Saltby Barn
++ab hotel|room|stay
++f $GBP:9600 @£96
++list main=- second=?s03,s09 third=-
+=== s31c en GB clothing shop story=s31:related:s31a
+Pleated midi dress, sage
+wedding guest edit
+£68
++ab dress|clothing
++f $GBP:6800 @£68
++list main=m22 second=- third=-
+=== s32a en GB class web story=s32:new newlist=ice|skat|winter
+Ice skating taster
+Sundays in January, £11
++ab skating|ice|class
++f $GBP:1100 @£11
++list main=?m27,m21 second=?s03,s11 third=t07
+=== s32b en GB clothing shop story=s32:related:s32a
+Figure skates, white, UK 6
+£54.00
++ab skate
++f $GBP:5400 @£54.00
++list main=?m22,m08 second=- third=-
+=== s32c en GB visit poster story=s32:related:s32a
+THE FROZEN MERE OPEN SKATE
+if the ice holds: 16 January 2027
++ab skate|skating|ice
++d 2027-01-16 starts @16 January 2027
++list main=?m21,m06 second=s03 third=t07
+=== s33a en GB community poster,web story=s33:new
+Harvest Barn Dance
+on 13 March 2027
++ab Harvest Barn Dance|event
++d 2027-03-13 starts R @13 March 2027
++list main=?m06,m21 second=s03 third=t07
+=== s33b en GB community social,web story=s33:change:s33a
+NEW DATE: Harvest Barn Dance
+moved to 20 March 2027
+Keep your tickets
++ab Harvest Barn Dance|event|new date
++d 2027-03-20 starts R @20 March 2027
++list main=?m06,m21 second=s03 third=t07
+=== s34a en GB festival poster,web story=s34:new
+Lantern Parade
+on 5 February 2027
++ab Lantern Parade|event
++d 2027-02-05 starts R @5 February 2027
++list main=?m05,m21 second=s03 third=t07
+=== s34b en GB festival social,web story=s34:change:s34a
+NEW DATE: Lantern Parade
+moved to 12 February 2027
+Keep your tickets
++ab Lantern Parade|event|new date
++d 2027-02-12 starts R @12 February 2027
++list main=?m05,m21 second=s03 third=t07
+=== s35a en GB walk poster,web story=s35:new
+Guided Marsh Walk
+on 17 January 2027
++ab Guided Marsh Walk|event
++d 2027-01-17 starts R @17 January 2027
++list main=m21 second=s03 third=t07
+=== s35b en GB walk social,web story=s35:change:s35a
+NEW DATE: Guided Marsh Walk
+moved to 31 January 2027
+Keep your tickets
++ab Guided Marsh Walk|event|new date
++d 2027-01-31 starts R @31 January 2027
++list main=m21 second=s03 third=t07
+=== s36a en GB lisbon email story=s36:new
+Sintra day tour
+Sunday 14 March 2027, pick-up 08:45
+2 adults €76.00
+Voucher {ref:SNT-3381}
++ab tour|sintra|booking
++f $EUR:7600 @€76.00
++d 2027-03-14T08:45 starts R @Sunday 14 March 2027, pick-up 08:45
++st confirmed
+=== s36b en GB lisbon email,chat story=s36:change:s36a
+Sintra day tour: pick-up is now 08:15
+Sunday 14 March 2027
+Voucher {ref:SNT-3381}
++ab tour|sintra|pick-up
++d 2027-03-14T08:15 starts R @08:15
++st confirmed
+=== s37a en GB cornwall email story=s37:new
+Porthwenna boat trip booked
+Tuesday 11 May 2027, 14:00
+2 adults £32.00
+Ref {ref:PHB-207}
++ab boat|trip|booking
++f $GBP:3200 @£32.00
++d 2027-05-11T14:00 starts R @11 May 2027, 14:00
++st confirmed
+=== s37b en GB cornwall chat,email story=s37:cancel:s37a
+Porthwenna boats: today's sailing is cancelled
+Ref {ref:PHB-207}
+Full refund of £32.00
++ab cancel|boat|sailing
++f $GBP:3200 @£32.00
++st cancelled
++no remind
+=== s38a en GB library email story=s38:new
+Wrenmouth Library
+Ten Gardens is due 4 February 2027
++ab library|book|due
++f Ten Gardens
++d 2027-02-04 expires R @4 February 2027
+=== s38b en GB library email story=s38:change:s38a
+Wrenmouth Library: renewed
+Ten Gardens now due 25 February 2027
++ab library|renew|book
++f Ten Gardens
++d 2027-02-25 expires R @25 February 2027
+=== s39a en GB warranty email story=s39:new
+Kestrel toaster KT-2
+Guarantee to 2 May 2028
++ab warranty|guarantee|toaster
++f KT-2
++d 2028-05-02 expires R @2 May 2028
+=== s39b en GB warranty email story=s39:same:s39a
+Kestrel toaster KT-2
+Guarantee to 2 May 2028
++ab warranty|guarantee|toaster
++f KT-2
++d 2028-05-02 expires R @2 May 2028
+=== s40a en GB delivery email story=s40:new
+Sofa fabric samples ordered
+Arriving 7 January
+Order {ref:FAB-0091}
++ab sample|fabric|delivery|order
++d --01-07 delivery R @7 January
++list main=m03 second=s04 third=t02
+=== s40b en GB furniture photo,label story=s40:related:s40a
+Sample: Moss Bouclé
+£28 per metre
+FAB-0091
++ab fabric|sample|swatch
++f Moss Bouclé
++f $GBP:2800 @£28

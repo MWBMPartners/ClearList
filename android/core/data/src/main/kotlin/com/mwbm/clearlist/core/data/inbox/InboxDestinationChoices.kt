@@ -306,6 +306,48 @@ public class InboxChoiceJournal(
     }
 }
 
+/**
+ * The parts of each action this person has answered, on this device, until the action is closed (iOS
+ * `InboxBookingAnswers`): true for a part accepted.
+ */
+public class InboxBookingAnswers(
+    private val prefs: PreferenceStore,
+    public val scope: String,
+) {
+    private fun load(): Map<String, Map<String, Boolean>> =
+        prefs.getString(key(scope))?.let { runCatching { Json.decodeFromString(ANSWERS, it) }.getOrNull() } ?: emptyMap()
+
+    private fun save(all: Map<String, Map<String, Boolean>>) {
+        if (all.isEmpty()) prefs.remove(key(scope)) else prefs.putString(key(scope), Json.encodeToString(ANSWERS, all))
+    }
+
+    public fun answers(action: String): Map<String, Boolean> = load()[action.lowercase()].orEmpty()
+
+    /** The first answer to a part stands. */
+    public fun record(
+        action: String,
+        part: String,
+        accepted: Boolean,
+    ) {
+        val answers = answers(action)
+        if (part in answers) return
+        save(load() + (action.lowercase() to answers + (part to accepted)))
+    }
+
+    public fun clear(action: String): Unit = save(load() - action.lowercase())
+
+    public companion object {
+        private val ANSWERS = MapSerializer(String.serializer(), MapSerializer(String.serializer(), Boolean.serializer()))
+
+        private fun key(scope: String) = "clearlist.inbox.bookingAnswers.$scope"
+
+        public fun removeAll(
+            scope: String,
+            prefs: PreferenceStore,
+        ): Unit = prefs.remove(key(scope))
+    }
+}
+
 /** What the person usually chooses, for one account. On this device only: it holds senders and list ids. */
 public class InboxLearningStore(
     private val prefs: PreferenceStore,

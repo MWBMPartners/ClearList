@@ -178,6 +178,11 @@ final class ClearList {
     /// The choice of where to stay while it is worked out (`StayDraft.text`, `grocery_lists.stay_draft`).
     var stayDraftJSON: String? = nil
 
+    /// ClearList V2 (`grocery_lists.purpose`, 20270101100000): what the list is for, in the person's own words, at most
+    /// 280 characters. Optional, never in `init`; "" is one that was taken away, as `stayDraftJSON`. CloudKit: deploy
+    /// `CD_purpose` on `CD_ClearList` to Production before V2 is on.
+    var purpose: String? = nil
+
     // MARK: Groups and List Rules (docs/groups/DESIGN.md §5.1; ModelsGroups.swift)
     //
     // CloudKit: deploy `CD_groupID`, `CD_ruleMembersAdd`, `CD_ruleMembersTick`, `CD_ruleTickApproval`,
@@ -619,6 +624,7 @@ enum ListTemplates {
             accentColorHex: template.accentColorHex
         )
         list.budget = template.budget
+        list.purpose = template.purpose
         list.storeLayout = template.storeLayout
         AccountDataMigration.bindNewPersonalList(list)
         context.insert(list)
@@ -637,6 +643,7 @@ enum ListTemplates {
         )
         template.isTemplate = true
         template.budget = list.budget
+        template.purpose = list.purpose
         template.storeLayout = list.storeLayout
         AccountDataMigration.bindNewPersonalList(template)
         context.insert(template)
@@ -689,6 +696,8 @@ enum ListTemplates {
         // And a booking's cancel-by date, and what its confirmation said (V2; as `bookingRef`).
         copy.cancelByText = item.cancelByText
         copy.bookingSaidJSON = item.bookingSaidJSON
+        // And its details (V2), a newer version's included.
+        copy.factsJSON = item.factsJSON
         return copy
     }
 

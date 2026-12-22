@@ -459,8 +459,11 @@ public data class ItemFacts(
         ): Place = copy(id = id, basis = basis)
 
         override fun says(other: Place): Boolean =
-            role == other.role && name?.let(::plain) == other.name?.let(::plain) &&
-                address?.let(::plain) == other.address?.let(::plain) && lat == other.lat && lon == other.lon
+            role == other.role &&
+                name?.let(::plain) == other.name?.let(::plain) &&
+                address?.let(::plain) == other.address?.let(::plain) &&
+                lat == other.lat &&
+                lon == other.lon
 
         override fun isWhole(original: Place): Boolean = lat == original.lat && lon == original.lon
     }
@@ -685,8 +688,7 @@ public data class ItemFacts(
 
     public fun setLook(look: Look?): ItemFacts = copy(look = look)
 
-    public fun setStatus(value: Status): ItemFacts =
-        copy(status = StatusFact(value, Basis.YOU, status?.extra ?: RecipeJson.Obj()))
+    public fun setStatus(value: Status): ItemFacts = copy(status = StatusFact(value, Basis.YOU, status?.extra ?: RecipeJson.Obj()))
 
     /** The person says a value is right as it stands. */
     public fun confirm(part: String): ItemFacts =
@@ -992,8 +994,12 @@ public data class ItemFacts(
         val to = if (filter.to == null) Int.MAX_VALUE else CivilDate.day(filter.to) ?: return false
         return dates.any { date ->
             val days = date.date.days
-            date.role != null && date.role != DateRole.UNKNOWN && filter.roles?.contains(date.role.raw) != false &&
-                days != null && days.last >= from && days.first <= to
+            date.role != null &&
+                date.role != DateRole.UNKNOWN &&
+                filter.roles?.contains(date.role.raw) != false &&
+                days != null &&
+                days.last >= from &&
+                days.first <= to
         }
     }
 
@@ -1227,12 +1233,10 @@ public data class ItemFacts(
         ): String? = BookingShape.clean(text, limit)
 
         /** Each concept once, compared without case or accents. */
-        internal fun concepts(list: List<String>): List<String> =
-            list.mapNotNull { line(it, 40) }.distinctBy(::plain).take(MAX_CONCEPTS)
+        internal fun concepts(list: List<String>): List<String> = list.mapNotNull { line(it, 40) }.distinctBy(::plain).take(MAX_CONCEPTS)
 
         /** For comparing labels, concepts and values: [BookingShape.words], or the text itself when it has no letters. */
-        internal fun plain(text: String): String =
-            BookingShape.words(text, 500).ifEmpty { Normalizer.normalize(text, Normalizer.Form.NFD) }
+        internal fun plain(text: String): String = BookingShape.words(text, 500).ifEmpty { Normalizer.normalize(text, Normalizer.Form.NFD) }
 
         private val ID = Regex("[A-Za-z0-9_-]{1,24}")
 
@@ -1265,8 +1269,14 @@ public data class ItemFacts(
 
         private fun isPlain(c: Char): Boolean {
             val v = c.code
-            return v > 0x20 && v !in 0x7F..0xA0 && v !in 0x2000..0x200F && v !in 0x2028..0x202F && v !in 0x2060..0x206F &&
-                v != 0x3000 && v != 0xFEFF && c !in "\\\"<>"
+            return v > 0x20 &&
+                v !in 0x7F..0xA0 &&
+                v !in 0x2000..0x200F &&
+                v !in 0x2028..0x202F &&
+                v !in 0x2060..0x206F &&
+                v != 0x3000 &&
+                v != 0xFEFF &&
+                c !in "\\\"<>"
         }
 
         private fun url(json: RecipeJson): String? = string(json)?.takeIf { host(it) != null }

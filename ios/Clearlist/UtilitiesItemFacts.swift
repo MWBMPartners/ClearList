@@ -712,8 +712,11 @@ nonisolated struct ItemFacts: Equatable, Sendable {
 
     /// Every word of the query is in the text, anywhere: some languages put no spaces between words.
     static func matches(_ query: String, in searchText: String) -> Bool {
-        let words = BookingShape.words(query).split(separator: " ")
-        return !words.isEmpty && words.allSatisfy { searchText.range(of: $0, options: .literal) != nil }
+        let words = BookingShape.words(query).utf8.split(separator: 32).map(Array.init)
+        guard !words.isEmpty else { return false }
+        // Byte by byte: `range(of:)` skips a letter that joins the one after it.
+        let text = Array(searchText.utf8)
+        return words.allSatisfy { memmem(text, text.count, $0, $0.count) != nil }
     }
 
     nonisolated enum SortBy: Equatable, Sendable {

@@ -60,7 +60,11 @@ class ItemDetailsVectorsTest {
             }
         }
         UniversalVectors.facts(o["item"])?.let {
-            out += json("labels" to UniversalVectors.encode(ItemDetailsLayout.suggestedLabels(it, all(o["others"]), strings(o["missing"]), builtIn)))
+            out +=
+                json(
+                    "labels" to
+                        UniversalVectors.encode(ItemDetailsLayout.suggestedLabels(it, all(o["others"]), strings(o["missing"]), builtIn)),
+                )
         }
         UniversalVectors.facts(o["new"])?.let { new ->
             val existing = UniversalVectors.facts(o["existing"]) ?: ItemFacts()

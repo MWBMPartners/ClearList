@@ -60,7 +60,7 @@ export async function workerFixture({ simulator = recordedSimulator, consent = t
   const world = { store, storage, model, pages, logs, trace };
   const deps = (over = {}) => ({
     store, storage, client: model, fetchPage: async (url) => pages.get(url) ?? null, now: () => Date.now(), newUuid: () => randomUUID(),
-    log: (line) => logs.push(line), trace: (stage) => trace.push(stage), ...over,
+    wait: async () => {}, log: (line) => logs.push(line), trace: (stage) => trace.push(stage), ...over,
   });
   /** [uid] submits one item; its import entry {item_id, import_id, status} and the uploads. */
   const submitItem = async (uid, item, { row = {}, lane, attachments } = {}) => {

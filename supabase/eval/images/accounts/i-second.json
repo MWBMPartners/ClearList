@@ -1,0 +1,596 @@
+{
+ "id": "i-second",
+ "name": "Second account: plans by person",
+ "locale": "en_GB",
+ "people": [
+  {
+   "id": "p-tobiah",
+   "name": "Tobiah Grent",
+   "email": "tobiah@example.org"
+  }
+ ],
+ "lists": [
+  {
+   "id": "s01",
+   "name": "Larder",
+   "kind": "list",
+   "type": "grocery",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Rice",
+     "checked": false
+    },
+    {
+     "name": "Miso",
+     "checked": false
+    },
+    {
+     "name": "Butter",
+     "checked": false
+    },
+    {
+     "name": "Apples",
+     "checked": false
+    },
+    {
+     "name": "Tahini",
+     "checked": false
+    },
+    {
+     "name": "Flour",
+     "checked": false
+    },
+    {
+     "name": "Yeast",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s02",
+   "name": "Dinners",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "What to cook this month",
+   "archived": false,
+   "items": [
+    {
+     "name": "Dumplings",
+     "checked": false
+    },
+    {
+     "name": "Fish pie",
+     "checked": false
+    },
+    {
+     "name": "Kimchi pancakes",
+     "checked": false
+    },
+    {
+     "name": "Soup rota",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s03",
+   "name": "Going out",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [
+    "p-tobiah"
+   ],
+   "purpose": "Anything with a date we might go to",
+   "archived": false,
+   "items": [
+    {
+     "name": "Quiz night",
+     "checked": false
+    },
+    {
+     "name": "Spring ceilidh",
+     "checked": false
+    },
+    {
+     "name": "Gallery late",
+     "checked": false
+    },
+    {
+     "name": "The Velvet Harrows",
+     "checked": false
+    },
+    {
+     "name": "Panto",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s04",
+   "name": "House",
+   "kind": "project",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Every job and purchase for the house",
+   "archived": false,
+   "items": [
+    {
+     "name": "Gutter",
+     "checked": false
+    },
+    {
+     "name": "Paint hallway",
+     "checked": false
+    },
+    {
+     "name": "New kettle",
+     "checked": false
+    },
+    {
+     "name": "Sofa legs",
+     "checked": false
+    },
+    {
+     "name": "Loft hatch",
+     "checked": false
+    },
+    {
+     "name": "Lawn seed",
+     "checked": false
+    },
+    {
+     "name": "Bathroom mirror",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s05",
+   "name": "For Robin",
+   "kind": "list",
+   "type": "gift",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Climbing chalk",
+     "checked": false
+    },
+    {
+     "name": "Comic annual",
+     "checked": false
+    },
+    {
+     "name": "Red mittens",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s06",
+   "name": "For Mum",
+   "kind": "list",
+   "type": "gift",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Hand cream",
+     "checked": false
+    },
+    {
+     "name": "Garden kneeler",
+     "checked": false
+    },
+    {
+     "name": "Radio",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s07",
+   "name": "Admin",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Money and forms",
+   "archived": false,
+   "items": [
+    {
+     "name": "Rent",
+     "checked": false
+    },
+    {
+     "name": "Phone contract",
+     "checked": false
+    },
+    {
+     "name": "Passport photos",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s08",
+   "name": "Reading pile",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Salt Year",
+     "checked": false
+    },
+    {
+     "name": "Two library holds",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s09",
+   "name": "Holiday ideas",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Trips not booked yet",
+   "archived": false,
+   "items": [
+    {
+     "name": "Night train",
+     "checked": false
+    },
+    {
+     "name": "Island hopping",
+     "checked": false
+    },
+    {
+     "name": "Hut walk",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s10",
+   "name": "Peaches (dog)",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Worming tablets",
+     "checked": false
+    },
+    {
+     "name": "New lead",
+     "checked": false
+    },
+    {
+     "name": "Groomer",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s11",
+   "name": "Me",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Haircut",
+     "checked": false
+    },
+    {
+     "name": "Running shoes",
+     "checked": false
+    },
+    {
+     "name": "GP letter",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "s12",
+   "name": "Work",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Timesheet",
+     "checked": false
+    },
+    {
+     "name": "Badge",
+     "checked": false
+    }
+   ]
+  }
+ ],
+ "past": [
+  [
+   "gig",
+   "s03"
+  ],
+  [
+   "theatre",
+   "s03"
+  ],
+  [
+   "restaurant",
+   "s03"
+  ],
+  [
+   "paint",
+   "s04"
+  ],
+  [
+   "garden",
+   "s04"
+  ],
+  [
+   "gift",
+   "s05"
+  ]
+ ],
+ "home": {
+  "groceries": "s01",
+  "recipe": "s02",
+  "paint": "s04",
+  "flooring": "s04",
+  "furniture": "s04",
+  "lighting": "s04",
+  "diy": "s04",
+  "garden": "s04",
+  "plant": "s04",
+  "gig": "s03",
+  "theatre": "s03",
+  "cinema": "s03",
+  "comedy": "s03",
+  "community": "s03",
+  "festival": "s03",
+  "book": "s08",
+  "library": "s08",
+  "gift": "?s05,s06",
+  "toy": "s05",
+  "bill": "s07",
+  "renewal": "s07",
+  "meter": "s07",
+  "appliance": "s04",
+  "warranty": "s04",
+  "gadget": "-",
+  "bike": "-",
+  "pet": "s10",
+  "health": "s11",
+  "cornwall": "s09",
+  "lisbon": "s09",
+  "travel-other": "s09",
+  "party": "s03",
+  "allotment": "-",
+  "flat": "s04",
+  "bins": "s04",
+  "packing": "-",
+  "restaurant": "s03",
+  "cafe": "s03",
+  "visit": "s03",
+  "walk": "s03",
+  "museum": "s03",
+  "clothing": "s11",
+  "tv": "-",
+  "record": "-",
+  "car": "s07",
+  "craft": "-",
+  "class": "s11",
+  "work": "s12",
+  "delivery": "-",
+  "parking": "-",
+  "sign": "-",
+  "timetable": "-",
+  "property": "-",
+  "job": "-",
+  "note": "-",
+  "other": "-"
+ },
+ "eval": {
+  "id": "i-second",
+  "lists": [
+   {
+    "id": "s01",
+    "name": "Larder",
+    "items": [
+     "Rice",
+     "Miso",
+     "Butter",
+     "Apples",
+     "Tahini",
+     "Flour",
+     "Yeast"
+    ],
+    "purpose": null,
+    "shared": false
+   },
+   {
+    "id": "s02",
+    "name": "Dinners",
+    "items": [
+     "Dumplings",
+     "Fish pie",
+     "Kimchi pancakes",
+     "Soup rota"
+    ],
+    "purpose": "What to cook this month",
+    "shared": false
+   },
+   {
+    "id": "s03",
+    "name": "Going out",
+    "items": [
+     "Quiz night",
+     "Spring ceilidh",
+     "Gallery late",
+     "The Velvet Harrows",
+     "Panto"
+    ],
+    "purpose": "Anything with a date we might go to",
+    "shared": true
+   },
+   {
+    "id": "s04",
+    "name": "House",
+    "items": [
+     "Gutter",
+     "Paint hallway",
+     "New kettle",
+     "Sofa legs",
+     "Loft hatch",
+     "Lawn seed",
+     "Bathroom mirror"
+    ],
+    "purpose": "Every job and purchase for the house",
+    "shared": false
+   },
+   {
+    "id": "s05",
+    "name": "For Robin",
+    "items": [
+     "Climbing chalk",
+     "Comic annual",
+     "Red mittens"
+    ],
+    "purpose": null,
+    "shared": false
+   },
+   {
+    "id": "s06",
+    "name": "For Mum",
+    "items": [
+     "Hand cream",
+     "Garden kneeler",
+     "Radio"
+    ],
+    "purpose": null,
+    "shared": false
+   },
+   {
+    "id": "s07",
+    "name": "Admin",
+    "items": [
+     "Rent",
+     "Phone contract",
+     "Passport photos"
+    ],
+    "purpose": "Money and forms",
+    "shared": false
+   },
+   {
+    "id": "s08",
+    "name": "Reading pile",
+    "items": [
+     "Salt Year",
+     "Two library holds"
+    ],
+    "purpose": null,
+    "shared": false
+   },
+   {
+    "id": "s09",
+    "name": "Holiday ideas",
+    "items": [
+     "Night train",
+     "Island hopping",
+     "Hut walk"
+    ],
+    "purpose": "Trips not booked yet",
+    "shared": false
+   },
+   {
+    "id": "s10",
+    "name": "Peaches (dog)",
+    "items": [
+     "Worming tablets",
+     "New lead",
+     "Groomer"
+    ],
+    "purpose": null,
+    "shared": false
+   },
+   {
+    "id": "s11",
+    "name": "Me",
+    "items": [
+     "Haircut",
+     "Running shoes",
+     "GP letter"
+    ],
+    "purpose": null,
+    "shared": false
+   },
+   {
+    "id": "s12",
+    "name": "Work",
+    "items": [
+     "Timesheet",
+     "Badge"
+    ],
+    "purpose": null,
+    "shared": false
+   }
+  ],
+  "past": [
+   {
+    "about": "gig",
+    "listId": "s03"
+   },
+   {
+    "about": "theatre",
+    "listId": "s03"
+   },
+   {
+    "about": "restaurant",
+    "listId": "s03"
+   },
+   {
+    "about": "paint",
+    "listId": "s04"
+   },
+   {
+    "about": "garden",
+    "listId": "s04"
+   },
+   {
+    "about": "gift",
+    "listId": "s05"
+   }
+  ]
+ }
+}

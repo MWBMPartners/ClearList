@@ -36,6 +36,14 @@ enum InboxDestination {
     static func resolve(_ action: InboxActionRow, in context: ModelContext) -> InboxDestination? {
         guard action.state == "applied" else { return nil }
         let ids = action.payload["new_ids"]
+        // A thing of any kind opens at the list its item is on.
+        if action.kind == "item.save" || action.kind == "item.set_details" {
+            let target = action.kind == "item.save" ? ids?["item"] : action.payload["target"]?["item"]
+            guard let id = target?.string.flatMap({ UUID(uuidString: $0) }),
+                  let list = (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })))?.first?.list
+            else { return nil }
+            return .list(list.treeRootID)
+        }
         func uuid(_ json: InboxJSON?) -> UUID? { json?.string.flatMap { UUID(uuidString: $0) } }
         func item(_ id: UUID) -> ListItem? {
             (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })))?.first
@@ -82,6 +90,8 @@ enum InboxDestination {
     }
 }
 
+private struct ReviewedCapture: Identifiable { var id: UUID }
+
 /// The Booking Changes sheet opened for one action.
 private struct ReviewedChange: Identifiable {
     var action: UUID
@@ -101,6 +111,8 @@ struct InboxRowView: View {
 
     @Environment(\.modelContext) private var modelContext
     @State private var original: InboxOriginalFile?
+    /// ClearList V2: the waiting capture being filed by hand.
+    @State private var byHand: ReviewedCapture?
 
     @State private var editingAction: UUID?
     @State private var edits: [String: String] = [:]
@@ -111,7 +123,7 @@ struct InboxRowView: View {
     /// The lists a shopping action could go on, by action, while the person hasn't picked one (S2-11).
     @State private var listOptions: [UUID: [(id: UUID, name: String)]] = [:]
     /// ClearList V2: confirmations about a booking already on a trip, with something to ask, by action.
-    @State private var changes: [UUID: BookingChangeRequest] = [:]
+    @State private var changes: [UUID: (review: InboxBooking.Review, request: BookingChangeRequest?)] = [:]
     @State private var reviewing: ReviewedChange?
     /// What a rule made from an action says, by action ("Always do this").
     @State private var ruleSaved: [UUID: String] = [:]
@@ -121,6 +133,15 @@ struct InboxRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
+            if row.importID == nil, let id = row.outboxItemID, V2Flags.shell() {
+                Button("File by Hand") { byHand = ReviewedCapture(id: id) }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("inbox-by-hand-\(rowID)")
+                    .sheet(item: $byHand) { capture in
+                        FileByHandSheet(itemID: capture.id) { Task { await store.refresh() } }
+                    }
+            }
             if let hold = InboxSheetModel.holdNote(row) {
                 Text(hold)
                     .appFont(size: 13)
@@ -158,12 +179,12 @@ struct InboxRowView: View {
         .accessibilityIdentifier("inbox-row-\(rowID)")
         .task(id: row.actions.map { "\($0.id)\($0.version)" }) { loadCandidates() }
         .sheet(item: $reviewing) { review in
-            BookingChangeSheet(request: review.request) { acted in
-                // Accepted or not, field by field: the rest must not be applied later by confirming the whole message.
-                if acted, let action = row.actions.first(where: { $0.id == review.action }) {
-                    Task { await decide(action, .reviewed, announce: "Done") }
-                }
+            BookingChangeSheet(request: review.request) { _ in
                 loadCandidates()
+                // Closed only once every part is answered; otherwise the next one is still offered.
+                if let action = row.actions.first(where: { $0.id == review.action }), let closes = changes[action.id]?.review.closes {
+                    Task { await decide(action, closes == "reviewed" ? .reviewed : .dismiss, announce: "Done") }
+                }
             }
         }
         .sheet(item: $original) { file in
@@ -203,9 +224,28 @@ struct InboxRowView: View {
                 .appFont(size: 13)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("inbox-saved-later-\(action.id.uuidString.lowercased())")
+        } else if action.kind.hasPrefix("item.") && action.state == "dismissed" {
+            // Nothing is shown for what was turned down.
+            EmptyView()
+        } else if action.kind == "item.save" && action.state == "proposed" {
+            InboxItemSaveCard(action: action, store: store, working: $working, finished: { finish($0, of: action.id) }) {
+                dismissButton(action)
+            }
+        } else if action.kind == "item.set_details" && action.state == "proposed" {
+            InboxSetDetailsCard(action: action, store: store, working: $working, finished: { finish($0, of: action.id) }) {
+                dismissButton(action)
+            }
         } else {
             proposalCard(action)
         }
+    }
+
+    private func dismissButton(_ action: InboxActionRow) -> some View {
+        Button("Dismiss") { Task { await decide(action, .dismiss) } }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
+            .disabled(working)
+            .accessibilityIdentifier("inbox-dismiss-\(action.id.uuidString.lowercased())")
     }
 
     /// An expense and a draft split of one receipt, shown as one choice: "Just Me" or "Split It" (CONTRACT section 8).
@@ -264,6 +304,7 @@ struct InboxRowView: View {
     private func proposalCard(_ action: InboxActionRow) -> some View {
         let id = action.id.uuidString.lowercased()
         let choosing = store.canChoose && action.takesDestination && action.state == "proposed"
+            && changes[action.id]?.review.holdsConfirm != true
         VStack(alignment: .leading, spacing: 8) {
             // Where it goes is the chooser's to say, or the choice's.
             if !choosing && action.chosen == nil {
@@ -274,15 +315,23 @@ struct InboxRowView: View {
             if InboxActionKind(rawValue: action.kind)?.isReconciling == true { InboxReconcileDetail(action: action, id: id) }
             else { fieldList(action, id: id) }
             flagNotes(action, id: id)
-            if let request = changes[action.id], action.state == "proposed" {
+            if let booking = changes[action.id], action.state == "proposed", booking.request != nil || !booking.review.add.isEmpty {
                 Text("This is about a booking already on a trip.")
                     .appFont(size: 13)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Review Booking Changes") { reviewing = ReviewedChange(action: action.id, request: request) }
-                    .buttonStyle(.borderedProminent)
-                    .frame(minHeight: 44)
-                    .disabled(working)
-                    .accessibilityIdentifier("inbox-review-booking-\(id)")
+                if let request = booking.request {
+                    Button("Review Booking Changes") { reviewing = ReviewedChange(action: action.id, request: request) }
+                        .buttonStyle(.borderedProminent)
+                        .frame(minHeight: 44)
+                        .disabled(working)
+                        .accessibilityIdentifier("inbox-review-booking-\(id)")
+                } else {
+                    Text("Only the plans that aren't on a trip yet will be added.")
+                        .appFont(size: 13)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("inbox-only-new-\(id)")
+                }
             }
             // The chooser shows one reason, which may be this note.
             if !choosing, let ruleNote = InboxRulesText.ruleNote(action) {
@@ -370,6 +419,8 @@ struct InboxRowView: View {
         case "expense.create": return "creditcard"
         case "bill.draft_split": return "person.2"
         case "list.add_items": return "cart"
+        case "item.save": return "square.and.arrow.down"
+        case "item.set_details": return "list.bullet.rectangle"
         default: return "tray"
         }
     }
@@ -419,20 +470,21 @@ struct InboxRowView: View {
             .frame(minHeight: 44)
             .disabled(working)
         } else {
-            if question != nil || !trips.isEmpty {
+            // While a change to a booking is unanswered, nothing here may file the whole message.
+            let held = changes[action.id]?.review.holdsConfirm == true
+            if !held && (question != nil || !trips.isEmpty) {
                 questionControls(action, id: id, question: question, trips: trips)
             }
             let lists = listOptions[action.id]
             if let lists { listQuestionControls(action, id: id, lists: lists) }
             HStack {
                 // A changed booking is accepted field by field, never all at once.
-                if trips.isEmpty && lists == nil && !InboxReconcileReports.holdsForReview(action)
-                    && !(changes[action.id] != nil && action.kind != "trip.add_plans") {
+                if !held && trips.isEmpty && lists == nil && !InboxReconcileReports.holdsForReview(action) {
                     Button("Confirm") { Task { await decide(action, .confirm) } }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("inbox-confirm-\(id)")
                 }
-                if InboxSheetModel.fields(action).contains(where: \.isEditable) {
+                if !held && InboxSheetModel.fields(action).contains(where: \.isEditable) {
                     Button("Edit…") { edits = [:]; editingAction = action.id }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("inbox-edit-\(id)")
@@ -602,7 +654,7 @@ struct InboxRowView: View {
 
     /// The trips an ambiguous booking could belong to, worked out the way the applier will.
     private func loadCandidates() {
-        changes = Dictionary(row.actions.compactMap { action in store.bookingRequest(for: action).map { (action.id, $0) } },
+        changes = Dictionary(row.actions.compactMap { action in store.bookingReview(for: action).map { (action.id, $0) } },
                              uniquingKeysWith: { first, _ in first })
         var found: [UUID: [(id: UUID, name: String)]] = [:]
         let proposed = row.actions.filter { $0.kind == "trip.add_plans" && $0.state == "proposed" }

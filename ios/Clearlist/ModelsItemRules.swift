@@ -108,7 +108,7 @@ nonisolated struct ItemActor: Equatable, Sendable {
 }
 
 /// What the rules need to know about one item.
-nonisolated struct ItemFacts: Equatable, Sendable {
+nonisolated struct RuleItemFacts: Equatable, Sendable {
     /// `list_items.user_id`, lowercase; nil until a pull has told this device.
     var addedBy: String?
     var isTicked: Bool
@@ -135,7 +135,7 @@ nonisolated enum TickOutcome: Equatable, Sendable {
 nonisolated enum ItemRules {
     /// Whether the actor wrote the item. An unknown author is "not mine" but the action is still offered (§5.1):
     /// the server decides.
-    private static func isMine(_ actor: ItemActor, _ item: ItemFacts) -> Bool? {
+    private static func isMine(_ actor: ItemActor, _ item: RuleItemFacts) -> Bool? {
         guard let author = item.addedBy, let me = actor.userID else { return nil }
         return author == me
     }
@@ -148,7 +148,7 @@ nonisolated enum ItemRules {
 
     /// Remove one item (press and hold, swipe, multi-select, moving it out). Ticked items follow "members can clear";
     /// an unticked one is the author's own to delete, or an admin's. A pending tick counts as unticked (D20).
-    static func canRemove(_ actor: ItemActor, _ rules: ListRules, _ item: ItemFacts) -> Bool {
+    static func canRemove(_ actor: ItemActor, _ rules: ListRules, _ item: RuleItemFacts) -> Bool {
         guard !actor.isViewer else { return false }
         if actor.isAdmin { return true }
         if item.isTicked { return rules.membersClear }
@@ -163,7 +163,7 @@ nonisolated enum ItemRules {
     }
 
     /// The outcome of ticking an unticked item.
-    static func tick(_ actor: ItemActor, _ rules: ListRules, _ item: ItemFacts) -> TickOutcome {
+    static func tick(_ actor: ItemActor, _ rules: ListRules, _ item: RuleItemFacts) -> TickOutcome {
         guard !actor.isViewer else { return .refused }
         if actor.isAdmin { return .allowed }
         let mine = isMine(actor, item) ?? false
@@ -172,13 +172,13 @@ nonisolated enum ItemRules {
     }
 
     /// Unticking: "members can tick" or the item is theirs. Admins always.
-    static func canUntick(_ actor: ItemActor, _ rules: ListRules, _ item: ItemFacts) -> Bool {
+    static func canUntick(_ actor: ItemActor, _ rules: ListRules, _ item: RuleItemFacts) -> Bool {
         guard !actor.isViewer else { return false }
         return actor.isAdmin || rules.membersTick || (isMine(actor, item) ?? false)
     }
 
     /// Crossing out ("not needed") follows the tick switches, and under approval only admins do it (P1).
-    static func canCrossOut(_ actor: ItemActor, _ rules: ListRules, _ item: ItemFacts) -> Bool {
+    static func canCrossOut(_ actor: ItemActor, _ rules: ListRules, _ item: RuleItemFacts) -> Bool {
         guard !actor.isViewer else { return false }
         if actor.isAdmin { return true }
         if rules.tickApproval { return false }
@@ -186,7 +186,7 @@ nonisolated enum ItemRules {
     }
 
     /// Restoring a crossed-out item.
-    static func canRestoreCrossOut(_ actor: ItemActor, _ rules: ListRules, _ item: ItemFacts) -> Bool {
+    static func canRestoreCrossOut(_ actor: ItemActor, _ rules: ListRules, _ item: RuleItemFacts) -> Bool {
         guard !actor.isViewer else { return false }
         return actor.isAdmin || rules.membersTick || (isMine(actor, item) ?? false)
     }
@@ -224,7 +224,7 @@ extension ItemRules {
     /// What a tap on an item does now, as the snapshot's `tick` field says it (docs/widgets/DESIGN.md W10): "allowed",
     /// "pending" or "refused". An unticked item gives the `tick` outcome, a ticked one `canUntick`, and a viewer is
     /// always refused.
-    static func widgetTick(_ actor: ItemActor, _ rules: ListRules, _ item: ItemFacts) -> String {
+    static func widgetTick(_ actor: ItemActor, _ rules: ListRules, _ item: RuleItemFacts) -> String {
         if actor.isViewer { return "refused" }
         if item.isTicked { return canUntick(actor, rules, item) ? "allowed" : "refused" }
         switch tick(actor, rules, item) {

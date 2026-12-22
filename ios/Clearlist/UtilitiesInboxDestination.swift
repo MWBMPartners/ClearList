@@ -99,7 +99,9 @@ extension InboxActionRow {
 
     /// The kinds a person chooses a destination for. The rest keep their own place (receipts, recipes, bills) or go
     /// where the booking already is.
-    nonisolated var takesDestination: Bool { ["trip.add_plans", "list.add_link", "list.add_items"].contains(kind) }
+    nonisolated var takesDestination: Bool {
+        ["trip.add_plans", "list.add_link", "list.add_items", "item.save", "item.set_details"].contains(kind)
+    }
     nonisolated var isDatedItem: Bool { kind == "trip.add_plans" }
 
     /// `applyPayload` as `trip.add_plans` reads it: `event.create`'s events are plans.
@@ -231,6 +233,8 @@ nonisolated enum InboxDestinationText {
         if destination.calendar { parts.append("Phone calendar") } // OWNER REVIEW.
         if destination.kind == "newTrip" {
             parts.append(newTripName.map { "New trip \u{201C}\($0)\u{201D}" } ?? "New trip")
+        } else if destination.kind == "keep" {
+            parts.append(name ?? "Kept for later") // OWNER REVIEW.
         } else if destination.kind != nil {
             parts.append(name ?? "A place not on this iPhone")
         }
@@ -256,6 +260,11 @@ nonisolated enum InboxDestinationText {
         case "typeMatch": return "Its name fits this kind of item."
         case "tripNearby": return "This trip is close to these dates."
         case "recent": return "You used it recently."
+        // A thing of any kind (A12). OWNER REVIEW.
+        case "startedHere": return "You started here."
+        case "rule": return "Your rule."
+        case "related": return "It belongs with something you saved here."
+        case "purpose": return "It fits what this list is for."
         case "earlierBooking": return "An earlier part of this booking is on this trip."
         default: return "Suggested from the item."
         }

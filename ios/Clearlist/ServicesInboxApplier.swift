@@ -51,6 +51,9 @@ nonisolated enum InboxActionKind: String, Sendable {
     case expenseCreate = "expense.create"
     case billDraftSplit = "bill.draft_split"
     case listAddItems = "list.add_items"
+    // A thing of any kind (§19.5, §19.6; `ServicesInboxItemActions.swift`). Filed by choice only.
+    case itemSave = "item.save"
+    case itemSetDetails = "item.set_details"
 
     /// The kinds that change what an earlier action made (CONTRACT section 8; `ServicesInboxReconcile.swift`).
     var isReconciling: Bool { self == .tripUpdatePlans || self == .tripCancelPlans || self == .receiptRefund }
@@ -218,6 +221,11 @@ nonisolated enum InboxPayloads {
             for row in payload["lines"]?.array ?? [] {
                 guard only(row, ["name", "quantity", "total_minor"]) else { throw InboxPayloadError(reason: "a bill line is not valid") }
             }
+        case .itemSave:
+            guard only(payload, ["new_ids", "title", "note", "facts"]), only(ids, ["item"]) else { throw unknown }
+        case .itemSetDetails:
+            guard only(payload, ["new_ids", "target", "parts"]), only(ids, []), only(payload["target"], ["item", "checked"])
+            else { throw unknown }
         case .listAddItems:
             guard only(payload, ["new_ids", "items", "list_hint"]), only(ids, ["items"]) else { throw unknown }
             for row in payload["items"]?.array ?? [] {
@@ -240,6 +248,8 @@ nonisolated enum InboxPayloads {
             case .expenseCreate: _ = try expense(payload)
             case .billDraftSplit: _ = try draftSplit(payload)
             case .listAddItems: _ = try items(payload)
+            case .itemSave: _ = try itemSave(payload)
+            case .itemSetDetails: _ = try setDetails(payload)
             }
             return nil
         } catch let error as InboxPayloadError { return error }
@@ -434,6 +444,10 @@ nonisolated enum InboxFingerprint {
         make(["recipe", recipe.name, opt(recipe.sourceURL), opt(recipe.servings), recipe.ingredientsJSON, recipe.instructionsJSON])
     }
 
+    @MainActor static func savedItem(_ item: ListItem) -> String {
+        make(["item", item.name, opt(item.notes), opt(item.factsJSON), item.estimatedPrice.map { String($0) } ?? "-", opt(item.link)])
+    }
+
     @MainActor static func link(_ item: ListItem) -> String {
         make(["link", item.name, opt(item.link), opt(item.notes)])
     }
@@ -620,7 +634,7 @@ enum InboxTripMatcher {
     }
 
     static func resolve(_ payload: InboxTripPayload, lists: [ClearList], scope: String, existingItemIDs: Set<UUID>,
-                        choice: InboxTripChoice? = nil) -> Resolution {
+                        choice: InboxTripChoice? = nil, skipsSameReference: Bool = true) -> Resolution {
         let trips = personalTrips(in: lists, scope: scope)
         let rootIDs = Set(trips.map(\.id))
         // References already on a personal trip's plans, by root.
@@ -636,7 +650,7 @@ enum InboxTripMatcher {
         for (index, plan) in payload.plans.enumerated() {
             if existingItemIDs.contains(payload.planIDs[index]) { skip.insert(index); continue }
             guard let ref = plan.reference.map(normalizedReference), !ref.isEmpty, let roots = referenceRoots[ref] else { continue }
-            skip.insert(index)
+            if skipsSameReference { skip.insert(index) }
             referenceTrips.formUnion(roots)
         }
         if skip.count == payload.plans.count { return .nothingToAdd }
@@ -707,6 +721,9 @@ final class InboxApplier {
     var canAdd: (ClearList) -> Bool = { SharedListSyncEngine.shared.canAdd(to: $0) }
     /// ClearList V2: the cancel-by date and what the message said, for the plan about to be made under this id.
     var bookingStamp: (UUID) -> InboxBooking.Stamp? = { _ in nil }
+    /// True when the action adds only the plans left once those already on a trip were reviewed (V2 G1): sharing their
+    /// booking reference doesn't make them repeats.
+    var keepsSameReference: (UUID) -> Bool = { _ in false }
     /// What each compensation removed and kept, by action id (this process).
     private(set) var undoReports: [UUID: InboxUndoReport] = [:]
 
@@ -927,6 +944,8 @@ final class InboxApplier {
         case .expenseCreate: _ = try InboxPayloads.expense(payload)
         case .billDraftSplit: _ = try InboxPayloads.draftSplit(payload)
         case .listAddItems: _ = try InboxPayloads.items(payload)
+        case .itemSave: _ = try InboxPayloads.itemSave(payload)
+        case .itemSetDetails: _ = try InboxPayloads.setDetails(payload)
         }
     }
 
@@ -953,6 +972,7 @@ final class InboxApplier {
         case .expenseCreate: written = try writeExpense(try InboxPayloads.expense(payload), in: context)
         case .billDraftSplit: written = try writeDraftSplit(try InboxPayloads.draftSplit(payload), in: context)
         case .listAddItems: written = try writeItems(try InboxPayloads.items(payload), actionID: actionID, scope: scope, in: context)
+        case .itemSave, .itemSetDetails: throw WriteFailure.ambiguous   // chosen by the person, never applied as they stand
         case .tripUpdatePlans, .tripCancelPlans, .receiptRefund:
             let parsed = try InboxReconcilePayloads.parse(kind, payload)
             // Only ids the target action's own apply recorded here (P1-L1); without a record, nothing is touched.
@@ -992,7 +1012,8 @@ final class InboxApplier {
         let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
         let resolution = InboxTripMatcher.resolve(payload, lists: lists, scope: scope,
                                                   existingItemIDs: existingItemIDs(payload.planIDs, in: context),
-                                                  choice: InboxTripChoices(defaults: defaults).choice(for: actionID))
+                                                  choice: InboxTripChoices(defaults: defaults).choice(for: actionID),
+                                                  skipsSameReference: !keepsSameReference(actionID))
         let root: ClearList
         let skip: Set<Int>
         switch resolution {
@@ -1246,6 +1267,8 @@ final class InboxApplier {
         case .receiptCreate: return (try? InboxPayloads.receipt(payload)).map { Set([$0.receiptID] + $0.lineIDs) }
         case .recipeCreate: return (try? InboxPayloads.recipe(payload)).map { [$0.recipeID] }
         case .listAddLink: return (try? InboxPayloads.link(payload)).map { [$0.itemID] }
+        case .itemSave: return (try? InboxPayloads.itemSave(payload)).map { [$0.itemID] }
+        case .itemSetDetails: return []
         case .expenseCreate: return (try? InboxPayloads.expense(payload)).map { [$0.billID, $0.lineID] }
         case .billDraftSplit: return (try? InboxPayloads.draftSplit(payload)).map { Set([$0.billID] + $0.lineIDs) }
         case .listAddItems: return (try? InboxPayloads.items(payload)).map { Set($0.itemIDs) }
@@ -1294,13 +1317,21 @@ final class InboxApplier {
         }
         // Plans, links, receipts and recipes first; a trip last, and only if nothing else is left in it. Each kind
         // removes only the model types it creates.
-        let mayItem = kind == .tripAddPlans || kind == .listAddLink || kind == .listAddItems
+        if kind == .itemSetDetails {
+            guard takeBackDetails(row, scope: account, in: context) else { return nil }
+            addMarker(undoID, scope: account, in: context)
+            do { try context.save() } catch { context.rollback(); return nil }
+            undoReports[row.id] = report
+            return report
+        }
+        let mayItem = kind == .tripAddPlans || kind == .listAddLink || kind == .listAddItems || kind == .itemSave
         let mayTrip = kind == .tripAddPlans
         var trips: [(UUID, String, ClearList)] = []
         for (id, fingerprint) in recorded {
             if mayItem, let item = fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })) {
                 let current: String
                 if kind == .listAddItems { current = InboxFingerprint.shoppingItem(item) }
+                else if kind == .itemSave { current = InboxFingerprint.savedItem(item) }
                 else { current = (item.link != nil && item.list?.isTripNode != true) ? InboxFingerprint.link(item) : InboxFingerprint.plan(item) }
                 if current == fingerprint { context.delete(item); report.removed.append(id) } else { report.kept.append(id) }
             } else if kind == .receiptCreate, let receipt = fetch(FetchDescriptor<Receipt>(predicate: #Predicate { $0.id == id })) {

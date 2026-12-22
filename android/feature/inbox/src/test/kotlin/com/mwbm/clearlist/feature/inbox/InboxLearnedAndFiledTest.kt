@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
+import com.mwbm.clearlist.core.data.inbox.InboxBookingReview
 import com.mwbm.clearlist.core.data.inbox.InboxFiledNotice
 import com.mwbm.clearlist.core.data.inbox.InboxFiledPlace
 import com.mwbm.clearlist.core.data.inbox.InboxStoreState
@@ -22,6 +23,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.featureslogic.BookingFacts
+import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -48,7 +50,8 @@ class InboxLearnedAndFiledTest {
         var undone = 0
         var dismissed = 0
 
-        override suspend fun bookingRequest(action: InboxActionRow) = booking
+        override suspend fun bookingReview(action: InboxActionRow) =
+            booking?.let { InboxBookingReview(InboxBooking.Review(next = 0, holdsConfirm = true), it) }
 
         override suspend fun undoFiled() {
             undone++
@@ -114,7 +117,7 @@ class InboxLearnedAndFiledTest {
                 cancels = false,
                 zoneAssumed = false,
             )
-        val openers = InboxOpeners(bookingSheet = { _, _ -> })
+        val openers = InboxOpeners(bookingSheet = { _, _, _ -> })
         show(InboxSamples.state(InboxSamples.needsYou), Host(booking = request), openers)
         assertEquals(1, count("inbox-review-booking-${action.id.lowercase()}"))
         assertEquals(0, count(inboxConfirmTag(action.id.lowercase())))

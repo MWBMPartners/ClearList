@@ -18,6 +18,7 @@ import {
   beforePaidStep, callUsage, emptySummary, finalize, guarded, type JobOutcome, type PassSummary, prepare, routeFromStored, tally, type WorkerDeps,
   AiHeld, ConsentHeld, OverCeiling, Unrunnable,
 } from "./pipeline.ts";
+import { keptOf } from "./items.ts";
 import { type Carry, type Job, StoreError } from "./store.ts";
 
 export const OVERNIGHT = { limit: 50, rounds: 4, leaseSeconds: 93_600, nights: 2, lostAfterMs: 3_600_000 } as const;
@@ -64,6 +65,9 @@ async function prepareOvernight(job: Job, deps: WorkerDeps, entries: Entry[]): P
   });
 }
 
+const carryOf = (e: Entry, batchId: string): Carry =>
+  ({ v: 1, batch_id: batchId, custom_id: e.job.job_id, spend_id: e.spendId, state: e.state, model: e.body.model, worst_micro_usd: e.state.worstMicroUsd });
+
 /** Sends [entries] as one Message Batches request. On success the jobs stay leased for the poller; on a refusal their ledger
  *  calls end and they are retried (the attempt is used). */
 async function submitEntries(deps: WorkerDeps, entries: Entry[], summary: PassSummary): Promise<void> {
@@ -71,8 +75,7 @@ async function submitEntries(deps: WorkerDeps, entries: Entry[], summary: PassSu
   const live: Entry[] = [];
   const batchId = await store.batchOpen(entries.map((e) => e.job.job_id));
   for (const e of entries) {
-    const carry: Carry = { v: 1, batch_id: batchId, custom_id: e.job.job_id, spend_id: e.spendId, state: e.state, model: e.body.model, worst_micro_usd: e.state.worstMicroUsd };
-    try { await store.setCarry(e.job, carry); live.push(e); }
+    try { await store.setCarry(e.job, carryOf(e, batchId)); live.push(e); }
     catch (err) { if (err instanceof StoreError && err.stale) { summary.batched--; summary.stale++; } else throw err; }
   }
   if (live.length === 0) { await store.batchMark(batchId, "failed"); return; }
@@ -81,7 +84,7 @@ async function submitEntries(deps: WorkerDeps, entries: Entry[], summary: PassSu
     // A timeout may have created the batch anyway, so what it would cost stays held; any other refusal cost nothing.
     for (const e of live) {
       await store.end(e.spendId, ZERO, sent.error === "timeout" ? null : 0);
-      try { await store.setCarry(e.job, null); } catch { /* the lease is gone: nothing to clear */ }
+      try { await store.setCarry(e.job, keptOf(carryOf(e, batchId))); } catch { /* the lease is gone: nothing to clear */ }
       const r = await store.fail(e.job, `batch_${sent.error}`, sent.retryable, sent.retryAfterS).catch(() => null);
       summary.batched--;
       if (r?.state === "dead") summary.dead++; else summary.retried++;
@@ -150,7 +153,7 @@ async function resolve(job: Job & { carry: Carry | null }, result: ModelResult, 
       // Errored or expired: the next night's batch retries it; after the second night it goes to review, with no charge.
       const error = `batch_${result.ok ? "error" : result.error}`;
       if (job.attempts < OVERNIGHT.nights && step.result.retryable) {
-        await store.setCarry(job, null);
+        await store.setCarry(job, keptOf(carry));
         const r = await store.fail(job, error, true, null);
         return r.state === "dead" ? { kind: "dead", error } : { kind: "retry", error };
       }
@@ -170,7 +173,7 @@ async function release(deps: WorkerDeps, batchId: string, reason: string): Promi
   for (const job of await store.batchJobs(batchId)) {
     try {
       if (job.carry) await store.end(job.carry.spend_id, ZERO, null);
-      await store.setCarry(job, null);
+      await store.setCarry(job, keptOf(job.carry));
       await store.defer(job, reason, 60);
       n++;
     } catch (e) { if (!(e instanceof StoreError)) throw e; }

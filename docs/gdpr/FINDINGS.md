@@ -22,7 +22,7 @@ One row per finding. Severity: **high** (personal data reaches a third party or 
 | --- | --- | --- | --- | --- |
 | DEV-01 | S-DEV | high | Receipt and bill photos go to Anthropic whole, with no notice before the first scan (booking import has one) | fixed: notice (D-01) and on-device photo redaction for receipts, bills and booking photos (`18a9b45c` server, `bf0ca5f0` apps; fail closed). Owner: device check of real photos (IMAGE_REDACTION §9 step 2) |
 | DEV-02 | S-WEB | medium | The policy says OCR text is sent for scans; the apps send only the image | fixed `cebdc23b` (text; OWNER REVIEW marks) |
-| DEV-03 | S-DEV | medium | Inbox images keep EXIF and GPS (share extension, picker, App Intents, Android share) | fixed `d917964a` (Android), `7c880a0d` (iOS) |
+| DEV-03 | S-DEV | medium | Inbox images keep EXIF and GPS (share extension, picker, App Intents, Android share) | fixed `d917964a` (Android), `7c880a0d` (iOS); the server does it too since 22 December 2026, for captures no app sent (`_shared/inbox/image-metadata.ts`; not deployed) |
 | DEV-04 | S-DEV | medium | A personal Anthropic key silently re-sends a failed scan from the device | fixed `faf3d847`, `936616b6` ("Read with your own Anthropic key.") |
 | DEV-05 | S-DB | medium | Deleting a list or item in the app leaves its server backup copy until account deletion | fixed: server `22994c68`, apps `956091b1` (backup prune after every backup run) |
 | DEV-06 | S-DEV | medium | Play data-safety notes lack the Smart Inbox; the extension privacy manifests declare nothing; the manifest says place search stays on the device | fixed `c51af9c5`, `92d561a5` (Play rows DRAFT for owner) |

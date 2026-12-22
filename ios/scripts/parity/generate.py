@@ -567,10 +567,17 @@ def item_facts(r):
 
 
 def item_dates(r):
+    # Not in Havana: Apple's and Java's zone data disagree about its winter from 2027.
     anchor = pick(r, ANCHORS[:8] + ["2027-12-31", "2027-06-15"])
     now = day(r, anchor, 45, 0) + "T%02d:%02dZ" % (r.randrange(24), pick(r, [0, 1, 30, 59]))
-    return {"item": pick(r, ["i", "I", "é"]), "facts": sound(r, anchor), "now": now, "since": maybe(r, lambda: day(r, now[:10], 20, 0) + "T10:00Z", 0.6),
-            "zone": pick(r, ZONES), "closed": maybe(r, lambda: r.random() < 0.3, 0.4),
+    known = sound(r, anchor)
+    if r.random() < 0.7:
+        # Dates still to come that can cause a reminder.
+        known["dates"] = [{"id": "d%d" % n, "basis": pick(r, ["printed", "you"]), "role": pick(r, ["starts", "starts", "ends", "bookBy", "expires", "renews"]), **when(r, now[:10]), "start": day(r, now[:10], 60, 0) + pick(r, ["", "T" + clock(r)])}
+                          for n in range(r.randrange(1, 4))]
+        known["status"] = {"value": pick(r, ["saved", "confirmed", "confirmed", "cancelled"]), "basis": "you"}
+    return {"item": pick(r, ["i", "I", "é"]), "facts": known, "now": now, "since": maybe(r, lambda: day(r, now[:10], 20, 0) + "T10:00Z", 0.6),
+            "zone": pick(r, [z for z in ZONES if z != "America/Havana"]), "closed": maybe(r, lambda: r.random() < 0.3, 0.4),
             "settings": {"on": r.random() < 0.9, "roles": maybe(r, lambda: ["starts", "expires", "bookBy", "issued", "odd"][:r.randrange(6)], 0.4),
                          "daysBefore": pick(r, [[1], [0], [7, 1], [1, 1, 30], [], [-1, 3], [400]]), "time": clock(r), "followUps": pick(r, [0, 0, 1, 2, 3, -1]),
                          "quietFrom": maybe(r, lambda: pick(r, ["22:00", "00:00", clock(r)]), 0.4), "quietTo": maybe(r, lambda: pick(r, ["08:00", "00:00", clock(r)]), 0.4)}}
@@ -628,6 +635,12 @@ WRITINGS = [{"decimal": d, "group": g, "currency": c, "dateOrder": o, "months": 
 def item_details(r):
     anchor = pick(r, ["2027-03-28", "2028-02-29", "2027-12-31"])
     typed = "".join(pick(r, ["1", "12", "2027", "0", "234", "٣", "５", ".", ",", " ", " ", "\u202f", "’", "/", "-", ":", "£", "$", "GBP", "円", "د.ك", "kg", "m2", "%", "May", "mai", "de", "th", "yes", "https://a.test", "年", "月", "日", "°C", "½", "e\u0301"]) for _ in range(r.randrange(1, 7)))
+    if r.random() < 0.6:
+        d, m, y = str(r.randrange(1, 32)), r.randrange(1, 13), pick(r, ["2027", "2028", "27", "0000"])
+        n = pick(r, ["12", "1,234", "1.234", "1,234.50", "1.234,50", "12.5", "1\u202f234,5", "12,34,567", "٣٫٥", "1’000", "0,5"])
+        c = pick(r, ["£", "$", "¥", "円", "GBP", "KWD", "د.ك", "€", "kg", "m2", "%", "رطل", "ＫＧ", "ft"])
+        typed = pick(r, [d + pick(r, ["/", ".", "-", ". "]) + str(m) + pick(r, ["/", ".", "-", ". "]) + y, y + "-%02d-" % m + d.zfill(2), d + " " + pick(r, MONTHS[m - 1]) + " " + y, pick(r, MONTHS[m - 1]).upper() + " " + pick(r, [d, y]),
+                         y + "年" + str(m) + "月" + d + "日", n + pick(r, ["", " "]) + c, pick(r, ["", "-"]) + c + pick(r, ["", " ", "-"]) + n, c + n + "/" + pick(r, ["night", "h", "2"]), n, d + " " + pick(r, MONTHS[m - 1]) + " de " + y + " " + clock(r)])
     base = sound(r, anchor)
     slots = [{"slot": "price", "label": "Price", "value": {"kind": "money", "minor": 1250, "currency": "GBP"}}, {"slot": "link", "label": "Link", "value": {"kind": "link", "url": "https://a.test"}},
              {"slot": "date", "label": "Date", "value": {"kind": "date", "start": anchor}}, {"slot": "place", "label": "Place", "value": {"kind": "place", "text": "Paris"}}, {"slot": "notes", "label": "Notes", "value": {"kind": "text", "text": "Trip"}}]

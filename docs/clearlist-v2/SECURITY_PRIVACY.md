@@ -65,6 +65,7 @@ The contracts, transfer terms and the privacy notice are the owner's to check (B
 ## How long data is kept
 | Data | Kept | Leaves with |
 | --- | --- | --- |
+| Details and a list's purpose on a **shared** list | With the list. They stay for the other members after the person who wrote them deletes their account, like that person's items do. **For the owner: the privacy page should say so before V2 is on** | The list, or its owner's account |
 | Projects, links, meals, trip details | Until deleted. A deleted shared list leaves a marker, so every member's device removes it | The list, or its owner's account |
 | A shared recipe | Until its author deletes it. Taking it off a plan stops others reading it at once | The recipe, or the author's account |
 | A cooking session | At most a day after it ends, then an hourly job removes it | The plan, or the account of whoever started it |

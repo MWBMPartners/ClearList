@@ -43,7 +43,13 @@ class ListPurposeVectorsTest {
         val kept =
             o["kept"]?.let {
                 o.objects("kept").map {
-                    KeptItem(it.text("id")!!, it.text("title").orEmpty(), it.text("type"), strings(it["concepts"]).orEmpty(), it.flag("confirmed") ?: true)
+                    KeptItem(
+                        it.text("id")!!,
+                        it.text("title").orEmpty(),
+                        it.text("type"),
+                        strings(it["concepts"]).orEmpty(),
+                        it.flag("confirmed") ?: true,
+                    )
                 }
             }
         return json(
@@ -179,13 +185,19 @@ class ListPurposeVectorsTest {
             return work().also { assertTrue(ManagementFactory.getThreadMXBean().currentThreadCpuTime - from < 5_000_000_000) }
         }
         val containers =
-            List(2000) { DestinationContainer("l$it", "List ${concept(it)}", "list", editable = true, archived = false, lastUsed = it.toLong()) }
+            List(
+                2000,
+            ) { DestinationContainer("l$it", "List ${concept(it)}", "list", editable = true, archived = false, lastUsed = it.toLong()) }
         val profiles =
             quick {
                 containers.mapIndexed { list, container ->
                     val items =
                         List(10) {
-                            PurposeItem("Thing ${concept(list * 10 + it)} here", concept(list % 97), listOf(concept(list), "shared word", concept(it)))
+                            PurposeItem(
+                                "Thing ${concept(list * 10 + it)} here",
+                                concept(list % 97),
+                                listOf(concept(list), "shared word", concept(it)),
+                            )
                         }
                     ListPurpose.profile(container.id, container.name, null, items)
                 }

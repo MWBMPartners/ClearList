@@ -65,6 +65,8 @@ export interface WorkerDeps {
   /** The shared page's JSON-LD and metadata through the SSRF-safe fetcher; null when it can't be read. Never throws. */
   fetchPage: (url: string) => Promise<StructuredData | null>;
   now: () => number;
+  /** Waits this many milliseconds (setTimeout when left out). */
+  wait?: (ms: number) => Promise<void>;
   newUuid: () => string;
   adapters?: AdapterRegistry;
   /** D6: the domain's benchmark threshold is met (S2-15's report approved). Off until then, so nothing auto-files. */
@@ -271,6 +273,11 @@ export function toBase64(bytes: Uint8Array): string {
 
 const BYTES_FOR_MODEL = new Set(["application/pdf", "image/jpeg", "image/png", "text/plain"]);
 const DAY_MS = 86_400_000;
+/** Intake saves an import before it stores the import's file, so a pass can claim it in between: it looks again this often,
+ *  this many times, while the import is this new. The kick that follows the upload can't find a job that was put off. */
+const UPLOAD_LOOK = { everyMs: 500, times: 12, newMs: 60_000 };
+/** For this long the client may be sending the file again after a refusal (it waits 30 s or more). */
+const UPLOAD_RETRY_MS = 600_000;
 /** Import statuses whose content is not a live copy of the user's intent (the submit core ignores them for dedupe too). */
 const NOT_A_DUPLICATE_OF = new Set(["duplicate", "failed", "dismissed", "undone"]);
 
@@ -352,11 +359,19 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
       const a = loaded.attachment;
       if (!a) throw new Unrunnable("attachment_missing");
       if (!a.sidecar_text?.trim() && BYTES_FOR_MODEL.has(a.sniffed_mime)) {
-        const bytes = await deps.storage.download(a.object_path);
+        const age = () => deps.now() - Date.parse(loaded.import.created_at);
+        const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+        let bytes = await deps.storage.download(a.object_path);
+        for (let n = 0; bytes === null && n < UPLOAD_LOOK.times && age() < UPLOAD_LOOK.newMs; n++) {
+          // Never past the time the model call after it needs.
+          if (deps.deadlineAt !== undefined && deps.now() + UPLOAD_LOOK.everyMs + MODEL_TIMEOUT_MS > deps.deadlineAt) break;
+          await wait(UPLOAD_LOOK.everyMs);
+          bytes = await deps.storage.download(a.object_path);
+        }
         if (bytes === null) {
           // The client may still be retrying its upload: a deferral, never a failed attempt. A day later it gives up.
-          if (deps.now() - Date.parse(loaded.import.created_at) > DAY_MS) throw new Unrunnable("upload_missing");
-          await store.defer(job, "object_missing", 120);
+          if (age() > DAY_MS) throw new Unrunnable("upload_missing");
+          await store.defer(job, "object_missing", age() < UPLOAD_RETRY_MS ? 10 : 120);
           return { ok: false, outcome: { kind: "deferred", reason: "object_missing" } };
         }
         fileBase64 = toBase64(bytes);
@@ -797,7 +812,7 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   // Never for sensitive content, which is held as it always was.
   const g = ctx.general;
   const items = g && !action && !isHeld && loaded.consent && route.status === "review" && !route.sensitive
-    ? itemActions(route.understanding ?? (reused ? await g.reading.stored() : null), g, loaded, reasons, deps.newUuid) : [];
+    ? itemActions(route.understanding ?? (reused ? (await g.reading.stored())?.u ?? null : null), g, loaded, reasons, deps.newUuid) : [];
   const extractionRow = items.length && !reused ? describedRow(route, g!.key) : extractionRowOf(route, reused);
   const first: ActionRow[] = !allocated || isHeld ? [] : [{
     ordinal: 0, kind: allocated.kind, payload: allocated.payload,

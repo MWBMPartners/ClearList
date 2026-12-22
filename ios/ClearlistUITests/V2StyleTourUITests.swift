@@ -57,6 +57,19 @@ final class V2StyleTourUITests: XCTestCase {
         tour([
             Page(name: "lists", key: "app", marker: "new-list", arguments: ["-clearlist.v2.startScreen", "lists"]),
             Page(name: "groups-empty", key: "app", marker: "groups-empty-new-project", steps: [.tap("Groups")], arguments: Self.home),
+            Page(name: "capture-menu", key: "app", marker: "capture-library", steps: [.tap("capture-add")], arguments: Self.home),
+        ])
+    }
+
+    @MainActor
+    func testDetails() {
+        tour([
+            Page(name: "item-details", key: "item-details", marker: "detail-add"),
+            Page(name: "item-detail-add", key: "item-details", marker: "detail-name", steps: [.tap("detail-add")]),
+            Page(name: "inbox-item-save", key: "inbox-item", marker: "inbox-keep-22222222-0000-4000-8000-000000000001",
+                 arguments: Self.inbox),
+            Page(name: "inbox-item-details", key: "inbox-details", marker: "inbox-accept-22222222-0000-4000-8000-000000000002",
+                 arguments: Self.inbox),
         ])
     }
 
