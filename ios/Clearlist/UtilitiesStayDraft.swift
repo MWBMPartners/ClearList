@@ -28,6 +28,9 @@ nonisolated struct StayDraft: Equatable, Sendable {
         var minutes: Int?
         /// 1 (if there's time) to 3 (must see); nil reads as 2.
         var priority: Int?
+        /// Opening hours the person typed, "HH:MM", the same every day.
+        var opens: String?
+        var closes: String?
     }
 
     /// A place to stay the person added.
@@ -40,10 +43,14 @@ nonisolated struct StayDraft: Equatable, Sendable {
         var zone: String?
         /// A night's price, as the person typed it.
         var price: StayPrice?
+        /// "HH:MM", as the person typed them.
+        var checkIn: String?
+        var checkOut: String?
+        var minNights: Int?
     }
 
     /// A travel time the person typed.
-    nonisolated struct Leg: Codable, Equatable, Sendable {
+    nonisolated struct Leg: Codable, Hashable, Sendable {
         var from: String
         var to: String
         var minutes: Int
@@ -64,6 +71,10 @@ nonisolated struct StayDraft: Equatable, Sendable {
     var stays: [Stay] = []
     /// How many minutes of visits fit in a day; nil is the planner's own.
     var dayMinutes: Int?
+    /// How people travel, a `TravelMode` word; nil when not said.
+    var mode: String?
+    /// The longest comfortable walk or journey, in minutes.
+    var longest: Int?
 
     static let version = 1
     static let maxLength = 16_000
@@ -103,14 +114,18 @@ nonisolated extension StayDraft {
         }
         guard let id = top["id"]?.stringValue,
               let activities = rows("activities", { o in
-                  o["item"]?.stringValue.map { Activity(item: $0, day: o["day"]?.stringValue, minutes: o["minutes"]?.intValue, priority: o["priority"]?.intValue) }
+                  o["item"]?.stringValue.map {
+                      Activity(item: $0, day: o["day"]?.stringValue, minutes: o["minutes"]?.intValue, priority: o["priority"]?.intValue,
+                               opens: o["opens"]?.stringValue, closes: o["closes"]?.stringValue)
+                  }
               }),
               let bases = rows("bases", { o -> Base? in
                   guard let id = o["id"]?.stringValue, let name = o["name"]?.stringValue, let lat = o["lat6"]?.intValue,
                         let lng = o["lng6"]?.intValue else { return nil }
                   let price = o["price"]?.intValue.flatMap { minor in o["currency"]?.stringValue.map { StayPrice(minor: minor, currency: $0) } }
                   return Base(id: id, name: name, address: o["address"]?.stringValue, lat: Double(lat) / 1e6, lng: Double(lng) / 1e6,
-                              zone: o["zone"]?.stringValue, price: price)
+                              zone: o["zone"]?.stringValue, price: price, checkIn: o["checkIn"]?.stringValue,
+                              checkOut: o["checkOut"]?.stringValue, minNights: o["minNights"]?.intValue)
               }),
               let legs = rows("legs", { o -> Leg? in
                   guard let from = o["from"]?.stringValue, let to = o["to"]?.stringValue, let minutes = o["minutes"]?.intValue else { return nil }
@@ -121,7 +136,8 @@ nonisolated extension StayDraft {
                   return Stay(base: base, from: from, nights: nights)
               })
         else { return .damaged }
-        let draft = StayDraft(id: id, activities: activities, bases: bases, legs: legs, stays: stays, dayMinutes: top["dayMinutes"]?.intValue)
+        let draft = StayDraft(id: id, activities: activities, bases: bases, legs: legs, stays: stays, dayMinutes: top["dayMinutes"]?.intValue,
+                              mode: top["mode"]?.stringValue, longest: top["longest"]?.intValue)
         return draft.isValid ? .draft(draft) : .damaged
     }
 
@@ -135,13 +151,16 @@ nonisolated extension StayDraft {
         func string(_ value: String?) -> RecipeJSON? { value.map(RecipeJSON.string) }
         let json = object([
             ("v", .int(Self.version)), ("id", .string(id)), ("dayMinutes", int(dayMinutes)),
+            ("longest", int(longest)), ("mode", string(mode)),
             ("activities", array(activities.map {
-                object([("item", .string($0.item)), ("day", string($0.day)), ("minutes", int($0.minutes)), ("priority", int($0.priority))])
+                object([("item", .string($0.item)), ("day", string($0.day)), ("minutes", int($0.minutes)), ("priority", int($0.priority)),
+                        ("opens", string($0.opens)), ("closes", string($0.closes))])
             })),
             ("bases", array(bases.map {
                 object([("id", .string($0.id)), ("name", .string($0.name)), ("address", string($0.address)), ("lat6", .int(Self.micro($0.lat))),
                         ("lng6", .int(Self.micro($0.lng))), ("zone", string($0.zone)), ("price", int($0.price?.minor)),
-                        ("currency", string($0.price?.currency))])
+                        ("currency", string($0.price?.currency)), ("checkIn", string($0.checkIn)), ("checkOut", string($0.checkOut)),
+                        ("minNights", int($0.minNights))])
             })),
             ("legs", array(legs.map { object([("from", .string($0.from)), ("to", .string($0.to)), ("minutes", .int($0.minutes))]) })),
             ("stays", array(stays.map { object([("base", .string($0.base)), ("from", .string($0.from)), ("nights", .int($0.nights))]) })),
@@ -156,9 +175,13 @@ nonisolated extension StayDraft {
         func day(_ text: String?) -> Bool { text.map { TripTime.parseDay($0) != nil } ?? true }
         func distinct(_ ids: [String]) -> Bool { Set(ids).count == ids.count && !ids.contains("") }
         let minutes = 0...1440
+        func clock(_ text: String?) -> Bool { text.map { StayPlanner.clock($0) != nil } ?? true }
         return !id.isEmpty
             && activities.count <= Self.maxActivities && distinct(activities.map(\.item))
             && activities.allSatisfy { day($0.day) && $0.minutes.map(minutes.contains) ?? true && $0.priority.map((1...3).contains) ?? true }
+            && activities.allSatisfy { clock($0.opens) && clock($0.closes) }
+            && bases.allSatisfy { clock($0.checkIn) && clock($0.checkOut) && $0.minNights.map((1...StayLimits().maxNights).contains) ?? true }
+            && mode.map { TravelMode(rawValue: $0) != nil } ?? true && longest.map((1...1440).contains) ?? true
             && bases.count <= Self.maxBases && distinct(bases.map(\.id))
             && bases.allSatisfy { base in
                 !base.name.isEmpty && base.lat.isFinite && abs(base.lat) <= 90 && base.lng.isFinite && abs(base.lng) <= 180
@@ -268,8 +291,27 @@ nonisolated extension StayDraft {
         }.sorted { ($0.checkIn, $0.id) < ($1.checkIn, $1.id) }
     }
 
-    /// What to give `StayPlanner`. `estimates` are travel times the app worked out (kind "estimated"); one the person typed
-    /// wins, and a pair in neither stays unknown.
+    /// Guesses from straight-line distances between every two of the bases, the chosen activities and the stays already
+    /// booked that have a point.
+    func estimates(_ trip: StayTrip) -> [StayLeg] {
+        var points: [(id: String, at: TravelPoint)] = bases.map { ($0.id, TravelPoint(lat: $0.lat, lng: $0.lng)) }
+        let chosen = Set(activities.map(\.item))
+        for plan in trip.plans where chosen.contains(plan.id) && plan.cancelled != true {
+            if let lat = plan.lat, let lng = plan.lng { points.append((plan.id, TravelPoint(lat: lat, lng: lng))) }
+        }
+        for stay in Self.booked(trip) {
+            if let lat = stay.lat, let lng = stay.lng { points.append((stay.id, TravelPoint(lat: lat, lng: lng))) }
+        }
+        return points.flatMap { from in
+            points.filter { $0.id != from.id }.map { to in
+                StayLeg(from: from.id, to: to.id,
+                        minutes: StayPlanner.estimatedMinutes(meters: BookingPlans.meters(from.at, to.at), mode: mode), kind: "estimated")
+            }
+        }
+    }
+
+    /// What to give `StayPlanner`. `estimates` are travel times the app worked out (kind "estimated"). One the person typed
+    /// holds both ways unless the other way was typed too, and always wins; a pair in neither stays unknown.
     func setup(_ trip: StayTrip, estimates: [StayLeg] = []) -> StaySetup {
         let plans = Dictionary(trip.plans.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var places: [StayPlace] = [], assumed: [String] = [], gone: [String] = [], unplaced: [String] = []
@@ -279,7 +321,8 @@ nonisolated extension StayDraft {
             let minutes = activity.minutes ?? plan.minutes
             if minutes == nil { assumed.append(activity.item) }
             places.append(StayPlace(id: plan.id, lat: lat, lng: lng, visitMinutes: min(max(minutes ?? Self.assumedMinutes, 0), 1440),
-                                    priority: activity.priority ?? 2, fixedDay: plan.day ?? activity.day))
+                                    priority: activity.priority ?? 2, fixedDay: plan.day ?? activity.day,
+                                    opens: activity.opens, closes: activity.closes))
         }
         var bookings: [StayBooking] = []
         for stay in Self.booked(trip) {
@@ -290,13 +333,19 @@ nonisolated extension StayDraft {
             }
         }
         let ids = Set(places.map(\.id) + bases.map(\.id) + bookings.map(\.id))
-        let typed = legs.map { StayLeg(from: $0.from, to: $0.to, minutes: $0.minutes, kind: "known") }
-        let pairs = Set(typed.map { StayPairKey(from: $0.from, to: $0.to) })
+        var typed = legs.map { StayLeg(from: $0.from, to: $0.to, minutes: $0.minutes, kind: "known") }
+        var pairs = Set(typed.map { StayPairKey(from: $0.from, to: $0.to) })
+        for leg in legs where pairs.insert(StayPairKey(from: leg.to, to: leg.from)).inserted {
+            typed.append(StayLeg(from: leg.to, to: leg.from, minutes: leg.minutes, kind: "known"))
+        }
         let travel = (typed + estimates.filter { !pairs.contains(StayPairKey(from: $0.from, to: $0.to)) })
             .filter { ids.contains($0.from) && ids.contains($0.to) }
         let input = StayInput(days: trip.days, places: places,
-                              bases: bases.map { StayBase(id: $0.id, lat: $0.lat, lng: $0.lng, price: $0.price) },
-                              travel: travel, bookings: bookings, dayVisitMinutes: dayMinutes)
+                              bases: bases.map {
+                                  StayBase(id: $0.id, lat: $0.lat, lng: $0.lng, price: $0.price, checkIn: $0.checkIn,
+                                           checkOut: $0.checkOut, minNights: $0.minNights)
+                              },
+                              travel: travel, bookings: bookings, dayVisitMinutes: dayMinutes, maxLegMinutes: longest)
         return StaySetup(input: input, assumedMinutes: assumed, gone: gone, unplaced: unplaced)
     }
 

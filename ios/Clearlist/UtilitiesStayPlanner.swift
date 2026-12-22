@@ -20,6 +20,15 @@
 //    if still too many, stays change only every few nights. Ties: fewer unknown legs, less travel, shorter longest
 //    stay, then base ids.
 //
+//  What a person typed about a place or the trip changes the answer; a missing one is listed in `notChecked`, never
+//  assumed:
+//  - A base's minimum nights rules out shorter runs there (`minNights`).
+//  - A visit longer than the place is open (the same hours every day) is left out (`openingHours`). Start times aren't
+//    planned.
+//  - Each journey over `maxLegMinutes` adds `longLegMinutes` to the score, so days and bases that avoid them rank higher.
+//  - On a change of place, the time between checking out and checking in, less the journey, is waiting; a quarter of it
+//    (`waitingDivisor`) is added.
+//
 //  Foundation only: no models, no clock, no network, no floating point outside coordinate checks.
 //
 
@@ -41,6 +50,9 @@ nonisolated struct StayPlace: Codable, Equatable, Sendable {
     /// 1 (if there's time) to 3 (must see).
     var priority: Int
     var fixedDay: String?
+    /// "HH:MM", as typed, the same every day.
+    var opens: String?
+    var closes: String?
 }
 
 nonisolated struct StayBase: Codable, Equatable, Sendable {
@@ -48,6 +60,10 @@ nonisolated struct StayBase: Codable, Equatable, Sendable {
     var lat: Double
     var lng: Double
     var price: StayPrice?
+    /// "HH:MM": the earliest you can check in and the latest you can check out.
+    var checkIn: String?
+    var checkOut: String?
+    var minNights: Int?
 }
 
 /// A stay already made: the nights from `checkIn` up to, not including, `checkOut`.
@@ -86,6 +102,8 @@ nonisolated struct StayInput: Codable, Equatable, Sendable {
     var bookings: [StayBooking]?
     var weights: StayWeights?
     var dayVisitMinutes: Int?
+    /// The longest walk or journey the person is comfortable with.
+    var maxLegMinutes: Int?
 }
 
 // MARK: - Result
@@ -107,6 +125,8 @@ nonisolated struct StayScore: Codable, Equatable, Sendable {
     var transfers = 0
     var leftOut = 0
     var price = 0
+    var longLegs = 0
+    var waiting = 0
 }
 
 nonisolated struct StayTravel: Codable, Equatable, Sendable {
@@ -148,7 +168,7 @@ nonisolated struct StayBlock: Codable, Equatable, Sendable {
 
 nonisolated struct StayLeftOut: Codable, Equatable, Sendable {
     var id: String
-    /// tooLong, noRoom or outsideTrip.
+    /// tooLong, openingHours, noRoom or outsideTrip.
     var reason: String
 }
 
@@ -161,13 +181,30 @@ nonisolated struct StayPlan: Codable, Equatable, Sendable {
     var stays: [StayBlock]
     var leftOut: [StayLeftOut]
     var flags: [String]
+    /// Journeys longer than the person is comfortable with.
+    var longJourneys: Int
+    /// Between checking out and checking in, over all changes of place, less the journeys.
+    var waitingMinutes: Int
+    /// What nobody typed, so wasn't checked: openingHours, minNights, checkTimes, longJourney.
+    var notChecked: [String]
 }
 
 nonisolated struct StayOption: Codable, Equatable, Sendable {
     var stays: Int
     var plan: StayPlan?
-    /// Why there is no plan: tooFewNights, tooFewBases or bookings.
+    /// Why there is no plan: tooFewNights, tooFewBases, minNights or bookings.
     var unavailable: String?
+    /// Why it ranks below the suggested one: moreTravel, moreTransfers, moreUnknownLegs, moreLeftOut, moreLongJourneys,
+    /// moreWaiting, dearer or moreStays.
+    var behind: [String]?
+}
+
+/// A place to stay that no option can use.
+nonisolated struct StayRuledOut: Codable, Equatable, Sendable {
+    var base: String
+    /// minNights.
+    var reason: String
+    var nights: Int
 }
 
 nonisolated struct StaySuggestion: Codable, Equatable, Sendable {
@@ -191,6 +228,7 @@ nonisolated struct StayResult: Codable, Equatable, Sendable {
     var derivedBases: Bool?
     var options: [StayOption]?
     var suggested: StaySuggestion?
+    var ruledOut: [StayRuledOut]?
 }
 
 // MARK: - The planner
@@ -198,6 +236,31 @@ nonisolated struct StayResult: Codable, Equatable, Sendable {
 nonisolated enum StayPlanner {
     static let maxMinutes = 100_000
     static let maxMinor = 1_000_000_000
+    static let longLegMinutes = 120
+    static let waitingDivisor = 4
+
+    /// Minutes after midnight for "HH:MM" (24-hour, two digits each), else nil.
+    static func clock(_ text: String) -> Int? {
+        let bytes = Array(text.utf8)
+        guard bytes.count == 5, bytes[2] == 58, [0, 1, 3, 4].allSatisfy({ (48...57).contains(bytes[$0]) }) else { return nil }
+        let hours = Int(bytes[0] - 48) * 10 + Int(bytes[1] - 48), minutes = Int(bytes[3] - 48) * 10 + Int(bytes[4] - 48)
+        return hours < 24 && minutes < 60 ? hours * 60 + minutes : nil
+    }
+
+    /// A travel time guessed from the straight-line distance, over a third further than the crow flies: on foot 80 m a
+    /// minute; a ride only if it beats that: by car 30 km an hour and 5 minutes, by public transport 15 km an hour and
+    /// 10 minutes, with no way of travelling chosen 20 km an hour and 5 minutes. Never stored.
+    static func estimatedMinutes(meters: Double, mode: String?) -> Int {
+        let road = max(meters, 0) * 1.3
+        let walk = (road / 80).rounded(.up)
+        let ride: Double = switch mode {
+        case "walk": walk
+        case "drive": 5 + (road / 500).rounded(.up)
+        case "transit": 10 + (road / 250).rounded(.up)
+        default: 5 + (road / 333).rounded(.up)
+        }
+        return Int(min(walk, ride, Double(maxMinutes)))
+    }
 
     static func plan(_ input: StayInput) -> StayResult {
         var limits = StayLimits()
@@ -221,15 +284,38 @@ nonisolated enum StayPlanner {
             if let sequence = found.sequence {
                 options.append(StayOption(stays: stays, plan: search.describe(sequence)))
             } else {
-                let reason = search.booked.contains { $0 != nil } ? "bookings" : "tooFewBases"
+                let tooShort = search.minNights.contains { $0 > 1 } && search.best(stays: stays, checkingMinNights: false).sequence != nil
+                let reason = tooShort ? "minNights" : search.booked.contains { $0 != nil } ? "bookings" : "tooFewBases"
                 options.append(StayOption(stays: stays, unavailable: reason))
             }
         }
+        let suggested = suggestion(options)
+        if let suggested, let best = options.first(where: { $0.stays == suggested.stays })?.plan {
+            for index in options.indices where options[index].stays != suggested.stays {
+                if let plan = options[index].plan { options[index].behind = behind(plan, best) }
+            }
+        }
+        let ruledOut = search.candidates.indices.filter { search.minNights[$0] > search.nights }
+            .map { StayRuledOut(base: search.candidates[$0].id, reason: "minNights", nights: search.minNights[$0]) }
         return StayResult(
             status: "ok", method: heuristic ? "heuristic" : "exact", limits: limits, weights: weights,
             priceScored: search.priceNote == nil, priceNote: search.priceNote, derivedBases: search.derived,
-            options: options, suggested: suggestion(options)
+            options: options, suggested: suggested, ruledOut: ruledOut.isEmpty ? nil : ruledOut
         )
+    }
+
+    private static func behind(_ plan: StayPlan, _ best: StayPlan) -> [String] {
+        var reasons: [String] = []
+        if plan.travel.knownMinutes + plan.travel.estimatedMinutes > best.travel.knownMinutes + best.travel.estimatedMinutes {
+            reasons.append("moreTravel")
+        }
+        if plan.transfers > best.transfers { reasons.append("moreTransfers") }
+        if plan.travel.unknownLegs > best.travel.unknownLegs { reasons.append("moreUnknownLegs") }
+        if plan.score.leftOut > best.score.leftOut { reasons.append("moreLeftOut") }
+        if plan.longJourneys > best.longJourneys { reasons.append("moreLongJourneys") }
+        if plan.waitingMinutes > best.waitingMinutes { reasons.append("moreWaiting") }
+        if plan.score.price > best.score.price { reasons.append("dearer") }
+        return reasons.isEmpty ? ["moreStays"] : reasons
     }
 
     private static func suggestion(_ options: [StayOption]) -> StaySuggestion? {
@@ -246,6 +332,8 @@ nonisolated enum StayPlanner {
         if plan.transfers < next.transfers { reasons.append("fewerTransfers") }
         if plan.travel.unknownLegs < next.travel.unknownLegs { reasons.append("fewerUnknownLegs") }
         if plan.score.leftOut < next.score.leftOut { reasons.append("fewerLeftOut") }
+        if plan.longJourneys < next.longJourneys { reasons.append("fewerLongJourneys") }
+        if plan.waitingMinutes < next.waitingMinutes { reasons.append("lessWaiting") }
         if plan.score.price < next.score.price { reasons.append("cheaper") }
         return StaySuggestion(stays: best.stays, reasons: reasons)
     }
@@ -269,6 +357,8 @@ nonisolated private struct Search {
         var priority: Int
         /// The day index it must be on; -1 when that day isn't in the trip.
         var fixed: Int?
+        /// How long the place is open; nil when both hours weren't typed.
+        var window: Int?
     }
 
     let limits: StayLimits
@@ -288,6 +378,11 @@ nonisolated private struct Search {
     var size: Int { candidates.count + visits.count }
     let derived: Bool
     let priceNote: String?
+    /// By candidate; 0 when not typed.
+    let minNights: [Int]
+    let checkIns: [Int?]
+    let checkOuts: [Int?]
+    let longest: Int?
 
     // MARK: Reading
 
@@ -319,16 +414,21 @@ nonisolated private struct Search {
               weightRange.contains(weights.leftOutMinutes), weights.minorPerMinute.map({ (1...StayPlanner.maxMinor).contains($0) }) ?? true,
               (1...1440).contains(limits.dayVisitMinutes) else { return .refused("invalidInput") }
 
+        guard input.maxLegMinutes.map({ (1...StayPlanner.maxMinutes).contains($0) }) ?? true else { return .refused("invalidInput") }
+        func validClock(_ text: String?) -> Bool { text.map { StayPlanner.clock($0) != nil } ?? true }
+
         var placeIds = Set<String>()
         for place in input.places {
             guard !place.id.isEmpty, placeIds.insert(place.id).inserted, validPoint(place.lat, place.lng),
                   (0...1440).contains(place.visitMinutes), (1...3).contains(place.priority),
-                  place.fixedDay.map({ CivilDate.day($0) != nil }) ?? true else { return .refused("invalidInput") }
+                  place.fixedDay.map({ CivilDate.day($0) != nil }) ?? true,
+                  validClock(place.opens), validClock(place.closes) else { return .refused("invalidInput") }
         }
         var baseIds = Set<String>()
         for base in inputBases {
             guard !base.id.isEmpty, !placeIds.contains(base.id), baseIds.insert(base.id).inserted,
-                  validPoint(base.lat, base.lng), validPrice(base.price) else { return .refused("invalidInput") }
+                  validPoint(base.lat, base.lng), validPrice(base.price), validClock(base.checkIn), validClock(base.checkOut),
+                  base.minNights.map({ (1...limits.maxNights).contains($0) }) ?? true else { return .refused("invalidInput") }
         }
 
         /// A base before it has its place in the sorted list: `key` is the id the travel table knows it by.
@@ -337,8 +437,9 @@ nonisolated private struct Search {
             var key: String
             var point: Coordinate
             var price: StayPrice?
+            var base: StayBase?
         }
-        var points = inputBases.map { Point(id: $0.id, key: $0.id, point: Coordinate($0.lat, $0.lng), price: $0.price) }
+        var points = inputBases.map { Point(id: $0.id, key: $0.id, point: Coordinate($0.lat, $0.lng), price: $0.price, base: $0) }
         var bookedIds = [String?](repeating: nil, count: nights)
         var bookedPrice = [StayPrice?](repeating: nil, count: nights)
         for booking in bookings {
@@ -382,7 +483,10 @@ nonisolated private struct Search {
         }
         let visits = ordered.map { place in
             Visit(id: place.id, minutes: place.visitMinutes, priority: place.priority,
-                  fixed: place.fixedDay.map { numbers.firstIndex(of: CivilDate.day($0) ?? 0) ?? -1 })
+                  fixed: place.fixedDay.map { numbers.firstIndex(of: CivilDate.day($0) ?? 0) ?? -1 },
+                  window: place.opens.flatMap(StayPlanner.clock).flatMap { open in
+                      place.closes.flatMap(StayPlanner.clock).map { close in close > open ? close - open : close - open + 1440 }
+                  })
         }
 
         let keys = points.map(\.key) + visits.map(\.id)
@@ -443,7 +547,11 @@ nonisolated private struct Search {
         }
         return .ready(Search(
             limits: limits, weights: weights, dates: input.days, candidates: candidates, visits: visits, booked: booked,
-            bookedPrice: bookedPrice, times: times, estimated: estimated, derived: derived, priceNote: priceNote
+            bookedPrice: bookedPrice, times: times, estimated: estimated, derived: derived, priceNote: priceNote,
+            minNights: points.map { $0.base?.minNights ?? 0 },
+            checkIns: points.map { $0.base?.checkIn.flatMap(StayPlanner.clock) },
+            checkOuts: points.map { $0.base?.checkOut.flatMap(StayPlanner.clock) },
+            longest: input.maxLegMinutes
         ))
     }
 
@@ -457,13 +565,17 @@ nonisolated private struct Search {
         /// Per day, visit indices in order.
         var days: [[Int]]
         var leftOut: [(visit: Int, reason: String)] = []
+        var longJourneys = 0
+        var waitingMinutes = 0
     }
 
     /// A leg's cost in score minutes.
     private func cost(_ from: Int, _ to: Int) -> Int {
         let minutes = times[from * size + to]
-        return minutes < 0 ? weights.unknownLegMinutes : minutes
+        return minutes < 0 ? weights.unknownLegMinutes : minutes + (tooLong(minutes) ? StayPlanner.longLegMinutes : 0)
     }
+
+    private func tooLong(_ minutes: Int) -> Bool { longest.map { minutes > $0 } ?? false }
 
     private func evaluate(_ sequence: [Int]) -> Evaluation {
         var result = Evaluation(days: Array(repeating: [], count: dates.count))
@@ -476,6 +588,8 @@ nonisolated private struct Search {
                 reason = "outsideTrip"
             } else if visit.minutes > limits.dayVisitMinutes {
                 reason = "tooLong"
+            } else if let window = visit.window, visit.minutes > window {
+                reason = "openingHours"
             }
             var best: (delta: Int, load: Int, day: Int, at: Int)?
             if reason == "noRoom" {
@@ -504,6 +618,7 @@ nonisolated private struct Search {
 
         func add(_ from: Int, _ to: Int) {
             let minutes = times[from * size + to]
+            if tooLong(minutes) { result.longJourneys += 1 }
             if minutes < 0 {
                 result.travel.unknownLegs += 1
             } else if estimated[from * size + to] {
@@ -517,6 +632,9 @@ nonisolated private struct Search {
             if night > 0 && sequence[night] != sequence[night - 1] {
                 result.transfers += 1
                 add(sequence[night - 1], sequence[night])
+                if let out = checkOuts[sequence[night - 1]], let into = checkIns[sequence[night]] {
+                    result.waitingMinutes += max(into - out - max(times[sequence[night - 1] * size + sequence[night]], 0), 0)
+                }
             }
             if booked[night] == nil && priceNote == nil { scoredPrice += candidates[sequence[night]].price?.minor ?? 0 }
         }
@@ -534,13 +652,16 @@ nonisolated private struct Search {
         if priceNote == nil, let rate = weights.minorPerMinute { result.score.price = scoredPrice / rate }
         result.score.total = result.score.travel + result.score.unknown + result.score.transfers
             + result.score.leftOut + result.score.price
+        result.score.longLegs = result.longJourneys * StayPlanner.longLegMinutes
+        result.score.waiting = result.waitingMinutes / StayPlanner.waitingDivisor
+        result.score.total += result.score.longLegs + result.score.waiting
         return result
     }
 
     // MARK: Search
 
     /// The best sequence with exactly `stays` runs of one base, if any can be made.
-    func best(stays: Int) -> (sequence: [Int]?, heuristic: Bool) {
+    func best(stays: Int, checkingMinNights: Bool = true) -> (sequence: [Int]?, heuristic: Bool) {
         var pool = Array(candidates.indices)
         var boundaries = Array(1..<max(nights, 1))
         var heuristic = false
@@ -577,6 +698,7 @@ nonisolated private struct Search {
             for (offset, end) in ends.enumerated() {
                 for base in pool where base != previous {
                     if (start..<end).contains(where: { booked[$0] != nil && booked[$0] != base }) { continue }
+                    if checkingMinNights && end - start < minNights[base] { continue }
                     for night in start..<end { sequence[night] = base }
                     if last {
                         consider()
@@ -691,8 +813,20 @@ nonisolated private struct Search {
             score: result.score, travel: result.travel, missing: missing,
             transfers: result.transfers,
             cost: StayCost(totals: totals.values.sorted { $0.currency < $1.currency }, unpricedNights: unpriced),
-            stays: stays, leftOut: leftOut, flags: flags
+            stays: stays, leftOut: leftOut, flags: flags, longJourneys: result.longJourneys,
+            waitingMinutes: result.waitingMinutes, notChecked: notChecked(sequence)
         )
+    }
+
+    private func notChecked(_ sequence: [Int]) -> [String] {
+        var missing: [String] = []
+        if visits.contains(where: { $0.window == nil }) { missing.append("openingHours") }
+        if (0..<nights).contains(where: { booked[$0] == nil && minNights[sequence[$0]] == 0 }) { missing.append("minNights") }
+        if (1..<max(nights, 1)).contains(where: {
+            sequence[$0] != sequence[$0 - 1] && (checkOuts[sequence[$0 - 1]] == nil || checkIns[sequence[$0]] == nil)
+        }) { missing.append("checkTimes") }
+        if longest == nil { missing.append("longJourney") }
+        return missing
     }
 }
 

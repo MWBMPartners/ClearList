@@ -275,13 +275,6 @@ nonisolated enum TripCopyText {
 nonisolated enum StayText {
     static let unchecked = "Prices and availability aren't checked. Nothing is booked."   // OWNER REVIEW
 
-    /// A travel time guessed from the straight-line distance: the quicker of walking (80 m a minute) and a ride
-    /// (20 km an hour and 5 minutes), over a third further than the crow flies. Never stored.
-    static func estimatedMinutes(meters: Double) -> Int {
-        let road = max(meters, 0) * 1.3
-        return Int(min((road / 80).rounded(.up), 5 + (road / 333).rounded(.up), Double(StayPlanner.maxMinutes)))
-    }
-
     static func duration(_ minutes: Int) -> String {
         let hours = minutes / 60, rest = minutes % 60
         return hours == 0 ? "\(rest) min" : rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
@@ -313,6 +306,7 @@ nonisolated enum StayText {
         switch reason {
         case "tooFewNights": "The trip has too few nights."
         case "tooFewBases": "Add more places to stay to compare this."
+        case "minNights": "The minimum nights you typed don't fit this."
         default: "The stays already booked don't allow this."
         }
     }
@@ -328,10 +322,72 @@ nonisolated enum StayText {
             case "fewerUnknownLegs": "fewer unknown journeys"
             case "fewerLeftOut": "fits more of your activities"
             case "cheaper": "cheaper at your prices"
+            case "fewerLongJourneys": "fewer journeys over your limit"
+            case "lessWaiting": "less waiting to check in"
             default: nil
             }
         }
         return "Suggested: \(words.joined(separator: ", "))"
+    }
+
+    static func behind(_ reasons: [String]) -> String {
+        let words = reasons.compactMap { reason -> String? in
+            switch reason {
+            case "moreTravel": "more travel"
+            case "moreTransfers": "more changes of place"
+            case "moreUnknownLegs": "more unknown journeys"
+            case "moreLeftOut": "fits fewer of your activities"
+            case "moreLongJourneys": "more journeys over your limit"
+            case "moreWaiting": "more waiting to check in"
+            case "dearer": "dearer at your prices"
+            case "moreStays": "no better, with more moves"
+            default: nil
+            }
+        }
+        return "Ranked lower: \(words.joined(separator: ", "))"
+    }
+
+    static func leftOut(_ name: String, _ reason: String) -> String {
+        let why = switch reason {
+        case "openingHours": "open for less time than the visit"
+        case "tooLong": "longer than a day of visits"
+        case "outsideTrip": "its day isn't in the trip"
+        default: "no room on the days"
+        }
+        return "Doesn't fit: \(name) (\(why))"
+    }
+
+    static func ruledOut(_ name: String, _ nights: Int) -> String {
+        "\(name) isn't used: it needs at least \(Self.nights(nights)), more than the trip has."
+    }
+
+    /// The journeys over the limit, the waiting at changes of place and what nobody typed.
+    static func checks(_ plan: StayPlan) -> [String] {
+        var lines: [String] = []
+        if plan.longJourneys > 0 {
+            lines.append(plan.longJourneys == 1 ? "1 journey is over your limit" : "\(plan.longJourneys) journeys are over your limit")
+        }
+        if plan.waitingMinutes > 0 { lines.append("\(duration(plan.waitingMinutes)) between checking out and checking in") }
+        let missing = plan.notChecked.compactMap { item -> String? in
+            switch item {
+            case "openingHours": "opening hours"
+            case "minNights": "minimum stays"
+            case "checkTimes": "check-in and check-out times"
+            case "longJourney": "journey length"
+            default: nil
+            }
+        }
+        if !missing.isEmpty { lines.append("Not checked: \(missing.joined(separator: ", "))") }
+        return lines
+    }
+
+    static func mode(_ word: String) -> String { word == "walk" ? "Walking" : word == "drive" ? "Car" : "Public transport" }
+
+    /// "9:00" or "15.30" as typed, made "09:00" and "15:30"; nil when it isn't a time.
+    static func clock(_ typed: String) -> String? {
+        var text = typed.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ".", with: ":")
+        if text.count == 4 { text = "0" + text }
+        return StayPlanner.clock(text) == nil ? nil : text
     }
 
     static func refusal(_ reason: String?) -> String {
