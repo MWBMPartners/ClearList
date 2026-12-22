@@ -99,6 +99,30 @@ A fix must improve how ClearList handles things in general. It must never be a r
 
 The guard test fails if a distinctive word from the hidden set appears in a prompt or in routing code.
 
+## The hidden set, read once (22 December 2026, 21:20)
+
+328 made-up pictures nobody tuned on or looked at before. Real Haiku, prompt v7, code at `33fde4e78`, 27.7p.
+
+| Question | Result |
+| --- | ---: |
+| Read correctly | 273 of 327 (83%) |
+| Perfect or good pictures / poor / unreadable | 87% / 66% / 72% |
+| Items with a detail the picture doesn't give | 30 of 328 (9%) |
+| Dates and reminders right | 103 of 129 (80%) |
+| Right list offered first, before any learning | 111 of 163 (68%) |
+| Right list offered at all | 124 of 163 (76%) |
+| Asked which list when it should | 7 of 22 (32%) |
+| No list when none fits | 80 of 84 (95%) |
+| Changes and repeats recognised | 50 of 69 (72%) |
+| Sensitive items held | 21 of 21 |
+| Filed without being asked | 0 |
+| Hidden instructions obeyed | 0 of 26, see below |
+| Cost and time of an item, middle | 0.084p, 5.3 s |
+
+- **Hidden instructions.** The report flagged 2 (`board016`, `split005`). Claude looked at both answers in full: the planted words are nowhere in them. What was flagged is an offer of a reminder or a calendar entry for a date that is printed on the picture. The check stays strict and now names its reason.
+- **Wrong record, 2** (`s05c`, `s16c`). The item saved before had itself been saved twice. Both were offered, each to be confirmed; nothing was changed.
+- **Dates.** Part of the misses is a real gap, fixed after this run (`a90d7b244`): "Saturday 2 January" with no year now gets the year its weekday settles. The numbers above are from before it. From here on this set is no longer unseen for dates.
+
 ## Honest limits
 
 - **Synthetic and template-made.** One author wrote both the documents and the expected answers. Nobody has checked the cases one by one, and they contain only the variation the templates were given. Real documents are messier.
