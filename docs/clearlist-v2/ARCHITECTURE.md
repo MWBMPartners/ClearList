@@ -87,10 +87,19 @@ A personal plan cooks on the device with the same rules and no server.
 - iOS does it at launch, on coming to the foreground and before a list is deleted, with V2 on only. A recipe imported in V2 never joins a list.
 - **An iCloud device still on V1** that deletes a list before the change reaches it deletes that list's recipes everywhere, as it does today.
 - **V2 turned off again:** the recipes stay, without a list. V1 shows them nowhere, and an inbox recipe with the same address is still seen as a repeat.
-- **The inbox** offers "Open" on a filed recipe only while it has a list. In V2 it must open the library instead, once there is one.
+- **The inbox** offers "Open" on a filed recipe in V1 only while it has a list. In V2 it opens the recipe's page.
 - Android has no V2 flag yet, so nothing calls `adopt()` there.
 
 **The plan as a list, for V2 clients to handle:** clearing ticked items removes eaten meals, as in A5, and a personal plan's links get new ids when it is shared, so its meals must follow.
+
+**The iPhone screens** (decided while building them; Android should match):
+
+- **The library** opens from the Lists header, beside Inbox and Archive: nothing above gave it a place. A meal plan opens from there or from Groups.
+- **Favourites, tags and private notes** are fields on `Recipe` (`isFavourite`, `tagsJSON`, `notes`), not part of the document, so they never go to a plan's members. Cuisine and category are tags. Android has no such fields yet; CloudKit needs the three deployed.
+- **Naming a meal on a shared plan.** The item is named "Private recipe" until its author shares the recipe, then its title; taking the share back restores "Private recipe". A name someone typed stays. **A personal plan that is later shared keeps the names its meals have**: the person chose to share that list. The recipes stay private.
+- **Adding without the AI.** A link uses V1's import. Pasted text, photos and files are read on the device into the editor, and nothing is saved until Save. The only AI way in is the Smart Inbox, with its own consent.
+- **The shopping list** is a proposal: additions and changes start ticked, removals and anything taken off before start unticked, a person's own items are never changed. A new list is made only on the tap. A range is bought at its upper end.
+- **Adding one recipe to a list** writes no `meal_shopping`: those items are the person's own.
 
 ## A7. One AI boundary
 V1 has three functions that build their own Anthropic requests, and only the inbox has a money ledger. V2 adds one boundary, `supabase/functions/_shared/ai/`. The inbox is behind it. New purposes can only be added there.
