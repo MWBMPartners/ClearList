@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
- * ClearList V2's recipe library, recipe page, week plan and shopping preview in Native and Soft: light, dark, font scale 2
+ * ClearList V2's recipe library, recipe page, week plan and shopping preview in all five styles: light, dark, font scale 2
  * and right to left. The recipes are made up. src/test/screenshots/v2-<screen>/<style>-<variant>.png.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -161,7 +161,7 @@ class RecipeScreenshotTest(
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} {1}")
         fun cases(): List<Array<Any>> =
-            listOf(ClearlistStyle.NATIVE, ClearlistStyle.SOFT).flatMap { style ->
+            ClearlistStyle.entries.flatMap { style ->
                 listOf("light", "dark", "large", "rtl").map { arrayOf(style, it) }
             }
     }
