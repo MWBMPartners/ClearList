@@ -172,6 +172,43 @@ test("a missing stored object is a deferral, never a failed attempt; it runs onc
   } finally { await w.db.close(); }
 });
 
+test("an original still being stored when its import is claimed is read in the same pass, not two minutes later", async () => {
+  const w = await workerFixture();
+  try {
+    // Intake saves the import first and stores the file after: a pass already running can claim it in between.
+    for (const [mime, bytes] of [["application/pdf", "%PDF-1.7 a letter"], ["image/jpeg", "\xff\xd8\xff a photo"]]) {
+      const e = await w.submitItem(owner, fileItem(bytes, { declared_mime: mime }));
+      let waits = 0;
+      const s = await w.run({ wait: async () => { if (++waits === 3) await w.putObject(e, bytes, mime); } });
+      assert.deepEqual([s.claimed, s.completed, s.deferred], [1, 1, 0], mime);
+      assert.equal(waits, 3, "it stops waiting once the file is there");
+      assert.equal((await w.importRow(e.import_id)).status, "needs_review");
+    }
+
+    // An upload that takes longer, or that the client has to send again: soon, and still without using an attempt.
+    const slow = await w.submitItem(owner, fileItem("%PDF-1.7 slow"));
+    const due = async () => (await w.db.query("SELECT extract(epoch FROM run_after - now())::float8 AS s, attempts FROM inbox_jobs WHERE import_id = $1", [slow.import_id])).rows[0];
+    let waited = 0;
+    assert.equal((await w.run({ wait: async (ms) => { waited += ms; } })).deferred, 1);
+    assert.ok(waited >= 3000 && waited <= 10000, `a short wait: ${waited}`);
+    assert.ok((await due()).s <= 15, `soon: ${(await due()).s}`);
+    assert.equal((await due()).attempts, 0);
+
+    // One that is not coming is looked for less and less, and no pass waits for it.
+    await w.db.query("UPDATE inbox_imports SET created_at = now() - interval '1 hour' WHERE id = $1", [slow.import_id]);
+    await w.ready(slow.import_id);
+    assert.equal((await w.run({ wait: async () => assert.fail("an old import is not waited for") })).deferred, 1);
+    assert.ok((await due()).s > 100);
+
+    // No wait when the pass has no time left for the model call after it.
+    await w.db.query("UPDATE inbox_imports SET created_at = now() WHERE id = $1", [slow.import_id]);
+    await w.ready(slow.import_id);
+    const late = w.deps({ deadlineAt: Date.now(), wait: async () => assert.fail("no time left") });
+    const [job] = await w.store.claim("instant", 1, 300);
+    assert.equal((await processJob(job, late)).kind, "deferred");
+  } finally { await w.db.close(); }
+});
+
 test("a file with sidecar text finishes without its object; one never uploaded gives up after a day, dead-lettered and released", async () => {
   const w = await workerFixture();
   try {
