@@ -33,12 +33,12 @@ const accountShared = Object.fromEntries([
   "public.bill_lines.name#ava", "public.bill_participants.name#ava", "public.bill_recurrences.name#ava", "public.bill_recurrences.payer_guest#ava",
   "public.bill_settlements.to_guest#ava", "public.bills.merchant#ava", "public.grocery_lists.event_place#ava", "public.grocery_lists.name#ava",
   "public.grocery_lists.place_address#ava", "public.grocery_lists.place_name#ava", "public.grocery_lists.stay_draft#ava", "public.grocery_lists.store_name#ava", "public.list_items.booking_ref#ava",
-  "public.list_items.link#ava", "public.list_items.name#ava", "public.list_items.notes#ava", "public.list_items.place_address#ava", "public.list_items.place_name#ava",
+  "public.list_items.facts#ava", "public.list_items.link#ava", "public.list_items.name#ava", "public.list_items.notes#ava", "public.list_items.place_address#ava", "public.list_items.place_name#ava",
   "public.trip_ai_suggestions.name#ava", "public.trip_ai_suggestions.place_address#ava", "public.trip_ai_suggestions.place_name#ava", "public.trip_ai_suggestions.reason#ava",
 ].map(k => [k, a(SHARED)]));
 const accountSalted = Object.fromEntries([
   "public.grocery_lists.accent_color_hex#ava", "public.grocery_lists.archive_reason#ava", "public.grocery_lists.cloudkit_record_id#ava", "public.grocery_lists.emoji#ava",
-  "public.grocery_lists.list_type#ava", "public.list_items.category#ava", "public.list_items.cloudkit_record_id#ava", "public.list_items.emoji#ava",
+  "public.grocery_lists.list_type#ava", "public.grocery_lists.purpose#ava", "public.list_items.category#ava", "public.list_items.cloudkit_record_id#ava", "public.list_items.emoji#ava",
   "public.list_items.recipe_source#ava", "public.list_items.source#ava", "public.list_items.unit#ava",
 ].map(k => [k, a(SALTED_SHARED)]));
 
@@ -180,13 +180,16 @@ export const EXPORT_KNOWN = {
   "public.inbox_import_details": "yes",
   "public.inbox_imports": "yes",
   "public.inbox_jobs": "no",
+  "public.inbox_learned_filing": "yes",
   "public.inbox_notifications": "yes",
   "public.inbox_notify_prefs": "partial:1/1 rows, not exported: created_at,updated_at",
+  "public.inbox_origins": "yes",
   "public.inbox_rule_evidence": "yes",
   "public.inbox_rules": "yes",
   "public.inbox_settings": "yes",
   "public.inbox_storage_purge": "no",
   "public.inbox_typed_drafts": "yes",
+  "public.inbox_understandings": "yes",
   "public.list_activity": "yes",
   "public.list_items": "yes",
   "public.list_rsvps": "yes",

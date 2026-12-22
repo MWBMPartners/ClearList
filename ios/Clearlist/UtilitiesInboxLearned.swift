@@ -27,29 +27,37 @@ nonisolated struct InboxBasisInput: Codable, Equatable, Sendable {
     var time: String?
     /// The server rule's `label`.
     var ruleLabel: String?
+    /// The item's own printed words by field (`title`, `place`, `date`), from a server that sends them. They win over the
+    /// values read from them; a date's words stand for the time too.
+    var quotes: [String: String]?
 }
 
 nonisolated enum InboxBasisText {
     static let limit = 40
+    /// A quotation is cut by the server; this only bounds one that wasn't.
+    static let quoteLimit = 80
 
     static func words(_ input: InboxBasisInput) -> String? {
+        func quote(_ field: String) -> String? { short(input.quotes?[field], quoteLimit).map { "“\($0)”" } }
+        let title = quote("title") ?? short(input.title), place = quote("place") ?? short(input.place)
+        let date = quote("date") ?? short(input.date), time = quote("date") == nil ? short(input.time) : nil
         let parts: [String?]
         switch input.reason {
-        case "rule": parts = [input.ruleLabel]
-        case "learned": parts = input.by == "sender" ? [input.sender] : []
+        case "rule": parts = [short(input.ruleLabel)]
+        case "learned": parts = input.by == "sender" ? [short(input.sender)] : []
         case "nameMatch":
-            parts = [input.field == "sender" ? input.sender : input.field == "place" ? input.place : input.title]
-        case "datesInTrip": parts = [input.date, input.place]
-        case "newTrip", "tripNearby": parts = [input.date]
-        case "dated": parts = [input.date, input.time]
+            parts = [input.field == "sender" ? short(input.sender) : input.field == "place" ? place : title]
+        case "datesInTrip": parts = [date, place]
+        case "newTrip", "tripNearby": parts = [date]
+        case "dated": parts = [date, time]
         default: parts = []
         }
-        let found = parts.compactMap { short($0) }
+        let found = parts.compactMap { $0 }
         return found.isEmpty ? nil : found.joined(separator: ", ")
     }
 
     /// One line, at most `limit` characters (Unicode scalars); nil when blank.
-    static func short(_ text: String?) -> String? {
+    static func short(_ text: String?, _ limit: Int = limit) -> String? {
         let clean = (text ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !clean.isEmpty else { return nil }
         let scalars = Array(clean.unicodeScalars)
@@ -107,8 +115,12 @@ nonisolated enum InboxLearnedText {
                                                           reason: "learned", count: rule.count, by: rule.by), shape: nil)
     }
 
-    static func approvalNote(filesByItself: Bool) -> String {
-        filesByItself
+    /// `learned`: whether learned rules may file, where the server can stop just those.
+    static func approvalNote(filesByItself: Bool, learned: Bool = true) -> String {
+        if filesByItself, !learned {
+            return "Anything a learned rule would file waits for you. ClearList may still file other bookings, receipts and recipes by itself when every check passes. Places you usually choose are still suggested."
+        }
+        return filesByItself
             ? "ClearList may file a booking, receipt or recipe by itself when every check passes. These always wait for you: events, table bookings, shared places, changes, cancellations, payments, links, sensitive items and anything unclear."
             : "Nothing files by itself, whatever ClearList has learned. Every item waits for you to approve it. Places you usually choose are still suggested."
     }

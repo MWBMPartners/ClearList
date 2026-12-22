@@ -750,20 +750,38 @@ SERVICE_RPCS.push(...DESTINATIONS_SERVICE_RPCS);
 TRIGGER_FUNCTIONS.push(...DESTINATIONS_TRIGGER_FUNCTIONS);
 FLAGS.push(DESTINATIONS_FLAG);
 
+// ── V2 P4: closing a reviewed change, printed quotes, learned filing (20261231100000_inbox_reviewed) ──────────────────
+
+/** Edits functions from the rules, destinations and AI measures files in place, so a world without one of those skips it too. */
+export const REVIEWED_VERSION = "20261231100000";
+/** Service-only like inbox_autonomy, and like it off the account, not an import, so it isn't in INBOX_TABLES. */
+export const REVIEWED_TABLES = ["inbox_learned_filing"];
+export const REVIEWED_CLIENT_RPCS = ["inbox_mark_reviewed(uuid,integer)", "inbox_learned_filing()", "inbox_set_learned_filing(boolean)"];
+/** What the rules' evidence hook calls as whoever writes the action (EXECUTE to service_role only). */
+export const REVIEWED_GATE = ["clearlist_inbox_was_reviewed(uuid)"];
+/** Internal helpers (EXECUTE to nobody). */
+export const REVIEWED_INTERNAL = ["clearlist_inbox_shown_rule(inbox_rules,boolean,timestamptz)", "clearlist_inbox_quote(text)",
+  "clearlist_inbox_quotes(uuid)"];
+CLIENT_RPCS.push(...REVIEWED_CLIENT_RPCS);
+
 // ── V2 UNI: any kind of capture (20270101100000_universal_items) ───────────────────────────────────────────────────
 
 export const UNIVERSAL_VERSION = "20270101100000";
 /** Service-only, RLS on, the restrictive policy: the owner reads it through inbox_state_v2. */
-export const UNIVERSAL_TABLES = ["inbox_understandings"];
+export const UNIVERSAL_TABLES = ["inbox_understandings", "inbox_origins"];
 /** The worker's (EXECUTE to service_role only). */
-export const UNIVERSAL_SERVICE_RPCS = ["inbox_worker_understood(uuid,uuid,jsonb)", "inbox_worker_understand(uuid,uuid,jsonb,jsonb)"];
+export const UNIVERSAL_SERVICE_RPCS = ["inbox_worker_understood(uuid,uuid,jsonb)", "inbox_worker_understand(uuid,uuid,jsonb,jsonb)",
+  "inbox_worker_item(uuid,uuid)"];
 /** Empties the reading when an import's body goes (EXECUTE to nobody). */
 export const UNIVERSAL_TRIGGER_FUNCTIONS = ["inbox_understandings_minimise()"];
-/** The whole page, item.save included (EXECUTE to nobody). */
-export const UNIVERSAL_INTERNAL = ["clearlist_inbox_state_all(text,integer)"];
+/** Internal helpers (EXECUTE to nobody): the whole page, an item as its owner may change it, and the check of accepted details. */
+export const UNIVERSAL_INTERNAL = ["clearlist_inbox_state_all(text,integer)", "clearlist_inbox_item(uuid,uuid)",
+  "clearlist_inbox_check_details(uuid,jsonb,uuid,jsonb)"];
 /** Its switch, seeded 'off'. */
 export const UNIVERSAL_FLAG = "universal";
 INBOX_TABLES.push(...UNIVERSAL_TABLES);
 SERVICE_RPCS.push(...UNIVERSAL_SERVICE_RPCS);
 TRIGGER_FUNCTIONS.push(...UNIVERSAL_TRIGGER_FUNCTIONS);
 FLAGS.push(UNIVERSAL_FLAG);
+/** The checks it replaces with wider ones: `gone(b, a)` of an older migration's "it only adds" test leaves these out. */
+export const UNIVERSAL_WIDENED = /^con:inbox_(actions:inbox_actions_(kind_values|review_only)|destinations:inbox_destinations_(kind_values|target)):/;

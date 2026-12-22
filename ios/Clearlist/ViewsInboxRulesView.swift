@@ -36,7 +36,7 @@ struct InboxRulesView: View {
 
     var body: some View {
         List {
-            if V2Flags.shell() { InboxLearnedSections() }
+            if V2Flags.shell() { InboxLearnedSections(changed: { Task { await model.load() } }) }
             Section {
                 if let message = model.message {
                     Text(message)

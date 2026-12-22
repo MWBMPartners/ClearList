@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { AI_GATEWAY_VERSION } from "./inbox-fixture.mjs";
+import { AI_GATEWAY_VERSION, REVIEWED_VERSION, UNIVERSAL_VERSION } from "./inbox-fixture.mjs";
 import { A, a1, J, O, P, PROJECTS, projectsFixture, R } from "./projects-fixture.mjs";
 import { patch, sqlForPglite } from "./schema-fixture.mjs";
 
@@ -144,7 +144,7 @@ test("the saved functions are closed to the apps", async () => {
 });
 
 test("the AI measures come out again as written, leaving the schema as it was, and apply again", async () => {
-  const f = await projectsFixture({ skip: [MEASURES] });
+  const f = await projectsFixture({ skip: [MEASURES, REVIEWED_VERSION, UNIVERSAL_VERSION] });
   try {
     const before = await shape(f.db);
     await apply(f, MEASURES);
@@ -156,3 +156,61 @@ test("the AI measures come out again as written, leaving the schema as it was, a
   } finally { await f.db.close(); }
 });
 
+test("the inbox's reviewed changes, quotes and learned filing come out again as written, but not while somebody relies on the setting", async () => {
+  const f = await projectsFixture({ skip: [REVIEWED_VERSION, UNIVERSAL_VERSION] });
+  try {
+    const before = await shape(f.db);
+    await refuses(f, "undo: inbox reviewed", /relation .* does not exist|No saved functions/);
+    await f.db.exec(block("save: inbox reviewed"));
+    await apply(f, REVIEWED_VERSION);
+    await assert.rejects(f.db.exec(block("save: inbox reviewed")), /duplicate key/);
+    const applied = await shape(f.db);
+    await f.db.exec(`INSERT INTO inbox_learned_filing(owner_id, enabled) VALUES ('${O}', false)`);
+    await refuses(f, "undo: inbox reviewed", /Somebody has turned learned filing off/);
+    assert.deepEqual(await shape(f.db), applied);
+    await f.db.exec("UPDATE inbox_learned_filing SET enabled = true");
+    await f.db.exec(block("undo: inbox reviewed"));
+    assert.deepEqual(await shape(f.db), before);
+    await refuses(f, "undo: inbox reviewed", /No saved functions/);
+    await f.db.exec(block("save: inbox reviewed"));
+    await apply(f, REVIEWED_VERSION);
+    assert.deepEqual(await shape(f.db), applied);
+  } finally { await f.db.close(); }
+});
+
+test("universal items come out again as written, before the files they build on, but not once anybody relies on them", async () => {
+  const f = await projectsFixture({ skip: [TRIP_HUB, REVIEWED_VERSION, UNIVERSAL_VERSION] });
+  const COLUMNS = ["clist_items.facts", "cgrocery_lists.purpose", "klist_items list_items_facts_shape", "kgrocery_lists grocery_lists_purpose_size"];
+  const without = rows => rows.map(x => x.k + x.v).filter(v => !COLUMNS.some(c => v.startsWith(`${c} `)));
+  try {
+    await f.db.exec(block("save: trip hub"));
+    await apply(f, TRIP_HUB);
+    await f.db.exec(block("save: inbox reviewed"));
+    await apply(f, REVIEWED_VERSION);
+    const before = await shape(f.db);
+    await refuses(f, "undo: universal items", /No saved functions/);
+    await f.db.exec(block("save: universal items"));
+    await apply(f, UNIVERSAL_VERSION);
+    await assert.rejects(f.db.exec(block("save: universal items")), /duplicate key/);
+    const applied = await shape(f.db);
+    for (const name of ["undo: trip hub", "undo: inbox reviewed"]) await refuses(f, name, /Undo universal items first/);
+    for (const [use, clear] of [[`UPDATE list_items SET facts='{"v":1}' WHERE id='${a1}'`, `UPDATE list_items SET facts=NULL WHERE id='${a1}'`],
+      [`UPDATE grocery_lists SET purpose='For the flat' WHERE id='${A}'`, `UPDATE grocery_lists SET purpose=NULL WHERE id='${A}'`]]) {
+      await f.db.exec(use);
+      await refuses(f, "undo: universal items", /Universal items are in use/);
+      await f.db.exec(clear);
+    }
+    assert.deepEqual(await shape(f.db), applied);
+    await f.db.exec(block("undo: universal items"));
+    assert.deepEqual(without(await shape(f.db)), without(before));
+    assert.equal((await shape(f.db)).length, before.length + COLUMNS.length);
+    await refuses(f, "undo: universal items", /No saved functions/);
+    await f.db.exec(block("save: universal items"));
+    await apply(f, UNIVERSAL_VERSION);
+    assert.deepEqual(await shape(f.db), applied);
+    // Then the two it blocked.
+    await f.db.exec(block("undo: universal items"));
+    await f.db.exec(block("undo: inbox reviewed"));
+    await f.db.exec(block("undo: trip hub"));
+  } finally { await f.db.close(); }
+});

@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -260,8 +261,12 @@ public fun RecipeScreen(
     modifier: Modifier = Modifier,
     sharedName: String? = null,
     servings: Int? = null,
+    /** Another saved recipe that would use up what was bought. */
+    onOpenRecipe: (UUID) -> Unit = {},
 ) {
     val viewModel = recipeViewModel(recipeId, sharedName)
+    val kitchen = hiltViewModel<KitchenViewModel>(key = "kitchen/recipe/$recipeId")
+    val hints by kitchen.state.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     var wanted by rememberSaveable(recipeId.toString()) { mutableStateOf(servings) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -269,6 +274,7 @@ public fun RecipeScreen(
     var planning by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val ui = state ?: return
+    LaunchedEffect(ui.document) { ui.document?.let { kitchen.recipe(it, recipeId) } }
     RecipeContent(
         ui,
         wanted,
@@ -282,6 +288,8 @@ public fun RecipeScreen(
         onResolve = viewModel::resolve,
         onStartCooking = { viewModel.startCooking(wanted) },
         modifier = modifier,
+        kitchen = hints,
+        onOpenRecipe = onOpenRecipe,
     )
     val document = ui.document
     if (editing && ui.mine != null && document != null) {
@@ -329,6 +337,8 @@ internal fun RecipeContent(
     onResolve: (Boolean) -> Unit,
     onStartCooking: () -> Unit,
     modifier: Modifier = Modifier,
+    kitchen: KitchenUi = KitchenUi(),
+    onOpenRecipe: (UUID) -> Unit = {},
 ) {
     val favourite = stringResource(R.string.recipes_favourite)
     val more = stringResource(R.string.recipe_more)
@@ -385,6 +395,7 @@ internal fun RecipeContent(
                     onResolve,
                     onStartCooking,
                 )
+                kitchenSections(kitchen, onOpenRecipe)
             }
             ui.unreadable != null ->
                 item {

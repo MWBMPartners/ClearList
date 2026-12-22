@@ -29,6 +29,8 @@ nonisolated struct InboxDetails: Equatable, Sendable {
     var shapeInput: ShapeInput?
     var shapeResult: ShapeResult?
     var facts: [Fact] = []
+    /// The item's printed words behind a suggestion, by action id and then field (`date`, `place`, `title`…).
+    var quotes: [String: [String: String]] = [:]
 
     init() {}
 
@@ -47,6 +49,10 @@ nonisolated struct InboxDetails: Equatable, Sendable {
         shapeResult = Self.decode(ShapeResult.self, json?["shape"]?["result"])
         facts = (json?["facts"]?.array ?? []).compactMap { row in
             Self.decode(BookingFacts.self, row).map { Fact(plan: row["plan"]?.string?.lowercased(), facts: $0) }
+        }
+        for row in json?["quotes"]?.array ?? [] {
+            guard let action = row["action"]?.string?.lowercased(), let field = row["field"]?.string, let text = row["text"]?.string else { continue }
+            quotes[action, default: [:]][field] = text
         }
     }
 

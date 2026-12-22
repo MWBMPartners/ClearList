@@ -118,7 +118,8 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
   await put("grocery_lists", { id: ids.shared, user_id: k, name: "Flat shop", list_type: "general", last_modified_by: k,
     layout: "project", project_type: "general", project_budget_minor: 20000, project_budget_currency: "GBP" }); // a project (20261223100000)
   await q("INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES ($1,$2,'owner',$3),($1,$4,'editor',$5)", [ids.shared, k, KAI.displayName, a, name]);
-  await put("list_items", { list_id: ids.shared, user_id: a, name: `Milk for ${name}, ${cv("address")}`, notes: cv("special"), added_by: name, last_modified_by: a });
+  await put("list_items", { list_id: ids.shared, user_id: a, name: `Milk for ${name}, ${cv("address")}`, notes: cv("special"),
+    facts: { v: 1, summary: `For ${name}`, fields: [{ id: "f1", label: "Deliver to", kind: "text", text: cv("address"), basis: "you" }] }, added_by: name, last_modified_by: a });
   await put("list_items", { list_id: ids.shared, user_id: k, name: `kai typed: cake for ${name}`, added_by: KAI.displayName, last_modified_by: k });
   // Kai's items that Ava ticked and crossed out last: checked_by and crossed_out_by carry her name with no id beside it.
   // Since 20261219100100 the server also keeps who ticked by id (checked_by_id).
@@ -257,9 +258,15 @@ async function seedInbox(w, ids, { retentionDays, endedImports }) {
   await put("inbox_jobs", { import_id: text.id, stage: "process", lane: "instant", state: "done", last_error: null, carry: { name, email } }).catch(e => w.skipped.push(e.message));
   await put("inbox_import_details", { import_id: text.id, owner_id: a, item_type: "travel", subtype: "other", cancel_by: "2027-02-27 Europe/London",
     reading: { facts: [{ plan, type: "other", title: `Taxi for ${name}`, reference: cv("booking_ref"), place: cv("address") }], shape: { input: { title: name }, result: { decision: "event" } } } });
+  await put("inbox_origins", { import_id: text.id, owner_id: a, kind: "trip", target_id: ids.trip });
+  await put("inbox_understandings", { import_id: text.id, owner_id: a, content_hash: sha("ava-understood"), model: "claude-haiku-5-5", prompt_version: "understand-prompt-v1",
+    schema_version: "understand-schema-v1", policy_version: "ai-policy-v4", understanding: { helper: "booking", subjects: [{ title: `Taxi for ${name}`,
+      facts: { v: 1, summary: `Pick-up ${cv("address")}`, fields: [{ id: "f1", label: "Reference", kind: "text", text: cv("booking_ref"), basis: "printed", said: `Booking ${cv("booking_ref")} for ${name}, ${email}` }] },
+      missing: [], contradictions: [], actions: ["save"] }] } });
   await put("inbox_destinations", { action_id: act.id, import_id: text.id, owner_id: a, calendar: true, kind: "trip", target_id: ids.trip, checked: true, device: AVA.deviceId,
     calendar_outcome: "saved", calendar_at: new Date().toISOString() });
   await put("inbox_autonomy", { owner_id: a, item_type: "travel", level: "ask" });
+  await put("inbox_learned_filing", { owner_id: a, enabled: false });
   const ent = await put("inbox_entities", { owner_id: a, kind: "booking", origin_import: text.id, origin_action: act.id });
   await put("inbox_entity_versions", { owner_id: a, entity_id: ent.id, import_id: text.id, extraction_version: 1, relation: "origin", version: 1, action_id: act.id,
     snapshot: { v: 1, kind: "booking", provider: ["Addison Lee"], price: null,

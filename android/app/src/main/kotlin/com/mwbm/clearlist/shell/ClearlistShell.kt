@@ -287,6 +287,16 @@ fun ClearlistAppShell(
                                 viewModel.widgetLinkHandled(AppSetting.OPEN_INBOX)
                             }
                         }
+                        val todayLink by viewModel.openToday.collectAsStateWithLifecycle()
+                        LaunchedEffect(todayLink) {
+                            if (todayLink) {
+                                if (v2) {
+                                    closeSheets()
+                                    ShellTab.HOME.select(navController)
+                                }
+                                viewModel.widgetLinkHandled(AppSetting.OPEN_TODAY)
+                            }
+                        }
                         LaunchedEffect(groupLink) {
                             if (groupLink.isNotEmpty()) {
                                 closeSheets()
@@ -354,6 +364,7 @@ fun ClearlistAppShell(
                                     inbox = homeInbox,
                                     onGoToGroups = { ShellTab.GROUPS.select(navController) },
                                     onShare = { shareGroupId = it },
+                                    onOpenRecipe = { openRecipe(it, null, null) },
                                     balancesSheet = { id, shared, onDismiss ->
                                         BalancesSheet(BalanceScope.list(id, shared), onDismiss)
                                     },
@@ -536,6 +547,8 @@ fun ClearlistAppShell(
                                         onBack = onBack,
                                         sharedName = route.name.ifEmpty { null },
                                         servings = route.servings.takeIf { it > 0 },
+                                        // Pushed, so Back returns to the recipe it was suggested on.
+                                        onOpenRecipe = { navController.navigate(RecipePageRoute(it.toString(), "", 0)) },
                                     )
                                 }
                             },

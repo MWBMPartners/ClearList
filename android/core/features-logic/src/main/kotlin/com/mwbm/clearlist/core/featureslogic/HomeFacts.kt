@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.featureslogic
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.LocalProjectLink
+import com.mwbm.clearlist.core.model.Recipe
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -98,6 +99,31 @@ public object HomeFacts {
     }
 
     /** The meals on [plans] (meal plan projects the account sees), crossed-out ones left out. */
+    /**
+     * The saved recipes cooked before (iOS `cookedRecipes`): by this device's own log, or a ticked meal of the same name on a
+     * past day.
+     */
+    public fun cookedRecipes(
+        meals: List<HomeMealFact>,
+        recipes: List<Recipe>,
+        log: Map<String, Instant>,
+        now: Instant,
+        zone: ZoneId,
+    ): List<HomeRecipeFact> {
+        val last = HashMap(log)
+        val today = HomeDays.text(now, zone)
+        for (meal in meals) {
+            if (!meal.isDone || meal.date > today) continue
+            // Noon, so the day is the same day here.
+            val date = MealWeek.date(meal.date)?.atTime(12, 0)?.atZone(zone)?.toInstant() ?: continue
+            val key = StockEstimate.key(meal.name)
+            last[key] = maxOf(last[key] ?: date, date)
+        }
+        return recipes
+            .mapNotNull { recipe -> last[StockEstimate.key(recipe.name)]?.let { HomeRecipeFact(recipe.id.toString(), recipe.name, it) } }
+            .sortedBy { it.id }
+    }
+
     public fun meals(
         plans: List<ClearList>,
         items: Map<UUID, List<ListItem>>,

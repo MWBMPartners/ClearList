@@ -55,7 +55,7 @@ fun WatchHomeScreen(
     onOpenSettings: (() -> Unit)? = null,
     onUseWithoutPhone: (() -> Unit)? = null,
 ) {
-    if (state.lists.isEmpty()) {
+    if (state.lists.isEmpty() && state.cooking == null) {
         WatchEmptyHome(onUseWithoutPhone, onOpenSettings)
         return
     }
@@ -68,6 +68,11 @@ fun WatchHomeScreen(
             item {
                 ListHeader(Modifier.fillMaxWidth().transformedHeight(this, spec), transformation = SurfaceTransformation(spec)) {
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                }
+            }
+            state.cooking?.let { cooking ->
+                item(key = "cooking") {
+                    WatchCookingRow(cooking, Modifier.transformedHeight(this, spec).testTag("watch-cooking"), SurfaceTransformation(spec))
                 }
             }
             // §8.1: "To Approve (n)" when approvals exist, then "My Chores (n left)", then the featured list, "Next", other lists.

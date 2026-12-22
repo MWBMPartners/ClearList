@@ -3,6 +3,8 @@
 // Edge functions share it. Nothing here touches the network, the database or
 // a model. The owner of an import never comes from the envelope.
 
+import type { DetailPart, FactsSource, ItemFacts } from "./facts.ts";
+
 export const INBOX_CONTRACT_VERSION = 1;
 
 export const INBOX_LIMITS = {
@@ -63,9 +65,12 @@ export type InboxFileItem = {
 export type InboxUrlItem = { item_id: string; kind: "url"; url: string; title?: string };
 export type InboxTextItem = { item_id: string; kind: "text"; text: string };
 export type InboxItem = InboxFileItem | InboxUrlItem | InboxTextItem;
+/** The list or item a capture was started from, as the device says it: evidence for a suggestion, never access. */
+export const ORIGIN_KINDS = ["list", "group", "project", "trip", "item"] as const;
+export type InboxOrigin = { kind: (typeof ORIGIN_KINDS)[number]; id: string };
 export type InboxEnvelope = {
   v: 1; capture_id: string; channel: InboxChannel; device_id: string; captured_at: string;
-  time_zone: string; locale: string; source?: InboxSource; items: InboxItem[];
+  time_zone: string; locale: string; source?: InboxSource; origin?: InboxOrigin; items: InboxItem[];
 };
 
 // ---------------------------------------------------------------- helpers
@@ -160,7 +165,7 @@ export function validateEnvelope(raw: unknown, route: InboxRoute = "public"): In
     if (typeof raw.v === "number" && Number.isInteger(raw.v)) return inboxFailure("unsupported_version", `Contract version ${raw.v} is not supported.`);
     return bad("v must be the integer 1.");
   }
-  const extra = unknownKey(raw, ["v", "capture_id", "channel", "device_id", "captured_at", "time_zone", "locale", "source", "items"]);
+  const extra = unknownKey(raw, ["v", "capture_id", "channel", "device_id", "captured_at", "time_zone", "locale", "source", "origin", "items"]);
   if (extra) return bad(`Unknown envelope field: ${extra}.`);
 
   if (typeof raw.capture_id !== "string" || !UUID.test(raw.capture_id)) return bad("capture_id must be a UUID.");
@@ -183,6 +188,11 @@ export function validateEnvelope(raw: unknown, route: InboxRoute = "public"): In
     if (raw.source.title !== undefined && (typeof raw.source.title !== "string" || chars(raw.source.title) > INBOX_LIMITS.maxTitleChars)) return bad("source.title is not valid.");
     if (raw.source.url !== undefined && (typeof raw.source.url !== "string" || !validUrl(raw.source.url))) return bad("source.url must be an http or https URL of at most 2048 characters.");
     if (utf8Length(JSON.stringify(raw.source)) > INBOX_LIMITS.maxSourceBytes) return inboxFailure("too_large", "source is over 4 KiB.");
+  }
+
+  if (raw.origin !== undefined) {
+    const o = raw.origin;
+    if (!isObject(o) || unknownKey(o, ["kind", "id"]) || !(ORIGIN_KINDS as readonly unknown[]).includes(o.kind) || typeof o.id !== "string" || !UUID.test(o.id)) return bad("origin must be {kind, id}.");
   }
 
   if (!Array.isArray(raw.items) || raw.items.length === 0) return bad("items must be a non-empty array.");
@@ -286,14 +296,16 @@ export function checkFileBytes(declaredMime: string, head: Uint8Array): InboxRes
 
 export const ACTION_KINDS = [
   "trip.add_plans", "receipt.create", "recipe.create", "list.add_link", "trip.update_plans", "trip.cancel_plans", "receipt.refund",
-  "expense.create", "bill.draft_split", "list.add_items",
+  "expense.create", "bill.draft_split", "list.add_items", "item.save", "item.set_details",
 ] as const;
 export type InboxActionKind = (typeof ACTION_KINDS)[number];
 /** Reconciliation (S2-03): kinds that change records an earlier action created, named by that action's server ids. */
 export const RECONCILE_ACTION_KINDS = ["trip.update_plans", "trip.cancel_plans", "receipt.refund"] as const;
-/** Kinds the worker never writes as auto: a cancellation, a refund, an expense or a draft split always waits for the
- *  person (a CHECK on inbox_actions refuses policy auto for them; S2-03, S2-09). */
-export const REVIEW_ONLY_ACTION_KINDS = ["trip.cancel_plans", "receipt.refund", "expense.create", "bill.draft_split"] as const;
+/** Kinds the worker never writes as auto: a cancellation, a refund, an expense, a draft split, or anything the general
+ *  reading proposes always waits for the person (a CHECK on inbox_actions refuses policy auto for them; S2-03, S2-09, V2). */
+export const REVIEW_ONLY_ACTION_KINDS = ["trip.cancel_plans", "receipt.refund", "expense.create", "bill.draft_split", "item.save", "item.set_details"] as const;
+/** V2: one thing of any kind to keep, and details for an item that exists. Only `inbox_state_v2` lists them. */
+export const ITEM_ACTION_KINDS = ["item.save", "item.set_details"] as const;
 /** The remaining domains' kinds (S2-09): a personal expense and a draft split (the bills module), and shopping-list
  *  items. An `expense.create` and a `bill.draft_split` of one import are two ways to record one payment, so they carry
  *  the same `new_ids.bill` and only one of them can ever be applied (CONTRACT §8). */
@@ -376,12 +388,21 @@ export type ListAddItemsPayload = {
   items: { name: string; quantity?: number; unit?: string }[];
   list_hint?: string;
 };
+/** One thing of any kind (V2; android/docs/API_CONTRACT.md §19.5): no `title` when nobody could name it. */
+export type ItemSavePayload = { new_ids: { item: string }; title?: string; note?: string; facts: ItemFacts & { source?: FactsSource } };
+/** Details for the item a capture was started from (§19.6). `old` is what a part would replace: null for nothing, absent
+ *  when the server can't see the item (`checked` false). */
+export type ItemSetDetailsPayload = { new_ids: Record<string, never>; target: { item: string; checked: boolean }; parts: DetailPart[] };
 export type InboxActionPayload =
   | TripAddPlansPayload | ReceiptCreatePayload | RecipeCreatePayload | ListAddLinkPayload
   | TripUpdatePlansPayload | TripCancelPlansPayload | ReceiptRefundPayload
-  | ExpenseCreatePayload | BillDraftSplitPayload | ListAddItemsPayload;
+  | ExpenseCreatePayload | BillDraftSplitPayload | ListAddItemsPayload | ItemSavePayload | ItemSetDetailsPayload;
 
 const str = (v: unknown, max: number, min = 1): v is string => typeof v === "string" && chars(v) >= min && chars(v) <= max;
+/** A place that says where a photo was taken: it stays on the device. */
+const taken = (v: unknown) => isObject(v) && v.role === "taken";
+const TAKEN = "Where a photo was taken stays on the device.";
+export const MAX_DETAIL_PARTS = 45;
 const optStr = (v: unknown, max: number) => v === undefined || str(v, max);
 const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 const uuidList = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every(isUuid) && new Set(v.map((x) => (x as string).toLowerCase())).size === v.length;
@@ -548,6 +569,35 @@ export function validateActionPayload(kind: string, payload: unknown): InboxResu
       if (l.quantity !== undefined && (typeof l.quantity !== "number" || !Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > 999)) return bad("quantity must be a whole number from 1 to 999.");
     }
     for (const f of BILL_EXTRAS) if (payload[f] !== undefined && !billMinor(payload[f])) return bad(`${f} must be 0 to 1,000,000,000 minor units.`);
+  } else if (kind === "item.save") {
+    if (unknownKey(payload, ["new_ids", "title", "note", "facts"]) || unknownKey(ids, ["item"])) return bad("Unknown field in item.save.");
+    if (!isUuid(ids.item)) return bad("new_ids.item must be a UUID.");
+    if (!optStr(payload.title, 200) || !optStr(payload.note, 2000)) return bad("title or note is not valid.");
+    const f = payload.facts;
+    if (!isObject(f) || typeof f.v !== "number" || !Number.isInteger(f.v) || f.v < 1 || f.v > 1000 || utf8Length(JSON.stringify(f)) > 20_480) return bad("facts is not valid.");
+    if ((Array.isArray(f.places) ? f.places : [f.places]).some(taken)) return bad(TAKEN);
+  } else if (kind === "item.set_details") {
+    if (unknownKey(payload, ["new_ids", "target", "parts"]) || Object.keys(ids).length) return bad("Unknown field in item.set_details.");
+    const t = payload.target;
+    if (!isObject(t) || unknownKey(t, ["item", "checked"]) || !isUuid(t.item) || typeof t.checked !== "boolean") return bad("target is {item, checked}.");
+    if (!Array.isArray(payload.parts) || payload.parts.length > MAX_DETAIL_PARTS) return bad("parts must hold at most 45 parts.");
+    const seen = new Set<string>();
+    for (const p of payload.parts) {
+      if (!isObject(p) || unknownKey(p, ["part", "new", "old"])) return bad("A part is {part, new, old}.");
+      const { part, new: now, old = null } = p;
+      let key = part;
+      if (part === "fields" || part === "dates" || part === "places" || part === "links") {
+        if (!isObject(now) || !str(now.id, 24) || (old !== null && !(isObject(old) && old.id === now.id))) return bad("A part keeps the id of the one it replaces.");
+        key = `${part}:${now.id}`;
+      } else if (part === "type" || part === "look" || part === "summary") {
+        if (!str(now, 280) || (old !== null && typeof old !== "string")) return bad("A part is not valid.");
+      } else if (part === "concepts") {
+        if (!Array.isArray(now) || (old !== null && !Array.isArray(old))) return bad("A part is not valid.");
+      } else return bad("A part names a part of the details.");
+      if (seen.has(key as string)) return bad("A part comes once.");
+      seen.add(key as string);
+      if (taken(now) || taken(old)) return bad(TAKEN);
+    }
   } else {
     // S2-09: shopping-list items for a list the person picks.
     if (unknownKey(payload, ["new_ids", "items", "list_hint"]) || unknownKey(ids, ["items"])) return bad("Unknown field in list.add_items.");
