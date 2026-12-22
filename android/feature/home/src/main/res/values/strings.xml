@@ -199,6 +199,8 @@
     <string name="home_create_list">New List</string>
 
     <!-- V2's Home (UtilitiesHomeCardText.swift, ViewsDashboardView.swift). -->
+    <!-- ViewsDashboardView.swift:218 -->
+    <string name="dashboard_kept">Private. Things kept: %1$d</string>
     <!-- UtilitiesHomeCardText.swift:14 -->
     <string name="dashboard_section_attention">Needs Attention</string>
     <!-- UtilitiesHomeCardText.swift:15 -->

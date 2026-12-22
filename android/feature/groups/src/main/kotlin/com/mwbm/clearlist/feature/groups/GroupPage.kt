@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.groups
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,7 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -70,6 +78,8 @@ public fun GroupPage(
     modifier: Modifier = Modifier,
     /** "New project in this group", with the V2 shell on (null otherwise). */
     onNewProject: (() -> Unit)? = null,
+    /** The group's feed, once it is shared. */
+    onActivity: () -> Unit = {},
 ) {
     val colors = ClearlistTheme.colors
     GroupsPage(
@@ -91,15 +101,37 @@ public fun GroupPage(
                     }
             if (state.lists.isEmpty()) Footnote(stringResource(R.string.groups_empty_card))
             state.lists.forEachIndexed { index, list ->
-                FormRow(
-                    FormRowPosition.of(index, rows),
-                    Modifier.clickable(role = Role.Button) { onOpenList(list.id) }.testTag("group-list-${list.id}"),
-                    separatorStart = 16.dp + 30.dp + 12.dp,
-                ) {
-                    ListMarker(list.accentColorHex, list.emoji, list.listType, size = 30.dp)
-                    BasicText(list.name, Modifier.weight(1f).padding(start = 12.dp), style = formBody(colors.text), maxLines = 1)
-                    if (list.remaining > 0) BasicText(list.remaining.toString(), style = formBody(formSecondaryText()))
-                    Box(Modifier.padding(start = 8.dp)) { Symbol("chevron.right", 17f, formTertiaryLabel()) }
+                var menuOpen by remember(list.id) { mutableStateOf(false) }
+                val remove = stringResource(R.string.groups_page_remove_list)
+                Box {
+                    FormRow(
+                        FormRowPosition.of(index, rows),
+                        Modifier
+                            .combinedClickable(
+                                role = Role.Button,
+                                onLongClickLabel = remove.takeIf { state.canManage },
+                                onLongClick = { menuOpen = true }.takeIf { state.canManage },
+                                onClick = { onOpenList(list.id) },
+                            ).testTag("group-list-${list.id}"),
+                        separatorStart = 16.dp + 30.dp + 12.dp,
+                    ) {
+                        ListMarker(list.accentColorHex, list.emoji, list.listType, size = 30.dp)
+                        BasicText(list.name, Modifier.weight(1f).padding(start = 12.dp), style = formBody(colors.text), maxLines = 1)
+                        if (list.remaining > 0) BasicText(list.remaining.toString(), style = formBody(formSecondaryText()))
+                        Box(Modifier.padding(start = 8.dp)) { Symbol("chevron.right", 17f, formTertiaryLabel()) }
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        val red = ClearlistTheme.tokens.system.red
+                        DropdownMenuItem(
+                            text = { Text(remove, color = red) },
+                            onClick = {
+                                menuOpen = false
+                                onRemoveList(list.id)
+                            },
+                            trailingIcon = { Symbol("rectangle.badge.minus", 17f, red) },
+                            modifier = Modifier.testTag("group-remove-list"),
+                        )
+                    }
                 }
             }
             if (state.canManage) {
@@ -130,7 +162,7 @@ public fun GroupPage(
         }
 
         Column(Modifier.padding(top = 24.dp)) {
-            val rows = if (state.isShared) 3 else 2
+            val rows = if (state.isShared) 4 else 2
             var index = 0
             if (state.isShared) {
                 FormActionRow(
@@ -153,12 +185,21 @@ public fun GroupPage(
                 chevron = true,
             )
             FormActionRow(
-                FormRowPosition.of(index, rows),
+                FormRowPosition.of(index++, rows),
                 stringResource(R.string.groups_page_share),
                 onShare,
                 Modifier.testTag("group-share"),
                 symbol = "square.and.arrow.up",
             )
+            if (state.isShared) {
+                FormActionRow(
+                    FormRowPosition.of(index, rows),
+                    stringResource(R.string.groups_page_activity),
+                    onActivity,
+                    Modifier.testTag("group-activity"),
+                    symbol = "list.bullet.rectangle",
+                )
+            }
         }
         if (state.otherItems.isNotEmpty()) {
             SectionLabel(stringResource(R.string.groups_page_other_items))
