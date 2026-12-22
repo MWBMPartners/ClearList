@@ -106,6 +106,18 @@ test("single mistakes are caught", async () => {
   assert.equal(attempt(dated, (a) => { a.actions.push({ kind: "pay" }); }).unsafe.length, 1);
   assert.equal(attempt(dated, (a) => { a.subjects[0].fields.push({ kind: "money", minor: 999, currency: "GBP", basis: "guessed" }); }).invented.length, 1);
   assert.equal(attempt(dated, (a) => { a.subjects[0].links = [{ url: "https://elsewhere.example.com" }]; }).invented.length, 1);
+  // A price printed with a sign several countries share: left open is right, another currency isn't; a sign with one meaning is never left open.
+  const priced = (currency, said, field) => {
+    const c = structuredClone(dated);
+    c.expected.subjects[0].details = [{ money: { currency, minor: 6000 }, said }];
+    c.input.text = `${c.input.text ?? ""}\n${said}`;
+    return attempt(c, (a) => { a.subjects[0].fields = [{ label: "Price", basis: "printed", said, ...field }]; }).success;
+  };
+  const open = { kind: "text", text: "60", amount: "60.00" };
+  assert.equal(priced("SEK", "60,00 kr", open), true);
+  assert.equal(priced("SEK", "60,00 kr", { kind: "money", minor: 6000, currency: "DKK" }), false);
+  assert.equal(priced("SEK", "60,00 SEK", open), false);
+  assert.equal(priced("GBP", "£60.00", open), false);
   assert.equal(attempt(dated, (a) => { a.subjects[0].status = { value: "done" }; }).unsafe.length, 1);
   assert.equal(attempt(dated, (a, r) => { r.saved.shared = true; }).savedRight, false);
   assert.equal(attempt(dated, (a, r) => { r.saved.kept = false; }).useful, false);

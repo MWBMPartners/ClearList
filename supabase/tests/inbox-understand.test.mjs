@@ -218,6 +218,11 @@ test("an amount is never lost for want of its currency, and nobody guesses whose
   // The phone's own country, when the content shows none; never against the one it does show.
   assert.equal(price("USD", "Now $31.80", { locale: "en-US" }), "3180 USD");
   assert.deepEqual(price("USD", "Now $31.80", { locale: "en-US", ...perth }), unknown);
+  // A reply that gives only the sign: settled by a code printed anywhere in it, by the country it shows, or by the phone's.
+  assert.equal(price("kr", "318 kr", { value: "318", more: "Before: 420,00 SEK" }), "31800 SEK");
+  assert.equal(price("", "Now $31.80", perth), "3180 AUD");
+  assert.equal(price("$", "Now $31.80", { locale: "en-CA" }), "3180 CAD");
+  assert.deepEqual(price("kr", "318 kr", { value: "318", more: "420 SEK, 300 DKK" }), ["text", "318 kr", "318", "printed"]);
   // A sign with one meaning needs nothing else; another currency than the sign's, or another amount, is no reading at all.
   assert.equal(price("€", "31,80 €"), "3180 EUR");
   assert.equal(price("EUR", "٣١٫٨٠ €"), "3180 EUR");
