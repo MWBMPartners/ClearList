@@ -7,6 +7,8 @@ android {
 }
 
 dependencies {
+    // The "group or this list only?" step before the sheet (ShareChoice).
+    implementation(project(":feature:groups"))
     // Invites, members and the share text (OutgoingShare); the display-name rule (DisplayNames).
     implementation(project(":core:network"))
     // When an invite expires, as iOS says it (RelativeNamed), and how long ago activity happened (RelativeAge).

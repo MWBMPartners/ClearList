@@ -45,7 +45,7 @@
     <string name="groups_page_share">Share Group</string>
     <string name="groups_page_other_items">Other items</string>
     <string name="groups_page_other_items_footer">Items added to the group itself, before it held lists.</string>
-    <string name="groups_page_activity">Group activity</string>
+    <string name="groups_page_activity">Activity</string>
     <string name="groups_page_remove_list">Remove from Group</string>
 
     <!-- Move to Group (§5.3 4). OWNER REVIEW. -->

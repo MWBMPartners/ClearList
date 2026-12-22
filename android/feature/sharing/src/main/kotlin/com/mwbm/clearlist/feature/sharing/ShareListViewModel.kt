@@ -132,6 +132,18 @@ public data class WatchCodeUi(
     val expiresAt: Instant? = null,
 )
 
+/** A list in a group this person owns: the group, or this list only? */
+public data class ShareGroupChoice(
+    val groupId: UUID,
+    val groupName: String,
+    val listName: String,
+)
+
+/** What Share opens with: [choice] first, or (null) the list's own sheet. */
+public data class ShareEntry(
+    val choice: ShareGroupChoice? = null,
+)
+
 /** What the Share List sheet draws (iOS `ShareListSheet`'s list, engine state and `@State`). */
 public data class ShareListState(
     /** False until the list has been read once. */
@@ -329,6 +341,26 @@ public class ShareListViewModel
                 loadSharedState()
             }
         }
+
+        /**
+         * What the share sheet opens with (iOS `ShareEntrySheet`, ViewsGroupPage.swift): null until the list has been read. A
+         * list in a group this person owns asks first which to share; anything else goes straight to the list.
+         */
+        public val entry: StateFlow<ShareEntry?> =
+            read
+                .filterNotNull()
+                .flatMapLatest { stored ->
+                    val list = stored.list
+                    val id = list?.takeIf { it.isGrouped }?.groupId
+                    if (list == null || id == null) {
+                        flowOf(ShareEntry())
+                    } else {
+                        store.observeList(id, scope).map { group ->
+                            val owned = group?.takeIf { it.isGroup && (!it.isSharedRemotely || it.shareRole == ShareRole.OWNER) }
+                            ShareEntry(owned?.let { ShareGroupChoice(it.id, it.name, list.name) })
+                        }
+                    }
+                }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
         /** The list's items, or a trip's plans in every stop (iOS: the trip's screen counts them for the sheet). */
         private val itemCount =
