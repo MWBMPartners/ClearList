@@ -79,12 +79,14 @@ type Labelled = { ref: string; text: string };
 /** What the model reads, placeholdered, and the map that restores its reply. */
 export type Sent = { command: string; records: Labelled[]; documents: Labelled[]; map: PiiMap };
 
-/** Lines cleaned as the inbox cleans a document's (hidden, control and direction characters removed), blank ones dropped. */
-const cleanLines = (text: string) => text.split(/\r\n|\r|\n|\f/u).map((l) => plain(l, Math.max(1, l.length))).filter((l) => l !== null).join("\n");
+/** A line cleaned as the inbox cleans a document's: hidden, control and direction characters removed. Null when blank. */
+const cleanLine = (line: string) => plain(line, Math.max(1, line.length));
+const cleanLines = (text: string) => text.split(/\r\n|\r|\n|\f/u).map(cleanLine).filter((l) => l !== null).join("\n");
 
 function seal(command: string, context: readonly ContextItem[], evidence: readonly Labelled[], knownNames?: readonly string[]): Sent {
-  // Each line of a record is marked, so a line another member wrote can't pass for the start of a record.
-  const record = (c: ContextItem) => [cleanText(c.title), ...c.lines.map((l) => `- ${cleanText(l)}`)].join("\n");
+  // Each line of a record is cleaned as a document's and marked, so a line another member wrote can't pass for the start of
+  // a record.
+  const record = (c: ContextItem) => [cleanLine(c.title) ?? "", ...c.lines.map(cleanLine).filter((l) => l !== null).map((l) => `- ${l}`)].join("\n");
   const { texts, map } = placeholderParts([cleanLines(command), ...context.map(record), ...evidence.map((e) => cleanLines(e.text))], { knownNames });
   return {
     command: texts[0], map,

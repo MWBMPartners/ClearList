@@ -295,3 +295,32 @@ test("a link made or removed touches the project's row once, stamped with who di
     assert.doesNotMatch((await import("node:fs")).readFileSync(new URL("../migrations/20261223100000_projects.sql", import.meta.url), "utf8"), /ADD TABLE/i);
   } finally { await f.db.close(); }
 });
+
+test("someone outside the project who deletes their own linked recipe leaves no trace of who they are on it", async () => {
+  const f = await projectsFixture();
+  try {
+    const stamp = async () => (await f.row("grocery_lists", J, "last_modified_by")).last_modified_by;
+    const [theirs, gails] = [id(601), id(602)];
+    await f.db.exec(`INSERT INTO recipes(id,author_id,title,is_public) VALUES ('${theirs}','${X}','Stranger soup',true),('${gails}','${GA}','Gail pie',true)`);
+    await f.link(O, J, "menu", { recipe: theirs });
+    await f.link(O, J, "menu", { recipe: gails });
+    assert.equal(await stamp(), O);
+    assert.equal((await f.attempt(X, `DELETE FROM recipes WHERE id='${theirs}' RETURNING id`)).rows.length, 1);
+    assert.equal((await f.stored(J)).length, 1, "the link went with the recipe");
+    assert.equal(await stamp(), null);
+    // A member of the project who does the same is named, as for any change of theirs.
+    assert.equal((await f.attempt(GA, `DELETE FROM recipes WHERE id='${gails}' RETURNING id`)).rows.length, 1);
+    assert.equal(await stamp(), GA);
+  } finally { await f.db.close(); }
+});
+
+test("a new link locks its target before the project, the order deleting the target takes them in, so neither waits for the other", async () => {
+  const f = await projectsFixture();
+  try {
+    // PGlite has one connection, so the order is read from the function; the race itself was run on a real server (SECURITY_PRIVACY.md).
+    const src = (await f.db.query("SELECT prosrc FROM pg_proc WHERE proname = 'clearlist_project_add_link'")).rows[0].prosrc;
+    const at = ["l.id = p_list FOR KEY SHARE", "r.id = p_recipe FOR KEY SHARE", "FOR NO KEY UPDATE"].map(x => src.indexOf(x));
+    assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], String(at));
+    assert.ok(src.indexOf("HINT = 'forbidden'") < at[0], "someone who isn't on the project locks nothing");
+  } finally { await f.db.close(); }
+});

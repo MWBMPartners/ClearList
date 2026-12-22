@@ -1,0 +1,98 @@
+// Undoing the two V2 migrations (supabase/ROLLOUT.md, "Undoing the two V2 migrations"): the SQL blocks are read from that
+// file and run as written.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { AI_GATEWAY_VERSION } from "./inbox-fixture.mjs";
+import { J, O, P, PROJECTS, projectsFixture } from "./projects-fixture.mjs";
+import { patch, sqlForPglite } from "./schema-fixture.mjs";
+
+const rollout = await readFile(new URL("../ROLLOUT.md", import.meta.url), "utf8");
+const block = name => {
+  const found = [...rollout.matchAll(/```sql\n([\s\S]*?)```/g)].map(m => m[1]).filter(sql => sql.startsWith(`-- ${name}\n`));
+  assert.equal(found.length, 1, name);
+  return found[0];
+};
+const COLUMNS = "('project_type','project_budget_minor','project_budget_currency')";
+/** Every function with its text and grants, table, column, constraint, index, trigger and policy in public; [without] the columns an undo leaves. */
+const shape = async (db, without = false) => (await db.query(`
+  SELECT 'f' AS k, p.oid::regprocedure::text || ' ' || md5(pg_get_functiondef(p.oid)) || ' ' || COALESCE(p.proacl::text, '') AS v FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind = 'f'
+  UNION ALL SELECT 'c', c.table_name || '.' || c.column_name || ' ' || c.data_type || ' ' || c.is_nullable || ' ' || COALESCE(c.column_default, '') FROM information_schema.columns c WHERE c.table_schema = 'public' ${without ? `AND c.column_name NOT IN ${COLUMNS}` : ""}
+  UNION ALL SELECT 'k', conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace = 'public'::regnamespace ${without ? "AND conname NOT LIKE 'grocery_lists_project_%'" : ""}
+  UNION ALL SELECT 'i', indexdef FROM pg_indexes WHERE schemaname = 'public'
+  UNION ALL SELECT 't', tgrelid::regclass || ' ' || tgname FROM pg_trigger WHERE NOT tgisinternal
+  UNION ALL SELECT 'p', tablename || ' ' || policyname FROM pg_policies WHERE schemaname = 'public'
+  UNION ALL SELECT 'g', key FROM clearlist_inbox_flags ORDER BY 1, 2`)).rows;
+/** The sections the export's own text names (one with no rows isn't in a reply), and that it still runs. */
+const named = async f => {
+  const r = await f.call(O, "clearlist_account_export", { p_limit: 1000 });
+  assert.ok(r.ok, r.message);
+  const src = (await f.db.query("SELECT prosrc FROM pg_proc WHERE proname = 'clearlist_account_export'")).rows[0].prosrc;
+  return ["ai_consents", "ai_spend", "project_links"].filter(x => src.includes(`['${x}'`));
+};
+const apply = (f, version) => f.db.exec(sqlForPglite(patch(version)));
+const refuses = (f, name, message) => assert.rejects(f.db.exec(block(name)), message);
+
+/** The world before both files, taken through steps 1 and 2. */
+async function applied() {
+  const f = await projectsFixture({ skip: [PROJECTS, AI_GATEWAY_VERSION] });
+  await f.db.exec("UPDATE grocery_lists SET layout = NULL WHERE layout = 'project'");
+  const before = await shape(f.db);
+  await f.db.exec(block("save: projects"));
+  await apply(f, PROJECTS);
+  const between = await shape(f.db);
+  await f.db.exec(block("save: gateway"));
+  await apply(f, AI_GATEWAY_VERSION);
+  return { f, before, between, both: await shape(f.db) };
+}
+
+test("the steps as written: the gateway's undo gives back the schema before it, then the projects' does, and both apply again", async () => {
+  const { f, before, between, both } = await applied();
+  try {
+    assert.deepEqual(await named(f), ["ai_consents", "ai_spend", "project_links"]);
+    await assert.rejects(f.db.exec(block("save: projects")), /duplicate key/);
+    await assert.rejects(f.db.exec(block("save: gateway")), /duplicate key/);
+    await f.db.exec("INSERT INTO clearlist_inbox_flags(key, state) VALUES ('purpose:assistant', 'off')");
+
+    await f.db.exec(block("undo: gateway"));
+    assert.deepEqual(await shape(f.db), between);
+    assert.deepEqual(await named(f), ["ai_spend", "project_links"]);
+    await refuses(f, "undo: gateway", /No saved functions/);
+
+    await f.db.exec(block("undo: projects"));
+    assert.deepEqual(await shape(f.db, true), before);
+    assert.deepEqual(await named(f), ["ai_spend"]);
+    await refuses(f, "undo: projects", /No saved functions/);
+
+    // Again, from the start.
+    await f.db.exec(block("save: projects"));
+    await apply(f, PROJECTS);
+    await f.db.exec(block("save: gateway"));
+    await apply(f, AI_GATEWAY_VERSION);
+    assert.deepEqual(await shape(f.db), both);
+    assert.deepEqual(await named(f), ["ai_consents", "ai_spend", "project_links"]);
+  } finally { await f.db.close(); }
+});
+
+test("an undo out of order, or with something to lose, stops and changes nothing", async () => {
+  const { f, both } = await applied();
+  try {
+    const same = async () => assert.deepEqual(await shape(f.db), both);
+    await refuses(f, "undo: projects", /Undo the gateway ledger first/);
+    await same();
+    await f.db.exec(`INSERT INTO clearlist_ai_consents(user_id, feature, version) VALUES ('${O}', 'assistant', 1)`);
+    await refuses(f, "undo: gateway", /The assistant has been used/);
+    await same();
+    await f.db.exec("DELETE FROM clearlist_ai_consents");
+    await f.db.exec(block("undo: gateway"));
+    await f.db.exec(`UPDATE grocery_lists SET layout = 'project' WHERE id = '${J}'`);
+    assert.ok((await f.link(O, J, "other", { list: P })).ok);
+    await refuses(f, "undo: projects", /Projects are in use/);
+    assert.equal((await f.stored(J)).length, 1);
+  } finally { await f.db.close(); }
+});
+
+test("the saved functions are closed to the apps", async () => {
+  const { f } = await applied();
+  try { for (const uid of [O, null]) assert.equal((await f.attempt(uid, "SELECT * FROM clearlist_rollout.saved")).code, "42501"); } finally { await f.db.close(); }
+});

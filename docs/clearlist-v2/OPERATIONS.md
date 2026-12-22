@@ -18,7 +18,7 @@ Migration `20261224100000_ai_gateway_ledger.sql` adds a second feature, `assista
 
 **The assistant needs all of these to run:** the flag on, the person's consent to the current version, limits above 0 in `clearlist_ai_feature_limits`, room under the shared daily and monthly caps, and the breaker closed. The limits ship as 0. Their values are the owner's decision.
 
-**Shared with the inbox:** the global caps and the breaker. The inbox's `pause:*` flags don't affect the assistant; its own flag does. Assistant spending uses up the same daily cap, so raise that cap, if at all, before turning the assistant on. The daily cost report counts every feature.
+**Shared with the inbox:** the global caps and the breaker. The inbox's `pause:*` flags don't affect the assistant; its own flag does. Assistant spending uses up the same caps, and when one is reached the inbox stops reading too. So set the assistant's own `daily_cap_pence` well below the shared daily cap before turning it on, for example at a quarter, and keep 31 times it below the shared monthly cap. The daily cost report counts every feature.
 
 **A stuck request** ends by itself after 10 minutes. The person gets the use back. The money stays counted at its worst case, because the call may have been billed.
 
@@ -31,7 +31,7 @@ Migration `20261224100000_ai_gateway_ledger.sql` adds a second feature, `assista
 ## Rollback
 Turning `clearlist.v2.shell` off restores V1's tabs at once. Phase 1 stores only preferences, so there is no data to roll back.
 
-Turning `purpose:assistant` off stops new assistant calls at once. The inbox carries on. To undo the inbox's move behind the boundary, redeploy the previous `inbox-worker`; it needs no database change, and the migration can stay.
+Turning `purpose:assistant` off stops new assistant calls at once. The inbox carries on. To undo the inbox's move behind the boundary, redeploy the previous `inbox-worker`; it needs no database change, and the migration can stay. To undo the two migrations as well, follow `supabase/ROLLOUT.md`, "Undoing the two V2 migrations". Its first steps run before the migrations are applied.
 
 ## Local checks
 The commands are in the repository's CLAUDE.md. Build output goes outside the repository.

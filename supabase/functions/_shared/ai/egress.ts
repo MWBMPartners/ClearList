@@ -6,8 +6,8 @@
 // reason, never with the text. Pure TypeScript: no network, no logs.
 
 import { MODEL_CATALOG } from "../inbox/cost.ts";
-import { detect, IBAN_LENGTHS, type PiiContext, type PiiKind, type Span } from "../pii/detect.ts";
-import { keyOf, LABELS, maskCard, neutralise, PiiMap, restore } from "../pii/tokenise.ts";
+import { detect, type PiiContext, type PiiKind, type Span } from "../pii/detect.ts";
+import { certain, placeholderAll, type PiiMap } from "../pii/tokenise.ts";
 import { CONTENT, type ContentClass, purposeOf, type PurposePolicy } from "./purposes.ts";
 
 export type OutgoingPart = { kind: "text" | "file" | "image"; media: string; data: string; title: string | null; context: string | null };
@@ -25,54 +25,13 @@ export type EgressReason =
  *  second reading of placeholdered text finds them by context alone, too often wrongly to refuse on. */
 const HARD: ReadonlySet<PiiKind> = new Set(["email", "phone", "card", "iban", "bank", "id", "dob", "ip"]);
 
-/** A span that can't be a false reading: the detector checked a card's or an IBAN's digits (and the country is one it
- *  knows), and an e-mail address has its "@". */
-const certain = (s: Span): boolean =>
-  s.kind === "card" || (s.kind === "email" && s.value.includes("@")) || (s.kind === "iban" && Object.hasOwn(IBAN_LENGTHS, s.value.slice(0, 2).toUpperCase()));
-
+const hard = (s: Span): boolean => HARD.has(s.kind);
 const residual = (text: string, mode: PurposePolicy["residual"]): boolean =>
-  detect(text).some((s) => mode === "strict" ? HARD.has(s.kind) : certain(s));
+  mode === "strict" ? detect(text, { wide: true }).some(hard) : detect(text).some(certain);
 
-const PASSES = 4;
-
-/** `texts` with every personal value a placeholder, numbered across all of them, and the one map that restores a reply.
- *  Placeholdering can bring two pieces of text together that then read as a value, so each text is read again until no
- *  hard kind is left; the egress check refuses what a few passes can't clear. */
-export function placeholderParts(texts: readonly string[], ctx: PiiContext = {}): { texts: string[]; map: PiiMap } {
-  const map = new PiiMap(), seen = new Map<string, string>(), counts = new Map<string, number>();
-  const place = (s: Span): string => {
-    if (s.kind === "card") return maskCard(s.value);
-    const key = keyOf(s.kind, s.value);
-    let placeholder = seen.get(key);
-    if (!placeholder) {
-      const label = LABELS[s.kind], n = (counts.get(label) ?? 0) + 1;
-      counts.set(label, n);
-      placeholder = `⟦${label}_${n}⟧`;
-      seen.set(key, placeholder);
-      // A later pass can take in an earlier placeholder: its own value is put back first. A secret is never restored.
-      if (s.kind !== "secret") map.set(placeholder, restore(s.value, map));
-    }
-    return placeholder;
-  };
-  const replaced = (text: string, spans: readonly Span[]): string => {
-    let out = "", at = 0;
-    for (const s of spans) { out += text.slice(at, s.start) + place(s); at = s.end; }
-    return out + text.slice(at);
-  };
-  return {
-    texts: texts.map((raw) => {
-      let text = neutralise(raw);
-      text = replaced(text, detect(text, ctx));
-      for (let i = 1; i < PASSES; i++) {
-        const left = detect(text, ctx).filter((s) => HARD.has(s.kind));
-        if (left.length === 0) break;
-        text = replaced(text, left);
-      }
-      return text;
-    }),
-    map,
-  };
-}
+/** `texts` as a strict purpose may send them: every personal value a placeholder, and no hard kind left. */
+export const placeholderParts = (texts: readonly string[], ctx: PiiContext = {}): { texts: string[]; map: PiiMap } =>
+  placeholderAll(texts, { ...ctx, wide: true }, hard);
 
 // ---------------------------------------------------------------- the check
 
@@ -100,6 +59,7 @@ export function checkEgress(purpose: unknown, out: Outgoing | null): EgressReaso
     || typeof out.maxTokens !== "number" || !Number.isSafeInteger(out.maxTokens) || out.maxTokens < 1 || out.maxTokens > policy.maxOutputTokens) return "egress_budget";
   if (!policy.prompts.some((p) => p.system === out.system && (p.schema === out.schema || jsonOf(p.schema) === JSON.stringify(out.schema)))) return "egress_prompt";
   if (!policy.instruction.test(out.instruction)) return "egress_prompt";
+  if (policy.residual === "strict" && residual(out.instruction, "strict")) return "egress_identifier";
   if (out.parts.length === 0) return "egress_content";
   const used = new Map<ContentClass, { parts: number; chars: number }>();
   for (const part of out.parts) {
