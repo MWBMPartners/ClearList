@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.data.inbox.FilingMemory
+import com.mwbm.clearlist.core.data.inbox.ListsAbout
 import com.mwbm.clearlist.core.featureslogic.Pantry
 import com.mwbm.clearlist.core.featureslogic.tags
 import com.mwbm.clearlist.core.model.ClearList
@@ -25,12 +27,14 @@ import java.util.UUID
  * The part of "Download My Data" that only this device holds (ClearList V2 G12; iOS `DeviceExport`, ServicesDeviceExport.swift):
  * the server's export has the rows it stores, but not the recipe library with its favourites, tags and notes, a personal
  * project's links, or anything on a list that was never uploaded. Recipes, projects with their tasks and links, planned meals,
- * what meal plans put on shopping lists, stay drafts, item details, what lists are for and what was noted at home, under iOS's keys, and which rows show another item. No other person's name is in it.
+ * what meal plans put on shopping lists, stay drafts, item details, what lists are for, what ClearList read them to be for and what was noted at home, under iOS's keys, and which rows show another item. No other person's name is in it.
  */
 public class DeviceExport(
     private val lists: SharedListStore,
     /** What an account noted at home ([PantryStore.entries]). */
     private val pantry: (scope: String) -> List<Pantry.Entry> = { emptyList() },
+    /** What an account's lists were read to be for ([FilingMemory.about]). */
+    private val about: (scope: String) -> ListsAbout? = { null },
     /** The recipes an account sees ([ListStore.recipes]). */
     private val saved: (scope: String) -> Flow<List<Recipe>>,
 ) {
@@ -49,7 +53,9 @@ public class DeviceExport(
         val stays = ArrayList<JsonElement>()
         val details = ArrayList<JsonElement>()
         val purposes = ArrayList<JsonElement>()
+        val readings = ArrayList<JsonElement>()
         val places = ArrayList<JsonElement>()
+        val about = about(scope)
         for (list in visible) {
             val items = lists.items(list.id, scope).sortedWith(compareBy({ it.sortOrder }, { it.id.toString() }))
             if (list.isProject || list.wasProject) {
@@ -85,6 +91,15 @@ public class DeviceExport(
                         put("purpose", purpose)
                     }
             }
+            about?.lists?.get(id(list.id))?.let { entry ->
+                readings +=
+                    buildJsonObject {
+                        put("list_id", id(list.id))
+                        put("list", list.name)
+                        put("read_as", entry.name)
+                        put("words", buildJsonArray { entry.words.forEach { add(it) } })
+                    }
+            }
             list.stayDraftJson?.takeIf { it.isNotEmpty() }?.let { draft ->
                 stays +=
                     buildJsonObject {
@@ -105,6 +120,7 @@ public class DeviceExport(
                 put("stay_drafts", JsonArray(stays))
                 put("item_details", JsonArray(details))
                 put("list_purposes", JsonArray(purposes))
+                put("list_readings", JsonArray(readings))
                 put("item_places", JsonArray(places))
                 put(
                     "pantry",

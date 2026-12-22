@@ -703,7 +703,7 @@ public object ListPurpose {
      * The words worth comparing, each once, in order: plain, without English plurals, short words or bare numbers. A script
      * with no spaces is cut into pairs, so a shared part of a word is found.
      */
-    internal fun words(text: String?): List<String> {
+    public fun words(text: String?): List<String> {
         val all = DestinationSuggest.words(text).filter { it !in DestinationSuggest.FILLER }.flatMap(::pieces)
         return all
             .filter { word ->

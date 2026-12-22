@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
+import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ErrorText
@@ -84,6 +85,8 @@ class ClearlistApp : Application() {
     // Built when first used: the foreground poll and an upload's end read the state, and apply what is approved.
     @Inject lateinit var inboxStore: Lazy<InboxStore>
 
+    @Inject lateinit var listAbout: Lazy<ListAboutReader>
+
     @Inject lateinit var inboxOriginals: Lazy<InboxOriginals>
 
     @Inject lateinit var auth: AuthClient
@@ -128,7 +131,11 @@ class ClearlistApp : Application() {
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_START) {
                     // Off, only the outbox is sent (iOS `foregroundIfEnabled`).
-                    scope.launch { inboxStore.get().foreground(smartFilingOn = InboxSmartFiling.isEnabled(settings)) }
+                    scope.launch {
+                        inboxStore.get().foreground(smartFilingOn = InboxSmartFiling.isEnabled(settings))
+                        // Nothing unless the person turned on Learn What My Lists Are For.
+                        listAbout.get().run()
+                    }
                     // A timer whose alarm Android held back is announced, and a day-old session goes.
                     cooking.get().restore()
                 }

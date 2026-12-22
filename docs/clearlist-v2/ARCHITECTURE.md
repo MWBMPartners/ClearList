@@ -244,7 +244,7 @@ The trip hub needed five things. Three small columns hold what nothing did (migr
 ## A12. Understanding anything
 From the owner's addendum (UNI-01 to UNI-10). One general path takes any capture; the specialist readers become helpers on it. A new kind of thing needs no code.
 
-**One reading, then a helper if it is worth it.** When the page's own markup, the provider or plain rules settle an item, nothing changes and no model is asked. Otherwise one `understand` call replaces today's "which of six kinds is it?" call. Its answer describes up to five subjects and may name a helper (booking, receipt, recipe, shopping list, invoice, link). Only then does the helper's own reading run, so the limit stays at two calls, as today. An answer that names no helper is saved from the description alone. The same capture, schema, model and policy version reuse the stored answer.
+**One reading, then a helper if it is worth it.** When the page's own markup, the provider or plain rules settle an item, nothing changes and no model is asked. Otherwise one `understand` call replaces today's "which of six kinds is it?" call. Its answer describes up to five subjects and may name a helper (booking, receipt, recipe, shopping list, invoice, link). Only then does the helper's own reading run, so the limit stays at two calls, as today. An answer that names no helper is saved from the description alone. One exception: when it prints the reference of a booking the same person saved from an earlier capture, the booking reader runs as if it had been named, because a change to a booking often says nothing else that reads like one. The same capture, schema, model and policy version reuse the stored answer.
 
 As built (22 December, `_shared/inbox/understand.ts`, `router.ts`):
 

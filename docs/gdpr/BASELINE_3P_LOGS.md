@@ -13,7 +13,7 @@ Every message is a fixed string or carries only a code, a status, a class name o
 | `_shared/http.ts` | 1 | "Unhandled error:" and the error's class name |
 | `_shared/inbox/kick.ts` | 1 | `{fn, outcome}`: sent, unconfigured, failed:status |
 | `_shared/inbox/submit.ts` | 3 | SQLSTATE through `logCode`; error class name; "kick failed" |
-| `assistant/handler.ts` | 1 | `{fn, event, purpose, policy, outcome, calls, ms}`: our own codes, a count and a time; never the question, a record or the answer |
+| `assistant/handler.ts` | 2 | `{fn, event, purpose, policy, outcome, calls, ms}`: our own codes, a count and a time; never the question, a record or the answer |
 | `delete-account/handler.ts` | 1 | fixed text (no provider body, nonce or token) |
 | `fx/frankfurter.ts`, `fx/handler.ts` | 5, 1 | "FX upstream failed: timeout/network/http N/invalid"; "FX reservation failed" |
 | `inbox-api/handler.ts` | 3 | `{fn, status, code}` (our own error code); error class name; "kick failed" |

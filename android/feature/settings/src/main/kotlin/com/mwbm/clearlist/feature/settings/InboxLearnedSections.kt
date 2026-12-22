@@ -81,10 +81,14 @@ internal class InboxLearnedViewModel
 
         private fun filing(): FilingState {
             val memory = store.filing()
+            val about = memory.about
             return FilingState(
                 memory.learned(store.learnedToday()).map { it to memory.words(it) },
                 memory.rules,
                 keptUnder,
+                targets.mapNotNull { list ->
+                    about?.words(list.id, list.name)?.takeIf { it.isNotEmpty() }?.let { AboutWords(list.id, list.name, it) }
+                },
                 containers,
                 targets,
                 !memory.isEmpty,
@@ -102,6 +106,7 @@ internal class InboxLearnedViewModel
                     keptUnder = emptyList()
                     publish()
                 },
+                changeAbout = { store.filing().changeAbout(it).also { publish() } },
                 forgetWords = { items ->
                     store.filing().forgetKeptUnder(items)
                     keptUnder = keptUnder.filterNot { it.items == items }
