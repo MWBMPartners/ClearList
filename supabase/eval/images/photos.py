@@ -35,7 +35,8 @@ def fetch():
     os.makedirs(RAW, exist_ok=True)
     saved = os.path.join(RAW, "candidates.json")
     found, failures = json.load(open(saved)) if os.path.exists(saved) else [], 0
-    for term in [t for t in TERMS if t not in {f["term"] for f in found}]:
+    asked = os.environ.get("TERMS_AFTER")
+    for term in [t for t in TERMS[TERMS.index(asked) + 1 if asked else 0:] if t not in {f["term"] for f in found}]:
         if len(found) >= 135:
             break
         query = urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 30, "gsrsearch": f"{term} filetype:bitmap" + (" haswbstatement:P275=Q6938433" if TERMS.index(term) % 3 else ""), "prop": "imageinfo", "iiprop": "url|extmetadata|mime", "iiurlwidth": 960})

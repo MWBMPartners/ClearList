@@ -76,7 +76,7 @@ function plan() {
       const c = rng(`${seed}/contact/${s.id}`), first = c.pick(["Delia", "Piet", "Anouk", "Sten", "Rhea", "Cosmo", "Tamsin"]), last = c.pick(["Ambler", "Gaunt", "Pask", "Varley", "Jessop", "Ormsby"]);
       const extra = c.pick([
         [`Contact: {name:${first} ${last}}`, `Mobile: {phone:07700 900${c.int(100, 999)}}`], [`Questions? {email:${first.toLowerCase()}.${last.toLowerCase()}@example.com}`],
-        [`Name: {name:${first} ${last}}`, `Address: {address:${c.int(1, 98)} Harebell Road}, {postcode:ZZ${c.int(1, 9)} ${c.int(1, 9)}QT}`], [`Paid by card {card:4242 4242 4242 4242}`],
+        [`Name: {name:${first} ${last}}`, `Address: {address:${c.int(1, 98)} Harebell Road}, {postcode:WE${c.int(1, 9)} ${c.int(1, 9)}QT}`], [`Paid by card {card:4242 4242 4242 4242}`],
         [`Call ${first} on {phone:01632 960${c.int(100, 999)}}`, `{email:${first.toLowerCase()}@example.org}`], [`Customer: {name:${first} ${last}}`, `Customer ref {ref:CU-${c.int(10000, 99999)}}`],
       ]);
       s.items[0] = { ...s.items[0], lines: [...s.items[0].lines, ...extra] };

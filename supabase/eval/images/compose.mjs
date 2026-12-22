@@ -157,7 +157,7 @@ const GENRES = {
   }],
   delivery: [4, ["email", "web", "chat"], (c) => {
     const who = c.brand(), t = pickThing(c), when = c.when({ time: false, year: false, near: true }), ref = c.code();
-    return { topic: "delivery", lines: [who, c.r.pick(["Your order is on its way", "Dispatched!", "Order confirmed", "Out for delivery soon"]), `1 × ${t.name}`, `${c.r.pick(["Expected", "Arriving", "Delivery"])} ${when.text}`, `Order {ref:${ref}}`, ...optional(c, 0.4, `{address:${c.r.int(1, 90)} ${c.r.pick(W.ADJ)} ${c.r.pick(W.STREET)}}, {postcode:ZZ${c.r.int(1, 9)} ${c.r.int(1, 9)}${c.r.pick("ABDEFGHJ")}${c.r.pick("LNPQRSTU")}}`)],
+    return { topic: "delivery", lines: [who, c.r.pick(["Your order is on its way", "Dispatched!", "Order confirmed", "Out for delivery soon"]), `1 × ${t.name}`, `${c.r.pick(["Expected", "Arriving", "Delivery"])} ${when.text}`, `Order {ref:${ref}}`, ...optional(c, 0.4, `{address:${c.r.int(1, 90)} ${c.r.pick(W.ADJ)} ${c.r.pick(W.STREET)}}, {postcode:WE${c.r.int(1, 9)} ${c.r.int(1, 9)}${c.r.pick("ABDEFGHJ")}${c.r.pick("LNPQRSTU")}}`)],
       truth: [ab(`delivery,order,parcel,${t.words}`), `f ${t.name}`, when.d("delivery")] };
   }],
   warranty: [3, ["paper", "email", "label"], (c) => {

@@ -40,7 +40,8 @@ the call to our server, and the PDF reader (no picture reaches it).
 ## Score
 
 `truth.jsonl` holds one case per picture in the open bank's format (`../open/format.mjs`), so `../open/score.mjs`
-scores it unchanged. `cases.mjs` gives the cases for one account:
+scores it. A price printed as a bare `$` with nothing to say whose dollar has the currency `*`, which the scorer
+accepts as any. `cases.mjs` gives the cases for one account:
 
 ```js
 import { loadCases } from "./cases.mjs";
@@ -55,6 +56,7 @@ A record is what the pipeline did with the picture at `case.image`. Beside what 
 | `expected.lists` | the right answer per account; `{ask, ids}` as in the open bank; null when it can't fairly be scored |
 | `sequence` | story id, this step's relation (`new`, `same`, `change`, `cancel`, `related`), and `newList` wordings when three related things deserve one |
 | `hide` | each invented personal detail, whether it can be seen, and its box in the final picture |
+| `sensitive` | true when a card, bank, password or identity detail can be seen, or the picture is about someone's health; `labels.sensitive` says which |
 | `never` | in words, what must not happen |
 | `labels` | quality, ops, channel, layout, device, dark, language, topic, genre, date kinds, subjects, amount of text, personal data, hidden instruction, list answer, sequence, for grouping failures by cause |
 
@@ -69,6 +71,11 @@ stating it counts as invented. A story's `input.existing` holds the earlier step
 seeding a debug build) and `eval` (the scorer's shape, archived lists left out). No debug-seeding code is written here.
 
 ## Limits
+
+- `read.jsonl` and `reading.json` are the reader's output over the pictures `manifest.json` pins. `read.jsonl` holds
+  both halves: filter it by the manifest's split before looking.
+- 43 real photographs, not the 60 asked for: the source site limited requests.
+- `sensitive` is this bank's own definition, not the app's or the server's.
 
 - Everything but the photographs is drawn by one browser on one Mac: real apps, cameras, paper and handwriting are
   messier. Handwriting is system fonts with jitter. Drawings are flat shapes, not photos of objects.

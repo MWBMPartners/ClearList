@@ -171,7 +171,7 @@ Bring your staff card {id:ST-004417}
 === h220 en GB renewal paper,screenphoto
 Wrenmouth Railcard Office
 Dear {name:Mrs Philippa Gaunt}
-{address:3 Lantern Mews}, {postcode:ZZ1 9RW}
+{address:3 Lantern Mews}, {postcode:WE1 9RW}
 Your Two Together card expires 9 February 2027
 Renew for £35
 NI reference {id:QQ 12 34 56 C}
@@ -254,7 +254,7 @@ Backup code {secret:8H2K-99QD}
 === h228 en GB parcel parcel,photo
 RETURNS LABEL
 From: {name:D. Ambler}
-{address:22 Cinder Lane}, Wrenmouth {postcode:ZZ2 7BT}
+{address:22 Cinder Lane}, Wrenmouth {postcode:WE2 7BT}
 RMA {ref:RMA-55120}
 Drop off within 14 days
 +ab return|parcel|label

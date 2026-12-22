@@ -65,7 +65,9 @@ test("every truth holds together", () => {
         assert.ok(list, `${c.id}: ${account} has no list ${id}`);
         assert.ok(!list.archived && list.access !== "view", `${c.id}: ${id} can't be filed into`);
       }
-      assert.equal(want.ask, want.ids.length > 1, c.id);
+      // Two places it could go means asking; a picture nobody can be sure of may offer just one.
+      if (want.ids.length > 1) assert.ok(want.ask, c.id);
+      if (want.ask) assert.ok(want.ids.length, c.id);
     }
     for (const x of c.input.existing) assert.ok(ids.has(x.id), c.id);
     if (c.expected.match && !["new", "ask"].includes(c.expected.match)) assert.ok(c.input.existing.some((x) => x.id === c.expected.match), c.id);

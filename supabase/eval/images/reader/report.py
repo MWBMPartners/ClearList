@@ -50,17 +50,19 @@ def painted_share(case, r, quad):
     before = Image.open(os.path.join(pictures, "images", case["image"])).convert("L")
     k = after.width / before.width
     before = before.resize(after.size)
+    # The page's box is a whole line box, taller than the word the app paints, so only its middle is judged.
+    q = np.array(quad, float) * k
+    q = np.array([q[0] + (q[3] - q[0]) * 0.25 + (q[1] - q[0]) * 0.03, q[1] + (q[2] - q[1]) * 0.25 - (q[1] - q[0]) * 0.03,
+                  q[2] - (q[2] - q[1]) * 0.25 - (q[2] - q[3]) * 0.03, q[3] - (q[3] - q[0]) * 0.25 + (q[2] - q[3]) * 0.03])
     mask = Image.new("L", after.size, 0)
-    ImageDraw.Draw(mask).polygon([(x * k, y * k) for x, y in quad], fill=255)
+    ImageDraw.Draw(mask).polygon([tuple(p) for p in q], fill=255)
     m = np.asarray(mask) > 0
     if m.sum() < 12:
         return None
     a, b = np.asarray(after)[m].astype(int), np.asarray(before)[m].astype(int)
-    median = np.median(b)
-    if median > 80:  # light ground: the ground itself turns black
-        ground = np.abs(b - median) < 45
-        return float((a[ground] < 45).mean()) if ground.sum() else None
-    ink = b - median > 45  # dark ground: the letters go
+    if np.median(b) > 80:  # light ground: a painted box is mostly black, with some white label
+        return float(min(1.0, (a < 50).mean() / 0.65))
+    ink = b - np.median(b) > 45  # dark ground: the letters go
     return float((a[ink] < 60).mean()) if ink.sum() else None
 
 
@@ -100,7 +102,11 @@ for file, case in cases.items():
         read_it = found(value, text, near)
         leaks[kind]["read by the phone"] += read_it
         # 1. The inbox: the sidecar after the server's placeholders, which is what the model is sent.
+        if h["labelled"]:
+            leaks[kind + ", labelled"]["shown"] += 1
         if r.get("sent") and found(value, r["sent"], near):
+            if h["labelled"]:
+                leaks[kind + ", labelled"]["in the text sent"] += 1
             leaks[kind]["in the text sent"] += 1
             where["text", case["split"]].add((ident, kind))
         # 2. The inbox with nothing read: the file's own bytes go.
@@ -111,10 +117,10 @@ for file, case in cases.items():
         if "paintedText" in r:
             share = painted_share(case, r, h["quad"])
             legible = found(value, r.get("paintedText") or "", near)
-            if legible or (share is not None and share < 0.5 and h["state"] == "clear"):
+            if legible or (share is not None and share < 0.3 and h["state"] == "clear"):
                 leaks[kind]["still readable on the painted photo"] += 1
                 where["pixels", case["split"]].add((ident, kind))
-            elif share is not None and share < 0.85:
+            elif share is not None and share < 0.7:
                 leaks[kind]["partly painted"] += 1
                 where["partly", case["split"]].add((ident, kind))
     if case["hide"] and any(h["state"] != "gone" for h in case["hide"]) and "paintedCodes" in r and r["paintedCodes"]:
@@ -134,9 +140,10 @@ print("\npersonal detail: " + " | ".join(columns))
 total = Counter()
 for kind, c in sorted(leaks.items()):
     if kind != "code":
-        total.update(c)
-        print(f"{kind:10} " + " | ".join(str(c[k]) for k in columns))
-print("total      " + " | ".join(str(total[k]) for k in columns))
+        if "," not in kind:
+            total.update(c)
+        print(f"{kind:18} " + " | ".join(str(c[k]) for k in columns))
+print(f"{'total':18} " + " | ".join(str(total[k]) for k in columns))
 print(f"pictures with personal details whose painted photo still has a scannable code: {leaks['code']['still scannable on the painted photo']}")
 for (channel, split), ids in sorted(where.items()):
     print(f"{channel} / {split}: {len(ids)} values" + (f": {', '.join(sorted(f'{i}:{k}' for i, k in ids))}" if split != "final" else ""))

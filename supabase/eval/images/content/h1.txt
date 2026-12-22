@@ -669,7 +669,7 @@ SPRINT 14
 Your parcel is on the way
 Order {ref:HB-992-04117}
 Expected Wednesday 30 December
-Delivering to {address:14 Teasel Close}, {postcode:ZZ3 4QD}
+Delivering to {address:14 Teasel Close}, {postcode:WE3 4QD}
 +ab delivery|parcel|order
 +f parcel
 +d --12-30 delivery R @Wednesday 30 December
@@ -677,7 +677,7 @@ Delivering to {address:14 Teasel Close}, {postcode:ZZ3 4QD}
 RECORDED DELIVERY
 To: {name:Ms Orla Penrose}
 {address:14 Teasel Close}
-Gullhaven {postcode:ZZ3 4QD}
+Gullhaven {postcode:WE3 4QD}
 Tracking {ref:RD 5512 0937 4GB}
 Do not bend
 +ab parcel|delivery|label|package
