@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import com.mwbm.clearlist.core.featureslogic.HomeMealFact
+import com.mwbm.clearlist.core.featureslogic.HomeRecipeFact
 import com.mwbm.clearlist.core.featureslogic.HomeTripFact
 import com.mwbm.clearlist.core.featureslogic.WidgetItemSnapshot
 import org.junit.Assume.assumeTrue
@@ -164,6 +165,27 @@ class DashboardScreenshotTest(
         }
         compose.mainClock.advanceTimeBy(2_000)
         compose.captureRoot("src/test/screenshots/dashboard/home-new-${if (dark) "dark" else "light"}.png")
+    }
+
+    /** "Cook it again" (home-cook-again-<style>-<mode>.png). */
+    @Test
+    fun cookAgain() {
+        val now = Instant.parse("2026-12-23T10:00:00Z")
+        val facts = HomeFeedFacts(recipes = listOf(HomeRecipeFact("r", "Lemon lentil soup", now.minus(Duration.ofDays(42)))))
+        compose.setContentForCapture {
+            ClearlistTheme(style = style, darkMode = dark) {
+                DashboardFrame(
+                    DashboardState(facts, HomeFeedPrefs().show(HomeSection.PINNED, false), now = now, loaded = true),
+                    HomeSamples.state(),
+                    DashboardActions(),
+                    quickAdd = null,
+                    tabBar = {},
+                    zone = ZoneId.of("Europe/London"),
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.captureRoot("src/test/screenshots/dashboard/home-cook-again-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     companion object {

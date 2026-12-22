@@ -147,6 +147,8 @@ class ShellViewModel
          * notification is waiting to open something, which the Lists tab does.
          */
         fun launchTab(): ShellTab {
+            // "Show today" wins over the chosen start screen.
+            if (v2Switch.isOn && settings[AppSetting.OPEN_TODAY]) return ShellTab.HOME
             val waiting =
                 settings[AppSetting.OPEN_LIST_ID].isNotEmpty() ||
                     settings[AppSetting.OPEN_RECEIPT_SCANNER] ||
@@ -175,9 +177,18 @@ class ShellViewModel
         val openInboxLink: StateFlow<Boolean> =
             settings.flow(AppSetting.OPEN_INBOX).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_INBOX])
 
+        /** `clearlist://today` asked for V2's Home. */
+        val openToday: StateFlow<Boolean> =
+            settings.flow(AppSetting.OPEN_TODAY).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_TODAY])
+
         /** A group's page `clearlist://group` asked for (its lowercase id). */
         val openGroupId: StateFlow<String> =
             settings.flow(AppSetting.OPEN_GROUP_ID).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_GROUP_ID])
+
+        /** `clearlist://ask`: the words for Ask's field, never sent by being there. */
+        val askLink: StateFlow<String?> get() = router.askRequest
+
+        fun askLinkHandled() = router.askHandled()
 
         /** Forgets a widget link's request once the shell has acted on it (each opens once). */
         fun widgetLinkHandled(setting: AppSetting<*>) {

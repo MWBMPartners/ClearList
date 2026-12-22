@@ -174,4 +174,38 @@
     <string name="groups_home_project_summary" tools:ignore="PluralsCandidate">%1$s · %2$d of %3$d done</string>
     <!-- ViewsGroupPage.swift:80 -->
     <string name="groups_page_new_project">New project in this group</string>
+
+    <!-- The Groups tab's actions on a group (ViewsGroupActions.swift:35-136). OWNER REVIEW. -->
+    <!-- ViewsGroupsHomeView.swift:182 -->
+    <string name="groups_action_more">More for %1$s</string>
+    <!-- ViewsGroupActions.swift:35 -->
+    <string name="groups_action_colour">Change Colour…</string>
+    <!-- ViewsGroupActions.swift:36 -->
+    <string name="groups_action_rename">Rename…</string>
+    <!-- ViewsGroupActions.swift:37 -->
+    <string name="groups_action_people">People and Sharing</string>
+    <!-- ViewsGroupActions.swift:37 -->
+    <string name="groups_action_share">Share Group</string>
+    <!-- ViewsGroupActions.swift:38 -->
+    <string name="groups_action_archive">Archive…</string>
+    <!-- ViewsGroupActions.swift:39 -->
+    <string name="groups_action_leave">Leave Group…</string>
+    <!-- ViewsGroupActions.swift:84 -->
+    <string name="groups_action_rename_title">Rename Group</string>
+    <!-- ViewsGroupActions.swift:86 -->
+    <string name="groups_action_save">Save</string>
+    <!-- ViewsGroupActions.swift:103 -->
+    <string name="groups_action_archive_title">Archive “%1$s”?</string>
+    <!-- ViewsGroupActions.swift:104 -->
+    <string name="groups_action_archive_confirm">Archive</string>
+    <!-- ViewsGroupActions.swift:115 -->
+    <string name="groups_action_leave_title">Leave “%1$s”?</string>
+    <!-- ViewsGroupActions.swift:116 -->
+    <string name="groups_action_leave_confirm">Leave Group</string>
+    <!-- ViewsGroupActions.swift:125 -->
+    <string name="groups_action_delete_keep">Delete Group, Keep Lists</string>
+    <!-- ViewsGroupActions.swift:135 -->
+    <string name="groups_action_failed_title">Couldn\'t Do That</string>
+    <!-- ViewsGroupActions.swift:136 -->
+    <string name="groups_action_ok">OK</string>
 </resources>

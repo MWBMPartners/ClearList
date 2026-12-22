@@ -6,7 +6,9 @@ import com.mwbm.clearlist.core.featureslogic.BookingEdit
 import com.mwbm.clearlist.core.featureslogic.BookingFieldChange
 import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.featureslogic.StayCost
+import com.mwbm.clearlist.core.featureslogic.StayPlan
 import com.mwbm.clearlist.core.featureslogic.StayPlanNames
+import com.mwbm.clearlist.core.featureslogic.StayPlanner
 import com.mwbm.clearlist.core.featureslogic.StayTravel
 import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
 import com.mwbm.clearlist.core.featureslogic.TripCopyCounts
@@ -20,8 +22,6 @@ import com.mwbm.clearlist.core.featureslogic.TripHubStep
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import java.util.Locale
-import kotlin.math.ceil
-import kotlin.math.max
 
 /**
  * The words and small decisions of V2's trip screens (P7-1 to P7-4): what the hub, a booking's changes, a trip copy and the
@@ -303,6 +303,7 @@ internal class TripHubText(
             when (reason) {
                 "tooFewNights" -> R.string.stay_no_nights
                 "tooFewBases" -> R.string.stay_no_bases
+                "minNights" -> R.string.stay_no_min_nights
                 else -> R.string.stay_no_bookings
             },
         )
@@ -319,11 +320,80 @@ internal class TripHubText(
                     "fewerUnknownLegs" -> R.string.stay_why_unknown
                     "fewerLeftOut" -> R.string.stay_why_left_out
                     "cheaper" -> R.string.stay_why_cheaper
+                    "fewerLongJourneys" -> R.string.stay_why_long_journeys
+                    "lessWaiting" -> R.string.stay_why_waiting
                     else -> null
                 }?.let { id -> text(id) }
             }
         return text(R.string.stay_option_suggested, words.joinToString(", "))
     }
+
+    fun behind(reasons: List<String>): String {
+        val words =
+            reasons.mapNotNull {
+                when (it) {
+                    "moreTravel" -> R.string.stay_behind_travel
+                    "moreTransfers" -> R.string.stay_behind_transfers
+                    "moreUnknownLegs" -> R.string.stay_behind_unknown
+                    "moreLeftOut" -> R.string.stay_behind_left_out
+                    "moreLongJourneys" -> R.string.stay_behind_long_journeys
+                    "moreWaiting" -> R.string.stay_behind_waiting
+                    "dearer" -> R.string.stay_behind_dearer
+                    "moreStays" -> R.string.stay_behind_stays
+                    else -> null
+                }?.let { id -> text(id) }
+            }
+        return text(R.string.stay_behind, words.joinToString(", "))
+    }
+
+    fun leftOut(
+        name: String,
+        reason: String,
+    ): String =
+        text(
+            R.string.stay_left_out_line,
+            name,
+            text(
+                when (reason) {
+                    "openingHours" -> R.string.stay_left_out_hours
+                    "tooLong" -> R.string.stay_left_out_long
+                    "outsideTrip" -> R.string.stay_left_out_day
+                    else -> R.string.stay_left_out_room
+                },
+            ),
+        )
+
+    fun ruledOut(
+        name: String,
+        nights: Int,
+    ): String = text(R.string.stay_ruled_out, name, nights(nights))
+
+    /** The journeys over the limit, the waiting at changes of place and what nobody typed. */
+    fun checks(plan: StayPlan): List<String> =
+        buildList {
+            if (plan.longJourneys > 0) add(plural(R.plurals.stay_long_journeys, plan.longJourneys))
+            if (plan.waitingMinutes > 0) add(text(R.string.stay_waiting, duration(plan.waitingMinutes)))
+            val missing =
+                plan.notChecked.mapNotNull {
+                    when (it) {
+                        "openingHours" -> R.string.stay_check_hours
+                        "minNights" -> R.string.stay_check_min_nights
+                        "checkTimes" -> R.string.stay_check_times
+                        "longJourney" -> R.string.stay_check_longest
+                        else -> null
+                    }?.let { id -> text(id) }
+                }
+            if (missing.isNotEmpty()) add(text(R.string.stay_not_checked, missing.joinToString(", ")))
+        }
+
+    fun mode(word: String): String =
+        text(
+            when (word) {
+                "walk" -> R.string.stay_mode_walk
+                "drive" -> R.string.stay_mode_drive
+                else -> R.string.stay_mode_transit
+            },
+        )
 
     fun refusal(reason: String?): String =
         text(
@@ -364,9 +434,6 @@ internal class TripHubText(
     companion object {
         private val TIME = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
 
-        /** `StayPlanner`'s longest journey. */
-        private const val MAX_TRAVEL_MINUTES = 100_000.0
-
         /** The trip's bookings in date order; a stay's check-out is left to its check-in. */
         fun bookings(plans: List<TripHubPlan>): List<Booking> {
             val booked = plans.filter { it.booking || !it.bookingRef.isNullOrEmpty() }
@@ -397,10 +464,11 @@ internal class TripHubText(
             return Typed(TripHubMoney(minor, currency))
         }
 
-        /** A travel time guessed from the straight-line distance: the quicker of walking and a ride. Never stored. */
-        fun estimatedMinutes(meters: Double): Int {
-            val road = max(meters, 0.0) * 1.3
-            return minOf(ceil(road / 80), 5 + ceil(road / 333), MAX_TRAVEL_MINUTES).toInt()
+        /** "9:00" or "15.30" as typed, made "09:00" and "15:30"; null when it isn't a time. */
+        fun clock(typed: String): String? {
+            val trimmed = typed.trim().replace('.', ':')
+            val text = if (trimmed.length == 4) "0$trimmed" else trimmed
+            return text.takeIf { StayPlanner.clock(it) != null }
         }
 
         /**
@@ -456,3 +524,10 @@ internal data class ChangeRow(
     val change: BookingFieldChange,
     val state: ChangeState,
 )
+
+/** A stored cancel-by date in the hub's words as of [at], for its reminder; null when there is none this app can read. */
+public fun tripCancelByWords(
+    resources: Resources,
+    stored: String,
+    at: Long,
+): String? = TripHubText(resources).cancelBy(stored, at)

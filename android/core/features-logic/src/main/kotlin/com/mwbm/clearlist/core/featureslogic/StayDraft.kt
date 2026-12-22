@@ -25,6 +25,10 @@ public data class StayDraft(
     val stays: List<Stay> = emptyList(),
     /** How many minutes of visits fit in a day; null is the planner's own. */
     val dayMinutes: Int? = null,
+    /** How people travel, a [TravelMode] word; null when not said. */
+    val mode: String? = null,
+    /** The longest comfortable walk or journey, in minutes. */
+    val longest: Int? = null,
 ) {
     /** A plan of the trip to plan around. */
     public data class Activity(
@@ -36,6 +40,9 @@ public data class StayDraft(
         val minutes: Int? = null,
         /** 1 (if there's time) to 3 (must see); null reads as 2. */
         val priority: Int? = null,
+        /** Opening hours the person typed, "HH:MM", the same every day. */
+        val opens: String? = null,
+        val closes: String? = null,
     )
 
     /** A place to stay the person added. */
@@ -48,6 +55,10 @@ public data class StayDraft(
         val zone: String? = null,
         /** A night's price, as the person typed it. */
         val price: StayPrice? = null,
+        /** "HH:MM", as the person typed them. */
+        val checkIn: String? = null,
+        val checkOut: String? = null,
+        val minNights: Int? = null,
     )
 
     /** A travel time the person typed. */
@@ -90,6 +101,8 @@ public data class StayDraft(
                     "v" to RecipeJson.int(VERSION),
                     "id" to RecipeJson.Str(id),
                     "dayMinutes" to dayMinutes?.let(RecipeJson::int),
+                    "longest" to longest?.let(RecipeJson::int),
+                    "mode" to RecipeJson.string(mode),
                     "activities" to
                         array(activities) {
                             RecipeJson.obj(
@@ -97,6 +110,8 @@ public data class StayDraft(
                                 "day" to RecipeJson.string(it.day),
                                 "minutes" to it.minutes?.let(RecipeJson::int),
                                 "priority" to it.priority?.let(RecipeJson::int),
+                                "opens" to RecipeJson.string(it.opens),
+                                "closes" to RecipeJson.string(it.closes),
                             )
                         },
                     "bases" to
@@ -110,6 +125,9 @@ public data class StayDraft(
                                 "zone" to RecipeJson.string(it.zone),
                                 "price" to it.price?.let { price -> RecipeJson.Num(price.minor.toString()) },
                                 "currency" to RecipeJson.string(it.price?.currency),
+                                "checkIn" to RecipeJson.string(it.checkIn),
+                                "checkOut" to RecipeJson.string(it.checkOut),
+                                "minNights" to it.minNights?.let(RecipeJson::int),
                             )
                         },
                     "legs" to
@@ -138,6 +156,10 @@ public data class StayDraft(
                 activities.size <= MAX_ACTIVITIES &&
                 distinct(activities.map { it.item }) &&
                 activities.all { isDay(it.day) && (it.minutes ?: 0) in 0..1440 && (it.priority ?: 1) in 1..3 } &&
+                activities.all { isClock(it.opens) && isClock(it.closes) } &&
+                bases.all { isClock(it.checkIn) && isClock(it.checkOut) && (it.minNights ?: 1) in 1..StayLimits().maxNights } &&
+                (mode == null || TravelMode.fromRaw(mode) != null) &&
+                (longest ?: 1) in 1..1440 &&
                 bases.size <= MAX_BASES &&
                 distinct(bases.map { it.id }) &&
                 bases.all { it.name.isNotEmpty() && isPoint(it.lat, it.lng) && isPrice(it.price) } &&
@@ -149,8 +171,30 @@ public data class StayDraft(
                 (dayMinutes ?: 1) in 1..1440
 
     /**
-     * What to give [StayPlanner]. [estimates] are travel times the app worked out (kind "estimated"); one the person typed
-     * wins, and a pair in neither stays unknown.
+     * Guesses from straight-line distances between every two of the bases, the chosen activities and the stays already
+     * booked that have a point.
+     */
+    public fun estimates(trip: StayTrip): List<StayLeg> {
+        val chosen = activities.map { it.item }.toSet()
+        val points = bases.map { it.id to TravelPoint(it.lat, it.lng) }.toMutableList()
+        for (plan in trip.plans) {
+            if (plan.id in chosen && !plan.cancelled && plan.lat != null && plan.lng != null) {
+                points += plan.id to TravelPoint(plan.lat, plan.lng)
+            }
+        }
+        for (stay in booked(trip)) {
+            if (stay.lat != null && stay.lng != null) points += stay.id to TravelPoint(stay.lat, stay.lng)
+        }
+        return points.flatMap { (from, at) ->
+            points.filter { it.first != from }.map { (to, there) ->
+                StayLeg(from, to, StayPlanner.estimatedMinutes(BookingPlans.meters(at, there), mode), "estimated")
+            }
+        }
+    }
+
+    /**
+     * What to give [StayPlanner]. [estimates] are travel times the app worked out (kind "estimated"). One the person typed
+     * holds both ways unless the other way was typed too, and always wins; a pair in neither stays unknown.
      */
     public fun setup(
         trip: StayTrip,
@@ -181,6 +225,8 @@ public data class StayDraft(
                     visitMinutes = (minutes ?: ASSUMED_MINUTES).coerceIn(0, 1440),
                     priority = activity.priority ?: 2,
                     fixedDay = plan.day ?: activity.day,
+                    opens = activity.opens,
+                    closes = activity.closes,
                 )
         }
         val bookings = mutableListOf<StayBooking>()
@@ -192,17 +238,19 @@ public data class StayDraft(
             }
         }
         val ids = (places.map { it.id } + bases.map { it.id } + bookings.map { it.id }).toSet()
-        val typed = legs.map { StayLeg(it.from, it.to, it.minutes, "known") }
-        val pairs = typed.map { it.from to it.to }.toSet()
+        val typed = legs.map { StayLeg(it.from, it.to, it.minutes, "known") }.toMutableList()
+        val pairs = typed.map { it.from to it.to }.toMutableSet()
+        for (leg in legs) if (pairs.add(leg.to to leg.from)) typed += StayLeg(leg.to, leg.from, leg.minutes, "known")
         val travel = (typed + estimates.filter { (it.from to it.to) !in pairs }).filter { it.from in ids && it.to in ids }
         val input =
             StayInput(
                 days = trip.days,
                 places = places,
-                bases = bases.map { StayBase(it.id, it.lat, it.lng, it.price) },
+                bases = bases.map { StayBase(it.id, it.lat, it.lng, it.price, it.checkIn, it.checkOut, it.minNights) },
                 travel = travel,
                 bookings = bookings,
                 dayVisitMinutes = dayMinutes,
+                maxLegMinutes = longest,
             )
         return StaySetup(input, assumed, gone, unplaced)
     }
@@ -347,7 +395,9 @@ public data class StayDraft(
                 id = top.string("id") ?: return null,
                 activities =
                     rows("activities") { o ->
-                        o.string("item")?.let { Activity(it, o.string("day"), o.int("minutes"), o.int("priority")) }
+                        o.string("item")?.let {
+                            Activity(it, o.string("day"), o.int("minutes"), o.int("priority"), o.string("opens"), o.string("closes"))
+                        }
                     } ?: return null,
                 bases = rows("bases", ::base) ?: return null,
                 legs =
@@ -363,6 +413,8 @@ public data class StayDraft(
                         )
                     } ?: return null,
                 dayMinutes = top.int("dayMinutes"),
+                mode = top.string("mode"),
+                longest = top.int("longest"),
             )
         }
 
@@ -377,6 +429,9 @@ public data class StayDraft(
                 address = o.string("address"),
                 zone = o.string("zone"),
                 price = o.long("price")?.let { minor -> o.string("currency")?.let { StayPrice(minor, it) } },
+                checkIn = o.string("checkIn"),
+                checkOut = o.string("checkOut"),
+                minNights = o.int("minNights"),
             )
         }
 
@@ -394,6 +449,8 @@ public data class StayDraft(
         private fun micro(degrees: Double): RecipeJson = RecipeJson.Num((degrees * 1e6).roundToLong().toString())
 
         private fun isDay(text: String?) = text == null || TripTime.parseDay(text) != null
+
+        private fun isClock(text: String?) = text == null || StayPlanner.clock(text) != null
 
         private fun isPoint(
             lat: Double,

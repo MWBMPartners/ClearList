@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.featureslogic.StayDraft
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
@@ -48,7 +49,18 @@ private fun ComposeContentTestRule.capture(
     rtl: Boolean = false,
 ) {
     val fixture = HubFixture(oneStop = shot == HubShot.AGENDA)
-    if (shot == HubShot.STAY) fixture.holds(fixture.draft())
+    // With something typed, so that the fields, the journey and the map are in the picture.
+    if (shot == HubShot.STAY) {
+        val draft = fixture.draft()
+        fixture.holds(
+            draft.copy(
+                bases = draft.bases.map { it.copy(checkIn = "15:00", checkOut = "11:00", minNights = 1) },
+                legs = listOfNotNull(draft.activities.firstOrNull()?.let { StayDraft.Leg("b1", it.item, 25) }),
+                mode = "walk",
+                longest = 20,
+            ),
+        )
+    }
     val content: @Composable () -> Unit = {
         when (shot) {
             HubShot.HUB ->
@@ -105,9 +117,6 @@ class TripHubScreenshotTest(
     fun copy() = compose.capture(HubShot.COPY, style, dark)
 
     @Test
-    fun stay() = compose.capture(HubShot.STAY, style, dark)
-
-    @Test
     fun overview() = compose.capture(HubShot.OVERVIEW, style, dark)
 
     @Test
@@ -117,6 +126,28 @@ class TripHubScreenshotTest(
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
         fun cases(): List<Array<Any>> = hubStyles()
+    }
+}
+
+/** Where to stay in all five styles, on a screen tall enough to hold its inputs, map, options and preview. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-w402dp-h3600dp-hdpi")
+class TripStayScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun stay() = compose.capture(HubShot.STAY, style, dark)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> =
+            ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
     }
 }
 

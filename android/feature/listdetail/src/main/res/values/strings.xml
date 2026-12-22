@@ -56,6 +56,8 @@
     <string name="budget_tap_to_set">Tap to set a budget</string>
     <string name="budget_estimated">estimated</string>
     <string name="budget_over">Over budget</string>
+    <!-- V2: under the budget card (ViewsListDetailView.swift:847). OWNER REVIEW. -->
+    <string name="budget_view_insights">View insights</string>
 
     <!--
         Event card (ViewsListEventSheet.swift:128-172): its hint follows TalkBack's own "Double-tap to", iOS's "Shows the

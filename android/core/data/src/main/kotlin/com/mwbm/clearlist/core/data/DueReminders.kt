@@ -9,6 +9,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -60,6 +62,10 @@ public class DueReminders(
     private val prefs: PreferenceStore,
     private val clock: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** ClearList V2: the plans with a cancel-by date on the trips [scope] sees; empty while V2 is off. */
+    private val cancelByPlans: (scope: String) -> Flow<List<Pair<ListItem, ClearList>>> = { flowOf(emptyList()) },
+    /** A stored cancel-by date in words, as of the minute it is said. */
+    private val cancelByWords: (stored: String, at: Long) -> String? = { _, _ -> null },
 ) {
     public companion object {
         /**
@@ -83,7 +89,7 @@ public class DueReminders(
     /** Re-arms every due reminder for the account now: the ones no longer wanted go, the rest are armed afresh. */
     public suspend fun refresh() {
         val scope = accountScope.first()
-        ledger.apply(plan(dueItems(scope).first()), rearmAll = true)
+        ledger.apply(plan(dueItems(scope).first(), cancelByPlans(scope).first()), rearmAll = true)
     }
 
     /** Follows the store and the account from now on, arming and cancelling what changed. */
@@ -91,15 +97,24 @@ public class DueReminders(
         scope.launch {
             accountScope
                 .distinctUntilChanged()
-                .flatMapLatest { account -> dueItems(account) }
+                .flatMapLatest { account -> combine(dueItems(account), cancelByPlans(account), ::Pair) }
                 .debounce(SETTLE)
-                .map { items -> plan(items) }
+                .map { (items, plans) -> plan(items, plans) }
                 .distinctUntilChanged()
                 .collect { ledger.apply(it, rearmAll = false) }
         }
 
-    private fun plan(items: List<Pair<ListItem, ClearList>>): List<ListNotifications.DueReminder> =
-        ListNotifications.dueReminders(items, myUserId(), ROOM, now = clock(), zone = zone())
+    /** The soonest of both fit under the ceiling. */
+    private fun plan(
+        items: List<Pair<ListItem, ClearList>>,
+        plans: List<Pair<ListItem, ClearList>>,
+    ): List<ListNotifications.DueReminder> {
+        val now = clock()
+        val due = ListNotifications.dueReminders(items, myUserId(), ROOM, now = now, zone = zone())
+        if (plans.isEmpty()) return due
+        val cancelBy = ListNotifications.cancelByReminders(plans, myUserId(), now, cancelByWords)
+        return (due + cancelBy).sortedBy { it.at }.take(ROOM)
+    }
 }
 
 /**

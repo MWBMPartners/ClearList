@@ -419,6 +419,35 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // Ask ClearList and dinner words iOS builds from a table of labels, a ternary or two pieces (UtilitiesAskCards.swift:287-292,
+                // ServicesAskBooking.swift:40-83, ViewsDinnerReview.swift:205-246). "ClearList" is what Android's settings call the app.
+                "ask_dinner_on" to "On \\(AskDays.day(day, locale: locale))",
+                "ask_dinner_on_at" to " at \\(AskDays.time(",
+                // iOS writes the bullet in the same literal (ViewsAskSheet.swift:196); Android puts ask_bullet round it.
+                "ask_earlier" to "• Your earlier question: “\\(earlier)”",
+                "ask_dinner_menu" to "(\"Menu\", \"menu\")",
+                "ask_dinner_shopping" to "(\"Shopping\", \"shopping\")",
+                "ask_dinner_preparation" to "(\"Preparation\", \"preparation\")",
+                "ask_booking_others_see" to "\"Others on \\(to.name) will see it\"",
+                "ask_booking_others_see_with" to "\", with its \\(",
+                "ask_booking_to" to "\", to \\(trip.name)\"",
+                "ask_booking_shared" to "\" (shared)\"",
+                "ask_booking_moved_no_day" to "\". Its date isn't one of the trip's days, so it has no day there\"",
+                // Android needs one permission to dictate where iOS needs two.
+                "ask_dictate_denied" to "\"To dictate, allow Microphone and Speech Recognition for ClearList in Settings.\"",
+                "dinner_unpriced" to "\"item has\" : \"items have\"",
+                "dinner_remove_dish" to "\"Remove this \\(what)\"",
+                "dinner_remove_item" to "\"Remove this \\(what)\"",
+                "dinner_remove_step" to "\"Remove this \\(what)\"",
+                // Joined to what the notice says (ViewsInboxFiledNotice.swift:62).
+                "inbox_filed_undo_available" to ". Undo is available.",
+                // The watch puts "Cooking · " before the phone's "Step 3 of 8" (WatchHomeView.swift:119), and "this iPhone"
+                // is "this phone" (AppIntentsShowTodayIntent.swift:42).
+                "watch_cooking" to "Cooking · \\(cooking.position)",
+                "shortcut_gone" to "That list isn't on this iPhone any more.",
+                // iOS joins the estimate's two sentences with +, and lists the names inside the interpolation.
+                "kitchen_estimate_detail" to "ingredients have a price on your receipts, one of each as last paid. ",
+                "kitchen_uses" to "Uses more of the \\(shared.formatted",
                 // Cooking writes these around a count, a list of names or two pieces of equipment (UtilitiesCookSession.swift:470,
                 // ViewsCookingEntry.swift:340, ViewsCookingScreen.swift:366).
                 "cooking_sharing_one" to "steps need the \\(name) and there",
@@ -641,6 +670,7 @@ class StringResourcesTest {
                 "inbox_make_new_trip_to" to "iOS builds it from the verb and the place (ViewsInboxDestination.swift:151)",
                 "inbox_finish_here" to "iOS says iPhone (ViewsInboxDestination.swift:382)",
                 "inbox_forget_message" to "iOS says iPhone (ViewsInboxAutonomy.swift:44)",
+                "inbox_learned_kept" to "iOS says iPhone (ViewsInboxLearned.swift:71)",
                 "inbox_no_calendar_app" to "iOS shows its own calendar editor, so it has no such case",
                 "plan_copy_to_action" to "iOS builds it from the verb and the stop's name (ViewsPlanCard.swift:404, `ItemMove.verb`)",
                 "shop_others_see" to "iOS's shopping sheet says nothing about a shared list (ViewsShoppingSheet.swift); the brief asks",
@@ -834,6 +864,8 @@ class StringResourcesTest {
                 "cleared_toast" to NEW_GROUPS_COPY,
                 // The Smart Inbox's original is shown by Quick Look on iOS, which has its own Done and page words.
                 // The Smart Inbox's push (CONTRACT 16.6): its words are the server's (inbox-worker/notify.ts), which iOS shows as the system's alert.
+                "channel_cooking_now" to "Android notification channel for the step in hand; iOS shows it as a Live Activity",
+                "channel_cooking_now_description" to "Android notification channel's description (cooking now)",
                 "channel_cooking_timers" to "Android notification channel for cooking timers: iOS has no per-kind notification settings",
                 "channel_cooking_timers_description" to "Android notification channel's description (cooking timers)",
                 "channel_smart_inbox" to "Android notification channel (A-05): iOS has no per-kind notification settings",

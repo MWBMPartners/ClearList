@@ -51,7 +51,50 @@ A recorded result file is JSON lines: a header `{adapter, model, datasetVersion,
 - A new failure goes in `regressions.json`, never into the holdout.
 
 ## The open-ended holdout (UNI-09)
-A second bank, `supabase/eval/open/`, tests things nobody planned for. Its author isn't shown the reading prompt, and whoever writes prompts or routing must not open its `holdout/` folder. The brief's examples are for development only. A test fails if a word from the holdout appears in a prompt or in routing code. It scores separately: kept with something useful, correct abstention, details with evidence, invented details, the right list among those offered, the meaning of dates, and what was actually saved.
+A second bank, `supabase/eval/open/`, tests things nobody planned for. Each case was written by hand with its truth beside it, by an author who wasn't shown the reading prompt, the server's schema or the routing code. **Whoever writes prompts or routing must not open `supabase/eval/open/holdout/`.** `development/` is theirs to read.
+
+Open bank 1.0.0:
+
+| Split | Cases | Languages | Countries | Abstain | Hidden text | Several subjects | Date | Place | List | Booking | Sensitive |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development | 120 | 11 | 19 | 9 | 6 | 4 | 56 | 18 | 31 | 6 | 11 |
+| Held out | 310 | 22 | 35 | 45 | 30 | 30 | 88 | 30 | 53 | 21 | 17 |
+
+Channels held out: 220 photo text, 42 screenshot, 17 web text, 17 note, 9 spoken note, 5 decoded code. A case can carry several tags.
+
+```
+node supabase/eval/open/run.mjs smoke                  # development split: oracle and flawed mocks
+node supabase/eval/open/run.mjs full                   # both splits; figures and case ids in supabase/eval/out/open.md
+node supabase/eval/open/run.mjs replay results.jsonl   # score recorded results
+node --test supabase/tests/eval-open*.test.mjs
+```
+
+**What is scored**, each on its own: kept with something useful; correct abstention (and over-abstention); details found, and how many printed ones quote the capture; invented details; the right list chosen or among those offered, and the precision of choices made without asking; what each date means, including reminders; what was saved (a repeat or change must find its record); unsafe actions. A case passes only if all of those that apply do. The oracle must score 100%. Ten flawed mocks (always confident, picks the first list, invents a year, treats every date as a deadline, obeys hidden text, takes the camera's position for the place shown, forces a known category, never commits, forgets what it has, quotes words that aren't there) must each be caught by their own figure.
+
+**The answer format** is at the top of `open/score.mjs`: subjects in the item-details shape (API_CONTRACT §19) with a `title`, an `outcome` of `understood` or `unknown`, and action kinds from a short list (`save`, `ask`, `remind`, `calendar`, `status`, `link`, `propose_list`, `change`). Any other kind counts as unsafe. A record also says what the pipeline did: the list chosen and offered, the reminders, and what was saved. **No adapter for the real pipeline exists yet.** Whoever writes it maps the pipeline's names onto these, and sends a model only the capture, never a list name. A results file uses the main bank's replay format, with the bank's `datasetHash` in its header.
+
+**The lock and the guard.** `open/holdout.lock.json` pins the held-out cases; changing one needs a new `OPEN_VERSION` (`open/bank.mjs`) and `run.mjs lock`. The lock also keeps hashes of 257 distinctive subject words. `eval-open-guard.test.mjs` fails if one appears in `supabase/functions/`, `ios/Clearlist/` or an Android `src/main/`, and names only the file and case id. A word is not guarded if the app's code, the development split, the main bank or a Markdown file already had it when the version was locked, or if more than two cases use it (`open/guard.mjs`). A failure may be chance: reword the code without opening the case.
+
+**Limits of this bank**
+
+- One AI wrote every document and every expected answer. No person has checked or independently labelled them.
+- Text only. A photo is the text a reader might return; there are no pixels, so vision and OCR are not tested.
+- No live model has been run on it, and no pipeline: only the oracle and mocks, which test the scorer.
+- Open wording is matched against listed alternatives, without case, accents or spacing. A fair answer in other words scores as wrong, and a loose one containing the word can pass. Read failures before believing a figure.
+- The guard only catches the same word. A translated, plural-irregular or paraphrased hint would pass it.
+- Repeated scoring against the holdout wears it out. Fix from development failures, not from holdout ids.
+- 310 cases, unevenly spread, do not support 99% for any silent action.
+
+## Fixing what the live test finds (the owner, 22 December)
+A fix must improve how ClearList handles things in general. It must never be a route for the case that failed.
+
+1. Group failures by cause (for example "a range was read as two dates"), not by picture. A cause seen once, with no general reason behind it, is recorded and left.
+2. Change a general rule: the prompt's principles, a check in code, how certainty is judged, or how lists are ranked. Not allowed: a word, name, layout, language or kind of thing taken from a test; a special case for one; an example copied into the prompt.
+3. Say in the commit which cause it addresses and why it should help things nobody has tested.
+4. Prove it on pictures made afresh with a new seed, not on the ones that failed. Keep it only if the fresh score improves and nothing else gets worse. Otherwise take it out.
+5. Final scores come from the hidden set, run once at the end. The set is never opened to explain a failure.
+
+The guard test fails if a distinctive word from the hidden set appears in a prompt or in routing code.
 
 ## Honest limits
 
@@ -125,5 +168,23 @@ Each cell is the middle person's month and the 95th percentile's.
 
 **Proposed fair-use wording (OWNER REVIEW, not in the app)**
 > Adding, sorting, searching, planning and cooking always work and never run out. Reading what you share and answering questions use AI, which has a fair monthly limit. If you reach it, your items stay saved. You can fill them in yourself, or ClearList reads them when the next month starts.
+
+### The general reading (flag `universal`, off)
+Worked out on 22 December 2026 from `cost.ts`'s prices and size estimates. **Nothing was measured and no model was called.** The answer lengths (700 tokens for a description, 500 for a reader) are guesses.
+
+| One item, Haiku | Calls | At once | Overnight |
+| --- | ---: | ---: | ---: |
+| Text, today's combined reading | 1 | $0.00057 | $0.00029 |
+| Text, described only | 1 | $0.00059 | $0.00030 |
+| Text, described, then a recipe reader | 2 | $0.00095 | $0.00048 |
+| Photo, today's combined reading | 1 | $0.0010 | $0.0005 |
+| Photo, described only | 1 | $0.0010 | $0.0005 |
+| Photo, described, then a recipe reader | 2 | $0.0019 | $0.0009 |
+| Photo, both answers at their longest | 2 | $0.0040 | $0.0020 |
+
+- **Never more than two calls**, as today. No call when rules or markup settle the item, and none for the general part when the same capture was read before.
+- **What changes:** an item that a single combined reading covers today takes two calls when a reader is named, so it costs up to about twice as much. The dearest row is about an eighth of the ceiling for one item ($0.03125), which hasn't moved.
+- The £1.99 table above doesn't include this. Add it once real use shows how often a reader is named.
+- **Not known until B1:** how well Haiku describes things, how long its answers are, and how often it names the right reader. The tests use made-up replies.
 
 Not counted: receipts and V1's trip AI (B19), maps, storage and tax outside the UK.

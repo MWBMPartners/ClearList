@@ -12,6 +12,7 @@ import { ACTORS, DEVICE_RPCS, DEVICE_SERVICE_RPCS, DEVICE_TRIGGER_FUNCTIONS, IMP
   stranger, UNRESOLVED_STATUSES } from "./inbox-fixture.mjs";
 
 const vectors = JSON.parse(await readFile(new URL("./inbox-contract-vectors.json", import.meta.url), "utf8"));
+const itemActions = JSON.parse(await readFile(new URL("./inbox-item-action-vectors.json", import.meta.url), "utf8"));
 
 async function withFixture(fn) {
   const f = await inboxDeviceFixture();
@@ -204,7 +205,7 @@ const tsAnswer = (kind, payload) => {
 };
 
 test("payload check: the SQL twin gives contract.ts's answer, word for word, on every shared vector and every edge case", () => withFixture(async f => {
-  for (const v of [...vectors.actions.valid, ...vectors.actions.invalid]) {
+  for (const v of [...vectors.actions.valid, ...vectors.actions.invalid, ...itemActions.valid, ...itemActions.invalid]) {
     const ts = tsAnswer(v.kind, v.payload);
     assert.equal(await f.payloadError(v.kind, v.payload), ts, `vector ${v.name}`);
   }

@@ -46,6 +46,7 @@ import {
 import { type ChangeDraft, SCHEMA_VERSION, SCHEMAS } from "../_shared/inbox/schemas.ts";
 import { type ChangeRoute, type Extraction, type RouteResult, routeChange, routeImport } from "../_shared/inbox/router.ts";
 import { ALL_ADAPTERS, proposeBareLink } from "../_shared/inbox/adapters/index.ts";
+import { describedBefore, describedRow, type General, generalFor, itemActions } from "./items.ts";
 import { allocateSiblings, hasAdapter, proposeActions, siblingRows, typedProposals, writeTypedDrafts } from "./domains.ts";
 import { type InboxStorage, StorageUnavailable } from "../_shared/inbox/storage.ts";
 import type { PurgeResult } from "../_shared/inbox/purge.ts";
@@ -166,10 +167,11 @@ export type MeterOptions = {
 
 const SCHEMA_TASK = new Map<unknown, string>(Object.entries(SCHEMAS).map(([task, schema]) => [schema, task]));
 /** The import domain a model request extracts, when its task names one (a domain's extraction, or a guided one-pass
- *  read of a domain the rules classified); null for a classification, an unguided one-pass read or a change reading. */
+ *  read of a domain the rules classified); null for a classification, an unguided one-pass read, a change reading or
+ *  the general reading. */
 export function requestDomain(body: MessagesBody): string | null {
   const task = SCHEMA_TASK.get((body as { output_config?: { format?: { schema?: unknown } } }).output_config?.format?.schema);
-  if (!task || task === "classify" || task === "combined" || task === "change") return null;
+  if (!task || task === "classify" || task === "combined" || task === "change" || task === "understand") return null;
   return task.startsWith("combined_") ? task.slice("combined_".length) : task;
 }
 /** The domains paused for this job's owner, from the load's flags. */
@@ -254,6 +256,8 @@ export type Context = {
   routerDeps: Parameters<typeof routeImport>[1];
   /** reconcile.ts's deps for this job: the owner's lookup, and ids a rerun keeps. */
   reconcile: ReconcileDeps;
+  /** V2 UNI: the general reading, or null when it is off for this person. */
+  general: General | null;
 };
 
 const trace = (deps: WorkerDeps, stage: Stage) => deps.trace?.(stage);
@@ -374,12 +378,14 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
     consent, paused: loaded.ops.breaker_open ? "breaker_open" : loaded.flags.ai === true ? null : "ai_disabled", deadlineAt: deps.deadlineAt, now: deps.now,
     reserve: () => store.reserveForJob(job, laneToAsk(job, input)), pausedDomains: pausedDomainsOf(loaded),
   });
+  const general = await generalFor(job, loaded, store);
   const routerDeps = {
     adapters: deps.adapters ?? ALL_ADAPTERS, client: meter,
     models: { classify: loaded.ops.model_classify, extract: loaded.ops.model_extract, escalate: loaded.ops.model_escalate },
     policy: { taskCeilingPence: Number(loaded.task?.ceiling_pence ?? loaded.ceiling_pence ?? 2.5), usdPerGbp: Number(loaded.ops.usd_per_gbp) },
     spentMicroUsd: Number(loaded.task?.cost_micro_usd ?? 0),
     ...(loaded.flags.destinations ? { hint: domainHint(input, knownProvider(input)) } : {}),
+    ...(general ? { understand: general.reading } : {}),
   };
   // A refund line's id a rerun of this job already allocated is kept.
   const lineIds = earlierIds(loaded, "receipt.refund");
@@ -387,7 +393,7 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
     lookup: (refs) => store.reconcileLookup(job.owner_id, job.import_id, refs),
     newUuid: () => lineIds.shift() ?? deps.newUuid(),
   };
-  return { ok: true, ctx: { job, loaded, input, meter, routerDeps, reconcile: reconcileDeps } };
+  return { ok: true, ctx: { job, loaded, input, meter, routerDeps, reconcile: reconcileDeps, general } };
 }
 
 // ---------------------------------------------------------------- stages 5 to 10
@@ -406,6 +412,11 @@ export function routeFromStored(l: Loaded): RouteResult {
     kind: e.kind, model: e.model, promptVersion: e.prompt_version, schemaVersion: e.schema_version, domain: e.domain as Extraction["domain"],
     draft: present ? e.draft as DomainDraft : null, evidence: (e.evidence ?? {}) as EvidenceMap, validation,
   };
+  const described = describedBefore(l);
+  if (described) {
+    return { status: "review", ...described, domain: extraction.domain, bookingKind: null, sensitive: null, extraction, mustReview: true, flags, calls: [], costMicroUsd: 0,
+      retryable: false, retryAfterS: null };
+  }
   return {
     status: present ? "extracted" : "review", reason: e.kind === "det" ? "deterministic" : present ? "extracted" : "low_evidence",
     domain: extraction.domain, bookingKind: null, sensitive: null, extraction,
@@ -455,7 +466,7 @@ export function possibleAmendment(domain: string, match: MatchResult | null): bo
 
 /** A link nothing could be read from keeps its URL alone, for review ("which list?"). */
 function bareLink(route: RouteResult, input: ExtractionInput): { route: RouteResult; action: ProposedAction } | null {
-  if (input.kind !== "url" || route.extraction || route.status !== "review" || route.sensitive) return null;
+  if (input.kind !== "url" || route.extraction || route.status !== "review" || route.sensitive || route.understanding?.subjects.length) return null;
   if (!["no_extractor", "unknown_domain", "unreadable"].includes(route.reason)) return null;
   const action = proposeBareLink(input);
   if (!action) return null;
@@ -782,7 +793,12 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
 
   trace(deps, "write");
   const isHeld = held(decision.status);
-  const extractionRow = extractionRowOf(route, reused);
+  // V2 UNI: no reader proposed anything, so what the capture is becomes the proposal; one nobody could name can still be saved.
+  // Never for sensitive content, which is held as it always was.
+  const g = ctx.general;
+  const items = g && !action && !isHeld && loaded.consent && route.status === "review" && !route.sensitive
+    ? itemActions(route.understanding ?? (reused ? await g.reading.stored() : null), g, loaded, reasons, deps.newUuid) : [];
+  const extractionRow = items.length && !reused ? describedRow(route, g!.key) : extractionRowOf(route, reused);
   const first: ActionRow[] = !allocated || isHeld ? [] : [{
     ordinal: 0, kind: allocated.kind, payload: allocated.payload,
     match: {
@@ -793,14 +809,14 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
     },
     question: decision.question, policy: decision.policy, state: decision.policy === "auto" && decision.status === "ready" ? "approved" : "proposed",
   }];
-  const actions: ActionRow[] = [...first, ...(first.length ? siblingRows(first[0], allocatedMore) : [])];
+  const actions: ActionRow[] = items.length ? items : [...first, ...(first.length ? siblingRows(first[0], allocatedMore) : [])];
   const written = await store.write(job, extractionRow as ExtractionRow | null, actions, route.domain, null);
   // Typed drafts go in under the same lease and extraction, after the write (S2-10); never for a held import.
   const drafted = isHeld ? 0 : await writeTypedDrafts(store, job, decision.typedDrafts.length === typedDrafts.length ? typedDrafts : [], written.version);
 
   // A new booking or receipt becomes an entity, with the server ids its action's apply will use (or the link a doubt keeps).
   if (post && !isHeld) {
-    const stale = await recordDecision(ctx, deps, post, { action: written.actions[0]?.id ?? null, payload: (allocated?.payload ?? null) as InboxActionPayload | null },
+    const stale = await recordDecision(ctx, deps, post, { action: items.length ? null : written.actions[0]?.id ?? null, payload: (allocated?.payload ?? null) as InboxActionPayload | null },
       written.version);
     if (stale) return stale;
   }

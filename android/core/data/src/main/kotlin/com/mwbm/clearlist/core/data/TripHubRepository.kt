@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.featureslogic.NamedId
 import com.mwbm.clearlist.core.featureslogic.StayAcceptance
 import com.mwbm.clearlist.core.featureslogic.StayDraft
 import com.mwbm.clearlist.core.featureslogic.StayPlanNames
+import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
 import com.mwbm.clearlist.core.featureslogic.TripCopy
 import com.mwbm.clearlist.core.featureslogic.TripCopyItemDraft
 import com.mwbm.clearlist.core.featureslogic.TripCopyListDraft
@@ -27,6 +28,7 @@ import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
 import com.mwbm.clearlist.core.featureslogic.bookingSaid
+import com.mwbm.clearlist.core.featureslogic.withCancelBy
 import com.mwbm.clearlist.core.featureslogic.withTripBudget
 import com.mwbm.clearlist.core.featureslogic.withTripTravellers
 import com.mwbm.clearlist.core.model.AisleCategory
@@ -224,6 +226,17 @@ public class TripHubRepository(
             if (remembers) update(itemId) { it.copy(bookingSaidJson = BookingSaid(input.captured, input.capturedAt).text) }
             edit
         }
+
+    /** A booking's cancel-by date as the person typed it; null takes it away. */
+    public suspend fun setCancelBy(
+        rootId: UUID,
+        itemId: UUID,
+        cancelBy: StoredCancelBy?,
+    ): Boolean =
+        edit(rootId) {
+            item(itemId) ?: return@edit null
+            update(itemId) { it.withCancelBy(cancelBy) }
+        } != null
 
     /** The booking was cancelled: its plans are crossed out, never deleted. A plan already ticked is left. */
     public suspend fun cancelBooking(

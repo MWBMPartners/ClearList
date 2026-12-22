@@ -84,8 +84,16 @@ public sealed interface DeepLink {
         /** The receipt scanner. */
         public data object Scan : Widget
 
+        /** `ask?q=`: Ask ClearList's field with [question] in it, unsent (V2). Empty for none. */
+        public data class Ask(
+            val question: String,
+        ) : Widget
+
         /** The Smart Inbox sheet. */
         public data object Inbox : Widget
+
+        /** `clearlist://today`: ClearList V2's Home (iOS's "Show Today" intent). Nothing with V2 off. */
+        public data object Today : Widget
 
         /** The group's page ([groupId] lowercase). */
         public data class Group(
@@ -136,6 +144,8 @@ public sealed interface DeepLink {
                 "group" -> uuid(params["id"])?.let { Widget.Group(it) }
                 "scan" -> Widget.Scan
                 "inbox" -> Widget.Inbox
+                "ask" -> Widget.Ask(params["q"].orEmpty())
+                "today" -> Widget.Today
                 "directions" -> {
                     val trip = uuid(params["trip"]) ?: return null
                     val plan = uuid(params["plan"]) ?: return null

@@ -40,4 +40,13 @@
     <string name="shortcut_grocery_count_long">Grocery List Count</string>
     <string name="shortcut_grocery_spending_short">Grocery Spending</string>
     <string name="shortcut_grocery_spending_long">Grocery Spending</string>
+    <!-- AppIntentsAskClearListIntent.swift:14 -->
+    <string name="shortcut_ask">Ask ClearList</string>
+    <!-- ContentView.swift:147 -->
+    <string name="shortcut_ask_off">Ask ClearList isn\'t available right now</string>
+    <!-- ClearList V2: "Show today" and "Open a list" on the launcher (iOS ShowTodayIntent, OpenNamedListIntent). -->
+    <!-- AppIntentsShowTodayIntent.swift:16 -->
+    <string name="shortcut_show_today">Show Today</string>
+    <!-- AppIntentsShowTodayIntent.swift:42 -->
+    <string name="shortcut_gone">That list isn\'t on this phone any more.</string>
 </resources>

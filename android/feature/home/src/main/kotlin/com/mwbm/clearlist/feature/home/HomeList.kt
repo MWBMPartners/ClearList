@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.feature.home
 
+import com.mwbm.clearlist.core.designsystem.component.styledCard
+import com.mwbm.clearlist.core.featureslogic.InsightsSearch
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -112,6 +114,10 @@ internal fun HomeListContent(
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(top = listTopPadding(style), bottom = 16.dp)) {
         if (!searching) item(key = "header", contentType = "header") { HomeHeader(state.content.openTotals, state.now, quickAdd) }
 
+        if (findsInsights(state.query, actions)) {
+            item(key = "search-insights", contentType = "insights") { InsightsSearchRow(sideInset(style), actions.onShowInsights!!) }
+        }
+
         if (sections.pinned.isNotEmpty()) {
             sectionTitle("pinned", pinnedTitle, style, detail = openDetail.takeIf { style == ClearlistStyle.COMPACT && !searching })
             if (style == ClearlistStyle.SOFT) {
@@ -160,6 +166,37 @@ internal fun HomeListContent(
                 ItemMatchRow(match, index, sections.itemMatches.size, actions)
             }
         }
+    }
+}
+
+/** Whether this search is looking for Insights (iOS `findsInsights`). */
+internal fun findsInsights(
+    query: String,
+    actions: HomeActions,
+): Boolean = actions.onShowInsights != null && InsightsSearch.matches(query)
+
+/** The row a search for Insights finds (iOS `search-insights`). */
+@Composable
+private fun InsightsSearchRow(
+    side: Dp,
+    onOpen: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    Row(
+        Modifier
+            .padding(horizontal = side, vertical = 6.dp)
+            .fillMaxWidth()
+            .styledCard()
+            .clickable(role = Role.Button, onClick = onOpen)
+            .testTag("search-insights")
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 14.dp)
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol("chart.bar", 16f, colors.accent)
+        BasicText(stringResource(R.string.home_search_insights), style = appText(16f, colors.text, FontWeight.Medium))
     }
 }
 

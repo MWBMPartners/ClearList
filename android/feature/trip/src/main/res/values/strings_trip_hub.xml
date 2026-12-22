@@ -421,15 +421,13 @@
     <!-- ViewsStaySheet.swift:235. OWNER REVIEW -->
     <string name="stay_plan_around">Plan around</string>
     <!-- ViewsStaySheet.swift:237. OWNER REVIEW -->
-    <string name="stay_plan_footer" tools:ignore="PluralsCandidate">Only plans with a place are listed. A visit with no length counts as %1$d minutes.</string>
+    <string name="stay_plan_footer" tools:ignore="PluralsCandidate">Only plans with a place are listed. A visit with no length counts as %1$d minutes. Opening hours count as the same every day, and only whether the visit fits inside them is checked.</string>
     <!-- ViewsStaySheet.swift:266. OWNER REVIEW -->
     <string name="stay_line">%1$s: %2$s from %3$s</string>
     <!-- ViewsStaySheet.swift:269. OWNER REVIEW -->
     <string name="stay_one_change">1 change of place</string>
     <!-- ViewsStaySheet.swift:269. OWNER REVIEW -->
     <string name="stay_changes" tools:ignore="PluralsCandidate">%1$d changes of place</string>
-    <!-- ViewsStaySheet.swift:271. OWNER REVIEW -->
-    <string name="stay_doesnt_fit">Doesn\'t fit: %1$s</string>
     <!-- ViewsStaySheet.swift:278. OWNER REVIEW -->
     <string name="stay_choose">Choose This</string>
     <!-- ViewsStaySheet.swift:278. OWNER REVIEW -->
@@ -546,4 +544,146 @@
     <string name="stay_refusal_overlap">The chosen nights overlap a stay already on the trip.</string>
     <!-- UtilitiesTripHubText.swift:349. OWNER REVIEW -->
     <string name="stay_refusal_other">These places couldn\'t be compared.</string>
+    <!-- V2 G1: getting there, and a booking's cancel-by date (ViewsTripHubSection.swift:233, ViewsCancelByRow.swift:35). OWNER REVIEW. -->
+    <string name="trip_hub_travel">Getting there</string>
+    <string name="trip_hub_leg">No travel planned from %1$s to %2$s on %3$s.</string>
+    <string name="trip_hub_early">%1$s arrives at %2$s, before check-in at %3$s (%4$s).</string>
+    <string name="cancel_by_add">Add Cancel-by Date</string>
+    <string name="cancel_by_change">Change Cancel-by Date</string>
+    <string name="cancel_by_title">Cancel By</string>
+    <string name="cancel_by_date">Date</string>
+    <string name="cancel_by_has_time">Has a Time</string>
+    <string name="cancel_by_time">Time</string>
+    <string name="cancel_by_zone">Time Zone</string>
+    <string name="cancel_by_zone_assumed_note">The message gave no time zone, so this one was assumed. Saving confirms it.</string>
+    <string name="cancel_by_reminds">ClearList reminds you the day before.</string>
+    <string name="cancel_by_clear">Clear Date</string>
+    <string name="cancel_by_search">Search</string>
+    <string name="cancel_by_saved">Cancel-by date saved</string>
+    <string name="cancel_by_cleared">Cancel-by date cleared</string>
+    <!-- ViewsStaySheet.swift:188. OWNER REVIEW -->
+    <string name="stay_check_in_prompt">Check-in from, like 15:00</string>
+    <!-- ViewsStaySheet.swift:188. OWNER REVIEW -->
+    <string name="stay_check_in_field">Check-in from, at %1$s</string>
+    <!-- ViewsStaySheet.swift:192. OWNER REVIEW -->
+    <string name="stay_check_out_prompt">Check out by, like 11:00</string>
+    <!-- ViewsStaySheet.swift:192. OWNER REVIEW -->
+    <string name="stay_check_out_field">Check out by, at %1$s</string>
+    <!-- ViewsStaySheet.swift:196. OWNER REVIEW -->
+    <string name="stay_min_nights">Minimum nights</string>
+    <!-- ViewsStaySheet.swift:199. OWNER REVIEW -->
+    <string name="stay_not_given">Not given</string>
+    <!-- ViewsStaySheet.swift:212. OWNER REVIEW -->
+    <string name="stay_check_in_from">Check-in from %1$s</string>
+    <!-- ViewsStaySheet.swift:213. OWNER REVIEW -->
+    <string name="stay_check_out_by">Check out by %1$s</string>
+    <!-- ViewsStaySheet.swift:214. OWNER REVIEW -->
+    <string name="stay_at_least">At least %1$s</string>
+    <!-- ViewsStaySheet.swift:261. OWNER REVIEW -->
+    <string name="stay_opens_prompt">Opens, like 09:00</string>
+    <!-- ViewsStaySheet.swift:261. OWNER REVIEW -->
+    <string name="stay_opens_field">%1$s opens</string>
+    <!-- ViewsStaySheet.swift:265. OWNER REVIEW -->
+    <string name="stay_closes_prompt">Closes, like 17:00</string>
+    <!-- ViewsStaySheet.swift:265. OWNER REVIEW -->
+    <string name="stay_closes_field">%1$s closes</string>
+    <!-- ViewsStaySheet.swift:270. OWNER REVIEW -->
+    <string name="stay_open_hours">Open %1$s to %2$s</string>
+    <!-- ViewsStayParts.swift:29. OWNER REVIEW -->
+    <string name="stay_time_invalid">Write it as a 24-hour time, like 15:00.</string>
+    <!-- ViewsStaySheet.swift:288. OWNER REVIEW -->
+    <string name="stay_map">Map</string>
+    <!-- ViewsStaySheet.swift:290. OWNER REVIEW -->
+    <string name="stay_map_footer">Beds are places to stay; numbers are your plans. No routes are drawn.</string>
+    <!-- ViewsStayParts.swift:111. OWNER REVIEW -->
+    <string name="stay_map_bed">Place to stay: %1$s</string>
+    <!-- ViewsStayParts.swift:111. OWNER REVIEW -->
+    <string name="stay_map_plan">Plan %1$d: %2$s</string>
+    <!-- ViewsStaySheet.swift:313. OWNER REVIEW -->
+    <string name="stay_getting_around">Getting around</string>
+    <!-- ViewsStaySheet.swift:297. OWNER REVIEW -->
+    <string name="stay_how_travel">How you\'ll travel</string>
+    <!-- UtilitiesTripHubText.swift:384. OWNER REVIEW -->
+    <string name="stay_mode_walk">Walking</string>
+    <!-- UtilitiesTripHubText.swift:384. OWNER REVIEW -->
+    <string name="stay_mode_transit">Public transport</string>
+    <!-- UtilitiesTripHubText.swift:384. OWNER REVIEW -->
+    <string name="stay_mode_drive">Car</string>
+    <!-- ViewsStaySheet.swift:304. OWNER REVIEW -->
+    <string name="stay_longest_walk">Longest comfortable walk</string>
+    <!-- ViewsStaySheet.swift:304. OWNER REVIEW -->
+    <string name="stay_longest_journey">Longest comfortable journey</string>
+    <!-- ViewsStaySheet.swift:357. OWNER REVIEW -->
+    <string name="stay_journeys_header">Journey times you know</string>
+    <!-- ViewsStaySheet.swift:359. OWNER REVIEW -->
+    <string name="stay_journeys_footer">A time you type is used both ways, instead of an estimate.</string>
+    <!-- ViewsStaySheet.swift:327. OWNER REVIEW -->
+    <string name="stay_journey">%1$s and %2$s: %3$s, typed</string>
+    <!-- ViewsStaySheet.swift:335. OWNER REVIEW -->
+    <string name="stay_journey_remove">Remove the journey time between %1$s and %2$s</string>
+    <!-- ViewsStaySheet.swift:341. OWNER REVIEW -->
+    <string name="stay_journey_from">From</string>
+    <!-- ViewsStaySheet.swift:342. OWNER REVIEW -->
+    <string name="stay_journey_to">To</string>
+    <!-- ViewsStaySheet.swift:367. OWNER REVIEW -->
+    <string name="stay_journey_choose">Choose</string>
+    <!-- ViewsStaySheet.swift:343. OWNER REVIEW -->
+    <string name="stay_journey_minutes">Minutes</string>
+    <!-- ViewsStaySheet.swift:348. OWNER REVIEW -->
+    <string name="stay_journey_minutes_label">Journey minutes</string>
+    <!-- ViewsStaySheet.swift:351. OWNER REVIEW -->
+    <string name="stay_journey_add">Add Journey Time</string>
+    <!-- UtilitiesTripHubText.swift:309. OWNER REVIEW -->
+    <string name="stay_no_min_nights">The minimum nights you typed don\'t fit this.</string>
+    <!-- UtilitiesTripHubText.swift:325. OWNER REVIEW -->
+    <string name="stay_why_long_journeys">fewer journeys over your limit</string>
+    <!-- UtilitiesTripHubText.swift:326. OWNER REVIEW -->
+    <string name="stay_why_waiting">less waiting to check in</string>
+    <!-- UtilitiesTripHubText.swift:347. OWNER REVIEW -->
+    <string name="stay_behind">Ranked lower: %1$s</string>
+    <!-- UtilitiesTripHubText.swift:336. OWNER REVIEW -->
+    <string name="stay_behind_travel">more travel</string>
+    <!-- UtilitiesTripHubText.swift:337. OWNER REVIEW -->
+    <string name="stay_behind_transfers">more changes of place</string>
+    <!-- UtilitiesTripHubText.swift:338. OWNER REVIEW -->
+    <string name="stay_behind_unknown">more unknown journeys</string>
+    <!-- UtilitiesTripHubText.swift:339. OWNER REVIEW -->
+    <string name="stay_behind_left_out">fits fewer of your activities</string>
+    <!-- UtilitiesTripHubText.swift:340. OWNER REVIEW -->
+    <string name="stay_behind_long_journeys">more journeys over your limit</string>
+    <!-- UtilitiesTripHubText.swift:341. OWNER REVIEW -->
+    <string name="stay_behind_waiting">more waiting to check in</string>
+    <!-- UtilitiesTripHubText.swift:342. OWNER REVIEW -->
+    <string name="stay_behind_dearer">dearer at your prices</string>
+    <!-- UtilitiesTripHubText.swift:343. OWNER REVIEW -->
+    <string name="stay_behind_stays">no better, with more moves</string>
+    <!-- UtilitiesTripHubText.swift:357. OWNER REVIEW -->
+    <string name="stay_left_out_line">Doesn\'t fit: %1$s (%2$s)</string>
+    <!-- UtilitiesTripHubText.swift:352. OWNER REVIEW -->
+    <string name="stay_left_out_hours">open for less time than the visit</string>
+    <!-- UtilitiesTripHubText.swift:353. OWNER REVIEW -->
+    <string name="stay_left_out_long">longer than a day of visits</string>
+    <!-- UtilitiesTripHubText.swift:354. OWNER REVIEW -->
+    <string name="stay_left_out_day">its day isn\'t in the trip</string>
+    <!-- UtilitiesTripHubText.swift:355. OWNER REVIEW -->
+    <string name="stay_left_out_room">no room on the days</string>
+    <!-- UtilitiesTripHubText.swift:361. OWNER REVIEW -->
+    <string name="stay_ruled_out">%1$s isn\'t used: it needs at least %2$s, more than the trip has.</string>
+    <!-- UtilitiesTripHubText.swift:370. OWNER REVIEW -->
+    <string name="stay_waiting">%1$s between checking out and checking in</string>
+    <!-- UtilitiesTripHubText.swift:380. OWNER REVIEW -->
+    <string name="stay_not_checked">Not checked: %1$s</string>
+    <!-- UtilitiesTripHubText.swift:373. OWNER REVIEW -->
+    <string name="stay_check_hours">opening hours</string>
+    <!-- UtilitiesTripHubText.swift:374. OWNER REVIEW -->
+    <string name="stay_check_min_nights">minimum stays</string>
+    <!-- UtilitiesTripHubText.swift:375. OWNER REVIEW -->
+    <string name="stay_check_times">check-in and check-out times</string>
+    <!-- UtilitiesTripHubText.swift:376. OWNER REVIEW -->
+    <string name="stay_check_longest">journey length</string>
+    <!-- UtilitiesTripHubText.swift:368. OWNER REVIEW -->
+    <plurals name="stay_long_journeys">
+        <item quantity="one">%1$d journey is over your limit</item>
+        <item quantity="other">%1$d journeys are over your limit</item>
+    </plurals>
 </resources>

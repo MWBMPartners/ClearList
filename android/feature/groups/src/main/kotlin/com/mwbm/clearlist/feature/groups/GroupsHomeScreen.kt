@@ -1,5 +1,10 @@
 package com.mwbm.clearlist.feature.groups
 
+import com.mwbm.clearlist.core.featureslogic.GroupActionRules
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,8 +67,11 @@ public fun GroupsHomeScreen(
     modifier: Modifier = Modifier,
     onOpenProject: (UUID) -> Unit = {},
     onNewProject: (() -> Unit)? = null,
+    /** "People" on a group: its sharing sheet, which the shell owns. */
+    onShare: (UUID) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val prompt by viewModel.prompt.collectAsStateWithLifecycle()
     // The New Group sheet, then Add Lists for the group it made (as its id), as §5.3 2 has it.
     var creating by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -85,7 +93,11 @@ public fun GroupsHomeScreen(
         modifier = modifier,
         onOpenProject = onOpenProject,
         onNewProject = onNewProject,
+        onAction = { id, action ->
+            if (action == GroupActionRules.Action.PEOPLE) onShare(id) else viewModel.start(id, action)
+        },
     )
+    GroupActionPrompts(prompt, viewModel)
     if (creating) {
         ClearlistBottomSheet(onDismissRequest = { creating = false }) {
             NewGroupSheet(
@@ -142,6 +154,7 @@ internal fun GroupsHomeFrame(
     modifier: Modifier = Modifier,
     onOpenProject: (UUID) -> Unit = {},
     onNewProject: (() -> Unit)? = null,
+    onAction: (UUID, GroupActionRules.Action) -> Unit = { _, _ -> },
 ) {
     val tokens = ClearlistTheme.tokens
     val newGroup = stringResource(R.string.groups_home_new)
@@ -161,7 +174,7 @@ internal fun GroupsHomeFrame(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(state.groups, key = { it.id }) { GroupCardRow(it, onOpenGroup) }
+                    items(state.groups, key = { it.id }) { row -> GroupCardRow(row, onOpenGroup) { onAction(row.id, it) } }
                     if (state.projects.isNotEmpty()) {
                         item(key = "projects") { StyleSectionTitle(stringResource(R.string.groups_home_projects)) }
                         items(state.projects, key = { it.id }) { ProjectCardRow(it, onOpenProject) }
@@ -173,33 +186,42 @@ internal fun GroupsHomeFrame(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupCardRow(
     row: GroupsHomeRow,
     onOpen: (UUID) -> Unit,
+    onAction: (GroupActionRules.Action) -> Unit,
 ) {
-    val colors = ClearlistTheme.colors
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
     // At large text the names take the lines they need.
     val large = LocalDensity.current.fontScale >= LARGE_TEXT
-    val card =
+    var menu by remember { mutableStateOf(false) }
+    val open =
         Modifier
             .fillMaxWidth()
-            .styledCard()
-            .clickable(role = Role.Button) { onOpen(row.id) }
+            .combinedClickable(
+                role = Role.Button,
+                onLongClick = { menu = true }.takeIf { row.actions.isNotEmpty() },
+            ) { onOpen(row.id) }
             .semantics(mergeDescendants = true) {}
             .testTag("groups-row-${row.name}")
             .heightIn(min = 48.dp)
-            .padding(14.dp)
+            .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = if (row.actions.isEmpty()) 14.dp else 0.dp)
     val emoji: @Composable () -> Unit = {
         BasicText(row.emoji, Modifier.clearAndSetSemantics {}, style = appText(26f, colors.text))
     }
     val words: @Composable () -> Unit = {
-        BasicText(
-            row.name,
-            style = appText(17f, colors.text, FontWeight.SemiBold),
-            maxLines = if (large) Int.MAX_VALUE else 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).background(tokens.listBaseColor(row.accentColorHex), CircleShape))
+            BasicText(
+                row.name,
+                style = appText(17f, colors.text, FontWeight.SemiBold),
+                maxLines = if (large) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         BasicText(
             stringResource(R.string.groups_home_summary, groupCountText(row.listCount), row.left),
             style = appText(13f, colors.textSecondary),
@@ -226,24 +248,46 @@ private fun GroupCardRow(
             }
         }
     }
-    val chevron: @Composable () -> Unit = { Symbol("chevron.right", 12f, colors.textTertiary) }
-    if (large) {
-        // The names take the whole width, under the group's emoji, people and chevron.
-        Column(card, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                emoji()
-                Spacer(Modifier.weight(1f))
-                people()
-                chevron()
+    val more: @Composable () -> Unit = {
+        if (row.actions.isNotEmpty()) {
+            val spoken = stringResource(R.string.groups_action_more, row.name)
+            Box {
+                Box(
+                    Modifier
+                        .clickable(role = Role.Button) { menu = true }
+                        .semantics(mergeDescendants = true) { contentDescription = spoken }
+                        .testTag("groups-menu-${row.name}")
+                        .size(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Symbol("ellipsis", 15f, colors.textTertiary) }
+                GroupActionMenu(menu, { menu = false }, row, onAction)
             }
-            words()
+        }
+    }
+    if (large) {
+        // The names take the whole width, under the group's emoji, people and "more".
+        Box(Modifier.fillMaxWidth().styledCard(), contentAlignment = Alignment.TopEnd) {
+            Column(open, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    emoji()
+                    people()
+                }
+                words()
+            }
+            more()
         }
     } else {
-        Row(card, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            emoji()
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { words() }
-            people()
-            chevron()
+        Row(Modifier.fillMaxWidth().styledCard(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).then(open),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                emoji()
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { words() }
+                people()
+            }
+            more()
         }
     }
 }

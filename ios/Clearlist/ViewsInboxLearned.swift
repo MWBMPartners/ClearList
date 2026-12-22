@@ -2,8 +2,9 @@
 //  ViewsInboxLearned.swift
 //  Clearlist
 //
-//  What ClearList has learned on this device (ClearList V2 G8): on V1's Learned Rules screen, one switch for filing by
-//  itself and the places usually chosen, each with its reason and Forget; in the inbox, a weekly "What I learned" card.
+//  What ClearList has learned on this device (ClearList V2 G8): on V1's Learned Rules screen, one switch for what learned
+//  rules file by themselves (for all filing by itself, where the server can't stop just those) and the places usually
+//  chosen, each with its reason and Forget; in the inbox, a weekly "What I learned" card.
 //  Worked out here, with no request. Words are OWNER REVIEW.
 //
 //  Identifiers: `inbox-learned-auto`, `inbox-learned-auto-note`, `inbox-learned-place-<key>`,
@@ -21,6 +22,8 @@ private func placeName(_ rule: DestinationRule, _ containers: [DestinationContai
 /// Sections at the top of the Learned Rules list.
 struct InboxLearnedSections: View {
     var store: InboxStore = .shared
+    /// The switch moved: the rules below say something else about themselves now.
+    var changed: () -> Void = {}
 
     @State private var settings = InboxSettingsModel()
     @State private var rules: [DestinationRule] = []
@@ -28,22 +31,33 @@ struct InboxLearnedSections: View {
 
     var body: some View {
         Section {
-            Toggle("Let ClearList File by Itself", isOn: Binding(
-                get: { settings.settings.autoFile },
-                set: { on in Task { await settings.setAutoFile(on) } }))
-                .disabled(!settings.isLoaded || settings.isSaving || !settings.settings.autoFileAvailable)
+            Toggle(settings.learnedFiling == nil ? "Let ClearList File by Itself" : "Let Learned Rules File by Themselves", isOn: Binding(
+                get: { settings.settings.autoFile && settings.learnedFiling != false },
+                set: { on in
+                    Task {
+                        if settings.learnedFiling == nil { await settings.setAutoFile(on) } else { await settings.setLearnedFiling(on) }
+                        changed()
+                    }
+                }))
+                // Learned rules file nothing while filing by itself is off, so there is nothing to switch.
+                .disabled(!settings.isLoaded || settings.isSaving || !settings.settings.autoFileAvailable
+                    || (settings.learnedFiling != nil && !settings.settings.autoFile))
                 .accessibilityIdentifier("inbox-learned-auto")
         } footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                if settings.isLoaded { Text(InboxLearnedText.approvalNote(filesByItself: settings.settings.autoFile)) }
-                if let message = settings.message { Text(message).foregroundStyle(Color.warningText) }
+            Group {
+                VStack(alignment: .leading, spacing: 6) {
+                    if settings.isLoaded { Text(InboxLearnedText.approvalNote(filesByItself: settings.settings.autoFile,
+                                                                             learned: settings.learnedFiling ?? true)) }
+                    if let message = settings.message { Text(message).foregroundStyle(Color.warningText) }
+                }
+                .accessibilityIdentifier("inbox-learned-auto-note")
             }
-            .accessibilityIdentifier("inbox-learned-auto-note")
+            .sectionNote()
         }
         .styledRow()
         .task {
             reload()
-            await settings.load()
+            await settings.loadWithLearned()
         }
         if !rules.isEmpty {
             Section {
@@ -68,7 +82,7 @@ struct InboxLearnedSections: View {
             } header: {
                 StyleSectionTitle(title: "Places You Usually Choose")
             } footer: {
-                Text("Kept only on this iPhone. They are suggested, never filed without you.")
+                Text("Kept only on this iPhone. They are suggested, never filed without you.").sectionNote()
             }
             .styledRow()
         }

@@ -17,6 +17,8 @@ dependencies {
     implementation(project(":feature:auth"))
     // Data ▸ Export Spending… opens M11g's Export Spending sheet.
     implementation(project(":feature:analytics"))
+    // ClearList V2 G8: the learned places' words on Learned Rules.
+    implementation(project(":feature:inbox"))
     // Back leaves the Currency picker before it closes Settings; the Android share sheet and the mail app.
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)

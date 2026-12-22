@@ -1,5 +1,10 @@
 package com.mwbm.clearlist.feature.settings
 
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.data.V2Switch
+import com.mwbm.clearlist.core.data.SharedListStore
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.DeviceExport
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,9 +70,14 @@ internal class AccountDownloadViewModel
     constructor(
         exportApi: InboxExportApi,
         originals: InboxExportOriginals,
+        lists: SharedListStore,
+        store: ListStore,
+        private val v2: V2Switch,
+        private val auth: AuthClient,
         @ApplicationContext private val context: Context,
     ) : ViewModel() {
         private val data = InboxDataModel(exportApi, originals, File(context.cacheDir, ExportFileProvider.DIRECTORY), {})
+        private val device = DeviceExport(lists, store::recipes)
         private val mutable = MutableStateFlow(AccountDownloadState())
         val state: StateFlow<AccountDownloadState> = mutable.asStateFlow()
 
@@ -82,6 +92,8 @@ internal class AccountDownloadViewModel
             if (working) return
             working = true
             publish(null)
+            val scope = auth.account.value.lease.scope
+            data.deviceData = if (v2.isOn) ({ device.json(scope) }) else null
             viewModelScope.launch {
                 var share: ExportedFile? = null
                 try {

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.shell
 
+import androidx.compose.foundation.layout.safeDrawingPadding
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.view.MotionEvent
@@ -115,6 +116,7 @@ import com.mwbm.clearlist.feature.cooking.CookingViewModel
 import com.mwbm.clearlist.feature.groups.GroupScreen
 import com.mwbm.clearlist.feature.groups.GroupsHomeScreen
 import com.mwbm.clearlist.feature.groups.GroupsHomeViewModel
+import com.mwbm.clearlist.feature.home.AskPresenter
 import com.mwbm.clearlist.feature.home.AskViewModel
 import com.mwbm.clearlist.feature.home.DashboardScreen
 import com.mwbm.clearlist.feature.home.DashboardViewModel
@@ -123,15 +125,21 @@ import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
 import com.mwbm.clearlist.feature.inbox.InboxChromeViewModel
+import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
+import com.mwbm.clearlist.feature.inbox.InboxFiledNoticeHost
 import com.mwbm.clearlist.feature.inbox.InboxOpeners
+import com.mwbm.clearlist.feature.settings.LearnedRulesPage
+import com.mwbm.clearlist.feature.trip.InboxBookingChangeSheet
 import com.mwbm.clearlist.feature.inbox.InboxSheetHost
+import com.mwbm.clearlist.feature.listdetail.AskReviewSheet
 import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
-import com.mwbm.clearlist.feature.listdetail.RunningLowHints
 import com.mwbm.clearlist.feature.listdetail.ProjectDestination
 import com.mwbm.clearlist.feature.listdetail.ProjectSheet
+import com.mwbm.clearlist.feature.listdetail.R as ListDetailR
 import com.mwbm.clearlist.feature.listdetail.RecipeLibraryScreen
 import com.mwbm.clearlist.feature.listdetail.RecipeScreen
+import com.mwbm.clearlist.feature.listdetail.RunningLowHints
 import com.mwbm.clearlist.feature.listdetail.projectSheetViewModel
 import com.mwbm.clearlist.feature.newlist.NewListSheet
 import com.mwbm.clearlist.feature.newlist.NewListViewModel
@@ -152,7 +160,6 @@ import com.mwbm.clearlist.feature.trip.BookingImportTarget
 import com.mwbm.clearlist.feature.trip.ListOrTrip
 import com.mwbm.clearlist.feature.trip.TripRoot
 import java.util.UUID
-import com.mwbm.clearlist.feature.listdetail.R as ListDetailR
 
 /**
  * The whole app (iOS `ClearlistApp`'s window): the chosen style and Light & Dark, then the sign-in screen or the
@@ -285,6 +292,16 @@ fun ClearlistAppShell(
                                 viewModel.widgetLinkHandled(AppSetting.OPEN_INBOX)
                             }
                         }
+                        val todayLink by viewModel.openToday.collectAsStateWithLifecycle()
+                        LaunchedEffect(todayLink) {
+                            if (todayLink) {
+                                if (v2) {
+                                    closeSheets()
+                                    ShellTab.HOME.select(navController)
+                                }
+                                viewModel.widgetLinkHandled(AppSetting.OPEN_TODAY)
+                            }
+                        }
                         LaunchedEffect(groupLink) {
                             if (groupLink.isNotEmpty()) {
                                 closeSheets()
@@ -299,6 +316,30 @@ fun ClearlistAppShell(
                         val openGroup = { id: UUID, route: Any ->
                             viewModel.opened(id)
                             navController.navigate(route) { launchSingleTop = true }
+                        }
+                        // V2: "Ask ClearList…" from a list, a project or a launcher shortcut. Nothing here sends a question. V1 never
+                        // makes the view model, so it never asks the server whether Ask is there.
+                        val ask = if (v2) hiltViewModel<AskViewModel>(key = "shell-ask") else null
+                        // Where "Add as Item Instead" goes: the list or project Ask was opened on; "" for a shortcut.
+                        var askTarget by rememberSaveable { mutableStateOf("") }
+                        val askOffered = ask?.offered?.collectAsStateWithLifecycle()?.value == true
+                        val openAsk: (UUID) -> (() -> Unit)? = { id ->
+                            ask?.takeIf { askOffered }?.let { model ->
+                                {
+                                    askTarget = id.toString()
+                                    model.openOn(id)
+                                }
+                            }
+                        }
+                        val askLink by viewModel.askLink.collectAsStateWithLifecycle()
+                        LaunchedEffect(askLink, ask) {
+                            val words = askLink ?: return@LaunchedEffect
+                            if (ask != null) {
+                                closeSheets()
+                                askTarget = ""
+                                ask.openShortcut(words)
+                            }
+                            viewModel.askLinkHandled()
                         }
                         // Cooking covers the app (iOS's full-screen cover): nothing under it is read or touched.
                         val cookingRequest by viewModel.cooking.collectAsStateWithLifecycle()
@@ -328,9 +369,11 @@ fun ClearlistAppShell(
                                     inbox = homeInbox,
                                     onGoToGroups = { ShellTab.GROUPS.select(navController) },
                                     onShare = { shareGroupId = it },
+                                    onOpenRecipe = { openRecipe(it, null, null) },
                                     balancesSheet = { id, shared, onDismiss ->
                                         BalancesSheet(BalanceScope.list(id, shared), onDismiss)
                                     },
+                                    askReview = { review, onSaved, onDismiss -> AskReviewSheet(review, onSaved, onDismiss) },
                                 )
                             },
                             groups = { tabBar ->
@@ -343,6 +386,7 @@ fun ClearlistAppShell(
                                         navController.openList(it)
                                     },
                                     onNewProject = { onNewProject(null) },
+                                    onShare = { shareGroupId = it },
                                 )
                             },
                             insights = { section, openReceipts, openBasketTracker, onBack ->
@@ -370,6 +414,9 @@ fun ClearlistAppShell(
                                     onOpenList = { openList(it.id) },
                                     onOpenGroup = { openGroup(it.id, GroupRoute(it.id.toString())) },
                                     onShareGroup = { shareGroupId = it.id },
+                                    // V2 has no Analytics tab: Lists' search finds Insights.
+                                    onShowInsights =
+                                        { navController.navigate(InsightsRoute()) { launchSingleTop = true } }.takeIf { v2 },
                                     onNewList = onNewList,
                                     tabBar = tabBar,
                                     onShowSettings = { settingsShown = true },
@@ -444,6 +491,7 @@ fun ClearlistAppShell(
                                                     onViewInsights =
                                                         { navController.navigate(InsightsRoute(AnalyticsSection.SPENDING.raw)) }
                                                             .takeIf { v2 },
+                                                    onAsk = openAsk(listId),
                                                     // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
                                                     callerPresenting = templateStartId == listId.toString(),
                                                     runningLow = { id, add -> if (v2) RunningLowHints(id, add) },
@@ -481,6 +529,8 @@ fun ClearlistAppShell(
                                             },
                                             onShare = { shareGroupId = it },
                                             onOpenRecipe = openRecipe,
+                                            reviewsDinner = true,
+                                            onAsk = openAsk(listId),
                                             content = listOrTrip,
                                         )
                                     } else {
@@ -506,6 +556,8 @@ fun ClearlistAppShell(
                                         onBack = onBack,
                                         sharedName = route.name.ifEmpty { null },
                                         servings = route.servings.takeIf { it > 0 },
+                                        // Pushed, so Back returns to the recipe it was suggested on.
+                                        onOpenRecipe = { navController.navigate(RecipePageRoute(it.toString(), "", 0)) },
                                     )
                                 }
                             },
@@ -561,6 +613,8 @@ fun ClearlistAppShell(
                                                 navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true }
                                             },
                                             openRecipe = { id: UUID -> openRecipe(id, null, null) }.takeIf { v2 },
+                                            bookingSheet = inboxBookingSheet.takeIf { v2 },
+                                            learnedRules = inboxLearnedRules.takeIf { v2 },
                                         ),
                                         onDismiss = { inboxShown = false },
                                         viewModel = hiltViewModel(entry),
@@ -631,6 +685,13 @@ fun ClearlistAppShell(
                                     v2 = v2,
                                     checklist = { list, onClose -> TripChecklist(list, onClose) },
                                 )
+                            }
+                        }
+                        // ClearList V2: "Added to <place> · Undo" after the Smart Inbox files something, over the app (the inbox's sheet
+                        // shows its own). The box takes no touches.
+                        if (v2 && cooking == null) {
+                            Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) {
+                                InboxFiledNoticeHost(Modifier.padding(bottom = FILED_NOTICE_BOTTOM))
                             }
                         }
                         // Over whichever tab opened it, as iOS's sheet covers the tab bar. A receipt read ends in its review,
@@ -709,6 +770,16 @@ fun ClearlistAppShell(
                         ShortcutReplies(viewModel)
                         DisplayNamePromptHost(viewModel.joinNamePrompter)
                         SharedBookingHost(viewModel)
+                        if (ask != null) {
+                            ShellAsk(
+                                ask,
+                                target = Ids.parse(askTarget),
+                                onOpenList = {
+                                    viewModel.opened(it)
+                                    navController.openList(it)
+                                },
+                            )
+                        }
                         if (cooking != null) {
                             CookingHost(hiltViewModel<CookingViewModel>(), cooking, viewModel::closeCooking)
                         }
@@ -716,6 +787,24 @@ fun ClearlistAppShell(
                 }
         }
     }
+}
+
+/** Ask ClearList opened from outside Home: its sheet, and the card's review screens. */
+@Composable
+private fun ShellAsk(
+    ask: AskViewModel,
+    target: UUID?,
+    onOpenList: (UUID) -> Unit,
+) {
+    val home = hiltViewModel<HomeViewModel>()
+    val state by home.state.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { ask.refresh() }
+    AskPresenter(
+        ask,
+        onOpenList = onOpenList,
+        onAddAsItem = { text -> (target ?: state.content.primaryWritableList?.id)?.let { ask.add(text, it) } },
+        review = { review, onSaved, onDismiss -> AskReviewSheet(review, onSaved, onDismiss) },
+    )
 }
 
 /**
@@ -801,6 +890,14 @@ private fun NavHostController.pushList(id: UUID) {
         else -> navigate(ListRoute(list))
     }
 }
+
+/** Clear of the tab bar. */
+private val FILED_NOTICE_BOTTOM = 88.dp
+
+private val inboxBookingSheet: @Composable (InboxBookingRequest, (Boolean) -> Unit) -> Unit =
+    { request, closed -> InboxBookingChangeSheet(request, closed) }
+
+private val inboxLearnedRules: @Composable (() -> Unit) -> Unit = { onBack -> LearnedRulesPage(onBack) }
 
 /**
  * The two tabs, each with its own back stack (iOS `ContentView`'s `TabView`, ContentView.swift:66-84). Native keeps

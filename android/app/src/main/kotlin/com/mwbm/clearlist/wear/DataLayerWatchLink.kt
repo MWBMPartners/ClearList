@@ -46,6 +46,7 @@ class DataLayerWatchLink(
             if (context.version >= 2) map.putInt(PhoneListsContext.VERSION, context.version)
             context.style?.let { map.putString(PhoneListsContext.STYLE, it) }
             context.nowNext?.let { map.putByteArray(PhoneListsContext.NOW_NEXT, it) }
+            context.cooking?.let { map.putByteArray(PhoneListsContext.COOKING, it) }
             data.putDataItem(request.asPutDataRequest().setUrgent()).await()
         }
     }

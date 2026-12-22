@@ -244,6 +244,19 @@ From the owner's addendum (UNI-01 to UNI-10). One general path takes any capture
 
 **One reading, then a helper if it is worth it.** When the page's own markup, the provider or plain rules settle an item, nothing changes and no model is asked. Otherwise one `understand` call replaces today's "which of six kinds is it?" call. Its answer describes up to five subjects and may name a helper (booking, receipt, recipe, shopping list, invoice, link). Only then does the helper's own reading run, so the limit stays at two calls, as today. An answer that names no helper is saved from the description alone. The same capture, schema, model and policy version reuse the stored answer.
 
+As built (22 December, `_shared/inbox/understand.ts`, `router.ts`):
+
+- It runs only while both server flags, `universal` and `destinations`, are on: a saved item always needs a chosen place.
+- When rules already know the kind but still need a model to read it, that reader goes first, as today. If it finds nothing, the general reading is the second call.
+- When a reader succeeds, its proposal is the only one. The description is still there to show and to save by hand, so one booking never brings two proposals.
+- The second model's check runs only if one of the two calls is unused.
+- If the reader is paused or there is no money for it, the description stands.
+- A value whose quote is real but whose wording isn't in it is marked `guessed`. "Tomorrow" stays words, never a worked-out date.
+- Coordinates in the text are blanked before anything is sent on this path.
+- A link the phone read from a code is marked `code` by the phone; the server only says `printed` or `shared`.
+- Where a capture was started is kept in a table of its own, because released apps read every column of the imports table.
+- A capture started on an item proposes `item.set_details` for that item: each new detail beside the one it would replace. Nothing new gives an empty proposal that says so.
+
 **The answer is data and has no power.** It carries words, typed values, dates, places and quotes. It can't name an owner, a list, a permission or an approval, and its suggested actions are limited to the fixed list. Every printed value needs a quote found in the text. What was only seen in a picture is marked as seen, never as printed. The model's own confidence is not used.
 
 **Item details are one optional value on the item** (`facts`, at most 16 KB, versioned), like the cancel-by date. Unknown versions are left alone and never overwritten.
@@ -261,6 +274,17 @@ From the owner's addendum (UNI-01 to UNI-10). One general path takes any capture
 | `status` | saved, to do, confirmed, done, cancelled | Set by the person or by a confirmation |
 
 Each field, date and place says how it is known: `printed`, `seen`, `checked` (a second source agrees), `guessed`, or `you`. `you` is never replaced.
+
+**The item's page makes room for what it has** (the owner, 22 December). One Details section, the same code for every item:
+
+- It shows only what the item holds. No empty boxes, and an item with nothing extra looks as it does today.
+- Order: what matters next (a coming date, a status, a place), then the other details in the order they were found or arranged, then links and the original. Short values sit two to a row where they fit, one at large text. Long ones take the full width. More than eight are folded under "Show all".
+- Each kind of value has one fitting display: money as money, a date with how far off it is, a place that opens a map, a link, a tick for yes or no.
+- **Add Detail** is always there on an item the person can edit. It suggests names first from other items in the same list ("Size", "Price"), then from the capture's own missing details, and takes any name the person types. The person picks the kind of value; the app guesses it from what they type.
+- **Add from Photo or File** on an item reads a new capture for that item. What it finds is offered line by line. A detail that already has a value shows both, and what the person typed stays unless they choose the new one.
+- A detail the app already has a place for (price, link, date, place, notes) goes there, not into a second copy.
+- In a list, a row may show up to two details, chosen once for the list, so similar items line up and can be compared, sorted and filtered.
+- Names are the person's own words. Nothing in the app lists which details a kind of thing should have.
 
 **Dates have roles:** starts, ends, book by, cancel by, expires, delivery, renews, service due, issued, made, past, unknown. Only the first eight can cause a reminder, and only when printed, checked or `you`. A missing year stays missing.
 

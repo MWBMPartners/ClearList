@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
@@ -181,20 +183,30 @@ internal fun HubField(
     label: String,
     tag: String,
     keyboard: KeyboardType,
+    /** What is wrong with what was typed, under the field. */
+    warning: String? = null,
+    /** What the field is, above it once it holds something and its prompt has gone. */
+    caption: String? = null,
 ) {
     val colors = ClearlistTheme.colors
     FormRow(position) {
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) BasicText(prompt, style = formBody(formSecondaryText()))
-            BasicTextField(
-                value = value,
-                onValueChange = onChange,
-                singleLine = true,
-                textStyle = formBody(colors.text),
-                cursorBrush = SolidColor(colors.accent),
-                keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-                modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = label },
-            )
+        Column(Modifier.weight(1f)) {
+            caption?.takeIf { value.isNotEmpty() }?.let {
+                BasicText(it, Modifier.clearAndSetSemantics {}, style = appText(13f, formSecondaryText()))
+            }
+            Box {
+                if (value.isEmpty()) BasicText(prompt, style = formBody(formSecondaryText()))
+                BasicTextField(
+                    value = value,
+                    onValueChange = onChange,
+                    singleLine = true,
+                    textStyle = formBody(colors.text),
+                    cursorBrush = SolidColor(colors.accent),
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+                    modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = label },
+                )
+            }
+            warning?.let { BasicText(it, style = appText(13f, WarningText.color())) }
         }
     }
 }
@@ -337,17 +349,23 @@ internal fun BookingChangeSheet(
     ui: TripHubUi,
     canEdit: Boolean,
     actions: TripHubActions,
+    /** A new message from the Smart Inbox to compare; null compares what was kept of the plan's own. */
+    request: InboxBookingRequest? = null,
+    /** On closing: whether the person accepted anything. */
+    onClosed: (acted: Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val facts = ui.facts ?: return
     val words = rememberHubText()
     val item = bookingPlan(facts, itemId)
-    val review = remember(item?.id) { item?.let { actions.review(it.id) } }
+    val review = remember(item?.id, request) { item?.let { actions.review(it.id, request) } }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val done = {
+        val acted = review != null && (review.cancelled || review.done.values.any { it != ChangeState.OFFERED })
         item?.let { actions.closeReview(it.id) }
         onDismiss()
+        onClosed(acted)
     }
     HubSheet(
         stringResource(R.string.booking_change_title),
@@ -365,7 +383,7 @@ internal fun BookingChangeSheet(
         if (review == null) return@HubSheet
         val first = review.first
         val verdict = first.result.verdict
-        val input = input(facts, item, review.said)
+        val input = input(facts, item, review.said, review.request)
         val summary =
             stringResource(
                 when (verdict) {
@@ -720,11 +738,13 @@ internal fun TripCopySheet(
 internal fun BookingPlanRows(
     itemId: UUID,
     ui: TripHubUi,
+    actions: TripHubActions,
+    canEdit: Boolean,
     onCompare: () -> Unit,
 ) {
     val facts = ui.facts ?: return
     val words = rememberHubText()
-    val item = facts.find(itemId.toString())?.second ?: return
+    val (stop, item) = facts.find(itemId.toString()) ?: return
     val cancelBy = words.cancelBy(item.cancelByText, ui.now.epochSecond)
     val offered =
         remember(facts, itemId) {
@@ -737,7 +757,7 @@ internal fun BookingPlanRows(
                     .result.changes
                     .isNotEmpty()
         }
-    if (cancelBy == null && !offered) return
+    if (cancelBy == null && !offered && !canEdit) return
     Column(Modifier.fillMaxWidth()) {
         HubDivider()
         cancelBy?.let {
@@ -747,6 +767,7 @@ internal fun BookingPlanRows(
                 style = appText(13f, ClearlistTheme.colors.textSecondary),
             )
         }
+        if (canEdit) CancelByControl(item, facts.zone(stop), ui.now, actions)
         if (offered) {
             HubAction(stringResource(R.string.booking_change_compare), "doc.on.doc", "plan-compare-booking", onCompare)
         }

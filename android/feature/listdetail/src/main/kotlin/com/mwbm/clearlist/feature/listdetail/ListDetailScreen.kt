@@ -262,6 +262,8 @@ public class ListDetailActions(
     public val onScanBill: (() -> Unit)? = null,
     /** V2, a grocery list only: More ▸ View Insights. */
     public val onViewInsights: (() -> Unit)? = null,
+    /** V2: More ▸ "Ask ClearList…", with this list chosen. */
+    public val onAsk: (() -> Unit)? = null,
     /** More ▸ "Bills (n)": the list's bills. */
     public val onOpenBills: (() -> Unit)? = null,
     /** More ▸ "Add Expense" (holiday plan M8): a quick expense on this list. */
@@ -298,6 +300,8 @@ public fun ListDetailScreen(
     onStartFromTemplate: (() -> Unit)? = null,
     /** More ▸ View Insights on a grocery list, while V2 is on (null otherwise). */
     onViewInsights: (() -> Unit)? = null,
+    /** More ▸ "Ask ClearList…", while V2 offers it (null otherwise). */
+    onAsk: (() -> Unit)? = null,
     itemDetail: @Composable (
         listId: UUID,
         itemId: UUID,
@@ -539,6 +543,7 @@ public fun ListDetailScreen(
                 onScanReceipt = { currentListId?.let { scanningReceiptFor = it.toString() } },
                 onScanBill = { currentListId?.let { scanningBillFor = it.toString() } },
                 onViewInsights = onViewInsights,
+                onAsk = onAsk,
                 onOpenBills = { currentListId?.let { showingBillsFor = it.toString() } },
                 onAddExpense = { currentListId?.let { addingExpenseFor = it.toString() } },
                 onOpenBalances = { currentListId?.let { showingBalancesFor = it.toString() } },
@@ -870,7 +875,13 @@ internal fun ListDetailScreen(
                 AiHintBanner(stringResource(R.string.ai_hint_list), actions.dismissAiHint)
             }
             if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
-            content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
+            content.budgetBanner?.let { banner ->
+                BudgetBannerRow(banner, content.list, state.currencyCode, onTap = { askingBudget = true })
+                // V2: the budget card leads to Insights' spending view, as the More menu does (receipts carry no list).
+                if (banner.hasBudget && list.listType == ListType.GROCERY && !list.isTemplate) {
+                    actions.onViewInsights?.let { BudgetInsightsLink(banner, it) }
+                }
+            }
             // Ticks waiting for an admin (docs/groups/DESIGN.md D33): the admin's banner with Review.
             val waitingTicks = content.items.count { it.isTickPending }
             if (state.itemRules.enforced && waitingTicks > 0 && ItemRules.canReview(state.itemRules.actor)) {
@@ -1324,6 +1335,17 @@ private fun MoreMenu(
                             divided = true,
                             tag = "list-insights",
                             onClick = open,
+                        ),
+                    )
+                }
+                actions.onAsk?.takeIf { !content.list.isTemplate }?.let { ask ->
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.ask_about_this),
+                            "bubble.left.and.text.bubble.right",
+                            divided = true,
+                            tag = "list-ask",
+                            onClick = ask,
                         ),
                     )
                 }

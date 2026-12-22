@@ -9,7 +9,9 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.ask.AskActions
 import com.mwbm.clearlist.core.data.ask.AskAppliedLedger
+import com.mwbm.clearlist.core.data.ask.AskCommandCard
 import com.mwbm.clearlist.core.data.ask.AskHome
+import com.mwbm.clearlist.core.data.ask.AskReview
 import com.mwbm.clearlist.core.data.ask.AskSession
 import com.mwbm.clearlist.core.data.ask.AskStage
 import com.mwbm.clearlist.core.data.testId
@@ -23,6 +25,7 @@ import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.AskProposalState
 import com.mwbm.clearlist.core.featureslogic.AskText
 import com.mwbm.clearlist.core.featureslogic.AskWord
+import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
@@ -285,6 +288,21 @@ class AskFlowTest {
         }
 
     @Test
+    fun `dictated words are each an item with one Undo, typed words one`() =
+        runTest {
+            val h = harness()
+            val before = h.names(groceries).size
+
+            assertTrue(h.home.submit("jam, eggs and bread", groceries.id, spoken = true))
+            assertEquals(before + 3, h.names(groceries).size)
+            h.home.undo()
+            assertEquals(before, h.names(groceries).size)
+
+            assertTrue(h.home.submit("salt and pepper", groceries.id))
+            assertEquals(before + 1, h.names(groceries).size)
+        }
+
+    @Test
     fun `while the assistant is unavailable a question is just an item`() =
         runTest {
             val h = harness()
@@ -455,16 +473,118 @@ class AskFlowTest {
         }
 
     @Test
-    fun `recipes and meal plans can't be approved here`() =
+    fun `recipes, meals and dinners open their screen and save nothing`() =
         runTest {
             val h = harness()
             val session =
                 h.answered(
-                    """{"action":"recipe.propose","params":{"title":"Plum crumble","ingredients":[],"steps":[]},"needsApproval":true}""",
-                    """{"action":"meal_plan.propose","params":{"title":"Sunday","day":"2027-05-02","meal":"dinner"},"needsApproval":true}""",
+                    """{"action":"recipe.propose","params":{"title":"Plum crumble","ingredients":["6 plums"],"steps":["Bake"]},""" +
+                        """"needsApproval":true}""",
+                    """{"action":"meal_plan.propose","params":{"title":"Sunday","day":"2027-05-02","meal":"lunch"},"needsApproval":true}""",
+                    """{"action":"dinner.propose","params":{"title":"Sam's birthday","menu":["Soup"],"budget":"40",""" +
+                        """"preparation":["18:30 Warm the oven"]},"needsApproval":true}""",
                 )
-            assertEquals(AskText(AskWord.RECIPE_UNSUPPORTED), session.card(0).words.unsupported)
-            assertEquals(AskText(AskWord.MEAL_UNSUPPORTED), session.card(1).words.unsupported)
+            val before =
+                h.store
+                    .activeLists(h.auth.accountScope)
+                    .first()
+                    .size
+
+            session.approve(0)
+            assertEquals("Plum crumble", (session.state.value.review?.kind as AskReview.Kind.Recipe).document.title)
+            session.closeReview()
+            session.approve(1)
+            assertEquals(MealShopping.Slot.LUNCH, (session.state.value.review?.kind as AskReview.Kind.Meal).slot)
+            session.closeReview()
+            session.approve(2)
+            val dinner = session.state.value.review!!
+            val draft = (dinner.kind as AskReview.Kind.Dinner).draft
+            assertEquals(4_000L, draft.budgetMinor)
+            assertEquals("18:30", draft.jobs.single().time)
+
+            assertEquals(
+                before,
+                h.store
+                    .activeLists(h.auth.accountScope)
+                    .first()
+                    .size,
+            )
+            assertEquals(AskProposalState.Ready, session.card(2).card.state)
+            session.reviewSaved(dinner, AskText.of(AskWord.SAVED, "Sam's birthday"), null)
+            assertTrue(session.card(2).card.state is AskProposalState.Done)
+            assertNull(session.state.value.review)
+        }
+
+    @Test
+    fun `asking from a list opens the field, sends nothing and the list can be taken off`() =
+        runTest {
+            val h = harness()
+            h.server.bodies.clear()
+
+            assertTrue(h.home.ask("", listOf(AskActions.id(groceries.id)), composes = true))
+            val session = checkNotNull(h.home.session.value)
+            session.start()
+
+            assertEquals(AskStage.Composing, session.state.value.stage)
+            assertEquals("Groceries", session.state.value.scopeName)
+            assertTrue(session.state.value.suggestions.size in 2..3)
+            session.dropScope()
+            assertNull(session.state.value.scopeName)
+            assertEquals(emptyList<String>(), h.server.ops)
+        }
+
+    @Test
+    fun `an off topic question says so before sending, and one follow-up is previewed with the question before`() =
+        runTest {
+            val h = harness()
+            h.server.bodies.clear()
+            h.home.ask("", composes = true)
+            val session = checkNotNull(h.home.session.value)
+            session.start()
+
+            session.setDraft("What is the capital of France?")
+            session.submit()
+            assertTrue(session.state.value.isOffTopic)
+            assertTrue(session.state.value.stage is AskStage.Preview)
+            assertEquals(emptyList<String>(), h.server.ops)
+            session.send()
+            assertTrue(session.state.value.canFollowUp)
+
+            session.setDraft("And of Spain?")
+            session.followUp()
+            assertEquals("What is the capital of France?", session.state.value.earlier)
+            assertTrue(session.state.value.stage is AskStage.Preview)
+            assertEquals(listOf("ask"), h.server.ops)
+            session.send()
+            val sent =
+                h.server.bodies
+                    .last()
+                    .toString()
+            assertTrue(sent, sent.contains("Earlier I asked"))
+            assertFalse(session.state.value.canFollowUp)
+        }
+
+    @Test
+    fun `a booking moves into the trip only on tap, and Undo puts it back`() =
+        runTest {
+            val h = harness()
+            val tickets = ListItem(id = testId(20), name = "Theatre tickets", bookingRef = "AB12", sortOrder = 2, createdAt = t0)
+            h.store.insertList(party, listOf(tickets))
+            h.server.bodies.clear()
+
+            assertTrue(h.home.submit("Move my theatre booking into the Spring tour", groceries.id))
+            assertEquals(listOf("Theatre tickets"), h.names(party))
+            val card = checkNotNull(h.home.card.value)
+            val press = card.buttons.first().press as AskCommandCard.Press.MoveBooking
+
+            h.home.move(press.itemId, press.tripId)
+            assertEquals(emptyList<String>(), h.names(party))
+            assertEquals(listOf("Theatre tickets"), h.names(trip))
+
+            h.home.undo()
+            assertEquals(listOf("Theatre tickets"), h.names(party))
+            assertEquals(emptyList<String>(), h.names(trip))
+            assertEquals(emptyList<String>(), h.server.ops)
         }
 
     @Test

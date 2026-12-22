@@ -15,6 +15,22 @@
   "requests": 9,
   "sha256": "5cb283d649f8940008f0bfe9423158fd69ebaeaf9fc52a0121c9854c2e84ceaa"
  },
+ "task:understand:text": {
+  "requests": 9,
+  "sha256": "435db1f0c5f3b720dacad190d02ed5e77beea87de79bc1f6ee6f051a4a11be19"
+ },
+ "task:understand:pdf": {
+  "requests": 9,
+  "sha256": "98330b4b97ad06b71509ce695074cb23913b3bcb31f3ee972c982fb0d82c4a1f"
+ },
+ "task:understand:jpeg": {
+  "requests": 9,
+  "sha256": "11603dc7f914368d50233a2bc2fb64958005e8734253f874ec45539e98582128"
+ },
+ "task:understand:png": {
+  "requests": 9,
+  "sha256": "0b1d7d2d91723bd957502c0b935b9a8a18795e008788eb5b0c2ef8ea9df83fa2"
+ },
  "task:combined:text": {
   "requests": 9,
   "sha256": "fa307cd799275bfc418326ccbbf9acf23413e8a1d540a6535a4706ec1f42c50a"

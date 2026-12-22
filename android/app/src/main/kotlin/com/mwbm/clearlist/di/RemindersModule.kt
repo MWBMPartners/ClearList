@@ -12,6 +12,10 @@ import com.mwbm.clearlist.core.data.ListScheduleResets
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NotificationPrompt
 import com.mwbm.clearlist.core.data.PushRegistration
+import com.mwbm.clearlist.core.data.V2Switch
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.feature.trip.tripCancelByWords
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.platform.AlarmManagerDueReminderAlarms
 import com.mwbm.clearlist.core.platform.AndroidEventCountdown
@@ -24,6 +28,12 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -53,6 +63,8 @@ object RemindersModule {
         alarms: DueReminderAlarms,
         prefs: PreferenceStore,
         clock: Clock,
+        v2: V2Switch,
+        @ApplicationContext context: Context,
     ): DueReminders =
         DueReminders(
             dueItems = store::dueItems,
@@ -63,7 +75,35 @@ object RemindersModule {
             clock = clock::instant,
             // Read each time: a time-zone change moves the reminders' minutes.
             zone = ZoneId::systemDefault,
+            cancelByPlans = { scope -> cancelByPlans(store, v2, scope) },
+            cancelByWords = { stored, at -> tripCancelByWords(context.resources, stored, at) },
         )
+
+    /** The plans with a cancel-by date on the trips on Home; nothing is read while V2 is off. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun cancelByPlans(
+        store: ListStore,
+        v2: V2Switch,
+        scope: String,
+    ): Flow<List<Pair<ListItem, ClearList>>> =
+        v2.on.distinctUntilChanged().flatMapLatest { on ->
+            if (!on) return@flatMapLatest flowOf(emptyList())
+            store
+                .activeLists(scope)
+                .map { lists -> lists.filter { it.isItinerary }.map { it.id } }
+                .distinctUntilChanged()
+                .flatMapLatest { roots ->
+                    val trips =
+                        roots.map { root ->
+                            combine(store.observeTree(root, scope), store.observeTreeItems(root, scope)) { lists, items ->
+                                lists.flatMap { list ->
+                                    items[list.id].orEmpty().filter { !it.cancelByText.isNullOrEmpty() }.map { it to list }
+                                }
+                            }
+                        }
+                    if (trips.isEmpty()) flowOf(emptyList()) else combine(trips) { it.toList().flatten() }
+                }
+        }
 
     /** A list's notices go to [ListReminderReceiver], which posts them on Reminders and arms the next. */
     @Provides

@@ -61,8 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.ask.AskCommandCard
-import com.mwbm.clearlist.core.data.ask.AskSession
-import com.mwbm.clearlist.core.data.ask.AskStage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
@@ -80,7 +78,6 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.TabHeader
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
-import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -116,8 +113,12 @@ public fun DashboardScreen(
     inbox: HomeInbox = HomeInbox.Hidden,
     onGoToGroups: () -> Unit = {},
     onShare: (UUID) -> Unit = {},
+    /** "Cook it again" opens its recipe. */
+    onOpenRecipe: (UUID) -> Unit = {},
     /** The Balances sheet of a list, shared or not. */
     balancesSheet: @Composable (UUID, Boolean, () -> Unit) -> Unit = { _, _, _ -> },
+    /** What an Ask card opens for review (feature/listdetail's screens). */
+    askReview: AskReviewScreen = { _, _, _ -> },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lists by home.state.collectAsStateWithLifecycle()
@@ -146,7 +147,7 @@ public fun DashboardScreen(
 
     val askStatus by ask.home.status.collectAsStateWithLifecycle()
     val command by ask.home.card.collectAsStateWithLifecycle()
-    val session by ask.home.session.collectAsStateWithLifecycle()
+    val voice by ask.voice.collectAsStateWithLifecycle()
     val openRequest by ask.home.openRequest.collectAsStateWithLifecycle()
     LaunchedEffect(openRequest) {
         openRequest?.let {
@@ -162,6 +163,8 @@ public fun DashboardScreen(
                 val id = card.listID?.let(::uuidOrNull)
                 if (card.kind == HomeCardKind.INBOX) {
                     inbox.onOpen()
+                } else if (card.kind == HomeCardKind.COOK_AGAIN) {
+                    card.itemID?.let(::uuidOrNull)?.let(onOpenRecipe)
                 } else if (id != null) {
                     viewModel.open(card, id, onOpenList)
                 }
@@ -201,25 +204,37 @@ public fun DashboardScreen(
         lists,
         actions,
         quickAdd = {
-            QuickAddState(lists.quickAddLists, lists.quickAddTarget, home::chooseQuickAddList) { text, list ->
-                ask.submit(text, list.id).also { viewModel.refresh() }
-            }
+            QuickAddState(
+                lists.quickAddLists,
+                lists.quickAddTarget,
+                home::chooseQuickAddList,
+                onAdd = { text, list -> ask.submit(text, list.id).also { viewModel.refresh() } },
+                voice =
+                    QuickAddVoice(
+                        voice,
+                        toggle = ask::dictateQuickAdd,
+                        stop = ask::stopDictating,
+                        refused = ask::dictationRefused,
+                        onAdd = { text, list -> ask.submit(text, list.id, spoken = true).also { viewModel.refresh() } },
+                    ),
+            )
         },
-        onAsk = { text: String -> ask.home.ask(text) }.takeIf { askAvailable },
+        onAsk = { text: String ->
+            ask.home.ask(text)
+            Unit
+        }.takeIf { askAvailable },
         command = command,
         onPress = press,
         tabBar = tabBar,
         modifier = modifier,
     )
     AskNotifications(command?.needsNotifications == true, ask.home::notificationsAllowed, ask.home::notificationsRefused)
-    session?.let { open ->
-        AskSheetHost(
-            open,
-            ask,
-            onOpenList = onOpenList,
-            onAddAsItem = { text -> lists.quickAddTarget?.id?.let { ask.addAsItem(text, it) } },
-        )
-    }
+    AskPresenter(
+        ask,
+        onOpenList = onOpenList,
+        onAddAsItem = { text -> lists.quickAddTarget?.id?.let { ask.addAsItem(text, it) } },
+        review = askReview,
+    )
     balancesFor?.let { id ->
         val list = lists.content.lists.firstOrNull { it.id == id }
         balancesSheet(id, list?.isSharedRemotely == true) { balancesFor = null }
@@ -413,7 +428,7 @@ private fun QuickAdd(
  * `requestAuthorizationIfNeeded`).
  */
 @Composable
-private fun AskNotifications(
+internal fun AskNotifications(
     wanted: Boolean,
     onAllowed: () -> Unit,
     onRefused: () -> Unit,
@@ -434,56 +449,6 @@ private fun AskNotifications(
             notifications?.areNotificationsEnabled() == false -> onRefused()
             else -> onAllowed()
         }
-    }
-}
-
-/** The Ask ClearList sheet for [session]. Closing it stops the request and forgets the question. */
-@Composable
-private fun AskSheetHost(
-    session: AskSession,
-    ask: AskViewModel,
-    onOpenList: (UUID) -> Unit,
-    onAddAsItem: (String) -> Unit,
-) {
-    val state by session.state.collectAsStateWithLifecycle()
-    LaunchedEffect(session) { ask.start() }
-    val reminder =
-        (state.stage as? AskStage.Answered)
-            ?.cards
-            ?.firstOrNull { it.asksNotifications }
-            ?.card
-            ?.index
-    AskNotifications(
-        reminder != null,
-        { reminder?.let { session.notificationsAnswered(it, true) } },
-        { reminder?.let { session.notificationsAnswered(it, false) } },
-    )
-    val sheet = rememberClearlistSheetState()
-    ClearlistBottomSheet(onDismissRequest = ask::closeSession, state = sheet) {
-        AskSheetContent(
-            session.question,
-            state,
-            AskSheetActions(
-                agree = ask::agree,
-                choose = ask::choose,
-                send = ask::send,
-                cancel = ask::cancel,
-                retry = ask::retry,
-                approve = ask::approve,
-                revise = ask::revise,
-                dismissProposal = ask::dismissProposal,
-                undo = ask::undo,
-                open = {
-                    ask.closeSession()
-                    onOpenList(it)
-                },
-                addAsItem = {
-                    onAddAsItem(session.question)
-                    ask.closeSession()
-                },
-                close = ask::closeSession,
-            ),
-        )
     }
 }
 

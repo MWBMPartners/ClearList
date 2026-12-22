@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormSections
+import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
@@ -78,6 +80,19 @@ class InboxSettingsStylesScreenshotTest(
 
     @Test
     fun rulesEmpty() = shoot("rules-empty", { InboxRulesPage(InboxSettingsSamples.empty, InboxRulesActions(), onBack = {}) })
+
+    /** ClearList V2 G8: the switch and the places usually chosen, above the rules. */
+    @Test
+    fun learned() =
+        shoot("rules-learned") {
+            val state =
+                InboxLearnedState(
+                    shown = true,
+                    loaded = true,
+                    rules = listOf(DestinationRule("type:event", "type", Destination(true), 3)),
+                )
+            InboxRulesPage(InboxSettingsSamples.empty, InboxRulesActions(), onBack = {}, learned = inboxLearnedSections(state, {}, {}))
+        }
 
     @Test
     fun captureShortcuts() = shoot("capture-shortcuts", { InboxCaptureHelpPage(onBack = {}) })
