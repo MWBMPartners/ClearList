@@ -75,7 +75,7 @@ const KNOWN_RAW_INTERPOLATIONS = new Set([]);
 
 test("console inventory: the calls are the reviewed ones, and none interpolates anything but codes", () => {
   const calls = consoleCalls();
-  assert.equal(calls.length, 61, "a console call was added or removed: review it, then update this count and BASELINE_3P_LOGS.md");
+  assert.equal(calls.length, 63, "a console call was added or removed: review it, then update this count and BASELINE_3P_LOGS.md");
   const raw = new Set();
   for (const [file, args] of calls) {
     for (const m of args.matchAll(/\$\{([^}]*)\}/g)) if (!SAFE_INTERPOLATIONS.has(m[1].trim())) raw.add(`${file}: ${m[1].trim()}`);

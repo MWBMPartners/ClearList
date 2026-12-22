@@ -249,7 +249,19 @@ public data class RecipeForm(
         public val equipment: String = "",
         public val documentId: String? = null,
         public val key: String = UUID.randomUUID().toString(),
+        /** The keys of the rows above that this one starts after ([StepOrder]). Null: it follows the one above. */
+        public val after: List<String>? = null,
     )
+
+    /** The steps as [StepOrder] sees them. */
+    public val stepRows: List<StepOrder.Row>
+        get() = steps.map { StepOrder.Row(it.key, it.after) }
+
+    /** The steps in the order of [rows], with what each starts after. A row not there is removed. */
+    public fun withSteps(rows: List<StepOrder.Row>): RecipeForm {
+        val held = steps.associateBy { it.key }
+        return copy(steps = rows.mapNotNull { row -> held[row.id]?.copy(after = row.after) })
+    }
 
     /** Why it can't be saved, or null. */
     public val problem: RecipeFormProblem?
@@ -286,17 +298,27 @@ public data class RecipeForm(
                 }
             }
         val oldSteps = base.steps.associateBy { it.id }.toMutableMap()
+        // A step left empty is dropped as a removed one is.
+        var filled = this
+        while (true) {
+            val empty = filled.steps.indexOfFirst { SwiftText.trimmed(it.text).isEmpty() }
+            if (empty < 0) break
+            filled = filled.withSteps(StepOrder.removing(filled.stepRows, empty))
+        }
+        val ids = HashMap<String, String>()
         val written =
-            steps.filter { SwiftText.trimmed(it.text).isNotEmpty() }.map { step ->
+            filled.steps.map { step ->
                 val was = step.documentId?.let { oldSteps.remove(it) } ?: RecipeDocument.Step("s${++seq}", "")
+                ids[step.key] = was.id
                 was.copy(
                     text = SwiftText.trimmed(step.text),
                     minutes = number(step.minutes),
                     handsOn = step.handsOn,
                     equipment = words(step.equipment),
+                    after = step.after?.mapNotNull { ids[it] },
                 )
             }
-        // A step can only wait for one written before it: after a move or a removal, drop what no longer is.
+        // A step can only wait for one written before it. The editor keeps that so; nothing else is let through.
         val earlier = mutableSetOf<String>()
         val ordered =
             written.map { step ->
@@ -320,21 +342,26 @@ public data class RecipeForm(
             document: RecipeDocument,
             tags: List<String> = emptyList(),
             notes: String = "",
-        ): RecipeForm =
-            RecipeForm(
+        ): RecipeForm {
+            val rows =
+                document.steps.map {
+                    Step(it.text, it.minutes?.toString().orEmpty(), it.handsOn, it.equipment.joinToString(", "), it.id)
+                }
+            val keys = rows.associate { it.documentId to it.key }
+            val steps =
+                rows.mapIndexed { i, row -> row.copy(after = document.steps[i].after?.mapNotNull { keys[it] }) }
+            return RecipeForm(
                 title = document.title,
                 servings = document.servings?.toString().orEmpty(),
                 prepMinutes = document.prepMinutes?.toString().orEmpty(),
                 cookMinutes = document.cookMinutes?.toString().orEmpty(),
                 ingredients = document.ingredients.map { Line(it.text, it.id) },
-                steps =
-                    document.steps.map {
-                        Step(it.text, it.minutes?.toString().orEmpty(), it.handsOn, it.equipment.joinToString(", "), it.id)
-                    },
+                steps = steps,
                 dietary = document.dietary.filter { !it.fromSource }.joinToString("\n") { it.text },
                 tags = tags.joinToString(", "),
                 notes = notes,
             )
+        }
 
         public fun of(draft: RecipeTextDraft): RecipeForm =
             RecipeForm(

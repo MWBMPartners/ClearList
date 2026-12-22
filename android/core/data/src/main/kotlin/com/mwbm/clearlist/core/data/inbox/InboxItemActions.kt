@@ -414,7 +414,7 @@ private fun ListItem.keepingFor(
     return item.copy(factsJson = if (facts.isEmpty) null else facts.stored)
 }
 
-private fun ListItem.taken(fix: PlaceMatch.Fix): ListItem {
+internal fun ListItem.taken(fix: PlaceMatch.Fix): ListItem {
     val facts =
         when (val reading = ItemFacts.read(factsJson)) {
             is ItemFacts.Reading.Facts -> reading.facts

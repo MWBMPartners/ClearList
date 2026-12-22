@@ -6,11 +6,14 @@ import com.mwbm.clearlist.core.data.inbox.InboxPlaces
 import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.featureslogic.CaptureContext
 import com.mwbm.clearlist.core.featureslogic.CaptureMeaning
+import com.mwbm.clearlist.core.featureslogic.CivilDate
+import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationInput
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.KeptItem
+import com.mwbm.clearlist.core.featureslogic.ListDetailChoice
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.PurposeItem
 import com.mwbm.clearlist.core.featureslogic.RelatedCluster
@@ -72,6 +75,9 @@ public suspend fun ListStore.isLinked(
     item: ListItem,
     scope: String,
 ): Boolean = item.sameItemId != null || visibleItems(scope).first().values.any { rows -> rows.any { it.sameItemId == item.id } }
+
+/** Marks a sort as reversed; "+" otherwise. */
+private const val DESCENDING = "-"
 
 public class ListExtras(
     private val store: ListStore,
@@ -147,7 +153,37 @@ public class ListExtras(
         return shown.filterNotNull().mapNotNull { one -> facts.fields.firstOrNull { it.id == one.id } }
     }
 
+    /** The rows, the order and its direction chosen for [list]; kept on this phone. */
+    public fun detailChoice(list: UUID): ListDetailChoice {
+        val sort = prefs.getString(sortKey(list))
+        return ListDetailChoice(
+            rows = detailRows(list),
+            sort = sort?.drop(1),
+            descending = sort?.startsWith(DESCENDING) == true,
+        )
+    }
+
+    public fun setDetailSort(
+        list: UUID,
+        sort: String?,
+        descending: Boolean,
+    ) {
+        if (sort == null) {
+            prefs.remove(sortKey(list))
+        } else {
+            prefs.putString(sortKey(list), (if (descending) DESCENDING else "+") + sort)
+        }
+    }
+
+    /** "Show as Usual". */
+    public fun resetDetails(list: UUID) {
+        prefs.remove(detailsKey(list))
+        prefs.remove(sortKey(list))
+    }
+
     private fun detailsKey(list: UUID) = "clearlist.listDetails.$list"
+
+    private fun sortKey(list: UUID) = "${detailsKey(list)}.sort"
 
     /** Whether "What This List Is For" is offered (iOS `ListPurposeSheet.offered`). */
     public fun offersPurpose(list: ClearList): Boolean =
@@ -292,13 +328,24 @@ public class ListExtras(
         keep: Set<String> = emptySet(),
     ): Move? {
         if (from.id == to.id || !repository.mayAdd(to)) return null
-        if (to.isSharedRemotely) return showIn(item, to, keep)?.let { Move(item, from, to, it) }
+        if (to.isSharedRemotely) return showIn(item, to, keep)?.let { Move(item, from, to, it) }?.also(::learn)
         // The same item under the same id: it changes list, with its photo and its places.
         val added = repository.addItems(to, announce = false) { _, existing -> listOf(item.copy(sortOrder = next(existing))) }
-        return Move(item, from, to).takeIf { added.isNotEmpty() }
+        return Move(item, from, to).takeIf { added.isNotEmpty() }?.also(::learn)
+    }
+
+    private fun destination(list: ClearList) = Destination(false, InboxPlaces.kindOf(list), list.id.toString())
+
+    private fun meaning(item: ListItem) = CaptureMeaning.of(factsOf(item) ?: ItemFacts(), item.name)
+
+    /** The person placed it themselves: things like it are learned to go there, once (iOS `ListPurposeModel.done`). */
+    private fun learn(move: Move) {
+        val today = CivilDate.day(TripTime.localDate(Instant.now(), ZoneId.systemDefault())) ?: return
+        FilingMemory(prefs, account()).moved(meaning(move.item), move.item.id, destination(move.from), destination(move.to), today)
     }
 
     public suspend fun undo(move: Move) {
+        FilingMemory(prefs, account()).unmoved(meaning(move.item), destination(move.to))
         val copy = move.copy
         if (copy != null) {
             repository.deleteItem(move.to, copy.id)

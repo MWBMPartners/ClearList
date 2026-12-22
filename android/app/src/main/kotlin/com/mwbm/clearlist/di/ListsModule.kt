@@ -1,11 +1,11 @@
 package com.mwbm.clearlist.di
 
-import com.mwbm.clearlist.core.data.DateReminderStore
 import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BarcodeLookup
 import com.mwbm.clearlist.core.data.CustomEmojiStore
+import com.mwbm.clearlist.core.data.DateReminderStore
 import com.mwbm.clearlist.core.data.GroupExpansion
 import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
@@ -69,8 +69,7 @@ object ListsModule {
         adoption: RecipeAdoption,
         recorder: PurchaseHistoryRecorder,
         prefs: PreferenceStore,
-    ): ListRepository =
-        ListRepository(store, engine, auth, clock::instant, adoption::run, recorder::record, DateReminderStore(prefs)::move)
+    ): ListRepository = ListRepository(store, engine, auth, clock::instant, adoption::run, recorder::record, DateReminderStore(prefs)::move)
 
     /** V2's recipes stay off lists. */
     @Provides

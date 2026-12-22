@@ -22,15 +22,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
+import com.mwbm.clearlist.core.designsystem.component.FormRowTitle
+import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.ListMarker
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
-import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.component.listMarkerWidth
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListType
@@ -113,11 +117,16 @@ public fun GroupPage(
                                 onLongClick = { menuOpen = true }.takeIf { state.canManage },
                                 onClick = { onOpenList(list.id) },
                             ).testTag("group-list-${list.id}"),
-                        separatorStart = 16.dp + 30.dp + 12.dp,
+                        separatorStart = 16.dp + listMarkerWidth(30.dp) + 12.dp,
                     ) {
                         ListMarker(list.accentColorHex, list.emoji, list.listType, size = 30.dp)
-                        BasicText(list.name, Modifier.weight(1f).padding(start = 12.dp), style = formBody(colors.text), maxLines = 1)
-                        if (list.remaining > 0) BasicText(list.remaining.toString(), style = formBody(formSecondaryText()))
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            BasicText(list.name, style = formBody(colors.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            BasicText(
+                                stringResource(R.string.groups_page_open, list.remaining),
+                                style = appText(12f, colors.textSecondary),
+                            )
+                        }
                         Box(Modifier.padding(start = 8.dp)) { Symbol("chevron.right", 17f, formTertiaryLabel()) }
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -162,35 +171,35 @@ public fun GroupPage(
         }
 
         Column(Modifier.padding(top = 24.dp)) {
-            val rows = if (state.isShared) 4 else 2
+            val rows = 1 + (if (state.isShared) 2 else 0) + (if (state.canManage) 1 else 0)
             var index = 0
-            if (state.isShared) {
-                FormActionRow(
-                    FormRowPosition.of(index++, rows),
-                    stringResource(R.string.groups_page_people),
-                    onPeople,
-                    Modifier.testTag("group-people"),
-                    symbol = "person.2",
-                    value = state.memberNames.size.toString(),
-                    chevron = true,
-                )
-            }
-            FormActionRow(
+            ValueRow(
                 FormRowPosition.of(index++, rows),
                 stringResource(R.string.groups_page_rules),
+                "slider.horizontal.3",
+                state.rulesPresetName,
                 onRules,
                 Modifier.testTag("group-rules"),
-                symbol = "slider.horizontal.3",
-                value = state.rulesPresetName,
-                chevron = true,
             )
-            FormActionRow(
-                FormRowPosition.of(index++, rows),
-                stringResource(R.string.groups_page_share),
-                onShare,
-                Modifier.testTag("group-share"),
-                symbol = "square.and.arrow.up",
-            )
+            if (state.isShared) {
+                ValueRow(
+                    FormRowPosition.of(index++, rows),
+                    stringResource(R.string.groups_page_people),
+                    "person.2",
+                    state.memberNames.size.toString(),
+                    onPeople,
+                    Modifier.testTag("group-people"),
+                )
+            }
+            if (state.canManage) {
+                FormActionRow(
+                    FormRowPosition.of(index++, rows),
+                    stringResource(R.string.groups_page_share),
+                    onShare,
+                    Modifier.testTag("group-share"),
+                    symbol = "square.and.arrow.up",
+                )
+            }
             if (state.isShared) {
                 FormActionRow(
                     FormRowPosition.of(index, rows),
@@ -216,6 +225,25 @@ public fun GroupPage(
             pluralStringResource(R.plurals.groups_list_count, state.lists.size, state.lists.size),
             Modifier.padding(top = 8.dp),
         )
+    }
+}
+
+/** A row that opens a page, with its [value]; at large text the value goes under the title, so neither splits a word. */
+@Composable
+private fun ValueRow(
+    position: FormRowPosition,
+    title: String,
+    symbol: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClearlistTheme.colors
+    FormRow(position, modifier.clickable(role = Role.Button, onClick = onClick), separatorStart = 16.dp + 40.dp) {
+        LabelValueRow(Modifier.weight(1f), label = { FormRowTitle(title, symbol) }) {
+            BasicText(value, style = formBody(colors.text))
+        }
+        Box(Modifier.padding(start = 10.dp)) { Symbol("chevron.right", 17f, formTertiaryLabel()) }
     }
 }
 

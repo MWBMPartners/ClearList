@@ -39,13 +39,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -108,6 +111,7 @@ import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.TripAiSuggestion
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.feature.listdetail.WeatherAttributionRow
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** What a node's cards and menus ask its screen to do (iOS `TripNodeActions`, ViewsTripRootView.swift:195-200). */
@@ -318,6 +322,7 @@ internal fun StopAgenda(
     var text by remember { mutableStateOf("") }
     // F2 §1.2: a trip just made in New List gives its add bar the keyboard, once (iOS `focusAddBar`).
     var focusAddBar by remember(node.id) { mutableStateOf(false) }
+    val asking = rememberCoroutineScope()
     LaunchedEffect(node.id) { if (TripStart.takeFresh(node.id)) focusAddBar = true }
     val context = LocalContext.current
     // AI suggestions (AI trips A2; iOS `.tripAIVisible`): the trip's state is read and polled while this screen shows.
@@ -386,10 +391,21 @@ internal fun StopAgenda(
                     ideasAtTop = atTop
                 }
             }
-            if (reduceMotion) {
-                showView(current)
-            } else {
-                Crossfade(current, animationSpec = tween(CROSSFADE_MILLIS), label = "stop-view") { showView(it) }
+            // The hub's "Add an Idea": the add bar on Ideas, with the keyboard (iOS `addIdea`).
+            val addIdea: () -> Unit = {
+                if (current != null) select(StopAgendaSelection.Ideas)
+                asking.launch {
+                    focusAddBar = false
+                    withFrameNanos {}
+                    focusAddBar = true
+                }
+            }
+            CompositionLocalProvider(LocalHubAddIdea provides addIdea.takeIf { access.showsAddBar }) {
+                if (reduceMotion) {
+                    showView(current)
+                } else {
+                    Crossfade(current, animationSpec = tween(CROSSFADE_MILLIS), label = "stop-view") { showView(it) }
+                }
             }
         }
         if (access.showsAddBar) {

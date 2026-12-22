@@ -63,3 +63,15 @@ public fun ListMarker(
         ListMarkerKind.NONE -> Unit
     }
 }
+
+/** How wide [ListMarker] draws at [size] in this style: a row's separator starts after it, under the row's text. */
+@Composable
+public fun listMarkerWidth(size: Dp = 30.dp): Dp {
+    val marker = ClearlistTheme.metrics.listMarker
+    return when (marker.kind) {
+        ListMarkerKind.TILE -> size
+        ListMarkerKind.DOT -> marker.dotSize
+        ListMarkerKind.SQUARE -> marker.squareSize
+        ListMarkerKind.NONE -> 0.dp
+    }
+}

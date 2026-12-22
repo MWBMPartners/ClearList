@@ -7,9 +7,11 @@ import com.mwbm.clearlist.core.network.OutgoingShare
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -64,6 +66,11 @@ public class InviteRedemption(
 
     public fun dismissNotice() {
         mutableNotice.value = null
+    }
+
+    /** A waiting invite tapped while signed out. The stored token and its window are left as they are. */
+    public fun askToSignIn() {
+        mutableNotice.value = JoinNotice.SignInToJoin
     }
 
     /** An invite opened in the app (ContentView.swift:549-562). */
@@ -178,6 +185,27 @@ public class AppLinkRouter(
 
     public fun dismissLinkNotice() {
         mutableNotice.value = null
+    }
+
+    /** Whether an invite link this phone opened is still waiting, for the Groups tab. */
+    public val waitingInvite: Flow<Boolean> =
+        combine(settings.flow(AppSetting.PENDING_INVITE_TOKEN), settings.flow(AppSetting.PENDING_INVITE_SAVED_AT)) { token, saved ->
+            token.isNotEmpty() && inWindow(saved)
+        }
+
+    /** The waiting invite, tapped: the Join question again, or "sign in first". Never joins by itself. */
+    public suspend fun openStoredInvite() {
+        if (invites.signedIn) {
+            presentStoredInvite()
+        } else if (liveToken() != null) {
+            invites.askToSignIn()
+        }
+    }
+
+    /** The waiting invite, dismissed: as Cancel on its question. */
+    public suspend fun forgetStoredInvite() {
+        if (mutablePending.value is PendingLinkAction.Join) mutablePending.value = null
+        clearToken()
     }
 
     /** On the sign-in screen (signed out, not skipped). The token is kept and not joined. */
@@ -305,13 +333,17 @@ public class AppLinkRouter(
         }
     }
 
+    /** A missing time, a clock that moved backwards, or more than 24 hours is outside it. */
+    private fun inWindow(saved: Long): Boolean {
+        val now = clock() / 1000L
+        return saved != 0L && now >= saved && now - saved <= LinkConfirmationCopy.INVITE_TTL_SECONDS
+    }
+
     /** A stored token that is still inside its 24 hour window, or null after an expired one is dropped. */
     private suspend fun liveToken(): String? {
         val token = settings[AppSetting.PENDING_INVITE_TOKEN].takeIf { it.isNotEmpty() } ?: return null
-        val saved = settings[AppSetting.PENDING_INVITE_SAVED_AT]
-        val now = clock() / 1000L
-        // A missing time, a clock that moved backwards, or more than 24 hours: drop it. Never restart the window.
-        if (saved == 0L || now < saved || now - saved > LinkConfirmationCopy.INVITE_TTL_SECONDS) {
+        // Past its window: drop it. Never restart the window.
+        if (!inWindow(settings[AppSetting.PENDING_INVITE_SAVED_AT])) {
             clearToken()
             return null
         }

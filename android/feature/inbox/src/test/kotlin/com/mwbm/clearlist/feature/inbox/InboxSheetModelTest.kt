@@ -53,6 +53,14 @@ class InboxSheetModelTest {
         // Ready means the server is done and this device has yet to file it.
         assertEquals("Organising", InboxSheetModel.statusLabel(row(status = InboxStatus.PROCESSING, server = "ready")))
         assertEquals("Already Have It", InboxSheetModel.statusLabel(row(server = "duplicate")))
+        // Waiting because reading is stopped for everyone says so; any other wait, or the same code on another status, doesn't.
+        val waiting = row(status = InboxStatus.QUEUED, server = "queued")
+        assertEquals("Queued", InboxSheetModel.statusLabel(waiting))
+        assertEquals("Waiting: Reading Is Paused", InboxSheetModel.statusLabel(waiting.copy(lastError = "ai_paused")))
+        assertEquals(
+            "Needs Review",
+            InboxSheetModel.statusLabel(row(status = InboxStatus.NEEDS_REVIEW, server = "needs_review").copy(lastError = "ai_paused")),
+        )
     }
 
     @Test

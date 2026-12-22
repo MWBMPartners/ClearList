@@ -29,7 +29,10 @@ class GroupPageTest {
     private val removed = mutableListOf<UUID>()
     private val openedLists = mutableListOf<UUID>()
     private var activity = 0
-    private val first = GroupsSamples.pageOwner.lists.first().id
+    private val first =
+        GroupsSamples.pageOwner.lists
+            .first()
+            .id
 
     private fun show(state: GroupPageState) {
         compose.setContent {
@@ -64,6 +67,19 @@ class GroupPageTest {
         show(GroupsSamples.pageOwner.copy(canManage = false))
         compose.onNodeWithTag("group-list-$first").performTouchInput { longClick() }
         compose.onNodeWithText("Remove from Group").assertDoesNotExist()
+    }
+
+    @Test
+    fun onlySomeoneWhoCanManageIsOfferedShare() {
+        show(GroupsSamples.pageOwner.copy(canManage = false))
+        compose.onNodeWithTag("group-people").assertExists()
+        compose.onNodeWithTag("group-share").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPersonalGroupCanBeShared() {
+        show(GroupsSamples.pageOwner.copy(isShared = false))
+        compose.onNodeWithTag("group-share").assertExists()
     }
 
     @Test

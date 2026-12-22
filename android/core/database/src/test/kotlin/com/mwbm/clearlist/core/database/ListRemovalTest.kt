@@ -30,7 +30,7 @@ class ListRemovalTest {
     fun close() = db.close()
 
     private fun keys(list: Int) =
-        listOf("clearlist.listDetails.${id(list)}", "clearlist.purpose.suggested.${id(list)}")
+        listOf("clearlist.listDetails.${id(list)}", "clearlist.listDetails.${id(list)}.sort", "clearlist.purpose.suggested.${id(list)}")
 
     private fun held(
         list: Int,
@@ -69,11 +69,11 @@ class ListRemovalTest {
             listOf(1 to 11, 2 to 12, 3 to 13).forEach { (list, item) -> keep(list, item) }
 
             RoomListStore(db, removed).edit(ListKey(id(1), null)) { deleteList() }
-            assertEquals(listOf(0, 5), listOf(held(1, 11), held(2, 12)))
+            assertEquals(listOf(0, 6), listOf(held(1, 11), held(2, 12)))
             RoomSharedListStore(db, removed).deleteList(id(2), PERSONAL_SCOPE)
             assertEquals(0, held(2, 12))
             RoomListStore(db, removed).edit(ListKey(id(3), null)) { deleteList() }
-            // The list's three keys go; item 13's two stay while list 4 shows it.
+            // The list's four keys go; item 13's two stay while list 4 shows it.
             assertEquals(2, held(3, 13))
         }
 }

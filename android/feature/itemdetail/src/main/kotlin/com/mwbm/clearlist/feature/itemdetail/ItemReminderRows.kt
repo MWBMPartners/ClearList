@@ -1,13 +1,5 @@
 package com.mwbm.clearlist.feature.itemdetail
 
-import java.util.UUID
-import com.mwbm.clearlist.core.featureslogic.SnoozeChoice
-import com.mwbm.clearlist.core.featureslogic.ReminderPlan
-import com.mwbm.clearlist.core.featureslogic.ReminderHold
-import com.mwbm.clearlist.core.featureslogic.ItemReminder
-import com.mwbm.clearlist.core.data.reminderId
-import com.mwbm.clearlist.core.data.ItemDateReminders
-import com.mwbm.clearlist.core.data.DateReminderStore
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,14 +27,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
+import com.mwbm.clearlist.core.data.DateReminderStore
+import com.mwbm.clearlist.core.data.ItemDateReminders
 import com.mwbm.clearlist.core.data.WhenWhere
+import com.mwbm.clearlist.core.data.reminderId
 import com.mwbm.clearlist.core.designsystem.component.ItemReminderSheet
 import com.mwbm.clearlist.core.designsystem.component.ReminderNote
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.ItemDates
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.ItemReminder
+import com.mwbm.clearlist.core.featureslogic.ReminderHold
 import com.mwbm.clearlist.core.featureslogic.ReminderOverride
+import com.mwbm.clearlist.core.featureslogic.ReminderPlan
+import com.mwbm.clearlist.core.featureslogic.SnoozeChoice
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
@@ -50,6 +49,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.UUID
 
 /** What has passed, and the item's reminder. Nothing for an item with no date that can remind. */
 @Composable

@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.featureslogic.GroupLogic
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ListType
@@ -77,11 +78,11 @@ public class GroupViewModel
         public val state: StateFlow<GroupScreenState?> =
             combine(
                 store.observeList(groupId, scope),
-                store.activeLists(scope),
+                combine(store.activeLists(scope), store.visibleItems(scope), ::Pair),
                 engine.membersState,
                 engine.members,
                 transient,
-            ) { group, all, memberStates, members, extra ->
+            ) { group, (all, items), memberStates, members, extra ->
                 if (group == null || !group.isGroup) return@combine null
                 val inGroup = groups.listsIn(group, all)
                 val admin = groups.canManage(group)
@@ -102,7 +103,9 @@ public class GroupViewModel
                             group = group,
                             lists =
                                 inGroup.map {
-                                    GroupPageList(it.id, it.name, it.emoji, it.listType, it.accentColorHex, 0)
+                                    // Not ticked and not crossed out, one thing once (iOS `countedCount - checkedCount`).
+                                    val open = SameItem.across(items, listOf(it)) { item -> !item.isCrossedOut }.left
+                                    GroupPageList(it.id, it.name, it.emoji, it.listType, it.accentColorHex, open)
                                 },
                             memberNames = people.map { it.name },
                             isShared = group.isSharedRemotely,

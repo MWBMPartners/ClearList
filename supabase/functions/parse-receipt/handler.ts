@@ -7,6 +7,7 @@ import { BOOKING_MODE } from "./booking-scan.ts";
 import { scanWithMode, UNEXPECTED_FORMAT, type ModeSpec } from "./mode-scan.ts";
 import { authenticate, jwtUserWithNames, type ServiceClient } from "../_shared/auth.ts";
 import { isObject } from "../_shared/json.ts";
+import { reportAccountRefused } from "../_shared/ai/account.ts";
 
 /** clearlist_reserve_receipt_scan result (see 20261016120000_receipt_scan_allowance). */
 export interface ScanQuota {
@@ -37,6 +38,8 @@ export interface ReceiptStore {
   reserve(userID: string): Promise<ScanQuota>;
   /** Records the outcome once; a failure gives the scan back. */
   finish(reservationID: string, userID: string, outcome: ScanOutcome): Promise<void>;
+  /** The provider turned the account away (its key, its credit): the operator is told. Never throws. */
+  accountRefused?(): Promise<void>;
 }
 
 const int = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -79,6 +82,7 @@ export function supabaseReceiptStore(client: ServiceClient): ReceiptStore {
       });
       if (error) throw new Error("Scan outcome was not recorded");
     },
+    accountRefused: () => reportAccountRefused((fn, args) => client.rpc(fn, args), "parse-receipt"),
   };
 }
 

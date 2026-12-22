@@ -1,7 +1,5 @@
 package com.mwbm.clearlist.core.platform
 
-import com.mwbm.clearlist.core.featureslogic.SnoozeChoice
-import com.mwbm.clearlist.core.featureslogic.ReminderAct
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,6 +17,8 @@ import com.mwbm.clearlist.core.data.SharedListPush
 import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
+import com.mwbm.clearlist.core.featureslogic.ReminderAct
+import com.mwbm.clearlist.core.featureslogic.SnoozeChoice
 import com.mwbm.clearlist.core.featureslogic.StoreArrivalNotification
 import com.mwbm.clearlist.core.featureslogic.TripDayLink
 import java.util.UUID

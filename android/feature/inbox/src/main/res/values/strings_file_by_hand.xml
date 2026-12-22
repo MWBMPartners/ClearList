@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "File by Hand" for a capture that never reached the server (ClearList V2). -->
+    <!-- ViewsInboxRow.swift:138 -->
+    <string name="by_hand_button">File by Hand</string>
+    <!-- ViewsSmartCapture.swift:380 -->
+    <string name="by_hand_title">File by Hand</string>
+    <!-- ViewsSmartCapture.swift:358 -->
+    <string name="by_hand_name">Name</string>
+    <!-- ViewsSmartCapture.swift:360 -->
+    <string name="by_hand_list">List</string>
+    <!-- ViewsSmartCapture.swift:278 -->
+    <string name="by_hand_words_only">The words read from the file are kept. The file itself is not.</string>
+    <!-- ViewsSmartCapture.swift:277 OWNER REVIEW -->
+    <string name="by_hand_name_only">Only the name is kept. The file itself is not.</string>
+    <!-- ViewsSmartCapture.swift:385 -->
+    <string name="by_hand_cancel">Cancel</string>
+    <!-- ViewsSmartCapture.swift:387 -->
+    <string name="by_hand_save">Save</string>
+    <!-- ViewsSmartCapture.swift:266 OWNER REVIEW -->
+    <string name="by_hand_gone">This isn\'t waiting on this phone any more. Check your Inbox.</string>
+    <!-- ViewsSmartCapture.swift:267 OWNER REVIEW -->
+    <string name="by_hand_photo_unreadable">That photo couldn\'t be read, so nothing was saved.</string>
+</resources>

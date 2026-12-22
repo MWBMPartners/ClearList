@@ -647,6 +647,18 @@ public class SupabaseRest(
         )
     }
 
+    /** Every link of these lists that ran out after [since] or is still to, used and revoked too. Owner only by RLS. */
+    public suspend fun fetchShareInviteStates(
+        listIds: List<UUID>,
+        since: Instant,
+    ): List<ShareInviteState> =
+        get(
+            "/rest/v1/share_invites?list_id=in.(${listIds.joinToString(",") { Ids.wire(it) }})" +
+                "&expires_at=gt.${SupabaseTimestamp.format(since)}" +
+                "&select=id,list_id,created_at,expires_at,used_by,revoked_at,use_count,max_uses",
+            ListSerializer(ShareInviteState.serializer()),
+        )
+
     /**
      * A single-use invite for a list the caller owns. The raw token is kept on
      * this device; the server stores only its hash and sets its own 7-day

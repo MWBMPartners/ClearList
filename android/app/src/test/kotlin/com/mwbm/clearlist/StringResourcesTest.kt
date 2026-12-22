@@ -490,6 +490,15 @@ class StringResourcesTest {
                 "dashboard_cancel_zone_assumed" to "\", assumed\"",
                 "dashboard_cancel_one_day" to "\\(mention.daysLeft == 1 ? \"1 day\"",
                 "dashboard_cancel_days" to "\"\\(mention.daysLeft) days\") left",
+                // The pantry joins what was noted to the day, and the words start with a capital under a name (UtilitiesPantry.swift:80-94).
+                "pantry_noted_first" to "noted.prefix(1).uppercased() + noted.dropFirst()",
+                "pantry_noted_first_old" to "noted.prefix(1).uppercased() + noted.dropFirst()",
+                "pantry_may_have" to "\"You may have this: \" +",
+                // A step's order names one step or a list of them (UtilitiesStepOrder.swift:145-150).
+                "step_starts_one" to "\"Starts after step\\(numbers.count > 1 ? \"s\" : \"\") \\(list(numbers))\"",
+                "step_starts_many" to "\"Starts after step\\(numbers.count > 1 ? \"s\" : \"\") \\(list(numbers))\"",
+                "step_also_one" to "\"Also wait for step\\(numbers.count > 1 ? \"s\" : \"\") \\(list(numbers))\"",
+                "step_also_many" to "\"Also wait for step\\(numbers.count > 1 ? \"s\" : \"\") \\(list(numbers))\"",
                 // A project's page joins these to the count or words before them (ViewsProjectPage.swift:82, :201, :339;
                 // ViewsListDetailView.swift:672).
                 "project_progress_waiting" to "\" · \\(progress.waiting) waiting for approval\"",
@@ -637,9 +646,6 @@ class StringResourcesTest {
                 "reminders_list_footer" to "the iPhone's sentence names the iPhone",
                 "purpose_note" to "the iPhone's sentence names the iPhone",
                 "purpose_note_shared" to "the iPhone's sentence names the iPhone",
-                "filing_words" to "new words both phones are to share; the iPhone's are not written yet",
-                "filing_words_footer" to "new words both phones are to share; the iPhone's are not written yet",
-                "filing_words_forget_spoken" to "new words both phones are to share; the iPhone's are not written yet",
                 "filing_footer" to "the iPhone's sentence names the iPhone",
                 "filing_remove" to "the iPhone's button to remove a rule is a bin icon",
                 "place_search" to "the button that searches the typed name; the iPhone pushes its search page",

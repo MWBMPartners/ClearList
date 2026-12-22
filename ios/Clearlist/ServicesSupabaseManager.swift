@@ -321,6 +321,38 @@ struct ListShareMember: Decodable, Identifiable, Equatable {
     }
 }
 
+/// What became of an invite link, for the Groups tab.
+struct ShareInviteState: Decodable {
+    let id: String
+    let listId: String
+    let createdAt: String
+    let expiresAt: String
+    let usedBy: String?
+    let revokedAt: String?
+    let useCount: Int?
+    let maxUses: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case listId = "list_id"
+        case createdAt = "created_at"
+        case expiresAt = "expires_at"
+        case usedBy = "used_by"
+        case revokedAt = "revoked_at"
+        case useCount = "use_count"
+        case maxUses = "max_uses"
+    }
+
+    /// Nil when a time can't be read: that link is left alone.
+    var link: AttentionInvites.Link? {
+        guard let created = SupabaseTimestamp.parse(createdAt), let expires = SupabaseTimestamp.parse(expiresAt)
+        else { return nil }
+        return AttentionInvites.Link(id: id, listID: listId.lowercased(), created: Int(created.timeIntervalSince1970),
+                                     expires: Int(expires.timeIntervalSince1970),
+                                     used: usedBy != nil || (useCount ?? 0) >= (maxUses ?? 1), revoked: revokedAt != nil)
+    }
+}
+
 /// A single-use share invite (a `share_invites` row).
 struct ShareInvite: Decodable, Identifiable {
     let id:        String
@@ -988,6 +1020,7 @@ final class SupabaseManager: ObservableObject {
         defaults.removeObject(forKey: "clearlist.openListID")
         defaults.removeObject(forKey: "clearlist.openBillID")
         defaults.removeObject(forKey: AlertRoute.openSettlementKey)
+        defaults.removeObject(forKey: DismissedInvites.key)
     }
 
     /// For tests: what an account switch does to the requests already under way (a new generation of the
@@ -1715,6 +1748,17 @@ final class SupabaseManager: ObservableObject {
             method: "GET"
         )
         return try decoder.decode([ShareInvite].self, from: data)
+    }
+
+    /// Every recent link of these lists, used, revoked or run out too (`AttentionInvites`). Owner-only by RLS.
+    func fetchShareInviteStates(listIds: [String]) async throws -> [ShareInviteState] {
+        let since = SupabaseTimestamp.string(from: Date().addingTimeInterval(-TimeInterval(AttentionInvites.remembered)))
+        let data = try await sharingRequest(
+            path: "/rest/v1/share_invites?list_id=in.(\(listIds.joined(separator: ",")))&expires_at=gt.\(since)"
+                + "&select=id,list_id,created_at,expires_at,used_by,revoked_at,use_count,max_uses",
+            method: "GET"
+        )
+        return try decoder.decode([ShareInviteState].self, from: data)
     }
 
     func revokeShareInvite(id: String) async throws {

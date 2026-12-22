@@ -65,6 +65,20 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
         belongs = belongs?.filter { !items.contains($0.key) }
     }
 
+    /// The person moved a saved item from one list to another themselves: it counts as one save there, and no longer as one
+    /// where it was. What it is kept under stays with the item.
+    mutating func moved(_ capture: CaptureMeaning, account: String, item: UUID, from: Destination, to choice: Destination, today: Int) {
+        let under = belongs?[item.uuidString.lowercased()] ?? []
+        meaning = MeaningLearning.undo(MeaningLearningState(account: account, state: meaning), account: account, capture, choice: from).state
+        record(capture, account: account, item: item, choice: choice, today: today, belongs: under)
+    }
+
+    /// The person took that move back: what it taught goes. A save it replaced is not counted again, so undoing can only
+    /// leave less to choose by, never more.
+    mutating func unmoved(_ capture: CaptureMeaning, account: String, to choice: Destination) {
+        meaning = MeaningLearning.undo(MeaningLearningState(account: account, state: meaning), account: account, capture, choice: choice).state
+    }
+
     /// The person took that save back.
     mutating func forget(_ capture: CaptureMeaning, account: String, item: UUID, choice: Destination) {
         meaning = MeaningLearning.undo(MeaningLearningState(account: account, state: meaning), account: account,

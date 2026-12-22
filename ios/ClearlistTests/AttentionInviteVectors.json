@@ -1,0 +1,345 @@
+{
+ "cases": [
+  {
+   "name": "nothing",
+   "now": 10000000,
+   "opened": false,
+   "links": [],
+   "dismissed": [],
+   "expect": []
+  },
+  {
+   "name": "opened invitation alone",
+   "now": 10000000,
+   "opened": true,
+   "links": [],
+   "dismissed": [],
+   "expect": [
+    {
+     "kind": "opened"
+    }
+   ]
+  },
+  {
+   "name": "a link with days left is left alone",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 9913600,
+     "expires": 10259200,
+     "used": false,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": []
+  },
+  {
+   "name": "running out within two days",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 9568000,
+     "expires": 10172800,
+     "used": false,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": [
+    {
+     "kind": "expiring",
+     "inviteID": "a",
+     "listID": "g"
+    }
+   ]
+  },
+  {
+   "name": "just over two days is not yet",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 9568000,
+     "expires": 10172801,
+     "used": false,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": []
+  },
+  {
+   "name": "run out at this second",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 9395200,
+     "expires": 10000000,
+     "used": false,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": [
+    {
+     "kind": "expired",
+     "inviteID": "a",
+     "listID": "g"
+    }
+   ]
+  },
+  {
+   "name": "run out almost a week ago",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 8790400,
+     "expires": 9395201,
+     "used": false,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": [
+    {
+     "kind": "expired",
+     "inviteID": "a",
+     "listID": "g"
+    }
+   ]
+  },
+  {
+   "name": "run out a week ago is forgotten",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 8790400,
+     "expires": 9395200,
+     "used": false,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": []
+  },
+  {
+   "name": "used link says nothing",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 9481600,
+     "expires": 10003600,
+     "used": true,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": []
+  },
+  {
+   "name": "revoked link says nothing",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 9481600,
+     "expires": 10003600,
+     "used": false,
+     "revoked": true
+    }
+   ],
+   "dismissed": [],
+   "expect": []
+  },
+  {
+   "name": "a newer link replaces a run-out one",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 9308800,
+     "expires": 9913600,
+     "used": false,
+     "revoked": false
+    },
+    {
+     "id": "b",
+     "listID": "g",
+     "created": 9996400,
+     "expires": 10601200,
+     "used": false,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": []
+  },
+  {
+   "name": "a newer used link replaces a run-out one",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 9308800,
+     "expires": 9913600,
+     "used": false,
+     "revoked": false
+    },
+    {
+     "id": "b",
+     "listID": "g",
+     "created": 9827200,
+     "expires": 10432000,
+     "used": true,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": []
+  },
+  {
+   "name": "an older link running out is replaced too",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 9481600,
+     "expires": 10086400,
+     "used": false,
+     "revoked": false
+    },
+    {
+     "id": "b",
+     "listID": "g",
+     "created": 9913600,
+     "expires": 10518400,
+     "used": false,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": []
+  },
+  {
+   "name": "dismissed link says nothing, and no older one takes its place",
+   "now": 10000000,
+   "opened": false,
+   "links": [
+    {
+     "id": "a",
+     "listID": "g",
+     "created": 9222400,
+     "expires": 9827200,
+     "used": false,
+     "revoked": false
+    },
+    {
+     "id": "b",
+     "listID": "g",
+     "created": 9308800,
+     "expires": 9913600,
+     "used": false,
+     "revoked": false
+    }
+   ],
+   "dismissed": [
+    "b"
+   ],
+   "expect": []
+  },
+  {
+   "name": "opened, then soonest to run out, then latest run out",
+   "now": 10000000,
+   "opened": true,
+   "links": [
+    {
+     "id": "a",
+     "listID": "l1",
+     "created": 9568000,
+     "expires": 10007200,
+     "used": false,
+     "revoked": false
+    },
+    {
+     "id": "b",
+     "listID": "l2",
+     "created": 9481600,
+     "expires": 10003600,
+     "used": false,
+     "revoked": false
+    },
+    {
+     "id": "c",
+     "listID": "l3",
+     "created": 9136000,
+     "expires": 9740800,
+     "used": false,
+     "revoked": false
+    },
+    {
+     "id": "d",
+     "listID": "l4",
+     "created": 9308800,
+     "expires": 9913600,
+     "used": false,
+     "revoked": false
+    }
+   ],
+   "dismissed": [],
+   "expect": [
+    {
+     "kind": "opened"
+    },
+    {
+     "kind": "expiring",
+     "inviteID": "b",
+     "listID": "l2"
+    },
+    {
+     "kind": "expiring",
+     "inviteID": "a",
+     "listID": "l1"
+    },
+    {
+     "kind": "expired",
+     "inviteID": "d",
+     "listID": "l4"
+    },
+    {
+     "kind": "expired",
+     "inviteID": "c",
+     "listID": "l3"
+    }
+   ]
+  }
+ ]
+}

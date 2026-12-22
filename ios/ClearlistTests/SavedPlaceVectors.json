@@ -1,0 +1,262 @@
+{
+ "cases": [
+  {
+   "name": "nothing saved",
+   "entries": [],
+   "expect": []
+  },
+  {
+   "name": "an idea without a place keeps its name",
+   "entries": [
+    {
+     "id": "a",
+     "name": "Gelato crawl"
+    }
+   ],
+   "expect": [
+    {
+     "id": "a",
+     "title": "Gelato crawl"
+    }
+   ]
+  },
+  {
+   "name": "a place titles its row",
+   "entries": [
+    {
+     "id": "a",
+     "name": "Morning visit",
+     "placeName": "Colosseum",
+     "lat": 41.8902,
+     "lng": 12.4922,
+     "day": "2027-05-02"
+    }
+   ],
+   "expect": [
+    {
+     "id": "a",
+     "title": "Colosseum",
+     "day": "2027-05-02"
+    }
+   ]
+  },
+  {
+   "name": "one maps id is one place whatever the names",
+   "entries": [
+    {
+     "id": "a",
+     "name": "x",
+     "placeName": "Colosseo",
+     "lat": 41.8902,
+     "lng": 12.4922,
+     "mapsID": "I1"
+    },
+    {
+     "id": "b",
+     "name": "y",
+     "placeName": "Colosseum",
+     "lat": 41.9,
+     "lng": 12.5,
+     "mapsID": "I1",
+     "day": "2027-05-02"
+    }
+   ],
+   "expect": [
+    {
+     "id": "b",
+     "title": "Colosseum",
+     "day": "2027-05-02"
+    }
+   ]
+  },
+  {
+   "name": "one name close by is one place",
+   "entries": [
+    {
+     "id": "a",
+     "name": "x",
+     "placeName": "Trevi Fountain",
+     "lat": 41.9009,
+     "lng": 12.4833
+    },
+    {
+     "id": "b",
+     "name": "y",
+     "placeName": "trevi  fountain ",
+     "lat": 41.901,
+     "lng": 12.4834,
+     "list": "To see"
+    }
+   ],
+   "expect": [
+    {
+     "id": "a",
+     "title": "Trevi Fountain"
+    }
+   ]
+  },
+  {
+   "name": "one name far apart is two places",
+   "entries": [
+    {
+     "id": "a",
+     "name": "x",
+     "placeName": "Central Cafe",
+     "lat": 41.9,
+     "lng": 12.48
+    },
+    {
+     "id": "b",
+     "name": "y",
+     "placeName": "Central Cafe",
+     "lat": 41.95,
+     "lng": 12.48
+    }
+   ],
+   "expect": [
+    {
+     "id": "a",
+     "title": "Central Cafe"
+    },
+    {
+     "id": "b",
+     "title": "Central Cafe"
+    }
+   ]
+  },
+  {
+   "name": "an idea typed by name joins the planned place",
+   "entries": [
+    {
+     "id": "a",
+     "name": "colosseum"
+    },
+    {
+     "id": "b",
+     "name": "Tour",
+     "placeName": "Colosseum",
+     "lat": 41.8902,
+     "lng": 12.4922,
+     "day": "2027-05-02"
+    }
+   ],
+   "expect": [
+    {
+     "id": "b",
+     "title": "Colosseum",
+     "day": "2027-05-02"
+    }
+   ]
+  },
+  {
+   "name": "a stay is one place, on its first day",
+   "entries": [
+    {
+     "id": "o",
+     "name": "Check out: Hotel Roma",
+     "placeName": "Hotel Roma",
+     "lat": 41.8902,
+     "lng": 12.4922,
+     "day": "2027-05-04"
+    },
+    {
+     "id": "i",
+     "name": "Check in: Hotel Roma",
+     "placeName": "Hotel Roma",
+     "lat": 41.8902,
+     "lng": 12.4922,
+     "day": "2027-05-01"
+    }
+   ],
+   "expect": [
+    {
+     "id": "i",
+     "title": "Hotel Roma",
+     "day": "2027-05-01"
+    }
+   ]
+  },
+  {
+   "name": "crossed out is not saved",
+   "entries": [
+    {
+     "id": "a",
+     "name": "Old idea",
+     "crossedOut": true
+    },
+    {
+     "id": "b",
+     "name": "Gone",
+     "placeName": "Museum",
+     "lat": 41.8902,
+     "lng": 12.4922,
+     "day": "2027-05-01",
+     "crossedOut": true
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "ideas, then list items, then by day",
+   "entries": [
+    {
+     "id": "p2",
+     "name": "x",
+     "placeName": "Zoo",
+     "lat": 1,
+     "lng": 1,
+     "day": "2027-05-03"
+    },
+    {
+     "id": "l",
+     "name": "y",
+     "placeName": "Bakery",
+     "lat": 2,
+     "lng": 2,
+     "list": "Shopping"
+    },
+    {
+     "id": "p1",
+     "name": "z",
+     "placeName": "Arch",
+     "lat": 3,
+     "lng": 3,
+     "day": "2027-05-02"
+    },
+    {
+     "id": "i2",
+     "name": "Vineyard"
+    },
+    {
+     "id": "i1",
+     "name": "Aquarium"
+    }
+   ],
+   "expect": [
+    {
+     "id": "i1",
+     "title": "Aquarium"
+    },
+    {
+     "id": "i2",
+     "title": "Vineyard"
+    },
+    {
+     "id": "l",
+     "title": "Bakery",
+     "list": "Shopping"
+    },
+    {
+     "id": "p1",
+     "title": "Arch",
+     "day": "2027-05-02"
+    },
+    {
+     "id": "p2",
+     "title": "Zoo",
+     "day": "2027-05-03"
+    }
+   ]
+  }
+ ]
+}

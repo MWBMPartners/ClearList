@@ -1,53 +1,72 @@
 # ClearList V2: acceptance
 
-A line is "Passed" only with a command or screenshot recorded in [PROGRESS.md](PROGRESS.md).
+A line is "Passed" only with a run recorded in [PROGRESS.md](PROGRESS.md) or, for the journey tests, below. A test that exists but has no recorded run on the merged code is not a pass.
 
-| Definition of done (BRIEF §13) | Status |
+| Status | Meaning |
 | --- | --- |
-| V1 build and features preserved; full regression run | Baseline recorded (PROGRESS, Phase 0). Full regression on the merged branch still to run: `scripts/release-check.sh` |
-| Home, Lists, Groups; Insights; start preference; works with AI off | In progress |
-| Empty, loading, offline, permission and failed states; accessibility; screenshots | Tabs on iOS: done in five styles, dark, largest text, right to left and iPhone Duo. The rest in progress |
-| Group and project permissions, revocation, concurrent edits, migration | Server tests pass (`projects-*`, `groups-rls`, `v2-rollback`). Apps in progress |
-| AI boundary: routing, schemas, minimisation, approval; requests intercepted in tests | Server tests pass (`ai-*`, `assistant*`), with mock providers only |
-| Quotas, reservations, limits, breaker, measured cost | Server tests pass (`ai-ledger`). Cost is calculated, not measured ([MODEL_EVALUATION.md](MODEL_EVALUATION.md)); measuring is blocked by B1 |
-| Capture, matching, review, undo, rules, digest; device check | Partly in V1; device check blocked by B5 |
-| Assistant | Server built, tested and off. Screens finished on both phones on their own branches, merging |
-| Recipes, meal plan, scaled shopping, cooking | Rules, storage and server pass. Cooking merged on iPhone, in progress on Android. Recipes and meal plans finished on both, merging |
-| Itinerary and where to stay | Rules and storage pass. Screens in progress on both phones |
-| Model holdout and automation validation | Not started; blocked by B1 |
-| Privacy, threat model, adversarial tests, independent review | Threat model kept in SECURITY_PRIVACY. Projects and the AI boundary were reviewed on 22 December and their findings fixed. The later servers and both apps still need that review |
-| Owner's review and explicit production approval | Not started; owner only |
-| No advertised feature that doesn't work | Checked at each phase |
+| Passed | The named tests cover the line and ran; where and when is given |
+| Tested in part | Something is proved; what is missing is named |
+| Waiting for the final run | Code and tests are merged; no recorded run on the merged code |
+| Needs the owner | Only the owner can finish it (see [BLOCKERS.md](BLOCKERS.md)) |
+
+The recorded runs used below (PROGRESS, 22 December):
+
+- **Server, 13:55:** all 2,375 server tests passed on the merged code (`0c0e4b570`). Server tests added or changed since are not covered by it.
+- **iPhone, 17:40:** all 2,794 Swift tests and the XCTest suites passed on `4b78a8354`. Later merges are not covered. UI tests are not claimed from this run.
+- **Android:** no full pass of the merged code is recorded. Screenshots of changed screens are not re-recorded.
+
+## Definition of done (BRIEF §13)
+
+| Line | Status | Evidence and what is missing |
+| --- | --- | --- |
+| V1 build and features preserved; full regression run | Waiting for the final run | V1 baseline at `83d935562` recorded (PROGRESS, Phase 0). `scripts/release-check.sh` has not run on the merged branch |
+| Home, Lists, Groups; Insights; start preference; works with AI off | Tested in part | `V2ShellUITests`, 10 tests (PROGRESS, P1-1 to P1-9), before the later merges; journey A below. The full UI run and the Android run are still to do |
+| Empty, loading, offline, permission and failed states; accessibility; screenshots | Tested in part | `V2ShellUITests` `testDark`, `testLargestText`, `testRightToLeft` in five styles (PROGRESS, 04:35). Missing: the other pages of `V2StyleTourUITests` (3 of 43 looked at), Android screenshots, and two known large-text faults noted in PROGRESS |
+| Group and project permissions, revocation, concurrent edits, migration | Tested in part | Server: `groups-rls`, `projects-links`, `projects-lifecycle`, `v2-rollback` (Server 13:55). iPhone: `UpgradeSafetyTests` (iPhone 17:40). Missing: Android `UpgradeSafetyTest` and `MigrationChainTest` in a recorded full run; a real second person |
+| AI boundary: routing, schemas, minimisation, approval; requests intercepted in tests | Passed, mock providers only | `ai-gateway`, `ai-egress`, `assistant*` (Server 13:55). Says nothing about a live model |
+| Quotas, reservations, limits, breaker, measured cost | Tested in part | `ai-ledger` (Server 13:55). Cost of reading a picture measured on the live model (PROGRESS, 17:45: about 0.08p). Ask's and the other features' costs are calculated, not measured |
+| Capture, matching, review, undo, rules, digest; device check | Needs the owner | Server and iPhone tests are in the recorded runs; device check is B5 |
+| Assistant | Tested in part | Server `assistant*` (Server 13:55); `AskUITests` exists, no recorded run on the merged app; journey E below. A live answer and Siri on a device are not shown (B1, B5) |
+| Recipes, meal plan, scaled shopping, cooking | Waiting for the final run | Server `recipes-meals`, `cooking`; iPhone `Recipe*`, `Cook*` suites (iPhone 17:40). Missing: `RecipeUITests`, `CookingUITests` and the Android suites on the merged code; three phones cooking together |
+| Itinerary and where to stay | Waiting for the final run | iPhone `StayVectorsTests`, `TripHubStorageTests` (iPhone 17:40). Missing: `TripHubUITests` and Android `TripHubScreenTest` on the merged code. Live hotel prices are B7 |
+| Model holdout and automation validation | Tested in part; needs the owner for silent filing | 317 fresh made-up pictures on real Haiku: 245 (77%) read correctly, nothing filed unasked (PROGRESS, 18:00). The hidden set has not been run, nor 25 captures through the app. Silent filing needs about 300 independent live results (B22) |
+| Privacy, threat model, adversarial tests, independent review | Tested in part | Threat model in SECURITY_PRIVACY.md; V2 security review of 22 December (no critical or high; fixes in `v2/review-fixes`). Not reviewed: running on devices, Android Ask actions and share stores, iPhone project links, parts of `_shared/ai`. Legal review is B9 |
+| Owner's review and explicit production approval | Needs the owner | B2 |
+| No advertised feature that doesn't work | Waiting for the final run | Checked per phase only; journeys below list what can't be reached |
 
 ## Journeys (BRIEF §11)
-None has been run from start to end yet: the screens they need are still merging. Each will be run on the iPhone simulator and the Android emulator with made-up data. What is missing is numbered as in [PROGRESS.md](PROGRESS.md).
 
-| Journey | Works today | Still missing | Can't be shown without the owner |
+One test per journey and phone, through the real screens, with made-up data and canned replies (no network, no model):
+`ios/ClearlistUITests/JourneyUITests.swift` (`testJourneyAListsFirst` … `testJourneyFAbuse`) and
+`android/app/src/test/kotlin/com/mwbm/clearlist/JourneyFlowTest.kt` (`journey A, lists first` … `journey F, abuse`; Robolectric, no device).
+
+| Journey | iPhone | Android | Not shown by the test |
 | --- | --- | --- | --- |
-| A. Lists first | Start on Lists, shared groceries, folders and sharing unchanged, no AI call. V1's data kept in an upgrade on the Android emulator | A full V1 regression on the merged branch; the same upgrade on iPhone | A real device |
-| B. Travel through capture | Matching a booking to a trip, amended bookings, choosing a place to save, comparing bases | A cancel-by date and changed bookings (G1), Home's cards (G2) | Reading real files with a model (B1); live prices (B7) |
-| C. Dinner party | Scaled recipes, cooking together, project roles | One request to a full plan (G5), stock and price hints (G3) | Allergies kept for each person (B17) |
-| D. Learning | Learned places suggest, with a reason; Forget works | The list of learned places and the weekly card (G8) | - |
-| E. Ask and Siri | "Add milk" without a model; approval and Undo | Moving a booking into a trip (G4) | Siri on a device (B5); a live answer (B1) |
-| F. Abuse | Injected text, removed members, repeated requests and account deletion refuse as they should in server tests | Queued changes on a phone after removal (G12) | - |
+| A. Lists first | Not passed yet (19:42 run stopped at Export; test corrected, not rerun) | Passed (22 Dec, 19:51, Robolectric) | An upgrade over V1's data (`UpgradeSafetyTests`, `UpgradeSafetyTest`), scanning, a second person |
+| B. Travel through capture | Not passed yet (stopped after "Make new trip"; probably the system calendar editor) | Tested in part: passed (22 Dec, 19:51); where-to-stay is offered, not opened | Reading a real file with a model, live prices (B7). Android does not open where-to-stay: its native map can't load on the JVM (`TripHubScreenTest` compares and adds) |
+| C. Dinner party | Not passed yet (stopped at Start Timer; test corrected, not rerun) | Tested in part: passed (22 Dec, 19:51); see the finding | **Finding:** no on-device step turns one dinner request into a draft plan; it goes to the model, so the test stops at consent and builds the project by hand. Three phones cooking together; allergies per person (B17) |
+| D. Learning | Not passed yet (learned suggestion and reason shown; stopped at the "What I learned" card) | Passed (22 Dec, 19:51, Robolectric); the learned suggestion shows after the inbox is opened again | A rule not firing for a revoked group or hostile document (server `inbox-rules-policy`, `inbox-destinations`) |
+| E. Ask and Siri | Not passed yet ("Which list?": the simulator held two lists called Groceries) | Passed (22 Dec, 19:51, Robolectric) | Siri and a refused microphone (B5); a live answer (B1) |
+| F. Abuse | Not passed yet (refusal shown; the test's tab tap did not land with the keyboard up) | Passed (22 Dec, 19:51, Robolectric) | Removed members, queued changes, repeated requests, account deletion (server `inbox-*`, `projects-links`, `ai-ledger`, `account-deletion`); sharing from another app |
 
 ## The addendum's release checks (UNI-09)
-None has passed yet. "Tested" will mean the named test ran on both phones or on the server, with made-up material.
 
-| Check | Status |
-| --- | --- |
-| A kind of thing nobody planned for is saved and shown with typed details, with no code, prompt or schema change | Not started (U1, U3, U7) |
-| An unrecognisable photo is kept, labelled honestly, and nothing is invented | Not started (U1, U3) |
-| The same capture goes to different lists for different people, from their own choices only | Not started (U2, U4) |
-| Several likely places: ask, never pick; one correction helps next time; a conflict or lost access cancels it | Not started (U2, U4) |
-| Several subjects in one photo | Not started (U1, U3) |
-| A place is confirmed only by a sign and a location together | Not started (U2, U5) |
-| No reminder for an issue date or a past date; passed is not attended | Not started (U2, U6) |
-| A changed or repeated booking updates one item and its reminders | Partly: matching and changes exist (P7-3). Reminders not started (U6) |
-| One item in several lists: no double cost or reminder, nothing private shared, safe if access is removed | Not started (U4) |
-| Suggesting a list for related things, with preview and Undo | Not started (U4) |
-| Screens: capture without choosing a type, waiting, done, review, unknown, one-tap change | Not started (U3) |
-| Hidden instructions in a sign, poster, email or code; another person's data; location or photo data leaving; oversized input; quota bypass | Existing tests cover the present path. New path not started (U1, U8) |
-| V1 unchanged | Final full run |
-| The item page shows whatever details a screenshot held, neatly, in five styles; one can be added by hand or from a later capture; an item with none looks as before | Not started (U1, U2, U3) |
-| No category is hardcoded: a test that fails if one is added | Not started (U8) |
+"Passed" here means the named tests ran on both phones or on the server, with made-up material.
+
+| Check | Status | Evidence and what is missing |
+| --- | --- | --- |
+| A kind of thing nobody planned for is saved and shown with typed details, with no code, prompt or schema change | Waiting for the final run | Server `inbox-understand` "a kind of thing nobody listed…" (13:55); iPhone `OpenWorldTests.thingsNobodyListedAreShownAsSaidAndCanBeChanged` (17:40). Not run on record: Android `OpenWorldTest`, the guard `open-world-guard`. No end-to-end run through both apps with a holdout example |
+| An unrecognisable photo is kept, labelled honestly, and nothing is invented | Tested in part | Server "nothing recognised: an honest proposal…" (13:55); `OpenWorldTests.anUnclearOneClaimsNothing…` (17:40); Android `OpenWorldSaveTest` not on record. On live Haiku the model still invented something in 33 of 325 tuning pictures, mostly extra objects (PROGRESS, 17:45) |
+| The same capture goes to different lists for different people, from their own choices only | Waiting for the final run | Server `inbox-rls`, `inbox-redteam` "cross-tenant…" (13:55); iPhone `UniversalListsTests.twoFilingsBringAPlayfullyNamedListFirst…` (17:40). No single test files one capture for two accounts and compares the lists; Android `ListPurposeVectorsTest` not on record |
+| Several likely places: ask, never pick; one correction helps next time; a conflict or lost access cancels it | Tested in part | Shared cases `ListPurposeVectors.json`, `DestinationVectors.json`; server `inbox-rules` "conflict: …". On live Haiku "asked between lists" was right 5 of 21 (PROGRESS, 17:45) |
+| Several subjects in one photo | Waiting for the final run | Server "several subjects are several proposals…" (13:55). No phone test of choosing one of several; text grouping `TextBlocksVectors.json` |
+| A place is confirmed only by a sign and a location together | Waiting for the final run | `PlaceMatchVectors.json` through iPhone `WhenWhereTests.theSharedCases` (17:40) and Android `PlaceMatchVectorsTest` (not on record). Never tried with a real camera and position (B5) |
+| No reminder for an issue date or a past date; passed is not attended | Waiting for the final run | `ItemDatesVectors.json` ("never from a date that is issued", "issued never makes it pass") through `ios/scripts/check-item-facts.sh` and Android `ItemDatesVectorsTest`; neither on record for the merged code |
+| A changed or repeated booking updates one item and its reminders | Tested in part | Server `inbox-reconcile` "an amendment updates the booking without duplicating it…" (13:55); iPhone `WhenWhereTests.aChangedDateReplacesItsReminder…`, `InboxDestinationTests.aChangedConfirmationAsksAboutTheBookingAlreadyOnATrip` (17:40); journey B imports the same booking twice. Android not on record; no notification seen on a device |
+| One item in several lists: no double cost or reminder, nothing private shared, safe if access is removed | Waiting for the final run | iPhone `UniversalListsTests.oneItemInTwoListsCountsOnce…`, `aSharedListGetsOnlyTheApprovedParts`, `keptForLaterIsNeverSharedOrGrouped`, `WhenWhereTests.anItemInTwoListsRemindsOnce` (17:40); Android `SameItemVectorsTest` not on record. No screen test |
+| Suggesting a list for related things, with preview and Undo | Waiting for the final run | iPhone `UniversalListsTests.aSuggestedListTakesWhatWasLeftInItAndUndoPutsItAllBack` (17:40). No screen test on either phone |
+| Screens: capture without choosing a type, waiting, done, review, unknown, one-tap change | Tested in part | `InboxDestinationUITests` (suggestion, one-tap change), `ItemDetailsUITests.testADetailIsAddedAndUndone`; no recorded run on the merged app; no screen test of the camera button, waiting or unknown states |
+| Hidden instructions in a sign, poster, email or code; another person's data; location or photo data leaving; oversized input; quota bypass | Tested in part | Server `inbox-injection`, `inbox-redteam`, `ai-egress`, `ai-ledger`, `inbox-understand` "coordinates are blanked…" and "no place and no item detail is ever in a request"; iPhone `InboxImageMetadataTests` (recorded runs). No hidden instruction was obeyed on the live run. Missing: a QR code through the app on a device |
+| V1 unchanged | Waiting for the final run | `scripts/release-check.sh` |
+| The item page shows whatever details a screenshot held, neatly, in five styles; one can be added by hand or from a later capture; an item with none looks as before | Waiting for the final run | `ItemDetailsPageTests` (iPhone 17:40), Android `ItemDetailsVectorsTest`; `ItemDetailsUITests`. The five styles have not been looked at |
+| No category is hardcoded: a test that fails if one is added | Waiting for the final run | `supabase/tests/open-world-guard.test.mjs`, merged after the recorded server run. It checks the server and both phones' general path |

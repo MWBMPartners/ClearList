@@ -218,6 +218,12 @@ public class AppSetting<T> private constructor(
         public val OPEN_SETTLEMENT_ID: AppSetting<String> = text("clearlist.openSettlementID", "", backedUp = false)
 
         /**
+         * The invite links dismissed from the Groups tab's Invitations, comma-separated (iOS `DismissedInvites`). Forgotten
+         * with the account.
+         */
+        public val INVITES_DISMISSED: AppSetting<String> = text("clearlist.v2.dismissedInvites", "", backedUp = false)
+
+        /**
          * The bill pick banners dismissed on this device (holiday plan M7 §5.2; iOS `BillBannerStore`,
          * ViewsBillsListView.swift:218-230): read and written through [BillBannerStore]. iOS keeps a string array in
          * `UserDefaults` (restored with the device); here one text of comma-separated lowercase ids, backed up likewise.
@@ -348,6 +354,7 @@ public class AppSetting<T> private constructor(
                 SKIPPED_AUTH,
                 PENDING_INVITE_TOKEN,
                 PENDING_INVITE_SAVED_AT,
+                INVITES_DISMISSED,
                 OPEN_TODAY,
                 OPEN_LIST_ID,
                 OPEN_LIST_ACTION,

@@ -20,6 +20,7 @@ import com.mwbm.clearlist.core.network.ReviewAction
 import com.mwbm.clearlist.core.network.ReviewReply
 import com.mwbm.clearlist.core.network.RulesReply
 import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.network.ShareInviteState
 import com.mwbm.clearlist.core.network.StoredTick
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
@@ -198,6 +199,12 @@ public interface SharedListBackend {
     ): ShareInvite
 
     public suspend fun fetchShareInvites(listId: UUID): List<ShareInvite>
+
+    /** For the Groups tab's Invitations: links run out after [since] or still to. */
+    public suspend fun fetchShareInviteStates(
+        listIds: List<UUID>,
+        since: Instant,
+    ): List<ShareInviteState> = emptyList()
 
     public suspend fun revokeShareInvite(inviteId: String)
 
@@ -401,6 +408,11 @@ public class SupabaseSharedListBackend(
     ): ShareInvite = rest.createShareInvite(listId, role)
 
     override suspend fun fetchShareInvites(listId: UUID): List<ShareInvite> = rest.fetchShareInvites(listId)
+
+    override suspend fun fetchShareInviteStates(
+        listIds: List<UUID>,
+        since: Instant,
+    ): List<ShareInviteState> = rest.fetchShareInviteStates(listIds, since)
 
     override suspend fun revokeShareInvite(inviteId: String): Unit = rest.revokeShareInvite(inviteId)
 

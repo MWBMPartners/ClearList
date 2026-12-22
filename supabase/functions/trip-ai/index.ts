@@ -54,6 +54,7 @@ import { serviceAdapter } from "../_shared/supabase.ts";
 import { cacheKeyer, configured, supabaseAppleStore } from "../_shared/apple.ts";
 import { createTripAIHandler } from "./handler.ts";
 import { anthropicGenerator } from "./anthropic.ts";
+import { reportAccountRefused } from "../_shared/ai/account.ts";
 import { supabaseTripAIStore } from "./store.ts";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
@@ -76,6 +77,7 @@ Deno.serve(createTripAIHandler(
     cacheKey: cacheKeyer(env("CACHE_KEY_SECRET"), env("SUPABASE_SERVICE_ROLE_KEY")),
     // Without the key the handler refuses generate before this is needed. The planner is Apple's (planner.ts), on the
     // handler's own Apple sessions.
-    generator: anthropicKey ? anthropicGenerator({ apiKey: anthropicKey, fetcher: fetch }) : null,
+    generator: anthropicKey ? anthropicGenerator({ apiKey: anthropicKey, fetcher: fetch,
+      accountRefused: () => reportAccountRefused((fn, args) => serviceAdapter.rpc(fn, args), "trip-ai") }) : null,
   },
 ));

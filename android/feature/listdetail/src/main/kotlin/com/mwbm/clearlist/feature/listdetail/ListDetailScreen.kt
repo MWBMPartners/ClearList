@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -84,6 +85,8 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.detailStatus
+import com.mwbm.clearlist.core.designsystem.component.detailValue
 import com.mwbm.clearlist.core.designsystem.component.glass
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -96,6 +99,8 @@ import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
+import com.mwbm.clearlist.core.featureslogic.ListDetailFilter
+import com.mwbm.clearlist.core.featureslogic.ListDetails
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.featureslogic.TripStart
@@ -122,7 +127,6 @@ import com.mwbm.clearlist.feature.groups.ListRulesState
 import com.mwbm.clearlist.feature.groups.PendingTickRowState
 import com.mwbm.clearlist.feature.groups.PendingTicksBanner
 import com.mwbm.clearlist.feature.groups.PendingTicksSheet
-import com.mwbm.clearlist.feature.groups.R as GroupsR
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
 import com.mwbm.clearlist.feature.receipts.OcrScanSheet
@@ -131,15 +135,18 @@ import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
 import com.mwbm.clearlist.feature.shopping.StartShopping
-import java.time.Instant
-import java.util.Locale
-import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+import java.util.UUID
+import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
@@ -788,9 +795,11 @@ internal fun ListDetailScreen(
     val extras = LocalListSmart.current?.extras
     val kept by remember(extras) { extras?.keptFacts() ?: flowOf(emptyMap()) }.collectAsState(emptyMap())
     val passed = remember(content, dated, kept) { if (dated) passedItems(content, kept) else emptySet() }
+    // V2: ordered or narrowed by a detail, as chosen in the menu. Only what is shown changes.
+    val order = detailOrder(content, state.currencyCode)
     val entries =
-        remember(content, state.isCollectedExpanded, state.isReordering, passed, passedExpanded) {
-            ListEntry.of(content, state.isCollectedExpanded, state.isReordering, passed, passedExpanded)
+        remember(content, state.isCollectedExpanded, state.isReordering, passed, passedExpanded, order) {
+            ListEntry.of(content, state.isCollectedExpanded, state.isReordering, passed, passedExpanded, order)
         }
     ScrollToAdded(addedItems, entries, listState)
     ShowFromTopOnFilterChange(content.filter, listState)
@@ -1294,12 +1303,18 @@ private fun MoreMenu(
 ) {
     var open by remember { mutableStateOf(initialMenuOpen) }
     var sorting by remember { mutableStateOf(initialSortMenuOpen) }
-    var showing by remember { mutableStateOf(false) }
+    // Where in "Details" the menu is: null outside it.
+    var detailPage by remember { mutableStateOf<DetailPage?>(null) }
     val currency = CurrencyFormat.symbolName(currencyCode)
-    // "Show on Rows" (V2 A12): offered once an item has details of its own.
+    // "Details" (V2 A12): offered once an item has details of its own.
     val smart = LocalListSmart.current?.takeIf { content.items.any { !it.factsJson.isNullOrEmpty() } }
-    val showTitle = stringResource(R.string.menu_show_on_rows)
-    val priceName = stringResource(R.string.rows_price_name)
+    val detailsTitle = stringResource(R.string.menu_details)
+    val detailMenu =
+        if (smart != null && detailPage != null) {
+            detailEntries(smart, content, currencyCode, detailPage ?: DetailPage.Top) { detailPage = it }
+        } else {
+            null
+        }
     val sortTitle = stringResource(R.string.menu_sort_by)
     val reminders =
         LocalListSmart.current?.editReminders.takeIf { !content.list.isTemplate && content.items.any { !it.factsJson.isNullOrEmpty() } }
@@ -1307,14 +1322,8 @@ private fun MoreMenu(
     val purpose = LocalListSmart.current?.takeIf { it.extras.offersPurpose(content.list) }?.editPurpose
     val purposeLabel = stringResource(R.string.purpose_menu)
     val entries =
-        if (showing && smart != null) {
-            val chosen = smart.detailRows(content.list.id).map(ItemFacts::plain)
-            listOf(MenuEntry(showTitle, "chevron.up") { showing = false }) +
-                smart.extras.detailNames(content.items, priceName, currencyCode).mapIndexed { index, name ->
-                    MenuEntry(name, null, checked = ItemFacts.plain(name) in chosen, divided = index == 0) {
-                        smart.toggleDetailRow(content.list.id, name)
-                    }
-                }
+        if (detailMenu != null) {
+            detailMenu.entries
         } else if (sorting) {
             listOf(MenuEntry(sortTitle, "chevron.up") { sorting = false }) +
                 ItemSortOrder.entries.map { order ->
@@ -1325,7 +1334,9 @@ private fun MoreMenu(
         } else {
             buildList {
                 add(MenuEntry(sortTitle, "arrow.up.arrow.down", subtitle = content.sortOrder.label) { sorting = true })
-                if (smart != null) add(MenuEntry(showTitle, "list.bullet.rectangle") { showing = true })
+                if (smart != null) {
+                    add(MenuEntry(detailsTitle, "list.bullet.rectangle", tag = "list-details") { detailPage = DetailPage.Top })
+                }
                 if (content.offersReorder) {
                     add(
                         MenuEntry(stringResource(R.string.menu_reorder), "arrow.up.arrow.down.circle") {
@@ -1593,12 +1604,139 @@ private fun MoreMenu(
             onDismiss = {
                 open = false
                 sorting = false
-                showing = false
+                detailPage = null
             },
             entries = entries,
-            closesOnPick = { entry -> entry.title != sortTitle && entry.title != showTitle },
+            closesOnPick = { entry ->
+                entry.title != sortTitle && entry.tag != "list-details" && detailMenu?.stays?.contains(entry) != true
+            },
         )
     }
+}
+
+/** A page of the "Details" menu (iOS `ListDetailsMenu`'s submenus). */
+private sealed interface DetailPage {
+    data object Top : DetailPage
+
+    data object Rows : DetailPage
+
+    data object Sort : DetailPage
+
+    data object Filter : DetailPage
+
+    data class Values(
+        val by: String,
+    ) : DetailPage
+}
+
+/** [entries] to show, and those of them that open another page rather than close the menu. */
+private class DetailMenu(
+    val entries: List<MenuEntry>,
+    val stays: Set<MenuEntry>,
+)
+
+@Composable
+private fun detailEntries(
+    smart: ListSmartEntry,
+    content: ListDetailContent,
+    currencyCode: String,
+    page: DetailPage,
+    goTo: (DetailPage?) -> Unit,
+): DetailMenu {
+    val list = content.list.id
+    val priceName = stringResource(R.string.rows_price_name)
+    val rows = smart.detailRows(list)
+    val choice = smart.detailChoice(list)
+    val filter = smart.detailFilter(list)
+    val names = smart.extras.detailNames(content.items, priceName, currencyCode)
+    val keys =
+        listOf(
+            ListDetails.STATUS to stringResource(R.string.detail_by_status),
+            ListDetails.DATE to stringResource(R.string.detail_by_date),
+        ) + names.map { ListDetails.FIELD + it to it }
+    val stays = mutableSetOf<MenuEntry>()
+
+    fun opens(
+        title: String,
+        to: DetailPage?,
+        symbol: String? = null,
+        subtitle: String? = null,
+    ) = MenuEntry(title, symbol, subtitle = subtitle) { goTo(to) }.also(stays::add)
+
+    val entries =
+        when (page) {
+            DetailPage.Top ->
+                buildList {
+                    add(opens(stringResource(R.string.menu_details), null, "chevron.up"))
+                    add(opens(stringResource(R.string.menu_show_on_rows), DetailPage.Rows))
+                    val order = keys.firstOrNull { it.first == choice.sort }?.second ?: stringResource(R.string.sort_list_order)
+                    add(opens(stringResource(R.string.menu_sort_by_detail), DetailPage.Sort, subtitle = order))
+                    if (choice.sort != null) {
+                        add(
+                            MenuEntry(stringResource(R.string.sort_reverse), null, checked = choice.descending) {
+                                smart.sortByDetail(list, choice.sort, !choice.descending)
+                                goTo(null)
+                            },
+                        )
+                    }
+                    add(opens(stringResource(R.string.menu_filter), DetailPage.Filter))
+                    if (rows.isNotEmpty() || choice.sort != null || choice.descending || filter != null) {
+                        add(
+                            MenuEntry(stringResource(R.string.details_show_usual), null, divided = true, tag = "list-details-reset") {
+                                smart.showAsUsual(list)
+                                goTo(null)
+                            },
+                        )
+                    }
+                }
+            DetailPage.Rows -> {
+                val chosen = rows.map(ItemFacts::plain)
+                listOf(opens(stringResource(R.string.menu_show_on_rows), DetailPage.Top, "chevron.up")) +
+                    names.mapIndexed { index, name ->
+                        MenuEntry(name, null, checked = ItemFacts.plain(name) in chosen, divided = index == 0) {
+                            smart.toggleDetailRow(list, name)
+                            goTo(null)
+                        }
+                    }
+            }
+            DetailPage.Sort -> {
+                val order = listOf<Pair<String?, String>>(null to stringResource(R.string.sort_list_order)) + keys
+                listOf(opens(stringResource(R.string.menu_sort_by_detail), DetailPage.Top, "chevron.up")) +
+                    order.mapIndexed { index, (key, words) ->
+                        MenuEntry(words, null, checked = key == choice.sort, divided = index == 0) {
+                            smart.sortByDetail(list, key, choice.descending)
+                            goTo(null)
+                        }
+                    }
+            }
+            DetailPage.Filter ->
+                listOf(opens(stringResource(R.string.menu_filter), DetailPage.Top, "chevron.up")) +
+                    keys.map { (key, words) -> opens(words, DetailPage.Values(key)) }
+            is DetailPage.Values -> {
+                val facts = content.items.map { smart.extras.compared(it, priceName, currencyCode) }
+                val today = today()
+                val locale = LocalConfiguration.current.locales[0]
+                val values =
+                    ListDetails.values(facts, page.by, today).map { one ->
+                        val words =
+                            when (val value = one.value) {
+                                is ListDetails.Value.Status -> stringResource(detailStatus(value.status))
+                                ListDetails.Value.NoDate -> stringResource(R.string.detail_no_date)
+                                ListDetails.Value.ComingUp -> stringResource(R.string.detail_coming_up)
+                                ListDetails.Value.Passed -> stringResource(R.string.detail_passed)
+                                is ListDetails.Value.Field -> detailValue(value.field, locale)
+                            }
+                        val asked = ListDetailFilter(page.by, one.key)
+                        MenuEntry(words, null, checked = filter == asked) {
+                            smart.setDetailFilter(list, asked.takeIf { filter != asked })
+                            goTo(null)
+                        }
+                    }
+                val heading = keys.firstOrNull { it.first == page.by }?.second.orEmpty()
+                listOf(opens(heading, DetailPage.Filter, "chevron.up")) + values
+            }
+        }
+    return DetailMenu(entries, stays)
 }
 
 /** Between toolbar buttons drawn 44 dp, as iOS draws them: each then has Android's 48 dp to touch. */
@@ -1835,4 +1973,27 @@ private fun GroupSheets(
             onReset = { viewModel.setRules(null) },
         )
     }
+}
+
+/** Null while the list is as usual, so nothing is worked out for it. */
+@Composable
+private fun detailOrder(
+    content: ListDetailContent,
+    currencyCode: String,
+): DetailOrder? {
+    val smart = LocalListSmart.current ?: return null
+    val choice = smart.detailChoice(content.list.id)
+    val filter = smart.detailFilter(content.list.id)
+    if (choice.sort == null && filter == null) return null
+    val priceName = stringResource(R.string.rows_price_name)
+    val today = today()
+    return remember(content, choice.sort, choice.descending, filter, priceName, currencyCode, today) {
+        DetailOrder({ smart.extras.compared(it, priceName, currencyCode) }, choice, filter, today)
+    }
+}
+
+@Composable
+private fun today(): Int {
+    val date = LocalDate.ofInstant(LocalNow.current(), ZoneId.systemDefault())
+    return date.toEpochDay().toInt()
 }

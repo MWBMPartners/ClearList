@@ -151,8 +151,8 @@ import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import com.mwbm.clearlist.feature.settings.LearnedRulesPage
 import com.mwbm.clearlist.feature.settings.SettingsSheet
 import com.mwbm.clearlist.feature.settings.settingsViewModel
-import com.mwbm.clearlist.feature.sharing.DisplayNamePromptHost
 import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
+import com.mwbm.clearlist.feature.sharing.DisplayNamePromptHost
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
 import com.mwbm.clearlist.feature.trip.AddToTripSheet

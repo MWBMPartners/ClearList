@@ -735,6 +735,17 @@ public data class ItemFacts(
         return other(field)?.let { setField(field.label, Value.Date(it), field.id) }
     }
 
+    /** A detail ("fields:…") moved [by] places among the others; null when it can't go there. */
+    public fun move(
+        part: String,
+        by: Int,
+    ): ItemFacts? {
+        val from = fields.indexOfFirst { "fields:${it.id}" == part }
+        val to = from + by
+        if (from < 0 || to !in fields.indices) return null
+        return copy(fields = fields.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
     public fun remove(part: String): ItemFacts =
         when (part) {
             "type" -> copy(type = null)
