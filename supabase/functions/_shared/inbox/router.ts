@@ -154,7 +154,7 @@ function open(input: ExtractionInput, deps: RouterDeps, lane: Lane, carried?: { 
   // so a kept link comes back whole; the second pass is for one that got none.
   const queries = /(\bhttps?:\/\/[^\s?#]{0,500})([?#]\S*)/iu;
   const blanked = general ? source.text.split(queries).map((t, i) => i % 3 === 2 ? t : withoutCoordinates(t)).join("") : source.text;
-  const tokens = placeholdered({ ...source, text: blanked }, input.knownNames);
+  const tokens = placeholdered({ ...source, text: blanked }, input.knownNames, general);
   const pii = general ? { ...tokens, text: withoutCoordinates(tokens.text) } : tokens;
   const run: Run = {
     input, deps, models: deps.models, lane, source, pii, flags: new Set(carried?.flags ?? []), spent, calls: [],
