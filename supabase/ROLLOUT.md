@@ -2679,3 +2679,49 @@ After apply: `select feature, monthly_tasks, daily_cap_pence from clearlist_ai_f
 
 Rollback, before the assistant is used: restore the three ledger functions from `20261218100100` and
 `clearlist_account_export` from the file before this one, and leave the tables and the column.
+
+## Smart Inbox destinations (`20261225100000_inbox_destinations`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 4 (branch
+`v2/inbox-destinations`; `docs/clearlist-v2/ARCHITECTURE.md` A10, `android/docs/API_CONTRACT.md` §15). It needs every inbox
+migration up to `20261221100000`, and `20261223100000_projects`. Step A: non-destructive; no existing row changes.
+
+What applying it does:
+
+- Adds the flag `destinations`, off.
+- Creates `inbox_import_details`, `inbox_destinations` and `inbox_autonomy`, closed to clients, seven client RPCs and two for the
+  worker. `inbox_actions` and what released apps read of it don't change.
+- Replaces three functions with one added condition each: `inbox_claim_apply` (never gives another device an item whose
+  destination was chosen), `inbox_rule_evidence_hook` (a chosen item teaches the rules nothing) and `inbox_hold_auto_file`
+  (holds more back; never less). With no choice, no level set and the flag off, all three answer as before.
+- Edits `clearlist_inbox_export` in place. It stops with an error if the text it looks for is gone. **A later migration that
+  writes any of these four functions out again must keep the additions.**
+
+Order of release:
+
+1. The migration. Released apps and the running worker carry on.
+2. Deploy `inbox-worker`. With the flag off it reads and sends exactly what it did (`ai-inbox-wire.test.mjs`). It can also be
+   deployed before the migration: the flag is then absent, which is off.
+3. The app builds that call `inbox_state_v2`. While `destinations` is false they use the older flow.
+4. The flag, for the beta first: `select public.inbox_set_flag('destinations', 'beta', '<operator>', 'p4');`, then `'on'`.
+
+**What the flag changes for someone still on a released app:** where filing by itself is on for them, a booking no longer makes a
+new trip, and an update or cancellation is no longer applied, without asking. Both wait in review, with a reason those apps
+already show. Items with no obvious type may also be read in one AI call instead of two, when they come from a known
+provider's site or mention an appointment or a table booking.
+
+After apply: `select state from clearlist_inbox_flags where key = 'destinations';` answers `off`;
+`select has_table_privilege('authenticated', 'public.inbox_destinations', 'select');` answers false; anon calls to
+`inbox_choose` answer 401 `42501`.
+
+Watch, with the flag on: `select event, count(*) from inbox_events where event in ('action.destination', 'action.asked_again')
+group by 1;`, and `details_unavailable` in the worker's log (the item is still filed or reviewed as usual, without its type).
+
+Rollback: turn the flag off. New choices are refused and apps go back to the older flow; a choice already being filed can still
+be finished. **Keep the migration and keep `inbox_claim_apply` as replaced while any chosen action is `applying`**: the older one
+would let a released app file it as a new trip after 24 hours. To check: `select count(*) from inbox_actions a join
+inbox_destinations d on d.action_id = a.id where a.state = 'applying' and d.released_at is null;`. The previous `inbox-worker`
+can be redeployed at any time.
+
+Evidence: `supabase/tests/inbox-v1-wire.test.mjs` (a released app's answers, recorded before this change),
+`inbox-destinations.test.mjs`, `inbox-item-type.test.mjs`.
