@@ -7,6 +7,7 @@
 //  Android: `ClearlistMigrationsTest` and `RecipeLibraryTest`.
 //
 
+import CoreData
 import Foundation
 import SwiftData
 import Testing
@@ -14,35 +15,59 @@ import Testing
 
 @MainActor
 @Suite struct RecipeLibraryTests {
-    /// A store file written by the models as they were, with a list, two items, its recipe and an inbox recipe.
+    private static let models: [any PersistentModel.Type] = [ClearList.self, ListItem.self, Recipe.self, StoreLayout.self]
+    /// What Phase 6 added. Everything else in the three models is as a released app has it.
+    private static let added = ["ListItem": ["mealJSON", "mealShoppingJSON"], "Recipe": ["documentJSON", "sharedRevision"]]
+
+    /// A store file as a released app leaves it, with a list, two items, its recipe and an inbox recipe: written by
+    /// today's models, then taken back to the layout without what Phase 6 added. (A second set of model classes would do it
+    /// more directly, but SwiftData crashes when two classes in a process have one entity name.)
     private func v1Store() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "v1-\(UUID().uuidString).store")
-        let container = try ModelContainer(for: V1Store.schema,
-                                           configurations: ModelConfiguration(schema: V1Store.schema, url: url, cloudKitDatabase: .none))
-        let context = ModelContext(container)
-        let list = V1Store.ClearList(name: "Dinner")
-        context.insert(list)
-        for (name, day) in [("Pasta", nil), ("Leeks", "2026-12-26")] as [(String, String?)] {
-            let item = V1Store.ListItem(name: name)
-            item.recipeSource = "Pie"
-            item.linkPriceMinor = 1299
-            item.dayDate = day
-            context.insert(item)
-            item.list = list
+        try autoreleasepool {
+            let (container, context) = try open(url)
+            let list = ClearList(name: "Dinner")
+            context.insert(list)
+            for (name, day) in [("Pasta", nil), ("Leeks", "2026-12-26")] as [(String, String?)] {
+                let item = ListItem(name: name)
+                item.recipeSource = "Pie"
+                item.linkPriceMinor = 1299
+                item.dayDate = day
+                context.insert(item)
+                item.list = list
+            }
+            for (name, owner) in [("Pie", list), ("Inbox soup", nil)] as [(String, ClearList?)] {
+                let recipe = Recipe(name: name)
+                recipe.ingredientsJSON = #"["200 g pasta","2 leeks"]"#
+                recipe.servings = "4"
+                context.insert(recipe)
+                recipe.list = owner
+            }
+            try context.save()
+            withExtendedLifetime(container) {}
         }
-        for (name, owner) in [("Pie", list), ("Inbox soup", nil)] as [(String, V1Store.ClearList?)] {
-            let recipe = V1Store.Recipe(name: name)
-            recipe.ingredientsJSON = #"["200 g pasta","2 leeks"]"#
-            recipe.servings = "4"
-            context.insert(recipe)
-            recipe.list = owner
+        let today = try #require(NSManagedObjectModel.makeManagedObjectModel(for: Self.models))
+        let released = try #require(today.copy() as? NSManagedObjectModel)
+        for (name, fields) in Self.added {
+            let entity = try #require(released.entitiesByName[name])
+            let kept = entity.properties.filter { !fields.contains($0.name) }
+            #expect(kept.count == entity.properties.count - fields.count)
+            entity.properties = kept
         }
-        try context.save()
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: released)
+        let store = try coordinator.addPersistentStore(type: .sqlite, at: url, options: [
+            NSMigratePersistentStoresAutomaticallyOption: true, NSInferMappingModelAutomaticallyOption: true,
+            NSPersistentHistoryTrackingKey: true,
+        ])
+        // The file is the released layout, and not today's.
+        #expect(released.isConfiguration(withName: nil, compatibleWithStoreMetadata: store.metadata))
+        #expect(!today.isConfiguration(withName: nil, compatibleWithStoreMetadata: store.metadata))
+        try coordinator.remove(store)
         return url
     }
 
     private func open(_ url: URL) throws -> (ModelContainer, ModelContext) {
-        let schema = Schema([ClearList.self, ListItem.self, Recipe.self, StoreLayout.self])
+        let schema = Schema(Self.models)
         let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
         return (container, ModelContext(container))
     }
