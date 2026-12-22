@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.groups
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -128,6 +130,12 @@ public class GroupViewModel
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+        /** The group's feed, its root's activity as iOS reads it (ViewsGroupPage.swift `activityByList[group.id]`). */
+        public val activity: StateFlow<List<ActivityEntry>> =
+            engine.activity
+                .map { it[groupId].orEmpty() }
+                .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
         private var holdsChannel = false
 
         init {
@@ -141,6 +149,7 @@ public class GroupViewModel
                         .first { it.isGroup && it.isSharedRemotely && it.shareRole != ShareRole.REVOKED }
                 engine.subscribe(group)
                 holdsChannel = true
+                engine.refreshActivity(groupId)
             }
         }
 

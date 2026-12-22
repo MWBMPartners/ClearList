@@ -92,6 +92,7 @@ import com.mwbm.clearlist.core.featureslogic.HomeSection
 import com.mwbm.clearlist.core.featureslogic.WidgetTimelines
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.mwbm.clearlist.core.model.ClearList
 import java.time.Duration
 import java.time.ZoneId
 import java.util.UUID
@@ -204,6 +205,7 @@ public fun DashboardScreen(
         state,
         lists,
         actions,
+        kept = KeptRow.of(lists, home::isKept),
         quickAdd = {
             QuickAddState(
                 lists.quickAddLists,
@@ -299,6 +301,25 @@ internal class DashboardActions(
     val inbox: HomeInbox = HomeInbox.Hidden,
 )
 
+/** Home's "Kept for later" row: the list and how many of its things aren't ticked. */
+internal data class KeptRow(
+    val listId: UUID,
+    val name: String,
+    val count: Int,
+) {
+    companion object {
+        /** The private "Kept for later" list, once something is in it (iOS `keptList`). */
+        fun of(
+            lists: HomeState,
+            isKept: (ClearList) -> Boolean,
+        ): KeptRow? {
+            val list = lists.content.lists.firstOrNull(isKept) ?: return null
+            val items = lists.content.stats(list).items
+            return KeptRow(list.id, list.name, items.count { !it.isChecked }).takeIf { items.isNotEmpty() }
+        }
+    }
+}
+
 /** The tab for [state]; [initialSection] opens a section's own screen. */
 @Composable
 internal fun DashboardFrame(
@@ -313,6 +334,7 @@ internal fun DashboardFrame(
     onPress: (AskCommandCard.Press) -> Unit = {},
     initialSection: HomeSection? = null,
     zone: ZoneId = ZoneId.systemDefault(),
+    kept: KeptRow? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     var sectionRaw by rememberSaveable { mutableStateOf(initialSection?.raw) }
@@ -375,6 +397,7 @@ internal fun DashboardFrame(
                         }
                     }
                     if (feed.blocks.isEmpty() && state.loaded) NothingNeedsYou(actions.goToLists)
+                    kept?.let { KeptForLater(it) { actions.openList(it.listId) } }
                     TextRow(
                         stringResource(R.string.dashboard_customise),
                         actions.customise,
@@ -407,6 +430,33 @@ private fun DashboardHeader(actions: DashboardActions) {
             actions.openSettings,
             Modifier.testTag("home-settings"),
         )
+    }
+}
+
+/** The private place for what has no other home (V2 A12; iOS `keptRow`). */
+@Composable
+private fun KeptForLater(
+    kept: KeptRow,
+    onOpen: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .styledCard()
+            .clickable(role = Role.Button, onClick = onOpen)
+            .testTag("home-kept")
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) { Symbol("tray", 17f, colors.textSecondary) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(kept.name, style = appText(16f, colors.text, FontWeight.Medium))
+            BasicText(stringResource(R.string.dashboard_kept, kept.count), style = appText(13f, colors.textSecondary))
+        }
+        Symbol("chevron.forward", 13f, colors.textTertiary)
     }
 }
 
