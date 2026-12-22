@@ -166,5 +166,13 @@ V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the se
 ## Seen in V1, not changed
 - Steppers fill with dark grey behind black signs (about 3:1), because the app's text style also colours the control. Cooking's is corrected; V1's six are as they were.
 
+## To do after the iPhone's addendum branches merge (22 Dec, 14:40)
+From the reading fixes (`v2/reading-gaps`, merged as `18f0f6b06`), on both phones:
+- A date without a year can now carry a printed time: show it, and keep it through an edit.
+- `ItemFacts.other` is the second way to read an ambiguous date: offer both. A guessed date without it means "check the weekday".
+- A text field with `amount` has a price whose currency isn't settled: offer the currency.
+- A booking's price arrives in `details.facts[].costMinor/currency` (contract §15.1) and neither phone writes it to the plan (`ServicesInboxApplier.swift`, `InboxApplier.kt`).
+- Then settle `IosSettingsSourcesTest` and `ClearlistIconsTest` once, for all the new keys and symbols together.
+
 ## To do in Phase 7
 - "Pack for …" cards now have their count on both platforms (`v2/trip-hub`), from packing lists inside the trip. Trips have no button yet to add one: the trip hub's screen calls `TripPacking.addList` / `addPackingList`.
