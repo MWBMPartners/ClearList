@@ -350,7 +350,7 @@ private struct StayContent: View {
                     Button { addJourney() } label: {
                         Text("Add Journey Time").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
-                    .disabled(newJourney(ids) == nil)
+                    .disabled(!canAddJourney(ids, draft))
                     .accessibilityIdentifier("stay-journey-add")
                 }
             } header: {
@@ -375,10 +375,21 @@ private struct StayContent: View {
         return .init(from: journeyFrom, to: journeyTo, minutes: minutes)
     }
 
+    /// The same two places either way are one journey.
+    private static func sameJourney(_ a: StayDraft.Leg, _ b: StayDraft.Leg) -> Bool {
+        (a.from == b.from && a.to == b.to) || (a.from == b.to && a.to == b.from)
+    }
+
+    /// A full list still takes a new time for a journey it has.
+    private func canAddJourney(_ ids: [String], _ draft: StayDraft) -> Bool {
+        guard let leg = newJourney(ids) else { return false }
+        return draft.legs.count < StayDraft.maxLegs || draft.legs.contains { Self.sameJourney($0, leg) }
+    }
+
     private func addJourney() {
         guard let leg = newJourney([journeyFrom, journeyTo]) else { return }
         change { draft in
-            draft.legs.removeAll { ($0.from == leg.from && $0.to == leg.to) || ($0.from == leg.to && $0.to == leg.from) }
+            draft.legs.removeAll { Self.sameJourney($0, leg) }
             if draft.legs.count < StayDraft.maxLegs { draft.legs.append(leg) }
         }
         journeyMinutes = ""

@@ -35,11 +35,10 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
-import com.mwbm.clearlist.core.featureslogic.BookingPlans
 import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.featureslogic.StayDraft
 import com.mwbm.clearlist.core.featureslogic.StayInput
-import com.mwbm.clearlist.core.featureslogic.StayLeg
+import com.mwbm.clearlist.core.featureslogic.StayLimits
 import com.mwbm.clearlist.core.featureslogic.StayPlan
 import com.mwbm.clearlist.core.featureslogic.StayPlanNames
 import com.mwbm.clearlist.core.featureslogic.StayPrice
@@ -70,31 +69,6 @@ internal fun stayActivities(trip: StayTrip): List<StayTripPlan> =
             !it.name.startsWith(StayPlanNames.CHECK_OUT)
     }
 
-/** Travel times guessed from straight-line distances between everything with a point; what the person typed wins. */
-internal fun stayEstimates(
-    draft: StayDraft,
-    trip: StayTrip,
-): List<StayLeg> {
-    val chosen = draft.activities.map { it.item }.toSet()
-    val points =
-        draft.bases.map { it.id to TravelPoint(it.lat, it.lng) } +
-            trip.plans.filter { it.id in chosen }.mapNotNull { plan ->
-                val lat = plan.lat ?: return@mapNotNull null
-                val lng = plan.lng ?: return@mapNotNull null
-                plan.id to TravelPoint(lat, lng)
-            } +
-            StayDraft.booked(trip).mapNotNull { stay ->
-                val lat = stay.lat ?: return@mapNotNull null
-                val lng = stay.lng ?: return@mapNotNull null
-                stay.id to TravelPoint(lat, lng)
-            }
-    return points.flatMap { (from, at) ->
-        points.filter { it.first != from }.map { (to, there) ->
-            StayLeg(from, to, TripHubText.estimatedMinutes(BookingPlans.meters(at, there)), "estimated")
-        }
-    }
-}
-
 /** The draft a sheet starts with when none is stored: every activity with a place is suggested, and a tap leaves one out. */
 private fun newDraft(trip: StayTrip) =
     StayDraft(
@@ -113,7 +87,8 @@ internal fun stayUnsaved(
  * Where to stay (V2 P7-2, API_CONTRACT §18.3 and §18.5; iOS ViewsStaySheet.swift): the places to stay the person adds
  * (there's no hotel search, so none is ever offered), the activities to plan around, `StayPlanner`'s one, two and three
  * bases with why, a draft saved on the trip, and a preview of what accepting it adds. Travel times it wasn't given are
- * estimated from straight-line distances, said so, and never stored.
+ * estimated from straight-line distances, said so, and never stored; the map draws no lines. What the person types about
+ * places, plans and journeys is optional.
  */
 @Composable
 internal fun StaySheet(
@@ -149,6 +124,11 @@ internal fun StaySheet(
             ),
         )
     }
+    // Times of day as typed, by field: only a whole one is kept in the draft.
+    var clocks by rememberSaveable { mutableStateOf(HashMap<String, String>()) }
+    var journeyFrom by rememberSaveable { mutableStateOf("") }
+    var journeyTo by rememberSaveable { mutableStateOf("") }
+    var journeyMinutes by rememberSaveable { mutableStateOf("") }
     var compared by rememberSaveable { mutableStateOf(false) }
     var reviewing by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -162,7 +142,7 @@ internal fun StaySheet(
     val unsaved = canEdit && !added && stayUnsaved(text, stored, first.takeIf { stored == null })
     val currency = root.tripBudget?.currency ?: "USD"
 
-    val input = remember(draft, trip) { draft?.let { it.setup(trip, stayEstimates(it, trip)).input } }
+    val input = remember(draft, trip) { draft?.let { it.setup(trip, it.estimates(trip)).input } }
     val wanted = (compared || reviewing) && input != null
     // The comparison isn't saved: it is worked out again after a restart, and after anything that changes it.
     LaunchedEffect(input, wanted) {
@@ -185,6 +165,45 @@ internal fun StaySheet(
         saved = false
         error = null
     }
+
+    fun changeBase(
+        id: String,
+        edit: (StayDraft.Base) -> StayDraft.Base,
+    ) = change { current -> current.copy(bases = current.bases.map { if (it.id == id) edit(it) else it }) }
+
+    fun changeActivity(
+        id: String,
+        edit: (StayDraft.Activity) -> StayDraft.Activity,
+    ) = change { current -> current.copy(activities = current.activities.map { if (it.item == id) edit(it) else it }) }
+
+    /** An optional time of day typed as 24-hour "HH:MM". Only a whole time is kept; anything else counts as not given. */
+    fun clockRow(
+        field: String,
+        value: String?,
+        prompt: String,
+        label: String,
+        invalid: String,
+        tag: String,
+        set: (String?) -> Unit,
+    ): @Composable (FormRowPosition) -> Unit =
+        { position ->
+            val typed = clocks[field] ?: value.orEmpty()
+            HubField(
+                position,
+                typed,
+                { next ->
+                    clocks = HashMap(clocks).apply { put(field, next) }
+                    val read = TripHubText.clock(next)
+                    if (read != value) set(read)
+                },
+                prompt,
+                label,
+                tag,
+                KeyboardType.Text,
+                warning = invalid.takeIf { typed.isNotEmpty() && TripHubText.clock(typed) == null },
+                caption = label,
+            )
+        }
 
     fun name(id: String): String? =
         draft?.bases?.firstOrNull { it.id == id }?.name
@@ -261,11 +280,25 @@ internal fun StaySheet(
             val remove = stringResource(R.string.stay_remove)
             val removeSpoken = stringResource(R.string.stay_remove_spoken, base.name)
             val nightly = base.price?.let { stringResource(R.string.stay_price_night, words.money(it.minor, it.currency)) }
+            val facts =
+                listOfNotNull(
+                    nightly,
+                    base.checkIn?.let { stringResource(R.string.stay_check_in_from, it) },
+                    base.checkOut?.let { stringResource(R.string.stay_check_out_by, it) },
+                    base.minNights?.let { stringResource(R.string.stay_at_least, words.nights(it)) },
+                )
+            val inPrompt = stringResource(R.string.stay_check_in_prompt)
+            val inLabel = stringResource(R.string.stay_check_in_field, base.name)
+            val outPrompt = stringResource(R.string.stay_check_out_prompt)
+            val outLabel = stringResource(R.string.stay_check_out_field, base.name)
+            val invalidTime = stringResource(R.string.stay_time_invalid)
+            val minimum = stringResource(R.string.stay_min_nights)
+            val notGiven = stringResource(R.string.stay_not_given)
             bases += { position ->
                 HubTextRow(position, "stay-base-${base.name}") {
                     BasicText(base.name, style = formBody(ClearlistTheme.colors.text, FontWeight.SemiBold))
                     base.address?.let { BasicText(it, style = appText(13f, formSecondaryText())) }
-                    if (!canEdit) nightly?.let { BasicText(it, style = appText(13f, ClearlistTheme.colors.text)) }
+                    if (!canEdit) facts.forEach { BasicText(it, style = appText(13f, ClearlistTheme.colors.text)) }
                 }
             }
             if (canEdit) {
@@ -295,6 +328,23 @@ internal fun StaySheet(
                         KeyboardType.Decimal,
                     )
                 }
+                bases +=
+                    clockRow("in:${base.id}", base.checkIn, inPrompt, inLabel, invalidTime, "stay-checkin-${base.name}") { time ->
+                        changeBase(base.id) { it.copy(checkIn = time) }
+                    }
+                bases +=
+                    clockRow("out:${base.id}", base.checkOut, outPrompt, outLabel, invalidTime, "stay-checkout-${base.name}") { time ->
+                        changeBase(base.id) { it.copy(checkOut = time) }
+                    }
+                bases += { position ->
+                    StayPickRow(
+                        position,
+                        minimum,
+                        listOf(0 to notGiven) + (1..StayLimits().maxNights).map { it to it.toString() },
+                        base.minNights ?: 0,
+                        "stay-minnights-${base.name}",
+                    ) { nights -> changeBase(base.id) { it.copy(minNights = nights.takeIf { n -> n > 0 }) } }
+                }
                 bases += { position ->
                     HubButtonRow(
                         position,
@@ -302,6 +352,8 @@ internal fun StaySheet(
                         "stay-remove-${base.name}",
                         {
                             prices = HashMap(prices).apply { remove(base.id) }
+                            // Its id may be given to the next place added.
+                            clocks = HashMap(clocks).apply { keys.removeAll(setOf("in:${base.id}", "out:${base.id}")) }
                             change { current ->
                                 current.copy(
                                     bases = current.bases.filter { it.id != base.id },
@@ -331,33 +383,195 @@ internal fun StaySheet(
         val placed = stayActivities(trip)
         if (placed.isNotEmpty()) {
             val noDay = stringResource(R.string.stay_no_day)
+            val around = mutableListOf<@Composable (FormRowPosition) -> Unit>()
+            placed.forEach { plan ->
+                around += { position ->
+                    FormToggleRow(
+                        position,
+                        plan.name,
+                        draft.activities.any { it.item == plan.id },
+                        { on ->
+                            clocks = HashMap(clocks).apply { keys.removeAll(setOf("opens:${plan.id}", "closes:${plan.id}")) }
+                            change { current ->
+                                val others = current.activities.filter { it.item != plan.id }
+                                if (on && others.size < StayDraft.MAX_ACTIVITIES) {
+                                    current.copy(activities = others + StayDraft.Activity(plan.id))
+                                } else {
+                                    current.copy(activities = others)
+                                }
+                            }
+                        },
+                        Modifier.testTag("stay-activity-${plan.name}"),
+                        caption = plan.day?.let(words::day) ?: noDay,
+                        enabled = canEdit,
+                    )
+                }
+                val activity = draft.activities.firstOrNull { it.item == plan.id } ?: return@forEach
+                if (canEdit) {
+                    val opensPrompt = stringResource(R.string.stay_opens_prompt)
+                    val opensLabel = stringResource(R.string.stay_opens_field, plan.name)
+                    val closesPrompt = stringResource(R.string.stay_closes_prompt)
+                    val closesLabel = stringResource(R.string.stay_closes_field, plan.name)
+                    val invalidTime = stringResource(R.string.stay_time_invalid)
+                    around +=
+                        clockRow("opens:${plan.id}", activity.opens, opensPrompt, opensLabel, invalidTime, "stay-opens-${plan.name}") {
+                            time ->
+                            changeActivity(plan.id) { it.copy(opens = time) }
+                        }
+                    around +=
+                        clockRow("closes:${plan.id}", activity.closes, closesPrompt, closesLabel, invalidTime, "stay-closes-${plan.name}") {
+                            time ->
+                            changeActivity(plan.id) { it.copy(closes = time) }
+                        }
+                } else if (activity.opens != null || activity.closes != null) {
+                    val open = stringResource(R.string.stay_open_hours, activity.opens ?: "?", activity.closes ?: "?")
+                    around += { position ->
+                        HubTextRow(position, "stay-hours-${plan.name}") {
+                            BasicText(open, style = appText(13f, ClearlistTheme.colors.text))
+                        }
+                    }
+                }
+            }
             sections +=
                 FormSection(
                     stringResource(R.string.stay_plan_around),
-                    placed.map { plan ->
-                        val row: @Composable (FormRowPosition) -> Unit = { position ->
-                            FormToggleRow(
-                                position,
-                                plan.name,
-                                draft.activities.any { it.item == plan.id },
-                                { on ->
-                                    change { current ->
-                                        val others = current.activities.filter { it.item != plan.id }
-                                        if (on && others.size < StayDraft.MAX_ACTIVITIES) {
-                                            current.copy(activities = others + StayDraft.Activity(plan.id))
-                                        } else {
-                                            current.copy(activities = others)
-                                        }
-                                    }
-                                },
-                                Modifier.testTag("stay-activity-${plan.name}"),
-                                caption = plan.day?.let(words::day) ?: noDay,
-                                enabled = canEdit,
-                            )
-                        }
-                        row
-                    },
+                    around,
                     footer = stringResource(R.string.stay_plan_footer, StayDraft.ASSUMED_MINUTES),
+                )
+        }
+
+        // Map
+        val chosen = draft.activities.map { it.item }.toSet()
+        val points =
+            draft.bases.map { StayMapPoint(it.id, it.name, it.lat, it.lng, true) } +
+                StayDraft.booked(trip).mapNotNull { stay ->
+                    StayMapPoint(stay.id, stay.hotel, stay.lat ?: return@mapNotNull null, stay.lng ?: return@mapNotNull null, true)
+                } +
+                placed.filter { it.id in chosen }.map { StayMapPoint(it.id, it.name, it.lat!!, it.lng!!, false) }
+        if (points.isNotEmpty()) {
+            val accent = ClearlistTheme.tokens.listBaseColor(root.accentColorHex)
+            sections +=
+                FormSection(
+                    stringResource(R.string.stay_map),
+                    listOf { position -> StayMapRow(position, points, accent) },
+                    footer = stringResource(R.string.stay_map_footer),
+                )
+        }
+
+        // Getting around
+        val notGiven = stringResource(R.string.stay_not_given)
+        val how = stringResource(R.string.stay_how_travel)
+        val modes = listOf("" to notGiven) + listOf("walk", "transit", "drive").map { it to words.mode(it) }
+        val longestTitle =
+            stringResource(if (draft.mode == "walk") R.string.stay_longest_walk else R.string.stay_longest_journey)
+        val lengths =
+            listOf(0 to notGiven) +
+                (listOf(10, 15, 20, 30, 45, 60, 90, 120) + listOfNotNull(draft.longest))
+                    .distinct()
+                    .sorted()
+                    .map { it to words.duration(it.toLong()) }
+        sections +=
+            FormSection(
+                stringResource(R.string.stay_getting_around),
+                listOf(
+                    { position ->
+                        StayPickRow(position, how, modes, draft.mode.orEmpty(), "stay-mode", canEdit) { mode ->
+                            change { it.copy(mode = mode.ifEmpty { null }) }
+                        }
+                    },
+                    { position ->
+                        StayPickRow(position, longestTitle, lengths, draft.longest ?: 0, "stay-longest", canEdit) { minutes ->
+                            change { it.copy(longest = minutes.takeIf { m -> m > 0 }) }
+                        }
+                    },
+                ),
+            )
+
+        // Journey times the person knows
+        val ids =
+            draft.bases.map { it.id } +
+                StayDraft.booked(trip).map { it.id } +
+                placed.map { it.id }.filter { it in chosen }
+        if (ids.size >= 2) {
+            val placeName = stringResource(R.string.stay_a_place)
+            val journeys = mutableListOf<@Composable (FormRowPosition) -> Unit>()
+            draft.legs.forEach { leg ->
+                val from = name(leg.from) ?: placeName
+                val to = name(leg.to) ?: placeName
+                val line = stringResource(R.string.stay_journey, from, to, words.duration(leg.minutes.toLong()))
+                val remove = stringResource(R.string.stay_remove)
+                val removeSpoken = stringResource(R.string.stay_journey_remove, from, to)
+                journeys += { position ->
+                    HubTextRow(position, "stay-journey-$from-$to") {
+                        BasicText(line, style = formBody(ClearlistTheme.colors.text))
+                    }
+                }
+                if (canEdit) {
+                    journeys += { position ->
+                        HubButtonRow(
+                            position,
+                            remove,
+                            "stay-journey-remove-$from-$to",
+                            { change { current -> current.copy(legs = current.legs - leg) } },
+                            removeSpoken,
+                        )
+                    }
+                }
+            }
+            if (canEdit) {
+                val choices = listOf("" to stringResource(R.string.stay_journey_choose)) + ids.map { it to (name(it) ?: placeName) }
+                val fromTitle = stringResource(R.string.stay_journey_from)
+                val toTitle = stringResource(R.string.stay_journey_to)
+                val prompt = stringResource(R.string.stay_journey_minutes)
+                val label = stringResource(R.string.stay_journey_minutes_label)
+                val add = stringResource(R.string.stay_journey_add)
+                val minutes = journeyMinutes.toIntOrNull()?.takeIf { it in 1..1440 }
+                val leg =
+                    minutes
+                        ?.takeIf { journeyFrom in ids && journeyTo in ids && journeyFrom != journeyTo }
+                        ?.let { StayDraft.Leg(journeyFrom, journeyTo, it) }
+                // What stays when this one is added: the same two places' time, either way round, is replaced.
+                val others =
+                    draft.legs.filterNot {
+                        (it.from == journeyFrom && it.to == journeyTo) || (it.from == journeyTo && it.to == journeyFrom)
+                    }
+                journeys += { position ->
+                    StayPickRow(position, fromTitle, choices, journeyFrom, "stay-journey-from") { journeyFrom = it }
+                }
+                journeys += { position ->
+                    StayPickRow(position, toTitle, choices, journeyTo, "stay-journey-to") { journeyTo = it }
+                }
+                journeys += { position ->
+                    HubField(
+                        position,
+                        journeyMinutes,
+                        { journeyMinutes = it },
+                        prompt,
+                        label,
+                        "stay-journey-minutes",
+                        KeyboardType.Number,
+                    )
+                }
+                journeys += { position ->
+                    HubButtonRow(
+                        position,
+                        add,
+                        "stay-journey-add",
+                        {
+                            if (leg != null) {
+                                change { it.copy(legs = others + leg) }
+                                journeyMinutes = ""
+                            }
+                        },
+                        enabled = leg != null && others.size < StayDraft.MAX_LEGS,
+                    )
+                }
+            }
+            sections +=
+                FormSection(
+                    stringResource(R.string.stay_journeys_header),
+                    journeys,
+                    footer = stringResource(R.string.stay_journeys_footer),
                 )
         }
 
@@ -386,6 +600,22 @@ internal fun StaySheet(
                         stateDescription = compareDone
                     },
                 )
+                val placeName = stringResource(R.string.stay_a_place)
+                found.ruledOut?.let { ruled ->
+                    val lines = ruled.map { words.ruledOut(name(it.base) ?: placeName, it.nights) }
+                    FormSections(
+                        listOf(
+                            FormSection(
+                                null,
+                                listOf { position ->
+                                    HubTextRow(position, "stay-ruled-out") {
+                                        lines.forEach { BasicText(it, style = formBody(ClearlistTheme.colors.text)) }
+                                    }
+                                },
+                            ),
+                        ),
+                    )
+                }
                 FormSections(
                     found.options.orEmpty().map { option ->
                         val plan = option.plan
@@ -400,7 +630,8 @@ internal fun StaySheet(
                         } else {
                             val suggested =
                                 found.suggested?.takeIf { it.stays == option.stays }?.let { words.why(it.reasons) }
-                            rows += { position -> OptionRow(position, option.stays, plan, suggested, words, ::name) }
+                            val behind = option.behind?.let(words::behind)
+                            rows += { position -> OptionRow(position, option.stays, plan, suggested, behind, words, ::name) }
                             if (canEdit) {
                                 val choose = stringResource(R.string.stay_choose)
                                 val spoken = stringResource(R.string.stay_choose_spoken, words.bases(option.stays))
@@ -563,6 +794,7 @@ private fun OptionRow(
     count: Int,
     plan: StayPlan,
     suggested: String?,
+    behind: String?,
     words: TripHubText,
     name: (String) -> String?,
 ) {
@@ -577,10 +809,7 @@ private fun OptionRow(
             1 -> stringResource(R.string.stay_one_change)
             else -> stringResource(R.string.stay_changes, plan.transfers)
         }
-    val misses =
-        plan.leftOut
-            .takeIf { it.isNotEmpty() }
-            ?.let { left -> stringResource(R.string.stay_doesnt_fit, left.joinToString(", ") { name(it.id) ?: placeName }) }
+    val misses = plan.leftOut.map { words.leftOut(name(it.id) ?: placeName, it.reason) }
     HubTextRow(position, "stay-option-$count") {
         // Marked by its words and a symbol, never by colour alone.
         suggested?.let {
@@ -589,11 +818,12 @@ private fun OptionRow(
                 BasicText(it, Modifier.weight(1f), style = appText(13f, ClearlistTheme.colors.text, FontWeight.SemiBold))
             }
         }
-        lines.forEach { BasicText(it, style = formBody(ClearlistTheme.colors.text)) }
         val small = appText(13f, ClearlistTheme.colors.text)
+        behind?.let { BasicText(it, style = small) }
+        lines.forEach { BasicText(it, style = formBody(ClearlistTheme.colors.text)) }
         (words.travel(plan.travel) + words.cost(plan.cost)).forEach { BasicText(it, style = small) }
         changes?.let { BasicText(it, style = small) }
-        misses?.let { BasicText(it, style = small) }
+        (misses + words.checks(plan)).forEach { BasicText(it, style = small) }
     }
 }
 

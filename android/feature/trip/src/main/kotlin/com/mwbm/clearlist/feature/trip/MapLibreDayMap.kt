@@ -21,9 +21,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.featureslogic.DayMapGeoJson
 import com.mwbm.clearlist.core.featureslogic.DayMapPin
 import com.mwbm.clearlist.core.featureslogic.DayMapStyle
@@ -42,6 +44,7 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import kotlin.math.abs
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 // The Day map's real renderer (holiday plan M9a §3.4): MapLibre Native drawing OpenFreeMap's keyless vector tiles, the route as a dashed
 // line layer and the stops as a symbol layer of numbered badges. Device only: no test composes it (they provide RouteSchematic through
@@ -58,12 +61,13 @@ internal object MapLibreDayMap : DayMapRenderer {
         focus: DayMapFocus?,
         onSelect: (String) -> Unit,
         modifier: Modifier,
+        route: Boolean,
     ) {
         var failed by remember { mutableStateOf(false) }
         if (failed) {
-            RouteSchematic(fallback = true).Render(pins, selected, accent, focus, onSelect, modifier)
+            RouteSchematic(fallback = true).Render(pins, selected, accent, focus, onSelect, modifier, route)
         } else {
-            MapLibreSurface(pins, selected, accent, focus, onSelect, { failed = true }, modifier)
+            MapLibreSurface(pins, selected, accent, focus, onSelect, { failed = true }, modifier, route)
         }
     }
 }
@@ -88,7 +92,8 @@ private fun prepare(context: Context) {
 private class MapState {
     var map: MapLibreMap? = null
     var style: Style? by mutableStateOf(null)
-    var framed = false
+    /** The pins the camera was last set round. */
+    var framed: List<String>? = null
 }
 
 @Composable
@@ -100,6 +105,7 @@ private fun MapLibreSurface(
     onSelect: (String) -> Unit,
     onFailed: () -> Unit,
     modifier: Modifier,
+    route: Boolean,
 ) {
     val context = LocalContext.current
     val density = context.resources.displayMetrics.density
@@ -166,6 +172,7 @@ private fun MapLibreSurface(
     }
     val accentArgb = accent.toArgb()
     // The style is up (or the pins changed): the badges, the two sources and, once, the camera.
+    val bedInk = Contrast.textOn(accent).toArgb()
     LaunchedEffect(state.style, pins, selected, accentArgb) {
         val style = state.style ?: return@LaunchedEffect
         val map = state.map ?: return@LaunchedEffect
@@ -174,10 +181,17 @@ private fun MapLibreSurface(
                 false,
                 true,
             )) {
-                style.addImage(imageName(pin.number, on, pin.checked), badge(pin.number, on, pin.checked, accentArgb, density))
+                style.addImage(
+                    imageName(pin.number, on, pin.checked, pin.stay),
+                    if (pin.stay) {
+                        bed(context, accentArgb, bedInk, density)
+                    } else {
+                        badge(pin.number, on, pin.checked, accentArgb, density)
+                    },
+                )
             }
         }
-        style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(DayMapGeoJson.route(pins))
+        style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(DayMapGeoJson.route(if (route) pins else emptyList()))
         style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(DayMapGeoJson.pins(pins, selected))
         if (style.getLayer(ROUTE_LAYER) == null) {
             style.addLayer(
@@ -196,6 +210,7 @@ private fun MapLibreSurface(
                             Expression.toString(Expression.get("number")),
                             Expression.switchCase(Expression.get("selected"), Expression.literal("-on"), Expression.literal("")),
                             Expression.switchCase(Expression.get("checked"), Expression.literal("-done"), Expression.literal("")),
+                            Expression.switchCase(Expression.has("stay"), Expression.literal("-bed"), Expression.literal("")),
                         ),
                     ),
                     PropertyFactory.iconAllowOverlap(true),
@@ -203,8 +218,10 @@ private fun MapLibreSurface(
                 ),
             )
         }
-        if (!state.framed && pins.isNotEmpty()) {
-            state.framed = true
+        // The day's map is framed once; Where to stay's again when a place is added or removed.
+        val ids = if (route) emptyList() else pins.map { it.id }
+        if (state.framed != ids && pins.isNotEmpty()) {
+            state.framed = ids
             map.moveCamera(frame(pins, (FRAME_PADDING_DP * density).toInt()))
         }
     }
@@ -252,7 +269,34 @@ private fun imageName(
     number: Int,
     selected: Boolean,
     done: Boolean,
-): String = "pin-$number${if (selected) "-on" else ""}${if (done) "-done" else ""}"
+    stay: Boolean,
+): String = "pin-$number${if (selected) "-on" else ""}${if (done) "-done" else ""}${if (stay) "-bed" else ""}"
+
+/** A place to stay's marker ([StayMapBed]): the bed on a rounded square of the accent with a white ring, 32 dp. */
+private fun bed(
+    context: Context,
+    accent: Int,
+    ink: Int,
+    density: Float,
+): Bitmap {
+    val size = (32 * density).toInt()
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val ring = 2 * density
+    val radius = 8 * density
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), radius, radius, paint)
+    paint.color = accent
+    canvas.drawRoundRect(ring, ring, size - ring, size - ring, radius - ring, radius - ring, paint)
+    ContextCompat.getDrawable(context, DesignR.drawable.ic_sym_king_bed_fill)?.mutate()?.let { glyph ->
+        val inset = (7 * density).toInt()
+        glyph.setTint(ink)
+        glyph.setBounds(inset, inset, size - inset, size - inset)
+        glyph.draw(canvas)
+    }
+    return bitmap
+}
 
 /** Releases the map's memory when the system asks. */
 private class LowMemory(

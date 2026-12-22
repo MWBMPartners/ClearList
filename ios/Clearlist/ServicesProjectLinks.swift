@@ -191,14 +191,17 @@ final class ProjectLinkStore {
     }
 
     /// A shared project: added on the server now, or not at all. A personal one: kept on the device.
-    func add(list target: ClearList, role: ProjectRole, to project: ClearList) async throws {
+    /// The server's link, nil when it is kept on the device: taking it back mustn't depend on reading the links again.
+    @discardableResult
+    func add(list target: ClearList, role: ProjectRole, to project: ClearList) async throws -> UUID? {
         guard isShared(project) else {
             try keep(.list, target.id, role: role, on: project)
-            return
+            return nil
         }
         try await upload(target)
-        try await supabase.addProjectLink(project: project.id, role: role, list: target.id)
+        let link = try await supabase.addProjectLink(project: project.id, role: role, list: target.id)
         await refresh(project.id)
+        return link
     }
 
     /// A recipe saved on this device has no row on the server, so its link stays here.
