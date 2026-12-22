@@ -106,6 +106,7 @@ enum AccountDataMigration {
     static func removeDeletedAccountConsent(scope: String, defaults: UserDefaults = .standard) {
         AIScanNotice.forget(accountID: scope, defaults: defaults)
         AskAppliedLedger(defaults: defaults, scope: scope).forget()
+        CaptureLocationStore.forget(scope: scope, defaults: defaults)
     }
 
     static func adoptUnassignedPersonalLists(in context: ModelContext, scope: String) throws {

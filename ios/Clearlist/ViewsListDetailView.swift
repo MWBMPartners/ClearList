@@ -229,6 +229,9 @@ struct ListDetailView: View {
 
     // ── Schedule & reminders ──────────────────────────────────────────
     @State private var showScheduleSheet = false
+    /// V2: reminders for the items' dates, and the passed items' closed section.
+    @State private var showDateReminders = false
+    @State private var isPassedExpanded = false
     @State private var showLookSheet = false
     @State private var showAddToTrip = false
 
@@ -648,6 +651,7 @@ struct ListDetailView: View {
         .sheet(isPresented: $showShareListSheet) {
             ShareEntrySheet(list: list, onLeave: { dismiss() })
         }
+        .sheet(isPresented: $showDateReminders) { ListDateRemindersSheet(list: list) }
         .sheet(isPresented: $showScheduleSheet) {
             ListScheduleSheet(list: list)
         }
@@ -987,8 +991,12 @@ struct ListDetailView: View {
     private func normalListContent(_ roster: AssignmentRoster, _ filter: PersonFilter) -> some View {
         let narrowed = V2Flags.shell() ? detailFilter : nil
         let sorted = V2Flags.shell() ? detailChoice.sort : nil
+        // V2: what has passed or expired is folded away below. Only what is shown changes.
+        let passed = V2Flags.shell() && !list.isTemplate ? ItemReminders.passed(list.items) : []
+        let passedItems = passed.isEmpty ? [] : ListDetails.filtered(
+            uncheckedSections(filter).flatMap(\.items).filter { passed.contains($0.id) }, narrowed)
         let sections = uncheckedSections(filter).compactMap { group in
-            let items = ListDetails.filtered(group.items, narrowed)
+            let items = ListDetails.filtered(group.items, narrowed).filter { !passed.contains($0.id) }
             return items.isEmpty ? nil : (category: group.category, items: items)
         }
         let collected = ListDetails.filtered(checkedItems(filter), narrowed)
@@ -1004,7 +1012,7 @@ struct ListDetailView: View {
             .listRowSeparator(.hidden)
             .accessibilityIdentifier("list-details-showing-some")
         }
-        if sections.isEmpty && collected.isEmpty && filter != .everyone {
+        if sections.isEmpty && collected.isEmpty && passedItems.isEmpty && filter != .everyone {
             Text(filter == .nobody ? "Everything is someone's." : "Nothing here yet. Items added now go to them.")
                 .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
@@ -1044,7 +1052,39 @@ struct ListDetailView: View {
             .listSectionSeparator(.hidden)
         }
 
+        passedSection(passedItems, roster)
+
         collectedSection(collected, roster)
+    }
+
+    @ViewBuilder
+    private func passedSection(_ items: [ListItem], _ roster: AssignmentRoster) -> some View {
+        if !items.isEmpty {
+            Section {
+                Button { withAnimation { isPassedExpanded.toggle() } } label: {
+                    HStack {
+                        // OWNER REVIEW
+                        StyleSectionTitle(title: String(localized: "Passed or Expired (\(items.count))"))
+                        Spacer()
+                        Image(systemName: isPassedExpanded ? "chevron.down" : "chevron.forward")
+                            .appFont(size: 13, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityValue(isPassedExpanded ? Text("Expanded") : Text("Collapsed"))
+                .accessibilityIdentifier("list-passed")
+                .modifier(DetailTitleChrome(padded: false))
+                if isPassedExpanded {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        itemRow(item, roster, position: RowPosition(index: index, count: items.count))
+                    }
+                }
+            }
+            .listSectionSeparator(.hidden)
+        }
     }
 
     /// The collapsible "Collected" section (items computed once per body by the caller).
@@ -1454,6 +1494,13 @@ struct ListDetailView: View {
                             .accessibilityIdentifier("list-balances")
                     }
                 }
+            }
+
+            // V2: reminders for items' dates are each person's own, so someone who can only view may set them.
+            if V2Flags.shell() && !list.isTemplate && list.items.contains(where: { $0.factsJSON?.isEmpty == false }) {
+                Divider()
+                Button { showDateReminders = true } label: { Label("Date Reminders…", systemImage: "calendar.badge.clock") }
+                    .accessibilityIdentifier("list-date-reminders")
             }
 
             if !list.isTemplate && !isReadOnlyShare {

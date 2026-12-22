@@ -55,6 +55,8 @@ final class InboxCaptureModel {
     /// V2's capture button: the camera was asked for, or Smart filing is off.
     var wantsCamera = false
     var refused = false
+    /// Noting where photos are taken was turned on, but the app may not use location.
+    var locationRefused = false
 
     /// Where the next capture is started from (V2); the sheet's own Add has none.
     var origin: InboxOrigin?
@@ -108,14 +110,25 @@ final class InboxCaptureModel {
     /// Saves `items`, then removes `cleanup` (temporary copies) and nudges the upload. Whatever happens, `scoped` and
     /// `cleanup` are released: a save refused because another is running removes its copies at once (P1-L6).
     /// `tooLarge` and `failed` count what the caller already turned away.
-    func save(_ items: [InboxIntentItem], scoped: [URL] = [], cleanup: [URL] = [], tooLarge: Int = 0, failed: Int = 0) {
+    /// `place` is where the photo was taken, when the person lets ClearList note it; it stays on this phone.
+    func save(_ items: [InboxIntentItem], scoped: [URL] = [], cleanup: [URL] = [], tooLarge: Int = 0, failed: Int = 0,
+              place: CapturedPlace? = nil) {
         guard !isSaving || loading else { Self.release(scoped: scoped, cleanup: cleanup); return }
         loading = false
         state = .saving
         var capture = capture()
         capture.origin = sentOrigin
+        let words = CapturedWords()
+        if place != nil {
+            capture.captureID = UUID()
+            capture.onRead = { words.add($0) }
+        }
         task = Task { [weak self] in
             var result = await capture.save(items)
+            if result.savedCount > 0, let place, let id = capture.captureID, let scope = capture.scope() {
+                // Waited for apart, so the confirmation doesn't wait for a position.
+                Task { await place.keep(capture: id, lines: words.lines, scope: scope) }
+            }
             result.tooLarge += tooLarge
             result.failed += failed
             Self.release(scoped: scoped, cleanup: cleanup)
@@ -123,6 +136,31 @@ final class InboxCaptureModel {
             self?.state = .done(result.message)
         }
     }
+}
+
+/// A position being fetched for the photo just taken.
+struct CapturedPlace {
+    var takenAt: Date
+    var fix: Task<PlaceMatch.Fix?, Never>
+
+    @MainActor func keep(capture: UUID, lines: [String], scope: String, defaults: UserDefaults = .standard) async {
+        let taken = Int(takenAt.timeIntervalSince1970)
+        guard let fix = await fix.value, CapturePlace.usable(fix, takenAt: taken) else { return }
+        CaptureLocationStore(defaults: defaults, scope: scope)
+            .add(.init(captureID: capture, fix: fix, takenAt: taken, lines: lines))
+    }
+}
+
+/// The lines a capture's files were read as, gathered off the main actor.
+nonisolated final class CapturedWords: @unchecked Sendable {
+    private let lock = NSLock()
+    private var read: [String] = []
+
+    func add(_ text: String) {
+        lock.withLock { read += text.split(whereSeparator: \.isNewline).map(String.init) }
+    }
+
+    var lines: [String] { lock.withLock { read } }
 }
 
 /// The "Add" button (a menu) for the toolbar. The pickers it opens are presented by `inboxCapturePresentations`,
