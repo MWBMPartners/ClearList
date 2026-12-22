@@ -5,11 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -69,12 +70,12 @@ private fun ComposeContentTestRule.capture(
     if (running) mainClock.advanceTimeBy(500)
     val taps =
         when (shot) {
-            HubShot.COPY -> listOf("trip-copy-preview")
             HubShot.STAY -> listOf("stay-compare", "stay-review")
             else -> emptyList()
         }
     for (tag in taps) {
-        onNodeWithTag(tag).performScrollTo().performClick()
+        // The action without a touch: a ripple caught part way differs from run to run.
+        onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
     }
     captureRoot("src/test/screenshots/${shot.screen}$suffix/${style.raw}-${if (dark) "dark" else "light"}.png")

@@ -144,7 +144,6 @@ class TripHubScreenTest {
         val fixture = HubFixture()
         var opened = 0
         show { TripCopySheet(fixture.ui, fixture, { opened++ }) {} }
-        tap("trip-copy-preview")
         compose.onNodeWithTag("trip-copy-left-out").assertExists()
         absent("trip-copy-open")
         tap("trip-copy-go")
@@ -168,6 +167,39 @@ class TripHubScreenTest {
         compose.onNodeWithTag("stay-added").assertExists()
         val names = fixture.facts.lists.flatMap(fixture.facts::plans).map { it.name }
         assertTrue("$names", "Check in: Hotel Roma" in names)
+    }
+
+    @Test
+    fun `a comparison that finishes after the draft changed is dropped`() {
+        val fixture = HubFixture()
+        fixture.holds(fixture.draft())
+        val late = kotlinx.coroutines.CompletableDeferred<Unit>()
+        fixture.held = late
+        show { StaySheet(fixture.ui, true, StayPlaceSearch(), fixture) {} }
+        tap("stay-compare")
+        compose.onNodeWithTag("stay-price-Hotel Roma").performScrollTo().performTextReplacement("80")
+        compose.waitForIdle()
+        fixture.held = null
+        compose.runOnIdle { late.complete(Unit) }
+        compose.waitForIdle()
+        absent("stay-choose-1")
+        // And the new draft can still be compared.
+        tap("stay-compare")
+        compose.onNodeWithTag("stay-choose-1").assertExists()
+    }
+
+    @Test
+    fun `the preview of another choice of parts is never the one offered`() {
+        val fixture = HubFixture()
+        show { TripCopySheet(fixture.ui, fixture, {}) {} }
+        compose.onNodeWithTag("trip-copy-go").assertExists()
+        val late = kotlinx.coroutines.CompletableDeferred<Unit>()
+        fixture.held = late
+        tap("trip-copy-part-plans")
+        absent("trip-copy-go")
+        compose.runOnIdle { late.complete(Unit) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("trip-copy-go").assertExists()
     }
 
     @Test

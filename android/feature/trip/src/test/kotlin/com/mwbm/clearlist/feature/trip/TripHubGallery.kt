@@ -35,6 +35,7 @@ import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
@@ -69,6 +70,9 @@ internal class HubFixture(
 
     var ui by mutableStateOf(TripHubUi(null, TripGallery.NOW))
         private set
+
+    /** While set, a comparison or a preview doesn't come back until it completes. */
+    var held: CompletableDeferred<Unit>? = null
 
     /** What the screens asked for, in order. */
     val calls = mutableListOf<String>()
@@ -197,12 +201,16 @@ internal class HubFixture(
         token: UUID,
     ): TripCopyPreview? {
         calls += "preview $newStartDay"
+        held?.await()
         return repository.copyPreview(harness.root.id, newStartDay, parts, token, 0, 0, emptyMap())
     }
 
     override suspend fun copy(result: TripCopyResult): UUID? = did("copy") { repository.copy(result, harness.root.id)?.id }
 
-    override suspend fun planStays(input: StayInput): StayResult = StayPlanner.plan(input)
+    override suspend fun planStays(input: StayInput): StayResult {
+        held?.await()
+        return StayPlanner.plan(input)
+    }
 
     override suspend fun saveStay(draft: StayDraft): Boolean = did("saveStay") { repository.saveStayDraft(harness.root.id, draft) }
 

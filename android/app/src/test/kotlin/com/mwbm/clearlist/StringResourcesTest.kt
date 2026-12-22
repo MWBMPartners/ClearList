@@ -412,6 +412,26 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // The trip hub: iOS builds these counts from a word pair (UtilitiesTripHubText.swift:226-270).
+                "trip_copy_plans" to "\"plan\", \"plans\"",
+                "trip_copy_ideas" to "\"idea\", \"ideas\"",
+                "trip_copy_list_items" to "\"list item\", \"list items\"",
+                "trip_copy_notes" to "\"note\", \"notes\"",
+                "trip_copy_budgets" to "\"budget\", \"budgets\"",
+                "trip_copy_reminders" to "\"reminder\", \"reminders\"",
+                "trip_copy_lists" to "\"list\", \"lists\"",
+                "trip_copy_references_count" to "\"booking reference\", \"booking references\"",
+                "trip_copy_prices" to "\"price\", \"prices\"",
+                "trip_copy_photos" to "\"photo\", \"photos\"",
+                "trip_copy_votes" to "\"vote\", \"votes\"",
+                "trip_copy_assignments" to "\"assignment\", \"assignments\"",
+                "trip_copy_ticks" to "\"tick\", \"ticks\"",
+                "trip_copy_links" to "\"link\", \"links\"",
+                "trip_copy_people" to "\"person\", \"people\"",
+                "trip_copy_bills" to "\"bill\", \"bills\"",
+                // A cancel-by names its zone in brackets, and says when it was assumed (UtilitiesTripHubText.swift:34).
+                "trip_hub_zone" to "(\\(zoneName(stored.by.zone))",
+                "trip_hub_zone_assumed" to "\", assumed\"",
                 // A project's page joins these to the count or words before them (ViewsProjectPage.swift:82, :201, :339;
                 // ViewsListDetailView.swift:672).
                 "project_progress_waiting" to "\" · \\(progress.waiting) waiting for approval\"",

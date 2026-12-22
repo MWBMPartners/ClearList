@@ -544,10 +544,11 @@ internal fun TripCopySheet(
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
     var picking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<com.mwbm.clearlist.core.data.TripCopyPreview?>(null) }
+    // The last preview, with the day and parts it is of.
+    var previewed by remember { mutableStateOf<Pair<String, com.mwbm.clearlist.core.data.TripCopyPreview?>?>(null) }
     val chosen = COPY_PARTS.map { it.first }.filter { it in parts.split(",") }
     LaunchedEffect(start, parts, facts, ui.bills, ui.votes, ui.members) {
-        preview = actions.copyPreview(start, chosen, UUID.fromString(token))
+        previewed = "$start|$parts" to actions.copyPreview(start, chosen, UUID.fromString(token))
     }
     val scope = rememberCoroutineScope()
     val locale = LocalLocale.current.platformLocale
@@ -613,7 +614,8 @@ internal fun TripCopySheet(
                 picking = false
             }
         }
-        val shown = preview ?: return@HubSheet
+        // Never the preview of another day or other parts: Copy would make that trip.
+        val shown = previewed?.takeIf { it.first == "$start|$parts" }?.second ?: return@HubSheet
         val result = shown.result
         if (result.status != "ok") {
             SheetNote(stringResource(R.string.trip_copy_refused), style = appText(13f, WarningText.color()))

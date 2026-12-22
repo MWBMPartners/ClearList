@@ -40,6 +40,7 @@ import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.featureslogic.BookingPlans
 import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.featureslogic.StayDraft
+import com.mwbm.clearlist.core.featureslogic.StayInput
 import com.mwbm.clearlist.core.featureslogic.StayLeg
 import com.mwbm.clearlist.core.featureslogic.StayPlan
 import com.mwbm.clearlist.core.featureslogic.StayPlanNames
@@ -156,23 +157,22 @@ internal fun StaySheet(
     var saved by rememberSaveable { mutableStateOf(false) }
     var added by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
-    var result by remember { mutableStateOf<StayResult?>(null) }
-    var comparing by remember { mutableStateOf(false) }
+    // What was last compared, with what it was compared from.
+    var planned by remember { mutableStateOf<Pair<StayInput, StayResult>?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val unsaved = canEdit && !added && stayUnsaved(text, stored, first.takeIf { stored == null })
     val currency = root.tripBudget?.currency ?: "USD"
 
+    val input = remember(draft, trip) { draft?.let { it.setup(trip, stayEstimates(it, trip)).input } }
+    val wanted = (compared || reviewing) && input != null
     // The comparison isn't saved: it is worked out again after a restart, and after anything that changes it.
-    LaunchedEffect(text, facts, compared, reviewing) {
-        if ((compared || reviewing) && draft != null) {
-            comparing = true
-            result = actions.planStays(draft.setup(trip, stayEstimates(draft, trip)).input)
-            comparing = false
-        } else {
-            result = null
-        }
+    LaunchedEffect(input, wanted) {
+        if (wanted && planned?.first != input) planned = input to actions.planStays(input)
     }
+    // One that finished after the draft or the trip changed is not of what is on screen: it isn't shown.
+    val result = planned?.takeIf { wanted && it.first == input }?.second
+    val comparing = wanted && result == null
 
     /** Anything that changes what was compared drops the comparison and the preview. */
     fun change(edit: (StayDraft) -> StayDraft) {
@@ -184,7 +184,6 @@ internal fun StaySheet(
         edited = next
         compared = false
         reviewing = false
-        result = null
         saved = false
         error = null
     }
