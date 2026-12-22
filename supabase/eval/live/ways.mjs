@@ -9,6 +9,8 @@
 
 import { join } from "node:path";
 import { ANTHROPIC_VERSION, readEnvelope } from "../../functions/_shared/inbox/model.ts";
+import { fits } from "../../functions/ai-test-relay/handler.ts";
+import { decodeBody } from "../../functions/_shared/ai/anthropic.ts";
 import { abstainingSimulator, cannedMessage } from "../../functions/_shared/ai/mock.ts";
 import { callCostMicroUsd, estimateInputTokens, SMALL_MODEL, worstCaseMicroUsd } from "../../functions/_shared/inbox/cost.ts";
 import { SYSTEM_PROMPTS } from "../../functions/_shared/inbox/prompts.ts";
@@ -41,16 +43,17 @@ function transport(way, env) {
 }
 
 /**
- * { fetch(ctx, url, init), stop, stopped() }.
- * onCall(ctx, call): each finished call, with its raw reply. inspect(ctx, body): what to note about what is about to leave.
+ * { fetch(ctx, url, init), stop, stopped() }: why no more calls are made, or null.
+ * onCall(ctx, call): each finished call, with its raw reply. onStop(ctx): a call that was refused because of stopped(). inspect(ctx, body): what to note about what is about to leave.
  * mockReply(ctx, prompt, body): the stand-in's answer as an object, undefined for an empty one, or { status } for a failure.
  */
-export function modelWay({ way = "mock", dir, stop, env = process.env, send = (...a) => fetch(...a), onCall = () => {}, inspect = () => ({}), mockReply = () => undefined, atOnce = AT_ONCE }) {
+export function modelWay({ way = "mock", dir, stop, env = process.env, send = (...a) => fetch(...a), onCall = () => {}, onStop = () => {}, inspect = () => ({}), mockReply = () => undefined, atOnce = AT_ONCE }) {
   if (!WAYS.includes(way)) throw new Error(`no such way: ${way}`);
   const leave = way === "mock" ? null : transport(way, env);
   // The stand-in costs nothing, so its arithmetic is kept with the run and never with the real money.
   const purse = stop ?? (way === "mock" ? spendingStop({ file: join(dir, "mock-spend.json") }) : spendingStop());
-  let running = 0, over = false;
+  let running = 0, over = null;
+  const stopFor = (ctx, why) => { over ??= why; onStop(ctx); return answer(400); };
   const queue = [];
   const enter = () => running < atOnce ? (running++, Promise.resolve()) : new Promise((ok) => queue.push(ok));
   const exit = () => { const next = queue.shift(); if (next) next(); else running--; };
@@ -65,13 +68,15 @@ export function modelWay({ way = "mock", dir, stop, env = process.env, send = (.
     if (url !== ANTHROPIC_URL) return answer(404);
     const body = JSON.parse(init.body);
     if (body.model !== SMALL_MODEL || body.fallbacks !== undefined) return answer(400);
+    // What the relay would refuse for its size is this case's own error, not the end of the run.
+    if (way === "relay" && !fits(decodeBody(body)?.parts ?? [])) return answer(413);
     await enter();
     try {
-      if (over) return answer(400);
+      if (over) return stopFor(ctx, over);
       // Twice the upper estimate is a token for every byte of text and 10,000 for a picture: more than either can be.
       const worst = worstCaseMicroUsd({ model: body.model, mode: "standard", inputTokens: 2 * estimateInputTokens(body, "upper"), maxTokens: body.max_tokens, fallback: false });
       const hold = purse.hold(worst);
-      if (hold === null) { over = true; return answer(400); }
+      if (hold === null) return stopFor(ctx, "the next call could pass the spending limit");
       const call = { prompt: PROMPT_NAMES.get(body.system) ?? "unknown", way, status: null, ms: null, model: body.model, usage: null, costMicroUsd: worst, costKnown: false, raw: null, ...inspect(ctx, body) };
       const started = performance.now();
       const settle = (cost) => { purse.settle(hold, cost); Object.assign(call, { costMicroUsd: cost, costKnown: true }); };
@@ -79,11 +84,13 @@ export function modelWay({ way = "mock", dir, stop, env = process.env, send = (.
         const res = way === "mock" ? await mocked(ctx, call.prompt, body) : await leave(init.body, init.signal, send);
         const text = await res.text();
         call.status = res.status;
+        // The relay's one refusal: off, expired, spent, or a request it won't forward. Nothing after it would fare better.
+        if (way === "relay" && res.status === 404) return stopFor(ctx, "the relay refused");
         if (res.ok) {
           let reply = null;
           try { reply = readEnvelope(JSON.parse(text), body.model); } catch { /* not a reply: the hold stays */ }
-          const cost = reply?.ok ? callCostMicroUsd(reply.reply.model, "standard", reply.reply.usage) : null;
-          if (reply?.ok) Object.assign(call, { model: reply.reply.model, usage: reply.reply.usage, raw: reply.reply.text });
+          const cost = reply?.ok ? callCostMicroUsd(body.model, "standard", reply.reply.usage) : null;
+          if (reply?.ok) Object.assign(call, { usage: reply.reply.usage, raw: reply.reply.text });
           if (cost !== null && reply.reply.usage.outputTokens > 0) settle(cost);
         // A request that was turned away costs nothing. A server error may have cost something.
         } else if (res.status < 500 && res.status !== 408) settle(0);
