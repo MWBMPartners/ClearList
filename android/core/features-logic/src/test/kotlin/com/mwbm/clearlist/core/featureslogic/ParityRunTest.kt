@@ -76,6 +76,11 @@ class ParityRunTest {
             }
             "triphub" -> { o -> trips.encode(TripHub.make(trips.hubInput(o))) }
             "change" -> { o -> trips.encode(BookingChange.compare(trips.changeInput(o))) }
+            "item_facts" -> ItemFactsVectorsTest()::answer
+            "item_dates" -> ItemDatesVectorsTest()::answer
+            "list_purpose" -> ListPurposeVectorsTest()::answer
+            "place_match" -> PlaceMatchVectorsTest()::answer
+            "item_details" -> ItemDetailsVectorsTest()::answer
             else -> error("unknown engine $name")
         }
     }

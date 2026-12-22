@@ -267,6 +267,72 @@ def change(i, o):
     yield "a hand edit replaced without asking", any(c["byHand"] != "no" for c in o["changes"]) and not o["ask"]
 
 
+def item_facts(i, o):
+    if o["reading"] != "facts":
+        return
+    yield "more than the limits", any(len((o.get("facts") or {}).get(k, [])) > n for k, n in (("fields", 24), ("dates", 8), ("places", 4), ("links", 5)) if len(i["facts"].get(k) or []) <= n)
+    copy = o["shared"]
+    yield "where the photo was taken is shared", any(p.get("role") == "taken" for p in copy.get("places", []))
+    yield "a quote, a source or an unknown key is shared", "source" in copy or "later" in copy or any("said" in x or "later" in x or "accuracy" in x or "at" in x for k in ("fields", "dates", "places", "links") for x in copy.get(k, []))
+    if not i["you"]:
+        # The first of an id keeps it.
+        mine = {}
+        for f in i["facts"].get("fields") or []:
+            mine.setdefault(f.get("id"), f)
+        after = {f.get("id"): f for f in (o.get("facts") or {}).get("fields", [])}
+        yield "a value the person set was replaced", any(f.get("basis") == "you" and k in after and after[k].get("minor") != f.get("minor") for k, f in mine.items() if k and k != "é" and f["kind"] == "money")
+
+
+def item_dates(i, o):
+    yield "one reminder twice", len(o["ids"]) != len(set(o["ids"]))
+    yield "a reminder before now", any(t < i["now"] for t in o["times"])
+    yield "a reminder that wasn't asked for", bool(o["ids"]) and (not i["settings"]["on"] or i.get("closed") is True)
+    yield "still time more than once", o["kinds"].count("soon") > 1
+    firm = {"printed", "checked", "you"}
+    yield "a guess causes a reminder", bool(o["ids"]) and not any(d.get("basis") in firm for d in i["facts"].get("dates") or [])
+
+
+def list_purpose(i, o):
+    lists = {}
+    for x in i["lists"]:
+        lists.setdefault(x["id"], x)
+    shut = {x["id"] for x in i["lists"] if x["archived"] or not x["editable"]}
+    s = o["suggestions"]
+    yield "more than four", len(s) > 4
+    yield "a closed list is offered", any(x.get("id") in shut for x in s if x.get("id"))
+    yield "a shared list is chosen", o["preselect"] and s[0].get("id") in lists and lists[s[0]["id"]].get("shared") is True
+    yield "chosen though it is thin", o["preselect"] and not o["clear"] and s[0]["reason"] in ("purpose", "rule")
+    yield "chosen though two are close", o["preselect"] and o["check"]["match"] in ("close", "none")
+    yield "a guess is chosen by what fits", o["preselect"] and s[0]["reason"] == "purpose" and o["check"]["evidence"] == "guessed"
+    c = o.get("cluster")
+    yield "a group of fewer than three", c is not None and len(set(c["items"])) < 3
+    yield "one not confirmed is grouped", c is not None and any(all(not k["confirmed"] for k in i["kept"] if k["id"] == n) for n in c["items"])
+
+
+def place_match(i, o):
+    sign, fix = i["sign"], i["sign"].get("fix")
+    if o["verdict"] == "matched":
+        yield "matched with no good position", not fix or not 0 < fix["accuracy"] <= 100 or not sign["isCamera"] or sign["isPoster"] or "takenAt" not in sign or abs(sign["takenAt"] - fix["at"]) > 120
+        yield "matched too far away", o["options"][0]["meters"] > 160
+        yield "matched with no words", not any(x.strip() for x in sign["lines"])
+        yield "more than one match", len(o["options"]) != 1
+    yield "more than three to choose from", len(o["options"]) > 3
+
+
+def item_details(i, o):
+    rows_ = [p for s in o["sections"].values() for p in s]
+    yield "a row twice", len(rows_) != len(set(rows_))
+    yield "a half on its own", len(o["half"]) % 2 == 1
+    yield "a half at large text", i["largeText"] and bool(o["half"])
+    yield "folded before eight", bool(o["folded"]) and len(rows_) - len(o["folded"]) != 8
+    yield "a guess that can't be kept", "guess" in o and not o["storable"]
+    have = {(f.get("label") or "").lower() for f in i["facts"].get("fields") or []}
+    yield "a name the item has", any(x["label"].lower() in have for x in o["labels"] if x["label"].isascii() and o["placed"] and len(o["placed"]) == len(i["facts"].get("fields") or []))
+    yield "where a photo was taken is offered", any(x["part"].startswith("places:") and any(p.get("id") == x["part"][7:] and p.get("role") == "taken" for p in i["new"]["places"][:1]) for x in o["offers"])
+    count = len(i["items"])
+    yield "an item lost or twice in the order", sorted(n for run in o["runs"] for n in run["items"]) != list(range(count))
+
+
 def main():
     work = sys.argv[1]
     bad = 0
