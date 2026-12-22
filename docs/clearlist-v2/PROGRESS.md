@@ -9,6 +9,27 @@ Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 i
 
 iPhone on the merged projects branch (before the trip hub): 2,524 of 2,528 unit tests passed in the full run. The four that failed measure elapsed time and ran while the Mac was overloaded (load up to 88); their four suites passed alone, 70 of 70 in 0.9 seconds. 14 of 14 UI tests passed (`ProjectUITests`, `V2ShellUITests`, `CrossOutUITests`).
 
+## What the audit against the brief found (22 Dec, 09:14)
+Every line of BRIEF.md was checked against the code and the running branches: [audit/brief-gaps.md](audit/brief-gaps.md). Of 320 lines, 190 are done, 66 partly, 41 missing, 15 blocked and 8 deliberately different. Many "done" rows were judged from this file and not reopened (marked † there). The unblocked ones, as packages:
+
+| Package | What | Waits for | State |
+| --- | --- | --- | --- |
+| G1 | A cancel-by date and a changed booking, end to end. Today neither can appear: `BookingChangeSheet` is the only writer of `cancelByText` and `bookingSaid`, and it opens only when `bookingSaid` is already set. The inbox reads `cancel_by` and drops it. Needed: the inbox writes both to the plan, a changed confirmation opens the sheet, a field to type the date, a reminder; also a missing travel leg and arrival against check-in | Inbox and trips on both phones | Not started |
+| G2 | Home: a cancel-by card, today's meals, projects without a date and meal plans, next step and progress, tasks nobody has taken, tomorrow's meal; "may be running low" on a grocery list | - | Running, `v2/home-gaps` |
+| G3 | Recipes: Start cooking from the recipe and plan pages, what is probably at home, reusing an ingredient, price estimates, Ask's recipe and meal-plan cards, reusing a recipe on Home | Recipes and cooking on both phones, Ask | Not started |
+| G4 | Ask: from a list or project, a shortcut, dictation, suggestions for the screen, a follow-up, a check for off-topic questions before a paid call; moving a booking into a trip | Ask on both phones | Not started |
+| G5 | Review project: a dinner party's menu, shopping, preparation, budget and who does what, saved together or not at all | G3, G4 | Not started |
+| G6 | Where to stay: a map, typed journey times, check-in and check-out, minimum stay, mobility, transport, opening hours | Trips on both phones | Not started |
+| G7 | Groups and Insights: colour, rename, archive and leave from Groups; View insights on the budget card; insights in search; a microphone on Home's quick add | Ask on both phones (quick add) | Not started |
+| G8 | Smart Inbox: the words a suggestion is based on, "Added to … · Undo" outside the inbox, learned places and the weekly card, turning learned automation off | Inbox on both phones | Not started |
+| G9 | Native: Show today and Open a list as intents, timer control, the current cooking step on the Watch and widget | Cooking on both phones | Not started |
+| G10 | Costs: the £1.99 simulation, spread of cost at 40 to 1,000 uses, proposed limits, fair-use wording | - | Running |
+| G11 | Measures of speed, success and corrections for live AI use | - | Not started |
+| G12 | Tests: an interrupted upgrade, a restore, queued changes after leaving a project; export of recipes, projects and meals | Recipes on both phones | Not started |
+| G13 | Records: incident response, backup and recovery, staging, retention, findings, owner review, acceptance by journey | - | Not started |
+
+Questions this raised for the owner are B17 to B19 in [BLOCKERS.md](BLOCKERS.md).
+
 ## Android on an emulator (22 Dec)
 A debug build of the merged branch with V2 on, on a Pixel 9 emulator, Android API 37, as a separate test user. An emulator result, not a device result (B5).
 
@@ -85,7 +106,7 @@ Phases 2 to 8: servers and rules under way (the table above). Screens: see the t
 **22 Dec, 04:35 (iPhone 18 Pro simulator).** `testDark`, `testLargestText`, `testRightToLeft` and the quick add test pass in all five styles, and the screenshots were read. Fixed since the last run: Native's bar icons were black on black in dark mode (V1 has this too, so `main` needs the fix), Tint's list rows sat in a second card, and at the largest text size the quick add's list picker had no room. Still open for Phase 8, in V1's shared list row: long words split at the largest text sizes, and the chevron isn't mirrored right to left. The folding iPhone simulator passes all 10 `V2ShellUITests`, with the tabs in the side rail.
 
 ## Time
-Started 22 Dec 01:45. Phase 1 finished on iOS at 04:57. Estimate then: 14 to 22 more hours to staging-ready, so between the evening of 22 Dec and the early hours of 23 Dec, not counting anything in BLOCKERS.md. Only one iOS build or test runs at a time on this Mac, and that decides the pace. 08:18: the iPhone build folders were on the USB drive (500 small files took 8.9 s to write, 200 MB took 6.7 s against 0.5 s on the internal drive); they are now links to `~/Library/Caches/ClearList-v2-builds`, to be deleted at the end with the `*.old` folders beside them.
+Started 22 Dec 01:45. Phase 1 finished on iOS at 04:57. Estimate then: 14 to 22 more hours to staging-ready, so between the evening of 22 Dec and the early hours of 23 Dec, not counting anything in BLOCKERS.md. Only one iOS build or test runs at a time on this Mac, and that decides the pace. 09:30: the audit added G1 to G13, so the estimate is now midday to the evening of 23 Dec. 08:18: the iPhone build folders were on the USB drive (500 small files took 8.9 s to write, 200 MB took 6.7 s against 0.5 s on the internal drive); they are now links to `~/Library/Caches/ClearList-v2-builds`, to be deleted at the end with the `*.old` folders beside them.
 
 ## To do in Phase 4 (P4-5), after both inbox branches merge
 V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the server's rules, and `DestinationLearning.rules` / `reset` already list and forget the places learned on the device. Left, on both phones:
