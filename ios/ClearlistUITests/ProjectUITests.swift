@@ -13,11 +13,17 @@ final class ProjectUITests: XCTestCase {
     }
 
     @MainActor
-    func testCreateAProjectAddATaskSeeProgressAndLinkAList() {
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-clearlist.defaultListType", "grocery",
-                               "-clearlist.v2.shell", "YES", "-clearlist.v2.startScreen", "home"]
+                               "-clearlist.v2.shell", "YES", "-clearlist.v2.startScreen", "home"] + extra
         app.launch()
+        return app
+    }
+
+    @MainActor
+    func testCreateAProjectAddATaskSeeProgressAndLinkAList() {
+        let app = launch()
         let groups = app.buttons["Groups"].firstMatch
         XCTAssertTrue(groups.waitForExistence(timeout: 20))
         groups.tap()
@@ -40,11 +46,12 @@ final class ProjectUITests: XCTestCase {
         app.reveal(quickAdd)
         quickAdd.tap()
         quickAdd.typeText("Buy flowers\n")
-        XCTAssertTrue(app.buttons["item-toggle-Buy flowers"].firstMatch.waitForExistence(timeout: 5))
+        // The row is a button too ("Buy flowers, details"); the checkbox inside it reads the name alone.
+        let toggle = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "item-toggle-Buy flowers", "Buy flowers")).firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(progress.label, "Progress, 0 of 1 done")
         capture("Project with a task", app)
 
-        let toggle = app.buttons["item-toggle-Buy flowers"].firstMatch
         app.reveal(toggle)
         toggle.tap()
         let done = expectation(for: NSPredicate(format: "label == %@", "Progress, 1 of 1 done"), evaluatedWith: progress)
@@ -60,5 +67,20 @@ final class ProjectUITests: XCTestCase {
         XCTAssertTrue(linked.waitForExistence(timeout: 5), "The linked list shows on the project")
         app.reveal(linked)
         capture("Project with a link", app)
+        app.terminate()
+
+        for style in ["native", "ledger", "tint", "soft", "compact"] {
+            let styled = launch(["-ClearlistStyle", style])
+            let tab = styled.buttons["Groups"].firstMatch
+            XCTAssertTrue(tab.waitForExistence(timeout: 20), style)
+            tab.tap()
+            let row = styled.descendants(matching: .any)["groups-project-\(name)"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "\(style): the project is on Groups")
+            styled.reveal(row)
+            row.tap()
+            XCTAssertTrue(styled.descendants(matching: .any)["project-progress"].firstMatch.waitForExistence(timeout: 10), style)
+            capture("Project in \(style)", styled)
+            styled.terminate()
+        }
     }
 }

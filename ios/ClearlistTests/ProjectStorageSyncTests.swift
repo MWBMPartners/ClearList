@@ -47,7 +47,9 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
     /// new fields read as unset.
     @Test func aStoreWithoutTheProjectFieldsOpens() throws {
         let types: [any PersistentModel.Type] = [ClearList.self, ListItem.self, StoreLayout.self, Recipe.self]
-        let old = try #require(NSManagedObjectModel.makeManagedObjectModel(for: types))
+        let current = try #require(NSManagedObjectModel.makeManagedObjectModel(for: types))
+        // The made model is read only; a copy can be cut back to what V1 had.
+        let old = try #require(current.copy() as? NSManagedObjectModel)
         let added = ["projectType", "projectBudgetMinor", "projectBudgetCurrency", "projectLinksData"]
         let entity = try #require(old.entitiesByName["ClearList"])
         #expect(added.allSatisfy { entity.attributesByName[$0] != nil })
