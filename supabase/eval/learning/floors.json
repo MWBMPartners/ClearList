@@ -1,6 +1,26 @@
 {
-  "first": { "5": 65, "10": 78, "20": 78, "50": 78 },
+  "first": {
+    "5": 65,
+    "10": 78,
+    "20": 78,
+    "50": 78
+  },
   "gain": 35,
   "wrongMarksPerHundred": 2,
-  "wrongMarks": 3
+  "wrongMarks": 3,
+  "exact": [
+    "right list first, % of probes, after 0, 5, 10, 20, 50 filings",
+    "t-ada    |  92  92  96  96  96 | offered  96 | unused lists  83 ->  83 | marked  46 wrong  0",
+    "t-bo     |  11  67  78  78  78 | offered  78 | unused lists   0 ->   0 | marked  28 wrong  0",
+    "t-cy     |  67  93  96  96  96 | offered  96 | unused lists  83 ->  83 | marked  20 wrong  0",
+    "t-es     |  40  80  80  80  80 | offered  80 | unused lists   0 ->   0 | marked  40 wrong  0",
+    "TUNING   |  53  83  88  88  88 | offered  88 | unused lists  48 ->  48 | marked 134 wrong  0",
+    "a-dee    |  96 100 100 100 100 | offered 100 | unused lists 100 -> 100 | marked  48 wrong  0",
+    "a-eli    |  15  59  81  81  81 | offered  81 | unused lists  17 ->  17 | marked  27 wrong  0",
+    "a-fay    |  88  88  88  88  88 | offered  88 | unused lists  50 ->  50 | marked  32 wrong  0",
+    "a-gus    |   0  63  71  75  75 | offered  75 | unused lists   0 ->   0 | marked  26 wrong  0",
+    "a-hal    |  25  56  83  83  83 | offered  83 | unused lists   0 ->   0 | marked  24 wrong  1",
+    "a-de     |  33  93  93  93  93 | offered  93 | unused lists  67 ->  67 | marked  37 wrong  0",
+    "ASSERT   |  41  73  85  86  86 | offered  86 | unused lists  36 ->  36 | marked 194 wrong  1"
+  ]
 }

@@ -153,7 +153,26 @@ final class KeptForLaterModel {
     func done(_ move: ItemPlaces.Move?) {
         guard let move else { return }
         (moved, made) = (move, nil)
+        learn(move, undo: false)
         AccessibilityNotification.Announcement("Moved to \(move.place). Undo available.").post()
+    }
+
+    /// The person placed it themselves: things like it are learned to go there, once, and Undo takes that back
+    /// (Android: `ListExtras.move`). A list made from a suggestion teaches nothing: its items weren't placed one by one.
+    private func learn(_ move: ItemPlaces.Move, undo: Bool) {
+        guard let target = move.copy?.list ?? move.item.list else { return }
+        let scope = SupabaseManager.shared.accountScope
+        let meaning = CaptureMeaning(move.item.details, title: move.item.name)
+        func destination(_ list: ClearList) -> Destination {
+            Destination(calendar: false, kind: InboxPlaces.kind(of: list), id: list.id.uuidString.lowercased())
+        }
+        InboxStore.shared.filingMemory.change {
+            if undo { $0.unmoved(meaning, account: scope, to: destination(target)) }
+            else {
+                $0.moved(meaning, account: scope, item: move.item.id, from: destination(move.from), to: destination(target),
+                         today: InboxLearningStore.today())
+            }
+        }
     }
 
     func refresh(_ list: ClearList, context: ModelContext) {
@@ -193,7 +212,7 @@ final class KeptForLaterModel {
     }
 
     func undo(context: ModelContext) {
-        if let moved { ItemPlaces.undo(moved, context: context) }
+        if let moved { learn(moved, undo: true); ItemPlaces.undo(moved, context: context) }
         if let made {
             made.moves.forEach { ItemPlaces.undo($0, context: context) }
             // Anything added to it since stays, and so does the list.

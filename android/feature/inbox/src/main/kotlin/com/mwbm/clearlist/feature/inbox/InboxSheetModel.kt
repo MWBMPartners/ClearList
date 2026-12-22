@@ -146,7 +146,11 @@ public object InboxSheetModel {
     /** The device and server statuses in one word each, never claiming more than is known. */
     public fun statusLabel(row: InboxRow): String {
         val status = row.status
-        if (status != null) return if (row.serverStatus == "ready") "Organising" else status.label
+        if (status != null && row.serverStatus == "ready") return "Organising"
+        // Reading is stopped for everyone just now (the server's `ai_paused`): it is kept and read when reading starts
+        // again, with nothing for the person to do. OWNER REVIEW. iOS: InboxSheetModel.statusLabel.
+        if (status == InboxStatus.QUEUED && row.lastError == "ai_paused") return "Waiting: Reading Is Paused"
+        if (status != null) return status.label
         return when (row.serverStatus) {
             "ready" -> "Organising"
             "duplicate" -> "Already Have It"

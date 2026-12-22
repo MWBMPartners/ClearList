@@ -153,6 +153,12 @@ export class WorkerStore {
   stopAi(reason: string): Promise<unknown> {
     return this.call("inbox_set_breaker", { p_open: true, p_actor: "inbox-worker", p_reason: reason });
   }
+  /** While the breaker is open because the provider turned the account away: true for one caller every 20 minutes, which
+   *  may then send one capture's calls as a probe (inbox_breaker_probe_*). */
+  probeClaim(): Promise<boolean> { return this.call("inbox_breaker_probe_claim", {}); }
+  probeBind(task: string): Promise<boolean> { return this.call("inbox_breaker_probe_bind", { p_task: task }); }
+  /** Ends the probe; when the provider answered, AI starts again for everyone. */
+  probeEnd(task: string, ok: boolean): Promise<boolean> { return this.call("inbox_breaker_probe_end", { p_task: task, p_ok: ok }); }
   fail(job: Pick<Job, "job_id" | "lease_token">, error: string, retryable: boolean, retryAfterS: number | null): Promise<{ state: string }> {
     return this.call("inbox_fail_job", { p_job: job.job_id, p_token: job.lease_token, p_error: error, p_retryable: retryable, p_retry_after_s: retryAfterS });
   }

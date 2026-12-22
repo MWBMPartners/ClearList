@@ -3832,3 +3832,9 @@ The ingest envelope takes one more optional key, `origin`: `{"kind": "list"|"gro
 - Never send a name, a role or a location. The envelope has no field for a location, and refuses one.
 - It isn't part of what makes two captures the same: the same photo sent again from another list or item is a duplicate, and keeps the first `origin`.
 - It is never sent to the AI service, and neither is anything the item already holds.
+
+### An import that waits because AI is stopped (20270105100000)
+
+- A `queued` import whose `last_error` is `ai_paused` waits because reading is stopped for everyone (the breaker, the provider's account, the `ai` flag or a product-wide cap). It is kept and read when reading starts again; the person has nothing to do. Both phones show "Waiting: Reading Is Paused" for it (OWNER REVIEW) and "Queued" otherwise.
+- The code means nothing on any other status, and a client that doesn't know it shows "Queued" as before.
+- After the provider turned the account away, one capture every 20 minutes is let through as a probe; its answer starts reading again with no step by anyone (20270104100000). No client sees or sends anything for it.
