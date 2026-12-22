@@ -367,14 +367,15 @@ test("a timeout may have billed, so its maximum stays held: the retry can't fit 
   } finally { await w.db.close(); }
 });
 
-test("a model that rejects the key or the request is dead-lettered at once, without retries", async () => {
-  for (const status of [401, 400]) {
+// Neither loses the capture at once: a request the model rejects is tried again well apart until its attempts run out, and a
+// refused key is nobody's attempt at all (ai-account-outage.test.mjs).
+test("a model that rejects the request costs the capture one attempt, and one that rejects the key costs it none", async () => {
+  for (const [status, attempts] of [[400, 1], [401, 0]]) {
     const w = await workerFixture({ simulator: () => ({ status }) });
     try {
       const e = await w.submitFixture(owner, "flight");
-      const s = await w.run();
-      assert.deepEqual([s.dead, s.retried], [1, 0], String(status));
-      assert.deepEqual(await states(w, e.import_id), { import: "failed", task: "released", job: "dead" });
+      const s = await w.run(), after = await states(w, e.import_id);
+      assert.deepEqual([s.dead, after.import, after.job, (await w.job(e.import_id)).attempts], [0, "queued", "pending", attempts], String(status));
     } finally { await w.db.close(); }
   }
 });
