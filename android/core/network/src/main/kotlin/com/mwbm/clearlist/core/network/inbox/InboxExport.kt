@@ -436,7 +436,7 @@ public class InboxExportFiles(
             }
             if (parts.device) {
                 text.append(
-                    "\n\nclearlist-device-export.json is plain JSON from this device (and your iCloud): your recipes with their " +
+                    "\n\nclearlist-device-export.json is plain JSON from this device: your recipes with their " +
                         "favourites, tags and notes, your projects with their tasks and links, planned meals, what meal plans " +
                         "added to shopping lists, and where-to-stay drafts.",
                 )
