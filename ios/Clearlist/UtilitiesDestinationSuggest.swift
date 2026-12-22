@@ -108,10 +108,14 @@ nonisolated enum DestinationSuggest {
     /// The containers that may be suggested: editable, not archived (nor in an archived group), each id once.
     static func eligible(_ containers: [DestinationContainer]) -> [DestinationContainer] {
         let archived = Set(containers.lazy.filter { $0.kind == "group" && $0.archived }.map(\.id))
+        func closed(_ c: DestinationContainer) -> Bool {
+            !c.editable || c.archived || (c.groupId.map(archived.contains) ?? false)
+        }
+        // An id that reads as closed anywhere is closed: a second copy of it can't open it again.
+        let shut = Set(containers.lazy.filter(closed).map(\.id))
         var seen: Set<String> = []
         return containers.prefix(maxContainers).filter {
-            $0.editable && !$0.archived && !$0.id.isEmpty && kinds.contains($0.kind)
-                && !($0.groupId.map(archived.contains) ?? false) && seen.insert($0.id).inserted
+            !shut.contains($0.id) && !$0.id.isEmpty && kinds.contains($0.kind) && seen.insert($0.id).inserted
         }
     }
 
@@ -287,21 +291,25 @@ nonisolated enum DestinationSuggest {
     /// `BookingShape`'s words (lower case, no accents), each without its English plural.
     static func words(_ text: String?) -> [String] {
         guard let text else { return [] }
-        return BookingShape.words(text).split(separator: " ").map { stem(String($0)) }
+        return BookingShape.words(text).unicodeScalars.split(separator: " ").map { stem(String($0)) }
     }
 
     /// Both sides are cut the same way, so it only has to be consistent ("movies" and "movie" both become "movy").
     private static func stem(_ word: String) -> String {
-        var out = word
-        if out.unicodeScalars.count > 3 {
-            if ["sses", "xes", "ches", "shes"].contains(where: out.hasSuffix) {
+        // Scalar by scalar, as Kotlin reads it.
+        var out = Array(word.unicodeScalars)
+        func ends(_ suffix: String) -> Bool { out.reversed().starts(with: suffix.unicodeScalars.reversed()) }
+        if out.count > 3 {
+            if ["sses", "xes", "ches", "shes"].contains(where: ends) {
                 out.removeLast(2)
-            } else if out.hasSuffix("s") && !out.hasSuffix("ss") {
+            } else if ends("s") && !ends("ss") {
                 out.removeLast()
             }
         }
-        if out.unicodeScalars.count > 3 && out.hasSuffix("ie") { out = out.dropLast(2) + "y" }
-        return out
+        if out.count > 3 && ends("ie") { out.replaceSubrange((out.count - 2)..., with: ["y"]) }
+        var view = String.UnicodeScalarView()
+        view.append(contentsOf: out)
+        return String(view)
     }
 
     /// Code point order, the same on both platforms.

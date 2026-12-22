@@ -150,7 +150,11 @@
     {"line": "2 cloves, crushed", "name": "2 cloves, crushed"},
     {"line": "2 (large) eggs", "name": "2 (large) eggs"},
     {"line": "2 🍋 lemons", "name": "2 🍋 lemons"},
-    {"line": "2 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "name": "2 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+    {"line": "2 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "name": "2 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    {"line": "1 egg (OPTİONAL)", "name": "egg (OPTİONAL)", "amount": "1"},
+    {"line": "1 optıonal egg", "name": "optıonal egg", "amount": "1"},
+    {"line": "- \u0301flour", "name": "\u0301flour"},
+    {"line": "5𐀨 eggs", "name": "5𐀨 eggs"}
   ],
   "fractions": [
     {"op": "add", "a": "1/2", "b": "1/3", "result": "5/6"},
@@ -283,7 +287,8 @@
     {"case": "optional stays apart", "assumed": "metric", "sources": [{"recipe": "A", "line": "1 tbsp honey (optional)"}, {"recipe": "B", "line": "1 tbsp honey"}], "expect": [{"name": "honey", "amount": "1", "unit": "tbsp", "recipes": ["A"], "approximate": false, "optional": true}, {"name": "honey", "amount": "1", "unit": "tbsp", "recipes": ["B"], "approximate": false}]},
     {"case": "case and spacing", "assumed": "metric", "sources": [{"recipe": "A", "line": "200g Plain  Flour"}, {"recipe": "B", "line": "100g plain flour"}], "expect": [{"name": "Plain Flour", "amount": "300", "unit": "g", "recipes": ["A", "B"], "approximate": false}]},
     {"case": "accents however typed", "assumed": "metric", "sources": [{"recipe": "A", "line": "200g crème"}, {"recipe": "B", "line": "100g crème"}], "expect": [{"name": "crème", "amount": "300", "unit": "g", "recipes": ["A", "B"], "approximate": false}]},
-    {"case": "nothing", "assumed": "metric", "sources": [], "expect": []}
+    {"case": "nothing", "assumed": "metric", "sources": [], "expect": []},
+    {"case": "a capital sigma at the end of a word is the same word", "assumed": "metric", "sources": [{"recipe": "A", "line": "100g φακοσ"}, {"recipe": "B", "line": "100g ΦΑΚΟΣ"}], "expect": [{"name": "φακοσ", "amount": "200", "unit": "g", "recipes": ["A", "B"], "approximate": false}]}
   ],
   "propose": [
     {"case": "nothing there", "sources": [{"recipe": "A", "line": "500g flour"}], "existing": [], "expect": [{"kind": "add", "item": null, "name": "flour", "amount": "500", "unit": "g"}]},
@@ -303,6 +308,7 @@
     {"stated": ["Contains nuts"], "statements": ["Contains nuts"], "unknown": false},
     {"stated": ["Contains nuts", null], "statements": ["Contains nuts"], "unknown": true},
     {"stated": ["Contains milk", " Contains  milk "], "statements": ["Contains milk"], "unknown": false},
-    {"stated": ["May contain sesame", "Contains milk"], "statements": ["May contain sesame", "Contains milk"], "unknown": false}
+    {"stated": ["May contain sesame", "Contains milk"], "statements": ["May contain sesame", "Contains milk"], "unknown": false},
+    {"stated": ["é", "e\u0301"], "statements": ["é"], "unknown": false}
   ]
 }

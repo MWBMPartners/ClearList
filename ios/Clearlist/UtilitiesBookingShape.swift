@@ -323,6 +323,7 @@ nonisolated enum BookingShape {
     /// The usable trips, best first: the right place, then the shortest, the earliest, the id.
     private static func readTrips(_ trips: [ShapeTrip], itemPlaces: [String], problems: inout [String]) -> [Trip] {
         var read: [Trip] = []
+        var seen: Set<String> = []
         var bad = false
         for trip in trips.prefix(maxTrips) {
             guard let start = CivilDate.day(trip.start), let end = CivilDate.day(trip.end), end >= start,
@@ -330,6 +331,8 @@ nonisolated enum BookingShape {
                 bad = true
                 continue
             }
+            // Each trip once, the first as given.
+            if !seen.insert(trip.id).inserted { continue }
             let places = (trip.places ?? []).map(words).filter { !$0.isEmpty }
             let matches = places.contains { place in itemPlaces.contains { samePlace($0, place) } }
             read.append(Trip(id: trip.id, start: start, end: end, matches: matches, hasPlaces: !places.isEmpty))
@@ -339,7 +342,7 @@ nonisolated enum BookingShape {
             if a.matches != b.matches { return a.matches }
             if a.end - a.start != b.end - b.start { return a.end - a.start < b.end - b.start }
             if a.start != b.start { return a.start < b.start }
-            return a.id < b.id
+            return a.id.utf8.lexicographicallyPrecedes(b.id.utf8)
         }
     }
 
@@ -355,7 +358,8 @@ nonisolated enum BookingShape {
     static func words(_ text: String) -> String {
         var out = ""
         var gap = false
-        for scalar in String(text.prefix(maxTitle)).decomposedStringWithCanonicalMapping.lowercased().unicodeScalars {
+        let head = String(String.UnicodeScalarView(text.unicodeScalars.prefix(maxTitle)))
+        for scalar in head.decomposedStringWithCanonicalMapping.lowercased().unicodeScalars {
             switch scalar.properties.generalCategory {
             case .nonspacingMark, .spacingMark, .enclosingMark:
                 continue
@@ -363,7 +367,8 @@ nonisolated enum BookingShape {
                  .decimalNumber, .letterNumber, .otherNumber:
                 if gap && !out.isEmpty { out.append(" ") }
                 gap = false
-                out.unicodeScalars.append(scalar)
+                // Only some languages' lower-casing writes a final sigma: one form, so the three agree.
+                out.unicodeScalars.append(scalar == "ς" ? "σ" : scalar)
             default:
                 gap = true
             }
@@ -375,7 +380,8 @@ nonisolated enum BookingShape {
     private static func samePlace(_ a: String, _ b: String) -> Bool {
         if a == b { return true }
         let (short, long) = a.unicodeScalars.count <= b.unicodeScalars.count ? (a, b) : (b, a)
-        return short.unicodeScalars.count >= 3 && " \(long) ".contains(" \(short) ")
+        // Literal, so a name is found by its characters as written, as Kotlin and TypeScript find it.
+        return short.unicodeScalars.count >= 3 && " \(long) ".range(of: " \(short) ", options: .literal) != nil
     }
 
     // MARK: Calendar entry

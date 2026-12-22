@@ -34,7 +34,7 @@ class StayVectorsTest {
 
     private fun price(o: JsonObject?) = o?.let { StayPrice(it.number("minor").long, it.text("currency")!!) }
 
-    private fun input(o: JsonObject): StayInput =
+    internal fun input(o: JsonObject): StayInput =
         StayInput(
             days = o.getValue("days").jsonArray.map { it.jsonPrimitive.content },
             places =
@@ -79,7 +79,7 @@ class StayVectorsTest {
             dayVisitMinutes = o["dayVisitMinutes"]?.jsonPrimitive?.intOrNull,
         )
 
-    private fun encode(r: StayResult): JsonObject =
+    internal fun encode(r: StayResult): JsonObject =
         json(
             "status" to r.status,
             "refusal" to r.refusal,
@@ -112,7 +112,7 @@ class StayVectorsTest {
             "suggested" to r.suggested?.let { json("stays" to it.stays, "reasons" to it.reasons) },
         )
 
-    private fun encode(p: StayPlan): JsonObject =
+    internal fun encode(p: StayPlan): JsonObject =
         json(
             "score" to
                 json(

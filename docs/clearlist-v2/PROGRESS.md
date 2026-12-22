@@ -27,7 +27,10 @@ Phase 1 on iOS works on the simulator: 6 of 6 tab tests pass in all five styles,
 | `v2/eval-bank` | P8-1 cases | Merged. 1,357 made-up cases, 405 held out; 30 of 30 tests pass and every deliberately wrong mock is caught. Text only, one author, not checked case by case. No model has run (B1) |
 | `v2/android-shell` | Phase 1 on Android | Running |
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
-| `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Running |
+| `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Merged `1d05de674`. 238 checks pass on Swift, and a step marked done can now be reopened. 1,302 of 1,302 Kotlin rule tests pass on the merged branch. No screens or storage yet |
+| `v2/meals` | P6-1 to P6-4 storage, sync and server | Running |
+| `v2/parity` | Random comparison of the Swift and Kotlin rules (`ios/scripts/parity/run.sh`) | Merged. Crashes on extreme values, letter case and ordering differences fixed. On the merged branch, a new seed over about 96,500 cases: 41 differences, all in time zones where Apple's and Java's data disagree (Havana, Nuuk, Asuncion); no crashes. A booking there can be an hour apart between platforms. A reference typed into a copied item's name is still copied: the copy preview must point it out |
+| (read only) | Security review of the projects and AI gateway backend | Done 22 Dec: nothing critical or high; one medium and five low. Being fixed on `v2/ask-server` (work done before the size and consent checks; approvals usable twice) and `v2/gateway` (imports that would newly fail, identifiers the check misses, an outsider shown as last editor, wrong rollback notes). Real concurrency not tested |
 | `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
 
@@ -44,4 +47,10 @@ Phase 1 on iOS works on the simulator: 6 of 6 tab tests pass in all five styles,
 | P1-8 | Built, testing | Running | |
 | P1-9 | Built, testing | Running | |
 
-Phases 2 to 8: not started.
+Seen in the Phase 1 screenshots and kept for the Phase 8 accessibility pass:
+- `HomeListRow` (also V1's Lists): at the largest text size the count sits beside the name and splits words ("Grocerie s"). It should move under the name at accessibility sizes, in every style and on Android.
+- `chevron.right` doesn't mirror in right-to-left; `chevron.forward` does. The app is English only today.
+
+Found on `main` too: with Native in dark mode, iOS 27's glass bars draw our icons black on black (`AppStyledModifier`). Fix written on this branch, being tested.
+
+Phases 2 to 8: servers and rules under way (the table above). No screens yet except projects on iOS.

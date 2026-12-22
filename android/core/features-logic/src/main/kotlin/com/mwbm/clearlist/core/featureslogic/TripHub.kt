@@ -5,6 +5,8 @@ package com.mwbm.clearlist.core.featureslogic
 // group has a limit and a count of the rest. Overlaps are found by the trip screen's own rule ([TripDayRows]) and passed
 // in. Money is minor units, never added across currencies, and an amount nobody recorded is counted, not guessed. Pure.
 
+import java.text.Normalizer
+
 public data class TripHubPlan(
     val id: String,
     val name: String,
@@ -146,10 +148,13 @@ public object TripHub {
             } else {
                 live
                     .filter { plan -> !plan.done && (dayIndex(plan.day)?.let { it >= today } ?: true) }
-                    .sortedWith(compareBy<TripHubPlan>({ it.day ?: "9999" }, { it.start ?: Long.MAX_VALUE }, { it.id }))
+                    .sortedWith(
+                        compareBy<TripHubPlan>({ it.day ?: "9999" }, { it.start ?: Long.MAX_VALUE }).thenBy(codePointOrder) { it.id },
+                    )
             }
 
-        val names = live.mapTo(mutableSetOf()) { it.name }
+        // The same name typed two ways ("é" as one character or two) is one stay, as Swift compares them.
+        val names = live.mapTo(mutableSetOf()) { Normalizer.normalize(it.name, Normalizer.Form.NFC) }
         val bookings = ahead.mapNotNull { booking(it, names) }
 
         // A deadline counts even when its plan's day has passed or isn't set: the money is still at stake.
@@ -159,20 +164,22 @@ public object TripHub {
                     val by = CancelBy.parse(plan.cancelBy)?.takeIf { !plan.done && it.isDue(input.now) } ?: return@mapNotNull null
                     val mention = by.mention(input.now)
                     by to TripHubDeadline(plan.id, plan.name, by.text, mention.daysLeft, mention.level)
-                }.sortedWith(compareBy({ it.first.date }, { it.first.time.orEmpty() }, { it.second.planID }))
-                .map { it.second }
+                }.sortedWith(
+                    compareBy<Pair<CancelBy, TripHubDeadline>>({ it.first.date }, { it.first.time.orEmpty() })
+                        .thenBy(codePointOrder) { it.second.planID },
+                ).map { it.second }
 
         val liveIDs = live.mapTo(mutableSetOf()) { it.id }
         val overlaps =
             (if (over) emptyList() else input.clashes)
                 .filter { clash -> clash.planID in liveIDs && (dayIndex(clash.day)?.let { it >= today } ?: false) }
-                .sortedWith(compareBy({ it.day }, { it.planID }))
+                .sortedWith(compareBy<TripHubClash> { it.day }.thenBy(codePointOrder) { it.planID })
 
         val packingLeft = if (over) null else input.packing?.left?.takeIf { it > 0 }
         val upNext =
             ahead
                 .filter { plan -> plan.start?.let { it >= input.now } ?: false }
-                .minWithOrNull(compareBy({ it.start }, { it.id }))
+                .minWithOrNull(compareBy<TripHubPlan> { it.start }.thenBy(codePointOrder) { it.id })
 
         fun step(): TripHubStep? {
             if (over) return TripHubStep("copyTrip", "tripOver")
@@ -199,22 +206,23 @@ public object TripHub {
         var unknown = 0
         for (plan in live) {
             if (plan.costMinor != null && plan.currency != null) {
-                booked.merge(plan.currency, plan.costMinor, Long::plus)
+                booked.merge(plan.currency, plan.costMinor, ::sum)
             } else if (isBooking(plan) && !plan.name.startsWith(CHECK_OUT)) {
                 unknown += 1
             }
         }
         for (bill in input.bills) {
-            if (bill.minor != null && bill.currency != null) billed.merge(bill.currency, bill.minor, Long::plus) else unknown += 1
+            if (bill.minor != null && bill.currency != null) billed.merge(bill.currency, bill.minor, ::sum) else unknown += 1
         }
         for (budget in input.budgets) {
-            if (budget.minor != null && budget.currency != null) budgets.merge(budget.currency, budget.minor, Long::plus)
+            if (budget.minor != null && budget.currency != null) budgets.merge(budget.currency, budget.minor, ::sum)
         }
         val spending =
-            (booked.keys + billed.keys + budgets.keys).sorted().map { currency ->
+            (booked.keys + billed.keys + budgets.keys).sortedWith(codePointOrder).map { currency ->
                 val plansMinor = booked[currency] ?: 0
                 val billsMinor = billed[currency] ?: 0
-                val left = budgets[currency]?.let { it - maxOf(plansMinor, billsMinor) }
+                val spent = maxOf(plansMinor, billsMinor)
+                val left = budgets[currency]?.let { sum(it, if (spent == Long.MIN_VALUE) Long.MAX_VALUE else -spent) }
                 TripHubSpending(currency, budgets[currency], plansMinor, billsMinor, left, (left ?: 0) < 0)
             }
 
@@ -236,13 +244,27 @@ public object TripHub {
         )
     }
 
+    /** Money stops at the largest amount rather than overflowing. */
+    private fun sum(
+        a: Long,
+        b: Long,
+    ): Long {
+        val total = a + b
+        return if ((a xor total) and (b xor total) < 0) {
+            if (a < 0) Long.MIN_VALUE else Long.MAX_VALUE
+        } else {
+            total
+        }
+    }
+
     private fun booking(
         plan: TripHubPlan,
         names: Set<String>,
     ): TripHubBooking? {
         if (!isBooking(plan)) return null
         // A stay is two plans; its check-in speaks for both.
-        if (plan.name.startsWith(CHECK_OUT) && "Check in: " + plan.name.removePrefix(CHECK_OUT) in names) return null
+        val stay = plan.name.takeIf { it.startsWith(CHECK_OUT) }?.removePrefix(CHECK_OUT)
+        if (stay != null && Normalizer.normalize("Check in: $stay", Normalizer.Form.NFC) in names) return null
         val missing =
             listOfNotNull(
                 "day".takeIf { plan.day == null },

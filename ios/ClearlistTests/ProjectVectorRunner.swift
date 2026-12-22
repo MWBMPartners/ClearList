@@ -5,6 +5,9 @@
 //
 
 import Foundation
+#if canImport(Clearlist)
+@testable import Clearlist
+#endif
 
 enum ProjectVectorRunner {
     struct Result {

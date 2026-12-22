@@ -6949,6 +6949,7 @@
      "stays": 1
     }
    }
-  }
+  },
+  {"name": "places left out are in code point order of their ids", "input": {"days": ["2027-05-01", "2027-05-02"], "places": [{"id": "𐐀", "lat": 1, "lng": 1, "visitMinutes": 1000, "priority": 2}, {"id": "\ue000", "lat": 1, "lng": 1, "visitMinutes": 1000, "priority": 2}], "bases": [{"id": "H", "lat": 0, "lng": 0}], "travel": [{"from": "H", "to": "𐐀", "minutes": 10, "kind": "known"}, {"from": "𐐀", "to": "H", "minutes": 10, "kind": "known"}, {"from": "H", "to": "\ue000", "minutes": 10, "kind": "known"}, {"from": "\ue000", "to": "H", "minutes": 10, "kind": "known"}]}, "expected": {"status": "ok", "options": [{"plan": {"leftOut": [{"id": "\ue000", "reason": "tooLong"}, {"id": "𐐀", "reason": "tooLong"}]}}, {"stays": 2}, {"stays": 3}]}}
  ]
 }

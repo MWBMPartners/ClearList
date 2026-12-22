@@ -119,7 +119,7 @@ public object CookPlan {
         if (listOf(input.serveAt, input.notBefore).any { it < -MAX_TIME || it > MAX_TIME }) return Failure.BadTime
         val cooks = mutableSetOf<String>()
         for (cook in input.cooks) if (!cooks.add(cook)) return Failure.DuplicateCook(cook)
-        for (name in input.equipment.keys.sorted()) {
+        for (name in input.equipment.keys.sortedWith(codePointOrder)) {
             if (input.equipment.getValue(name) !in 0..MAX_EQUIPMENT) return Failure.BadEquipmentCount(name)
         }
         val ids = mutableSetOf<String>()
@@ -357,11 +357,14 @@ public object CookPlan {
         events: List<Event>,
         now: Long,
     ): Live {
-        val sorted = events.sortedWith(compareBy<Event> { it.at }.thenBy { it.kind }.thenBy { it.by })
+        // A wrong clock can't overflow the subtraction.
+        val time = now.coerceIn(-MAX_TIME, MAX_TIME)
+        val sorted = events.sortedWith(compareBy<Event> { it.at }.thenBy { it.kind }.thenBy(codePointOrder) { it.by })
         val states = mutableMapOf<String, StepState>()
         val startedBy = mutableMapOf<String, String>()
         val beforeDone = mutableMapOf<String, StepState?>()
-        val durations = input.steps.associate { it.id to it.minutes * 60L }
+        // The first of a repeated id, as iOS reads it.
+        val durations = input.steps.asReversed().associate { it.id to it.minutes * 60L }
         for (event in sorted) {
             val duration = durations[event.step] ?: continue
             if (event.at < -MAX_TIME || event.at > MAX_TIME) continue
@@ -390,14 +393,14 @@ public object CookPlan {
                 }
             }
         }
-        val planned = plan.steps.associateBy { it.id }
+        val planned = plan.steps.asReversed().associateBy { it.id }
         val steps =
             input.steps.map { step ->
                 val state = states[step.id]
                 if (state != null) {
                     val endsAt = state.endsAt
                     if (state.status == Status.RUNNING && endsAt != null) {
-                        state.copy(remaining = maxOf(0L, endsAt - now), overdue = now >= endsAt)
+                        state.copy(remaining = maxOf(0L, endsAt - time), overdue = time >= endsAt)
                     } else {
                         state
                     }
@@ -406,7 +409,7 @@ public object CookPlan {
                     StepState(
                         step.id,
                         if (ready) Status.READY else Status.BLOCKED,
-                        lateToStart = ready && now > (planned[step.id]?.start ?: now),
+                        lateToStart = ready && time > (planned[step.id]?.start ?: time),
                     )
                 }
             }

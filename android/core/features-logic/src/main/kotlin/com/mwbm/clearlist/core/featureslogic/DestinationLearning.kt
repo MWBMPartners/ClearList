@@ -131,7 +131,7 @@ public object DestinationLearning {
         for (key in keys(type, sender)) {
             val old = entries.firstOrNull { it.key == key }?.events.orEmpty()
             val events =
-                old.filter { today - it.day <= WINDOW_DAYS } +
+                old.filter { it.day >= today - WINDOW_DAYS } +
                     DestinationLearningState.Event(if (repeatable) choice else null, today)
             entries = entries.filter { it.key != key } + DestinationLearningState.Entry(key, events.takeLast(MAX_EVENTS))
         }
@@ -175,7 +175,8 @@ public object DestinationLearning {
         today: Int,
     ): DestinationRule? {
         val entry = state.entries.firstOrNull { it.key == key } ?: return null
-        val live = entry.events.filter { today - it.day <= WINDOW_DAYS }
+        // Compared this way round, a damaged day can't overflow.
+        val live = entry.events.filter { it.day >= today - WINDOW_DAYS }
         val choice = live.lastOrNull()?.choice ?: return null
         val count = live.asReversed().takeWhile { it.choice == choice }.size
         if (count < THRESHOLD) return null

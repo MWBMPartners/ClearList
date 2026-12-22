@@ -70,7 +70,7 @@ class TripToolsVectorsTest {
             )
         }
 
-    private fun copyInput(o: JsonObject) =
+    internal fun copyInput(o: JsonObject) =
         TripCopyInput(
             rootID = o.text("rootID")!!,
             newStartDay = o.text("newStartDay")!!,
@@ -126,7 +126,7 @@ class TripToolsVectorsTest {
             votes = o.int("votes") ?: 0,
         )
 
-    private fun encode(r: TripCopyResult) =
+    internal fun encode(r: TripCopyResult) =
         json(
             "status" to r.status,
             "refusal" to r.refusal,
@@ -147,7 +147,7 @@ class TripToolsVectorsTest {
             "leftOut" to r.leftOut.map { json("what" to it.what, "why" to it.why, "count" to it.count) },
         )
 
-    private fun encode(p: TripCopyPlace): JsonObject =
+    internal fun encode(p: TripCopyPlace): JsonObject =
         json(
             "name" to p.name,
             "address" to p.address,
@@ -157,7 +157,7 @@ class TripToolsVectorsTest {
             "providerID" to p.providerID,
         )
 
-    private fun encode(l: TripCopyListDraft) =
+    internal fun encode(l: TripCopyListDraft) =
         json(
             "id" to l.id,
             "sourceID" to l.sourceID,
@@ -175,7 +175,7 @@ class TripToolsVectorsTest {
             "items" to l.items.map(::encode),
         )
 
-    private fun encode(i: TripCopyItemDraft) =
+    internal fun encode(i: TripCopyItemDraft) =
         json(
             "id" to i.id,
             "sourceID" to i.sourceID,
@@ -201,7 +201,7 @@ class TripToolsVectorsTest {
 
     private fun money(o: JsonObject) = TripHubMoney(o.long("minor"), o.text("currency"))
 
-    private fun hubInput(o: JsonObject) =
+    internal fun hubInput(o: JsonObject) =
         TripHubInput(
             today = o.text("today")!!,
             now = o.getValue("now").jsonPrimitive.long,
@@ -234,7 +234,7 @@ class TripToolsVectorsTest {
             currency = o.text("currency"),
         )
 
-    private fun encode(r: TripHubResult) =
+    internal fun encode(r: TripHubResult) =
         json(
             "phase" to r.phase,
             "daysToGo" to r.daysToGo,
@@ -295,7 +295,7 @@ class TripToolsVectorsTest {
             cancelBy = o.text("cancelBy"),
         )
 
-    private fun changeInput(o: JsonObject) =
+    internal fun changeInput(o: JsonObject) =
         BookingChangeInput(
             existing = facts(o.obj("existing")!!),
             captured = facts(o.obj("captured")!!),
@@ -306,7 +306,7 @@ class TripToolsVectorsTest {
             cancels = o.flag("cancels") ?: false,
         )
 
-    private fun encode(r: BookingChangeResult) =
+    internal fun encode(r: BookingChangeResult) =
         json(
             "verdict" to r.verdict,
             "reasons" to r.reasons,

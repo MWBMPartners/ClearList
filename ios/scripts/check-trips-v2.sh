@@ -9,6 +9,7 @@ mkdir -p "$output_dir"
 xcrun swiftc -parse-as-library -swift-version 5 -default-isolation MainActor -O \
   -module-cache-path "$output_dir/ModuleCache" \
   "$ios_root/Clearlist/UtilitiesTripDays.swift" \
+  "$ios_root/Clearlist/UtilitiesBookingShape.swift" \
   "$ios_root/Clearlist/UtilitiesBookingChange.swift" \
   "$ios_root/Clearlist/UtilitiesTripCopy.swift" \
   "$ios_root/Clearlist/UtilitiesTripHub.swift" \
