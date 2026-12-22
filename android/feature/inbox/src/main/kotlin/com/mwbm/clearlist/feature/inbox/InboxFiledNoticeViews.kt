@@ -112,8 +112,11 @@ internal fun InboxFiledNoticeBar(
             .padding(horizontal = 16.dp)
             .widthIn(max = 600.dp)
             .fillMaxWidth()
-            .shadow(8.dp, androidx.compose.foundation.shape.RoundedCornerShape(shape))
-            .styledCard()
+            .shadow(
+                8.dp,
+                androidx.compose.foundation.shape
+                    .RoundedCornerShape(shape),
+            ).styledCard()
             .padding(horizontal = 14.dp, vertical = 6.dp)
             .testTag("inbox-filed"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

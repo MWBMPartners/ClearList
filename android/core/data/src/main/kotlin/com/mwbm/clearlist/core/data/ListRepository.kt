@@ -1,9 +1,8 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.featureslogic.SameItem
-import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.CompanionToggle
 import com.mwbm.clearlist.core.featureslogic.ListAdd
@@ -11,6 +10,7 @@ import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.ListSchedule
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.featureslogic.PermanentListCycle
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.featureslogic.TickOutcome
 import com.mwbm.clearlist.core.featureslogic.ToggleRequest
 import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
@@ -18,6 +18,7 @@ import com.mwbm.clearlist.core.featureslogic.assigned
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.network.AuthClient
@@ -67,6 +68,8 @@ public class ListRepository(
     private val beforeDelete: suspend () -> Unit = {},
     /** A linked item became bought, or stopped being: the row to record or remove it as ([PurchaseHistoryRecorder.record]). */
     private val purchased: suspend (ClearList, ListItem) -> Unit = { _, _ -> },
+    /** Another row has taken over from a deleted item: what this phone keeps under its id goes with it. */
+    private val handedOver: (old: UUID, new: UUID) -> Unit = { _, _ -> },
 ) {
     /** Whether [list] is "Kept for later", which is private. */
     public fun isKept(list: ClearList): Boolean = isKeptPrivate(list, auth.accountScope)
@@ -115,6 +118,7 @@ public class ListRepository(
     private suspend fun handOver(handover: Handover) {
         val item = handover.item
         val (list, heir) = handover.heir
+        handedOver(item.id, heir.id)
         store.edit(list.key) { _ ->
             val row = item(heir.id) ?: return@edit
             saveItem(
@@ -501,6 +505,60 @@ public class ListRepository(
             engine.listEdited(written)
             item
         }
+
+    /** Every row of [item]'s, as they are now: taken before a tick that can be undone. Empty for an ordinary item. */
+    public suspend fun rowsOf(item: ListItem): List<Pair<ListKey, ListItem>> {
+        val identity = item.sameItemId ?: item.id
+        val family =
+            store.visibleItems(auth.accountScope).first().flatMap { (key, held) ->
+                held.filter { (it.sameItemId ?: it.id) == identity }.map { key to it }
+            }
+        return if (family.size < 2) emptyList() else family
+    }
+
+    /**
+     * Undoes a tick of [itemId] that made rows [done]: every row it changed goes back to what [was] says ([rowsOf], taken
+     * before it), and the purchase with them ([SameItem.undo]). A row that already disagreed is left alone.
+     */
+    public suspend fun undoTick(
+        list: ClearList,
+        itemId: UUID,
+        was: List<Pair<ListKey, ListItem>>,
+        done: Boolean,
+    ): ListItem? {
+        if (was.isEmpty()) return setChecked(list, itemId, !done)
+        return engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val now = rowsOf(was.first().second).mapNotNull { (key, row) -> store.list(key)?.let { it to row } }
+            val changed = was.filter { it.second.isChecked != done }.map { it.second.id.toString() }
+            val plan =
+                SameItem.undo(
+                    now.map { (held, row) -> SameItem.row(row, held.isSharedRemotely, ListAdd.recordsPurchases(held)) },
+                    changed,
+                    done,
+                )
+            var primary: ListItem? = null
+            for ((held, row) in now) {
+                if (row.id.toString() !in plan.changed) continue
+                val old = was.first { it.second.id == row.id }.second
+                val (written, item) =
+                    store.edit(held.key) { current ->
+                        val stored = item(row.id) ?: return@edit null
+                        val at = old.checkedAt ?: clock()
+                        val item = stored.withChecked(old.isChecked, old.checkedBy, at).asStored(current)
+                        saveItem(item)
+                        current.copy(updatedAt = clock()).asStored().also { saveList(it) } to item
+                    } ?: continue
+                engine.itemToggled(item, written)
+                engine.listEdited(written)
+                if (item.id == itemId) primary = item
+            }
+            now.firstOrNull { it.second.id.toString() == plan.purchaseRow }?.let { (held, row) ->
+                purchased(held, row.copy(isChecked = plan.purchase == "record"))
+            }
+            primary
+        }
+    }
 
     /**
      * After [item] on [list] was ticked or unticked, one item in several lists follows ([SameItem.tick]): the other rows on

@@ -333,11 +333,13 @@ extension ClearList {
     /// cross-outs made since belong to the new cycle and stay, so running the
     /// same reset twice (two of the owner's devices) changes nothing.
     func resetForNewCycle(due: Date = Date(), now: Date = Date()) {
+        var unticked: [ListItem] = []
         for item in items {
             if item.isChecked && (item.checkedAt ?? .distantPast) < due {
                 item.isChecked = false
                 item.checkedAt = nil
                 item.checkedBy = nil
+                unticked.append(item)
                 // An untick never brings a leftover cross-out back (as `toggleChecked`).
                 item.clearCrossOut()
             } else if let crossedOutAt = item.crossedOutAt, crossedOutAt < due {
@@ -347,6 +349,32 @@ extension ClearList {
         completedAt = nil
         lastResetAt = now
         markAsUpdated()
+        followReset(of: unticked, due: due)
+    }
+
+    /// A new cycle unticks the items' other own rows too, those ticked before it; what was bought stays bought (V2 A12,
+    /// `SameItem.reset`).
+    private func followReset(of unticked: [ListItem], due: Date) {
+        guard !isSharedRemotely, let context = modelContext, !unticked.isEmpty,
+              let linked = try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.sameItemID != nil })),
+              !linked.isEmpty else { return }
+        let identities = Set(unticked.map { $0.sameItemID ?? $0.id })
+        let mains = (try? context.fetch(FetchDescriptor<ListItem>()))?.filter { identities.contains($0.id) } ?? []
+        var family: [String: ListItem] = [:]
+        for member in unticked + mains + linked.filter({ identities.contains($0.sameItemID!) }) {
+            if !member.isDeleted, member.list != nil { family[member.id.uuidString.lowercased()] = member }
+        }
+        let rows = family.map { id, member in
+            SameItem.Row(id: id, same: member.sameItemID?.uuidString.lowercased(),
+                         shared: member.list?.isSharedRemotely == true, done: member.isChecked,
+                         since: (member.checkedAt ?? .distantPast) >= due)
+        }
+        for id in SameItem.reset(rows, unticked: unticked.map { $0.id.uuidString.lowercased() }) {
+            guard let member = family[id] else { continue }
+            member.toggleChecked()
+            member.list?.completedAt = nil
+            member.list?.markAsUpdated()
+        }
     }
 }
 

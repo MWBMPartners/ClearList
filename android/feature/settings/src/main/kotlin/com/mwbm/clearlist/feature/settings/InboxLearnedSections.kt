@@ -203,7 +203,9 @@ internal fun inboxLearnedSections(
                         modifier = Modifier.testTag("inbox-learned-auto"),
                         // Learned rules file nothing while filing by itself is off, so there is nothing to switch.
                         enabled =
-                            state.loaded && !state.saving && state.settings.autoFileAvailable &&
+                            state.loaded &&
+                                !state.saving &&
+                                state.settings.autoFileAvailable &&
                                 (own == null || state.settings.autoFile),
                     )
                 },

@@ -153,7 +153,12 @@ class RoomObserversTest : DatabaseTest() {
 
             val rows = store.mealRows(ACCOUNT_A).first()
 
-            assertEquals(listOf("curry"), rows.items.values.flatten().map { it.name })
+            assertEquals(
+                listOf("curry"),
+                rows.items.values
+                    .flatten()
+                    .map { it.name },
+            )
             assertTrue(rows.lists.none { it.name == "Theirs" })
         }
 

@@ -414,13 +414,25 @@ internal fun StaySheet(
                     val closesLabel = stringResource(R.string.stay_closes_field, plan.name)
                     val invalidTime = stringResource(R.string.stay_time_invalid)
                     around +=
-                        clockRow("opens:${plan.id}", activity.opens, opensPrompt, opensLabel, invalidTime, "stay-opens-${plan.name}") {
-                            time ->
+                        clockRow(
+                            "opens:${plan.id}",
+                            activity.opens,
+                            opensPrompt,
+                            opensLabel,
+                            invalidTime,
+                            "stay-opens-${plan.name}",
+                        ) { time ->
                             changeActivity(plan.id) { it.copy(opens = time) }
                         }
                     around +=
-                        clockRow("closes:${plan.id}", activity.closes, closesPrompt, closesLabel, invalidTime, "stay-closes-${plan.name}") {
-                            time ->
+                        clockRow(
+                            "closes:${plan.id}",
+                            activity.closes,
+                            closesPrompt,
+                            closesLabel,
+                            invalidTime,
+                            "stay-closes-${plan.name}",
+                        ) { time ->
                             changeActivity(plan.id) { it.copy(closes = time) }
                         }
                 } else if (activity.opens != null || activity.closes != null) {

@@ -1,11 +1,11 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 
 /** What the general reading leaves open (API_CONTRACT §19.1). iOS: `ReadingsShownTests.swift`. */
 class ReadingsShownTest {
@@ -45,7 +45,9 @@ class ReadingsShownTest {
             val text = case.getValue("text").jsonPrimitive.content
             val amount = case.getValue("amount").jsonPrimitive.content
             val read =
-                facts("""{"v":1,"fields":[{"id":"f1","label":"Price","kind":"text","text":"$text","amount":"$amount","basis":"printed"}]}""")
+                facts(
+                    """{"v":1,"fields":[{"id":"f1","label":"Price","kind":"text","text":"$text","amount":"$amount","basis":"printed"}]}""",
+                )
             val offers =
                 currencyOffers(read.fields.single(), case.getValue("own").jsonPrimitive.content)
                     .map { "${it.currency} ${it.minor}" + (it.per?.let { per -> " /$per" } ?: "") }

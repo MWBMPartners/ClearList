@@ -463,5 +463,809 @@
    },
    "expected": false
   }
+ ],
+ "held": [
+  {
+   "name": "nothing asked",
+   "reminders": [
+    {
+     "id": "i.d2.20270125.1",
+     "at": 1800090000,
+     "dateID": "d2",
+     "role": "starts",
+     "day": "2027-01-25",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.7",
+     "at": 1800176400,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 7
+    },
+    {
+     "id": "i.d1.20270120.1",
+     "at": 1800349200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.0",
+     "at": 1800381600,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "followUp",
+     "days": 0
+    }
+   ],
+   "hold": {
+    "mark": "m",
+    "dismissed": {}
+   },
+   "end": null,
+   "now": 1800000000,
+   "expected": [
+    "i.d2.20270125.1",
+    "i.d1.20270120.7",
+    "i.d1.20270120.1",
+    "i.d1.20270120.0"
+   ]
+  },
+  {
+   "name": "a snoozed one comes once, and nothing for its date before it",
+   "reminders": [
+    {
+     "id": "i.d2.20270125.1",
+     "at": 1800090000,
+     "dateID": "d2",
+     "role": "starts",
+     "day": "2027-01-25",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.7",
+     "at": 1800176400,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 7
+    },
+    {
+     "id": "i.d1.20270120.1",
+     "at": 1800349200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.0",
+     "at": 1800381600,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "followUp",
+     "days": 0
+    }
+   ],
+   "hold": {
+    "mark": "m",
+    "dismissed": {},
+    "snooze": {
+     "id": "i.d1.20270120.snooze1800360000",
+     "at": 1800360000,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "snooze"
+    }
+   },
+   "end": 1800489600,
+   "now": 1800000000,
+   "expected": [
+    "i.d2.20270125.1",
+    "i.d1.20270120.snooze1800360000",
+    "i.d1.20270120.0"
+   ]
+  },
+  {
+   "name": "another date is not held back",
+   "reminders": [
+    {
+     "id": "i.d2.20270125.1",
+     "at": 1800090000,
+     "dateID": "d2",
+     "role": "starts",
+     "day": "2027-01-25",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.7",
+     "at": 1800176400,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 7
+    },
+    {
+     "id": "i.d1.20270120.1",
+     "at": 1800349200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.0",
+     "at": 1800381600,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "followUp",
+     "days": 0
+    }
+   ],
+   "hold": {
+    "mark": "m",
+    "dismissed": {},
+    "snooze": {
+     "id": "i.d1.20270120.snooze1800262800",
+     "at": 1800262800,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "snooze"
+    }
+   },
+   "end": 1800489600,
+   "now": 1800000000,
+   "expected": [
+    "i.d2.20270125.1",
+    "i.d1.20270120.snooze1800262800",
+    "i.d1.20270120.1",
+    "i.d1.20270120.0"
+   ]
+  },
+  {
+   "name": "never once the date is over",
+   "reminders": [
+    {
+     "id": "i.d2.20270125.1",
+     "at": 1800090000,
+     "dateID": "d2",
+     "role": "starts",
+     "day": "2027-01-25",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.7",
+     "at": 1800176400,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 7
+    },
+    {
+     "id": "i.d1.20270120.1",
+     "at": 1800349200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.0",
+     "at": 1800381600,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "followUp",
+     "days": 0
+    }
+   ],
+   "hold": {
+    "mark": "m",
+    "dismissed": {},
+    "snooze": {
+     "id": "i.d1.20270120.snooze1800489600",
+     "at": 1800489600,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "snooze"
+    }
+   },
+   "end": 1800489600,
+   "now": 1800000000,
+   "expected": [
+    "i.d2.20270125.1",
+    "i.d1.20270120.7",
+    "i.d1.20270120.1",
+    "i.d1.20270120.0"
+   ]
+  },
+  {
+   "name": "never once the item is finished",
+   "reminders": [
+    {
+     "id": "i.d2.20270125.1",
+     "at": 1800090000,
+     "dateID": "d2",
+     "role": "starts",
+     "day": "2027-01-25",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.7",
+     "at": 1800176400,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 7
+    },
+    {
+     "id": "i.d1.20270120.1",
+     "at": 1800349200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.0",
+     "at": 1800381600,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "followUp",
+     "days": 0
+    }
+   ],
+   "hold": {
+    "mark": "m",
+    "dismissed": {},
+    "snooze": {
+     "id": "i.d1.20270120.snooze1800360000",
+     "at": 1800360000,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "snooze"
+    }
+   },
+   "end": null,
+   "now": 1800000000,
+   "expected": [
+    "i.d2.20270125.1",
+    "i.d1.20270120.7",
+    "i.d1.20270120.1",
+    "i.d1.20270120.0"
+   ]
+  },
+  {
+   "name": "not again once it has come",
+   "reminders": [
+    {
+     "id": "i.d1.20270120.0",
+     "at": 1800381600,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "followUp",
+     "days": 0
+    }
+   ],
+   "hold": {
+    "mark": "m",
+    "dismissed": {},
+    "snooze": {
+     "id": "i.d1.20270120.snooze1800360000",
+     "at": 1800360000,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "snooze"
+    }
+   },
+   "end": 1800489600,
+   "now": 1800360001,
+   "expected": [
+    "i.d1.20270120.0"
+   ]
+  },
+  {
+   "name": "a dismissed one is gone; the others stay",
+   "reminders": [
+    {
+     "id": "i.d2.20270125.1",
+     "at": 1800090000,
+     "dateID": "d2",
+     "role": "starts",
+     "day": "2027-01-25",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.7",
+     "at": 1800176400,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 7
+    },
+    {
+     "id": "i.d1.20270120.1",
+     "at": 1800349200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.0",
+     "at": 1800381600,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "followUp",
+     "days": 0
+    }
+   ],
+   "hold": {
+    "mark": "m",
+    "dismissed": {
+     "i.d1.20270120.7": 1800176400
+    }
+   },
+   "end": null,
+   "now": 1800000000,
+   "expected": [
+    "i.d2.20270125.1",
+    "i.d1.20270120.1",
+    "i.d1.20270120.0"
+   ]
+  },
+  {
+   "name": "dismissing stops its follow-ups",
+   "reminders": [
+    {
+     "id": "i.d2.20270125.1",
+     "at": 1800090000,
+     "dateID": "d2",
+     "role": "starts",
+     "day": "2027-01-25",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.7",
+     "at": 1800176400,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 7
+    },
+    {
+     "id": "i.d1.20270120.1",
+     "at": 1800349200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.0",
+     "at": 1800381600,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "followUp",
+     "days": 0
+    }
+   ],
+   "hold": {
+    "mark": "m",
+    "dismissed": {
+     "i.d1.20270120.1": 1800349200
+    }
+   },
+   "end": null,
+   "now": 1800000000,
+   "expected": [
+    "i.d2.20270125.1",
+    "i.d1.20270120.7"
+   ]
+  },
+  {
+   "name": "a dismissed snooze doesn't come",
+   "reminders": [
+    {
+     "id": "i.d2.20270125.1",
+     "at": 1800090000,
+     "dateID": "d2",
+     "role": "starts",
+     "day": "2027-01-25",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.7",
+     "at": 1800176400,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 7
+    },
+    {
+     "id": "i.d1.20270120.1",
+     "at": 1800349200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "i.d1.20270120.0",
+     "at": 1800381600,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "followUp",
+     "days": 0
+    }
+   ],
+   "hold": {
+    "mark": "m",
+    "dismissed": {
+     "i.d1.20270120.snooze1800360000": 1800360000
+    },
+    "snooze": {
+     "id": "i.d1.20270120.snooze1800360000",
+     "at": 1800360000,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-01-20",
+     "kind": "snooze"
+    }
+   },
+   "end": 1800489600,
+   "now": 1800000000,
+   "expected": [
+    "i.d2.20270125.1"
+   ]
+  }
+ ],
+ "snoozeChoices": [
+  {
+   "name": "all four in the morning",
+   "now": 1800000000,
+   "end": 1801180800,
+   "time": "09:00",
+   "quietFrom": null,
+   "quietTo": null,
+   "zone": "Europe/London",
+   "expected": [
+    [
+     "hour",
+     1800003600
+    ],
+    [
+     "evening",
+     1800036000
+    ],
+    [
+     "tomorrow",
+     1800090000
+    ],
+    [
+     "week",
+     1800608400
+    ]
+   ]
+  },
+  {
+   "name": "only what comes before the date is over",
+   "now": 1800000000,
+   "end": 1800057600,
+   "time": "09:00",
+   "quietFrom": null,
+   "quietTo": null,
+   "zone": "Europe/London",
+   "expected": [
+    [
+     "hour",
+     1800003600
+    ],
+    [
+     "evening",
+     1800036000
+    ]
+   ]
+  },
+  {
+   "name": "nothing with half an hour left",
+   "now": 1800000000,
+   "end": 1800001800,
+   "time": "09:00",
+   "quietFrom": null,
+   "quietTo": null,
+   "zone": "Europe/London",
+   "expected": []
+  },
+  {
+   "name": "evening has gone",
+   "now": 1800034200,
+   "end": 1800144000,
+   "time": "09:00",
+   "quietFrom": null,
+   "quietTo": null,
+   "zone": "Europe/London",
+   "expected": [
+    [
+     "hour",
+     1800037800
+    ],
+    [
+     "tomorrow",
+     1800090000
+    ]
+   ]
+  },
+  {
+   "name": "quiet hours",
+   "now": 1800048600,
+   "end": 1801180800,
+   "time": "09:00",
+   "quietFrom": "22:00",
+   "quietTo": "08:00",
+   "zone": "Europe/London",
+   "expected": [
+    [
+     "tomorrow",
+     1800090000
+    ],
+    [
+     "week",
+     1800608400
+    ]
+   ]
+  },
+  {
+   "name": "whole minutes, where the person is",
+   "now": 1800000000,
+   "end": 1800144000,
+   "time": "09:00",
+   "quietFrom": null,
+   "quietTo": null,
+   "zone": "Pacific/Auckland",
+   "expected": [
+    [
+     "hour",
+     1800003600
+    ],
+    [
+     "tomorrow",
+     1800043200
+    ]
+   ]
+  }
+ ],
+ "snoozeTime": [
+  {
+   "name": "as asked",
+   "asked": "tomorrow",
+   "choices": [
+    [
+     "hour",
+     100
+    ],
+    [
+     "tomorrow",
+     300
+    ]
+   ],
+   "expected": 300
+  },
+  {
+   "name": "a sooner one when it no longer fits",
+   "asked": "tomorrow",
+   "choices": [
+    [
+     "hour",
+     100
+    ]
+   ],
+   "expected": 100
+  },
+  {
+   "name": "never a later one",
+   "asked": "hour",
+   "choices": [
+    [
+     "tomorrow",
+     300
+    ]
+   ],
+   "expected": null
+  },
+  {
+   "name": "nothing fits",
+   "asked": "hour",
+   "choices": [],
+   "expected": null
+  }
+ ],
+ "next": [
+  {
+   "name": "a date's",
+   "dated": [
+    200,
+    300
+   ],
+   "others": [],
+   "now": 100,
+   "expected": 200
+  },
+  {
+   "name": "the due or cancel-by one comes first",
+   "dated": [
+    300
+   ],
+   "others": [
+    150
+   ],
+   "now": 100,
+   "expected": 150
+  },
+  {
+   "name": "due only",
+   "dated": [],
+   "others": [
+    90,
+    400
+   ],
+   "now": 100,
+   "expected": 400
+  },
+  {
+   "name": "nothing still to come",
+   "dated": [],
+   "others": [
+    100
+   ],
+   "now": 100,
+   "expected": null
+  }
+ ],
+ "end": [
+  {
+   "name": "the end of its day",
+   "facts": {
+    "v": 1,
+    "dates": [
+     {
+      "id": "d1",
+      "role": "expires",
+      "start": "2027-01-20",
+      "exact": "day",
+      "basis": "printed"
+     }
+    ]
+   },
+   "dateID": "d1",
+   "day": "2027-01-20",
+   "now": 1800000000,
+   "zone": "Europe/London",
+   "expected": 1800489600
+  },
+  {
+   "name": "over",
+   "facts": {
+    "v": 1,
+    "dates": [
+     {
+      "id": "d1",
+      "role": "expires",
+      "start": "2027-01-20",
+      "exact": "day",
+      "basis": "printed"
+     }
+    ]
+   },
+   "dateID": "d1",
+   "day": "2027-01-20",
+   "now": 1800489600,
+   "zone": "Europe/London",
+   "expected": null
+  },
+  {
+   "name": "another day",
+   "facts": {
+    "v": 1,
+    "dates": [
+     {
+      "id": "d1",
+      "role": "expires",
+      "start": "2027-01-20",
+      "exact": "day",
+      "basis": "printed"
+     }
+    ]
+   },
+   "dateID": "d1",
+   "day": "2027-01-19",
+   "now": 1800000000,
+   "zone": "Europe/London",
+   "expected": null
+  },
+  {
+   "name": "another date",
+   "facts": {
+    "v": 1,
+    "dates": [
+     {
+      "id": "d1",
+      "role": "expires",
+      "start": "2027-01-20",
+      "exact": "day",
+      "basis": "printed"
+     }
+    ]
+   },
+   "dateID": "d2",
+   "day": "2027-01-20",
+   "now": 1800000000,
+   "zone": "Europe/London",
+   "expected": null
+  },
+  {
+   "name": "done",
+   "facts": {
+    "v": 1,
+    "dates": [
+     {
+      "id": "d1",
+      "role": "expires",
+      "start": "2027-01-20",
+      "exact": "day",
+      "basis": "printed"
+     }
+    ],
+    "status": {
+     "value": "done",
+     "basis": "printed"
+    }
+   },
+   "dateID": "d1",
+   "day": "2027-01-20",
+   "now": 1800000000,
+   "zone": "Europe/London",
+   "expected": null
+  }
  ]
 }

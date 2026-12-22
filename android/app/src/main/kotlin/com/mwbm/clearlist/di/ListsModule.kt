@@ -1,7 +1,7 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.data.DateReminderStore
 import com.mwbm.clearlist.core.common.DeviceZone
-import com.mwbm.clearlist.core.data.isLinked
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BarcodeLookup
@@ -30,6 +30,7 @@ import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
+import com.mwbm.clearlist.core.data.isLinked
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomCustomEmojiStore
@@ -67,7 +68,9 @@ object ListsModule {
         clock: Clock,
         adoption: RecipeAdoption,
         recorder: PurchaseHistoryRecorder,
-    ): ListRepository = ListRepository(store, engine, auth, clock::instant, adoption::run, recorder::record)
+        prefs: PreferenceStore,
+    ): ListRepository =
+        ListRepository(store, engine, auth, clock::instant, adoption::run, recorder::record, DateReminderStore(prefs)::move)
 
     /** V2's recipes stay off lists. */
     @Provides
@@ -184,8 +187,7 @@ object ListsModule {
         clock: Clock,
         lists: ListStore,
         auth: AuthClient,
-    ): PurchaseHistoryRecorder =
-        PurchaseHistoryRecorder(store, { item -> lists.isLinked(item, auth.accountScope) }, clock::instant)
+    ): PurchaseHistoryRecorder = PurchaseHistoryRecorder(store, { item -> lists.isLinked(item, auth.accountScope) }, clock::instant)
 
     /** Store routes learned from shopping trips, which order a list's aisles. */
     @Provides

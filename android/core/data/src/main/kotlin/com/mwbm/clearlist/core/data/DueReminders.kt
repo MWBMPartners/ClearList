@@ -10,13 +10,14 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import com.mwbm.clearlist.core.featureslogic.ReminderAct
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -140,13 +141,25 @@ internal class ArmedReminders(
         val title: String,
         val body: String,
         val listId: String,
+        val act: ReminderAct? = null,
     ) {
         fun reminder(id: String) =
-            ListNotifications.DueReminder(id, ListNotifications.Notice(title, body, UUID.fromString(listId)), Instant.ofEpochSecond(at))
+            ListNotifications.DueReminder(
+                id,
+                ListNotifications.Notice(title, body, UUID.fromString(listId)),
+                Instant.ofEpochSecond(at),
+                act,
+            )
 
         companion object {
             fun of(reminder: ListNotifications.DueReminder) =
-                Armed(reminder.at.epochSecond, reminder.notice.title, reminder.notice.body, reminder.notice.listId.toString())
+                Armed(
+                    reminder.at.epochSecond,
+                    reminder.notice.title,
+                    reminder.notice.body,
+                    reminder.notice.listId.toString(),
+                    reminder.act,
+                )
         }
     }
 

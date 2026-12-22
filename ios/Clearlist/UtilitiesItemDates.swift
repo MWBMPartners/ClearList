@@ -108,6 +108,21 @@ nonisolated enum ItemDates {
         return .init(state: last.date.role == .expires ? "expired" : "passed", dateID: last.date.id)
     }
 
+    /// When the date a reminder is for is over (`day` is the reminder's own). nil once it is, and for what is done or
+    /// cancelled: nothing may be said of it any more.
+    static func end(dateID: String, day: String, facts: ItemFacts, now: Int, zone: TimeZone) -> Int? {
+        let status = facts.status.flatMap { $0.basis?.isFirm ?? false ? $0.value : nil }
+        let all = relevant(facts)
+        guard status != .done, status != .cancelled, let date = all.first(where: { $0.id == dateID }) else { return nil }
+        let rule = Rule(ReminderSettings(), nil, zone)
+        for turn in occurrences(date, now: now, zone) {
+            guard let until = until(turn.date, among: all, zone), until > now,
+                  rule.slots(turn.date, until: until)?.day == day else { continue }
+            return until
+        }
+        return nil
+    }
+
     /// The dates that can be acted on. A run of days gives way to the one evening in it that the item has too.
     private static func relevant(_ facts: ItemFacts) -> [ItemFacts.DateFact] {
         let firm = facts.dates.filter { date in date.role.map(roles.contains) ?? false && date.basis?.isFirm ?? false }
@@ -139,12 +154,12 @@ nonisolated enum ItemDates {
         date.when.zone.flatMap(TimeZone.init(identifier:)) ?? zone
     }
 
-    private static func instant(_ day: Int, _ minute: Int, _ zone: TimeZone) -> Int {
+    static func instant(_ day: Int, _ minute: Int, _ zone: TimeZone) -> Int {
         BookingShape.instant(day * 86_400 + minute * 60, zone)
     }
 
     /// The local day of an instant.
-    private static func localDay(_ at: Int, _ zone: TimeZone) -> Int {
+    static func localDay(_ at: Int, _ zone: TimeZone) -> Int {
         let local = at + zone.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval(at)))
         return (local - (local % 86_400 + 86_400) % 86_400) / 86_400
     }

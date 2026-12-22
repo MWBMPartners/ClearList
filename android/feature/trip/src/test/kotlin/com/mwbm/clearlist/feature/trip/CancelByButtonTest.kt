@@ -14,7 +14,12 @@ class CancelByButtonTest {
                 assertNull(role, cancelByButton(hasDate, TripAccess(true, role).canEdit))
             }
             val offered = if (hasDate) R.string.cancel_by_change else R.string.cancel_by_add
-            for (access in listOf(TripAccess(false, null), TripAccess(true, "owner"), TripAccess(true, "editor"), TripAccess(true, "member"))) {
+            for (access in listOf(
+                TripAccess(false, null),
+                TripAccess(true, "owner"),
+                TripAccess(true, "editor"),
+                TripAccess(true, "member"),
+            )) {
                 assertEquals(offered, cancelByButton(hasDate, access.canEdit))
             }
         }

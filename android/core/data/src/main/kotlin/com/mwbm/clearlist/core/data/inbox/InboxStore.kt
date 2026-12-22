@@ -1,14 +1,26 @@
 package com.mwbm.clearlist.core.data.inbox
 
-import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.common.Ids
-import com.mwbm.clearlist.core.featureslogic.ItemFacts
-import com.mwbm.clearlist.core.featureslogic.CaptureMeaning
+import com.mwbm.clearlist.core.data.CaptureLocationStore
+import com.mwbm.clearlist.core.data.TripBookings
+import com.mwbm.clearlist.core.featureslogic.BookingChange
+import com.mwbm.clearlist.core.featureslogic.BookingFacts
+import com.mwbm.clearlist.core.featureslogic.BookingSaid
 import com.mwbm.clearlist.core.featureslogic.CalendarDraft
+import com.mwbm.clearlist.core.featureslogic.CancelBy
+import com.mwbm.clearlist.core.featureslogic.CaptureMeaning
 import com.mwbm.clearlist.core.featureslogic.CivilDate
 import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationLearning
+import com.mwbm.clearlist.core.featureslogic.DestinationRule
+import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
+import com.mwbm.clearlist.core.featureslogic.InboxBooking
+import com.mwbm.clearlist.core.featureslogic.InboxLearnedCard
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.TripHubFacts
 import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.bookingSaid
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.network.inbox.InboxActionReply
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
@@ -26,25 +38,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import com.mwbm.clearlist.core.data.TripBookings
-import com.mwbm.clearlist.core.featureslogic.BookingChange
-import com.mwbm.clearlist.core.featureslogic.BookingFacts
-import com.mwbm.clearlist.core.featureslogic.BookingPlanInput
-import com.mwbm.clearlist.core.featureslogic.BookingSaid
-import com.mwbm.clearlist.core.featureslogic.CancelBy
-import com.mwbm.clearlist.core.featureslogic.DestinationContainer
-import com.mwbm.clearlist.core.featureslogic.DestinationRule
-import com.mwbm.clearlist.core.featureslogic.InboxBooking
-import com.mwbm.clearlist.core.featureslogic.InboxLearnedCard
-import com.mwbm.clearlist.core.featureslogic.TripHubFacts
-import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
-import com.mwbm.clearlist.core.featureslogic.bookingSaid
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -1284,7 +1283,8 @@ public class InboxStore(
         return null
     }
 
-    public fun bookingAnswers(actionId: String): Map<String, Boolean> = InboxBookingAnswers(applier.prefs, scopeProvider()).answers(actionId)
+    public fun bookingAnswers(actionId: String): Map<String, Boolean> =
+        InboxBookingAnswers(applier.prefs, scopeProvider()).answers(actionId)
 
     /** The Booking Changes sheet's own view of the answers for one action. */
     public fun bookingAnswering(actionId: String): InboxBookingAnswering =

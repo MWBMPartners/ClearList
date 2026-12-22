@@ -4,19 +4,18 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.HomeFeedFacts
+import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
+import com.mwbm.clearlist.core.featureslogic.HomeMealFact
+import com.mwbm.clearlist.core.featureslogic.HomeRecipeFact
+import com.mwbm.clearlist.core.featureslogic.HomeSection
 import com.mwbm.clearlist.core.featureslogic.HomeStockFact
+import com.mwbm.clearlist.core.featureslogic.HomeTripFact
+import com.mwbm.clearlist.core.featureslogic.WidgetItemSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
-import com.mwbm.clearlist.core.featureslogic.HomeMealFact
-import com.mwbm.clearlist.core.featureslogic.HomeRecipeFact
-import com.mwbm.clearlist.core.featureslogic.HomeTripFact
-import com.mwbm.clearlist.core.featureslogic.WidgetItemSnapshot
-import org.junit.Assume.assumeTrue
-import java.time.Instant
-import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
-import com.mwbm.clearlist.core.featureslogic.HomeSection
 import org.junit.After
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +24,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import java.time.Instant
 import java.time.ZoneId
 import java.util.TimeZone
 

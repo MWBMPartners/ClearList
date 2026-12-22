@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
+import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.ItemActor
 import com.mwbm.clearlist.core.featureslogic.ItemRuleText
@@ -50,6 +51,7 @@ import com.mwbm.clearlist.core.network.isTreeRefusal
 import com.mwbm.clearlist.core.sync.CoalescedWrite
 import com.mwbm.clearlist.core.sync.CoalescingRunner
 import com.mwbm.clearlist.core.sync.ItemAttribution
+import com.mwbm.clearlist.core.sync.ItemFactsWire
 import com.mwbm.clearlist.core.sync.ListAlerts
 import com.mwbm.clearlist.core.sync.ListMetadataJournal
 import com.mwbm.clearlist.core.sync.ListSubscriberCounts
@@ -64,10 +66,8 @@ import com.mwbm.clearlist.core.sync.SharedPullCursor
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
 import com.mwbm.clearlist.core.sync.SyncedItemFields
-import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
-import com.mwbm.clearlist.core.sync.ItemFactsWire
-import com.mwbm.clearlist.core.sync.UniversalColumns
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import com.mwbm.clearlist.core.sync.fitServerBounds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

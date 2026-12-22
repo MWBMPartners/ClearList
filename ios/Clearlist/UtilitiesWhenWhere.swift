@@ -39,10 +39,102 @@ nonisolated enum ReminderPlan {
         old.filter { $0.value <= now && $0.value > now - ledgerDays * 86_400 }.merging(scheduled) { kept, _ in kept }
     }
 
+    // MARK: Snooze and dismiss
+
+    /// The same date on the same day: a reminder's id without its last part.
+    static func stem(_ id: String) -> Substring { id.lastIndex(of: ".").map { id[..<$0] } ?? id[...] }
+
+    /// What the person has asked of one item's reminders. A snoozed one comes once at its new time and nothing else for
+    /// that date before it; a dismissed one doesn't come, and neither do its follow-ups. `end` answers when the snoozed
+    /// date is over (`ItemDates.end`), nil when it is, or when the item is ticked.
+    static func held(_ reminders: [ItemReminder], hold: ReminderHold, end: Int?, now: Int) -> [ItemReminder] {
+        var out = reminders
+        var snoozed: ItemReminder?
+        if let snooze = hold.snooze, let end, snooze.at > now, snooze.at < end {
+            out.removeAll { stem($0.id) == stem(snooze.id) && $0.at <= snooze.at }
+            snoozed = snooze
+        }
+        if let snoozed { out.append(snoozed) }
+        // A follow-up belongs to the reminder before it: a later "days before" one in between keeps it.
+        out.removeAll { reminder in
+            hold.dismissed[reminder.id] != nil || reminder.kind == "followUp" && hold.dismissed.contains { id, at in
+                stem(id) == stem(reminder.id) && at <= reminder.at && !reminders.contains {
+                    $0.kind == "before" && stem($0.id) == stem(reminder.id) && $0.at > at && $0.at <= reminder.at
+                }
+            }
+        }
+        return out.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+    }
+
+    static func dismissing(_ reminder: ItemReminder, in hold: ReminderHold) -> ReminderHold {
+        // A snooze stays, so that what it replaced doesn't come back.
+        var hold = hold
+        hold.dismissed[reminder.id] = reminder.at
+        return hold
+    }
+
+    /// `reminder` again at `at`, once.
+    static func snoozing(_ reminder: ItemReminder, item: String, until at: Int, in hold: ReminderHold) -> ReminderHold {
+        var hold = hold
+        let day = reminder.day.filter { $0 != "-" }
+        hold.snooze = ItemReminder(id: "\(ItemDates.prefix(item: item))\(reminder.dateID).\(day).snooze\(at)", at: at,
+                                   dateID: reminder.dateID, role: reminder.role, day: reminder.day, kind: "snooze", days: nil)
+        return hold
+    }
+
+    /// The times "remind me again" can mean now, soonest first: only those before the date is over and outside the quiet
+    /// hours. Evening is 18:00; tomorrow and next week are at the reminder's own time.
+    static func snoozeChoices(now: Int, end: Int, time: String, quietFrom: String?, quietTo: String?,
+                              zone: TimeZone) -> [(choice: SnoozeChoice, at: Int)] {
+        let today = ItemDates.localDay(now, zone)
+        let minute = CivilDate.minutes(time) ?? 540
+        let hour = (now + 3600 + 59) / 60 * 60
+        let all: [(SnoozeChoice, Int)] = [
+            (.hour, hour), (.evening, ItemDates.instant(today, 18 * 60, zone)),
+            (.tomorrow, ItemDates.instant(today + 1, minute, zone)), (.week, ItemDates.instant(today + 7, minute, zone)),
+        ]
+        func quiet(_ at: Int) -> Bool {
+            guard let from = quietFrom.flatMap(CivilDate.minutes), let to = quietTo.flatMap(CivilDate.minutes), from != to
+            else { return false }
+            let local = at + zone.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval(at)))
+            let minute = (local % 86_400 + 86_400) % 86_400 / 60
+            return from < to ? (from..<to).contains(minute) : minute >= from || minute < to
+        }
+        var out: [(choice: SnoozeChoice, at: Int)] = []
+        for (choice, at) in all where at >= hour && at < end && !quiet(at) && !out.contains(where: { $0.at == at }) {
+            out.append((choice, at))
+        }
+        return out
+    }
+
+    /// The time for a choice tapped on a notification, which may be old: the one asked, else a sooner one, never a later.
+    static func snoozeTime(_ asked: SnoozeChoice, among choices: [(choice: SnoozeChoice, at: Int)]) -> Int? {
+        let order = SnoozeChoice.allCases
+        let limit = order.firstIndex(of: asked)!
+        return choices.last { order.firstIndex(of: $0.choice)! <= limit }?.at
+    }
+
+    /// The reminder that will come next: the item's own date reminders, its due one and its cancel-by one.
+    static func next(dated: [Int], others: [Int], now: Int) -> Int? { (dated + others).filter { $0 > now }.min() }
+
     private static func localDay(_ at: Int, _ zone: TimeZone) -> Int {
         let local = at + zone.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval(at)))
         return (local - (local % 86_400 + 86_400) % 86_400) / 86_400
     }
+}
+
+nonisolated enum SnoozeChoice: String, Codable, CaseIterable, Sendable {
+    case hour, evening, tomorrow, week
+}
+
+/// One item's snoozed and dismissed reminders. Forgotten when its dates change (`mark`).
+nonisolated struct ReminderHold: Codable, Equatable, Sendable {
+    var mark = ""
+    var snooze: ItemReminder?
+    /// Reminder id to the second it was for.
+    var dismissed: [String: Int] = [:]
+
+    var isEmpty: Bool { snooze == nil && dismissed.isEmpty }
 }
 
 /// Where a photo was taken: kept on the phone, shown with how exact it is, and never taken for where the thing is.

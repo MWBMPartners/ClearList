@@ -1,5 +1,11 @@
 package com.mwbm.clearlist
 
+import java.time.ZoneId
+import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.platform.ClearlistNotifications
+import com.mwbm.clearlist.core.featureslogic.ReminderOverride
+import com.mwbm.clearlist.core.data.ItemDateReminders
+import com.mwbm.clearlist.core.data.DateReminderStore
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
@@ -100,6 +106,8 @@ class DueRemindersFlowTest {
     @Inject lateinit var lists: ClearListDao
 
     @Inject lateinit var store: ListStore
+
+    @Inject lateinit var prefs: PreferenceStore
 
     @Inject lateinit var alarmsOnDevice: DueReminderAlarms
 
@@ -337,4 +345,33 @@ class DueRemindersFlowTest {
         scenario!!.onActivity { assertSame(asked, shadowOf(it).lastRequestedPermission) }
         assertNotNull(asked)
     }
+
+    @Test
+    fun `a date reminder's Dismiss button reaches the app, stops the reminder and leaves the item`() {
+        val groceries = openGroceries()
+        add("Voucher")
+        val facts = """{"v":1,"dates":[{"id":"d1","role":"expires","start":"2099-03-10","exact":"day","basis":"printed"}]}"""
+        runBlocking { repository.editItem(groceries, stored("Voucher").id) { it.copy(factsJson = facts) } }
+        waitFor { stored("Voucher").factsJson == facts }
+        val dates = DateReminderStore(prefs)
+        // The list's reminders, with the item asked for by name: an expiry this far off needs that.
+        dates.set(ReminderOverride(on = true), stored("Voucher").id)
+        val item = stored("Voucher")
+        val dated = ItemDateReminders(prefs) { role, day -> "$role $day" }
+        val wanted = dated.plan(listOf(item to groceries), null, Instant.now(), ZoneId.systemDefault()).single()
+        ClearlistNotifications.postDue(context, wanted.id, wanted.notice, wanted.act)
+
+        val posted = shadowOf(notifications).allNotifications.single()
+        val dismiss = posted.actions.single { it.title == "Dismiss Reminder" }
+        // The manifest's filter takes the button's intent, address and all. Robolectric registers manifest receivers
+        // without their data schemes, so the delivery itself names the class the filter resolved to.
+        val sent = shadowOf(dismiss.actionIntent).savedIntent
+        val receiver = context.packageManager.queryBroadcastReceivers(sent, 0).single().activityInfo.name
+        context.sendBroadcast(Intent(sent).setClassName(context, receiver))
+
+        waitFor { dated.plan(listOf(item to groceries), null, Instant.now(), ZoneId.systemDefault()).isEmpty() }
+        assertTrue(shadowOf(notifications).allNotifications.isEmpty())
+        assertEquals(item, stored("Voucher"))
+    }
+
 }

@@ -663,6 +663,8 @@ class StringResourcesTest {
                 "item_action_gone" to "the iPhone's sentence names the iPhone",
                 "item_action_view_only" to "Android says it on the card; the iPhone answers it after the tap",
                 "item_action_kept_why" to "Android's second line on the Kept for later row",
+                "passed_expanded" to "TalkBack's state for the open Passed or Expired section (iOS's section speaks its own)",
+                "passed_collapsed" to "TalkBack's state for the folded Passed or Expired section (iOS's section speaks its own)",
                 "item_action_edit" to "Android edits a found detail in place",
                 "item_action_keep_value" to "Android edits a found detail in place",
                 "ask_change_first_day" to ASK_ASSEMBLED_COPY,

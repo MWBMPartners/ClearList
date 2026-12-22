@@ -3,10 +3,10 @@ package com.mwbm.clearlist.core.data.inbox
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
-import com.mwbm.clearlist.core.data.withPricesOf
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptStore
+import com.mwbm.clearlist.core.data.withPricesOf
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripTime

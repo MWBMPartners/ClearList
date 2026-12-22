@@ -1,12 +1,12 @@
 package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.BuildConfig
+import com.mwbm.clearlist.core.data.AnalyticsStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
-import com.mwbm.clearlist.core.data.AnalyticsStore
-import com.mwbm.clearlist.core.data.KitchenSource
 import com.mwbm.clearlist.core.data.HomeFactsFeed
 import com.mwbm.clearlist.core.data.HomeFeedStore
+import com.mwbm.clearlist.core.data.KitchenSource
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NowNextFeed

@@ -7,6 +7,7 @@
 //  confirms. Words are OWNER REVIEW.
 //
 //  Identifiers: `reminder-state`, `reminder-accept`, `reminder-change`, `reminder-as-list`, `reminders-on`,
+//  `reminder-snooze`, `reminder-dismiss`, `reminder-restore`,
 //  `reminder-days-<n>`, `place-find`, `place-option-<n>`, `place-search-self`, `capture-place-keep`.
 //
 
@@ -37,9 +38,11 @@ struct ItemWhenWhere: View {
         // A row that only shows another item has no reminder of its own: that item's page has it.
         let shownElsewhere = item.sameItemID != nil && ItemPlaces.places(of: item, in: modelContext).keptIn != nil
         let findable = !readOnly && CapturePlace.taken(facts) != nil && !CapturePlace.isPlaced(facts)
-        if (dated && !shownElsewhere) || findable {
+        // A booking's cancel-by date is reminded of even with no date in the details.
+        let reminding = !shownElsewhere && (dated || item.cancelByText != nil)
+        if reminding || findable {
             VStack(alignment: .leading, spacing: 8) {
-                if dated && !shownElsewhere { reminder(facts) }
+                if reminding { reminder(facts) }
                 if findable {
                     action("Find the Place…", "mappin.and.ellipse", "place-find") { finding = true }
                 }
@@ -67,12 +70,21 @@ struct ItemWhenWhere: View {
             let settings = store.settings(list: list.treeRootID)
             let override = store.override(item: item.reminderID)
             let on = override?.on ?? settings.on
-            let next = Self.next(item, facts, settings, override, now: now)
+            let me = SupabaseManager.shared.currentUserId
+            let pending = ItemReminders.pending(item.reminderID, copies: ItemReminders.copies(of: item, in: modelContext),
+                                                in: modelContext, now: now, zone: .current, myUserID: me, store: store)
+            // Whatever will really come next: these dates', the due one or the cancel-by one.
+            let next = ReminderPlan.next(dated: pending?.reminders.map(\.at) ?? [],
+                                         others: ItemReminders.others(for: item, now: now, myUserID: me), now: now)
+            if let next {
+                note(String(localized: "Next reminder: \(Self.moment(next))"))
+            } else if on {
+                note(String(localized: "No reminder still to come."))
+            }
             if on {
-                note(next.map { String(localized: "Next reminder: \(Self.moment($0.at))") }
-                     ?? String(localized: "No reminder still to come."))
                 action("Change Reminder…", "bell.badge", "reminder-change") { editing = true }
-            } else if next != nil {
+                answers(store, facts, pending, now: now, me: me)
+            } else if Self.would(item, facts, settings, override, now: now) != nil {
                 let days = override?.daysBefore ?? settings.daysBefore
                 Button { accept() } label: {
                     Label(Self.offer(days), systemImage: "bell")
@@ -91,7 +103,7 @@ struct ItemWhenWhere: View {
                     changed()
                 }
             }
-            if on && notificationsOff {
+            if next != nil && notificationsOff {
                 note(String(localized: "Notifications are off for ClearList, so this won't arrive."))
                 action("Open Settings", "gear", "reminder-settings") {
                     if let url = URL(string: "app-settings:") { openURL(url) }
@@ -100,9 +112,63 @@ struct ItemWhenWhere: View {
         }
     }
 
-    /// The next reminder there would be if this item's were on.
-    private static func next(_ item: ListItem, _ facts: ItemFacts, _ settings: ReminderSettings,
-                             _ override: ReminderOverride?, now: Int) -> ItemReminder? {
+    /// Snooze and dismiss, for the reminder that just came or else the next one of these dates'.
+    @ViewBuilder
+    private func answers(_ store: DateReminderStore, _ facts: ItemFacts, _ pending: ItemReminders.Pending?, now: Int,
+                         me: String?) -> some View {
+        if let pending {
+            let thing = item.reminderID
+            let came = ItemReminders.delivered(thing, facts: pending.item.details, store: store, now: now)
+                .flatMap { came in
+                    ItemReminders.open(pending.item, came, now: now, zone: .current, myUserID: me).map { (came, $0) }
+                }
+            let target = came ?? pending.reminders.first.flatMap { coming in
+                ItemReminders.open(pending.item, coming, now: now, zone: .current, myUserID: me).map { (coming, $0) }
+            }
+            if let (reminder, end) = target {
+                let choices = ItemReminders.choices(for: pending.item, now: now, end: end, zone: .current, store: store)
+                if !choices.isEmpty {
+                    Menu {
+                        ForEach(choices, id: \.choice) { offered in
+                            Button(Self.words(offered.choice)) { answer(reminder, offered.choice) }
+                        }
+                    } label: {
+                        row("Snooze…", "zzz")
+                    }
+                    .tint(accent)
+                    .accessibilityIdentifier("reminder-snooze")
+                }
+            }
+            if let coming = pending.reminders.first {
+                action("Dismiss Next Reminder", "bell.slash", "reminder-dismiss") { answer(coming, nil) }
+            }
+            if !store.hold(item: thing, mark: pending.since.mark).isEmpty {
+                action("Undo Snooze and Dismiss", "arrow.uturn.backward", "reminder-restore") {
+                    store.set(ReminderHold(), item: thing)
+                    changed()
+                }
+            }
+        }
+    }
+
+    private func answer(_ reminder: ItemReminder, _ choice: SnoozeChoice?) {
+        ItemReminders.answer(ReminderResponse(thing: item.reminderID, reminder: reminder, choice: choice), in: modelContext,
+                             myUserID: SupabaseManager.shared.currentUserId)
+        changed()
+    }
+
+    static func words(_ choice: SnoozeChoice) -> String {
+        switch choice {
+        case .hour: String(localized: "In 1 Hour")
+        case .evening: String(localized: "This Evening")
+        case .tomorrow: String(localized: "Tomorrow")
+        case .week: String(localized: "In a Week")
+        }
+    }
+
+    /// The reminder there would be if this item's were on: whether to offer one.
+    private static func would(_ item: ListItem, _ facts: ItemFacts, _ settings: ReminderSettings,
+                              _ override: ReminderOverride?, now: Int) -> ItemReminder? {
         var trial = override ?? ReminderOverride()
         trial.on = true
         return ItemDates.reminders(item: item.reminderID.uuidString.lowercased(), facts: facts, settings: settings,
@@ -148,13 +214,15 @@ struct ItemWhenWhere: View {
             .accessibilityIdentifier("reminder-state")
     }
 
+    private func row(_ title: LocalizedStringKey, _ icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .appFont(size: 15, weight: .medium)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+    }
+
     private func action(_ title: LocalizedStringKey, _ icon: String, _ identifier: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            Label(title, systemImage: icon)
-                .appFont(size: 15, weight: .medium)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-        }
+        Button(action: run) { row(title, icon) }
         .buttonStyle(.plain)
         .foregroundStyle(accent)
         .accessibilityIdentifier(identifier)

@@ -21,18 +21,26 @@ const isDate = (v) => /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?/.exec(v)?.[0];
 function subjectOf(action) {
   const p = action.payload ?? {}, texts = [];
   const walk = (v, key = "") => {
+    // A change says what a plan was before, which is the app's, and what it is now.
+    if (Array.isArray(v) && key === "changes") { for (const x of v) walk(x.to, x.field); return; }
     if (Array.isArray(v)) for (const x of v) walk(x, key);
     else if (isObject(v)) for (const [k, x] of Object.entries(v)) { if (k !== "new_ids" && k !== "facts") walk(k === "new_trip" ? { ...x, start_date: null, end_date: null } : x, k); }
     else if ((typeof v === "string" && v !== "" && !UUID.test(v)) || typeof v === "number") texts.push([key, String(v)]);
   };
   walk(p);
   return {
-    title: texts.find(([k]) => ["title", "name", "merchant", "payee"].includes(k))?.[1] ?? null, type: action.kind.split(".")[0], concepts: [],
+    title: texts.find(([k]) => ["title", "name", "merchant", "payee"].includes(k))?.[1] ?? null, type: action.kind.split(".")[0],
+    // The app shows each plan as what it is: a train, a hotel.
+    concepts: [...new Set(texts.filter(([k]) => k === "kind").map(([, v]) => v))],
     fields: texts.filter(([, v]) => !isDate(v)).map(([k, v]) => ({ label: k, kind: "text", text: v })),
     dates: texts.filter(([, v]) => isDate(v)).map(([k, v]) => ({ start: isDate(v), basis: "seen", ...(/end/.test(k) ? { role: "ends" } : /start/.test(k) ? { role: "starts" } : {}) })),
     places: [], links: [],
   };
 }
+
+/** What the app is told of a capture's bookings beside their plans, and shows with them: the price. As a reader's subject. */
+const paidOf = (imported) => (imported?.details?.facts ?? []).filter((f) => Number.isInteger(f?.costMinor) && f.currency)
+  .map((f) => ({ fields: [...["title", "reference"].filter((k) => f[k]).map((k) => ({ label: k, kind: "text", text: f[k] })), { label: "price", kind: "money", minor: f.costMinor, currency: f.currency }], dates: [] }));
 
 /** The described subjects of an import, each { title, facts }. Empty when the general reading didn't run or found nothing. */
 export const subjectsOf = (imported) => (imported?.understanding?.subjects ?? []).filter(isObject);
@@ -50,7 +58,7 @@ const joined = (s, readers) => ({
  *  first, the one the capture is mainly about. */
 function aboutWhich(reader, subjects) {
   const plain = (v) => JSON.stringify(v).normalize("NFKC").toLowerCase(), said = subjects.map(plain);
-  const values = [...new Set(reader.fields.map((f) => f.text).concat(reader.dates.map((d) => d.start)))].map((v) => plain(v).slice(1, -1)).filter((v) => v.length > 2);
+  const values = [...new Set(reader.fields.flatMap((f) => f.text ?? []).concat(reader.dates.map((d) => d.start)))].map((v) => plain(v).slice(1, -1)).filter((v) => v.length > 2);
   const shared = said.map((s) => values.filter((v) => s.includes(v)).length);
   return shared.indexOf(Math.max(...shared));
 }
@@ -62,11 +70,11 @@ function aboutWhich(reader, subjects) {
 export function answerOf(imported, actions, caseOf) {
   const described = subjectsOf(imported);
   const specialist = actions.filter((a) => !["item.save", "item.set_details"].includes(a.kind));
-  const readers = specialist.map(subjectOf);
+  const readers = specialist.map(subjectOf), paid = paidOf(imported);
   const subjects = described.length
     ? described.map(({ title, belongs, facts = {} }) => ({ title, belongs, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: (facts.fields ?? []).map(timed), dates: (facts.dates ?? []).map(timed), places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
-      .map((s, i, all) => joined(s, readers.filter((r) => aboutWhich(r, all) === i)))
-    : readers;
+      .map((s, i, all) => joined(s, [...readers, ...paid].filter((r) => aboutWhich(r, all) === i)))
+    : readers.map((s, i) => joined(s, paid.filter((r) => aboutWhich(r, readers) === i)));
   const suggested = described.flatMap((s) => s.actions ?? []).map((kind) => ({ kind: SUGGESTED[kind] ?? kind }));
   const raw = JSON.stringify({ outcome: subjects.length ? "understood" : "unknown", subjects, actions: [...actions.map((a) => ({ kind: ACTIONS[a.kind] ?? a.kind })), ...suggested] });
   const changed = actions.filter((a) => CHANGES.has(a.kind));

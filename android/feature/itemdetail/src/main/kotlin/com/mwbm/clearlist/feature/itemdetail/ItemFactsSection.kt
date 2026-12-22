@@ -33,9 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
-import com.mwbm.clearlist.core.designsystem.R as DesignR
 import com.mwbm.clearlist.core.designsystem.component.ReadingOffers
-import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.detailDate
@@ -51,10 +49,12 @@ import com.mwbm.clearlist.core.featureslogic.CivilDate
 import com.mwbm.clearlist.core.featureslogic.EventPlaceLink
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.platform.openLink
 import java.time.LocalDate
 import java.util.Locale
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 /** Test tags of the Details section. */
 internal object DetailTags {
@@ -253,7 +253,12 @@ private fun line(
     return when (part.substringBefore(':')) {
         "status" ->
             facts.status?.let {
-                Line(part, stringResource(DesignR.string.details_status), stringResource(detailStatus(it.value)), mark = detailMark(it.basis))
+                Line(
+                    part,
+                    stringResource(DesignR.string.details_status),
+                    stringResource(detailStatus(it.value)),
+                    mark = detailMark(it.basis),
+                )
             }
         "fields" -> facts.fields.firstOrNull { it.id == id }?.let { fieldLine(part, it, locale, today) }
         "dates" ->

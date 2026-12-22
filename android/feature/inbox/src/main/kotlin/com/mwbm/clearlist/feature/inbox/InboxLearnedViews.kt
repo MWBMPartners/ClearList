@@ -107,7 +107,11 @@ private fun CardAction(
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag(tag),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(tag),
         contentAlignment = Alignment.CenterStart,
     ) { BasicText(title, style = appText(15f, ClearlistTheme.colors.accent)) }
 }

@@ -1,15 +1,15 @@
 package com.mwbm.clearlist.core.data.inbox
 
-import com.mwbm.clearlist.core.featureslogic.PlaceMatch
-import com.mwbm.clearlist.core.featureslogic.CapturePlace
-import com.mwbm.clearlist.core.data.CaptureLocationStore
-import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
-import com.mwbm.clearlist.core.data.holding
-import com.mwbm.clearlist.core.data.detailBuiltIns
-import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.data.BuiltInNames
+import com.mwbm.clearlist.core.data.CaptureLocationStore
+import com.mwbm.clearlist.core.data.detailBuiltIns
+import com.mwbm.clearlist.core.data.holding
+import com.mwbm.clearlist.core.featureslogic.CapturePlace
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.serialization.json.Json
@@ -400,7 +400,11 @@ private fun ListItem.keepingFor(
     if (chosen != null) {
         val currency = chosen.currency
         for (field in facts.fields) {
-            val home = ItemDetailsLayout.place(field, item.detailBuiltIns(BuiltInNames(price = chosen.priceName), currency, list.isTripNode))
+            val home =
+                ItemDetailsLayout.place(
+                    field,
+                    item.detailBuiltIns(BuiltInNames(price = chosen.priceName), currency, list.isTripNode),
+                )
             if (home.slot != ItemDetailsLayout.Slot.PRICE || home.has != "nothing") continue
             val value = field.value ?: continue
             item = item.holding(ItemDetailsLayout.Slot.PRICE, value, currency, list.isTripNode) ?: continue

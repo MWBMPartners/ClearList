@@ -70,7 +70,11 @@ public class FilingMemory(
     public val refused: List<String> get() = load().refused
 
     /** Whether there is anything to reset. */
-    public val isEmpty: Boolean get() = rules.isEmpty() && keptUnder.isEmpty() && meanings.state.state.entries.isEmpty()
+    public val isEmpty: Boolean get() =
+        rules.isEmpty() &&
+            keptUnder.isEmpty() &&
+            meanings.state.state.entries
+                .isEmpty()
 
     /**
      * The person saved [item], which means [meaning], to [choice]; [belongs] is what the reading said they would keep it
@@ -86,7 +90,10 @@ public class FilingMemory(
         meanings.state = MeaningLearning.record(meanings.state, account, meaning, choice, today)
         val learnt = keys(meaning)
         val words = meaning.concepts.associateBy { concept -> keys(CaptureMeaning(null, null, listOf(concept))).firstOrNull() }
-        val known = meanings.state.state.entries.map { it.key }.toSet()
+        val known =
+            meanings.state.state.entries
+                .map { it.key }
+                .toSet()
         change { kept ->
             val labels = kept.labels.toMutableMap()
             for (key in learnt) (if (key.startsWith("what:")) meaning.type else words[key])?.let { labels[key] = it }
@@ -94,8 +101,13 @@ public class FilingMemory(
             val chosen = (kept.chosen - id + id).takeLast(MAX_CHOSEN)
             val under =
                 belongs
-                    .map { words -> words.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").take(MAX_WORDS) }
-                    .filter { it.isNotEmpty() }
+                    .map { words ->
+                        words
+                            .split(Regex("\\s+"))
+                            .filter { it.isNotEmpty() }
+                            .joinToString(" ")
+                            .take(MAX_WORDS)
+                    }.filter { it.isNotEmpty() }
                     .distinct()
                     .take(MAX_BELONGS)
             val all = if (under.isEmpty()) kept.keptUnder - id else kept.keptUnder + (id to under)
@@ -143,7 +155,10 @@ public class FilingMemory(
 
     /** The keys a thing like this is learned under. */
     private fun keys(meaning: CaptureMeaning): List<String> =
-        MeaningLearning.record(null, account, meaning, Destination(false, "list", null), 0).state.entries.map { it.key }
+        MeaningLearning
+            .record(null, account, meaning, Destination(false, "list", null), 0)
+            .state.entries
+            .map { it.key }
 
     public fun learned(today: Int): List<DestinationRule> = DestinationLearning.rules(meanings.state.state, today)
 

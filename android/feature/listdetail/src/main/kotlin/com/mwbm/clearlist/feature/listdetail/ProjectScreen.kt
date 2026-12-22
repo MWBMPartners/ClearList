@@ -1,7 +1,5 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import com.mwbm.clearlist.core.model.CaptureOrigin
-import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -57,6 +55,7 @@ import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.StyleProgressBar
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
@@ -68,6 +67,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ProjectSummary
 import com.mwbm.clearlist.core.featureslogic.TickOutcome
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
+import com.mwbm.clearlist.core.model.CaptureOrigin
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ProjectType

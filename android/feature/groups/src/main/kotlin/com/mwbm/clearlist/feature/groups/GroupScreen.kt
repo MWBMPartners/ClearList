@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.model.RulesPreset
 import java.util.UUID
 
@@ -29,10 +30,13 @@ public fun GroupScreen(
     onShare: (UUID) -> Unit,
     modifier: Modifier = Modifier,
     onNewProject: (() -> Unit)? = null,
+    /** The feed over the group page (feature/sharing's, which this module can't depend on): its entries and close. */
+    activitySheet: @Composable (List<ActivityEntry>, () -> Unit) -> Unit = { _, _ -> },
 ) {
     val viewModel = hiltViewModel<GroupViewModel, GroupViewModel.Factory>(key = "group/$groupId") { it.create(groupId) }
     val state by viewModel.state.collectAsState()
     var step by remember { mutableStateOf(GroupStep.PAGE) }
+    var showingActivity by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(emptySet<UUID>()) }
     val shown = state
     if (shown == null) return
@@ -50,6 +54,7 @@ public fun GroupScreen(
                 onShare = { onShare(groupId) },
                 modifier = modifier,
                 onNewProject = onNewProject,
+                onActivity = { showingActivity = true },
             )
         GroupStep.ADD_LISTS ->
             AddListsPicker(
@@ -83,5 +88,9 @@ public fun GroupScreen(
                 modifier = modifier,
                 trailing = { BarButton(stringResource(R.string.groups_done), { step = GroupStep.PAGE }, bold = true) },
             ) { GroupPeopleSection(shown.people, shown.group.name) }
+    }
+    if (showingActivity) {
+        val entries by viewModel.activity.collectAsState()
+        activitySheet(entries) { showingActivity = false }
     }
 }

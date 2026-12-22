@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.inbox
 
-import com.mwbm.clearlist.core.data.CaptureLocationStore
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.text.format.DateFormat
@@ -60,25 +59,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.data.CaptureLocationStore
+import com.mwbm.clearlist.core.data.inbox.InboxActionKind
+import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
-import com.mwbm.clearlist.core.data.inbox.InboxHomes
-import com.mwbm.clearlist.core.data.inbox.InboxSaveModel
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.data.inbox.InboxBookingReview
-import com.mwbm.clearlist.core.featureslogic.DestinationContainer
-import com.mwbm.clearlist.core.featureslogic.DestinationRule
-import com.mwbm.clearlist.core.common.Ids
-import com.mwbm.clearlist.core.data.inbox.InboxActionKind
-import com.mwbm.clearlist.core.data.inbox.InboxDetailTarget
-import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceModel
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem
 import com.mwbm.clearlist.core.data.inbox.InboxDecision
 import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
+import com.mwbm.clearlist.core.data.inbox.InboxDetailTarget
 import com.mwbm.clearlist.core.data.inbox.InboxFinding
+import com.mwbm.clearlist.core.data.inbox.InboxHomes
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.data.inbox.InboxRow
+import com.mwbm.clearlist.core.data.inbox.InboxSaveModel
 import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
 import com.mwbm.clearlist.core.data.inbox.chosen
@@ -97,6 +95,8 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.CalendarDraft
+import com.mwbm.clearlist.core.featureslogic.DestinationContainer
+import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
@@ -446,102 +446,102 @@ public fun InboxSheetContent(
         onDispose { host.setSheetOpen(false) }
     }
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().testTag(INBOX_SHEET_TAG).semantics { paneTitle = title }) {
-        SheetBar(
-            title = title,
-            height = 64.dp,
-            leading = captureActions?.let { actions -> { InboxAddButton(captureState != InboxCaptureState.Saving, actions) } },
-            trailing = {
-                SheetButton(
-                    stringResource(R.string.inbox_done),
-                    appText(17f, colors.text),
-                    Modifier.testTag(INBOX_DONE_TAG),
-                    onClick = onDone,
-                )
-            },
-        )
-        InboxCaptureStatus(captureState)
-        if (calendar.noApp) {
-            BasicText(
-                stringResource(R.string.inbox_no_calendar_app),
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                style = appText(13f, WarningText.color()),
-            )
-        }
-        if (groups.isEmpty() && headsUp.isEmpty() && learned.isEmpty()) {
-            InboxEmptyState(Modifier.weight(1f))
-        } else {
-            PullToRefreshBox(
-                isRefreshing = state.isRefreshing,
-                onRefresh = { scope.launch { host.refresh() } },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    if (state.lastError != null) {
-                        item(key = "refresh-error") {
-                            BasicText(
-                                stringResource(R.string.inbox_refresh_error),
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(INBOX_REFRESH_ERROR_TAG),
-                                style = appText(13f, WarningText.color()),
-                            )
-                        }
-                    }
-                    inboxHeadsUpItems(
-                        headsUp,
-                        canOpen = { host.canOpenHeadsUp(it) || (openers.openRecipe != null && it.link.kind == "recipe") },
-                        onOpen = { finding ->
-                            val target = Ids.parse(finding.link.id)
-                            if (target != null) {
-                                when (finding.link.kind) {
-                                    "receipt" -> openers.openReceipt(target)
-                                    "recipe" -> openers.openRecipe?.invoke(target)
-                                    else -> openers.openList(target)
-                                }
-                            }
-                        },
-                        onDismiss = { finding ->
-                            host.dismissHeadsUp(finding)
-                            scope.launch { headsUp = host.headsUp() }
-                        },
+        Column(Modifier.fillMaxSize().testTag(INBOX_SHEET_TAG).semantics { paneTitle = title }) {
+            SheetBar(
+                title = title,
+                height = 64.dp,
+                leading = captureActions?.let { actions -> { InboxAddButton(captureState != InboxCaptureState.Saving, actions) } },
+                trailing = {
+                    SheetButton(
+                        stringResource(R.string.inbox_done),
+                        appText(17f, colors.text),
+                        Modifier.testTag(INBOX_DONE_TAG),
+                        onClick = onDone,
                     )
-                    if (learned.isNotEmpty()) {
-                        item(key = "learned-card") {
-                            InboxLearnedCardView(
-                                learned,
-                                places,
-                                open = openers.learnedRules?.let { { showRules = true } },
-                                dismiss = {
-                                    host.dismissLearned()
-                                    learned = emptyList()
-                                },
-                            )
+                },
+            )
+            InboxCaptureStatus(captureState)
+            if (calendar.noApp) {
+                BasicText(
+                    stringResource(R.string.inbox_no_calendar_app),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = appText(13f, WarningText.color()),
+                )
+            }
+            if (groups.isEmpty() && headsUp.isEmpty() && learned.isEmpty()) {
+                InboxEmptyState(Modifier.weight(1f))
+            } else {
+                PullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = { scope.launch { host.refresh() } },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        if (state.lastError != null) {
+                            item(key = "refresh-error") {
+                                BasicText(
+                                    stringResource(R.string.inbox_refresh_error),
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(INBOX_REFRESH_ERROR_TAG),
+                                    style = appText(13f, WarningText.color()),
+                                )
+                            }
                         }
-                    }
-                    if (filed.isNotEmpty()) {
-                        item(key = "filed-by-itself") { FiledByItself(filed) }
-                    }
-                    for ((group, rows) in groups) {
-                        item(key = "header-${group.name}") { SectionHeader(group.title) }
-                        items(rows, key = { it.id }) { row ->
-                            InboxRowView(
-                                row,
-                                state.keptByUndo,
-                                host,
-                                openers,
-                                choosing = RowChoosing(state.canChoose, state.levels, calendar::show),
-                            )
+                        inboxHeadsUpItems(
+                            headsUp,
+                            canOpen = { host.canOpenHeadsUp(it) || (openers.openRecipe != null && it.link.kind == "recipe") },
+                            onOpen = { finding ->
+                                val target = Ids.parse(finding.link.id)
+                                if (target != null) {
+                                    when (finding.link.kind) {
+                                        "receipt" -> openers.openReceipt(target)
+                                        "recipe" -> openers.openRecipe?.invoke(target)
+                                        else -> openers.openList(target)
+                                    }
+                                }
+                            },
+                            onDismiss = { finding ->
+                                host.dismissHeadsUp(finding)
+                                scope.launch { headsUp = host.headsUp() }
+                            },
+                        )
+                        if (learned.isNotEmpty()) {
+                            item(key = "learned-card") {
+                                InboxLearnedCardView(
+                                    learned,
+                                    places,
+                                    open = openers.learnedRules?.let { { showRules = true } },
+                                    dismiss = {
+                                        host.dismissLearned()
+                                        learned = emptyList()
+                                    },
+                                )
+                            }
                         }
-                        if (group == InboxRowGroup.QUESTIONS) {
-                            item(key = "footer-${group.name}") { SectionFooter(stringResource(R.string.inbox_questions_footer)) }
+                        if (filed.isNotEmpty()) {
+                            item(key = "filed-by-itself") { FiledByItself(filed) }
+                        }
+                        for ((group, rows) in groups) {
+                            item(key = "header-${group.name}") { SectionHeader(group.title) }
+                            items(rows, key = { it.id }) { row ->
+                                InboxRowView(
+                                    row,
+                                    state.keptByUndo,
+                                    host,
+                                    openers,
+                                    choosing = RowChoosing(state.canChoose, state.levels, calendar::show),
+                                )
+                            }
+                            if (group == InboxRowGroup.QUESTIONS) {
+                                item(key = "footer-${group.name}") { SectionFooter(stringResource(R.string.inbox_questions_footer)) }
+                            }
                         }
                     }
                 }
             }
         }
-    }
-    state.filed?.let { notice ->
-        InboxFiledNoticeBar(notice, host::undoFiled, host::dismissFiled, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
-    }
+        state.filed?.let { notice ->
+            InboxFiledNoticeBar(notice, host::undoFiled, host::dismissFiled, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
+        }
     }
     val rulesPage = openers.learnedRules
     if (showRules && rulesPage != null) {

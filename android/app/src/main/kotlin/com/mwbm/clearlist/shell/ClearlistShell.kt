@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.shell
 
-import androidx.compose.foundation.layout.safeDrawingPadding
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.view.MotionEvent
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -77,10 +77,12 @@ import com.mwbm.clearlist.core.data.LinkConfirmationCopy
 import com.mwbm.clearlist.core.data.LinkWriteNotice
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
-import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
+import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
+import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistTab
+import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
 import com.mwbm.clearlist.core.featureslogic.ShellRouting
@@ -126,12 +128,8 @@ import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
 import com.mwbm.clearlist.feature.inbox.InboxChromeViewModel
-import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
-import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.feature.inbox.InboxFiledNoticeHost
 import com.mwbm.clearlist.feature.inbox.InboxOpeners
-import com.mwbm.clearlist.feature.settings.LearnedRulesPage
-import com.mwbm.clearlist.feature.trip.InboxBookingChangeSheet
 import com.mwbm.clearlist.feature.inbox.InboxSheetHost
 import com.mwbm.clearlist.feature.inbox.InboxSmartCapture
 import com.mwbm.clearlist.feature.listdetail.AskReviewSheet
@@ -139,7 +137,6 @@ import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
 import com.mwbm.clearlist.feature.listdetail.ProjectDestination
 import com.mwbm.clearlist.feature.listdetail.ProjectSheet
-import com.mwbm.clearlist.feature.listdetail.R as ListDetailR
 import com.mwbm.clearlist.feature.listdetail.RecipeLibraryScreen
 import com.mwbm.clearlist.feature.listdetail.RecipeScreen
 import com.mwbm.clearlist.feature.listdetail.RunningLowHints
@@ -151,18 +148,22 @@ import com.mwbm.clearlist.feature.receipts.BuyAgainSheet
 import com.mwbm.clearlist.feature.receipts.GrocerySplitHost
 import com.mwbm.clearlist.feature.receipts.LocalGrocerySplitHost
 import com.mwbm.clearlist.feature.receipts.ReceiptScanner
+import com.mwbm.clearlist.feature.settings.LearnedRulesPage
 import com.mwbm.clearlist.feature.settings.SettingsSheet
 import com.mwbm.clearlist.feature.settings.settingsViewModel
 import com.mwbm.clearlist.feature.sharing.DisplayNamePromptHost
+import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
 import com.mwbm.clearlist.feature.trip.AddToTripSheet
 import com.mwbm.clearlist.feature.trip.BookingAddedToast
 import com.mwbm.clearlist.feature.trip.BookingImportRoute
 import com.mwbm.clearlist.feature.trip.BookingImportTarget
+import com.mwbm.clearlist.feature.trip.InboxBookingChangeSheet
 import com.mwbm.clearlist.feature.trip.ListOrTrip
 import com.mwbm.clearlist.feature.trip.TripRoot
 import java.util.UUID
+import com.mwbm.clearlist.feature.listdetail.R as ListDetailR
 
 /**
  * The whole app (iOS `ClearlistApp`'s window): the chosen style and Light & Dark, then the sign-in screen or the
@@ -400,7 +401,11 @@ fun ClearlistAppShell(
                                     // The section asked for, once: the person's own pick stays after that.
                                     var chosen by rememberSaveable { mutableStateOf(false) }
                                     LaunchedEffect(analytics) {
-                                        if (!chosen) AnalyticsSection.entries.firstOrNull { it.raw == section }?.let(analytics::selectSection)
+                                        if (!chosen) {
+                                            AnalyticsSection.entries.firstOrNull { it.raw == section }?.let(
+                                                analytics::selectSection,
+                                            )
+                                        }
                                         chosen = true
                                     }
                                     AnalyticsScreen(
@@ -448,6 +453,7 @@ fun ClearlistAppShell(
                                             onNewList = onNewList,
                                             onShare = { shareGroupId = it },
                                             onNewProject = { onNewProject(groupId) }.takeIf { v2 },
+                                            activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
                                         )
                                     }
                                 },
@@ -491,7 +497,11 @@ fun ClearlistAppShell(
                                                 },
                                                 list = {
                                                     ListDetailScreen(
-                                                        hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
+                                                        hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> {
+                                                            it.create(
+                                                                listId,
+                                                            )
+                                                        },
                                                         onBack = onBack,
                                                         onStartFromTemplate = { templateStartId = listId.toString() },
                                                         onViewInsights =
@@ -505,7 +515,13 @@ fun ClearlistAppShell(
                                                         billScanner = { id, shared, onSaved, onDismiss ->
                                                             BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
                                                         },
-                                                        billsSheet = { id, shared, onDismiss -> BillsSheet(BillScope(id, shared), onDismiss) },
+                                                        billsSheet = {
+                                                            id,
+                                                            shared,
+                                                            onDismiss,
+                                                            ->
+                                                            BillsSheet(BillScope(id, shared), onDismiss)
+                                                        },
                                                         balancesSheet = { id, shared, focus, onDismiss ->
                                                             BalancesSheet(BalanceScope.list(id, shared), onDismiss, focus)
                                                         },

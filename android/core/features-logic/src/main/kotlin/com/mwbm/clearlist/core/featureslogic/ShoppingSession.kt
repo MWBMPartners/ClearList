@@ -164,7 +164,10 @@ public class CombinedShoppingSession(
         // One item in several of these lists is one thing to get (ClearList V2 A12).
         val once =
             SameItem
-                .across(snapshot.items.mapKeys { ListKey(it.key, null) }, sourceLists(snapshot).map { it.copy(sharedAccountScope = null) }) {
+                .across(
+                    snapshot.items.mapKeys { ListKey(it.key, null) },
+                    sourceLists(snapshot).map { it.copy(sharedAccountScope = null) },
+                ) {
                     !it.isCrossedOut && (!it.isChecked || it.id in participating)
                 }.shown
                 .toSet()

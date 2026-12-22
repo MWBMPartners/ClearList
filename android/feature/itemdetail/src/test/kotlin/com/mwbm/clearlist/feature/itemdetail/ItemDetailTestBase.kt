@@ -1,9 +1,5 @@
 package com.mwbm.clearlist.feature.itemdetail
 
-import com.mwbm.clearlist.core.featureslogic.PlaceMatch
-import com.mwbm.clearlist.core.data.NearbyPlace
-import com.mwbm.clearlist.core.data.PhotoPlaces
-import com.mwbm.clearlist.core.data.WhenWhere
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModelProvider
@@ -18,8 +14,11 @@ import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.NearbyPlace
+import com.mwbm.clearlist.core.data.PhotoPlaces
 import com.mwbm.clearlist.core.data.RecordingListAlertsHost
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.WhenWhere
 import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomCustomEmojiStore
@@ -29,6 +28,7 @@ import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListAlertKind

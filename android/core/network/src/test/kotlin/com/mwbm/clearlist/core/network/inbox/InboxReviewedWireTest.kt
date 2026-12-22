@@ -2,12 +2,11 @@ package com.mwbm.clearlist.core.network.inbox
 
 import com.mwbm.clearlist.core.network.HttpResponse
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonObject
+import java.util.UUID
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.Test
-import java.util.UUID
 
 /** API_CONTRACT §15.7 and §15.8 (ClearList V2 G8): a server without the calls is quietly "no"; a refusal is not. */
 class InboxReviewedWireTest {

@@ -9,7 +9,7 @@ import Testing
 @Suite struct FilingLearningTests {
     @Test func theRightListComesFirstMoreOftenAsAPersonFilesAndEveryCaseHolds() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("FilingLearningScenarios.json")
-        let bundled = Bundle(for: HomeFeedBundleToken.self).url(forResource: "FilingLearningScenarios", withExtension: "json")
+        let bundled = Bundle(for: FilingLearningBundleToken.self).url(forResource: "FilingLearningScenarios", withExtension: "json")
         let suite = "FilingLearningTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
@@ -19,3 +19,5 @@ import Testing
         #expect(outcome.failures.isEmpty, "\(outcome.failures.joined(separator: "\n"))")
     }
 }
+
+private final class FilingLearningBundleToken {}

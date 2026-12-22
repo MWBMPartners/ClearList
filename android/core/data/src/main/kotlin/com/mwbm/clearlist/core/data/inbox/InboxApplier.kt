@@ -10,7 +10,6 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.ReceiptStore
-import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
@@ -19,6 +18,7 @@ import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillSplit
 import com.mwbm.clearlist.core.featureslogic.ExpenseForm
+import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.featureslogic.QuickExpense
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
@@ -503,7 +503,11 @@ public class InboxApplier(
         val choices = InboxChoiceJournal(prefs, current)
         for (row in ordered) {
             // A chosen destination is filed by `fileChoice` only (API_CONTRACT §15.1), never as its kind says.
-            if ((row.state == "approved" || row.state == "applying") && (row.destination is JsonObject || heldByChoice(row, choices))) continue
+            if ((row.state == "approved" || row.state == "applying") &&
+                (row.destination is JsonObject || heldByChoice(row, choices))
+            ) {
+                continue
+            }
             if (row.accountScope != current || current == ClearList.GUEST_SCOPE) {
                 if (row.state == "approved" || row.state == "applying") {
                     results += InboxApplyResult(row.uuid, InboxApplyOutcome.Ignored(InboxIgnoreReason.OTHER_ACCOUNT))

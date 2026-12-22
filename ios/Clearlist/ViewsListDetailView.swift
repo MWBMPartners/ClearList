@@ -992,7 +992,7 @@ struct ListDetailView: View {
         let narrowed = V2Flags.shell() ? detailFilter : nil
         let sorted = V2Flags.shell() ? detailChoice.sort : nil
         // V2: what has passed or expired is folded away below. Only what is shown changes.
-        let passed = V2Flags.shell() && !list.isTemplate ? ItemReminders.passed(list.items) : []
+        let passed = V2Flags.shell() && !list.isTemplate ? ItemReminders.passed(list.items, in: modelContext) : []
         let passedItems = passed.isEmpty ? [] : ListDetails.filtered(
             uncheckedSections(filter).flatMap(\.items).filter { passed.contains($0.id) }, narrowed)
         let sections = uncheckedSections(filter).compactMap { group in
@@ -2289,7 +2289,7 @@ struct ListDetailView: View {
 
     /// Ticks or unticks `item`, for this screen and a project's page. False when the List Rules refuse it.
     static func toggleTick(_ item: ListItem, in list: ClearList, actor: ItemActor, engine: SharedListSyncEngine,
-                           context: ModelContext) -> Bool {
+                           context: ModelContext, follow: Bool = true) -> Bool {
         guard ListViewSafety.isAvailable(item, in: context) else { return true }
         let wasChecked = item.isChecked
         if list.isSharedRemotely {
@@ -2325,7 +2325,7 @@ struct ListDetailView: View {
             list.markAsUpdated()
         }
         engine.itemToggled(item, in: list)
-        ItemPlaces.ticked([item], in: context)
+        if follow { ItemPlaces.ticked([item], in: context) }
         // Silence the "check you have everything" reminder once the list is fully
         // ticked (and re-arm it if an item was just un-ticked).
         if list.reminderEnabled {

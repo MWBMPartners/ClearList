@@ -1,11 +1,11 @@
 package com.mwbm.clearlist.feature.shopping
 
-import com.mwbm.clearlist.core.featureslogic.ShoppingChoice
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.ShoppingChoice
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -739,4 +739,3 @@ class CombinedShoppingViewModelTest : ShoppingTestBase() {
         assertEquals(1, state.totalUnchecked)
     }
 }
-

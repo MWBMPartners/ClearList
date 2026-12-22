@@ -1,11 +1,10 @@
 package com.mwbm.clearlist.feature.itemdetail
 
-import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
-import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.data.detailBuiltIns
 import com.mwbm.clearlist.core.data.holding
-import com.mwbm.clearlist.core.designsystem.component.detailWriting
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.model.ListItem
 import java.text.DecimalFormatSymbols
@@ -85,7 +84,11 @@ private fun dayOf(date: ItemFacts.When): String? = date.start.takeIf { it.length
 
 private const val DAY_LENGTH = 10
 
-private fun timeOf(date: ItemFacts.When): String? = date.time ?: date.start.drop(DAY_LENGTH).takeIf { it.startsWith("T") }?.drop(1)
+private fun timeOf(date: ItemFacts.When): String? =
+    date.time ?: date.start
+        .drop(DAY_LENGTH)
+        .takeIf { it.startsWith("T") }
+        ?.drop(1)
 
 /** The new date: the picked day and time, keeping the old one's zone, repeat and an end that still follows it. */
 private fun dated(
@@ -114,8 +117,10 @@ internal fun ItemFacts.saving(
         "status" -> setStatus(draft.status)
         "dates" -> {
             val old = dates.firstOrNull { it.id == id } ?: return null
-            val day = draft.day ?: return retimed(old.date, draft.time)?.let { setDate(draft.role ?: old.role ?: ItemFacts.DateRole.UNKNOWN, it, id) }
-                ?: confirm(part)
+            val day =
+                draft.day
+                    ?: return retimed(old.date, draft.time)?.let { setDate(draft.role ?: old.role ?: ItemFacts.DateRole.UNKNOWN, it, id) }
+                        ?: confirm(part)
             setDate(draft.role ?: old.role ?: ItemFacts.DateRole.UNKNOWN, dated(day, old.date, draft.time), id)
         }
         "places" -> {

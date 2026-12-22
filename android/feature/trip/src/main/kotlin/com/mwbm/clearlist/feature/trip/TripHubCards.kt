@@ -1,9 +1,5 @@
 package com.mwbm.clearlist.feature.trip
 
-import java.util.Locale
-import java.time.Instant
-import com.mwbm.clearlist.core.featureslogic.TripTravel
-import com.mwbm.clearlist.core.featureslogic.TripTime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,11 +42,15 @@ import com.mwbm.clearlist.core.featureslogic.TripHub
 import com.mwbm.clearlist.core.featureslogic.TripHubFacts
 import com.mwbm.clearlist.core.featureslogic.TripHubResult
 import com.mwbm.clearlist.core.featureslogic.TripHubStep
+import com.mwbm.clearlist.core.featureslogic.TripTime
+import com.mwbm.clearlist.core.featureslogic.TripTravel
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.tripBudget
 import com.mwbm.clearlist.core.featureslogic.tripTravellers
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListType
+import java.time.Instant
+import java.util.Locale
 import java.util.UUID
 
 /** The words for this configuration. */

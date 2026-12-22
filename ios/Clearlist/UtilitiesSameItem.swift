@@ -21,6 +21,8 @@ nonisolated enum SameItem {
         var records = false
         /// The row's own price or budget amount.
         var amount: Double? = nil
+        /// Ticked since the reset being applied, so it belongs to the new cycle.
+        var since = false
 
         var identity: String { same ?? id }
     }
@@ -109,6 +111,32 @@ nonisolated enum SameItem {
         if (before == nil) == (now == nil) { return Tick(changed: changed) }
         return now != nil ? Tick(changed: changed, purchase: "record", purchaseRow: now)
             : Tick(changed: changed, purchase: "remove", purchaseRow: before)
+    }
+
+    /// Undo of a tick: `changed` are the rows the tick changed and `done` what it made them. Those still as it left them go
+    /// back; a row that already disagreed, or changed again since, is left as it is.
+    static func undo(_ all: [Row], changed: [String], done: Bool) -> Tick {
+        let back = all.filter { changed.contains($0.id) && $0.done == done }
+        let after = all.map { old -> Row in
+            var new = old
+            if back.contains(where: { $0.id == old.id }) { new.done = !done }
+            return new
+        }
+        var result = Tick(changed: back.map(\.id))
+        guard let identity = back.first?.identity else { return result }
+        let before = bought(all, identity), now = bought(after, identity)
+        if (before == nil) != (now == nil) {
+            (result.purchase, result.purchaseRow) = now != nil ? ("record", now) : ("remove", before)
+        }
+        return result
+    }
+
+    /// A scheduled reset unticked `unticked`: the same items' other rows on the person's own lists that were ticked before it
+    /// follow. A shared list's row neither leads nor follows, and what was bought stays bought.
+    static func reset(_ all: [Row], unticked: [String]) -> [String] {
+        let identities = Set(all.filter { unticked.contains($0.id) && !$0.shared }.map(\.identity))
+        return all.filter { !unticked.contains($0.id) && !$0.shared && $0.done && !$0.since && identities.contains($0.identity) }
+            .map(\.id)
     }
 
     /// The row `identity` counts as bought by. When the main row's list records purchases it alone decides; otherwise any

@@ -2,7 +2,6 @@ package com.mwbm.clearlist.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mwbm.clearlist.core.featureslogic.DictationText
 import com.mwbm.clearlist.core.data.SpeechRecognition
 import com.mwbm.clearlist.core.data.ask.AskActions
 import com.mwbm.clearlist.core.data.ask.AskAppliedLedger
@@ -13,6 +12,7 @@ import com.mwbm.clearlist.core.data.ask.AskSession
 import com.mwbm.clearlist.core.featureslogic.AskConsent
 import com.mwbm.clearlist.core.featureslogic.AskEditField
 import com.mwbm.clearlist.core.featureslogic.AskText
+import com.mwbm.clearlist.core.featureslogic.DictationText
 import com.mwbm.clearlist.core.network.AskClients
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.sync.PreferenceStore
@@ -212,7 +212,9 @@ public class AskViewModel
         internal fun dictate() {
             if (voiceFlow.value.isRecording) return stopDictating()
             val session = home.session.value ?: return
-            val before = session.state.value.draft.trim()
+            val before =
+                session.state.value.draft
+                    .trim()
             listen { session.setDraft(if (before.isEmpty()) it else "$before $it") }
         }
 
