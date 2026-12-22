@@ -1,0 +1,47 @@
+{
+ "about": "Invented people for refile.mjs, unlike the picture bank's: `home` says which list is right for a picture's topic (its label in the bank), two when it should ask. Topics with no line belong nowhere here.",
+ "people": [
+  { "key": "o-student", "name": "Ife", "lists": [
+    { "key": "a1", "name": "Shared fridge", "kind": "list", "type": "grocery", "items": ["Milk", "Pasta", "Pesto", "Onions", "Bread", "Eggs"] },
+    { "key": "a2", "name": "Can I cook this", "kind": "list", "type": "general", "items": ["Chickpea curry", "One-pan gnocchi", "Banana bread", "Ramen eggs"] },
+    { "key": "a3", "name": "Nights out", "kind": "list", "type": "general", "purpose": "Gigs, comedy, films, whatever is on", "items": ["Student union quiz", "Battle of the bands", "Film society Thursday"] },
+    { "key": "a4", "name": "Dissertation", "kind": "project", "type": "todo", "purpose": "Everything for the final year project", "items": ["Email supervisor", "Chapter 2 draft", "Print consent forms", "Book study room"] },
+    { "key": "a5", "name": "Books", "kind": "list", "type": "general", "items": ["Kindred", "Return to library: Statistics", "The Dispossessed"] },
+    { "key": "a6", "name": "Money", "kind": "list", "type": "todo", "purpose": "Rent, bills and subscriptions", "items": ["Rent on the 1st", "Phone bill", "Cancel streaming", "Student loan letter"] },
+    { "key": "a7", "name": "Bike", "kind": "list", "type": "todo", "items": ["New lock", "Fix puncture", "Lights"] },
+    { "key": "a8", "name": "Someday", "kind": "list", "type": "general", "items": ["Learn to drive", "Interrail"] },
+    { "key": "a9", "name": "Birthdays", "kind": "list", "type": "gift", "items": ["Mum: scarf", "Tolu: board game"] },
+    { "key": "a10", "name": "Charity shop finds", "kind": "list", "type": "general", "purpose": "Clothes and furniture I'm looking for", "items": ["Denim jacket", "Desk lamp", "Boots size 6"] } ],
+   "home": { "gig": "a3", "theatre": "a3", "cinema": "a3", "comedy": "a3", "festival": "a3", "recipe": "a2", "groceries": "a1", "book": "a5", "library": "a5", "bill": "a6", "renewal": "a6", "bike": "a7", "gift": "a9", "toy": "a9", "clothing": "a10", "furniture": "a10" } },
+  { "key": "o-grandad", "name": "Morris", "lists": [
+    { "key": "b1", "name": "Shops", "kind": "list", "type": "grocery", "items": ["Bread", "Marmalade", "Tea", "Ham", "Potatoes", "Stamps"] },
+    { "key": "b2", "name": "Greenhouse and borders", "kind": "list", "type": "todo", "items": ["Pot on tomatoes", "Sow sweet peas", "Divide the irises", "Order seeds", "Mend cold frame"] },
+    { "key": "b3", "name": "Grandchildren", "kind": "list", "type": "gift", "purpose": "Presents and treats for the little ones", "items": ["Ottilie: paint set", "Bram: football", "Zoo trip in June"] },
+    { "key": "b4", "name": "Doctor and dentist", "kind": "list", "type": "todo", "items": ["Blood pressure check", "Hearing aid batteries", "Eye test"] },
+    { "key": "b5", "name": "Shed jobs", "kind": "list", "type": "todo", "purpose": "Repairs and DIY about the house", "items": ["Creosote the fence", "Fix the back gate", "Sharpen chisels", "Rawlplugs"] },
+    { "key": "b6", "name": "Outings", "kind": "list", "type": "general", "purpose": "Places to go with Jean", "items": ["Steam fair", "Stately home with the maze", "Garden centre lunch", "Canal walk"] },
+    { "key": "b7", "name": "Papers", "kind": "list", "type": "todo", "purpose": "Insurance, bills, guarantees", "items": ["Car insurance", "Boiler guarantee", "Pension letter"] },
+    { "key": "b8", "name": "Biscuit", "kind": "list", "type": "todo", "purpose": "The dog", "items": ["Flea drops", "Kennels in August", "New collar"] },
+    { "key": "b9", "name": "Jean's recipes", "kind": "list", "type": "general", "items": ["Fruit cake", "Leek and potato soup", "Shortbread"] },
+    { "key": "b10", "name": "Rover", "kind": "list", "type": "todo", "purpose": "The car", "items": ["Service in May", "Tyres", "Wash and wax"] } ],
+   "home": { "recipe": "b9", "groceries": "b1", "plant": "b2", "garden": "b2", "gift": "b3", "toy": "b3", "health": "b4", "diy": "b5", "paint": "b5", "visit": "b6", "walk": "b6", "festival": "b6", "bill": "b7", "warranty": "b7", "renewal": "b7", "pet": "b8", "car": "b10", "parking": "b10" } },
+  { "key": "o-few", "name": "Sunniva", "lists": [
+    { "key": "c1", "name": "Shopping", "kind": "list", "type": "grocery", "items": ["Bananas", "Washing powder"] },
+    { "key": "c2", "name": "To do", "kind": "list", "type": "todo", "items": ["Ring the bank", "Fix tap"] },
+    { "key": "c3", "name": "Things to do with the kids", "kind": "list", "type": "general", "items": ["Swimming", "Farm park"] },
+    { "key": "c4", "name": "Restaurants to try", "kind": "list", "type": "general", "items": ["Thai by the station"] },
+    { "key": "c5", "name": "Recipes", "kind": "list", "type": "general", "items": ["Lasagne", "Pancakes"] } ],
+   "home": { "recipe": "c5", "groceries": "c1", "restaurant": "c4", "festival": "c3", "visit": "c3" } },
+  { "key": "o-es", "name": "Amaia", "language": "es", "lists": [
+    { "key": "d1", "name": "Compra", "kind": "list", "type": "grocery", "items": ["Leche", "Huevos", "Tomate frito", "Papel de cocina"] },
+    { "key": "d2", "name": "Recetas para probar", "kind": "list", "type": "general", "items": ["Croquetas de la abuela", "Arroz al horno", "Tarta de queso"] },
+    { "key": "d3", "name": "Planes", "kind": "list", "type": "general", "purpose": "Conciertos, cine, teatro y excursiones", "items": ["Concierto en la playa", "Exposición de fotografía"] },
+    { "key": "d4", "name": "Papeleo", "kind": "list", "type": "todo", "purpose": "Facturas, seguros y renovaciones", "items": ["Renovar DNI", "Seguro del coche", "Factura de la luz"] },
+    { "key": "d5", "name": "Libros", "kind": "list", "type": "general", "items": ["Nada", "La plaza del Diamante"] },
+    { "key": "d6", "name": "Regalos", "kind": "list", "type": "gift", "items": ["Papá: cartera", "Nerea: pendientes"] },
+    { "key": "d7", "name": "Terraza", "kind": "project", "type": "todo", "purpose": "Plantas y muebles para la terraza", "items": ["Macetas grandes", "Tierra", "Limonero"] },
+    { "key": "d8", "name": "Sitios para cenar", "kind": "list", "type": "general", "items": ["Bar de tapas nuevo", "Restaurante japonés"] },
+    { "key": "d9", "name": "Kira", "kind": "list", "type": "todo", "purpose": "La gata", "items": ["Vacuna", "Arena", "Veterinario en marzo"] } ],
+   "home": { "recipe": "d2", "groceries": "d1", "gig": "d3", "theatre": "d3", "cinema": "d3", "bill": "d4", "renewal": "d4", "book": "d5", "library": "d5", "gift": "d6", "toy": "d6", "plant": "d7", "garden": "d7", "furniture": "d7", "restaurant": "d8", "pet": "d9" } }
+ ]
+}

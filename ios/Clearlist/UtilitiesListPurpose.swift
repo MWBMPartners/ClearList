@@ -4,13 +4,14 @@
 //
 //  What each of a person's lists is for, worked out on the device from its name, a purpose they may write, what is in it and
 //  what they chose it for; and which lists a capture of any kind fits (ClearList V2 A12). No name of a list or kind of thing is
-//  written here: a list wins by its contents and past choices. Nothing is sent anywhere. Pure. Android: `core/features-logic`
-//  `ListPurpose.kt`, the same answers on ClearlistTests/ListPurposeVectors.json.
+//  written here: a list wins by its purpose, name, contents and past choices. Nothing is sent anywhere. Pure. Android:
+//  `core/features-logic` `ListPurpose.kt`, the same answers on ClearlistTests/ListPurposeVectors.json.
 //
 //  How to call it:
 //    ListPurpose.profile(…)            one list's profile. Keep it on the device; make it again when the list is renamed, its
-//                                      purpose or items change, and drop it when the list goes. Leave out locked items
-//    CaptureMeaning(facts, title:)     what the reading understood
+//                                      purpose, kind or items change, and drop it when the list goes. Leave out locked items.
+//                                      `kindWords` is the list's `type.everydayWords`
+//    CaptureMeaning(facts, title:, belongs:)    what the reading understood; `belongs` is beside the facts and isn't saved
 //    DestinationSuggest.suggest(…)     with `capture` set: where to save it, best first, with the reason and what was checked
 //    MeaningLearning.record / undo / correct    after the person chooses, takes it back or moves it; keep the state per account
 //    RelatedCluster.find(…)            kept items that may deserve a list of their own: one suggestion, or none
@@ -42,6 +43,10 @@ nonisolated struct ListProfile: Codable, Equatable, Sendable {
     var id: String
     var name: [String]
     var purpose: [String]
+    /// The everyday words of its built-in kind.
+    var kind: [String]
+    /// The name and the purpose with their small words, for a phrase that is made of nothing else ("days out").
+    var said: [String]
     /// The words most items share first, at most `ListPurpose.maxTerms`.
     var terms: [Term]
 }
@@ -51,19 +56,23 @@ nonisolated struct CaptureMeaning: Codable, Equatable, Sendable {
     var title: String?
     var type: String?
     var concepts: [String]
+    /// What a person would keep it under, likeliest first, in the phone's language (`subjects[].belongs`, API_CONTRACT §19.4).
+    var belongs: [String]?
     /// The strongest way any of its details is known: a `Basis` word.
     var evidence: String
     /// It is booked, not only of interest: then a date in it belongs in the calendar.
     var confirmed: Bool
 
-    init(title: String? = nil, type: String? = nil, concepts: [String] = [], evidence: String = "guessed", confirmed: Bool = false) {
-        (self.title, self.type, self.concepts, self.evidence, self.confirmed) = (title, type, concepts, evidence, confirmed)
+    init(title: String? = nil, type: String? = nil, concepts: [String] = [], belongs: [String]? = nil, evidence: String = "guessed",
+         confirmed: Bool = false) {
+        (self.title, self.type, self.concepts, self.belongs) = (title, type, concepts, belongs)
+        (self.evidence, self.confirmed) = (evidence, confirmed)
     }
 
-    init(_ facts: ItemFacts, title: String?) {
+    init(_ facts: ItemFacts, title: String?, belongs: [String]? = nil) {
         let known = facts.fields.map(\.basis) + facts.dates.map(\.basis) + facts.places.filter { $0.role != .taken }.map(\.basis)
         let best = known.compactMap { $0 }.max { $0.strength < $1.strength } ?? .guessed
-        self.init(title: title, type: facts.type, concepts: facts.concepts, evidence: best.rawValue,
+        self.init(title: title, type: facts.type, concepts: facts.concepts, belongs: belongs, evidence: best.rawValue,
                   confirmed: facts.status?.value == .confirmed && facts.status?.basis?.isFirm ?? false)
     }
 
@@ -112,9 +121,10 @@ nonisolated struct DestinationCheck: Codable, Equatable, Sendable {
 nonisolated enum ListPurpose {
     static let maxTerms = 64
     static let maxItems = 500
+    static let maxBelongs = 6
 
     /// `items` with the newest first: only `maxItems` are read.
-    static func profile(id: String, name: String, purpose: String? = nil, items: [PurposeItem]) -> ListProfile {
+    static func profile(id: String, name: String, purpose: String? = nil, kindWords: String = "", items: [PurposeItem]) -> ListProfile {
         var counts: [String: (items: Int, chosen: Int)] = [:]
         for item in items.prefix(maxItems) {
             var seen = Set(words(item.title) + words(item.type))
@@ -129,18 +139,19 @@ nonisolated enum ListPurpose {
             if a.items != b.items { return a.items > b.items }
             return a.word.utf8.lexicographicallyPrecedes(b.word.utf8)
         }
-        return ListProfile(id: id, name: words(name), purpose: words(purpose), terms: Array(terms.prefix(maxTerms)))
+        return ListProfile(id: id, name: words(name), purpose: words(purpose), kind: words(kindWords),
+                           said: [name, purpose].map(whole), terms: Array(terms.prefix(maxTerms)))
     }
 
     /// How a list fits a capture.
     nonisolated struct Match: Codable, Equatable, Sendable {
         var id: String
-        /// Two different words of what it is, or one that at least three of the list's items or two of the person's choices
-        /// have. A word that more than a third of the lists have says nothing about one of them.
+        /// Enough to be chosen for the person when nothing else comes near: two words that fit, not only by contents, or one that at
+        /// least three of the list's items or two of the person's choices have.
         var strong: Bool
         /// Only for putting lists in order.
         var score: Int
-        /// What it rests on most: chosen, contents, purpose or name.
+        /// What it rests on most: chosen, contents, purpose, name or kind.
         var from: String
         /// How many of the list's items share the word it rests on most.
         var items: Int
@@ -148,67 +159,160 @@ nonisolated enum ListPurpose {
         var words: [String]
     }
 
-    /// The lists that share a word with what the capture is, best first.
+    /// The lists that fit what the capture is, best first. A list is left out when all it shares is a word of one of its items,
+    /// part of a longer phrase, or words that more than a third of the lists have; and when another fits far better.
     static func rank(_ meaning: CaptureMeaning, _ profiles: [ListProfile]) -> [Match] {
-        // Each word of the capture, with the phrase it is from. What it is says more than what it is called.
-        var asked: [String: (phrase: String, order: Int, isMeaning: Bool)] = [:]
-        for phrase in meaning.concepts + [meaning.type].compactMap({ $0 }) {
-            for word in words(phrase) where asked[word] == nil { asked[word] = (phrase, asked.count, true) }
+        // Each word of the capture, by its form, with the phrase it is from. What a person would keep it under says most,
+        // likeliest first, then what it is, then what it is called; and a word alone says more than one of several: "food" isn't
+        // "food processor".
+        var phrases: [(key: String, phrase: String, order: Int, worth: Int)] = []
+        var asked: [String: (phrase: String, word: String, order: Int, worth: Int, said: Int)] = [:]
+        func ask(_ phrase: String, _ worth: Int, _ said: Int) {
+            let isTitle = said == 2
+            let all = words(phrase).filter { !vague.contains($0) }
+            // Two pairs of a script with no spaces make a word.
+            let isPairs = all.contains { $0.unicodeScalars.count == 2 && $0.unicodeScalars.contains(where: isUnspaced) }
+            let count = isPairs ? min(all.count, 2) : all.count
+            for word in all {
+                let key = form(word), worth = worth / count
+                guard let old = asked[key] else { asked[key] = (isTitle ? word : phrase, word, asked.count, worth, said); continue }
+                // What it is and what to keep it under agree.
+                if old.said != said { asked[key] = (old.phrase, old.word, old.order, old.worth + worth, said) }
+                else if old.worth < worth { asked[key] = (isTitle ? word : phrase, word, old.order, worth, said) }
+            }
         }
-        for word in words(meaning.title) where asked[word] == nil { asked[word] = (word, asked.count, false) }
-        guard !asked.isEmpty else { return [] }
+        for (index, phrase) in (meaning.belongs ?? []).prefix(maxBelongs).enumerated() {
+            let worth = index < 2 ? 48 : 36, key = whole(phrase)
+            // "Things to do" has no word that tells anything, but a list called so is the one.
+            let isSmall = words(phrase).allSatisfy { vague.contains($0) || wide.contains($0) }
+            if isSmall, key.contains(" "), !phrases.contains(where: { $0.key == key }) {
+                phrases.append((key, phrase, index - maxBelongs, worth))
+            }
+            ask(phrase, worth, 0)
+        }
+        // From a server that doesn't say what to keep it under, what it is has to do.
+        let known = (meaning.belongs ?? []).isEmpty ? 36 : 24
+        (meaning.concepts + [meaning.type].compactMap { $0 }).forEach { ask($0, known, 1) }
+        meaning.title.map { ask($0, 12, 2) }
+        guard !asked.isEmpty || !phrases.isEmpty else { return [] }
 
-        struct Hit { var word: String; var from: String; var strength: Int; var items: Int; var chosen: Int }
+        struct Hit { var form: String; var from: String; var strength: Int; var items: Int; var chosen: Int }
         var found: [(id: String, hits: [Hit])] = []
         var spread: [String: Int] = [:]
         for profile in profiles {
             var hits: [String: Hit] = [:]
-            func add(_ hit: Hit) {
-                guard asked[hit.word] != nil else { return }
-                if let old = hits[hit.word], old.strength >= hit.strength { return }
-                hits[hit.word] = hit
+            func add(_ word: String, _ from: String, _ strength: Int, items: Int? = nil, chosen: Int? = nil, isWhole: Bool = false) {
+                let key = form(word)
+                guard let known = asked[key] else { return }
+                let old = hits[key]
+                // The same word says a little more than another form of it, and a word used for everything says little.
+                let strength = strength * (known.word == word ? 12 : 9) / (wide.contains(word) && !isWhole ? 3 : 1)
+                if let old, old.strength >= strength { return }
+                hits[key] = Hit(form: key, from: from, strength: strength, items: items ?? old?.items ?? 0,
+                                chosen: chosen ?? old?.chosen ?? 0)
             }
-            for term in profile.terms where asked[term.word] != nil {
-                let byChoice = min(term.chosen, 3) * 2, byContents = min(term.items, 3)
-                add(Hit(word: term.word, from: byChoice >= byContents && term.chosen > 0 ? "chosen" : "contents",
-                        strength: max(byChoice, byContents), items: term.items, chosen: term.chosen))
+            for term in profile.terms {
+                let byChoice = term.chosen > 0 ? min(term.chosen, 3) * 2 + 2 : 0, byContents = min(term.items, 3) + 1
+                add(term.word, byChoice >= byContents ? "chosen" : "contents", max(byChoice, byContents), items: term.items,
+                    chosen: term.chosen)
             }
-            for word in profile.purpose { add(Hit(word: word, from: "purpose", strength: 4, items: hits[word]?.items ?? 0, chosen: hits[word]?.chosen ?? 0)) }
-            for word in profile.name { add(Hit(word: word, from: "name", strength: 2, items: hits[word]?.items ?? 0, chosen: hits[word]?.chosen ?? 0)) }
+            profile.kind.forEach { add($0, "kind", 3) }
+            let isWhole = profile.name.allSatisfy { asked[form($0)] != nil }
+            profile.name.forEach { add($0, "name", 5, isWhole: isWhole) }
+            profile.purpose.forEach { add($0, "purpose", 6) }
+            for phrase in phrases {
+                for (text, (from, strength)) in zip(profile.said, [("name", 5), ("purpose", 6)])
+                where " \(text) ".contains(" \(phrase.key) ") {
+                    hits[phrase.key] = Hit(form: phrase.key, from: from, strength: strength * 12, items: 0, chosen: 0)
+                }
+            }
             guard !hits.isEmpty else { continue }
             hits.keys.forEach { spread[$0, default: 0] += 1 }
             found.append((profile.id, Array(hits.values)))
         }
 
+        for phrase in phrases { asked[phrase.key] = (phrase.phrase, phrase.phrase, phrase.order, phrase.worth, 0) }
         let count = profiles.count
-        func isCommon(_ word: String) -> Bool { count >= 6 && spread[word]! * 3 > count }
-        func weight(_ hit: Hit) -> Int {
-            let rare = Int.bitWidth - (count / spread[hit.word]!).leadingZeroBitCount
-            return hit.strength * rare * (asked[hit.word]!.isMeaning ? 2 : 1)
-        }
-        return found.compactMap { id, hits -> Match? in
+        func isCommon(_ hit: Hit) -> Bool { count >= 6 && spread[hit.form]! * 3 > count }
+        func fit(_ hit: Hit) -> Int { hit.strength * asked[hit.form]!.worth }
+        func weight(_ hit: Hit) -> Int { fit(hit) * (Int.bitWidth - (count / spread[hit.form]!).leadingZeroBitCount) }
+        let ranked = found.compactMap { id, hits -> Match? in
             let ranked = hits.sorted { a, b in
                 let (x, y) = (weight(a), weight(b))
-                return x != y ? x > y : asked[a.word]!.order < asked[b.word]!.order
+                return x != y ? x > y : asked[a.form]!.order < asked[b.form]!.order
             }
-            let telling = ranked.filter { asked[$0.word]!.isMeaning && !isCommon($0.word) }
-            guard let best = telling.first ?? ranked.first else { return nil }
-            var phrases: [String] = []
-            for hit in ranked where phrases.count < 3 {
-                let phrase = asked[hit.word]!.phrase
-                if !phrases.contains(where: { ItemFacts.plain($0) == ItemFacts.plain(phrase) }) { phrases.append(phrase) }
+            let telling = ranked.filter { !isCommon($0) }
+            guard let best = telling.first, telling.reduce(0, { $0 + fit($1) }) >= floor else { return nil }
+            var fitting: [String] = []
+            for hit in ranked where fitting.count < 3 {
+                let phrase = asked[hit.form]!.phrase
+                if !fitting.contains(where: { ItemFacts.plain($0) == ItemFacts.plain(phrase) }) { fitting.append(phrase) }
             }
-            return Match(id: id, strong: telling.count >= 2 || telling.contains { $0.items >= 3 || $0.chosen >= 2 },
-                         score: ranked.reduce(0) { $0 + weight($1) }, from: best.from, items: best.items, words: phrases)
+            // A kind of list is shared by many of them: it helps a list along and never decides.
+            let sure = telling.filter { $0.from != "kind" }
+            let isShared = sure.contains { $0.items >= 3 || $0.chosen >= 2 }
+            let isSure = isShared || sure.count >= 2 && sure.contains { $0.from != "contents" }
+            return Match(id: id, strong: isSure && sure.reduce(0) { $0 + fit($1) } >= firm, score: ranked.reduce(0) { $0 + weight($1) },
+                         from: best.from, items: best.items, words: fitting)
         }.sorted { a, b in
-            if a.strong != b.strong { return a.strong }
             if a.score != b.score { return a.score > b.score }
             return a.id.utf8.lexicographicallyPrecedes(b.id.utf8)
         }
+        return ranked.filter { $0.score * 4 >= ranked[0].score }
     }
 
+    /// The least worth offering, and the least that may be chosen for the person, as a word's strength in the list times its worth
+    /// in the capture: one item with one of the likeliest words is not enough, two are.
+    private static let floor = 1200, firm = 1600
+
     /// The second fits about as well as the first: neither may be chosen for the person.
-    static func isClose(_ first: Match, _ second: Match) -> Bool { first.strong == second.strong && second.score * 3 > first.score * 2 }
+    static func isClose(_ first: Match, _ second: Match) -> Bool { second.score * 2 > first.score }
+
+    private static func whole(_ text: String?) -> String { DestinationSuggest.words(text).joined(separator: " ") }
+
+    /// Words that say nothing of what a list is for. English, the app's own language; in another the lists' own spread tells.
+    private static let vague: Set<String> = [
+        "thing", "stuff", "item", "idea", "every", "everything", "anything", "something", "other", "with", "from", "that", "thi", "this",
+        "these", "those", "when", "there", "what", "where", "which", "who", "how", "about", "into", "out", "off", "over", "after", "before",
+        "not", "all", "any", "some", "more", "per", "are", "was", "will", "can", "might", "you", "your", "her", "his", "their", "its",
+        "need", "want", "have", "get", "got", "make", "take", "use", "find", "see", "look", "add", "buy", "check", "keep", "put",
+    ]
+
+    /// Words people use of everything: they say a third of what another word does, unless they are a list's whole name.
+    static let wide: Set<String> = [
+        "time", "year", "month", "week", "weekend", "today", "day", "night", "morning", "evening", "hour", "minute", "way", "part", "place",
+        "point", "number", "group", "kind", "type", "side", "line", "end", "level", "name", "word", "area", "room", "home", "house",
+        "work", "job", "service", "order", "booking", "ticket", "table", "note", "card", "set", "size", "colour", "color", "people",
+        "person", "family", "friend", "old", "new", "good", "big", "small", "little", "long", "great", "last", "first", "next", "free",
+        "open", "back", "visit", "online", "detail", "info", "information",
+    ]
+
+    /// Two words that only look like forms of one.
+    private static let ownWords: Set<String> = ["booking", "booked", "parking", "parked", "training"]
+
+    /// One word for the forms of a word: cook, cooking and cooked; bike and biking. Only for comparing.
+    static func form(_ word: String) -> String {
+        var out = Array(word.unicodeScalars)
+        guard out.count > 3, out.allSatisfy(\.isASCII), !ownWords.contains(word) else { return word }
+        func ends(_ suffix: String) -> Bool { out.reversed().starts(with: suffix.unicodeScalars.reversed()) }
+        func isVowel(_ scalar: Unicode.Scalar) -> Bool { "aeiou".unicodeScalars.contains(scalar) }
+        func isWord(_ rest: ArraySlice<Unicode.Scalar>) -> Bool { rest.count >= 3 && rest.contains { isVowel($0) || $0 == "y" } }
+        let whole = out.count
+        if ends("ing"), isWord(out.dropLast(3)) {
+            out.removeLast(3)
+        } else if ends("ed"), !ends("eed"), isWord(out.dropLast(2)) {
+            out.removeLast(2)
+        }
+        // Biking is bike, not bik; and care isn't car, nor tape tap.
+        if out.count == 3, whole > 3, !isVowel(out[0]), isVowel(out[1]), !isVowel(out[2]), !"wxy".unicodeScalars.contains(out[2]) {
+            out.append("e")
+        }
+        if out.count > 4, ends("e") { out.removeLast() }
+        if out.count > 3, out[out.count - 1] == out[out.count - 2] { out.removeLast() }
+        var view = String.UnicodeScalarView()
+        view.append(contentsOf: out)
+        return String(view)
+    }
 
     /// The words worth comparing, each once, in order: plain, without English plurals, short words or bare numbers. A script
     /// with no spaces is cut into pairs, so a shared part of a word is found.
@@ -373,7 +477,7 @@ nonisolated enum RelatedCluster {
             guard members.count >= least, members.count > best?.members.count ?? 0,
                   // The same things under another word: that was a no already.
                   members.filter(refused.contains).count * 2 < members.count else { continue }
-            let meaning = CaptureMeaning(concepts: [phrases[key]!])
+            let meaning = CaptureMeaning(concepts: [phrases[key]!], belongs: [phrases[key]!])
             if ListPurpose.rank(meaning, profiles).first?.strong == true { continue }
             best = (key, members)
         }

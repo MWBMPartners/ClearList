@@ -12,6 +12,7 @@ First, once: `npm ci --prefix supabase/tests --ignore-scripts`. Run everything f
 | A folder, the real AI | `node supabase/eval/live/run.mjs --images <folder> --way key` or `--way relay` |
 | The picture bank, as a folder for it | `node supabase/eval/live/from-bank.mjs --bank <supabase/eval/images> --pictures <its pictures' folder> --to <new folder> [--count n]` |
 | The report | `node supabase/eval/live/report.mjs --images <folder> --out <the run's folder>` |
+| File a run again with the rules as they are now, free | `node supabase/eval/live/refile.mjs --images <folder> --out <the run's folder> [--account i-second,i-third] [--others] [--misses]` |
 | The server alone, for the simulator | `node supabase/eval/live/server.mjs --accounts <file> --dir <folder>` |
 | 25 images through the real app | see "The simulator" |
 | Its tests | `node --test supabase/tests/inbox-live.test.mjs` |

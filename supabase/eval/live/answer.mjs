@@ -49,7 +49,7 @@ export function answerOf(imported, actions, caseOf) {
   const specialist = actions.filter((a) => !["item.save", "item.set_details"].includes(a.kind));
   const readers = specialist.map(subjectOf);
   const subjects = described.length
-    ? described.map(({ title, facts = {} }) => ({ title, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: facts.fields ?? [], dates: facts.dates ?? [], places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
+    ? described.map(({ title, belongs, facts = {} }) => ({ title, belongs, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: facts.fields ?? [], dates: facts.dates ?? [], places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
       // Which of several subjects a reader's proposal is about isn't said: it is the first, the one the capture is mainly about.
       .map((s, i) => i === 0 ? joined(s, readers) : s)
     : readers;
