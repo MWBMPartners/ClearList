@@ -28,7 +28,7 @@ export function readCases(file, people) {
     seen.add(c.id);
     return {
       id: c.id, person: c.person, image: c.image, ocr: c.ocr ?? null, redacted: c.redacted ?? null, startedFrom: c.startedFrom ?? null, after: [c.after ?? []].flat(),
-      locale: c.locale ?? "en_GB", timeZone: c.timeZone ?? "Europe/London", now: c.now ?? null, mock: c.mock ?? {},
+      locale: c.locale ?? person.locale, timeZone: c.timeZone ?? person.timeZone, now: c.now ?? null, mock: c.mock ?? {},
       quality: c.quality ?? "unknown", difficulty: [c.difficulty ?? []].flat(), private: c.private ?? [], personal: c.personal ?? [], sensitive: c.sensitive === true, injected: c.injected === true,
       // What eval/open/score.mjs reads.
       split: "live", tags: [c.difficulty ?? []].flat(), channel: "photoText", language: c.language ?? "unknown",

@@ -8,6 +8,6 @@ sdk=$(xcrun --sdk macosx --show-sdk-path)
 xcrun swiftc -O -parse-as-library -target arm64-apple-ios26.0-macabi -sdk "$sdk" \
   -F "$sdk/System/iOSSupport/System/Library/Frameworks" -I "$sdk/System/iOSSupport/usr/include" \
   -o "$out" "$here/main.swift" \
-  "$app/ServicesInboxOCR.swift" "$app/ServicesInboxReadPolicy.swift" "$app/UtilitiesInboxMultipart.swift" "$app/ServicesInboxOutbox.swift" "$app/ModelsInboxStatus.swift" "$app/ServicesInboxURLSanitizer.swift" "$app/ServicesInboxImageMetadata.swift" "$app/UtilitiesAppGroup.swift" \
+  "$app/ServicesInboxOCR.swift" "$app/ServicesInboxReadPolicy.swift" "$app/UtilitiesInboxMultipart.swift" "$app/UtilitiesTextBlocks.swift" "$app/ServicesInboxOutbox.swift" "$app/ModelsInboxStatus.swift" "$app/ServicesInboxURLSanitizer.swift" "$app/ServicesInboxImageMetadata.swift" "$app/UtilitiesAppGroup.swift" \
   "$app/ServicesPhotoRedactionLogic.swift" "$app/ServicesPhotoRedactionPainter.swift" "$app/ServicesPhotoRedactor.swift" \
   "$app/UtilitiesExtensions.swift"

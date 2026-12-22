@@ -95,7 +95,7 @@ export function readAccounts(file) {
       if (!l.key || lists.has(l.key) || !l.name || !Object.hasOwn(LAYOUTS, l.kind ?? "list")) throw new Error(`${p.key}: a list needs a key of its own, a name and a known kind (${l.key})`);
       lists.set(l.key, idOf("list", p.key, l.key));
     }
-    people.set(p.key, { ...p, id: idOf("person", p.key), listIds: lists });
+    people.set(p.key, { locale: "en_GB", timeZone: "Europe/London", ...p, id: idOf("person", p.key), listIds: lists });
   }
   for (const p of people.values()) for (const l of p.lists ?? []) {
     if (l.in !== undefined && !p.listIds.has(l.in)) throw new Error(`${p.key}: ${l.key} is in an unknown list ${l.in}`);
