@@ -213,7 +213,7 @@ public object ItemDetailsLayout {
      * By the kind of value and the app's own name for the place, never by a guess: a deposit isn't the price. An address, a
      * place or a note that is already there is the same under any name.
      */
-    public fun place(
+    public fun placedAs(
         field: ItemFacts.Field,
         builtIn: List<BuiltIn>,
     ): Placement = Detail.of(field)?.let { home(it, builtIn) } ?: Placement(has = "nothing")

@@ -120,3 +120,25 @@ Built from the shared style parts. No screenshot or UI test has been run for the
 | Kept for Later: move bar, suggested list card | not checked | see Android's own entry |
 | Show in Another List, parts to share | not checked | see Android's own entry |
 | Where Things Usually Go, Your Rules (Settings) | not checked | see Android's own entry |
+
+## Android pictures, final V2 pass (22 December 2026)
+
+The Roborazzi pictures were recorded again where the app's drawing had changed, and the changed and new ones were looked at (contact sheets; no device or emulator). iOS was compared by reading its Swift source only: no simulator ran, so nothing here says anything new about the iOS columns above.
+
+| Android page | Styles drawn (light and dark) | Largest text | Right to left | Source |
+|---|---|---|---|---|
+| Recipe library, recipe page, week plan, shopping preview | all five | all five | all five | RecipeScreenshotTest (`v2-recipe-*`) |
+| Cooking: plan, cooking, together, running bar | all five | all five | all five (320 dp: Native) | CookingScreenshotTest (`cooking/`) |
+| Start Cooking on the recipe page and week plan | all five | not drawn | not drawn | CookingEntryScreenshotTest (`v2-cook-*`) |
+| What's at Home and its form | all five | all five (light) | not drawn | PantryAndStepsScreenshotTest (`v2-pantry*`) |
+| Recipe editor: step order | all five | all five (light) | not drawn | PantryAndStepsScreenshotTest (`v2-recipe-editor-steps`) |
+| List ▸ Details menu and "Some items are hidden" | all five | all five (light) | not drawn | ListDetailsHiddenScreenshotTest (`details-*`) |
+| Smart Inbox: File by Hand row, nothing-found row | all five | File by Hand only (light) | not drawn | InboxStylesScreenshotTest (`inbox-styles/`) |
+| Home: Kept for Later row | all five | all five (light) | not drawn | DashboardScreenshotTest (`dashboard/home-kept-*`) |
+| Ask sheet, preview, cards, a change that names its list, a booking's move | all five | all five | all five | AskScreenshotTest (`feature/home` `ask/`) |
+
+Not checked here: Settings ▸ the "words your lists have learned" page, which another branch is still changing; its pictures are to be recorded after it.
+
+Faults fixed in this pass: group rows' separators now start under the text in Ledger, Soft and Compact; sheet bar buttons (Done, Cancel, Back) have a faint edge on the white page of Ledger and Tint light, so they no longer disappear (this shows on older pages too); a waiting capture's Dismiss button keeps its shape in every style.
+
+Seen and left: at the largest text the booking review's title is cut to "R…"; right to left with English sample text moves full stops and numbers to the wrong end; Ledger's pop-up menus have hardly any edge; the Android group page shows the list marker where iOS shows the list's emoji.
