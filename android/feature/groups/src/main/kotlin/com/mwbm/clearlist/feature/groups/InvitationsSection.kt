@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +40,9 @@ import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.AttentionInvites
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
+import java.util.UUID
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,9 +51,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.Clock
-import java.util.UUID
-import javax.inject.Inject
 
 /** A row of the Groups tab's Invitations; [name] and [emoji] are the list's, none for the opened invitation. */
 @Immutable
@@ -141,23 +138,26 @@ internal class InvitationsViewModel
     }
 
 /**
- * The Groups tab's "Invitations" (iOS `InvitationsSection`): joining and sharing are the screens that already do them. With
- * nothing to say it isn't there. [onShare] opens a list's sharing sheet.
+ * The Groups tab's "Invitations" (iOS `InvitationsSection`), for the top of its list, or null while there is nothing to say:
+ * joining and sharing are the screens that already do them. [onShare] opens a list's sharing sheet.
  */
 @Composable
-internal fun InvitationsSection(
+internal fun invitationsSlot(
     viewModel: InvitationsViewModel,
     onShare: (UUID) -> Unit,
-) {
+): (@Composable () -> Unit)? {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // A sheet has a window of its own, so this asks again when the sharing sheet closes: a new link may replace an old one.
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(viewModel, focused) { if (focused) viewModel.refresh() }
-    InvitationsCard(
-        state,
-        onOpen = { row -> row.listId?.let(onShare) ?: viewModel.openInvitation() },
-        onDismiss = viewModel::dismiss,
-    )
+    if (state.rows.isEmpty()) return null
+    return {
+        InvitationsCard(
+            state,
+            onOpen = { row -> row.listId?.let(onShare) ?: viewModel.openInvitation() },
+            onDismiss = viewModel::dismiss,
+        )
+    }
 }
 
 @Composable
@@ -168,60 +168,54 @@ internal fun InvitationsCard(
 ) {
     if (state.rows.isEmpty()) return
     val colors = ClearlistTheme.colors
-    // Many links must leave the groups room.
-    Box(Modifier.fillMaxWidth().heightIn(max = 280.dp), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier
-                .widthIn(max = 720.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp)
-                .styledCard()
-                .padding(12.dp)
-                .testTag("groups-invitations"),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            StyleSectionTitle(stringResource(R.string.groups_invites_title))
-            state.rows.forEach { row ->
-                val waiting = stringResource(R.string.groups_invites_waiting)
-                val detail =
-                    stringResource(
-                        when (row.kind) {
-                            AttentionInvites.Kind.OPENED ->
-                                if (state.signedIn) R.string.groups_invites_opened else R.string.groups_invites_opened_signed_out
-                            AttentionInvites.Kind.EXPIRING -> R.string.groups_invites_expiring
-                            AttentionInvites.Kind.EXPIRED -> R.string.groups_invites_expired
-                        },
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .styledCard()
+            .padding(12.dp)
+            .testTag("groups-invitations"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        StyleSectionTitle(stringResource(R.string.groups_invites_title))
+        state.rows.forEach { row ->
+            val waiting = stringResource(R.string.groups_invites_waiting)
+            val detail =
+                stringResource(
+                    when (row.kind) {
+                        AttentionInvites.Kind.OPENED ->
+                            if (state.signedIn) R.string.groups_invites_opened else R.string.groups_invites_opened_signed_out
+                        AttentionInvites.Kind.EXPIRING -> R.string.groups_invites_expiring
+                        AttentionInvites.Kind.EXPIRED -> R.string.groups_invites_expired
+                    },
+                )
+            val spoken =
+                row.name?.let { stringResource(R.string.groups_invites_dismiss_for, it) }
+                    ?: stringResource(R.string.groups_invites_dismiss)
+            val key = row.name ?: "opened"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .testTag("groups-invitation-$key")
+                        .clickable(role = Role.Button) { onOpen(row) }
+                        .semantics(mergeDescendants = true) {}
+                        .heightIn(min = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                ) {
+                    BasicText(
+                        row.name?.let { "${row.emoji} $it" } ?: waiting,
+                        style = appText(16f, colors.text, FontWeight.SemiBold),
                     )
-                val spoken =
-                    row.name?.let { stringResource(R.string.groups_invites_dismiss_for, it) }
-                        ?: stringResource(R.string.groups_invites_dismiss)
-                val key = row.name ?: "opened"
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .testTag("groups-invitation-$key")
-                            .clickable(role = Role.Button) { onOpen(row) }
-                            .semantics(mergeDescendants = true) {}
-                            .heightIn(min = 48.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                    ) {
-                        BasicText(
-                            row.name?.let { "${row.emoji} $it" } ?: waiting,
-                            style = appText(16f, colors.text, FontWeight.SemiBold),
-                        )
-                        BasicText(detail, style = appText(13f, colors.textSecondary))
-                    }
-                    Box(
-                        Modifier
-                            .testTag("groups-invitation-dismiss-$key")
-                            .clickable(role = Role.Button) { onDismiss(row) }
-                            .semantics(mergeDescendants = true) { contentDescription = spoken }
-                            .size(48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Symbol("xmark", 13f, colors.textTertiary) }
+                    BasicText(detail, style = appText(13f, colors.textSecondary))
                 }
+                Box(
+                    Modifier
+                        .testTag("groups-invitation-dismiss-$key")
+                        .clickable(role = Role.Button) { onDismiss(row) }
+                        .semantics(mergeDescendants = true) { contentDescription = spoken }
+                        .size(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Symbol("xmark", 13f, colors.textTertiary) }
             }
         }
     }

@@ -111,7 +111,7 @@ internal fun TripHubCards(
         if (bookings.isNotEmpty()) Bookings(bookings, hub, facts, words, input.now, taps)
         if (hub.phase != "over") GettingThere(facts, words, ui.now, taps)
         Packing(facts, words, access, taps)
-        Places(facts, words, taps)
+        SavedPlacesCard(facts, words, taps)
         Planning(hub, facts, access, taps)
     }
 }
@@ -420,7 +420,7 @@ private fun Packing(
 
 /** The trip's saved places ([SavedPlaces]), each opening its item. */
 @Composable
-private fun Places(
+internal fun SavedPlacesCard(
     facts: TripHubFacts,
     words: TripHubText,
     taps: TripHubTaps,

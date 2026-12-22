@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,7 +96,7 @@ public fun GroupsHomeScreen(
         modifier = modifier,
         onOpenProject = onOpenProject,
         onNewProject = onNewProject,
-        invitations = { InvitationsSection(hiltViewModel<InvitationsViewModel>(), onShare) },
+        invitations = invitationsSlot(hiltViewModel<InvitationsViewModel>(), onShare),
         onAction = { id, action ->
             if (action == GroupActionRules.Action.PEOPLE) onShare(id) else viewModel.start(id, action)
         },
@@ -157,8 +159,8 @@ internal fun GroupsHomeFrame(
     onOpenProject: (UUID) -> Unit = {},
     onNewProject: (() -> Unit)? = null,
     onAction: (UUID, GroupActionRules.Action) -> Unit = { _, _ -> },
-    /** The tab's Invitations, above the groups. */
-    invitations: @Composable () -> Unit = {},
+    /** The tab's Invitations, scrolling above the groups; null with none. */
+    invitations: (@Composable () -> Unit)? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val newGroup = stringResource(R.string.groups_home_new)
@@ -169,20 +171,32 @@ internal fun GroupsHomeFrame(
                 StyleIconButton("checklist", stringResource(R.string.groups_home_new_project), it, Modifier.testTag("groups-new-project"))
             }
         }
-        invitations()
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            if (state.groups.isEmpty() && state.projects.isEmpty()) {
+            val empty = state.groups.isEmpty() && state.projects.isEmpty()
+            if (empty && invitations == null) {
                 if (state.loaded) NoGroups(onNewGroup, onNewProject)
             } else {
+                val list = rememberLazyListState()
+                // The invitations arrive after the groups, and a list keeps the row it showed first: from the top, show them.
+                LaunchedEffect(invitations != null) {
+                    if (invitations != null && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) {
+                        list.scrollToItem(0)
+                    }
+                }
                 LazyColumn(
-                    Modifier.widthIn(max = 720.dp).fillMaxSize(),
+                    Modifier.widthIn(max = 720.dp).fillMaxSize().testTag("groups-home-list"),
+                    state = list,
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    invitations?.let { item(key = "invitations") { it() } }
                     items(state.groups, key = { it.id }) { row -> GroupCardRow(row, onOpenGroup) { onAction(row.id, it) } }
                     if (state.projects.isNotEmpty()) {
                         item(key = "projects") { StyleSectionTitle(stringResource(R.string.groups_home_projects)) }
                         items(state.projects, key = { it.id }) { ProjectCardRow(it, onOpenProject) }
+                    }
+                    if (empty && state.loaded) {
+                        item(key = "empty") { NoGroups(onNewGroup, onNewProject, Modifier.fillMaxWidth().padding(vertical = 24.dp)) }
                     }
                 }
             }
@@ -352,11 +366,12 @@ private fun ProjectCardRow(
 private fun NoGroups(
     onNewGroup: () -> Unit,
     onNewProject: (() -> Unit)?,
+    modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 40.dp),
+        modifier.padding(horizontal = 40.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

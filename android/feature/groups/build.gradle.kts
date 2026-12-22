@@ -12,4 +12,8 @@ dependencies {
     implementation(project(":core:network"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    // InvitationsViewModelTest runs over the real Room store.
+    testImplementation(project(":core:database"))
+    // inMemoryClearlistDatabase.
+    testImplementation(testFixtures(project(":core:database")))
 }

@@ -2,6 +2,20 @@ package com.mwbm.clearlist.core.network
 
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.InviteRole
+import java.net.URLDecoder
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -17,20 +31,6 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.QueueDispatcher
 import mockwebserver3.RecordedRequest
-import java.net.URLDecoder
-import java.time.Instant
-import java.util.UUID
-import java.util.concurrent.TimeUnit
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /** Every PostgREST call's exact request (API_CONTRACT §0.1, §5), over real HTTP. */
 class SupabaseRestTest {
@@ -362,6 +362,25 @@ class SupabaseRestTest {
                 assertCall("PATCH", "/rest/v1/share_invites?id=eq.inv-1", "return=minimal")
                 assertEquals(json("""{"revoked_at":"2026-10-27T12:34:56Z"}"""), json())
             }
+        }
+
+    @Test
+    fun `the links of several lists are read with what became of each`() =
+        runBlocking<Unit> {
+            reply(
+                """[{"id":"inv-1","list_id":"$listPath","created_at":"2026-10-20T12:00:00+00:00","expires_at":"2026-10-27T12:00:00+00:00",
+                |"used_by":null,"revoked_at":null,"use_count":0,"max_uses":1}]
+                """.trimMargin(),
+            )
+            val row = rest.fetchShareInviteStates(listOf(list, list), Instant.parse("2026-10-20T12:34:56Z")).single()
+            assertEquals("inv-1", row.id)
+            assertNull(row.usedBy)
+            assertEquals(1, row.maxUses)
+            take().assertCall(
+                "GET",
+                "/rest/v1/share_invites?list_id=in.($listPath,$listPath)&expires_at=gt.2026-10-20T12:34:56Z" +
+                    "&select=id,list_id,created_at,expires_at,used_by,revoked_at,use_count,max_uses",
+            )
         }
 
     @Test
