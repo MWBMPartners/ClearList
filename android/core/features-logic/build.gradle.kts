@@ -106,3 +106,11 @@ val homeFeedVectors = rootProject.layout.projectDirectory.file("../ios/Clearlist
 tasks.withType<Test>().configureEach {
     inputs.file(homeFeedVectors).withPropertyName("homeFeedVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// AskExtrasVectorsTest and DinnerPlanVectorsTest run iOS's Ask and Review Project vectors (V2 G4, G5): an edit there reruns them.
+listOf("AskExtrasVectors", "DinnerPlanVectors").forEach { name ->
+    val vectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/$name.json")
+    tasks.withType<Test>().configureEach {
+        inputs.file(vectors).withPropertyName(name).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+}

@@ -3,15 +3,25 @@ package com.mwbm.clearlist.core.data.ask
 import com.mwbm.clearlist.core.featureslogic.AskConsent
 import com.mwbm.clearlist.core.featureslogic.AskContext
 import com.mwbm.clearlist.core.featureslogic.AskEditField
+import com.mwbm.clearlist.core.featureslogic.AskFollowUp
 import com.mwbm.clearlist.core.featureslogic.AskProposalCard
 import com.mwbm.clearlist.core.featureslogic.AskProposalState
 import com.mwbm.clearlist.core.featureslogic.AskProposalText
 import com.mwbm.clearlist.core.featureslogic.AskReply
 import com.mwbm.clearlist.core.featureslogic.AskStep
+import com.mwbm.clearlist.core.featureslogic.AskSuggestions
 import com.mwbm.clearlist.core.featureslogic.AskText
+import com.mwbm.clearlist.core.featureslogic.AskTopic
 import com.mwbm.clearlist.core.featureslogic.AskWord
+import com.mwbm.clearlist.core.featureslogic.DinnerDraft
+import com.mwbm.clearlist.core.featureslogic.DinnerPlan
+import com.mwbm.clearlist.core.featureslogic.MealShopping
+import com.mwbm.clearlist.core.featureslogic.ProjectEdits
+import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.text
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.ProjectType
 import com.mwbm.clearlist.core.network.AskClient
 import com.mwbm.clearlist.core.network.AskFailure
 import com.mwbm.clearlist.core.network.AskProposal
@@ -21,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -52,6 +63,14 @@ public data class AskCardState(
 public sealed interface AskStage {
     public data object Starting : AskStage
 
+    /** The field, before anything is prepared. */
+    public data object Composing : AskStage
+
+    /** Carried out on this device (a booking into a trip): no model. */
+    public data class Local(
+        val card: AskCommandCard,
+    ) : AskStage
+
     public data class Consent(
         val version: Int,
     ) : AskStage
@@ -80,17 +99,64 @@ public sealed interface AskStage {
     ) : AskStage
 }
 
+/** What an answer's card opens for review. Nothing is saved until the person saves it there. */
+public data class AskReview(
+    val index: Int,
+    /** The approval's key, recorded when it is saved. */
+    val key: String,
+    val kind: Kind,
+) {
+    public sealed interface Kind {
+        public data class Recipe(
+            val document: RecipeDocument,
+        ) : Kind
+
+        public data class Meal(
+            val title: String,
+            val day: String,
+            val slot: MealShopping.Slot,
+            val recipeId: UUID?,
+        ) : Kind
+
+        public data class Dinner(
+            val draft: DinnerDraft,
+            /** The dinner party it goes into; null makes one. */
+            val projectId: UUID?,
+        ) : Kind
+    }
+}
+
 public data class AskSessionState(
     val stage: AskStage = AskStage.Starting,
     val isWorking: Boolean = false,
-)
+    val question: String = "",
+    /** What is in the field. */
+    val draft: String = "",
+    /** The record this was opened on, to show and to drop. */
+    val scopeName: String? = null,
+    val suggestions: List<String> = emptyList(),
+    /** The question a follow-up follows. */
+    val earlier: String? = null,
+    val followedUp: Boolean = false,
+    /** The question doesn't look like anything ClearList can help with. It can still be sent. */
+    val isOffTopic: Boolean = false,
+    val review: AskReview? = null,
+) {
+    /** One follow-up on an answer. A proposal's card keeps its Undo, so it has none. */
+    val canFollowUp: Boolean
+        get() = !followedUp && stage is AskStage.Answered && stage.reply !is AskReply.Proposals
+}
 
 public class AskSession(
-    public val question: String,
+    question: String,
     private var status: AskStatus,
     private val client: AskClient,
     private val actions: AskActions,
     private val ledger: AskAppliedLedger,
+    /** Records already chosen: the list or project this was opened on. */
+    pickedIds: List<String> = emptyList(),
+    /** Opens the field with the words in it; nothing is prepared until the person says. */
+    private var composes: Boolean = false,
     private val onStatus: (AskStatus?) -> Unit = {},
 ) {
     private sealed interface Undo {
@@ -105,8 +171,15 @@ public class AskSession(
     }
 
     private val account = actions.accountScope
-    private val mutable = MutableStateFlow(AskSessionState())
+    private val mutable =
+        MutableStateFlow(AskSessionState(question = if (composes) "" else question, draft = if (composes) question else ""))
     public val state: StateFlow<AskSessionState> = mutable.asStateFlow()
+
+    public var question: String = question
+        private set
+
+    /** What is sent: the question, with the one before it for a follow-up. */
+    private var command = ""
 
     private var stage: AskStage
         get() = mutable.value.stage
@@ -115,7 +188,7 @@ public class AskSession(
     /** The question: kept for a retry, so it is answered and counted once. */
     public var commandId: UUID = UUID.randomUUID()
         private set
-    private var pickedIds: List<String> = emptyList()
+    private var pickedIds: List<String> = pickedIds
     private var sent: AskContext.Plan? = null
     private var requestId = ""
     private val undos = mutableMapOf<Int, Undo>()
@@ -126,7 +199,105 @@ public class AskSession(
 
     public suspend fun start() {
         if (stage != AskStage.Starting || !isMine) return
+        if (status.consent) begin() else stage = AskStage.Consent(status.consentVersion)
+    }
+
+    private suspend fun begin() {
+        if (!composes) return prepare()
+        showScope(actions.read())
+        stage = AskStage.Composing
+    }
+
+    // The field
+
+    private fun showScope(records: AskRecords) {
+        val list = records.list(pickedIds.firstOrNull())
+        val screen =
+            when {
+                list == null -> AskSuggestions.Screen.HOME
+                !list.isProject ->
+                    if (list.listType == ListType.GROCERY) AskSuggestions.Screen.GROCERY_LIST else AskSuggestions.Screen.LIST
+                list.projectKind == ProjectType.DINNER_PARTY -> AskSuggestions.Screen.DINNER_PARTY
+                list.projectKind == ProjectType.MEAL_PLAN -> AskSuggestions.Screen.MEAL_PLAN
+                else -> AskSuggestions.Screen.PROJECT
+            }
+        mutable.update { it.copy(scopeName = list?.name, suggestions = AskSuggestions.forScreen(screen)) }
+    }
+
+    public suspend fun dropScope() {
+        if (stage != AskStage.Composing) return
+        pickedIds = emptyList()
+        showScope(actions.read())
+    }
+
+    public fun setDraft(text: String) {
+        mutable.update { it.copy(draft = text) }
+    }
+
+    /** The field's words. Nothing is sent: what would go is shown next. */
+    public suspend fun submit() {
+        val text = mutable.value.draft.trim()
+        if (stage != AskStage.Composing || text.isEmpty() || !isMine) return
+        // Before anything waits, so a second tap finds nothing to do.
+        stage = AskStage.Starting
+        question = text
+        composes = false
+        mutable.update { it.copy(question = text, draft = "") }
+        val card = actions.bookingMove(actions.read(), text)
+        if (card != null) stage = AskStage.Local(card) else prepare()
+    }
+
+    /** A tap on a booking's card. */
+    public suspend fun press(press: AskCommandCard.Press) {
+        val card = (stage as? AskStage.Local)?.card ?: return
+        if (!isMine) return
+        when (press) {
+            is AskCommandCard.Press.MoveBooking -> {
+                // Taken off first, so a second tap finds no button.
+                stage = AskStage.Local(card.copy(buttons = emptyList()))
+                val result = AskCommands(actions).applied(actions.moveBooking(press.itemId, press.tripId))
+                if (result is AskCommands.Result.Card) stage = AskStage.Local(result.card)
+            }
+            AskCommandCard.Press.Undo -> {
+                val undo = card.undo ?: return
+                stage = AskStage.Local(card.copy(undo = null, buttons = emptyList()))
+                stage = AskStage.Local(AskCommandCard(undo()))
+            }
+            else -> Unit
+        }
+    }
+
+    // Follow-up
+
+    /** The same records stay chosen, and what goes is shown again before it goes. */
+    public suspend fun followUp() {
+        val text = mutable.value.draft.trim()
+        val plan = sent ?: return
+        if (!mutable.value.canFollowUp || text.isEmpty() || !isMine) return
+        val earlier = question
+        question = text
+        commandId = UUID.randomUUID()
+        pickedIds = plan.records.filter { it.type in PLACE_TYPES }.map { it.id }
+        stage = AskStage.Starting
+        mutable.update { it.copy(question = text, draft = "", earlier = earlier, followedUp = true) }
         if (status.consent) prepare() else stage = AskStage.Consent(status.consentVersion)
+    }
+
+    /** What the person saved in the screen a card opened. */
+    public fun reviewSaved(
+        review: AskReview,
+        message: AskText,
+        listId: UUID?,
+    ) {
+        ledger.record(review.key)
+        update(review.index) {
+            it.copy(card = it.card.copy(state = AskProposalState.Done(message), note = null), listId = listId, canUndo = false)
+        }
+        closeReview()
+    }
+
+    public fun closeReview() {
+        mutable.update { it.copy(review = null) }
     }
 
     public suspend fun agree() {
@@ -137,7 +308,7 @@ public class AskSession(
             status = client.consent(consent.version)
             if (!isMine) return
             onStatus(status)
-            if (status.consent) prepare() else stage = AskStage.Consent(status.consentVersion)
+            if (status.consent) begin() else stage = AskStage.Consent(status.consentVersion)
         } catch (e: AskFailure) {
             fail(e)
         } finally {
@@ -147,7 +318,15 @@ public class AskSession(
 
     /** Chooses the records again, from the app as it is now. */
     private suspend fun prepare() {
-        val input = actions.contextInput(actions.read(), question, pickedIds)
+        var earlier = mutable.value.earlier
+        val both = earlier?.let { AskFollowUp.command(it, question) }
+        command = both?.text ?: question.trim()
+        if (both?.includesEarlier == false) earlier = null
+        val input = actions.contextInput(actions.read(), command, pickedIds)
+        val offTopic =
+            earlier == null &&
+                AskTopic.isClearlyOff(question, input.places.flatMap { place -> listOf(place.name) + place.items.map { it.name } })
+        mutable.update { it.copy(earlier = earlier, isOffTopic = offTopic) }
         stage =
             when (val outcome = AskContext.pick(input)) {
                 is AskContext.Outcome.Send -> AskStage.Preview(outcome.plan)
@@ -192,7 +371,7 @@ public class AskSession(
         AskClient.request(
             requestId = UUID.randomUUID(),
             commandId = commandId,
-            command = question.trim(),
+            command = command,
             records =
                 plan.records.map { AskWireRecord(it.ref, it.type, it.id, it.revision, it.shared, it.title, it.lines) },
             day = TripTime.localDate(actions.clock.instant(), actions.deviceZone()),
@@ -418,6 +597,12 @@ public class AskSession(
         // It may have changed while the server was asked.
         if (showedStale(index, proposal) || !isMine) return
         if (ledger.contains(key)) return close(index, AskText(AskWord.ALREADY_DONE))
+        reviewKind(proposal)?.let { kind ->
+            // Nothing is saved yet: the card stays until the person saves it in the screen that opens.
+            setState(index, AskProposalState.Ready)
+            mutable.update { it.copy(review = AskReview(index, key, kind)) }
+            return
+        }
         // On disk before the change: an app that dies in between loses the change, and never makes it twice.
         ledger.record(key)
         ledger.flush()
@@ -432,6 +617,50 @@ public class AskSession(
                 if (applied.change.needsNotifications) update(index) { it.copy(asksNotifications = true) }
             }
         }
+    }
+
+    private suspend fun reviewKind(proposal: AskProposal): AskReview.Kind? =
+        when (proposal.action) {
+            "recipe.propose" ->
+                RecipeDocument
+                    .from(
+                        RecipeDocument.Plain(
+                            title = proposal.text("title").orEmpty(),
+                            ingredients = proposal.lines("ingredients"),
+                            instructions = proposal.lines("steps"),
+                        ),
+                    )?.let(AskReview.Kind::Recipe)
+            "meal_plan.propose" ->
+                AskReview.Kind.Meal(
+                    proposal.text("title").orEmpty(),
+                    proposal.text("day").orEmpty(),
+                    MealShopping.Slot.entries.firstOrNull { it.id == proposal.text("meal") } ?: MealShopping.Slot.DINNER,
+                    proposal.ref("recipe")?.let { runCatching { UUID.fromString(it.id) }.getOrNull() },
+                )
+            "dinner.propose" -> dinner(proposal)
+            else -> null
+        }
+
+    private suspend fun dinner(proposal: AskProposal): AskReview.Kind {
+        val records = actions.read()
+        // Opened on a dinner party, the suggestion goes into that one.
+        val project =
+            pickedIds.mapNotNull { records.list(it) }.firstOrNull { it.isProject && it.projectKind == ProjectType.DINNER_PARTY }
+        val currency = project?.projectBudgetCurrency ?: actions.currencyCode
+        val draft =
+            DinnerPlan.read(
+                title = proposal.text("title").orEmpty(),
+                day = proposal.text("day"),
+                time = proposal.text("time"),
+                guests = proposal.text("guests"),
+                // The server sends the person's own digits, so they are read with a point.
+                budgetMinor = proposal.text("budget")?.let { ProjectEdits.budgetMinor(it, currency, Locale.US) },
+                currency = currency,
+                menu = proposal.lines("menu"),
+                shopping = proposal.lines("shopping"),
+                preparation = proposal.lines("preparation"),
+            )
+        return AskReview.Kind.Dinner(draft, project?.id)
     }
 
     /** What came of asking for notifications after a reminder was set. */
@@ -476,5 +705,9 @@ public class AskSession(
                     throw e
                 }
         }
+    }
+
+    private companion object {
+        val PLACE_TYPES = setOf("list", "group", "project", "trip", "recipe")
     }
 }

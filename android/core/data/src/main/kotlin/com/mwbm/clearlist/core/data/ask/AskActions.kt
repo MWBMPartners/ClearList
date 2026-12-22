@@ -100,8 +100,8 @@ public class AskRecords(
 }
 
 public class AskActions(
-    private val store: ListStore,
-    private val repository: ListRepository,
+    internal val store: ListStore,
+    internal val repository: ListRepository,
     public val engine: SharedListSyncEngine,
     private val auth: AuthClient,
     private val settings: AppSettings,
@@ -122,6 +122,9 @@ public class AskActions(
     public fun deviceZone(): ZoneId = zone()
 
     public fun deviceLocale(): Locale = locale()
+
+    /** The person's currency (Settings). */
+    public val currencyCode: String get() = settings[AppSetting.CURRENCY_CODE]
 
     // Records
 

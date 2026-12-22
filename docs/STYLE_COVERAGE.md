@@ -102,3 +102,9 @@ Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 i
 - **Running activities.** A Shopping activity restyles when the style changes. A Trip day or Event activity keeps its style until its next update (WI-3).
 - **Watch icon.** The Apple Watch keeps its own `AppIcon` in every style, because watchOS has no alternate-icon API (DESIGN §8.7). The Wear OS launcher icon follows the style: five activity aliases in `android/wear/src/main/AndroidManifest.xml` (Native, Ledger, Tint, Soft, Compact), set on the phone (DESIGN §9.4).
 - **Copy.** Every new string in this phase is OWNER REVIEW, as the build notes list it.
+
+## ClearList V2: Where to Stay (G6)
+
+| Screen | iOS | Android (Native Ledger Tint Soft Compact) | Android source |
+|---|---|---|---|
+| Where to Stay sheet: inputs, map, options and preview | not checked | ✓ ✓ ✓ ✓ ✓, light and dark; the map is its drawn stand-in | TripStaySheet.kt, TripStayParts.kt (goldens `feature/trip/src/test/screenshots/trip-stay`) |

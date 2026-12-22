@@ -161,6 +161,15 @@ public class AppLinkRouter(
     private val mutablePending = MutableStateFlow<PendingLinkAction?>(null)
     private val mutableNotice = MutableStateFlow<LinkWriteNotice?>(null)
 
+    private val mutableAsk = MutableStateFlow<String?>(null)
+
+    /** A shortcut asked for Ask ClearList, with these words for the field ("" for none), until [askHandled]. */
+    public val askRequest: StateFlow<String?> = mutableAsk.asStateFlow()
+
+    public fun askHandled() {
+        mutableAsk.value = null
+    }
+
     /** The write waiting on the sheet, if any. */
     public val pending: StateFlow<PendingLinkAction?> = mutablePending.asStateFlow()
 
@@ -366,6 +375,7 @@ public class AppLinkRouter(
             is DeepLink.Widget.Add -> openList(route.listId, ListOpenAction.ADD)
             is DeepLink.Widget.Shop -> openList(route.listId, ListOpenAction.SHOP)
             is DeepLink.Widget.Review -> openList(route.listId, ListOpenAction.REVIEW)
+            is DeepLink.Widget.Ask -> mutableAsk.value = route.question
             DeepLink.Widget.Scan -> settings.set(AppSetting.OPEN_RECEIPT_SCANNER, true)
             // The shell opens the sheet only when the inbox is on; with it off the link lands on Home.
             DeepLink.Widget.Inbox -> settings.set(AppSetting.OPEN_INBOX, true)

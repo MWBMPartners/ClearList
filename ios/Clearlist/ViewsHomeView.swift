@@ -89,6 +89,9 @@ struct HomeView: View {
     @State private var rowAppeared: [UUID: Bool] = [:]
     @State private var showBuyAgain = false
     @State private var searchText = ""
+    /// V2 has no Analytics tab: Lists' search finds Insights.
+    @State private var showInsights = false
+    @AppStorage(V2Flags.shellKey) private var v2Shell = false
     @State private var listToArchive: ClearList?
 
     // Rename
@@ -418,6 +421,7 @@ struct HomeView: View {
             showInbox = true
         }
         .searchable(text: $searchText, prompt: "Search lists and items")
+        .sheet(isPresented: $showInsights) { InsightsSheet() }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
             dropUnavailableListReferences()
             openRequestedList()
@@ -1031,7 +1035,8 @@ struct HomeView: View {
     private func listContent(_ sections: HomeListSections, _ lists: [ClearList], _ firstGroceryList: ClearList?,
                              _ theme: Theme) -> some View {
         Group {
-            if !searchText.isEmpty && sections.isEmpty {
+            let findsInsights = V2Flags.isShellOn(stored: v2Shell) && InsightsSearch.matches(searchText)
+            if !searchText.isEmpty && sections.isEmpty && !findsInsights {
                 // As the app's other searches say it (Currency): Title Case, the query in curly quotes.
                 ContentUnavailableView("No Results for \u{201C}\(searchText)\u{201D}", systemImage: "magnifyingglass",
                                        description: Text("Try a different list name or item."))
@@ -1045,6 +1050,21 @@ struct HomeView: View {
                     if searchText.isEmpty {
                         Section { homeHeader(theme, lists: lists, firstGroceryList: firstGroceryList) }
                             .listSectionSeparator(.hidden)
+                    }
+
+                    if findsInsights {
+                        Section {
+                            Button { showInsights = true } label: {
+                                Label("Insights", systemImage: "chart.bar")
+                                    .appFont(size: 16, weight: .medium)
+                                    .foregroundStyle(theme.text)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("search-insights")
+                        }
+                        .styledRow()
                     }
 
                     if !sections.pinned.isEmpty {
@@ -1934,10 +1954,15 @@ struct CompactQuickAdd: View {
     var fieldLabel: String? = nil
     /// Ask ClearList with what is typed (false: it couldn't open, so the text stays); nil hides the button.
     var onAsk: ((String) -> Bool)? = nil
+    /// A microphone beside the field (V2's Home); what it hears is shown in the field, never added by itself.
+    var dictates = false
+    /// Return after dictating; nil adds what was heard with `onAdd`.
+    var onAddSpoken: ((String, ClearList) -> Bool)? = nil
     /// Adds `name` to the list; false when nothing was added (the text stays).
     let onAdd: (String, ClearList) -> Bool
 
     @State private var text = ""
+    @State private var heard = false
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -1964,6 +1989,7 @@ struct CompactQuickAdd: View {
                     .frame(minHeight: 44)
             }
             HStack(spacing: 8) {
+                if dictates { DictationButton(text: $text, heard: $heard) }
                 if let onAsk, !text.trimmingCharacters(in: .whitespaces).isEmpty {
                     Button {
                         guard onAsk(text) else { return }
@@ -2018,11 +2044,12 @@ struct CompactQuickAdd: View {
         .background(theme.addBar, in: RoundedRectangle(cornerRadius: theme.fieldRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: theme.fieldRadius, style: .continuous)
             .strokeBorder(theme.separator, lineWidth: 1))
+        .onChange(of: text) { if text.isEmpty { heard = false } }
     }
 
     private func add() {
         guard let target, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        guard onAdd(text, target) else { return }
+        guard (heard ? onAddSpoken ?? onAdd : onAdd)(text, target) else { return }
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif

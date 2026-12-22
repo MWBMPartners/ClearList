@@ -83,6 +83,16 @@ nonisolated enum V2Flags {
     static func isShellOn(stored: Bool, offered: Bool = isOffered) -> Bool { offered && stored }
 }
 
+/// Whether a search of Lists is looking for Insights (V2, where it isn't a tab).
+nonisolated enum InsightsSearch {
+    private static let words = ["insights", "analytics", "spending", "budget", "receipts", "prices"]
+
+    static func matches(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return query.count >= 3 && words.contains { $0.hasPrefix(query) }
+    }
+}
+
 /// Where a request for a tab lands.
 nonisolated enum ShellRouting {
     struct Landing: Equatable {

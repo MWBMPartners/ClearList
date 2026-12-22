@@ -49,4 +49,5 @@ None has passed yet. "Tested" will mean the named test ran on both phones or on 
 | Screens: capture without choosing a type, waiting, done, review, unknown, one-tap change | Not started (U3) |
 | Hidden instructions in a sign, poster, email or code; another person's data; location or photo data leaving; oversized input; quota bypass | Existing tests cover the present path. New path not started (U1, U8) |
 | V1 unchanged | Final full run |
+| The item page shows whatever details a screenshot held, neatly, in five styles; one can be added by hand or from a later capture; an item with none looks as before | Not started (U1, U2, U3) |
 | No category is hardcoded: a test that fails if one is added | Not started (U8) |

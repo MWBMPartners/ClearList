@@ -262,6 +262,17 @@ From the owner's addendum (UNI-01 to UNI-10). One general path takes any capture
 
 Each field, date and place says how it is known: `printed`, `seen`, `checked` (a second source agrees), `guessed`, or `you`. `you` is never replaced.
 
+**The item's page makes room for what it has** (the owner, 22 December). One Details section, the same code for every item:
+
+- It shows only what the item holds. No empty boxes, and an item with nothing extra looks as it does today.
+- Order: what matters next (a coming date, a status, a place), then the other details in the order they were found or arranged, then links and the original. Short values sit two to a row where they fit, one at large text. Long ones take the full width. More than eight are folded under "Show all".
+- Each kind of value has one fitting display: money as money, a date with how far off it is, a place that opens a map, a link, a tick for yes or no.
+- **Add Detail** is always there on an item the person can edit. It suggests names first from other items in the same list ("Size", "Price"), then from the capture's own missing details, and takes any name the person types. The person picks the kind of value; the app guesses it from what they type.
+- **Add from Photo or File** on an item reads a new capture for that item. What it finds is offered line by line. A detail that already has a value shows both, and what the person typed stays unless they choose the new one.
+- A detail the app already has a place for (price, link, date, place, notes) goes there, not into a second copy.
+- In a list, a row may show up to two details, chosen once for the list, so similar items line up and can be compared, sorted and filtered.
+- Names are the person's own words. Nothing in the app lists which details a kind of thing should have.
+
 **Dates have roles:** starts, ends, book by, cancel by, expires, delivery, renews, service due, issued, made, past, unknown. Only the first eight can cause a reminder, and only when printed, checked or `you`. A missing year stays missing.
 
 **Passed and expired are worked out, never stored.** They come from the last date and today, so every device agrees and nothing needs undoing. Passed never means attended or done. A list may tuck passed items into a closed section; that only changes what is shown.
