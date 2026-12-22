@@ -347,6 +347,12 @@ final class InboxStore {
         return try await api.state(since: cursor, limit: pageSize)
     }
 
+    /// The levels settings shows; nothing is asked for where choosing is off.
+    func levelRows() async -> [InboxAutonomy] {
+        guard canChoose else { return [] }
+        return (try? await api.autonomy()) ?? []
+    }
+
     private func readLevels(scope account: String) async {
         guard canChoose else { levels = [:]; return }
         guard let read = try? await api.autonomy(), scopeProvider() == account, scope == account else { return }

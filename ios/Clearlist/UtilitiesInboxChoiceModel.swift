@@ -24,6 +24,9 @@ struct InboxChoiceModel {
     /// The level set for this type (§15.5).
     var level: String?
 
+    /// Where the picker's calendar switch starts for `start`: off when the person asked to be asked (§15.5).
+    func calendarStartsOn(_ start: Destination?) -> Bool { start?.calendar ?? (level != "ask" && calendarAvailable) }
+
     /// Nothing is preselected, or even shown, when the person asked to be asked.
     var suggestion: DestinationSuggestion? { level == "ask" ? nil : suggestions.first }
 

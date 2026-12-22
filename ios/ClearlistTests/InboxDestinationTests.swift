@@ -419,6 +419,58 @@ private struct Concert {
         #expect(Set(rig.items.map(\.id)) == [item, milk] && rig.items.allSatisfy { $0.list?.id == list.id })
     }
 
+    // MARK: Levels, opening, retries
+
+    @Test func alwaysAskStartsTheCalendarSwitchOff() async throws {
+        var model = InboxChoiceModel(details: nil, dated: true, containers: [], level: "ask")
+        model.calendarAvailable = true
+        #expect(!model.calendarStartsOn(nil))
+        #expect(model.calendarStartsOn(Destination(calendar: true)), "what the person chose before is still theirs")
+        model.level = nil
+        #expect(model.calendarStartsOn(nil))
+    }
+
+    @Test func levelsAreNotReadWhereChoosingIsOff() async throws {
+        let rig = try Rig()
+        rig.server.destinationsOn = false
+        await rig.store.refresh()
+        #expect(await rig.store.levelRows().isEmpty && rig.server.count("inbox_autonomy") == 0)
+        rig.server.destinationsOn = true
+        rig.relaunch()
+        await rig.store.refresh()
+        #expect(await !rig.store.levelRows().isEmpty)
+    }
+
+    @Test func openGoesToTheChosenPlaceNotTheProposedTrip() async throws {
+        let rig = try Rig()
+        let list = rig.list("Days Out")
+        let concert = Concert()
+        let proposed = rig.phone.makeTrip("Leeds", place: nil, from: "2027-03-11", to: "2027-03-14")
+        proposed.id = concert.trip
+        try rig.phone.context.save()
+        let id = concert.add(to: rig.server)
+        await rig.store.refresh()
+        _ = await rig.store.choose(rig.action(id), place(list, "list"))
+        guard case .list(let opened) = InboxDestination.resolve(rig.action(id), in: rig.phone.context) else {
+            Issue.record("nothing to open"); return
+        }
+        #expect(opened == list.id)
+    }
+
+    @Test func aTripAlreadyThereForThisChoiceIsUsedNotMadeAgain() async throws {
+        let rig = try Rig()
+        let concert = Concert()
+        // What a filing that stopped after making the trip would leave: the trip under the reserved id, no plans.
+        let half = rig.phone.makeTrip("Leeds", place: nil, from: "2027-03-12", to: "2027-03-12")
+        half.id = concert.trip
+        try rig.phone.context.save()
+        let id = concert.add(to: rig.server)
+        await rig.store.refresh()
+        _ = await rig.store.choose(rig.action(id), Destination(calendar: false, kind: "newTrip", id: nil))
+        #expect(rig.phone.all(ClearList.self).map(\.id) == [concert.trip])
+        #expect(rig.items.map(\.list?.id) == [concert.trip])
+    }
+
     // MARK: Dates
 
     @Test func aPrintedDateReadsAsAPersonWouldAndNeverMoves() {

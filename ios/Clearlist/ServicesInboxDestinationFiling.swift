@@ -199,7 +199,13 @@ extension InboxApplier {
             if destination.kind == "newTrip" {
                 written = Written()
                 written.duplicates = skip.count
-                if skip.count < payload.plans.count {
+                // The trip under this choice's own id may be here already (made by another device, or left by a
+                // filing that never finished): it takes the plans, so there is never a second one (§15.3).
+                if skip.count < payload.plans.count, let id = payload.tripID,
+                   case .list(let trip) = places.target(Destination(calendar: false, kind: "trip", id: id.uuidString.lowercased())) {
+                    written.fingerprints[id.uuidString.lowercased()] = InboxFingerprint.trip(trip)
+                    addPlans(payload, to: trip, skip: skip, lists: places.lists, written: &written, in: context)
+                } else if skip.count < payload.plans.count {
                     let trip = makeTrip(payload, in: context, idTaken: places.lists.contains { $0.id == payload.tripID })
                     if payload.newTrip == nil { trip.name = payload.plans[0].title }
                     written.created = 1

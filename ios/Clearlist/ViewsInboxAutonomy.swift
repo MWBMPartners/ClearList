@@ -44,7 +44,8 @@ struct InboxChoiceSettingsRows: View {
                 Text("ClearList stops suggesting places from your earlier choices. They are kept only on this iPhone.")
             }
         }
-        .task { levels = (try? await store.api.autonomy()) ?? [] }
+        // Read only where choosing is possible: the server answers `destinations` on the inbox state.
+        .task(id: store.canChoose) { levels = await store.levelRows() }
     }
 }
 

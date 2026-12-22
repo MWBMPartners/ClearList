@@ -217,7 +217,7 @@ nonisolated enum InboxDestinationText {
     /// Where something goes, in one line. `name` is the list, group, project or trip's.
     static func title(_ destination: Destination, name: String?, newTripName: String? = nil) -> String {
         var parts: [String] = []
-        if destination.calendar { parts.append("Phone's calendar") }
+        if destination.calendar { parts.append("Phone calendar") } // OWNER REVIEW.
         if destination.kind == "newTrip" {
             parts.append(newTripName.map { "New trip \u{201C}\($0)\u{201D}" } ?? "New trip")
         } else if destination.kind != nil {

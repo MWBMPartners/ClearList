@@ -196,7 +196,7 @@ struct InboxDestinationPicker: View {
     init(model: InboxChoiceModel, start: Destination?, save: @escaping (Destination, UUID?) -> Void) {
         self.model = model
         self.save = save
-        _calendar = State(initialValue: start?.calendar ?? model.calendarAvailable)
+        _calendar = State(initialValue: model.calendarStartsOn(start))
         _choice = State(initialValue: start?.kind.map { Choice(kind: $0, id: start?.id) })
     }
 
@@ -271,7 +271,8 @@ struct InboxDestinationPicker: View {
         List {
             if model.calendarAvailable {
                 Section {
-                    Toggle(isOn: $calendar) { Label("Phone's Calendar", systemImage: "calendar") }
+                    // OWNER REVIEW.
+                    Toggle(isOn: $calendar) { Label("Phone Calendar", systemImage: "calendar") }
                         .accessibilityIdentifier("inbox-picker-calendar")
                 } footer: {
                     Text("You check the entry before it's added.")

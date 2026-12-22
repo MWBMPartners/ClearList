@@ -39,6 +39,13 @@ enum InboxDestination {
         func item(_ id: UUID) -> ListItem? {
             (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })))?.first
         }
+        // A chosen place is what opens; the trip the server proposed only when that new trip was the choice.
+        if let chosen = action.chosen, chosen.kind != "newTrip" {
+            guard chosen.kind != nil, let id = chosen.id.flatMap(UUID.init(uuidString:)),
+                  let list = (try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id })))?.first
+            else { return nil }
+            return .list(list.treeRootID)
+        }
         switch action.kind {
         case "trip.add_plans":
             if let trip = uuid(ids?["trip"]) {
