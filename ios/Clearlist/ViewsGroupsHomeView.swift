@@ -136,7 +136,7 @@ struct GroupsHomeView: View {
 
     private func row(_ group: ClearList, _ theme: Theme) -> some View {
         let lists = GroupTree.lists(in: group.id, from: everyList).filter { !$0.isArchived && $0.isVisibleToCurrentAccount }
-        let left = lists.reduce(0) { $0 + max(0, $1.countedCount - $1.checkedCount) }
+        let left = ItemPlaces.combined(lists.flatMap { $0.items.filter { !$0.isCrossedOut } }).left
         let people = engine.members(of: group.id).compactMap(\.displayName)
         let summary = "\(GroupTree.countText(lists.count)) · \(left) left"
         let perform: (GroupActionRules.Action) -> Void = { groupAction = GroupActionRequest(group: group, action: $0) }

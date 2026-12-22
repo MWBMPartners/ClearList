@@ -112,7 +112,7 @@ struct InboxChoiceModel {
             return Destination(calendar: false, kind: kind, id: id.lowercased())
         }
         let ids = Set(DestinationSuggest.eligible(model.containers).filter { $0.kind != "group" }.map(\.id))
-        let profiles = profiles(places, ids: ids, chosen: Set(memory.chosen))
+        let profiles = profiles(places, ids: ids, memory: memory)
         let result = DestinationSuggest.suggest(DestinationInput(
             type: DestinationItemType.notSure.rawValue, title: title, containers: model.containers, learning: learning,
             today: TripTime.localDate(now, zone: .autoupdatingCurrent),
@@ -125,16 +125,20 @@ struct InboxChoiceModel {
         return model
     }
 
-    /// What each of those lists is about, from what is in it; `chosen` are the items the person placed themselves.
-    static func profiles(_ places: InboxPlaces, ids: Set<String>, chosen: Set<String>) -> [ListProfile] {
-        places.lists.compactMap { list in
+    /// What each of those lists is about, from what is in it, the items the person placed themselves and what those would be
+    /// kept under. An item counts for the list it is on now.
+    static func profiles(_ places: InboxPlaces, ids: Set<String>, memory: FilingMemory) -> [ListProfile] {
+        let chosen = Set(memory.chosen)
+        return places.lists.compactMap { list in
             let id = list.id.uuidString.lowercased()
             guard ids.contains(id) else { return nil }
             let items = list.items.filter { !$0.isDeleted }.sorted { $0.createdAt > $1.createdAt }.prefix(ListPurpose.maxItems)
                 .map { item in
                     let details = item.details
+                    // A row that only shows an item, or a copy of it in a shared list, stands for that item.
+                    let held = [item.id, item.sameItemID].compactMap { $0?.uuidString.lowercased() }.first(where: chosen.contains)
                     return PurposeItem(title: item.name, type: details.type, concepts: details.concepts,
-                                       chosen: chosen.contains(item.id.uuidString.lowercased()))
+                                       chosen: held != nil, belongs: held.flatMap { memory.belongs?[$0] })
                 }
             return ListPurpose.profile(id: id, name: list.name, purpose: list.purpose, kindWords: list.listType.everydayWords, items: items)
         }

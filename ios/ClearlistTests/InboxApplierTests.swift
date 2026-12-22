@@ -225,7 +225,7 @@ final class InboxPhone {
     init() throws {
         container = try ModelContainer(for: ClearList.self, ListItem.self, Receipt.self, ReceiptItem.self, Recipe.self,
                                        AppliedInboxOperation.self, Bill.self, BillLine.self, BillParticipant.self, BillClaim.self,
-                                       BillSettlement.self,
+                                       BillSettlement.self, PurchaseHistory.self,
                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         context = ModelContext(container)
         defaults = UserDefaults(suiteName: "inbox-tests-\(UUID().uuidString)")!

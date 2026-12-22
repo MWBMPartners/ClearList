@@ -24,15 +24,20 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
     var labels: [String: String] = [:]
     /// Items the person chose the list for (lower-case ids), oldest first.
     var chosen: [String] = []
+    /// By item id, what the reading said that item would be kept under (`PurposeItem.belongs`): its words count for the list
+    /// the item is on. Only for ids in `chosen`. Absent in older data.
+    var belongs: [String: [String]]?
     var rules: [StoredFilingRule] = []
     /// Keys of suggested lists the person said no to.
     var refused: [String] = []
 
     static let maxChosen = 500
     static let maxRules = 100
+    static let maxBelongsLength = 40
 
     /// The person saved `item`, which means `meaning`, to `choice`.
-    mutating func record(_ capture: CaptureMeaning, account: String, item: UUID, choice: Destination, today: Int) {
+    mutating func record(_ capture: CaptureMeaning, account: String, item: UUID, choice: Destination, today: Int,
+                         belongs under: [String] = []) {
         meaning = MeaningLearning.record(MeaningLearningState(account: account, state: meaning), account: account,
                                          capture, choice: choice, today: today).state
         for key in MeaningLearning.keys(capture) {
@@ -41,14 +46,30 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
         }
         let known = Set(meaning.entries.map(\.key))
         labels = labels.filter { known.contains($0.key) }
-        chosen = Array((chosen.filter { $0 != item.uuidString.lowercased() } + [item.uuidString.lowercased()]).suffix(Self.maxChosen))
+        hold(item, belongs: under)
+    }
+
+    /// The person placed `item` themselves. Also on its own for "Kept for later", which counts once the item is moved to a list.
+    mutating func hold(_ item: UUID, belongs under: [String]) {
+        let id = item.uuidString.lowercased()
+        chosen = Array((chosen.filter { $0 != id } + [id]).suffix(Self.maxChosen))
+        var all = belongs ?? [:]
+        all[id] = under.isEmpty ? nil : under.prefix(ListPurpose.maxBelongs).map { String($0.prefix(Self.maxBelongsLength)) }
+        let held = Set(chosen)
+        belongs = all.filter { held.contains($0.key) }
+    }
+
+    /// The person no longer wants these items to count (Settings).
+    mutating func forgetWords(of items: Set<String>) {
+        chosen.removeAll { items.contains($0) }
+        belongs = belongs?.filter { !items.contains($0.key) }
     }
 
     /// The person took that save back.
     mutating func forget(_ capture: CaptureMeaning, account: String, item: UUID, choice: Destination) {
         meaning = MeaningLearning.undo(MeaningLearningState(account: account, state: meaning), account: account,
                                        capture, choice: choice).state
-        chosen.removeAll { $0 == item.uuidString.lowercased() }
+        forgetWords(of: [item.uuidString.lowercased()])
     }
 
     func learned(today: Int) -> [DestinationRule] { DestinationLearning.rules(meaning, today: today) }

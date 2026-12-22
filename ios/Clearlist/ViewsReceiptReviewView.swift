@@ -781,6 +781,7 @@ struct ReceiptReviewView: View {
         for item in ReceiptCheckOff.matches(in: list, receiptKeys: receiptKeys) {
             item.toggleChecked(by: userName)
             SharedListSyncEngine.shared.itemToggled(item, in: list)
+            ItemPlaces.ticked([item], in: modelContext)
             if list.listType == .grocery {
                 PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
             }

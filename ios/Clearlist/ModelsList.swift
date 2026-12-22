@@ -393,7 +393,7 @@ extension ClearList {
     /// Estimated total price of the items that count (crossed-out ones are left
     /// out: the budget bar and widget spend, decision D7).
     var estimatedTotal: Double? {
-        let prices = items.filter { !$0.isCrossedOut }.compactMap { $0.estimatedPrice }
+        let prices = items.filter { !$0.isCrossedOut }.compactMap { $0.priced.estimatedPrice }
         guard !prices.isEmpty else { return nil }
         return prices.moneySum
     }

@@ -964,6 +964,7 @@ final class SharedListSyncEngine: ObservableObject {
             var tree = unitLists(root)
             // Leaving a group takes the lists held only through it with it.
             if root.isGroup { tree += GroupTree.heldOnlyThrough(root.id, in: allLists(), ownMemberships: ownShareListIDs) }
+            let handOn = ItemPlaces.handingOver(tree.flatMap(\.items), in: context)
             if membershipAvailable == true {
                 // The server writes the `left` row (and, for an owner, hands the list to its successor first).
                 try await leaveThroughRPC(root: root, listID: listID)
@@ -979,6 +980,7 @@ final class SharedListSyncEngine: ObservableObject {
                 treeOf.removeValue(forKey: member.id)
                 context.delete(member)
             }
+            handOn()
         }
     }
 

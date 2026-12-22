@@ -168,12 +168,15 @@ enum ProjectFacts {
 
     /// Bills are spent; a task's or a plan's price is planned. `lists`: the project and every linked list and trip stop.
     static func costs(lists: [ClearList], bills: (ClearList) -> [BillSnapshot]) -> [ProjectCost] {
-        lists.flatMap { list in
+        var counted: Set<UUID> = []   // an item shown in two of these lists is one cost (V2 A12)
+        return lists.flatMap { list in
             let spent = bills(list).map { bill in
                 ProjectCost(id: bill.id.uuidString.lowercased(), kind: .spent, minor: bill.result?.total, currency: bill.currency)
             }
-            let planned: [ProjectCost] = list.items.compactMap { item in
-                guard !item.isCrossedOut, item.costMinor != nil || item.estimatedPrice != nil else { return nil }
+            let planned: [ProjectCost] = list.items.compactMap { row in
+                let item = row.priced
+                guard !row.isCrossedOut, item.costMinor != nil || item.estimatedPrice != nil,
+                      counted.insert(item.id).inserted else { return nil }
                 return ProjectCost(id: item.id.uuidString.lowercased(), kind: .planned,
                                    minor: item.costMinor.map(Int64.init), currency: item.costMinor == nil ? nil : item.currency)
             }
