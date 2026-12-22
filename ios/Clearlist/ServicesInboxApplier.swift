@@ -705,6 +705,8 @@ final class InboxApplier {
     let defaults: UserDefaults
     /// Whether the List Rules let this account add to a list (a chosen destination may be a shared one).
     var canAdd: (ClearList) -> Bool = { SharedListSyncEngine.shared.canAdd(to: $0) }
+    /// ClearList V2: the cancel-by date and what the message said, for the plan about to be made under this id.
+    var bookingStamp: (UUID) -> InboxBooking.Stamp? = { _ in nil }
     /// What each compensation removed and kept, by action id (this process).
     private(set) var undoReports: [UUID: InboxUndoReport] = [:]
 
@@ -1081,6 +1083,10 @@ final class InboxApplier {
         }
         if let place = plan.place { item.placeName = ServerBounds.text(place, limit: ServerBounds.nameLength) }
         item.bookingRef = ServerBounds.bookingRef(plan.reference)
+        if let stamp = bookingStamp(id) {
+            if let cancelBy = stamp.cancelBy { item.cancelByText = cancelBy }
+            item.bookingSaid = stamp.said
+        }
         if let day = item.dayDate {
             let others = TripPlanEdits.plans(of: stop).filter { $0.dayDate == day }
             item.sortOrder = (others.map(\.sortOrder).max() ?? -1) + 1

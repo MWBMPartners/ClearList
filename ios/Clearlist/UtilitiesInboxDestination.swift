@@ -23,6 +23,9 @@ nonisolated struct InboxDetails: Equatable, Sendable {
     var providerClaimed = false
     var cancelBy: String?
     var cancelByZoneAssumed = false
+    /// When the message was sent (seconds since 1970), when it says.
+    var sentAt: Int?
+    var cancels = false
     var shapeInput: ShapeInput?
     var shapeResult: ShapeResult?
     var facts: [Fact] = []
@@ -38,6 +41,8 @@ nonisolated struct InboxDetails: Equatable, Sendable {
         providerClaimed = json?["provider_claimed"] == .bool(true)
         cancelBy = json?["cancel_by"]?.string
         cancelByZoneAssumed = json?["cancel_by_zone_assumed"] == .bool(true)
+        sentAt = json?["sent_at"]?.string.flatMap(InboxPayloads.timestamp).map(TripTime.epoch)
+        cancels = json?["cancels"] == .bool(true)
         shapeInput = Self.decode(ShapeInput.self, json?["shape"]?["input"])
         shapeResult = Self.decode(ShapeResult.self, json?["shape"]?["result"])
         facts = (json?["facts"]?.array ?? []).compactMap { row in

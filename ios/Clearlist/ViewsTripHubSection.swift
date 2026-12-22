@@ -67,6 +67,7 @@ private struct TripHubCards: View {
             nextStep(hub, input: input)
             facts(hub)
             overlaps(hub)
+            if hub.phase != "over" { gettingThere() }
             bookingList(bookings, hub: hub, now: input.now)
             packing()
             planning(hub, days: TripTree.tripDays(rootID: root.id, in: lists))
@@ -222,6 +223,37 @@ private struct TripHubCards: View {
                 if hub.moreOverlaps > 0 { line("And \(hub.moreOverlaps) more") }
             }
         }
+    }
+
+    // MARK: Getting there
+
+    @ViewBuilder private func gettingThere() -> some View {
+        let travel = TripTravel.make(TripHubFacts.travel(root, in: lists))
+        if !travel.legs.isEmpty || !travel.early.isEmpty {
+            card("Getting there") {
+                ForEach(travel.legs, id: \.self.to) { leg in
+                    line("No travel planned from \(leg.from) to \(leg.to) on \(TripHubText.day(leg.day)).", secondary: false)
+                        .accessibilityIdentifier("trip-hub-leg")
+                }
+                ForEach(travel.early, id: \.arrivalID) { early in
+                    Button { detailItem = item(early.stayID) } label: {
+                        line("\(early.arrivalName) arrives at \(clock(early.arrival, early.stayID)), before check-in at \(clock(early.checkIn, early.stayID)) (\(early.stayName)).",
+                             secondary: false)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("trip-hub-early")
+                }
+            }
+        }
+    }
+
+    /// A time as the stay's stop shows it.
+    private func clock(_ epoch: Int, _ stayID: String) -> String {
+        let zone = item(stayID)?.list.map { TripTree.zone(of: $0, in: lists) } ?? .current
+        let minute = TripTime.minuteOfDay(epoch: epoch, zone: zone)
+        return String(format: "%02d:%02d", minute / 60, minute % 60)
     }
 
     // MARK: Bookings

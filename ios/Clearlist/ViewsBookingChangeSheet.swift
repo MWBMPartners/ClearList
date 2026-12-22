@@ -33,10 +33,12 @@ struct BookingChangeRequest: Identifiable {
 
 struct BookingChangeSheet: View {
     let request: BookingChangeRequest
+    /// On closing: whether the person accepted anything.
+    var closed: (Bool) -> Void = { _ in }
 
     var body: some View {
         TripTreeReader(rootID: request.rootID) { lists in
-            BookingChangeContent(request: request, lists: lists)
+            BookingChangeContent(request: request, lists: lists, closed: closed)
         }
     }
 }
@@ -44,6 +46,7 @@ struct BookingChangeSheet: View {
 private struct BookingChangeContent: View {
     let request: BookingChangeRequest
     let lists: [ClearList]
+    let closed: (Bool) -> Void
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -97,6 +100,7 @@ private struct BookingChangeContent: View {
             }
         }
         .appStyled()
+        .onDisappear { closed(cancelled || done.values.contains { $0 != .offered }) }
         .task(id: item?.id) {
             guard first == nil, let item else { return }
             said = request.said ?? item.bookingSaid
@@ -229,19 +233,11 @@ struct BookingPlanRows: View {
     }
 
     var body: some View {
-        let cancelBy = TripHubText.cancelBy(item.cancelByText, now: TripTime.epoch(Date()))
         let offered = item.bookingSaid.flatMap { offer($0) }
-        if cancelBy != nil || offered != nil {
+        if let stop = item.list {
             VStack(alignment: .leading, spacing: 4) {
                 Divider()
-                if let cancelBy {
-                    Text(cancelBy)
-                        .appFont(size: 13)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                        .accessibilityIdentifier("plan-cancel-by")
-                }
+                CancelByRow(item: item, zone: TripTree.zone(of: stop, in: lists))
                 if let offered {
                     Button { request = offered } label: {
                         Label("Compare with Its Confirmation", systemImage: "doc.on.doc")

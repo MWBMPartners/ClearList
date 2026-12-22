@@ -77,11 +77,13 @@ struct InboxSheet: View {
     @State private var headsUp: [InboxFinding] = []
     @State private var capture = InboxCaptureModel()
     @State private var calendar: InboxCalendarRequest?
+    /// ClearList V2: places learned since the card was last dismissed.
+    @State private var learned: [DestinationRule] = []
 
     var body: some View {
         NavigationStack {
             Group {
-                if InboxSheetModel.grouped(store.rows).isEmpty && headsUp.isEmpty {
+                if InboxSheetModel.grouped(store.rows).isEmpty && headsUp.isEmpty && learned.isEmpty {
                     emptyState
                 } else {
                     content
@@ -110,8 +112,12 @@ struct InboxSheet: View {
         .presentationDragIndicator(.visible)
         .task {
             recomputeHeadsUp()
+            recomputeLearned()
             await store.refresh()
         }
+        .overlay(alignment: .bottom) { InboxFiledNoticeView(store: store, inSheet: true).padding(.bottom, 8) }
+        .onAppear { store.isSheetOpen = true }
+        .onDisappear { store.isSheetOpen = false }
         #if canImport(EventKitUI) && canImport(UIKit)
         .sheet(item: $calendar) { request in
             CalendarEventEditor(draft: request.drafts[request.index]) { outcome in
@@ -121,7 +127,10 @@ struct InboxSheet: View {
             .interactiveDismissDisabled()
         }
         #endif
-        .onChange(of: store.rows) { recomputeHeadsUp() }
+        .onChange(of: store.rows) {
+            recomputeHeadsUp()
+            recomputeLearned()
+        }
         .onChange(of: scenePhase) { if scenePhase == .active { recomputeHeadsUp() } }
     }
 
@@ -135,6 +144,12 @@ struct InboxSheet: View {
                     .styledRow()
             }
             headsUpSection
+            InboxLearnedCardSection(news: learned, store: store) {
+                let today = InboxLearningStore.today()
+                store.learning.save(InboxLearnedCard.dismissing(
+                    DestinationLearning.rules(store.learning.state, today: today), today: today))
+                learned = []
+            }
             filedByItselfSection
             ForEach(InboxSheetModel.grouped(store.rows), id: \.group) { section in
                 Section {
@@ -213,6 +228,13 @@ struct InboxSheet: View {
         guard let id = UUID(uuidString: finding.link.id) else { return false }
         let found = Recipe.find(id, in: modelContext)
         return V2Flags.shell() ? found != nil : found?.list != nil
+    }
+
+    private func recomputeLearned() {
+        guard V2Flags.shell() else { return }
+        let today = InboxLearningStore.today()
+        learned = InboxLearnedCard.news(DestinationLearning.rules(store.learning.state, today: today), seen: store.learning.seen,
+                                        today: today)
     }
 
     private func recomputeHeadsUp() { headsUp = InboxHeadsUp.findings(in: modelContext) }

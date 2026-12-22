@@ -1,0 +1,76 @@
+{
+ "cases": [
+  {
+   "name": "ten the day before",
+   "stored": "2027-03-10 18:00 Europe/London",
+   "now": 1803902400,
+   "fireAt": 1804586400
+  },
+  {
+   "name": "date only",
+   "stored": "2027-03-10 Europe/London",
+   "now": 1803902400,
+   "fireAt": 1804586400
+  },
+  {
+   "name": "assumed zone reads the same",
+   "stored": "2027-03-10 18:00 Europe/London assumed",
+   "now": 1803902400,
+   "fireAt": 1804586400
+  },
+  {
+   "name": "the deadline's zone",
+   "stored": "2027-03-10 18:00 Asia/Tokyo",
+   "now": 1803902400,
+   "fireAt": 1804554000
+  },
+  {
+   "name": "day before gone, nine on the day",
+   "stored": "2027-03-10 18:00 Europe/London",
+   "now": 1804590000,
+   "fireAt": 1804669200
+  },
+  {
+   "name": "deadline before nine",
+   "stored": "2027-03-10 08:00 Europe/London",
+   "now": 1804590000,
+   "fireAt": null
+  },
+  {
+   "name": "all gone",
+   "stored": "2027-03-10 18:00 Europe/London",
+   "now": 1804680000,
+   "fireAt": null
+  },
+  {
+   "name": "across the clocks changing",
+   "stored": "2027-03-29 12:00 Europe/London",
+   "now": 1803902400,
+   "fireAt": 1806224400
+  },
+  {
+   "name": "across a year",
+   "stored": "2028-01-01 Europe/London",
+   "now": 1803902400,
+   "fireAt": 1830247200
+  },
+  {
+   "name": "unreadable",
+   "stored": "next Tuesday",
+   "now": 1803902400,
+   "fireAt": null
+  },
+  {
+   "name": "cleared",
+   "stored": "",
+   "now": 1803902400,
+   "fireAt": null
+  },
+  {
+   "name": "nothing",
+   "stored": null,
+   "now": 1803902400,
+   "fireAt": null
+  }
+ ]
+}

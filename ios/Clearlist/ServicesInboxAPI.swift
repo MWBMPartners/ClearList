@@ -103,9 +103,11 @@ nonisolated struct InboxImportRow: Codable, Equatable, Identifiable, Sendable {
     var original: InboxJSON?
     /// From `inbox_state_v2` only (API_CONTRACT §15.1), kept as sent so an unknown field or word can't break a page.
     var details: InboxJSON?
+    /// From `inbox_state_v2` only: what the last confirmation the person filed for this booking said (§15.1).
+    var booking: InboxJSON? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, channel, kind, status, lane, domain, source, url, original, details
+        case id, channel, kind, status, lane, domain, source, url, original, details, booking
         case captureID = "capture_id", itemID = "item_id", duplicateOf = "duplicate_of", textPreview = "text_preview"
         case deviceID = "device_id", capturedAt = "captured_at", lastError = "last_error", resolvedAt = "resolved_at"
         case createdAt = "created_at", updatedAt = "updated_at"

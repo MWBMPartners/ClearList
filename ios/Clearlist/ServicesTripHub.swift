@@ -99,6 +99,24 @@ enum TripHubFacts {
             bills: bills.map { TripHubMoney(minor: BillMath.split($0.input).map { Int($0.total) }, currency: $0.currency) })
     }
 
+    /// What `TripTravel.make` takes: the stops and the plans, each day read in its stop's zone.
+    static func travel(_ root: ClearList, in lists: [ClearList], now: Date = Date()) -> TripTravelInput {
+        let nodes = nodes(root, in: lists)
+        let stops = nodes.filter { $0.id != root.id }.map { stop in
+            let days = TripTree.days(of: stop, in: lists)
+            return TripTravelStop(name: stop.name, place: stop.placeName, first: days.first, last: days.last)
+        }
+        let plans = nodes.flatMap { stop -> [TripTravelPlan] in
+            let zone = TripTree.zone(of: stop, in: lists)
+            return TripPlanEdits.plans(of: stop).map { item in
+                TripTravelPlan(id: id(item.id), name: item.name, kind: item.bookingSaid?.facts.type, day: item.dayDate,
+                               start: item.startAt.map(TripTime.epoch), endDay: item.endAt.map { TripTime.localDate($0, zone: zone) },
+                               end: item.endAt.map(TripTime.epoch), cancelled: item.isCrossedOut)
+            }
+        }
+        return TripTravelInput(today: TripTime.localDate(now, zone: TripTree.zone(of: root, in: lists)), stops: stops, plans: plans)
+    }
+
     private static func plan(_ item: ListItem) -> TripHubPlan {
         let isStay = item.name.hasPrefix(StayPlanNames.checkIn) || item.name.hasPrefix(StayPlanNames.checkOut)
         return TripHubPlan(id: id(item.id), name: item.name, day: item.dayDate, start: item.startAt.map(TripTime.epoch),

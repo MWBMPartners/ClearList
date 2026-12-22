@@ -1,0 +1,295 @@
+{
+ "basis": [
+  {
+   "name": "a rule's label",
+   "input": {
+    "reason": "rule",
+    "ruleLabel": "Tickets from The Lanterns"
+   },
+   "words": "Tickets from The Lanterns"
+  },
+  {
+   "name": "learned by sender",
+   "input": {
+    "reason": "learned",
+    "by": "sender",
+    "sender": "Ticketmaster"
+   },
+   "words": "Ticketmaster"
+  },
+  {
+   "name": "learned by type quotes nothing",
+   "input": {
+    "reason": "learned",
+    "by": "type",
+    "sender": "Ticketmaster"
+   },
+   "words": null
+  },
+  {
+   "name": "name match on the title",
+   "input": {
+    "reason": "nameMatch",
+    "field": "title",
+    "title": "The Lanterns",
+    "sender": "Ticketmaster"
+   },
+   "words": "The Lanterns"
+  },
+  {
+   "name": "name match on the sender",
+   "input": {
+    "reason": "nameMatch",
+    "field": "sender",
+    "title": "The Lanterns",
+    "sender": "Ticketmaster"
+   },
+   "words": "Ticketmaster"
+  },
+  {
+   "name": "name match on the place",
+   "input": {
+    "reason": "nameMatch",
+    "field": "place",
+    "title": "The Lanterns",
+    "place": "Town Hall"
+   },
+   "words": "Town Hall"
+  },
+  {
+   "name": "dates in a trip",
+   "input": {
+    "reason": "datesInTrip",
+    "date": "12 Mar",
+    "place": "Leeds"
+   },
+   "words": "12 Mar, Leeds"
+  },
+  {
+   "name": "a new trip",
+   "input": {
+    "reason": "newTrip",
+    "date": "12 Mar",
+    "place": "Leeds"
+   },
+   "words": "12 Mar"
+  },
+  {
+   "name": "dated",
+   "input": {
+    "reason": "dated",
+    "date": "12 Mar",
+    "time": "19:30"
+   },
+   "words": "12 Mar, 19:30"
+  },
+  {
+   "name": "nothing to quote",
+   "input": {
+    "reason": "dated"
+   },
+   "words": null
+  },
+  {
+   "name": "recent quotes nothing",
+   "input": {
+    "reason": "recent",
+    "title": "The Lanterns"
+   },
+   "words": null
+  },
+  {
+   "name": "blank",
+   "input": {
+    "reason": "rule",
+    "ruleLabel": "  \n "
+   },
+   "words": null
+  },
+  {
+   "name": "long and broken over lines",
+   "input": {
+    "reason": "rule",
+    "ruleLabel": "An Evening With\nThe Very Long   Named Orchestra Of Leeds"
+   },
+   "words": "An Evening With The Very Long Named Orc…"
+  }
+ ],
+ "card": [
+  {
+   "name": "new rules are told",
+   "rules": [
+    {
+     "key": "type:event",
+     "by": "type",
+     "choice": {
+      "calendar": true,
+      "kind": null,
+      "id": null
+     },
+     "count": 3
+    },
+    {
+     "key": "sender:event:ticketmaster",
+     "by": "sender",
+     "choice": {
+      "calendar": false,
+      "kind": "list",
+      "id": "11111111-0000-4000-8000-000000000001"
+     },
+     "count": 3
+    }
+   ],
+   "seen": {
+    "told": []
+   },
+   "today": 20900,
+   "news": [
+    "type:event|calendar||",
+    "sender:event:ticketmaster||list|11111111-0000-4000-8000-000000000001"
+   ]
+  },
+  {
+   "name": "told ones are not",
+   "rules": [
+    {
+     "key": "type:event",
+     "by": "type",
+     "choice": {
+      "calendar": true,
+      "kind": null,
+      "id": null
+     },
+     "count": 3
+    },
+    {
+     "key": "sender:event:ticketmaster",
+     "by": "sender",
+     "choice": {
+      "calendar": false,
+      "kind": "list",
+      "id": "11111111-0000-4000-8000-000000000001"
+     },
+     "count": 3
+    }
+   ],
+   "seen": {
+    "told": [
+     "type:event|calendar||"
+    ]
+   },
+   "today": 20900,
+   "news": [
+    "sender:event:ticketmaster||list|11111111-0000-4000-8000-000000000001"
+   ]
+  },
+  {
+   "name": "quiet for a week after dismissing",
+   "rules": [
+    {
+     "key": "type:event",
+     "by": "type",
+     "choice": {
+      "calendar": true,
+      "kind": null,
+      "id": null
+     },
+     "count": 3
+    },
+    {
+     "key": "sender:event:ticketmaster",
+     "by": "sender",
+     "choice": {
+      "calendar": false,
+      "kind": "list",
+      "id": "11111111-0000-4000-8000-000000000001"
+     },
+     "count": 3
+    }
+   ],
+   "seen": {
+    "dismissed": 20894,
+    "told": []
+   },
+   "today": 20900,
+   "news": []
+  },
+  {
+   "name": "a week later",
+   "rules": [
+    {
+     "key": "type:event",
+     "by": "type",
+     "choice": {
+      "calendar": true,
+      "kind": null,
+      "id": null
+     },
+     "count": 3
+    },
+    {
+     "key": "sender:event:ticketmaster",
+     "by": "sender",
+     "choice": {
+      "calendar": false,
+      "kind": "list",
+      "id": "11111111-0000-4000-8000-000000000001"
+     },
+     "count": 3
+    }
+   ],
+   "seen": {
+    "dismissed": 20893,
+    "told": [
+     "type:event|calendar||"
+    ]
+   },
+   "today": 20900,
+   "news": [
+    "sender:event:ticketmaster||list|11111111-0000-4000-8000-000000000001"
+   ]
+  },
+  {
+   "name": "a day in the future is ignored",
+   "rules": [
+    {
+     "key": "type:event",
+     "by": "type",
+     "choice": {
+      "calendar": true,
+      "kind": null,
+      "id": null
+     },
+     "count": 3
+    }
+   ],
+   "seen": {
+    "dismissed": 20903,
+    "told": []
+   },
+   "today": 20900,
+   "news": [
+    "type:event|calendar||"
+   ]
+  },
+  {
+   "name": "nothing learned",
+   "rules": [],
+   "seen": {
+    "told": []
+   },
+   "today": 20900,
+   "news": []
+  }
+ ],
+ "scope": [
+  {
+   "key": "type:event",
+   "text": "Event"
+  },
+  {
+   "key": "sender:event:ticketmaster",
+   "text": "Event from Ticketmaster"
+  }
+ ]
+}

@@ -1,0 +1,609 @@
+{
+ "cases": [
+  {
+   "name": "no travel at all",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": []
+   },
+   "result": {
+    "legs": [
+     {
+      "from": "London",
+      "to": "Paris",
+      "day": "2027-05-03"
+     },
+     {
+      "from": "Paris",
+      "to": "Lyon",
+      "day": "2027-05-07"
+     }
+    ],
+    "early": []
+   }
+  },
+  {
+   "name": "a train covers a leg",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": [
+     {
+      "id": "t",
+      "name": "Eurostar to Paris",
+      "day": "2027-05-03",
+      "start": 1809327600,
+      "endDay": "2027-05-03",
+      "end": 1809336000
+     }
+    ]
+   },
+   "result": {
+    "legs": [
+     {
+      "from": "Paris",
+      "to": "Lyon",
+      "day": "2027-05-07"
+     }
+    ],
+    "early": []
+   }
+  },
+  {
+   "name": "the booking's kind counts",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": [
+     {
+      "id": "f",
+      "name": "BA 304",
+      "day": "2027-05-03",
+      "kind": "flight"
+     }
+    ]
+   },
+   "result": {
+    "legs": [
+     {
+      "from": "Paris",
+      "to": "Lyon",
+      "day": "2027-05-07"
+     }
+    ],
+    "early": []
+   }
+  },
+  {
+   "name": "a travel day between the stops",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": [
+     {
+      "id": "t",
+      "name": "Eurostar to Paris",
+      "day": "2027-05-03",
+      "start": 1809327600,
+      "endDay": "2027-05-03",
+      "end": 1809336000
+     },
+     {
+      "id": "d",
+      "name": "Drive south",
+      "day": "2027-05-06"
+     }
+    ]
+   },
+   "result": {
+    "legs": [],
+    "early": []
+   }
+  },
+  {
+   "name": "a cancelled journey does not count",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": [
+     {
+      "id": "t",
+      "name": "Eurostar to Paris",
+      "day": "2027-05-03",
+      "start": 1809327600,
+      "endDay": "2027-05-03",
+      "end": 1809336000,
+      "cancelled": true
+     }
+    ]
+   },
+   "result": {
+    "legs": [
+     {
+      "from": "London",
+      "to": "Paris",
+      "day": "2027-05-03"
+     },
+     {
+      "from": "Paris",
+      "to": "Lyon",
+      "day": "2027-05-07"
+     }
+    ],
+    "early": []
+   }
+  },
+  {
+   "name": "a museum is not travel",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": [
+     {
+      "id": "m",
+      "name": "Louvre",
+      "day": "2027-05-03"
+     }
+    ]
+   },
+   "result": {
+    "legs": [
+     {
+      "from": "London",
+      "to": "Paris",
+      "day": "2027-05-03"
+     },
+     {
+      "from": "Paris",
+      "to": "Lyon",
+      "day": "2027-05-07"
+     }
+    ],
+    "early": []
+   }
+  },
+  {
+   "name": "the same place needs none",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "A",
+      "place": "Paris",
+      "first": "2027-05-01",
+      "last": "2027-05-02"
+     },
+     {
+      "name": "B",
+      "place": " paris ",
+      "first": "2027-05-02",
+      "last": "2027-05-03"
+     }
+    ],
+    "plans": []
+   },
+   "result": {
+    "legs": [],
+    "early": []
+   }
+  },
+  {
+   "name": "an unknown place says nothing",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "A",
+      "place": null,
+      "first": "2027-05-01",
+      "last": "2027-05-02"
+     },
+     {
+      "name": "B",
+      "place": "Paris",
+      "first": "2027-05-02",
+      "last": "2027-05-03"
+     }
+    ],
+    "plans": []
+   },
+   "result": {
+    "legs": [],
+    "early": []
+   }
+  },
+  {
+   "name": "an unknown day says nothing",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "A",
+      "place": "London",
+      "first": null,
+      "last": null
+     },
+     {
+      "name": "B",
+      "place": "Paris",
+      "first": "2027-05-02",
+      "last": "2027-05-03"
+     }
+    ],
+    "plans": []
+   },
+   "result": {
+    "legs": [],
+    "early": []
+   }
+  },
+  {
+   "name": "past legs are dropped",
+   "input": {
+    "today": "2027-05-04",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": []
+   },
+   "result": {
+    "legs": [
+     {
+      "from": "Paris",
+      "to": "Lyon",
+      "day": "2027-05-07"
+     }
+    ],
+    "early": []
+   }
+  },
+  {
+   "name": "arriving before check-in",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": [
+     {
+      "id": "t",
+      "name": "Eurostar to Paris",
+      "day": "2027-05-03",
+      "start": 1809327600,
+      "endDay": "2027-05-03",
+      "end": 1809336000
+     },
+     {
+      "id": "h",
+      "name": "Check in: Hotel Lune",
+      "day": "2027-05-03",
+      "start": 1809349200
+     }
+    ]
+   },
+   "result": {
+    "legs": [
+     {
+      "from": "Paris",
+      "to": "Lyon",
+      "day": "2027-05-07"
+     }
+    ],
+    "early": [
+     {
+      "arrivalID": "t",
+      "arrivalName": "Eurostar to Paris",
+      "stayID": "h",
+      "stayName": "Check in: Hotel Lune",
+      "day": "2027-05-03",
+      "arrival": 1809336000,
+      "checkIn": 1809349200
+     }
+    ]
+   }
+  },
+  {
+   "name": "arriving after check-in",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": [
+     {
+      "id": "t",
+      "name": "Eurostar to Paris",
+      "day": "2027-05-03",
+      "start": 1809327600,
+      "endDay": "2027-05-03",
+      "end": 1809352800
+     },
+     {
+      "id": "h",
+      "name": "Check in: Hotel Lune",
+      "day": "2027-05-03",
+      "start": 1809349200
+     }
+    ]
+   },
+   "result": {
+    "legs": [
+     {
+      "from": "Paris",
+      "to": "Lyon",
+      "day": "2027-05-07"
+     }
+    ],
+    "early": []
+   }
+  },
+  {
+   "name": "no arrival time",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": [
+     {
+      "id": "t",
+      "name": "Eurostar to Paris",
+      "day": "2027-05-03",
+      "start": 1809327600,
+      "endDay": "2027-05-03"
+     },
+     {
+      "id": "h",
+      "name": "Check in: Hotel Lune",
+      "day": "2027-05-03",
+      "start": 1809349200
+     }
+    ]
+   },
+   "result": {
+    "legs": [
+     {
+      "from": "Paris",
+      "to": "Lyon",
+      "day": "2027-05-07"
+     }
+    ],
+    "early": []
+   }
+  },
+  {
+   "name": "no check-in time",
+   "input": {
+    "today": "2027-04-20",
+    "stops": [
+     {
+      "name": "London",
+      "place": "London",
+      "first": "2027-05-01",
+      "last": "2027-05-03"
+     },
+     {
+      "name": "Paris",
+      "place": "Paris",
+      "first": "2027-05-03",
+      "last": "2027-05-06"
+     },
+     {
+      "name": "Lyon",
+      "place": "Lyon",
+      "first": "2027-05-07",
+      "last": "2027-05-09"
+     }
+    ],
+    "plans": [
+     {
+      "id": "t",
+      "name": "Eurostar to Paris",
+      "day": "2027-05-03",
+      "start": 1809327600,
+      "endDay": "2027-05-03",
+      "end": 1809336000
+     },
+     {
+      "id": "h",
+      "name": "Check in: Hotel Lune",
+      "day": "2027-05-03"
+     }
+    ]
+   },
+   "result": {
+    "legs": [
+     {
+      "from": "Paris",
+      "to": "Lyon",
+      "day": "2027-05-07"
+     }
+    ],
+    "early": []
+   }
+  }
+ ]
+}

@@ -1,0 +1,266 @@
+{
+ "stamp": [
+  {
+   "name": "the first plan takes the date and what was said",
+   "planID": "AAAAAAAA-0000-4000-8000-000000000001",
+   "isFirst": true,
+   "facts": [
+    {
+     "plan": "aaaaaaaa-0000-4000-8000-000000000001",
+     "facts": {
+      "type": "hotel",
+      "reference": "LN-20411",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "15:00",
+      "startZone": "Europe/Paris"
+     }
+    }
+   ],
+   "cancelBy": "2027-05-01 18:00 Europe/Paris",
+   "zoneAssumed": false,
+   "sentAt": 1800000000,
+   "stamp": {
+    "cancelBy": "2027-05-01 18:00 Europe/Paris",
+    "said": {
+     "facts": {
+      "type": "hotel",
+      "reference": "LN-20411",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "15:00",
+      "startZone": "Europe/Paris",
+      "cancelBy": "2027-05-01 18:00 Europe/Paris"
+     },
+     "sentAt": 1800000000
+    }
+   }
+  },
+  {
+   "name": "an assumed zone is kept",
+   "planID": "aaaaaaaa-0000-4000-8000-000000000001",
+   "isFirst": true,
+   "facts": [],
+   "cancelBy": "2027-05-01 18:00 Europe/Paris",
+   "zoneAssumed": true,
+   "sentAt": null,
+   "stamp": {
+    "cancelBy": "2027-05-01 18:00 Europe/Paris assumed",
+    "said": null
+   }
+  },
+  {
+   "name": "a later plan has no deadline",
+   "planID": "aaaaaaaa-0000-4000-8000-000000000001",
+   "isFirst": false,
+   "facts": [
+    {
+     "plan": "aaaaaaaa-0000-4000-8000-000000000001",
+     "facts": {
+      "type": "hotel",
+      "reference": "LN-20411",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "15:00",
+      "startZone": "Europe/Paris"
+     }
+    }
+   ],
+   "cancelBy": "2027-05-01 18:00 Europe/Paris",
+   "zoneAssumed": false,
+   "sentAt": null,
+   "stamp": {
+    "cancelBy": null,
+    "said": {
+     "facts": {
+      "type": "hotel",
+      "reference": "LN-20411",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "15:00",
+      "startZone": "Europe/Paris"
+     },
+     "sentAt": null
+    }
+   }
+  },
+  {
+   "name": "another plan's facts are not taken",
+   "planID": "aaaaaaaa-0000-4000-8000-000000000001",
+   "isFirst": true,
+   "facts": [
+    {
+     "plan": "other",
+     "facts": {
+      "type": "hotel",
+      "reference": "LN-20411",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "15:00",
+      "startZone": "Europe/Paris"
+     }
+    }
+   ],
+   "cancelBy": null,
+   "zoneAssumed": false,
+   "sentAt": null,
+   "stamp": {
+    "cancelBy": null,
+    "said": null
+   }
+  },
+  {
+   "name": "an unreadable date is not written",
+   "planID": "aaaaaaaa-0000-4000-8000-000000000001",
+   "isFirst": true,
+   "facts": [],
+   "cancelBy": "soon",
+   "zoneAssumed": false,
+   "sentAt": null,
+   "stamp": {
+    "cancelBy": null,
+    "said": null
+   }
+  }
+ ],
+ "offer": [
+  {
+   "name": "nothing differs",
+   "inputs": [
+    {
+     "plan": {
+      "name": "Check in: Hotel Lune",
+      "day": "2027-05-03",
+      "start": 1809349200,
+      "bookingRef": "LN-20411"
+     },
+     "zone": "Europe/Paris",
+     "captured": {
+      "type": "hotel",
+      "reference": "LN-20411",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "15:00",
+      "startZone": "Europe/Paris"
+     }
+    }
+   ],
+   "offer": null
+  },
+  {
+   "name": "a new time",
+   "inputs": [
+    {
+     "plan": {
+      "name": "Check in: Hotel Lune",
+      "day": "2027-05-03",
+      "start": 1809349200,
+      "bookingRef": "LN-20411"
+     },
+     "zone": "Europe/Paris",
+     "captured": {
+      "type": "hotel",
+      "reference": "LN-20411",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "16:00",
+      "startZone": "Europe/Paris"
+     }
+    }
+   ],
+   "offer": 0
+  },
+  {
+   "name": "a cancellation",
+   "inputs": [
+    {
+     "plan": {
+      "name": "Check in: Hotel Lune",
+      "day": "2027-05-03",
+      "start": 1809349200,
+      "bookingRef": "LN-20411"
+     },
+     "zone": "Europe/Paris",
+     "captured": {
+      "type": "hotel",
+      "reference": "LN-20411",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "15:00",
+      "startZone": "Europe/Paris"
+     },
+     "cancels": true
+    }
+   ],
+   "offer": 0
+  },
+  {
+   "name": "another booking",
+   "inputs": [
+    {
+     "plan": {
+      "name": "Check in: Hotel Lune",
+      "day": "2027-05-03",
+      "start": 1809349200,
+      "bookingRef": "LN-20411"
+     },
+     "zone": "Europe/Paris",
+     "captured": {
+      "type": "hotel",
+      "reference": "ZZ-99999",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "16:00",
+      "startZone": "Europe/Paris"
+     }
+    }
+   ],
+   "offer": null
+  },
+  {
+   "name": "the second plan is the one",
+   "inputs": [
+    {
+     "plan": {
+      "name": "Check in: Hotel Lune",
+      "day": "2027-05-03",
+      "start": 1809349200,
+      "bookingRef": "LN-20411"
+     },
+     "zone": "Europe/Paris",
+     "captured": {
+      "type": "hotel",
+      "reference": "ZZ-99999",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "15:00",
+      "startZone": "Europe/Paris"
+     }
+    },
+    {
+     "plan": {
+      "name": "Check in: Hotel Lune",
+      "day": "2027-05-03",
+      "start": 1809349200,
+      "bookingRef": "LN-20411"
+     },
+     "zone": "Europe/Paris",
+     "captured": {
+      "type": "hotel",
+      "reference": "LN-20411",
+      "title": "Hotel Lune",
+      "startDate": "2027-05-03",
+      "startTime": "16:00",
+      "startZone": "Europe/Paris"
+     }
+    }
+   ],
+   "offer": 1
+  },
+  {
+   "name": "no plans",
+   "inputs": [],
+   "offer": null
+  }
+ ]
+}

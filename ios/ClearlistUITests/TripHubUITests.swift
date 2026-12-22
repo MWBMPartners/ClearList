@@ -42,6 +42,21 @@ final class TripHubUITests: XCTestCase {
     }
 
     @MainActor
+    func testACancelByDateIsClearedAndAddedAgainOnThePlan() {
+        let app = launch()
+        reveal(app, "trip-hub-booking-British Museum").tap()
+        reveal(app, "plan-cancel-by-edit").tap()
+        let clear = element(app, "cancel-by-clear")
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.tap()
+        XCTAssertTrue(element(app, "plan-cancel-by").waitForNonExistence(timeout: 5), "Cleared")
+        reveal(app, "plan-cancel-by-edit").tap()
+        element(app, "cancel-by-save").tap()
+        XCTAssertTrue(element(app, "plan-cancel-by").waitForExistence(timeout: 5), "Set again")
+        capture("Cancel-by date", app)
+    }
+
+    @MainActor
     func testHubShowsBookingsBudgetAndPackingAndComparesAConfirmation() throws {
         let app = launch()
         XCTAssertTrue(element(app, "trip-hub").waitForExistence(timeout: 20), "The hub is on the trip's overview")

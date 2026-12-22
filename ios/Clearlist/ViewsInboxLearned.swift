@@ -1,0 +1,121 @@
+//
+//  ViewsInboxLearned.swift
+//  Clearlist
+//
+//  What ClearList has learned on this device (ClearList V2 G8): on V1's Learned Rules screen, one switch for filing by
+//  itself and the places usually chosen, each with its reason and Forget; in the inbox, a weekly "What I learned" card.
+//  Worked out here, with no request. Words are OWNER REVIEW.
+//
+//  Identifiers: `inbox-learned-auto`, `inbox-learned-auto-note`, `inbox-learned-place-<key>`,
+//  `inbox-learned-forget-<key>`, `inbox-learned-card`, `inbox-learned-card-open`, `inbox-learned-card-dismiss`.
+//
+
+import SwiftUI
+
+/// The places usually chosen, with the names they go by now; a rule whose place is gone says so.
+@MainActor
+private func placeName(_ rule: DestinationRule, _ containers: [DestinationContainer]) -> String {
+    InboxDestinationText.title(rule.choice, name: containers.first { $0.id == rule.choice.id }?.name)
+}
+
+/// Sections at the top of the Learned Rules list.
+struct InboxLearnedSections: View {
+    var store: InboxStore = .shared
+
+    @State private var settings = InboxSettingsModel()
+    @State private var rules: [DestinationRule] = []
+    @State private var containers: [DestinationContainer] = []
+
+    var body: some View {
+        Section {
+            Toggle("Let ClearList File by Itself", isOn: Binding(
+                get: { settings.settings.autoFile },
+                set: { on in Task { await settings.setAutoFile(on) } }))
+                .disabled(!settings.isLoaded || settings.isSaving || !settings.settings.autoFileAvailable)
+                .accessibilityIdentifier("inbox-learned-auto")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                if settings.isLoaded { Text(InboxLearnedText.approvalNote(filesByItself: settings.settings.autoFile)) }
+                if let message = settings.message { Text(message).foregroundStyle(Color.warningText) }
+            }
+            .accessibilityIdentifier("inbox-learned-auto-note")
+        }
+        .styledRow()
+        .task {
+            reload()
+            await settings.load()
+        }
+        if !rules.isEmpty {
+            Section {
+                ForEach(rules, id: \.key) { rule in
+                    VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(InboxLearnedText.scope(rule.key)).appFont(size: 17, weight: .semibold)
+                            Text(placeName(rule, containers)).appFont(size: 15)
+                            Text(InboxLearnedText.reason(rule)).appFont(size: 13).foregroundStyle(.secondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("inbox-learned-place-\(rule.key)")
+                        Button("Forget", role: .destructive) { forget(rule) }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Forget \(InboxLearnedText.scope(rule.key))")
+                            .accessibilityIdentifier("inbox-learned-forget-\(rule.key)")
+                    }
+                    .padding(.vertical, 4)
+                }
+            } header: {
+                StyleSectionTitle(title: "Places You Usually Choose")
+            } footer: {
+                Text("Kept only on this iPhone. They are suggested, never filed without you.")
+            }
+            .styledRow()
+        }
+    }
+
+    private func reload() {
+        rules = DestinationLearning.rules(store.learning.state, today: InboxLearningStore.today())
+        containers = store.places().containers
+    }
+
+    private func forget(_ rule: DestinationRule) {
+        store.learning.save(DestinationLearning.reset(store.learning.state, key: rule.key))
+        reload()
+        AccessibilityNotification.Announcement("Forgotten").post()
+    }
+}
+
+/// "What I learned", in the inbox: only when there is something new, and at most weekly.
+struct InboxLearnedCardSection: View {
+    let news: [DestinationRule]
+    let store: InboxStore
+    let dismiss: () -> Void
+
+    var body: some View {
+        if !news.isEmpty {
+            let containers = store.places().containers
+            Section {
+                ForEach(news.prefix(3), id: \.key) { rule in
+                    Text("\(InboxLearnedText.scope(rule.key)): \(placeName(rule, containers))")
+                        .appFont(size: 15)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if news.count > 3 { Text("And \(news.count - 3) more").appFont(size: 13).foregroundStyle(.secondary) }
+                NavigationLink {
+                    InboxRulesView()
+                } label: {
+                    Label("See What I've Learned", systemImage: "wand.and.stars")
+                }
+                .accessibilityIdentifier("inbox-learned-card-open")
+                Button("Dismiss", action: dismiss)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("inbox-learned-card-dismiss")
+            } header: {
+                StyleSectionTitle(title: "What I Learned")
+            }
+            .accessibilityIdentifier("inbox-learned-card")
+            .styledRow()
+        }
+    }
+}

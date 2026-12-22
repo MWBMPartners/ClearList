@@ -64,9 +64,10 @@ struct InboxChooserView<Extra: View>: View {
                         .accessibilityIdentifier("inbox-asked-again-\(id)")
                 }
                 if let shown = picked?.destination ?? model.suggestion?.destination { card(shown, model) }
-                AdaptiveButtons {
-                    primary(model)
-                    extra
+                // Two rows at most when they don't fit on one, so a second item isn't pushed far down.
+                VStack(alignment: .leading, spacing: 8) {
+                    AdaptiveButtons { primary(model) }
+                    AdaptiveButtons { extra }
                 }
                 .disabled(working)
             } else {
@@ -118,6 +119,7 @@ struct InboxChooserView<Extra: View>: View {
         let suggested = picked == nil
         let reason = suggested ? InboxDestinationText.oneReason(match: action.match, ruleNote: ruleNote,
                                                                 suggestion: model.suggestion, shape: model.shape) : nil
+        let basis = suggested ? basisWords(destination, model) : nil
         return VStack(alignment: .leading, spacing: 4) {
             Label(suggested ? "Suggested" : "Your choice", systemImage: suggested ? "sparkles" : "checkmark.circle")
                 .appFont(size: 12, weight: .semibold)
@@ -126,6 +128,7 @@ struct InboxChooserView<Extra: View>: View {
                 .appFont(size: 17, weight: .semibold)
                 .fixedSize(horizontal: false, vertical: true)
             if let reason { note(reason).accessibilityIdentifier("inbox-reason-\(id)") }
+            if let basis { note(InboxBasisText.line(basis)).accessibilityIdentifier("inbox-basis-\(id)") }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,6 +138,23 @@ struct InboxChooserView<Extra: View>: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("inbox-suggestion-\(id)")
+    }
+
+    /// The item's own words the shown reason rests on.
+    private func basisWords(_ destination: Destination, _ model: InboxChoiceModel) -> String? {
+        guard let suggestion = model.suggestion, suggestion.destination == destination else { return nil }
+        let match = action.match
+        let origin = match?["rule"]?["origin"]?.string
+        // The same order as the one reason shown (`oneReason`).
+        let ruled = (origin == "explicit" || (origin == "learned" && suggestion.reason != "learned")) && ruleNote != nil
+        let plan = action.plansPayload["plans"]?.array?.first
+        let start = model.details?.shapeInput?.start
+        let provider = model.details?.provider.map(InboxDestinationText.providerName)
+        return InboxBasisText.words(InboxBasisInput(
+            reason: ruled ? "rule" : suggestion.reason, by: suggestion.by, field: suggestion.field,
+            title: plan?["title"]?.string ?? action.payload["title"]?.string, place: plan?["place"]?.string,
+            sender: provider ?? store.sender(of: action),
+            date: start?.date.flatMap(InboxDestinationText.day), time: start?.time, ruleLabel: match?["rule"]?["label"]?.string))
     }
 
     @ViewBuilder

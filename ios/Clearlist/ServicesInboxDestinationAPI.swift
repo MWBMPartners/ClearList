@@ -140,7 +140,21 @@ nonisolated struct InboxLearningStore: @unchecked Sendable {
     }
 
     /// Today as `DestinationLearning` counts days.
+    private var seenKey: String { "clearlist.inbox.learnedCard.\(scope)" }
+
+    /// What the "What I learned" card has said.
+    var seen: InboxLearnedSeen {
+        defaults.data(forKey: seenKey).flatMap { try? JSONDecoder().decode(InboxLearnedSeen.self, from: $0) } ?? InboxLearnedSeen()
+    }
+
+    func save(_ seen: InboxLearnedSeen) {
+        if let data = try? JSONEncoder().encode(seen) { defaults.set(data, forKey: seenKey) }
+    }
+
     static func today(_ now: Date = Date()) -> Int { CivilDate.day(TripTime.localDate(now, zone: .autoupdatingCurrent)) ?? 0 }
 
-    static func removeAll(scope: String, defaults: UserDefaults) { defaults.removeObject(forKey: "clearlist.inbox.learning.\(scope)") }
+    static func removeAll(scope: String, defaults: UserDefaults) {
+        defaults.removeObject(forKey: "clearlist.inbox.learning.\(scope)")
+        defaults.removeObject(forKey: "clearlist.inbox.learnedCard.\(scope)")
+    }
 }

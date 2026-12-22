@@ -110,6 +110,9 @@ struct ContentView: View {
             }
             .modifier(V2ShellModifier(isV2: isV2, selectedTab: $selectedTab, showInsights: $showInsights))
         }
+        .overlay(alignment: .bottom) {
+            if isV2 { InboxFiledNoticeView(store: InboxStore.shared).padding(.bottom, 72) }
+        }
         .cookingCover($cooking)
         .onChange(of: isV2) {
             if isV2 { CookingEngine.shared.restore() } else { CookingEngine.shared.turnedOff() }

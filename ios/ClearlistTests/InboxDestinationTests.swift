@@ -324,6 +324,9 @@ private struct Concert {
         #expect(rig.server.rows[id]?.state == "applied")
         #expect(rig.server.rows[id]?.applied?.keys.sorted() == [concert.plan.uuidString.lowercased()])
         #expect(rig.phone.all(ClearList.self).count == 1, "no trip was made on the side")
+        #expect(rig.store.filed?.place == "Days Out" && rig.store.canUndoFiled)
+        await rig.store.undoFiled()
+        #expect(rig.store.filed?.note == "Undone" && rig.items.isEmpty, "one tap takes it back, and says so")
     }
 
     @Test func aGroupTakesItsMostRecentListOrTheOnePicked() async throws {
@@ -634,6 +637,44 @@ private struct Concert {
         rig.server.onCall = { [phone = rig.phone] name in if name == "inbox_choose" { phone.account = "bob" } }
         _ = await rig.store.choose(action, place(list, "list"))
         #expect(rig.items.isEmpty && rig.server.count("inbox_ack_choice") == 0 && rig.learned.entries.isEmpty)
+    }
+
+    // MARK: Bookings and the filed notice (G8, G1)
+
+    @Test func aFiledBookingKeepsItsCancelByDateAndSaysWhereItWent() async throws {
+        let rig = try Rig()
+        let list = rig.list("Days Out")
+        let concert = Concert()
+        var details = try #require(concert.details.foundation as? [String: Any])
+        details["cancel_by"] = "2027-03-10 18:00 Europe/London"
+        let decoded = try JSONDecoder().decode(InboxJSON.self, from: JSONSerialization.data(withJSONObject: details))
+        let id = rig.server.add("trip.add_plans", concert.payload, apply: concert.apply, details: decoded)
+        await rig.store.refresh()
+        _ = await rig.store.choose(rig.action(id), place(list, "list"))
+        let item = try #require(rig.items.first)
+        #expect(item.cancelByText == "2027-03-10 18:00 Europe/London")
+        #expect(item.bookingSaid?.facts.title == "The Lanterns" && item.bookingSaid?.facts.cancelBy == item.cancelByText)
+    }
+
+    @Test func aChangedConfirmationAsksAboutTheBookingAlreadyOnATrip() async throws {
+        let rig = try Rig()
+        let trip = rig.phone.makeTrip("Leeds", place: "Leeds", from: "2027-03-11", to: "2027-03-14")
+        let first = Concert()
+        let a = first.add(to: rig.server)
+        await rig.store.refresh()
+        _ = await rig.store.choose(rig.action(a), place(trip, "trip"))
+        #expect(rig.store.bookingRequest(for: rig.action(a)) == nil, "a filed action asks nothing")
+
+        let second = Concert()
+        var details = try #require(second.details.foundation as? [String: Any])
+        details["facts"] = [["plan": second.plan.uuidString.lowercased(), "type": "concert", "title": "The Lanterns", "reference": "LN-204",
+                             "startDate": "2027-03-12", "startTime": "20:30", "startZone": "Europe/London"]]
+        let decoded = try JSONDecoder().decode(InboxJSON.self, from: JSONSerialization.data(withJSONObject: details))
+        let b = rig.server.add("trip.add_plans", second.payload, apply: second.apply, details: decoded)
+        await rig.store.refresh()
+        let request = rig.store.bookingRequest(for: rig.action(b))
+        #expect(request?.itemID == first.plan && request?.rootID == trip.id)
+        #expect(rig.items.count == 1, "asking writes nothing")
     }
 
     // MARK: Learning

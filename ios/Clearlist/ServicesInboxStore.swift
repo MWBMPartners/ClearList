@@ -45,6 +45,16 @@ enum InboxDecisionOutcome: Equatable {
     case failed(InboxAPIError)
 }
 
+/// Something just filed, and where.
+nonisolated struct InboxFiledNotice: Equatable, Sendable {
+    var action: UUID
+    var place: String
+    /// Goes up with each new thing to say.
+    var serial: Int
+    /// What became of Undo.
+    var note: String?
+}
+
 /// One line of the inbox: a server import with its live actions, or an item still on this device.
 nonisolated struct InboxRow: Identifiable, Equatable, Sendable {
     /// The import id, or the outbox item id for an item the server hasn't confirmed.
@@ -98,6 +108,10 @@ final class InboxStore {
     private(set) var canChoose = false
     /// The level set for each item type (§15.5); empty until read, or where choosing is off.
     private(set) var levels: [String: String] = [:]
+    /// ClearList V2: what was just filed, for "Added to … · Undo" on whichever screen the person is on.
+    private(set) var filed: InboxFiledNotice?
+    /// The inbox sheet covers the app, so it shows the notice itself and the app's copy waits.
+    var isSheetOpen = false
 
     // MARK: Dependencies
 
@@ -166,6 +180,7 @@ final class InboxStore {
         self.drainOutbox = drain
         self.waitForUploads = waitForUploads
         self.pageSize = pageSize
+        self.applier.bookingStamp = { [weak self] id in self?.bookingStamp(planID: id) }
     }
 
     // MARK: Lifecycle
@@ -265,6 +280,7 @@ final class InboxStore {
         lastError = nil
         canChoose = false
         levels = [:]
+        filed = nil
         v2Missing = false
         contract = 1
         inFlight = []
@@ -378,8 +394,9 @@ final class InboxStore {
         var changed = false
         for result in results {
             if let reply = result.reply { absorb(reply, scope: account); changed = true }
-            if case .applied(_, _, _, let suggestions) = result.outcome, !suggestions.isEmpty {
-                suggestionsByAction[result.actionID] = suggestions
+            if case .applied(let created, _, _, let suggestions) = result.outcome {
+                if !suggestions.isEmpty { suggestionsByAction[result.actionID] = suggestions }
+                if created > 0 { noteFiled(result.actionID) }
             }
         }
         // `process` compensated the undone actions this device had applied; what it kept is the person's to see.
@@ -401,6 +418,7 @@ final class InboxStore {
         actions[action.id] = action
         if var row = reply.import {
             if row.details == nil { row.details = imports[row.id]?.details }
+            if row.booking == nil { row.booking = imports[row.id]?.booking }
             imports[row.id] = row
         }
         if let unresolved = reply.unresolved { serverUnresolved = unresolved }
@@ -528,6 +546,7 @@ final class InboxStore {
             default:
                 break
             }
+            if case .applied(let created, _, _, _) = result.outcome, created > 0 { noteFiled(id) }
             if !destination.calendar { learn(row, destination, scope: account) }
         }
         let drafts = destination.calendar ? calendarDrafts(for: actions[id] ?? row) : []
@@ -696,6 +715,112 @@ final class InboxStore {
             return InboxSheetModel.message(for: .stale) ?? ""
         default: return InboxSheetModel.message(for: .failed(error)) ?? "ClearList couldn't do that. Try again."
         }
+    }
+
+    // MARK: Just filed (V2 G8)
+
+    private static let addingKinds: Set<String> = ["trip.add_plans", "receipt.create", "recipe.create", "list.add_link",
+                                                  "list.add_items", "expense.create", "bill.draft_split"]
+
+    /// Says where an item went, once its records are here. Only with ClearList V2 on.
+    private func noteFiled(_ id: UUID) {
+        guard destinationsOn(), var action = actions[id], Self.addingKinds.contains(action.kind) else { return }
+        // Filed here even while the server hasn't heard yet.
+        action.state = "applied"
+        let context = applier.contextProvider()
+        let place: String?
+        switch InboxDestination.resolve(action, in: context) {
+        case .list(let list):
+            place = (try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == list })))?.first?.name
+        case .receipt: place = "Receipts"
+        case .recipe: place = "Recipes"
+        case nil: place = ["expense.create", "bill.draft_split"].contains(action.kind) ? "Bills" : nil
+        }
+        guard let place else { return }
+        filed = InboxFiledNotice(action: id, place: place, serial: (filed?.serial ?? 0) + 1)
+        if action.kind == "trip.add_plans" {
+            Task { await NotificationService.shared.refreshDueReminders(in: context) }
+        }
+    }
+
+    /// Undo from the notice is offered only while the server would take it.
+    var canUndoFiled: Bool { filed.flatMap { actions[$0.action] }.map(InboxSheetModel.canUndo) ?? false }
+
+    func dismissFiled() { filed = nil }
+
+    func undoFiled() async {
+        guard var notice = filed, let action = actions[notice.action] else { return }
+        let outcome = await undo(action)
+        notice.serial += 1
+        if let message = InboxSheetModel.message(for: outcome) { notice.note = message }
+        else if let kept = keptByUndo[action.id], !kept.isEmpty { notice.note = InboxSheetModel.keptNote(count: kept.count) }
+        else { notice.note = "Undone" }
+        filed = notice
+    }
+
+    // MARK: Bookings (V2 G1)
+
+    private func bookingStamp(planID: UUID) -> InboxBooking.Stamp? {
+        guard destinationsOn() else { return nil }
+        let id = planID.uuidString.lowercased()
+        for action in actions.values where action.kind == "trip.add_plans" {
+            let ids = action.plansPayload["new_ids"]?["plans"]?.array?.map { $0.string?.lowercased() } ?? []
+            guard let index = ids.firstIndex(of: id), let details = InboxDetails(imports[action.importID]?.details) else { continue }
+            return InboxBooking.stamp(planID: id, isFirst: index == 0, facts: details.facts, cancelBy: details.cancelBy,
+                                      zoneAssumed: details.cancelByZoneAssumed, sentAt: details.sentAt)
+        }
+        return nil
+    }
+
+    /// The Booking Changes sheet for a proposed confirmation about a booking already on a trip; nil when there is
+    /// nothing to ask. Nothing is written by asking.
+    func bookingRequest(for action: InboxActionRow) -> BookingChangeRequest? {
+        guard destinationsOn(), action.state == "proposed",
+              ["trip.add_plans", "trip.update_plans", "trip.cancel_plans"].contains(action.kind),
+              let row = imports[action.importID], let details = InboxDetails(row.details) else { return nil }
+        let lists = (try? applier.contextProvider().fetch(FetchDescriptor<ClearList>())) ?? []
+        // Plans on a trip this account sees.
+        let plans = lists.filter { list in
+            !list.isDeleted && list.isVisible(in: action.accountScope)
+                && lists.first { $0.id == list.treeRootID }?.isItinerary == true
+        }.flatMap(TripPlanEdits.plans(of:))
+
+        let booking = row.booking
+        let saidAt = (booking?["sent_at"]?.string ?? booking?["captured_at"]?.string).flatMap(InboxPayloads.timestamp).map(TripTime.epoch)
+        var candidates: [(item: ListItem, said: BookingSaid?)] = (booking?["plans"]?.array ?? []).compactMap { leg in
+            guard let item = plans.first(where: { $0.id.uuidString.lowercased() == leg["plan"]?.string?.lowercased() }),
+                  let data = try? JSONEncoder().encode(leg["said"] ?? .null),
+                  let facts = try? JSONDecoder().decode(BookingFacts.self, from: data) else { return nil }
+            // What this device was last shown, when that is newer than what the server holds.
+            let newer = item.bookingSaid.map { ($0.sentAt ?? 0) > (saidAt ?? 0) } ?? false
+            return (item, newer ? nil : BookingSaid(facts: facts, sentAt: saidAt))
+        }
+        if candidates.isEmpty {
+            // Booked another way: the same reference.
+            let refs = Set(details.facts.compactMap { BookingChange.key($0.facts.reference) })
+            candidates = plans.filter { BookingChange.key($0.bookingRef).map(refs.contains) ?? false }.map { ($0, nil) }
+        }
+
+        let cancels = details.cancels || action.kind == "trip.cancel_plans"
+        var requests: [BookingChangeRequest] = []
+        var inputs: [BookingPlanInput] = []
+        for candidate in candidates {
+            let item = TripBookingEdits.checkIn(for: candidate.item, in: lists)
+            guard let stop = item.list else { continue }
+            var messages = details.facts.map(\.facts)
+            // A cancellation may print no more than the booking it cancels.
+            if messages.isEmpty, cancels, let said = candidate.said ?? item.bookingSaid { messages = [said.facts] }
+            for (index, var facts) in messages.enumerated() {
+                if index == 0 { facts.cancelBy = facts.cancelBy ?? CancelBy(details.cancelBy)?.text }
+                let request = BookingChangeRequest(rootID: stop.treeRootID, itemID: item.id, captured: facts, sentAt: details.sentAt,
+                                                   said: candidate.said, cancels: cancels,
+                                                   zoneAssumed: details.cancelByZoneAssumed)
+                requests.append(request)
+                inputs.append(TripBookingEdits.input(item, captured: facts, sentAt: details.sentAt, said: candidate.said,
+                                                     cancels: cancels, zoneAssumed: details.cancelByZoneAssumed, in: lists))
+            }
+        }
+        return InboxBooking.offer(inputs).map { requests[$0] }
     }
 
     // MARK: Outbox

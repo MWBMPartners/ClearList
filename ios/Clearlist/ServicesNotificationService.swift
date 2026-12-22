@@ -168,7 +168,7 @@ final class NotificationService {
 
         // Build requests on the main actor (model access), then add them
         // concurrently — each `add` is an async IPC round-trip to usernotificationd.
-        let requests: [UNNotificationRequest] = upcoming.compactMap { item in
+        var requests: [UNNotificationRequest] = upcoming.compactMap { item in
             guard let due = item.dueDate, let list = item.list else { return nil }
             let content = UNMutableNotificationContent()
             content.title = "⏰ \(item.emoji) \(item.name)"
@@ -180,10 +180,41 @@ final class NotificationService {
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             return UNNotificationRequest(identifier: Self.duePrefix + item.id.uuidString, content: content, trigger: trigger)
         }
+        if V2Flags.shell() {
+            let cancelBy = cancelByRequests(in: context, now: now, myUserID: me)
+            // The soonest of both fit under the ceiling.
+            requests = Array((requests + cancelBy).sorted { Self.fireDate($0) < Self.fireDate($1) }.prefix(room))
+        }
         await withTaskGroup(of: Void.self) { group in
             for request in requests {
                 group.addTask { try? await self.center.add(request) }
             }
+        }
+    }
+
+    private static func fireDate(_ request: UNNotificationRequest) -> Date {
+        (request.trigger as? UNCalendarNotificationTrigger).flatMap { Calendar.current.date(from: $0.dateComponents) } ?? .distantFuture
+    }
+
+    /// ClearList V2: a reminder before each booking's cancel-by date (`CancelByReminder`). Under the due reminders'
+    /// prefix, so the same sweep clears them.
+    private func cancelByRequests(in context: ModelContext, now: Date, myUserID: String?) -> [UNNotificationRequest] {
+        let descriptor = FetchDescriptor<ListItem>(predicate: #Predicate { $0.isChecked == false && $0.cancelByText != nil })
+        return ListViewSafety.uniqueByID((try? context.fetch(descriptor)) ?? []).compactMap { item in
+            guard !item.isCrossedOut, let list = item.list, !list.isTemplate, list.isVisibleToCurrentAccount,
+                  !list.isSharedRemotely || item.assigneeKey == nil
+                    || (myUserID != nil && item.assignedToUserID?.lowercased() == myUserID?.lowercased()),
+                  let at = CancelByReminder.fireAt(item.cancelByText, now: TripTime.epoch(now)),
+                  let when = TripHubText.cancelBy(item.cancelByText, now: at) else { return nil }
+            let content = UNMutableNotificationContent()
+            content.title = "⏰ \(item.name)"
+            content.body = "\(when) · \(list.name)"
+            content.sound = .default
+            content.userInfo = ["listID": list.treeRootID.uuidString]
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute],
+                                                        from: Date(timeIntervalSince1970: TimeInterval(at)))
+            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            return UNNotificationRequest(identifier: Self.duePrefix + "cancelby." + item.id.uuidString, content: content, trigger: trigger)
         }
     }
 
