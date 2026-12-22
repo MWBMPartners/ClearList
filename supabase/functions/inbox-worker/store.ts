@@ -8,6 +8,7 @@ import type { ItemDetails, VisibleTrip } from "../_shared/inbox/details.ts";
 import type { EntityView, ReconcileRecord, RefKey } from "../_shared/inbox/reconcile.ts";
 import type { GeneralSoFar } from "../_shared/inbox/router.ts";
 import type { Rule } from "../_shared/inbox/rules.ts";
+import type { SavedBefore } from "../_shared/inbox/same.ts";
 
 export interface RpcClient {
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
@@ -66,7 +67,7 @@ export type Loaded = {
   known_names?: string[];
 };
 
-export type { SavedBefore } from "../_shared/inbox/same.ts";
+export type { SavedBefore };
 export type Related = {
   id: string; status: string; content_hash: string; url: string | null; created_at: string; domain: string | null;
   draft: unknown; evidence: unknown; trip_id: string | null;
