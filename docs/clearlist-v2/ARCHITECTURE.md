@@ -252,7 +252,7 @@ As built (22 December, `_shared/inbox/understand.ts`, `router.ts`):
 - The second model's check runs only if one of the two calls is unused.
 - If the reader is paused or there is no money for it, the description stands.
 - A value whose quote is real but whose wording isn't in it is marked `guessed`. "Tomorrow" stays words, never a worked-out date.
-- Coordinates in the text are blanked before anything is sent on this path.
+- Coordinates in the text are blanked before anything is sent on this path: pairs, map-link markers, degrees and minutes, plus codes and three-word addresses. What a picture or a PDF shows can't be blanked, nor can a national grid reference or a pair with only two decimals and no label.
 - A link the phone read from a code is marked `code` by the phone; the server only says `printed` or `shared`.
 - Where a capture was started is kept in a table of its own, because released apps read every column of the imports table.
 - A capture started on an item proposes `item.set_details` for that item: each new detail beside the one it would replace. Nothing new gives an empty proposal that says so.

@@ -3714,7 +3714,7 @@ A JSON object of at most 16,384 bytes. Every key but `v` is optional; an empty o
 
 | Column | Holds | Refused by the server (`23514`) |
 | --- | --- | --- |
-| `list_items.facts` | `facts` (19.1), or null | not an object, `v` missing or under 1, over 16,384 bytes, a `source`, or a place with role `taken` |
+| `list_items.facts` | `facts` (19.1), or null | not an object, `v` missing or not a whole number from 1 to 999, over 16,384 bytes, values nested over 16 deep, a number of over 40 digits written out in full, a `source`, or a place with role `taken` |
 | `grocery_lists.purpose` | what the list is for, if the person wrote it, or null | empty, or over 280 characters |
 
 - Remove `source` and `taken` places from **every** row sent to the server, a backup included. They stay on the phone.
@@ -3722,6 +3722,7 @@ A JSON object of at most 16,384 bytes. Every key but `v` is optional; an empty o
 - Don't send either column until the migration is live (`PGRST204`). Everyone who can read the list can read both.
 - Released apps don't know the columns, never send them, and so keep them when they save a row.
 - The server never looks inside `facts` beyond these checks and 19.6's. A reader keeps the keys it doesn't know.
+- On a shared list anybody who can edit it can write any `facts` that pass these checks. An entry that doesn't follow 19.1 must be skipped, never fail the item or the list.
 
 ### 19.4 `inbox_state_v2`: what is new
 
@@ -3768,6 +3769,7 @@ A proposal to keep one thing as an ordinary item. Only `inbox_state_v2` lists it
 - **Always reviewed.** `policy` is `review` whatever the person's level is, and there is no level for it. The database refuses anything else.
 - **File it with `inbox_choose` (15.2) only.** `p_destination.kind` is `list`, `group`, `project`, `trip`, or **`keep`**, which has no `id`. `newTrip` and `calendar` are refused; `keep` is refused for every other kind of action. `inbox_claim_apply` answers `not_chosen`.
 - **Write one `list_items` row** with id `new_ids.item`, the title as its name, the note, and `facts` without `source`. Then `inbox_ack_choice` with that id. Undo is `inbox_undo`, as for any other item.
+- **Turned down:** once the capture's text has been deleted, a dismissed `item.save` or `item.set_details` keeps only `new_ids` in its payload. Show no card for it.
 - `p_payload` may change `title`, `note` and `facts`. A value the person changed gets `basis` `you`. A `taken` place is refused (`invalid_payload`): add it on the phone when the row is written.
 
 ### 19.6 `item.set_details`
@@ -3786,7 +3788,7 @@ Details to add to an item that exists: what a capture started on that item found
 | Key | Rules |
 | --- | --- |
 | `target.item` | The item. Never another one: a correction can't change it |
-| `target.checked` | true: the server saw the item, the person can change it, and `old` is what it held when this was made. **false: the server doesn't have it** (a personal item). `old` is then absent and the device works it out |
+| `target.checked` | true: the server saw the item, the person can change it, and `old` is what it held when this was made. **false: the device checks it.** The server doesn't have it, or it is on the person's own list, shared with nobody: the server's row is then only a backup the phone may be ahead of. `old` is absent and the device works it out |
 | `parts` | At most 45, each accepted or left by itself. `part` is `fields`, `dates`, `places`, `links` (one entry each, with its `id`), or `type`, `look`, `summary`, `concepts` (the whole value) |
 | `parts[].old` | What it would replace, or null for nothing. An entry that replaces another keeps its `id` |
 | `parts` empty | Nothing new was found, or nothing was recognised. Say so. The person can dismiss it, or add details by hand and send those as the parts |
@@ -3799,9 +3801,9 @@ Details to add to an item that exists: what a capture started on that item found
 | --- | --- |
 | `invalid_payload` | no `p_payload`, no parts, a part with no `old`, another item, a `taken` place |
 | `destination_unavailable` | the item is gone, no longer shared, or view only (`reason` as in 15.6) |
-| `stale_details` (`P0001`) | the item now holds something other than `old`; `details` is `{"parts": [index]}`. Nothing changed: read the item, show both values again, and send the new `old`. Checked for items the server has; for the others the device checks. Also when the item's `facts` have a newer `v` |
+| `stale_details` (`P0001`) | the item now holds something other than `old`; `details` is `{"parts": [index]}`. Nothing changed: read the item, show both values again, and send the new `old`. Checked for items on a shared list; for the others (`checked: false`) the device checks. Also when the item's `facts` have a newer `v` |
 
-Then write the accepted parts into the item's `facts`, all in one save, and call `inbox_ack_choice` with no ids.
+Then write the accepted parts into the item's `facts`, all in one save, and call `inbox_ack_choice` with no ids. **Look at the item again just before writing, above all after `inbox_resume`**, which can come days later on another device and checks access, not values: a part whose place now holds neither its `old` nor its `new` was changed by somebody meanwhile. Don't write that part, and show both values.
 
 **Undo** (`inbox_undo`) works from `apply.payload.parts`, on any device. For each part whose `new` is still what the item holds, put `old` back, or take the entry out when `old` is null. Leave a part that was changed since. If that leaves the item with no details, set `facts` to null. `undo.records` is true.
 

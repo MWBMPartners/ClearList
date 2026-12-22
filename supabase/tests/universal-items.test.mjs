@@ -277,3 +277,67 @@ test("the worker's look at the item a capture was started from: the owner's acce
   assert.equal(await look(owner, { kind: "list", id: L }), null);
   assert.equal(await look(owner), null);
 }));
+
+test("details nobody's phone could read back are refused: nested past counting, or numbers past what an app can hold", () => withDb(tripAiFixture, async (f) => {
+  const id = randomUUID();
+  await f.as(owner, "INSERT INTO list_items(id, list_id, user_id, name, added_by) VALUES ($1, $2, $3, 'Tile', 'Olive')", [id, L, owner]);
+  const put = (text) => f.as(editor, "UPDATE list_items SET facts = $1::jsonb WHERE id = $2 RETURNING facts", [text, id]);
+  const nested = (n, open, close) => `{"v": 1, "x": ${open.repeat(n)}1${close.repeat(n)}}`;
+  for (const [open, close] of [["[", "]"], ['{"a":', "}"]]) {
+    assert.equal((await put(nested(12, open, close))).length, 1);
+    for (const n of [20, 600]) await assert.rejects(put(nested(n, open, close)), (e) => e.code === "23514", `${n} ${open}`);
+  }
+  for (const number of ["1e400", "-1e400", "1e-400", `0.${"3".repeat(401)}`, "9".repeat(60)]) {
+    for (const bad of [`{"v": 1, "x": ${number}}`, `{"v": 1, "places": [{"id": "p1", "role": "event", "lat": ${number}}]}`]) await assert.rejects(put(bad), (e) => e.code === "23514", number.slice(0, 20));
+  }
+  for (const v of ["1.5", "1e30", "-1", "1000"]) await assert.rejects(put(`{"v": ${v}}`), (e) => e.code === "23514", v);
+  // Ordinary values, and long digits that are words, are kept.
+  const fine = { v: 1, places: [{ id: "p1", role: "event", lat: 51.50072919999999, lon: -0.00000012345678901234567, accuracy: 4.5 }],
+    fields: [{ id: "f1", label: 'A "quoted" \\ label', kind: "text", text: `${"7".repeat(400)} \\" ${"[".repeat(40)}`, basis: "printed" }, { id: "f2", label: "Price", kind: "money", minor: 1_000_000_000_000, currency: "JPY", basis: "you" }] };
+  assert.deepEqual((await put(JSON.stringify(fine)))[0].facts, fine);
+}));
+
+test("an item on the person's own list: the server's row is a backup, so the phone checks it, until the list is shared", () => withDb(inboxDeviceFixture, async (f) => {
+  await f.enable(DESTINATIONS_FLAG);
+  const list = randomUUID(), sub = randomUUID(), device = randomUUID(), stale = { ...FACTS.fields[0], text: "10 × 10 cm" };
+  await f.as(owner, "INSERT INTO grocery_lists(id, user_id, name, layout) VALUES ($1, $2, 'Weekend', 'itinerary')", [list, owner]);
+  await f.as(owner, "INSERT INTO grocery_lists(id, user_id, name, layout, parent_list_id, sort_order_in_parent) VALUES ($1, $2, 'Saturday', 'itinerary', $3, 0)", [sub, owner, list]);
+  for (const on of [list, sub]) {
+    const id = randomUUID();
+    await f.as(owner, "INSERT INTO list_items(id, list_id, user_id, name, added_by, facts) VALUES ($1, $2, $3, 'Tile', 'Olive', $4)", [id, on, owner, JSON.stringify({ v: 1, fields: [stale] })]);
+    const look = async (uid) => (await f.db.query("SELECT clearlist_inbox_item($1, $2) AS r", [uid, id])).rows[0].r;
+    assert.deepEqual(await look(owner), { state: "unknown", shared: false, facts: null });
+    assert.equal((await look(other)).state, "gone");
+    // The phone holds something newer than the backup, and says what it replaces.
+    const now = { ...stale, text: "15 × 15 cm", basis: "you" }, part = { part: "fields", new: FACTS.fields[0], old: now };
+    const { action } = await f.seedProposal(owner, { action: { kind: "item.set_details", payload: { new_ids: {}, target: { item: id, checked: false }, parts: [{ part: "fields", new: FACTS.fields[0] }] } } });
+    const r = await f.call(owner, "inbox_choose", { p_action: action.id, p_version: action.version, p_device: device,
+      p_destination: JSON.stringify({ calendar: false, kind: "item", id }), p_payload: JSON.stringify({ ...action.payload, parts: [part] }) });
+    assert.ok(r.ok, `${r.hint} ${r.detail}`);
+    assert.deepEqual([r.data.action.destination.checked, r.data.action.destination.shared], [false, false]);
+  }
+  await f.db.query("INSERT INTO list_shares(list_id, user_id, role) VALUES ($1, $2, 'editor')", [list, editor]);
+  const states = (await f.db.query("SELECT clearlist_inbox_item($1, id) AS r FROM list_items WHERE list_id = ANY ($2)", [owner, [list, sub]])).rows.map((x) => [x.r.state, x.r.shared, x.r.facts.fields]);
+  assert.deepEqual(states, [["ok", true, [stale]], ["ok", true, [stale]]]);
+}));
+
+test("when a capture's text goes, so do the words of what the person turned down; what was saved keeps its Undo", () => withDb(inboxDeviceFixture, async (f) => {
+  const { imp, action } = await f.seedProposal(owner, { action: { kind: "item.save", payload: save() } });
+  const add = (ordinal, over) => f.seedAction(imp, { ordinal, kind: "item.save", payload: save({ title: "Turned down" }), ...over });
+  const down = await add(1, {}), details = await add(2, { kind: "item.set_details", payload: { new_ids: {}, target: { item: randomUUID(), checked: true }, parts: [{ part: "fields", new: FACTS.fields[0], old: null }] } });
+  await f.db.query("UPDATE inbox_actions SET state = 'dismissed' WHERE id = ANY ($1)", [[down.id, details.id]]);
+  await f.db.query("UPDATE inbox_actions SET state = 'applied' WHERE id = $1", [action.id]);
+  await f.db.query("UPDATE inbox_imports SET status = 'filed', body_purged_at = now() WHERE id = $1", [imp.id]);
+  const left = async (a) => (await f.actionRow(a.id)).payload;
+  assert.deepEqual([await left(down), await left(details)], [{ new_ids: down.payload.new_ids }, { new_ids: {} }]);
+  assert.deepEqual(await left(action), action.payload);
+}));
+
+test("nothing is kept of a reading that ends after the capture's text has gone", () => withDb(queueFixture, async (f) => {
+  await f.open();
+  const { data } = await f.submit(owner, [textItem("Late words")]);
+  const [job] = await f.claim();
+  await f.db.query("UPDATE inbox_imports SET body_purged_at = now() WHERE id = $1", [data.imports[0].import_id]);
+  await f.must("inbox_worker_understand", { p_job: job.job_id, p_token: job.lease_token, p_key: { model: "m", prompt: "p", schema: "s", policy: "y" }, p_understanding: { helper: null, subjects: [] } });
+  assert.deepEqual((await f.db.query("SELECT * FROM inbox_understandings")).rows, []);
+}));
