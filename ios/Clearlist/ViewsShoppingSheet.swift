@@ -197,7 +197,7 @@ struct ShoppingSheet: View {
         let ticked = isTicked(entry)
         let detail = detail(entry)
         return Button {
-            if canTick(entry) { _ = flipped.remove(key(entry)) == nil ? flipped.insert(key(entry)).inserted : false }
+            if canTick(entry), flipped.remove(key(entry)) == nil { flipped.insert(key(entry)) }
         } label: {
             HStack(spacing: 12) {
                 if canTick(entry) {
@@ -221,8 +221,8 @@ struct ShoppingSheet: View {
         .accessibilityIdentifier("shopping-row-\(entry.name)")
     }
 
-    @ViewBuilder
-    private func notesSection(_ result: MealShopping.Result, _ theme: Theme) -> some View {
+    /// What the lines don't say: meals left out, amounts used as written, and what's known about diet.
+    private func notes(_ result: MealShopping.Result) -> [String] {
         var notes: [String] = []
         if !leftOut.isEmpty { notes.append("Not included, as there's no recipe you can open: \(leftOut.joined(separator: ", ")).") }
         let unscaled = result.unscaled.compactMap { names[$0] }
@@ -238,6 +238,12 @@ struct ShoppingSheet: View {
             }
         }
         if !unknown.isEmpty { notes.append("Dietary and allergen information is unknown for: \(unknown.joined(separator: ", ")).") }
+        return notes
+    }
+
+    @ViewBuilder
+    private func notesSection(_ result: MealShopping.Result, _ theme: Theme) -> some View {
+        let notes = notes(result)
         if !notes.isEmpty {
             Section {
                 ForEach(notes, id: \.self) { Text($0).appFont(size: 13).foregroundStyle(theme.textSecondary) }
