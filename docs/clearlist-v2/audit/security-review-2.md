@@ -47,7 +47,7 @@ I = `ios/Clearlist/`, D = `android/core/data/src/main/kotlin/com/mwbm/clearlist/
 
 ### F3. Low to medium: `ViewsRecipeImportSheet.swift:113` needs the capped loader
 
-**Yes, it does.** `AsyncImage` loads whatever address the page's own recipe data names, by itself, as soon as the page is read. The only check is that it is https (`ServicesRecipeImportService.swift`). There is no size or pixel cap, no public-host check, no recheck on redirects, and it uses the shared cookies and cache. V1 has the same line.
+**Yes, it does.** `AsyncImage` loads whatever address the page's own recipe data names, by itself, as soon as the page is read. The only check is that it is https (:112). There is no size or pixel cap, no public-host check, no recheck on redirects, and it uses the shared cookies and cache. V1 has the same line.
 
 **Example.** A recipe page names a picture of several hundred megabytes, or an https address on the home network. The app requests it without a tap.
 
