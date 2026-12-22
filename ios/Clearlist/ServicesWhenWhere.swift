@@ -98,6 +98,19 @@ struct DateReminderStore {
         var at: Int
     }
 
+    /// Another row has taken over from a deleted item: its choice and what has been delivered go with it.
+    func move(from old: UUID, to new: UUID) {
+        if let held = override(item: old) {
+            set(held, item: new)
+            set(nil, item: old)
+        }
+        var since = since
+        since[new.uuidString] = since.removeValue(forKey: old.uuidString)
+        self.since = since
+        let (was, now) = (ItemDates.prefix(item: old.uuidString.lowercased()), ItemDates.prefix(item: new.uuidString.lowercased()))
+        ledger = Dictionary(ledger.map { key, at in (key.hasPrefix(was) ? now + key.dropFirst(was.count) : key, at) }) { first, _ in first }
+    }
+
     var since: [String: Since] {
         get { decoded([String: Since].self, Self.sinceKey) ?? [:] }
         nonmutating set { encode(newValue.isEmpty ? nil : newValue, Self.sinceKey) }
@@ -108,6 +121,11 @@ struct DateReminderStore {
         get { decoded([String: Int].self, Self.ledgerKey) ?? [:] }
         nonmutating set { encode(newValue.isEmpty ? nil : newValue, Self.ledgerKey) }
     }
+}
+
+extension ListItem {
+    /// One item shown in several lists is one thing to be reminded of (`ItemPlaces`), under this id.
+    var reminderID: UUID { sameItemID ?? id }
 }
 
 /// An item's dates as they stand for this person.
@@ -122,8 +140,8 @@ enum ItemReminders {
               !list.isSharedRemotely || item.assigneeKey == nil
                 || (myUserID != nil && item.assignedToUserID?.lowercased() == myUserID?.lowercased())
         else { return [] }
-        return ItemDates.reminders(item: item.id.uuidString.lowercased(), facts: item.details,
-                                   settings: store.settings(list: list.treeRootID), override: store.override(item: item.id),
+        return ItemDates.reminders(item: item.reminderID.uuidString.lowercased(), facts: item.details,
+                                   settings: store.settings(list: list.treeRootID), override: store.override(item: item.reminderID),
                                    closed: item.isChecked || item.isCrossedOut, since: since, now: now, zone: zone)
     }
 
@@ -136,12 +154,21 @@ enum ItemReminders {
         let ledger = store.ledger
         var since = store.since, seen: [String: DateReminderStore.Since] = [:]
         var out: [(reminder: ItemReminder, request: UNNotificationRequest)] = []
-        for item in items {
-            guard let list = item.list else { continue }
-            let on = store.override(item: item.id)?.on ?? store.settings(list: list.treeRootID).on
-            guard on, item.factsJSON?.isEmpty == false else { continue }
-            let key = item.id.uuidString
-            let mark = ReminderPlan.mark(item.details, on: on)
+        // Once for each thing, however many lists show it. While the item itself is there, its own dates and settings
+        // decide; once it has gone, the oldest row that reminds speaks for the others.
+        let rows = Dictionary(grouping: items, by: \.reminderID)
+        for (thing, copies) in rows {
+            let main = copies.first { $0.id == thing } ?? (try? context.fetch(
+                FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == thing })))?.first
+            let candidates = main.flatMap { $0.isDeleted || $0.list == nil ? nil : [$0] }
+                ?? copies.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+            let override = store.override(item: thing)
+            guard let item = candidates.first(where: { item in
+                item.factsJSON?.isEmpty == false
+                    && item.list.map { override?.on ?? store.settings(list: $0.treeRootID).on } == true
+            }), let list = item.list else { continue }
+            let key = thing.uuidString
+            let mark = ReminderPlan.mark(item.details, on: true)
             let held = since[key].flatMap { $0.mark == mark ? $0 : nil } ?? .init(mark: mark, at: now)
             seen[key] = held
             var others: [Int] = []

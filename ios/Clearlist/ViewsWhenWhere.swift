@@ -34,10 +34,12 @@ struct ItemWhenWhere: View {
     var body: some View {
         let facts = item.details
         let dated = facts.dates.contains { date in date.role.map(ItemDates.roles.contains) ?? false && date.basis?.isFirm ?? false }
+        // A row that only shows another item has no reminder of its own: that item's page has it.
+        let shownElsewhere = item.sameItemID != nil && ItemPlaces.places(of: item, in: modelContext).keptIn != nil
         let findable = !readOnly && CapturePlace.taken(facts) != nil && !CapturePlace.isPlaced(facts)
-        if dated || findable {
+        if (dated && !shownElsewhere) || findable {
             VStack(alignment: .leading, spacing: 8) {
-                if dated { reminder(facts) }
+                if dated && !shownElsewhere { reminder(facts) }
                 if findable {
                     action("Find the Place…", "mappin.and.ellipse", "place-find") { finding = true }
                 }
@@ -63,7 +65,7 @@ struct ItemWhenWhere: View {
         }
         if let list = item.list, !item.isChecked, !item.isCrossedOut {
             let settings = store.settings(list: list.treeRootID)
-            let override = store.override(item: item.id)
+            let override = store.override(item: item.reminderID)
             let on = override?.on ?? settings.on
             let next = Self.next(item, facts, settings, override, now: now)
             if on {
@@ -85,7 +87,7 @@ struct ItemWhenWhere: View {
             }
             if override != nil {
                 action("Use the List's Setting", "arrow.uturn.backward", "reminder-as-list") {
-                    store.set(nil, item: item.id)
+                    store.set(nil, item: item.reminderID)
                     changed()
                 }
             }
@@ -103,7 +105,7 @@ struct ItemWhenWhere: View {
                              _ override: ReminderOverride?, now: Int) -> ItemReminder? {
         var trial = override ?? ReminderOverride()
         trial.on = true
-        return ItemDates.reminders(item: item.id.uuidString.lowercased(), facts: facts, settings: settings,
+        return ItemDates.reminders(item: item.reminderID.uuidString.lowercased(), facts: facts, settings: settings,
                                    override: trial, since: now, now: now, zone: .current).first
     }
 
@@ -122,16 +124,16 @@ struct ItemWhenWhere: View {
 
     private func accept() {
         let store = DateReminderStore()
-        var override = store.override(item: item.id) ?? ReminderOverride()
+        var override = store.override(item: item.reminderID) ?? ReminderOverride()
         override.on = true
-        store.set(override, item: item.id)
+        store.set(override, item: item.reminderID)
         changed()
     }
 
     private func changed() {
         revision += 1
         let context = modelContext
-        let wanted = DateReminderStore().override(item: item.id)?.on == true
+        let wanted = DateReminderStore().override(item: item.reminderID)?.on == true
         Task {
             if wanted { notificationsOff = await !NotificationService.shared.requestAuthorizationIfNeeded() }
             await NotificationService.shared.refreshDueReminders(in: context)
@@ -341,7 +343,7 @@ private struct ItemReminderSheet: View {
         .onAppear {
             guard !loaded, let list = item.list else { return }
             let store = DateReminderStore()
-            let settings = store.settings(list: list.treeRootID), override = store.override(item: item.id)
+            let settings = store.settings(list: list.treeRootID), override = store.override(item: item.reminderID)
             (days, time) = (override?.daysBefore ?? settings.daysBefore, override?.time ?? settings.time)
             on = override?.on ?? true
             loaded = true
@@ -350,11 +352,11 @@ private struct ItemReminderSheet: View {
 
     private func save() {
         let store = DateReminderStore()
-        var override = store.override(item: item.id) ?? ReminderOverride()
+        var override = store.override(item: item.reminderID) ?? ReminderOverride()
         override.on = on
         // What is off has no timing of its own to keep.
         (override.daysBefore, override.time) = on ? (days, time) : (nil, nil)
-        store.set(override, item: item.id)
+        store.set(override, item: item.reminderID)
         saved()
         dismiss()
     }

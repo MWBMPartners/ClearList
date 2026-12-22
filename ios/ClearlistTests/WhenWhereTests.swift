@@ -173,4 +173,73 @@ import UserNotifications
         #expect(item.factsJSON == facts)
         #expect(!item.isChecked && !item.isCrossedOut)
     }
+
+    /// The item on its own list, and a row for it on another, as `ItemPlaces.show` leaves them; reminders on for both.
+    private func inTwoLists(_ context: ModelContext, copyHasDates: Bool) -> (main: ListItem, copy: ListItem, store: DateReminderStore) {
+        let (list, main) = dated(context)
+        let other = ClearList(name: "Gifts", emoji: "🎁", listType: .general)
+        context.insert(other)
+        let copy = ListItem(name: "Voucher")
+        context.insert(copy)
+        other.items.append(copy)
+        copy.sameItemID = main.id
+        if copyHasDates { copy.factsJSON = main.factsJSON }
+        let store = DateReminderStore(defaults: defaults())
+        var settings = ReminderSettings()
+        settings.on = true
+        store.set(settings, list: list.id)
+        store.set(settings, list: other.id)
+        return (main, copy, store)
+    }
+
+    private func requests(_ context: ModelContext, _ store: DateReminderStore) -> [(reminder: ItemReminder, request: UNNotificationRequest)] {
+        ItemReminders.requests(in: context, now: now, zone: london, myUserID: nil, store: store)
+    }
+
+    @Test func anItemInTwoListsRemindsOnce() throws {
+        let context = try context()
+        let (main, _, store) = inTwoLists(context, copyHasDates: false)
+        let found = requests(context, store)
+        #expect(found.count == 1)
+        #expect(found.first?.reminder.id.hasPrefix(main.id.uuidString.lowercased()) == true)
+    }
+
+    @Test func aSharedCopyThatCarriesTheDatesDoesNotRemindAgain() throws {
+        let context = try context()
+        let (main, _, store) = inTwoLists(context, copyHasDates: true)
+        #expect(requests(context, store).count == 1)
+        // The item's own choice covers its copies.
+        var off = ReminderOverride()
+        off.on = false
+        store.set(off, item: main.id)
+        #expect(requests(context, store).isEmpty)
+    }
+
+    @Test func afterTheItemIsDeletedOneRowTakesOverAndRemindsOnce() throws {
+        let context = try context()
+        let (main, copy, store) = inTwoLists(context, copyHasDates: false)
+        let first = try #require(requests(context, store).first).reminder
+        // Delivered before the item was deleted.
+        store.ledger = [first.id: Int(now.timeIntervalSince1970) - 60]
+        ItemPlaces.handOver([main], in: context, reminders: store)
+        main.list?.removeItem(main)
+        context.delete(main)
+        #expect(copy.sameItemID == nil && copy.factsJSON != nil)
+        #expect(requests(context, store).isEmpty)
+        store.ledger = [:]
+        #expect(requests(context, store).count == 1)
+    }
+
+    @Test func copiesLeftWithoutTheirItemRemindOnceBetweenThem() throws {
+        let context = try context()
+        let (main, copy, store) = inTwoLists(context, copyHasDates: true)
+        let second = ListItem(name: "Voucher")
+        context.insert(second)
+        try #require(copy.list).items.append(second)
+        second.sameItemID = main.id
+        second.factsJSON = copy.factsJSON
+        main.list?.removeItem(main)
+        context.delete(main)
+        #expect(requests(context, store).count == 1)
+    }
 }
