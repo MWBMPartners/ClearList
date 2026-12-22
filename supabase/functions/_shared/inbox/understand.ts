@@ -14,7 +14,7 @@ import { incoming } from "../../trip-ai/sanitize.ts";
 import { EXTRACT_DOMAINS, type ExtractDomain, SENSITIVE_CLASSES, type SensitiveClass } from "./adapter.ts";
 import { type Basis, DATE_ROLES, EXACT, type FactDate, type FactField, type FactLink, type FactPlace, type FactsSource, type ItemFacts, LOOKS, REPEAT_UNITS, type When } from "./facts.ts";
 import { norm } from "./prompts.ts";
-import { amountAt, clockIn, currencyIn, dayIn, monthOrYearIn, namesMonth, otherWeekday, plainDigits, type Setting, signFits } from "./printed.ts";
+import { amountAt, clockIn, currencyIn, dayIn, monthOrYearIn, namesMonth, otherWeekday, plainDigits, printsDate, type Setting, signFits } from "./printed.ts";
 import { amountInQuote, ianaZone, SUBJECT_ACTIONS } from "./schemas.ts";
 
 export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][]; belongs?: string[] };
@@ -191,7 +191,7 @@ class Reader {
     if (!q || raw.basis === "guessed") return null;
     if (kind === "date") {
       const when = this.when(raw.value, "", "", "", q.check);
-      return when && { id, label, kind, ...when, ...this.dated(when, q) };
+      return when ? { id, label, kind, ...when, ...this.dated(when, q) } : this.unread(raw.said, label, id);
     }
     const value = typeof raw.value === "string" ? raw.value.trim() : "";
     const digits = /^(-?)(\d{1,12})(?:\.(\d{1,6}))?$/.exec(value);
@@ -221,6 +221,13 @@ class Reader {
       return minor > MAX_MINOR ? null : { id, label, kind, minor: Number(minor), currency, ...(per ? { per } : {}), ...this.known(q) };
     }
     return null;
+  }
+
+  /** A date printed in a way nothing here can read: its words, as the content has them, so that it isn't lost. Nothing acts on
+   *  words. Null when there is no number in them, nothing to compare them with, or they print another date than the reply's. */
+  unread(said: unknown, label: string, id: string): FactField | null {
+    const text = this.ctx.haystack === null ? null : this.words(said, BOUNDS.text, label);
+    return text !== null && /\p{Nd}/u.test(text) && this.printed(text) && !printsDate(text) ? { id, label, kind: "text", text, basis: "printed" } : null;
   }
 
   date(raw: Record<string, unknown>, id: string): FactDate | null {
@@ -326,8 +333,9 @@ function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | 
   const r = new Reader(ctx);
   const title = r.words(raw.title, BOUNDS.title), type = r.words(raw.type, BOUNDS.type), summary = r.words(raw.summary, BOUNDS.summary);
   const concepts = phrases(r, raw.concepts, BOUNDS.concepts, BOUNDS.concept);
-  const fields = entries(raw.fields, BOUNDS.fields, "f", (f, id) => r.field(f, id));
-  const dates = entries(raw.dates, BOUNDS.dates, "d", (d, id) => r.date(d, id)), places = entries(raw.places, BOUNDS.places, "p", (p, id) => r.place(p, id));
+  const lost: Record<string, unknown>[] = [];
+  const dates = entries(raw.dates, BOUNDS.dates, "d", (d, id) => r.date(d, id) ?? (d.basis === "printed" && lost.push(d), null)), places = entries(raw.places, BOUNDS.places, "p", (p, id) => r.place(p, id));
+  const fields = entries([...strings(raw.fields), ...lost], BOUNDS.fields, "f", (f, id) => lost.includes(f) ? r.unread(f.said, "Date", id) : r.field(f, id));
   // Nothing says what it is and nothing in it held: it wasn't recognised. A name the reply made up for that ("a blurred
   // picture") doesn't change it.
   if (type === null && (title === null || !r.printed(title)) && fields.length + dates.length + places.length === 0) return null;

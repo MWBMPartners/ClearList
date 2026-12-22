@@ -200,6 +200,17 @@ test("a time printed with a date that has no year stands beside it", () => {
   assert.equal(oneDate("--10-09T18:45", "9 October 2027, 18:45"), undefined);
 });
 
+test("a country's own month names are read, and a date nobody here can read keeps its words", () => {
+  const read = (start, said, basis = "printed") => kept(`Kiln club\n${said}`, reply([subject({ type: "note", dates: [{ role: "renews", start, end: "", zone: "", repeats: "", basis, said }] })])).understanding.subjects[0].facts;
+  for (const [start, said] of [["2027-01-24", "24. Jänner 2027"], ["2027-08-09", "9 أوت 2027"], ["2027-08-09", "9 غشت 2027"], ["2027-01-24", "24 كانون الثاني 2027"]]) assert.equal(read(start, said).dates?.[0].start, start, said);
+  // Words this can't read stay as words, which nothing acts on; a guess, or a reading its own words contradict, is still dropped.
+  const [f] = read("2027-05-03", "3 Thrimidge 2027").fields;
+  assert.deepEqual([f.kind, f.text, f.basis], ["text", "3 Thrimidge 2027", "printed"]);
+  assert.equal(read("2027-05-03", "3 Thrimidge 2027").dates, undefined);
+  assert.equal(read("2027-05-03", "3 Thrimidge 2027", "guessed").fields, undefined);
+  assert.equal(read("2027-08-01", "2 August 2027").fields, undefined);
+});
+
 test("an amount is never lost for want of its currency, and nobody guesses whose money it is", () => {
   const price = (unit, quote, { more = "", country, value = "31.80", per = "", ...ctx } = {}) => {
     const [f] = kept(`Loft ladder\n${quote}\n${more}`, reply([subject({ type: "note", fields: [field("Price", value, quote, { kind: "money", unit, per })] })], country ? { country } : {}), ctx).understanding.subjects[0].facts.fields ?? [];

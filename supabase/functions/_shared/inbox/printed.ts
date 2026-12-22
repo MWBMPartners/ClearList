@@ -32,6 +32,9 @@ export const plainDigits = (raw: string): string =>
 const LETTERS = Array.from("abcdefghijklmnopqrstuvwxyz");
 /** Every language with a two-letter code that the runtime has dates for. */
 const languages = lazy(() => Intl.DateTimeFormat.supportedLocalesOf(LETTERS.flatMap((a) => LETTERS.map((b) => a + b))));
+/** Countries that say months in other words than their language does elsewhere ("Jänner"): the languages alone don't give those.
+ *  One for each set of words; found by comparing every language in every country, which takes too long to do while reading. */
+const elsewhere = lazy(() => Intl.DateTimeFormat.supportedLocalesOf(["ar-DZ", "ar-LB", "ar-MA", "ar-MR", "bn-IN", "de-AT", "fa-AF", "fr-CA", "kk-CN", "pa-PK", "sd-IN", "uz-AF"]));
 const formatter = (locale: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", calendar: "gregory", ...options });
 const language = (locale: string) => locale.split(/[_-]/)[0].toLowerCase();
 
@@ -40,10 +43,11 @@ type Words = Map<string, Map<number, Set<string>>>;
 /** The words `options` give for `part` on each of `days`, alone and beside a day (many languages inflect the month there). */
 function wordsOf(part: "month" | "weekday", days: number[], styles: readonly ("long" | "short")[] = ["long", "short"]): Words {
   const out: Words = new Map();
-  for (const lang of languages()) {
+  for (const locale of [...languages(), ...(part === "month" ? elsewhere() : [])]) {
+    const lang = language(locale);
     for (const style of styles) {
       for (const beside of [{}, { day: "numeric" }] as const) {
-        const f = formatter(lang, { [part]: style, ...beside });
+        const f = formatter(locale, { [part]: style, ...beside });
         days.forEach((day, i) => {
           const word = plainDigits(f.formatToParts(day).find((p) => p.type === part)?.value ?? "").replace(/\.$/, "");
           if (!/\p{L}/u.test(word)) return;
@@ -183,6 +187,9 @@ function namedMonth(m: number, q: string, s: Setting): { others: number[] } | nu
 
 /** Whether `q` (`plainDigits`) names a month in any language. */
 export const namesMonth = (q: string): boolean => mentions(q, months()).length + cutShort(q).filter((means) => means.size > 0).length > 0;
+
+/** Whether `quote` prints a day or a month in a way this file can read. */
+export const printsDate = (quote: string): boolean => { const q = plainDigits(quote); return namesMonth(q) || numbers(q).length > 0; };
 
 /** How `quote` prints a day (`YYYY-MM-DD`, or `--MM-DD` when it gives no year). */
 export function dayIn(text: string, quote: string, s: Setting): Printed {

@@ -245,6 +245,8 @@ test("the report's marks: a new trip's own days and a row's id aren't read off t
   const [s] = JSON.parse(answerOf({ status: "ready", understanding: null }, [plan], () => null).raw).subjects;
   assert.deepEqual([s.dates.map((d) => d.start), s.fields.map((f) => f.text)], [["2027-04-02T09:10"], ["Marrow Quay", "Ferry"]]);
   assert.deepEqual(JSON.parse(answerOf({ status: "ready", understanding: null }, [{ ...plan, payload: { plans: [{ kind: "ferry", title: "Marrow Quay" }] } }], () => null).raw).subjects[0].concepts, ["ferry"]);
+  const moved = { kind: "trip.update_plans", state: "proposed", payload: { updates: [{ changes: [{ field: "starts_at", from: "2027-04-02T09:10", to: "2027-04-02T11:40" }] }] } };
+  assert.deepEqual(JSON.parse(answerOf({ status: "ready", understanding: null }, [moved], () => null).raw).subjects[0].dates, [{ start: "2027-04-02T11:40", basis: "seen", role: "starts" }]);
   // The price travels beside the plans, in the details the app is sent.
   const sailing = { title: "Ferry", costMinor: 4150, currency: "GBP" }, priced = (imported) => JSON.parse(answerOf(imported, [plan], () => null).raw).subjects.map((x) => x.fields.filter((f) => f.kind === "money").map((f) => f.minor));
   assert.deepEqual(priced({ status: "ready", understanding: null, details: { facts: [sailing] } }), [[4150]]);

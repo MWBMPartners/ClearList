@@ -21,6 +21,8 @@ const isDate = (v) => /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?/.exec(v)?.[0];
 function subjectOf(action) {
   const p = action.payload ?? {}, texts = [];
   const walk = (v, key = "") => {
+    // A change says what a plan was before, which is the app's, and what it is now.
+    if (Array.isArray(v) && key === "changes") { for (const x of v) walk(x.to, x.field); return; }
     if (Array.isArray(v)) for (const x of v) walk(x, key);
     else if (isObject(v)) for (const [k, x] of Object.entries(v)) { if (k !== "new_ids" && k !== "facts") walk(k === "new_trip" ? { ...x, start_date: null, end_date: null } : x, k); }
     else if ((typeof v === "string" && v !== "" && !UUID.test(v)) || typeof v === "number") texts.push([key, String(v)]);
