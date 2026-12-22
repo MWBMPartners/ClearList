@@ -412,6 +412,12 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // A project's page joins these to the count or words before them (ViewsProjectPage.swift:82, :201, :339;
+                // ViewsListDetailView.swift:672).
+                "project_progress_waiting" to "\" · \\(progress.waiting) waiting for approval\"",
+                "project_person_overdue" to "\" · \\(person.overdue) overdue\"",
+                "project_link_device_only" to "\" · on this device only\"",
+                "project_clear_collected" to "\" This is a project: they also leave its progress.\"",
                 // The Today widget's summary joins its parts with " · " (TodayWidget.swift:104).
                 "widget_today_summary" to "joined(separator: \" · \")",
                 // The Chores row's screen-reader label ends with the waiting count (ChoresWidget.swift:428).

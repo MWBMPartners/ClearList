@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
+import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.TabHeader
 import com.mwbm.clearlist.core.designsystem.component.appText
@@ -58,6 +59,8 @@ public fun GroupsHomeScreen(
     onOpenGroup: (UUID) -> Unit,
     tabBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenProject: (UUID) -> Unit = {},
+    onNewProject: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // The New Group sheet, then Add Lists for the group it made (as its id), as §5.3 2 has it.
@@ -79,6 +82,8 @@ public fun GroupsHomeScreen(
         },
         tabBar = tabBar,
         modifier = modifier,
+        onOpenProject = onOpenProject,
+        onNewProject = onNewProject,
     )
     if (creating) {
         ClearlistBottomSheet(onDismissRequest = { creating = false }) {
@@ -133,16 +138,21 @@ internal fun GroupsHomeFrame(
     onNewGroup: () -> Unit,
     tabBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenProject: (UUID) -> Unit = {},
+    onNewProject: (() -> Unit)? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val newGroup = stringResource(R.string.groups_home_new)
     Column(modifier.fillMaxSize().background(tokens.colors.canvas).testTag("groups-home")) {
         TabHeader(stringResource(R.string.groups_home_title)) {
             StyleIconButton("plus", newGroup, onNewGroup, Modifier.testTag("groups-new"))
+            onNewProject?.let {
+                StyleIconButton("checklist", stringResource(R.string.groups_home_new_project), it, Modifier.testTag("groups-new-project"))
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            if (state.groups.isEmpty()) {
-                if (state.loaded) NoGroups(onNewGroup)
+            if (state.groups.isEmpty() && state.projects.isEmpty()) {
+                if (state.loaded) NoGroups(onNewGroup, onNewProject)
             } else {
                 LazyColumn(
                     Modifier.widthIn(max = 720.dp).fillMaxSize(),
@@ -150,6 +160,10 @@ internal fun GroupsHomeFrame(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(state.groups, key = { it.id }) { GroupCardRow(it, onOpenGroup) }
+                    if (state.projects.isNotEmpty()) {
+                        item(key = "projects") { StyleSectionTitle(stringResource(R.string.groups_home_projects)) }
+                        items(state.projects, key = { it.id }) { ProjectCardRow(it, onOpenProject) }
+                    }
                 }
             }
         }
@@ -212,7 +226,40 @@ private fun GroupCardRow(
 }
 
 @Composable
-private fun NoGroups(onNewGroup: () -> Unit) {
+private fun ProjectCardRow(
+    project: GroupsHomeProject,
+    onOpen: (UUID) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .styledCard()
+            .clickable(role = Role.Button) { onOpen(project.id) }
+            .semantics(mergeDescendants = true) {}
+            .testTag("groups-project-${project.name}")
+            .heightIn(min = 48.dp)
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(project.emoji, Modifier.clearAndSetSemantics {}, style = appText(26f, colors.text))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            BasicText(project.name, style = appText(17f, colors.text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(
+                stringResource(R.string.groups_home_project_summary, project.type, project.done, project.total),
+                style = appText(13f, colors.textSecondary),
+            )
+        }
+        Symbol("chevron.right", 12f, colors.textTertiary)
+    }
+}
+
+@Composable
+private fun NoGroups(
+    onNewGroup: () -> Unit,
+    onNewProject: (() -> Unit)?,
+) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     Column(
@@ -241,6 +288,14 @@ private fun NoGroups(onNewGroup: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             BasicText(stringResource(R.string.groups_home_new), style = appText(16f, colors.onCta, FontWeight.SemiBold))
+        }
+        onNewProject?.let {
+            Box(
+                Modifier.clickable(role = Role.Button, onClick = it).heightIn(min = 48.dp).testTag("groups-empty-new-project"),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(stringResource(R.string.groups_home_new_project), style = appText(15f, colors.accent, FontWeight.Medium))
+            }
         }
     }
 }

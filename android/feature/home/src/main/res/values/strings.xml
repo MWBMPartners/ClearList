@@ -369,4 +369,6 @@
     <string name="dashboard_event" tools:ignore="PluralsCandidate">%1$s · %2$d left</string>
     <!-- UtilitiesHomeCardText.swift:110 -->
     <string name="dashboard_packing" tools:ignore="PluralsCandidate">%1$d left to pack · %2$s</string>
+    <!-- ViewsHomeView.swift:677. OWNER REVIEW -->
+    <string name="home_clear_collected_message_project">Items you still need stay on the list. This is a project: ticked tasks also leave its progress.</string>
 </resources>
