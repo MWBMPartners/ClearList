@@ -388,6 +388,7 @@ internal fun HomeScreen(
                 ClearCollectedDialog(
                     shown.list.name,
                     shown.count,
+                    isProject = shown.list.isProject,
                     onClear = {
                         dialog = null
                         actions.onClearCollected(shown.list)

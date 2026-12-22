@@ -87,6 +87,8 @@ public data class WatchListSnapshot(
     val isAdmin: Boolean? = null,
     /** Shared, with "Members' ticks need approval" on. */
     val needsApproval: Boolean? = null,
+    /** A project; set only when true. The watch never chooses one by itself. */
+    val isProject: Boolean? = null,
 ) {
     /** The first unticked item a tap would tick, in snapshot order (W35's "next" and "top"); null when none. */
     val nextTickable: WatchItemSnapshot? get() = items.firstOrNull { it.isTickable }
@@ -114,7 +116,8 @@ public data class WatchListSnapshot(
             writable: Boolean = false,
         ): WatchListSnapshot? {
             val candidates = if (writable) snapshots.filter { it.allowsChanges } else snapshots
-            return candidates.firstOrNull { it.id == groceryId } ?: candidates.firstOrNull { it.isPinned } ?: candidates.firstOrNull()
+            val others = candidates.filter { it.isProject != true }
+            return candidates.firstOrNull { it.id == groceryId } ?: others.firstOrNull { it.isPinned } ?: others.firstOrNull()
         }
 
         /** [snapshots] with one item checked or unchecked; null when no listed item changes (iOS `mirroring`). */
@@ -227,6 +230,7 @@ public object WatchSnapshotJson {
                 list.canAdd?.let { put("canAdd", JsonPrimitive(it)) }
                 list.isAdmin?.let { put("isAdmin", JsonPrimitive(it)) }
                 list.needsApproval?.let { put("needsApproval", JsonPrimitive(it)) }
+                list.isProject?.let { put("isProject", JsonPrimitive(it)) }
             },
         )
 
@@ -284,6 +288,7 @@ public object WatchSnapshotJson {
             canAdd = (o.optional("canAdd", ::jsonBoolean) ?: return null).value,
             isAdmin = (o.optional("isAdmin", ::jsonBoolean) ?: return null).value,
             needsApproval = (o.optional("needsApproval", ::jsonBoolean) ?: return null).value,
+            isProject = (o.optional("isProject", ::jsonBoolean) ?: return null).value,
         )
     }
 

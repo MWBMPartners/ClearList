@@ -87,7 +87,10 @@ public class ShareImports(
                 ?.id
                 ?.toString()
                 .orEmpty()
-        return ShareDestinations(lists.filter { !it.isSharedViewer }.map { ShareList(it.id.toString(), it.name, scope) }, grocery)
+        return ShareDestinations(
+            lists.filter { !it.isSharedViewer }.map { ShareList(it.id.toString(), it.name, scope, it.isProject) },
+            grocery,
+        )
     }
 
     /** Adds [names] to the list [listId] the sheet offered for [accountScope], from [recipe] when it names one. */

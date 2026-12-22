@@ -295,7 +295,8 @@ public object PermanentListCycle {
         zone: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault(),
     ): TripArchive? {
-        if (!list.isPermanent || list.isArchived || list.isTemplate || list.isSharedRemotely) return null
+        // A project's ticked tasks are its progress: never cleared by itself.
+        if (!list.isPermanent || list.isArchived || list.isTemplate || list.isSharedRemotely || list.isProject) return null
         val checkOffs = items.filter { it.isChecked }.map { it.checkedAt }
         if (checkOffs.isEmpty()) return null
         val last = checkOffs.maxOfOrNull { it ?: Instant.MIN } ?: return null
@@ -341,6 +342,9 @@ public object PermanentListCycle {
             costMinor = item.costMinor,
             currency = item.currency,
             travelModeToNext = item.travelModeToNext,
+            // And its meal, or what a meal plan put there (V2).
+            mealJson = item.mealJson,
+            mealShoppingJson = item.mealShoppingJson,
             createdAt = now,
         )
     }

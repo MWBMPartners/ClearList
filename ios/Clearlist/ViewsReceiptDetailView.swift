@@ -42,7 +42,7 @@ struct ReceiptDetailView: View {
     /// Templates and view-only shares never receive purchases.
     static func buyAgainTarget(in lists: [ClearList]) -> ClearList? {
         let candidates = lists.filter {
-            $0.isEverydayList && !$0.isTemplate && $0.isVisibleToCurrentAccount && !$0.isSharedViewer
+            $0.isEverydayList && !$0.isTemplate && $0.isVisibleToCurrentAccount && !$0.isSharedViewer && !$0.isProject
         }
         return candidates.first { $0.listType == .grocery } ?? candidates.first
     }

@@ -203,6 +203,7 @@ internal fun ClearCollectedDialog(
     count: Int,
     onClear: () -> Unit,
     onCancel: () -> Unit,
+    isProject: Boolean = false,
 ) {
     Prompt(
         stringResource(R.string.home_clear_collected_title, name),
@@ -211,7 +212,11 @@ internal fun ClearCollectedDialog(
             PromptButton(stringResource(R.string.home_cancel), onCancel, bold = true)
             PromptButton(stringResource(R.string.home_clear_collected_button, count), onClear, color = ClearlistTheme.tokens.system.red)
         },
-    ) { Message(stringResource(R.string.home_clear_collected_message)) }
+    ) {
+        Message(
+            stringResource(if (isProject) R.string.home_clear_collected_message_project else R.string.home_clear_collected_message),
+        )
+    }
 }
 
 /** "Couldn't Delete List" with the engine's reason and OK, when a shared list's delete was refused (it is back). */

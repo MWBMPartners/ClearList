@@ -72,6 +72,9 @@ public interface ListStore {
     /** Adds someone to the household, or updates them by id (iOS `ListAssignments.addPerson` inserts a `HouseholdMember`). */
     public suspend fun saveHouseholdMember(member: HouseholdMember)
 
+    /** The recipes saved on this device that [scope] can see, by name. */
+    public fun recipes(scope: String): Flow<List<Recipe>> = flowOf(emptyList())
+
     /**
      * The copy of list [id] that [scope] sees (iOS `isVisible(in:)`): the personal list, or that account's shared copy,
      * null while there is none. A list shared in place keeps its id and moves into the account's scope, so a screen

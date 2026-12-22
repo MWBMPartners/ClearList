@@ -120,7 +120,7 @@ run_check ios-tests xcodebuild \
     -only-testing:ClearlistUITests/MembershipUITests \
     -only-testing:ClearlistUITests/InboxUITests \
     -only-testing:ClearlistUITests/WidgetGalleryUITests \
-    -only-testing:ClearlistUITests/V2ShellUITests \
+    -only-testing:ClearlistUITests/V2ShellUITests -only-testing:ClearlistUITests/ProjectUITests \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownShowsInEveryStyleAndAtLargeText \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownInDarkModeAndRightToLeft \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testEveryStyleRunsTheCoreListFlow \

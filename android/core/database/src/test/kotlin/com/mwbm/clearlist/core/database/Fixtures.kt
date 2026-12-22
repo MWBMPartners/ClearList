@@ -95,6 +95,8 @@ object Fixtures {
             assignedTo = "Ana",
             assignedToUserId = ACCOUNT_B,
             dueDate = Instant.EPOCH,
+            mealJson = "{}",
+            mealShoppingJson = "",
             sortOrder = -3,
             createdAt = T0.plusNanos(7),
             extensionToggleSequences = mapOf("watch-1" to Long.MAX_VALUE, "widget" to 3L),

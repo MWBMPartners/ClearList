@@ -310,7 +310,9 @@ struct ContentView: View {
 
     // MARK: - Tabs
 
-    private func tabLabel(_ tab: ShellTab) -> some View { Label(tab.title, systemImage: tab.systemBarIcon) }
+    private func tabLabel(_ tab: ShellTab) -> some View {
+        Label(tab.title, systemImage: tab.systemBarIcon).symbolRenderingMode(.monochrome)
+    }
 
     /// Any request for a tab goes through here, so one for a tab this shell doesn't show still lands (V2 opens Insights
     /// for Analytics).
@@ -512,7 +514,8 @@ struct ContentView: View {
                 isShared: list.isSharedRemotely,
                 canAdd: ItemRules.canAdd(who, rules),
                 isAdmin: isAdmin,
-                needsApproval: list.isSharedRemotely && rules.tickApproval
+                needsApproval: list.isSharedRemotely && rules.tickApproval,
+                isProject: list.isProject ? true : nil
             )
         }
     }
@@ -557,7 +560,8 @@ struct ContentView: View {
     private func syncListsToAppGroup(_ allLists: [ClearList]) {
         // List summaries — Share Extension / AppIntent picker
         AppGroupService.syncLists(allLists.filter(CompanionInboxApplier.mayFile(into:)).map {
-            ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex, accountScope: accountScope)
+            ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex, accountScope: accountScope,
+                        isProject: $0.isProject ? true : nil)
         }, accountScope: accountScope)
 
         // Full snapshots — widget rendering
@@ -929,6 +933,8 @@ private struct V2ShellModifier: ViewModifier {
     @AppStorage(ListOpenAction.scannerKey) private var openReceiptScanner = false
     @AppStorage(InboxIntentRequest.captureKey) private var captureRequest = ""
     @State private var hasStarted = false
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
 
     private var hasOpenRequest: Bool {
         !openListID.isEmpty || openSettingsRequest || openInboxRequest || openReceiptScanner || !captureRequest.isEmpty
@@ -944,6 +950,10 @@ private struct V2ShellModifier: ViewModifier {
             .onChange(of: hasOpenRequest) { if isV2 && hasOpenRequest { selectedTab = .lists } }
             // The switch was turned on or off: a tab that is gone gives way to one that is there.
             .onChange(of: isV2) { selectedTab = ShellRouting.landing(for: selectedTab, current: .lists, v2: isV2).tab }
+            // V2's recipes are in the library, not on a list that could take them with it.
+            .onChange(of: isV2 && scenePhase == .active, initial: true) { _, inUse in
+                if inUse { RecipeLibrary.adopt(in: modelContext) }
+            }
             .sheet(isPresented: $showInsights) { InsightsSheet() }
     }
 }

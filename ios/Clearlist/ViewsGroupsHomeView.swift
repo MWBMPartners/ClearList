@@ -3,9 +3,10 @@
 //  Clearlist
 //
 //  V2's Groups tab (BRIEF §2.4): the account's groups, each with its people, lists and what is left. A group opens its
-//  existing page (docs/groups/DESIGN.md §5.3 3).
+//  existing page (docs/groups/DESIGN.md §5.3 3). Projects that are in no group are listed below them (ClearList V2 A5).
 //
-//  Identifiers: `groups-home`, `groups-row-<name>`, `groups-new`. Words are OWNER REVIEW.
+//  Identifiers: `groups-home`, `groups-row-<name>`, `groups-new`, `groups-new-project`,
+//  `groups-project-<name>`. Words are OWNER REVIEW.
 //
 
 import SwiftData
@@ -21,6 +22,16 @@ struct GroupsHomeView: View {
     @Query private var everyList: [ClearList]
     @State private var path: [ShellRoute] = []
     @State private var showNewGroup = false
+    @State private var showNewProject = false
+
+    /// Projects on their own: one in a group shows on that group's page.
+    private func projects(besides groups: [ClearList]) -> [ClearList] {
+        let grouped = Set(groups.map(\.id))
+        return ClearList.inHomeOrder(everyList.filter {
+            ListViewSafety.isAvailable($0, in: modelContext) && $0.isProject && !$0.isArchived && !$0.isTemplate
+                && $0.isVisibleToCurrentAccount && !($0.groupID.map(grouped.contains) ?? false)
+        })
+    }
 
     private var groups: [ClearList] {
         ClearList.inHomeOrder(everyList.filter {
@@ -31,14 +42,19 @@ struct GroupsHomeView: View {
     var body: some View {
         let theme = Theme.current
         let groups = groups
+        let projects = projects(besides: groups)
         NavigationStack(path: $path) {
             Group {
-                if groups.isEmpty {
-                    emptyState(theme)
+                if groups.isEmpty && projects.isEmpty {
+                    ScrollView { emptyState(theme) }.defaultScrollAnchor(.center, for: .alignment)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 12) {
                             ForEach(groups, id: \.persistentModelID) { row($0, theme) }
+                            if !projects.isEmpty {
+                                StyleSectionTitle(title: "Projects").padding(.horizontal, 4)
+                                ForEach(projects, id: \.persistentModelID) { projectRow($0, theme) }
+                            }
                         }
                         .padding(16)
                         .frame(maxWidth: 720)
@@ -60,6 +76,7 @@ struct GroupsHomeView: View {
             }
             .styleRail(tabs: StyleRailTabs(selection: $selectedTab, tabs: tabs)) {
                 StyleIconButton(systemName: "plus", label: "New Group") { showNewGroup = true }
+                StyleIconButton(systemName: "checklist", label: "New Project") { showNewProject = true }
             }
             .navigationDestination(for: ShellRoute.self) { route in
                 if case .list(let id) = route, let list = everyList.first(where: { $0.id == id && ListViewSafety.isAvailable($0, in: modelContext) }) {
@@ -71,6 +88,7 @@ struct GroupsHomeView: View {
             }
         }
         .sheet(isPresented: $showNewGroup) { NewGroupSheet { open($0) } }
+        .sheet(isPresented: $showNewProject) { ProjectSheet { project, _ in open(project) } }
     }
 
     private func open(_ list: ClearList) {
@@ -81,16 +99,34 @@ struct GroupsHomeView: View {
     @ToolbarContentBuilder
     private func newButton(_ theme: Theme) -> some ToolbarContent {
         #if canImport(UIKit)
-        if theme.style == .native || StyleBarPlacement.resolve(style: theme.style, verticalEdge: verticalBarEdge) == .bottom {
+        if theme.style == .native {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showNewProject = true } label: { BarIcon("New Project", systemImage: "checklist") }
+                    .tint(theme.accent)
+                    .accessibilityLabel("New Project")
+                    .accessibilityIdentifier("groups-new-project")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showNewGroup = true } label: { BarIcon("New Group", systemImage: "plus") }
                     .tint(theme.accent)
                     .accessibilityLabel("New Group")
                     .accessibilityIdentifier("groups-new")
             }
+        } else if StyleBarPlacement.resolve(style: theme.style, verticalEdge: verticalBarEdge) == .bottom {
+            ToolbarItem(placement: .topBarTrailing) {
+                StyleIconButton(systemName: "checklist", label: "New Project") { showNewProject = true }
+                    .accessibilityIdentifier("groups-new-project")
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) {
+                StyleIconButton(systemName: "plus", label: "New Group") { showNewGroup = true }
+                    .accessibilityIdentifier("groups-new")
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
         #else
         ToolbarItem(placement: .automatic) { Button("New Group") { showNewGroup = true } }
+        ToolbarItem(placement: .automatic) { Button("New Project") { showNewProject = true } }
         #endif
     }
 
@@ -129,10 +165,33 @@ struct GroupsHomeView: View {
         .accessibilityIdentifier("groups-row-\(group.name)")
     }
 
+    private func projectRow(_ project: ClearList, _ theme: Theme) -> some View {
+        let summary = "\(project.projectKind.title) · \(project.checkedCount) of \(project.countedCount) done"
+        return Button { open(project) } label: {
+            HStack(spacing: 12) {
+                Text(project.emoji).appFont(size: 26).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(project.name).appFont(size: 17, weight: .semibold).foregroundStyle(theme.text).lineLimit(2)
+                    Text(summary).appFont(size: 13).foregroundStyle(theme.textSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right").appFont(size: 12).foregroundStyle(theme.textTertiary).accessibilityHidden(true)
+            }
+            .padding(14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .styledCard()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("groups-project-\(project.name)")
+    }
+
     private func emptyState(_ theme: Theme) -> some View {
         VStack(spacing: 10) {
             Image(systemName: "person.2").appFont(size: 36).foregroundStyle(theme.textTertiary).accessibilityHidden(true)
-            Text("No Groups Yet").appFont(size: 22, weight: .bold).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+            Text("No Groups Yet").appFont(size: 22, weight: .bold).foregroundStyle(theme.text).multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
             Text("Keep a household's or a friend group's lists together, and share them all at once.")
                 .appFont(size: 15).foregroundStyle(theme.textSecondary).multilineTextAlignment(.center)
             Button { showNewGroup = true } label: {
@@ -145,6 +204,11 @@ struct GroupsHomeView: View {
             }
             .buttonStyle(.tactile)
             .padding(.top, 12)
+            Button("New Project") { showNewProject = true }
+                .appFont(size: 15, weight: .medium)
+                .foregroundStyle(theme.accent)
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityIdentifier("groups-empty-new-project")
         }
         .padding(.horizontal, 40)
     }

@@ -673,7 +673,9 @@ struct HomeView: View {
                 }
                 Button("Cancel", role: .cancel) { listToClearCollected = nil }
             } message: {
-                Text("Items you still need stay on the list.")
+                Text(listToClearCollected?.isProject == true
+                     ? "Items you still need stay on the list. This is a project: ticked tasks also leave its progress."   // OWNER REVIEW
+                     : "Items you still need stay on the list.")
             }
     }
 
@@ -742,7 +744,7 @@ struct HomeView: View {
     private var firstGroceryList: ClearList? { Self.firstGroceryList(in: lists) }
 
     private static func firstGroceryList(in lists: [ClearList]) -> ClearList? {
-        let writable = lists.filter { !$0.isSharedViewer }
+        let writable = lists.filter { !$0.isSharedViewer && !$0.isProject }
         return writable.first { $0.listType == .grocery } ?? writable.first
     }
 
@@ -1707,6 +1709,8 @@ enum ListDeletion {
                        failed: @escaping (String) -> Void) -> Task<Void, Never>? {
         guard ListViewSafety.isAvailable(list, in: context) else { return nil }
         guard list.isSharedRemotely else {
+            // In V2 it doesn't take the recipes imported into it.
+            if V2Flags.shell() { RecipeLibrary.adopt(in: context) }
             // A personal trip takes its stops and their plans with it (M5 design 4.7).
             let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
             let doomed = list.isItinerary ? TripTreeEdits.subtree(of: list, in: all) : [list]
@@ -1901,6 +1905,7 @@ struct CompactQuickAdd: View {
 
     @State private var text = ""
     @FocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var target: ClearList? {
         targetID.flatMap { id in lists.first { $0.id == id } } ?? fallback
@@ -1908,17 +1913,21 @@ struct CompactQuickAdd: View {
 
     var body: some View {
         let theme = Theme.current
-        HStack(spacing: 8) {
-            Image(systemName: "plus")
-                .appFont(size: 15, weight: .bold)
-                .foregroundStyle(theme.accent)
-                .accessibilityHidden(true)
-            TextField(prompt, text: $text)
-                .appFont(size: 15)
-                .focused($focused)
-                .submitLabel(.done)
-                .onSubmit(add)
-                .accessibilityLabel(target.map { "Quick add to \($0.name)" } ?? "Quick add")
+        // At the largest sizes the list's name has a line to itself.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            HStack(spacing: 8) {
+                Image(systemName: "plus")
+                    .appFont(size: 15, weight: .bold)
+                    .foregroundStyle(theme.accent)
+                    .accessibilityHidden(true)
+                TextField(prompt, text: $text)
+                    .appFont(size: 15)
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onSubmit(add)
+                    .accessibilityLabel(target.map { "Quick add to \($0.name)" } ?? "Quick add")
+            }
             if let target {
                 Menu {
                     ForEach(lists, id: \.persistentModelID) { list in

@@ -9,7 +9,9 @@
 //
 //  `ShareChoiceContent` is the share sheet's first step for a list in a group: "Share {group}" or "Share this list only".
 //
-//  Identifiers: `group-page`, `group-page-list-<name>`, `group-new-list`, `group-add-lists`, `group-people`,
+//  With the V2 shell on, "New project in this group" (ClearList V2 A5).
+//
+//  Identifiers: `group-page`, `group-new-project`, `group-page-list-<name>`, `group-new-list`, `group-add-lists`, `group-people`,
 //  `group-share`, `group-rules`, `group-other-items`, `group-activity`, `share-choice`, `share-choice-group`,
 //  `share-choice-list`.
 //
@@ -30,6 +32,8 @@ struct GroupPage: View {
     @State private var showFeed = false
     @State private var chosen: Set<UUID> = []
     @State private var errorText: String?
+    @State private var showNewProject = false
+    @AppStorage(V2Flags.shellKey) private var v2Stored = false
 
     private var lists: [ClearList] { GroupTree.lists(in: group.id, from: allLists) }
     private var actor: ItemActor { engine.itemActor(for: group) }
@@ -72,6 +76,11 @@ struct GroupPage: View {
                     Button { showNewList = true } label: { Label("New list in this group", systemImage: "plus") }   // OWNER REVIEW
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("group-new-list")
+                    if V2Flags.isShellOn(stored: v2Stored) {
+                        Button { showNewProject = true } label: { Label("New project in this group", systemImage: "checklist") }   // OWNER REVIEW
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("group-new-project")
+                    }
                     Button { showAddLists = true } label: { Label("Add lists", systemImage: "rectangle.badge.plus") }
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("group-add-lists")
@@ -126,6 +135,12 @@ struct GroupPage: View {
             }
         }
         .sheet(isPresented: $showAddLists) { addListsSheet }
+        .sheet(isPresented: $showNewProject) {
+            ProjectSheet(group: group) { project, problem in
+                errorText = problem
+                if problem == nil { onOpen(project) }
+            }
+        }
         .task { if group.isSharedRemotely { await engine.refreshActivity(listID: group.id) } }
         // The page holds the group's channel while it is open (§5.2): lists others add show up as they are added.
         .onAppear { if group.isSharedRemotely, group.shareRole != "revoked" { engine.subscribe(to: group); holdsChannel = true } }

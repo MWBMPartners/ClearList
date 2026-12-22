@@ -17,7 +17,10 @@ import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.SettlementPlan
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListRules
+import com.mwbm.clearlist.core.model.LocalProjectLink
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.ProjectLayout
+import com.mwbm.clearlist.core.model.ProjectRole
 import com.mwbm.clearlist.core.model.TripLayout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -642,6 +645,113 @@ class ClearlistMigrationsTest {
                     )
                 db.listItemDao().upsert(pending.toEntity(id(1), PERSONAL_SCOPE))
                 assertEquals(pending, db.listItemDao().item(PERSONAL_SCOPE, id(10))!!.toDomain())
+            } finally {
+                db.close()
+            }
+        }
+
+    /**
+     * ClearList V2 Phase 6 (docs/clearlist-v2/ARCHITECTURE.md A6): version 11 adds a planned meal and what a meal plan put on an
+     * item to `list_items`, and the structured recipe and its server revision to `recipes`. Every row that was there keeps its
+     * values and its list, and reads as having none. V1's rule is as it was: a list still takes its recipes with it.
+     */
+    @Test
+    fun `a version 10 database migrates to version 11 with no meals and its recipes on their lists`() =
+        runTest {
+            helper.createDatabase(10).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
+                        "reminderEnabled, reminderHour, reminderMinute, ruleMembersAdd, ruleMembersTick, ruleTickApproval, " +
+                        "ruleMembersClear, ruleMembersDeleteOwn, rulesFollowGroup, rulesRev) VALUES ('${id(1)}', '', 'Dinner', '🥧', " +
+                        "'grocery', '#34C759', 0, 0, 0, 0, '2026-12-18T09:15:30.000000000Z', '2026-12-18T09:15:30.000000000Z', " +
+                        "0, 0, 20, 0, 0, 17, 0, 1, 1, 0, 1, 1, 1, 0)",
+                )
+                execSQL(
+                    "INSERT INTO list_items (id, accountScope, listId, name, emoji, quantity, unit, category, isChecked, isRecurring, " +
+                        "sortOrder, createdAt, recipeSource) " +
+                        "VALUES ('${id(10)}', '', '${id(1)}', 'Leeks', '', 2.0, 'each', 'produce', 0, 0, 0, " +
+                        "'2026-12-18T09:15:30.000000000Z', 'Pie')",
+                )
+                for ((recipe, name, list) in listOf(Triple(30, "Pie", "'', '${id(1)}'"), Triple(31, "Inbox soup", "NULL, NULL"))) {
+                    execSQL(
+                        "INSERT INTO recipes (id, name, servings, ingredientsJSON, instructionsJSON, createdAt, updatedAt, " +
+                            "listAccountScope, listId) VALUES ('${id(recipe)}', '$name', '4', '[\"2 leeks\"]', '[]', " +
+                            "'2026-12-18T09:15:30.000000000Z', '2026-12-18T09:15:30.000000000Z', $list)",
+                    )
+                }
+                close()
+            }
+
+            helper.runMigrationsAndValidate(11, listOf(ClearlistMigrations.MIGRATION_10_11)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val leeks = db.listItemDao().item(PERSONAL_SCOPE, id(10))!!.toDomain()
+                assertEquals("Leeks 2.0 Pie", "${leeks.name} ${leeks.quantity} ${leeks.recipeSource}")
+                assertNull(leeks.mealJson)
+                assertNull(leeks.mealShoppingJson)
+                val pie = db.recipeDao().recipe(id(30))!!
+                assertEquals(id(1), pie.listId)
+                assertEquals(listOf("2 leeks"), pie.toDomain().ingredients)
+                assertNull(pie.documentJSON)
+                assertNull(pie.sharedRevision)
+                // The new columns hold what they are given.
+                val planned = leeks.copy(mealJson = "{}", mealShoppingJson = "[]")
+                db.listItemDao().upsert(planned.toEntity(id(1), PERSONAL_SCOPE))
+                assertEquals(planned, db.listItemDao().item(PERSONAL_SCOPE, id(10))!!.toDomain())
+                val written = pie.copy(documentJSON = "{}", sharedRevision = 2)
+                db.recipeDao().upsert(written)
+                assertEquals(written, db.recipeDao().recipe(id(30)))
+                // V1's rule.
+                db.clearListDao().delete(PERSONAL_SCOPE, id(1))
+                assertEquals(listOf("Inbox soup"), db.recipeDao().all().map { it.name })
+            } finally {
+                db.close()
+            }
+        }
+
+    /**
+     * ClearList V2 projects (iOS `ProjectStorageTests`): version 12 adds a project's type, budget and on-device links to
+     * `lists`. A list that was there is no project; the new columns then hold one, read back whole.
+     */
+    @Test
+    fun `a version 11 database migrates to version 12 with no project`() =
+        runTest {
+            helper.createDatabase(11).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
+                        "reminderEnabled, reminderHour, reminderMinute, ruleMembersAdd, ruleMembersTick, ruleTickApproval, " +
+                        "ruleMembersClear, ruleMembersDeleteOwn, rulesFollowGroup, rulesRev) VALUES ('${id(1)}', '', 'Groceries', '🛒', " +
+                        "'grocery', '#34C759', 0, 0, 0, 0, '2026-12-22T09:15:30.000000000Z', '2026-12-22T09:15:30.000000000Z', 0, 0, " +
+                        "20, 0, 0, 17, 0, 1, 1, 0, 1, 1, 1, 0)",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(12, listOf(ClearlistMigrations.MIGRATION_11_12)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val list = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain()
+                assertEquals("Groceries", list.name)
+                assertNull(list.projectType)
+                assertNull(list.projectBudgetMinor)
+                assertNull(list.projectBudgetCurrency)
+                assertTrue(list.projectLinks.isEmpty())
+                assertFalse(list.isProject)
+                val project =
+                    list.copy(
+                        layout = ProjectLayout.PROJECT,
+                        projectType = "dinner_party",
+                        projectBudgetMinor = 500,
+                        projectBudgetCurrency = "GBP",
+                        projectLinks =
+                            listOf(LocalProjectLink(role = ProjectRole.SHOPPING, kind = LocalProjectLink.Kind.LIST, target = id(2))),
+                    )
+                db.clearListDao().upsert(project.toEntity())
+                assertEquals(project, db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain())
             } finally {
                 db.close()
             }

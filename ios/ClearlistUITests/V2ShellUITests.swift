@@ -97,4 +97,45 @@ final class V2ShellUITests: XCTestCase {
         app.buttons["home-reset"].firstMatch.tap()
         XCTAssertEqual(toggle.value as? String, "1")
     }
+
+    /// Dark mode, the largest text and right to left: everything is still there and can be tapped.
+    @MainActor
+    func testDark() { checkEveryStyle("dark", ["-clearlist.colorScheme", "dark"]) }
+
+    @MainActor
+    func testLargestText() {
+        checkEveryStyle("largest text", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    @MainActor
+    func testRightToLeft() {
+        checkEveryStyle("right to left", ["-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"])
+    }
+
+    @MainActor
+    private func checkEveryStyle(_ name: String, _ extra: [String]) {
+        for style in ["native", "ledger", "tint", "soft", "compact"] {
+            let app = launch(start: "home", ["-ClearlistStyle", style] + extra)
+            XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 20), "\(style), \(name)")
+            capture("V2 Home \(name) in \(style)", app)
+            for tab in ["Groups", "Lists", "Home"] {
+                let button = app.buttons[tab].firstMatch
+                XCTAssertTrue(button.isHittable, "\(style), \(name): the \(tab) tab can be tapped")
+                button.tap()
+                XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5), "\(style), \(name): \(tab)")
+                if tab == "Groups" { capture("V2 Groups \(name) in \(style)", app) }
+            }
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    func testAccessibilityAudit() throws {
+        let app = launch(start: "home")
+        XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 20))
+        for tab in ["Home", "Groups"] {
+            app.buttons[tab].firstMatch.tap()
+            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait, .elementDetection])
+        }
+    }
 }

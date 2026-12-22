@@ -68,6 +68,8 @@ public fun GroupPage(
     onRules: () -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
+    /** "New project in this group", with the V2 shell on (null otherwise). */
+    onNewProject: (() -> Unit)? = null,
 ) {
     val colors = ClearlistTheme.colors
     GroupsPage(
@@ -77,7 +79,16 @@ public fun GroupPage(
     ) {
         SectionLabel(stringResource(R.string.groups_page_lists))
         Column {
-            val rows = state.lists.size + if (state.canManage) 2 else 0
+            val project = onNewProject?.takeIf { state.canManage }
+            val rows =
+                state.lists.size +
+                    if (!state.canManage) {
+                        0
+                    } else if (project == null) {
+                        2
+                    } else {
+                        3
+                    }
             if (state.lists.isEmpty()) Footnote(stringResource(R.string.groups_empty_card))
             state.lists.forEachIndexed { index, list ->
                 FormRow(
@@ -99,8 +110,17 @@ public fun GroupPage(
                     Modifier.testTag("group-new-list"),
                     symbol = "plus",
                 )
+                project?.let {
+                    FormActionRow(
+                        FormRowPosition.of(state.lists.size + 1, rows),
+                        stringResource(R.string.groups_page_new_project),
+                        it,
+                        Modifier.testTag("group-new-project"),
+                        symbol = "checklist",
+                    )
+                }
                 FormActionRow(
-                    FormRowPosition.of(state.lists.size + 1, rows),
+                    FormRowPosition.of(rows - 1, rows),
                     stringResource(R.string.groups_page_add_lists),
                     onAddLists,
                     Modifier.testTag("group-add-lists"),

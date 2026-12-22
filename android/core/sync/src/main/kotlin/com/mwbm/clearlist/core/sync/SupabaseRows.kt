@@ -66,6 +66,8 @@ public object SupabaseRows {
                     )
                 }
                 putAll(if (soleWriter) metadata.soleWriterEventFields() else metadata.eventFields())
+                // Only a list that is or was a project: every other row is as it always was. A backup never nulls them.
+                putAll(if (soleWriter && !backup) metadata.soleWriterProjectFields() else metadata.projectFields())
                 if (userId != null) put("user_id", JsonPrimitive(userId))
             },
         )
@@ -97,6 +99,12 @@ public object SupabaseRows {
                         item.addedBy?.let { JsonPrimitive(ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH)) } ?: JsonNull,
                     )
                     if (userId != null) put("user_id", JsonPrimitive(userId))
+                    // Not in `OPTIONAL_COLUMNS`: only an item that had a meal names the columns, so a server without
+                    // 20261226100000 takes every other row. One taken away ("") is cleared, as those columns are.
+                    if (soleWriter) {
+                        if (item.mealJson == "") put("meal", JsonNull)
+                        if (item.mealShoppingJson == "") put("meal_shopping", JsonNull)
+                    }
                 },
         )
 
