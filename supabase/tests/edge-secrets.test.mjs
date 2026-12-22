@@ -20,11 +20,13 @@ register("data:text/javascript," + encodeURIComponent(`
 
 const clients = [];
 const calls = [];
+/** What an RPC answers, for a test that needs more than null. */
+const answers = {};
 globalThis.__supabaseStub = (url, key, options) => {
   clients.push({ url, key, options });
   return {
     auth: { getUser: async jwt => { calls.push(["getUser", jwt]); return { data: { user: { id: "00000000-0000-4000-8000-000000000001" } }, error: null }; } },
-    rpc: async fn => { calls.push(["rpc", fn]); return { data: null, error: null }; },
+    rpc: async fn => { calls.push(["rpc", fn]); return { data: answers[fn] ?? null, error: null }; },
     from: table => { calls.push(["from", table]); throw new Error("no table access in this test"); },
     storage: { from: bucket => { calls.push(["storage", bucket]); throw new Error("no storage access in this test"); } },
   };
@@ -67,6 +69,8 @@ const SECRETS = {
     required: [], optional: [],
     all: ["APPLE_CLIENT_ID", "APPLE_SERVICES_ID", "GOOGLE_CLIENT_IDS", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY", "APPLE_CLIENT_SECRET"],
   },
+  // The platform sets the two SUPABASE_ names; the caller's own client is built from them.
+  assistant: { required: ["ANTHROPIC_API_KEY", "ASSISTANT_APPROVAL_KEY", "SUPABASE_ANON_KEY", "SUPABASE_URL"], optional: [] },
 };
 const named = s => [...s.required, ...s.optional, ...(s.apns ?? []), ...(s.fcm ?? []), ...(s.all ?? [])].sort();
 
@@ -153,6 +157,25 @@ test("trip-ai: unconfigured answers 503 generation_unavailable after authenticat
       needs: { children: false, stepFree: false, meals: false } } }));
   assert.notEqual(generate.status, 503);
   assert.deepEqual(calls, [["getUser", "session"], ["rpc", "clearlist_trip_ai_prepare"]]);
+});
+
+test("assistant: with any secret missing, or a short signing key, Ask is not there, whatever the database says", async () => {
+  const { required } = SECRETS.assistant;
+  const long = names => ({ ...setTo(names), ...(names.includes("ASSISTANT_APPROVAL_KEY") ? { ASSISTANT_APPROVAL_KEY: "a-made-up-signing-key-of-32-characters-or-more" } : {}) });
+  answers.clearlist_ai_feature_status = { available: true, consent: true, consent_version: 1, rate_limited: false };
+  try {
+    for (const env of [{}, ...required.map(drop => long(without(required, drop))), setTo(required)]) {
+      const h = await boot("assistant", env);
+      calls.length = 0;
+      assert.deepEqual(await (await h.send(JSON.stringify({ op: "status" }))).json(), { v: 1, available: false, consent: true, consent_version: 1 }, JSON.stringify(Object.keys(env)));
+      const res = await h.send(JSON.stringify({ op: "ask", request: {}, picked: [] }));
+      assert.deepEqual([res.status, (await res.json()).code], [403, "ask_unavailable"]);
+      assert.deepEqual(calls, [["getUser", "session"], ["rpc", "clearlist_ai_feature_status"], ["getUser", "session"], ["rpc", "clearlist_ai_feature_status"]], "nothing was reserved or read");
+    }
+    const h = await boot("assistant", long(required));
+    assert.equal((await (await h.send(JSON.stringify({ op: "status" }))).json()).available, true);
+    assert.equal((await h.send(JSON.stringify({ op: "ask", request: {}, picked: [] }))).status, 422, "configured: the request is read");
+  } finally { delete answers.clearlist_ai_feature_status; }
 });
 
 test("list-notify: push is unconfigured unless APNs or FCM has every one of its secrets", async () => {

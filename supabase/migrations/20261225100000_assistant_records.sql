@@ -63,7 +63,7 @@ LANGUAGE sql IMMUTABLE STRICT SET search_path = '' AS $$ SELECT to_char(p AT TIM
 CREATE FUNCTION public.clearlist_assistant_name(p text)
 RETURNS text
 LANGUAGE sql IMMUTABLE STRICT SET search_path = '' AS $$
-  SELECT btrim(left(btrim(regexp_replace(translate(p, '[]', '()'), '\s+', ' ', 'g')), 120)) $$;
+  SELECT btrim(left(btrim(regexp_replace(translate(p, '[]', '()'), '[ \t\n\r\f\v]+', ' ', 'g')), 120)) $$;
 
 -- The zone a list's days are read in: its own place's, else the nearest list above it with one, else the person's
 -- (iOS `TripTree.zone`). A stored zone this server doesn't know is passed over; an unknown p_zone is 22023.

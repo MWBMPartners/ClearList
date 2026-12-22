@@ -18,6 +18,9 @@ import { resetWeatherToken } from "../functions/weather/weatherkit.ts";
 import { createLinkPreviewHandler } from "../functions/link-preview/handler.ts";
 import { createDeletionHandler } from "../functions/delete-account/handler.ts";
 import { respond } from "../functions/trip-ai/errors.ts";
+import { anthropicAdapter } from "../functions/_shared/ai/anthropic.ts";
+import { cannedMessage, mockClient } from "../functions/_shared/ai/mock.ts";
+import { createAssistantHandler } from "../functions/assistant/handler.ts";
 import { createKick } from "../functions/_shared/inbox/kick.ts";
 import { postHandler } from "../functions/_shared/http.ts";
 import { runNotify } from "../functions/inbox-worker/notify.ts";
@@ -72,7 +75,7 @@ const KNOWN_RAW_INTERPOLATIONS = new Set([]);
 
 test("console inventory: the calls are the reviewed ones, and none interpolates anything but codes", () => {
   const calls = consoleCalls();
-  assert.equal(calls.length, 60, "a console call was added or removed: review it, then update this count and BASELINE_3P_LOGS.md");
+  assert.equal(calls.length, 61, "a console call was added or removed: review it, then update this count and BASELINE_3P_LOGS.md");
   const raw = new Set();
   for (const [file, args] of calls) {
     for (const m of args.matchAll(/\$\{([^}]*)\}/g)) if (!SAFE_INTERPOLATIONS.has(m[1].trim())) raw.add(`${file}: ${m[1].trim()}`);
@@ -290,6 +293,32 @@ const DRIVERS = {
     respond(ECHO);
   },
 
+  async assistant() {
+    const item = "00000000-0000-4000-8000-00000000a001";
+    const context = [{ ref: "L1", type: "list", id: "phone-1", revision: "1", shared: false, title: `List of ${AVA_NAME}`, lines: ECHO.match(/.{1,250}/gs).filter(l => l.trim()) }];
+    const answers = {
+      clearlist_ai_feature_status: { available: true, consent: true, consent_version: 1, rate_limited: false }, clearlist_assistant_names: [AVA_NAME],
+      clearlist_ai_reserve: { reserved: true, existing: false, task_id: item, state: "reserved", reason: null }, clearlist_ai_call_begin: { allowed: true, spend_id: 1, reason: null },
+    };
+    const payload = { kind: "answer", text: `About ${AVA_NAME}`, fields: [], proposals: [], missing: [], contradictions: [] };
+    const statuses = new Set();
+    for (const simulator of [async body => cannedMessage(body, payload), async body => cannedMessage(body, { ...payload, kind: ECHO }), async () => ({ status: 400, message: ECHO }), async () => { throw boom(); }]) {
+      for (const broken of [null, "clearlist_ai_feature_status", "clearlist_assistant_names", "clearlist_ai_reserve", "clearlist_ai_settle"]) {
+        const rpc = async fn => fn === broken ? { data: null, error: { code: "XX000", message: ECHO, hint: ECHO } } : { data: answers[fn] ?? null, error: null };
+        const handler = createAssistantHandler({
+          client: { getUser: async () => ({ data: { user: { id: item, email: AVA_EMAIL, user_metadata: { full_name: AVA_NAME } } }, error: null }), rpc },
+          person: () => ({ rpc }), providers: { anthropic: anthropicAdapter(purposeOf => mockClient({ simulator }, purposeOf)) },
+          approvalKey: "a-made-up-approval-key-for-the-tests-only", now: Date.now, sleep: async () => {},
+        });
+        const request = { schemaVersion: 1, requestId: crypto.randomUUID(), commandId: crypto.randomUUID(), purpose: "assistant.command", command: `What did ${AVA_NAME} say?`, context, evidence: [],
+          day: "2026-12-22", timeZone: "Europe/London", locale: "en-GB" };
+        const res = await handler(new Request("https://x.test", { method: "POST", headers: { Authorization: "Bearer bob-session" }, body: JSON.stringify({ op: "ask", request, picked: [] }) }));
+        statuses.add(res.status);
+      }
+    }
+    assert.ok([200, 500, 502, 503].every(s => statuses.has(s)), `answered, broken, unreadable and failed were all reached: ${[...statuses]}`);
+  },
+
   async "_shared (http, kick)"() {
     await postHandler(async () => { throw boom(); })(new Request("https://x.test", { method: "POST", body: ECHO }));
     await createKick(() => ({ url: `https://example.test/${ECHO}`, secret: "s3cret", fetch: async () => { throw boom(); } }), o => console.log(o))();
@@ -372,7 +401,7 @@ test("logs: no canary, credential or raw body in anything the Edge functions pri
     if (lines.some(line => line.length >= 400)) found.add(`${name}: long-line`);
   }
   // The drivers must reach the code that logs, or this test proves nothing.
-  for (const name of ["parse-receipt", "fx", "places", "weather", "link-preview", "list-notify", "list-notify (progress)", "push (end-to-end keys)", "delete-account", "trip-ai (errors)", "_shared (http, kick)", "inbox-worker (notify)", "inbox-worker (handler)", "inbox-ingest and inbox-api"]) {
+  for (const name of ["parse-receipt", "fx", "places", "weather", "link-preview", "list-notify", "list-notify (progress)", "push (end-to-end keys)", "delete-account", "trip-ai (errors)", "assistant", "_shared (http, kick)", "inbox-worker (notify)", "inbox-worker (handler)", "inbox-ingest and inbox-api"]) {
     assert.ok(printed[name] > 0, `${name} printed nothing: the driver no longer reaches its logging`);
   }
   ratchet(found, KNOWN_LEAKS, "logs");

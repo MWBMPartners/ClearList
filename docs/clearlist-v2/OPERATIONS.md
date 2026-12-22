@@ -26,7 +26,38 @@ Migration `20261224100000_ai_gateway_ledger.sql` adds a second feature, `assista
 
 **Changing an inbox prompt on purpose** makes `ai-inbox-wire.test.mjs` fail. Check the difference, then record it again with `AI_WIRE_UPDATE=1 node --test supabase/tests/ai-inbox-wire.test.mjs`.
 
-**Before the assistant can be exposed:** an Edge function that calls `ask` with a real record lookup, and a secret of at least 32 characters for signing approvals. Neither exists yet.
+## Ask ClearList
+The Edge function `assistant` and migration `20261225100000_assistant_records.sql` are built. Neither is deployed or applied. Every step below is the owner's (B2).
+
+### Order of release
+1. Settle B9 (privacy notice) and B14 (other members' words). Run the model evaluation (B1).
+2. Apply `20261224100000`, then `20261225100000`. Set the secrets and deploy the function: `supabase/ROLLOUT.md`, "Ask ClearList".
+3. Check that `status` answers `available: false`.
+4. Release the apps. They show Ask only while `status` says it is available.
+5. Turn it on for testers, then for everyone.
+
+### Turn it on
+Run as the service role. The capitals stand for the owner's own numbers; this document recommends none. `MONTHLY` times `CEILING` may not exceed `SPEND`.
+
+```sql
+UPDATE public.clearlist_ai_feature_limits SET monthly_tasks = MONTHLY, task_ceiling_pence = CEILING, monthly_spend_cap_pence = SPEND,
+  daily_cap_pence = DAILY, max_concurrent = CONCURRENT, tasks_per_minute = PER_MINUTE, calls_per_task = CALLS WHERE feature = 'assistant';
+SELECT public.inbox_set_flag('purpose:assistant', 'beta', 'operator', 'ask_beta');
+```
+
+`beta` means the accounts in `clearlist_inbox_beta_users`, the inbox's testers too. `on` means everyone. Each person still has to agree.
+
+### Turn it off
+```sql
+SELECT public.inbox_set_flag('purpose:assistant', 'off', 'operator', 'ask_off');
+```
+
+Asking, editing and approving stop at the next call. An answer already being written may finish. Undo and withdrawing consent keep working. Apps hide Ask when they next read `status`. The breaker (`inbox_set_breaker`) stops all AI, the inbox's too; people then see that Ask is resting.
+
+### Other changes
+- **New consent wording:** raise `consent_version` in `clearlist_ai_feature_limits`. Everyone is asked again. Release the wording first.
+- **Changing `ASSISTANT_APPROVAL_KEY`** cancels every approval and undo already given out. Do it if the key may have leaked.
+- **Logs** hold the purpose, the outcome, the number of calls and the time. `cannot_send` and `no_answer` in quantity point to our request or prompt, not to an outage.
 
 ## Rollback
 Turning `clearlist.v2.shell` off restores V1's tabs at once. Phase 1 stores only preferences, so there is no data to roll back.
