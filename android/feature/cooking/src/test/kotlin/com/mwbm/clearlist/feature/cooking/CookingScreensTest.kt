@@ -6,7 +6,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -182,7 +185,7 @@ class CookingScreensTest {
         compose.onNodeWithText("Sam").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Doing: Leave it to rest. · 0 done").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("cooking-step-menu-1").performScrollTo().performClick()
-        compose.onNodeWithText("Done", useUnmergedTree = true).performClick()
+        compose.onNode(hasText("Done") and hasAnyAncestor(isPopup()), useUnmergedTree = true).performClick()
         compose.onNodeWithText("Sam has this step. Change it?").assertIsDisplayed()
         assertTrue(taps.isEmpty())
         compose.onNodeWithTag("cooking-confirm").performClick()

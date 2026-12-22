@@ -283,17 +283,20 @@ internal fun ServeAtRow(
     val accent = ClearlistTheme.colors.accent
     val label = stringResource(R.string.cooking_serve_at)
     val day = value.atZone(zone).toLocalDate()
+    // The pickers go under the label together when the line has no room for both.
     FlowRow(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("cooking-serve-at"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        CookingText(label, 15f, Modifier.weight(1f))
-        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-            PickerCapsule(dayText(day), enabled = true) { picking = Picking.DATE }
-        }
-        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-            PickerCapsule(words.time(serveAt), enabled = true) { picking = Picking.TIME }
+        CookingText(label, 15f, Modifier.padding(end = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                PickerCapsule(dayText(day), enabled = true) { picking = Picking.DATE }
+            }
+            Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                PickerCapsule(words.time(serveAt), enabled = true) { picking = Picking.TIME }
+            }
         }
     }
     val first = Instant.ofEpochSecond(from).atZone(zone).toLocalDate()

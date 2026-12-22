@@ -412,6 +412,12 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // Cooking writes these around a count, a list of names or two pieces of equipment (UtilitiesCookSession.swift:470,
+                // ViewsCookingEntry.swift:340, ViewsCookingScreen.swift:366).
+                "cooking_sharing_one" to "steps need the \\(name) and there",
+                "cooking_sharing_many" to "steps need the \\(name) and there",
+                "cooking_cooks" to "\"Cooking: \" + cooks",
+                "cooking_and" to "joined(separator: \" and \")",
                 // A project's page joins these to the count or words before them (ViewsProjectPage.swift:82, :201, :339;
                 // ViewsListDetailView.swift:672).
                 "project_progress_waiting" to "\" · \\(progress.waiting) waiting for approval\"",

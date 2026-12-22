@@ -52,7 +52,7 @@ internal fun CookingButton(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val text = if (primary) colors.onCta else colors.text
+        val text = if (primary) colors.onCta else colors.accent
         BasicText(title, style = appText(18f, text, FontWeight.SemiBold).copy(textAlign = TextAlign.Center))
     }
 }
