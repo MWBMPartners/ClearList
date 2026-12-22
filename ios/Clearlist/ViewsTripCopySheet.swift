@@ -142,7 +142,7 @@ private struct TripCopyContent: View {
                 } header: {
                     StyleSectionTitle(title: "Booking references in names")
                 } footer: {
-                    Text("These names still hold a booking reference. Rename them in the copy.")
+                    Text("These names still hold a booking reference. Rename them in the copy.").sectionNote()
                 }
                 .accessibilityIdentifier("trip-copy-references")
             }

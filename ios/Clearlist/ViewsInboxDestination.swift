@@ -295,7 +295,7 @@ struct InboxDestinationPicker: View {
                     Toggle(isOn: $calendar) { Label("Phone Calendar", systemImage: "calendar") }
                         .accessibilityIdentifier("inbox-picker-calendar")
                 } footer: {
-                    Text("You check the entry before it's added.")
+                    Text("You check the entry before it's added.").sectionNote()
                 }
                 .styledRow()
             }

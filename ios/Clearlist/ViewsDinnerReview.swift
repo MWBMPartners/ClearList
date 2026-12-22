@@ -109,7 +109,7 @@ struct DinnerReviewSheet: View {
             .frame(minHeight: 44)
             .accessibilityIdentifier("dinner-guests")
         } footer: {
-            Text("The number is used to scale recipes you add here. It isn't saved.")
+            Text("The number is used to scale recipes you add here. It isn't saved.").sectionNote()
         }
         .styledRow()
     }
@@ -139,7 +139,7 @@ struct DinnerReviewSheet: View {
         } header: {
             StyleSectionTitle(title: "Menu")
         } footer: {
-            Text("ClearList doesn't keep anyone's allergies or diet, and can't say a dish is safe. Recipes keep their own notes.")
+            Text("ClearList doesn't keep anyone's allergies or diet, and can't say a dish is safe. Recipes keep their own notes.").sectionNote()
         }
         .styledRow()
     }

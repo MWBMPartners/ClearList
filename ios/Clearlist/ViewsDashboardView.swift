@@ -447,6 +447,8 @@ private struct CardUnless: ViewModifier {
 
 /// One card: what it is, why now, and a menu to put it off or stop it. A suggestion has its own Add button.
 private struct HomeCardRow: View {
+    /// At the accessibility sizes two lines hold only a few words: nothing is cut there.
+    @Environment(\.dynamicTypeSize) private var typeSize
     let card: HomeCard
     let now: Date
     let onOpen: () -> Void
@@ -471,11 +473,11 @@ private struct HomeCardRow: View {
                         Text(HomeCardText.title(card))
                             .appFont(size: 16, weight: .medium)
                             .foregroundStyle(theme.text)
-                            .lineLimit(2)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         if !detail.isEmpty {
                             HStack(spacing: 4) {
                                 if card.kind == .nextPlan, let date = card.date { Text(date, style: .time) }
-                                Text(detail).lineLimit(3)
+                                Text(detail).lineLimit(typeSize.isAccessibilitySize ? nil : 3)
                             }
                             .appFont(size: 13)
                             .foregroundStyle(theme.textSecondary)
@@ -543,7 +545,7 @@ struct CustomiseHomeSheet: View {
                 } header: {
                     StyleSectionTitle(title: "Show on Home")
                 } footer: {
-                    Text("Home is worked out on this device from your own lists. It doesn't use AI.")
+                    Text("Home is worked out on this device from your own lists. It doesn't use AI.").sectionNote()
                 }
                 .styledRow()
                 let muted = HomeCardKind.allCases.filter { store.prefs.mutedKinds.contains($0) }
@@ -565,7 +567,7 @@ struct CustomiseHomeSheet: View {
                     Button("Reset Home", role: .destructive) { store.reset() }
                         .accessibilityIdentifier("home-reset")
                 } footer: {
-                    Text("Shows every section again, and anything you dismissed or stopped.")
+                    Text("Shows every section again, and anything you dismissed or stopped.").sectionNote()
                 }
                 .styledRow()
             }
