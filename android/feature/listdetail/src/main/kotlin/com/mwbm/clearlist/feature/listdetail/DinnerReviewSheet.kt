@@ -108,7 +108,12 @@ internal fun DinnerReviewSheet(
         keepsOpen = true,
     ) {
         ui.failure?.let { WarningLine(failureText(it), "dinner-problem") }
-        if (ui.loaded) DinnerReviewContent(ui, DinnerReviewActions(viewModel::change, viewModel::amount, viewModel::addRecipe, viewModel::newId))
+        if (ui.loaded) {
+            DinnerReviewContent(
+                ui,
+                DinnerReviewActions(viewModel::change, viewModel::amount, viewModel::addRecipe, viewModel::newId),
+            )
+        }
     }
     ui.saved?.let { saved ->
         AlertDialog(
@@ -179,7 +184,12 @@ private fun Basics(
             "dinner-title",
         )
         SwitchRow(stringResource(R.string.dinner_set_date), draft.day != null, "dinner-set-date") { on ->
-            actions.change { it.copy(day = if (on) LocalDate.now(ZoneId.systemDefault()).toString() else null, time = "19:00".takeIf { on }) }
+            actions.change {
+                it.copy(
+                    day = if (on) LocalDate.now(ZoneId.systemDefault()).toString() else null,
+                    time = "19:00".takeIf { on },
+                )
+            }
         }
         draft.day?.let { day ->
             RecipeChoiceRow(stringResource(R.string.dinner_date), mealDayTitle(day), "dinner-date", true) { picking = true }
@@ -256,7 +266,22 @@ private fun Shopping(
             NameRow(
                 stringResource(R.string.dinner_item),
                 line.name,
-                { value -> actions.change { d -> d.copy(shopping = d.shopping.map { if (it.id == line.id) it.copy(name = value) else it }) } },
+                { value ->
+                    actions.change { d ->
+                        d.copy(
+                            shopping =
+                                d.shopping.map {
+                                    if (it.id ==
+                                        line.id
+                                    ) {
+                                        it.copy(name = value)
+                                    } else {
+                                        it
+                                    }
+                                },
+                        )
+                    }
+                },
                 "dinner-item",
                 line.saved,
                 stringResource(R.string.dinner_remove_item),
@@ -438,7 +463,12 @@ private fun TimeField(
         val zone = ZoneId.systemDefault()
         val context = LocalContext.current
         EventTimeDialog(
-            date = LocalDate.now(zone).atTime(LocalTime.parse(time)).atZone(zone).toInstant(),
+            date =
+                LocalDate
+                    .now(zone)
+                    .atTime(LocalTime.parse(time))
+                    .atZone(zone)
+                    .toInstant(),
             zone = zone,
             accent = ClearlistTheme.colors.accent,
             use24Hour = DateFormat.is24HourFormat(context),

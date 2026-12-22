@@ -1,9 +1,7 @@
 package com.mwbm.clearlist.core.database.inbox
 
-import com.mwbm.clearlist.core.featureslogic.PlaceMatch
-import com.mwbm.clearlist.core.data.CaptureLocationStore
-import com.mwbm.clearlist.core.data.inbox.InboxHomes
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceJournal
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
@@ -13,6 +11,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxDetails
 import com.mwbm.clearlist.core.data.inbox.InboxFiledNote
 import com.mwbm.clearlist.core.data.inbox.InboxFiledPlace
+import com.mwbm.clearlist.core.data.inbox.InboxHomes
 import com.mwbm.clearlist.core.data.inbox.InboxLearningStore
 import com.mwbm.clearlist.core.data.inbox.InboxPayloads
 import com.mwbm.clearlist.core.data.inbox.InboxPlaces
@@ -28,6 +27,7 @@ import com.mwbm.clearlist.core.data.inbox.takesDestination
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
 import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
 import com.mwbm.clearlist.core.featureslogic.bookingSaid
 import com.mwbm.clearlist.core.model.ClearList
@@ -40,10 +40,6 @@ import com.mwbm.clearlist.core.network.inbox.InboxApi
 import com.mwbm.clearlist.core.network.inbox.InboxAutonomy
 import com.mwbm.clearlist.core.network.inbox.InboxStateReply
 import com.mwbm.clearlist.core.network.inbox.InboxTransport
-import java.io.File
-import java.io.IOException
-import java.util.UUID
-import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -65,6 +61,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlin.io.path.createTempDirectory
 
 /**
  * Choosing where a Smart Inbox item is saved (ClearList V2; API_CONTRACT §15): iOS `InboxDestinationTests`
@@ -108,6 +108,7 @@ class InboxDestinationTest {
         val calls = mutableListOf<Pair<String, JsonObject>>()
         val failures = HashMap<String, Throwable>()
         var onCall: (suspend (String) -> Unit)? = null
+
         /** A server with §15.7; without it the call is `404 PGRST202`. */
         var reviews = true
 
@@ -438,7 +439,11 @@ class InboxDestinationTest {
             assertTrue(notice.canUndo)
 
             rig.store.undoFiled()
-            assertEquals(InboxFiledNote.Undone, rig.store.state.value.filed?.note)
+            assertEquals(
+                InboxFiledNote.Undone,
+                rig.store.state.value.filed
+                    ?.note,
+            )
             rig.store.dismissFiled()
             assertNull(rig.store.state.value.filed)
         }
@@ -480,7 +485,12 @@ class InboxDestinationTest {
             assertEquals(trip.id, request.rootId)
             assertEquals("2026-12-21", request.captured.startDate)
             assertFalse(request.cancels)
-            assertNull(rig.phone.itemsOf(trip).single().cancelByText)
+            assertNull(
+                rig.phone
+                    .itemsOf(trip)
+                    .single()
+                    .cancelByText,
+            )
 
             rig.v2 = false
             assertNull(rig.store.bookingRequest(rig.action(id)))
@@ -602,16 +612,18 @@ class InboxDestinationTest {
             }
         }
 
-    private fun hotelAndFlight(plans: List<UUID>, flightReference: String = "QX7RTZ") =
-        Json
-            .parseToJsonElement(
-                """
+    private fun hotelAndFlight(
+        plans: List<UUID>,
+        flightReference: String = "QX7RTZ",
+    ) = Json
+        .parseToJsonElement(
+            """
                 {"type":"travel","facts":[
                   {"plan":"${plans[0]}","type":"hotel","title":"Hotel Avenida","startDate":"2026-12-21","reference":"HTL-99"},
                   {"plan":"${plans[1]}","type":"flight","title":"BA 501","number":"BA501","startDate":"2026-12-20","reference":"$flightReference",
                    "costMinor":12450,"currency":"EUR"}]}
                 """,
-            ).jsonObject
+        ).jsonObject
 
     // MARK: Reading
 
@@ -1275,4 +1287,3 @@ class InboxDestinationTest {
             assertNull(back.summary)
         }
 }
-

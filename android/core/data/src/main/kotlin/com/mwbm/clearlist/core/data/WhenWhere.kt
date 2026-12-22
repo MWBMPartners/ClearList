@@ -11,6 +11,8 @@ public class WhenWhere(
     public val prefs: PreferenceStore,
     private val account: () -> String,
     public val places: PhotoPlaces,
+    /** The signed-in user's id, whose items on a shared list remind here. */
+    public val myUserId: () -> String? = { null },
     /** Arms the reminders again after a choice about them: nothing in the store changes, so nothing else would. */
     public val reschedule: () -> Unit = {},
 ) {
@@ -44,7 +46,15 @@ public class WhenWhere(
                 isPoster = CapturePlace.isPoster(facts),
             )
         val answer =
-            PlaceMatch.match(sign, found.mapIndexed { i, place -> PlaceMatch.Found(i.toString(), place.name, lat = place.lat, lon = place.lon) })
+            PlaceMatch.match(
+                sign,
+                found.mapIndexed {
+                    i,
+                    place,
+                    ->
+                    PlaceMatch.Found(i.toString(), place.name, lat = place.lat, lon = place.lon)
+                },
+            )
         val ranked = answer.options.mapNotNull { it.id.toIntOrNull() }
         val order = ranked + found.indices.filterNot { it in ranked }
         return order.take(PlaceMatch.MAX_OPTIONS).map { Option(found[it], answer.verdict == "matched" && it == ranked.firstOrNull()) }

@@ -128,7 +128,8 @@ public object InboxTextSidecar {
     /** The web addresses among [codes], cleaned as they are written into the text. */
     public fun webLinks(codes: List<String>): List<String> = kept(codes).filter(::isWeb)
 
-    private fun isWeb(code: String): Boolean = code.startsWith("http://", ignoreCase = true) || code.startsWith("https://", ignoreCase = true)
+    private fun isWeb(code: String): Boolean =
+        code.startsWith("http://", ignoreCase = true) || code.startsWith("https://", ignoreCase = true)
 
     private fun kept(codes: List<String>): List<String> =
         codes

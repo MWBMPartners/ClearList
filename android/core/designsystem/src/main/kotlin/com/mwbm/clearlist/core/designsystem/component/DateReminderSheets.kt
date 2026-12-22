@@ -71,7 +71,8 @@ public fun ListDateRemindersSheet(
                     )
                 if (settings.on) {
                     if (notificationsOff) rows += offSection(onOpenSettings)
-                    rows += timing(settings.daysBefore, settings.time) { days, time -> onChange(settings.copy(daysBefore = days, time = time)) }
+                    rows +=
+                        timing(settings.daysBefore, settings.time) { days, time -> onChange(settings.copy(daysBefore = days, time = time)) }
                     rows +=
                         FormSection(
                             stringResource(R.string.reminders_which),
@@ -122,7 +123,13 @@ public fun ItemReminderSheet(
                     FormSection(
                         null,
                         listOf { position ->
-                            FormToggleRow(position, stringResource(R.string.reminders_item_on), on, { on = it }, Modifier.testTag("reminders-on"))
+                            FormToggleRow(
+                                position,
+                                stringResource(R.string.reminders_item_on),
+                                on,
+                                { on = it },
+                                Modifier.testTag("reminders-on"),
+                            )
                         },
                     )
                 if (on) {
@@ -150,7 +157,12 @@ private fun BarText(
 @Composable
 private fun Scrolling(content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(bottom = 24.dp),
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .navigationBarsPadding()
+            .padding(bottom = 24.dp),
     ) { content() }
 }
 

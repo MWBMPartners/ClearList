@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.sync.UniversalColumns
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -14,6 +13,7 @@ import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import com.mwbm.clearlist.core.sync.fitServerBounds
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -156,8 +156,7 @@ public object PersonalBackup {
         lists: List<ClearList>,
         store: SharedListStore,
         scope: String,
-    ): Boolean =
-        lists.any { list -> !list.purpose.isNullOrEmpty() || store.items(list.id, scope).any { !it.factsJson.isNullOrEmpty() } }
+    ): Boolean = lists.any { list -> !list.purpose.isNullOrEmpty() || store.items(list.id, scope).any { !it.factsJson.isNullOrEmpty() } }
 
     /** A group root the backup sends for its lists: personal and adopted by this account, archived or not (D16, §8). */
     private fun isGroupRootToBackUp(

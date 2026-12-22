@@ -86,8 +86,16 @@ public data class PhoneListsContext(
             (cooking contentEquals other.cooking)
 
     override fun hashCode(): Int =
-        listOf(accountScope, lists?.contentHashCode(), groceryListId, timestamp, version, style, nowNext?.contentHashCode(), cooking?.contentHashCode())
-            .hashCode()
+        listOf(
+            accountScope,
+            lists?.contentHashCode(),
+            groceryListId,
+            timestamp,
+            version,
+            style,
+            nowNext?.contentHashCode(),
+            cooking?.contentHashCode(),
+        ).hashCode()
 
     public companion object {
         public const val LISTS: String = "lists"

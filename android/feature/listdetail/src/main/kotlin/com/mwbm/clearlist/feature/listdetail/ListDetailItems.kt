@@ -1,17 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import com.mwbm.clearlist.core.designsystem.component.detailValue
-import com.mwbm.clearlist.core.data.ListExtras
-import kotlinx.coroutines.flow.flowOf
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.CompositionLocalProvider
 import android.icu.text.ListFormatter
-import androidx.compose.ui.platform.testTag
-import java.util.UUID
-import java.time.ZoneId
-import com.mwbm.clearlist.core.featureslogic.ItemFacts
-import com.mwbm.clearlist.core.featureslogic.ItemDates
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.animation.core.RepeatMode
@@ -41,8 +30,11 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -56,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -76,6 +69,7 @@ import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ListIcon
 import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.common.QuantityFormat
+import com.mwbm.clearlist.core.data.ListExtras
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
@@ -88,6 +82,7 @@ import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.detailValue
 import com.mwbm.clearlist.core.designsystem.component.rememberLinkIcon
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -97,6 +92,8 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.DueText
+import com.mwbm.clearlist.core.featureslogic.ItemDates
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ItemSection
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
@@ -110,8 +107,11 @@ import com.mwbm.clearlist.core.network.ReviewAction
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.core.sync.ItemAttribution
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
+import java.util.UUID
 import com.mwbm.clearlist.core.designsystem.R as DesignR
 import com.mwbm.clearlist.feature.groups.R as PendingR
 
@@ -356,46 +356,46 @@ internal fun ItemsList(
     val placeLines = places.mapValues { placeLine(it.value) }
     val rows = RowDetails(smart, smart?.detailRows(content.list.id).orEmpty(), state.currencyCode)
     CompositionLocalProvider(LocalPlaceLines provides placeLines, LocalRowDetails provides rows) {
-    LazyColumn(modifier.fillMaxSize(), state = listState) {
-        for (entry in entries) {
-            item(entry.key, contentType = entry::class) {
-                val animated = Modifier.animateItem()
-                when (entry) {
-                    is ListEntry.FilterEmpty -> FilterEmptyText(entry.kind)
-                    is ListEntry.SectionTitle ->
-                        TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
-                    is ListEntry.Item -> {
-                        val look = RowLook.of(entry.item, content, state, minute)
-                        if (kept != null && !entry.item.isChecked) {
-                            Column(animated) {
-                                ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse)
-                                KeptMoveBar(content.list, entry.item, kept)
+        LazyColumn(modifier.fillMaxSize(), state = listState) {
+            for (entry in entries) {
+                item(entry.key, contentType = entry::class) {
+                    val animated = Modifier.animateItem()
+                    when (entry) {
+                        is ListEntry.FilterEmpty -> FilterEmptyText(entry.kind)
+                        is ListEntry.SectionTitle ->
+                            TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
+                        is ListEntry.Item -> {
+                            val look = RowLook.of(entry.item, content, state, minute)
+                            if (kept != null && !entry.item.isChecked) {
+                                Column(animated) {
+                                    ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse)
+                                    KeptMoveBar(content.list, entry.item, kept)
+                                }
+                            } else {
+                                ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse, animated)
                             }
-                        } else {
-                            ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse, animated)
                         }
-                    }
-                    is ListEntry.Reorder -> {
-                        val viewport = remember(listState, entry.key) { ReorderViewport(listState, entry.key) }
-                        val look = { item: ListItem -> RowLook.of(item, content, state, minute) }
-                        ReorderableSection(entry.section, rowsContent, look, actions, viewport, animated)
-                    }
-                    is ListEntry.PassedTitle ->
-                        TitleChrome(animated, touchable = true) { PassedHeader(entry.count, passedExpanded, onTogglePassed) }
-                    is ListEntry.CollectedTitle ->
-                        TitleChrome(animated, touchable = true) {
-                            CollectedHeader(
-                                entry.count,
-                                state.isCollectedExpanded,
-                                onToggle = { actions.setCollectedExpanded(!state.isCollectedExpanded) },
-                                onClear = onRequestClear.takeIf { content.offersClearInCollected },
-                            )
+                        is ListEntry.Reorder -> {
+                            val viewport = remember(listState, entry.key) { ReorderViewport(listState, entry.key) }
+                            val look = { item: ListItem -> RowLook.of(item, content, state, minute) }
+                            ReorderableSection(entry.section, rowsContent, look, actions, viewport, animated)
                         }
-                    ListEntry.BottomSpace -> Spacer(Modifier.height(8.dp))
+                        is ListEntry.PassedTitle ->
+                            TitleChrome(animated, touchable = true) { PassedHeader(entry.count, passedExpanded, onTogglePassed) }
+                        is ListEntry.CollectedTitle ->
+                            TitleChrome(animated, touchable = true) {
+                                CollectedHeader(
+                                    entry.count,
+                                    state.isCollectedExpanded,
+                                    onToggle = { actions.setCollectedExpanded(!state.isCollectedExpanded) },
+                                    onClear = onRequestClear.takeIf { content.offersClearInCollected },
+                                )
+                            }
+                        ListEntry.BottomSpace -> Spacer(Modifier.height(8.dp))
+                    }
                 }
             }
         }
-    }
     }
 }
 
@@ -946,13 +946,17 @@ private val HAIRLINE = (1f / 3f).dp
 private const val MINUTE_MILLIS = 60_000L
 
 /** What has passed or expired today. Worked out; nothing about an item is changed (iOS `ItemReminders.passed`). */
-internal fun passedItems(content: ListDetailContent): Set<UUID> {
+internal fun passedItems(
+    content: ListDetailContent,
+    /** A plain row's item's details ([ListExtras.keptFacts]). */
+    kept: Map<UUID, String>,
+): Set<UUID> {
     val now = Instant.now().epochSecond
     val zone = ZoneId.systemDefault()
     return content.sections
         .flatMap { it.items }
         .filter { item ->
-            val facts = (ItemFacts.read(item.factsJson) as? ItemFacts.Reading.Facts)?.facts
+            val facts = (ItemFacts.read(kept[item.id] ?: item.factsJson) as? ItemFacts.Reading.Facts)?.facts
             facts != null && ItemDates.state(facts, now, zone).state != "open"
         }.mapTo(HashSet()) { it.id }
 }

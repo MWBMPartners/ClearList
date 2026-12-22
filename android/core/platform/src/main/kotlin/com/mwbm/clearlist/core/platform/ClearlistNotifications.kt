@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.core.platform
 
+import com.mwbm.clearlist.core.featureslogic.SnoozeChoice
+import com.mwbm.clearlist.core.featureslogic.ReminderAct
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -253,7 +255,49 @@ public object ClearlistNotifications {
         context: Context,
         id: String,
         notice: ListNotifications.Notice,
-    ): Unit = postListNotice(context, DUE_ITEMS, id, DUE_NOTIFICATION, notice)
+        /** ClearList V2: a date reminder's Snooze and Dismiss. */
+        act: ReminderAct? = null,
+    ): Unit = postListNotice(context, DUE_ITEMS, id, DUE_NOTIFICATION, notice, act?.let { answers(context, id, it) }.orEmpty())
+
+    /** Takes away the due notice named [id], once it has been answered. */
+    public fun cancelDue(
+        context: Context,
+        id: String,
+    ): Unit = NotificationManagerCompat.from(context).cancel(id, DUE_NOTIFICATION)
+
+    /** The broadcast a date reminder's button sends, to the app's own receiver. */
+    public const val ANSWER_ACTION: String = "com.mwbm.clearlist.REMINDER_ANSWER"
+    public const val ANSWER_ID: String = "id"
+    public const val ANSWER_ACT: String = "act"
+
+    /** A [SnoozeChoice] name; absent to dismiss. */
+    public const val ANSWER_CHOICE: String = "choice"
+
+    private fun answers(
+        context: Context,
+        id: String,
+        act: ReminderAct,
+    ): List<NotificationCompat.Action> =
+        (act.offered + null).map { choice ->
+            val intent =
+                Intent(ANSWER_ACTION)
+                    .setPackage(context.packageName)
+                    .setData(Uri.fromParts("clearlist-answer", id, choice?.name ?: "dismiss"))
+                    .putExtra(ANSWER_ID, id)
+                    .putExtra(ANSWER_ACT, act.encoded())
+                    .putExtra(ANSWER_CHOICE, choice?.name)
+            val title =
+                when (choice) {
+                    null -> R.string.reminder_action_dismiss
+                    SnoozeChoice.HOUR -> R.string.reminder_action_hour
+                    else -> R.string.reminder_action_tomorrow
+                }
+            NotificationCompat.Action(
+                0,
+                context.getString(title),
+                PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
+            )
+        }
 
     /**
      * Posts a list's reset or completion reminder [notice] ("🧳 Packing" / "Your list has reset — …"), named [id] (iOS's
@@ -273,6 +317,7 @@ public object ClearlistNotifications {
         tag: String,
         notificationId: Int,
         notice: ListNotifications.Notice,
+        actions: List<NotificationCompat.Action> = emptyList(),
     ) {
         createChannels(context)
         if (!canPost(context)) return
@@ -289,6 +334,7 @@ public object ClearlistNotifications {
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setAutoCancel(true)
                 .setContentIntent(openList(context, notice.listId))
+                .apply { actions.forEach(::addAction) }
                 .build()
         try {
             NotificationManagerCompat.from(context).notify(tag, notificationId, notification)

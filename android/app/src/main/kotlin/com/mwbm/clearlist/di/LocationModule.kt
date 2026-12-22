@@ -1,23 +1,20 @@
 package com.mwbm.clearlist.di
 
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CoroutineScope
-import com.mwbm.clearlist.core.data.DueReminders
-import com.mwbm.clearlist.core.platform.AndroidPhotoPlaces
-import com.mwbm.clearlist.core.data.WhenWhere
-import com.mwbm.clearlist.core.data.PhotoPlaces
 import android.content.Context
+import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.Geofencing
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.LocationPrompt
 import com.mwbm.clearlist.core.data.LocationProvider
 import com.mwbm.clearlist.core.data.LocationService
+import com.mwbm.clearlist.core.data.PhotoPlaces
 import com.mwbm.clearlist.core.data.StoreArrivalNotices
 import com.mwbm.clearlist.core.data.StoreLocationStore
+import com.mwbm.clearlist.core.data.WhenWhere
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomStoreLocationStore
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.platform.AndroidPhotoPlaces
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.core.platform.FusedLocationProvider
 import com.mwbm.clearlist.core.platform.GmsGeofencing
@@ -28,6 +25,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.time.Clock
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -82,7 +82,7 @@ object LocationModule {
         reminders: Provider<DueReminders>,
         @ApplicationScope scope: CoroutineScope,
     ): WhenWhere =
-        WhenWhere(prefs, { auth.get().accountScope }, places) {
+        WhenWhere(prefs, { auth.get().accountScope }, places, myUserId = { auth.get().currentUserId }) {
             // [DueReminders] is used from the main thread.
             scope.launch(Dispatchers.Main) { reminders.get().refresh() }
         }

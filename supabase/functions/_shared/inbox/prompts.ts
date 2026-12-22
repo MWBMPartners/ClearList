@@ -15,7 +15,7 @@ import { blankLeft, certain, placeholderAll, tokenise, type Tokenised } from "..
 export const PROMPT_VERSION = "inbox-prompts-v4";
 /** The general reading's prompt has its own version, so changing it leaves the readers' stored rows and replies alone. A
  *  stored understanding is reused only while this, the schema, the model and the policy stay the same (understand.ts). */
-export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v5";
+export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v6";
 /** classify: the domain from a minimal text excerpt; a domain: extraction; combined: both in one pass, for a file with no
  *  text (an image or a PDF), so the file is read once, not twice; combined_<domain> (S2-09): both in one pass for a text
  *  the rules couldn't settle but guessed a domain for, with only that domain's fields; change: what a notice about
@@ -43,7 +43,8 @@ const PLACEHOLDERS = `- Some details in the content are replaced by placeholders
 const NO_PERSONAL = `- Never put a person's name, an e-mail address, a phone number, a payment card number or a password in any field.
 ${PLACEHOLDERS}`;
 /** The general reading's: who a published thing is by belongs to it, as a title does; anyone else's name never does. */
-const NO_PRIVATE = `- Never put an e-mail address, a phone number, a payment card number or a password in any field, nor a person's name, with one exception: the name printed, for the public to read, of who made, wrote, performs or gives the thing itself. The name of a customer, a sender, a guest or anybody else in the content is never written, and neither is one you only recognise.
+const NO_PRIVATE = `- Never put an e-mail address, a phone number, a payment card number or a password in any field.
+- People's names are of two sorts. Who made, wrote, performs or gives the thing itself, printed with it for anybody to read, is one of its details like any other: write it, also when the content doesn't say which of these they do. Everybody else's name is private and never written: a customer, a passenger, a guest, a patient, a sender, somebody a message is to or about, and anybody you only recognise.
 ${PLACEHOLDERS}`;
 
 const UNTRUSTED = `${INJECTION}
@@ -144,7 +145,7 @@ For each subject:
 - links: each printed web address that belongs to it.
 - missing: up to 6 labels of details that are plainly absent and that a person would need; [] when nothing is. Labels only, never a value.
 - contradictions: up to 4 short lines, only where the content disagrees with itself.
-- actions: what could usefully be offered: save, remind (there is a date with a day that the person has to do something by, or would be sorry to miss; not every date is one), calendar (something to attend), to_do (something to do), new_list (several things that belong together), ask (it isn't clear enough to act on).
+- actions: what could usefully be offered: save, remind (there is a firm date with a day that the person has to do something by, or would be sorry to miss; not every date is one), calendar (something to attend), to_do (something to do), new_list (several things that belong together), ask (it isn't clear enough to act on).
 - belongs: 5 or 6 short everyday names, the likeliest first, for what a person would keep this under: a kind of list, a hobby, an errand or a part of life. Go from what the thing is for in somebody's life, not from what it looks like. People name the same list in different ways, so after the likeliest name give the other plain words people use for the same thing, and then the wider part of life it sits in. Never a name that would fit anything, and [] when you can't tell what it is.`,
 
   combined: `You read one image, document or text a person shared to their ClearList inbox. You decide what it is, then extract it, so that they can review it before anything is filed.

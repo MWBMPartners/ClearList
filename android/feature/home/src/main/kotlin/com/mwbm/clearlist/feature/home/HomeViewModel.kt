@@ -348,13 +348,13 @@ public class HomeViewModel
             }
         }
 
+        /** "Kept for later" is private: never offered for a group. */
+        public fun isKept(list: ClearList): Boolean = repository.isKept(list)
+
         /**
          * Moves [list] into [group] (§5.3 4): a personal group is a local change that starts by following the group's rules; a shared one
          * goes through the server ([SharedListSyncEngine.moveListIntoGroup]), and a refusal is said as the server's words.
          */
-        /** "Kept for later" is private: never offered for a group. */
-        public fun isKept(list: ClearList): Boolean = repository.isKept(list)
-
         public fun moveToGroup(
             list: ClearList,
             group: ClearList,

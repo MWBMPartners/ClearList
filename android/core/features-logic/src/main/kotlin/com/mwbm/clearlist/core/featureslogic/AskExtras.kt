@@ -50,14 +50,42 @@ public object AskTopic {
     /** Ways of asking for something ClearList doesn't do. Matched on whole words at the start, or anywhere. */
     private val starts =
         listOf(
-            "who is", "who was", "who won", "whos the", "what is the capital", "whats the capital", "how tall", "how old is",
-            "how far is", "tell me a joke", "tell me about", "tell me a story", "write a poem", "write me a poem", "write a story",
-            "write me a story", "write a song", "write me a song", "write an essay", "write me an essay", "write code",
-            "write me code", "translate", "what is the meaning of", "do you", "are you",
+            "who is",
+            "who was",
+            "who won",
+            "whos the",
+            "what is the capital",
+            "whats the capital",
+            "how tall",
+            "how old is",
+            "how far is",
+            "tell me a joke",
+            "tell me about",
+            "tell me a story",
+            "write a poem",
+            "write me a poem",
+            "write a story",
+            "write me a story",
+            "write a song",
+            "write me a song",
+            "write an essay",
+            "write me an essay",
+            "write code",
+            "write me code",
+            "translate",
+            "what is the meaning of",
+            "do you",
+            "are you",
         )
     private val anywhere =
         listOf(
-            "the weather", "the news", "stock market", "world cup", "prime minister", "the president", "football score",
+            "the weather",
+            "the news",
+            "stock market",
+            "world cup",
+            "prime minister",
+            "the president",
+            "football score",
             "lottery numbers",
         )
 

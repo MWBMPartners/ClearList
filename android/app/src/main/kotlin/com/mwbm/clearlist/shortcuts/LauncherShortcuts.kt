@@ -56,7 +56,12 @@ class LauncherShortcuts(
                 if (!on) {
                     flowOf(null)
                 } else {
-                    lists.map { scoped -> scoped.data.lists.filter { it.isPinned }.take(PINNED_LISTS).map { it.id to it.name } }
+                    lists.map { scoped ->
+                        scoped.data.lists
+                            .filter { it.isPinned }
+                            .take(PINNED_LISTS)
+                            .map { it.id to it.name }
+                    }
                 }
             }
         scope.launch {
@@ -104,7 +109,9 @@ class LauncherShortcuts(
             ShortcutManagerCompat.disableShortcuts(context, gone, context.getString(R.string.shortcut_gone))
         }
         // A pinned "Ask ClearList" is greyed out while V2 is off.
-        if (pinned == null && ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).any { it.id == ASK_ID }) {
+        if (pinned == null &&
+            ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).any { it.id == ASK_ID }
+        ) {
             ShortcutManagerCompat.disableShortcuts(context, listOf(ASK_ID), context.getString(R.string.shortcut_ask_off))
         }
         refusals.entries

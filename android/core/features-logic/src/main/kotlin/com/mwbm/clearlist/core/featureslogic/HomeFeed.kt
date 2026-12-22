@@ -445,7 +445,11 @@ public data class HomeFeed(
             val today = now.atZone(zone).toLocalDate()
             return list.items.filter { item ->
                 val due = item.dueAt
-                !item.isChecked && !item.isPending && item.assignee == null && item.assignedToMe != true && due != null &&
+                !item.isChecked &&
+                    !item.isPending &&
+                    item.assignee == null &&
+                    item.assignedToMe != true &&
+                    due != null &&
                     ChronoUnit.DAYS.between(today, due.atZone(zone).toLocalDate()) in 0..UNASSIGNED_HORIZON_DAYS
             }
         }

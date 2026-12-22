@@ -187,6 +187,16 @@
         <receiver
             android:name=".startup.ShoppingTapReceiver"
             android:exported="false" />
+        <!-- A date reminder's Snooze or Dismiss button (ClearList V2). Only this app's notification reaches it. -->
+        <receiver
+            android:name=".startup.ReminderAnswerReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.mwbm.clearlist.REMINDER_ANSWER" />
+                <!-- Each button's intent has an address of its own, so a filter without the scheme would not match. -->
+                <data android:scheme="clearlist-answer" />
+            </intent-filter>
+        </receiver>
         <!-- A list's reset or completion reminder going off: it posts the notice and arms the next (only this app's alarms reach it). -->
         <receiver
             android:name=".startup.ListReminderReceiver"

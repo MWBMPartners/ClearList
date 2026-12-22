@@ -89,6 +89,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             await MainActor.run { UserDefaults.standard.set(true, forKey: CookingEngine.openKey) }
             return
         }
+        // A date reminder's Snooze or Dismiss: nothing opens, and the reminders are set again.
+        if let answer = ReminderResponse(action: response.actionIdentifier, userInfo: userInfo) {
+            await ItemReminders.answerAndRefresh(answer)
+            return
+        }
         // A Smart Inbox digest or urgent alert opens the inbox sheet (it names no list).
         if let inbox = InboxNotifyRoute(userInfo: userInfo) {
             await MainActor.run { inbox.store(in: .standard) }

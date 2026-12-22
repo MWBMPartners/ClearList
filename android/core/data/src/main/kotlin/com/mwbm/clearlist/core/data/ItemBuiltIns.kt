@@ -68,8 +68,10 @@ public fun ListItem.holding(
         // The shopping price has no currency of its own.
         slot == ItemDetailsLayout.Slot.PRICE && value is ItemFacts.Value.Money && value.currency == currency && value.minor >= 0 ->
             copy(estimatedPrice = BigDecimal.valueOf(value.minor).movePointLeft(MinorUnits.exponent(currency)).toDouble())
-        slot == ItemDetailsLayout.Slot.LINK && value is ItemFacts.Value.Link &&
-            value.url.startsWith("https://") && ItemFacts.host(value.url) != null -> copy(link = value.url)
+        slot == ItemDetailsLayout.Slot.LINK &&
+            value is ItemFacts.Value.Link &&
+            value.url.startsWith("https://") &&
+            ItemFacts.host(value.url) != null -> copy(link = value.url)
         slot == ItemDetailsLayout.Slot.NOTES && value is ItemFacts.Value.Text -> copy(notes = value.text)
         else -> null
     }

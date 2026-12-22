@@ -70,7 +70,10 @@ class ProjectsTest {
         // The item itself on a list the project doesn't hold: the linked row still brings its price.
         val alone = ProjectFacts.costs(listOf(project to listOf(row)), mapOf(other.key to listOf(main))) { emptyList() }
         assertEquals(listOf(900L), alone.map { it.minor })
-        assertEquals(mapOf(row.id to null), SameItem.linkedAmounts(mapOf(project.key to listOf(row), other.key to listOf(main)), project.key))
+        assertEquals(
+            mapOf(row.id to null),
+            SameItem.linkedAmounts(mapOf(project.key to listOf(row), other.key to listOf(main)), project.key),
+        )
     }
 
     @Test

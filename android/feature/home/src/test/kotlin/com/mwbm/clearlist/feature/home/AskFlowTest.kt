@@ -491,10 +491,22 @@ class AskFlowTest {
                     .size
 
             session.approve(0)
-            assertEquals("Plum crumble", (session.state.value.review?.kind as AskReview.Kind.Recipe).document.title)
+            assertEquals(
+                "Plum crumble",
+                (
+                    session.state.value.review
+                        ?.kind as AskReview.Kind.Recipe
+                ).document.title,
+            )
             session.closeReview()
             session.approve(1)
-            assertEquals(MealShopping.Slot.LUNCH, (session.state.value.review?.kind as AskReview.Kind.Meal).slot)
+            assertEquals(
+                MealShopping.Slot.LUNCH,
+                (
+                    session.state.value.review
+                        ?.kind as AskReview.Kind.Meal
+                ).slot,
+            )
             session.closeReview()
             session.approve(2)
             val dinner = session.state.value.review!!

@@ -1,14 +1,12 @@
 package com.mwbm.clearlist.di
 
-import com.mwbm.clearlist.core.data.remindingOnce
-import com.mwbm.clearlist.core.designsystem.component.dateReminderWords
-import com.mwbm.clearlist.core.data.ItemDateReminders
 import android.content.Context
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.DueReminderAlarms
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
+import com.mwbm.clearlist.core.data.ItemDateReminders
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListScheduleResets
@@ -16,13 +14,15 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NotificationPrompt
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.V2Switch
+import com.mwbm.clearlist.core.data.remindingOnce
+import com.mwbm.clearlist.core.designsystem.component.dateReminderWords
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
-import com.mwbm.clearlist.feature.trip.tripCancelByWords
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.platform.AlarmManagerDueReminderAlarms
 import com.mwbm.clearlist.core.platform.AndroidEventCountdown
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.feature.trip.tripCancelByWords
 import com.mwbm.clearlist.startup.EventCountdownReceiver
 import com.mwbm.clearlist.startup.ListReminderReceiver
 import dagger.Module
@@ -101,7 +101,9 @@ object RemindersModule {
                     val trees =
                         roots.map { root ->
                             combine(store.observeTree(root, scope), store.observeTreeItems(root, scope)) { lists, items ->
-                                lists.flatMap { list -> items[list.id].orEmpty().filter { !it.factsJson.isNullOrEmpty() }.map { it to list } }
+                                lists.flatMap { list ->
+                                    items[list.id].orEmpty().filter { !it.factsJson.isNullOrEmpty() }.map { it to list }
+                                }
                             }
                         }
                     if (trees.isEmpty()) flowOf(emptyList()) else combine(trees) { it.toList().flatten() }

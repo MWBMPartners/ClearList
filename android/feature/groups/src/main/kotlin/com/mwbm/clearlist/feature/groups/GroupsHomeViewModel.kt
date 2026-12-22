@@ -1,37 +1,37 @@
 package com.mwbm.clearlist.feature.groups
 
-import com.mwbm.clearlist.core.featureslogic.SameItem
-import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import com.mwbm.clearlist.core.network.MembershipText
-import com.mwbm.clearlist.core.network.MembershipError
-import com.mwbm.clearlist.core.model.ShareRole
-import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.featureslogic.MembershipRules
-import com.mwbm.clearlist.core.featureslogic.GroupActionRules
-import com.mwbm.clearlist.core.data.SharedListError
-import com.mwbm.clearlist.core.data.ListRepository
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.GroupRepository
+import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
+import com.mwbm.clearlist.core.featureslogic.GroupActionRules
 import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.ListStats
+import com.mwbm.clearlist.core.featureslogic.MembershipRules
+import com.mwbm.clearlist.core.featureslogic.SameItem
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.MembershipError
+import com.mwbm.clearlist.core.network.MembershipText
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 
 /** A group on the Groups tab. [people] is null for a group that isn't shared. */
 @Immutable

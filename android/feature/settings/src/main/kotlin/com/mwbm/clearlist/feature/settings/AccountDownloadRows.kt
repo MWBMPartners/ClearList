@@ -1,10 +1,5 @@
 package com.mwbm.clearlist.feature.settings
 
-import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.data.V2Switch
-import com.mwbm.clearlist.core.data.SharedListStore
-import com.mwbm.clearlist.core.data.ListStore
-import com.mwbm.clearlist.core.data.DeviceExport
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +12,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.DeviceExport
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.SharedListStore
+import com.mwbm.clearlist.core.data.V2Switch
+import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.inbox.InboxDataModel
 import com.mwbm.clearlist.core.network.inbox.InboxExportApi
 import com.mwbm.clearlist.core.network.inbox.InboxExportOriginals

@@ -61,12 +61,19 @@ class DeviceExportTest {
                 project,
                 ListItem(name = "Pie night", mealJson = """{"date":"2026-12-26","slot":"dinner"}""", assignedTo = "Someone Else"),
             )
-            lists.put(ClearList(name = "Italy", createdAt = Instant.ofEpochSecond(3), layout = TripLayout.ITINERARY, stayDraftJson = "not json"))
+            lists.put(
+                ClearList(name = "Italy", createdAt = Instant.ofEpochSecond(3), layout = TripLayout.ITINERARY, stayDraftJson = "not json"),
+            )
             val export = DeviceExport(lists) { flowOf(listOf(recipe)) }
             val text = export.json("user-a", Instant.EPOCH).toString(Charsets.UTF_8)
             val document = Json.parseToJsonElement(text).jsonObject
 
-            fun first(key: String) = document.getValue(key).jsonArray.first().jsonObject
+            fun first(key: String) =
+                document
+                    .getValue(key)
+                    .jsonArray
+                    .first()
+                    .jsonObject
 
             fun JsonElement?.text() = this?.jsonPrimitive?.content
 
@@ -86,11 +93,35 @@ class DeviceExportTest {
                 document.keys,
             )
             // Where a photo was taken is only on the phone, so all of it goes out.
-            assertEquals("taken", first("item_details").getValue("facts").jsonObject.getValue("places").jsonArray.single().jsonObject["role"].text())
+            assertEquals(
+                "taken",
+                first("item_details")
+                    .getValue("facts")
+                    .jsonObject
+                    .getValue("places")
+                    .jsonArray
+                    .single()
+                    .jsonObject["role"]
+                    .text(),
+            )
             assertEquals("Lunches", first("list_purposes")["purpose"].text())
             assertEquals("true", first("recipes")["favourite"].text())
-            assertEquals("british", first("recipes").getValue("tags").jsonArray.single().text())
-            assertEquals("2 leeks", first("recipes").getValue("ingredients").jsonArray.single().text())
+            assertEquals(
+                "british",
+                first("recipes")
+                    .getValue("tags")
+                    .jsonArray
+                    .single()
+                    .text(),
+            )
+            assertEquals(
+                "2 leeks",
+                first("recipes")
+                    .getValue("ingredients")
+                    .jsonArray
+                    .single()
+                    .text(),
+            )
             assertEquals("4000", first("projects")["budget_minor"].text())
             assertEquals(
                 listOf("Shop", "Pie"),

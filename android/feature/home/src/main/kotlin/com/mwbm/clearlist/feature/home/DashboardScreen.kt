@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.home
 
-import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import android.Manifest
 import android.app.NotificationManager
 import android.content.pm.PackageManager
@@ -73,6 +72,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
+import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -220,10 +220,11 @@ public fun DashboardScreen(
                     ),
             )
         },
-        onAsk = { text: String ->
-            ask.home.ask(text)
-            Unit
-        }.takeIf { askAvailable },
+        onAsk =
+            { text: String ->
+                ask.home.ask(text)
+                Unit
+            }.takeIf { askAvailable },
         command = command,
         onPress = press,
         tabBar = tabBar,

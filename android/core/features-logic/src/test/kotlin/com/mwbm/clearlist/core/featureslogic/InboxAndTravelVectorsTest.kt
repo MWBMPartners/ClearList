@@ -198,7 +198,11 @@ class InboxAndTravelVectorsTest {
             assertEquals(case.obj("narrowed"), InboxBooking.narrowed(case.obj("payload")!!, case.texts("ids")), case.text("name"))
         }
         for (case in VectorCases.read("InboxBookingVectors.json", "isNarrowed")) {
-            assertEquals(case.flag("isNarrowed"), InboxBooking.isNarrowed(case.texts("planIDs"), case.texts("described")), case.text("name"))
+            assertEquals(
+                case.flag("isNarrowed"),
+                InboxBooking.isNarrowed(case.texts("planIDs"), case.texts("described")),
+                case.text("name"),
+            )
         }
     }
 

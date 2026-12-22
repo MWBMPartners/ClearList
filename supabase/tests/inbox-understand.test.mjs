@@ -200,6 +200,17 @@ test("a time printed with a date that has no year stands beside it", () => {
   assert.equal(oneDate("--10-09T18:45", "9 October 2027, 18:45"), undefined);
 });
 
+test("a country's own month names are read, and a date nobody here can read keeps its words", () => {
+  const read = (start, said, basis = "printed") => kept(`Kiln club\n${said}`, reply([subject({ type: "note", dates: [{ role: "renews", start, end: "", zone: "", repeats: "", basis, said }] })])).understanding.subjects[0].facts;
+  for (const [start, said] of [["2027-01-24", "24. Jänner 2027"], ["2027-08-09", "9 أوت 2027"], ["2027-08-09", "9 غشت 2027"], ["2027-01-24", "24 كانون الثاني 2027"]]) assert.equal(read(start, said).dates?.[0].start, start, said);
+  // Words this can't read stay as words, which nothing acts on; a guess, or a reading its own words contradict, is still dropped.
+  const [f] = read("2027-05-03", "3 Thrimidge 2027").fields;
+  assert.deepEqual([f.kind, f.text, f.basis], ["text", "3 Thrimidge 2027", "printed"]);
+  assert.equal(read("2027-05-03", "3 Thrimidge 2027").dates, undefined);
+  assert.equal(read("2027-05-03", "3 Thrimidge 2027", "guessed").fields, undefined);
+  assert.equal(read("2027-08-01", "2 August 2027").fields, undefined);
+});
+
 test("an amount is never lost for want of its currency, and nobody guesses whose money it is", () => {
   const price = (unit, quote, { more = "", country, value = "31.80", per = "", ...ctx } = {}) => {
     const [f] = kept(`Loft ladder\n${quote}\n${more}`, reply([subject({ type: "note", fields: [field("Price", value, quote, { kind: "money", unit, per })] })], country ? { country } : {}), ctx).understanding.subjects[0].facts.fields ?? [];
@@ -223,6 +234,10 @@ test("an amount is never lost for want of its currency, and nobody guesses whose
   assert.equal(price("", "Now $31.80", perth), "3180 AUD");
   assert.equal(price("$", "Now $31.80", { locale: "en-CA" }), "3180 CAD");
   assert.deepEqual(price("kr", "318 kr", { value: "318", more: "420 SEK, 300 DKK" }), ["text", "318 kr", "318", "printed"]);
+  // One letter beside a number is as often a unit or a page: it is money only when a code or a country says so.
+  for (const quote of ["31.80 p", "P 31.80", "R 31.80", "31.80 L"]) for (const unit of [quote.replace(/[\d. ]/g, ""), ""]) assert.deepEqual(price(unit, quote)?.slice(0, 1), ["text"], quote);
+  assert.equal(price("P", "P 31.80", { country: { code: "BW", said: "Gaborone, Botswana" }, more: "Gaborone, Botswana" }), "3180 BWP");
+  assert.equal(price("ZAR", "R 31.80", { locale: "en-ZA" }), "3180 ZAR");
   // A sign with one meaning needs nothing else; another currency than the sign's, or another amount, is no reading at all.
   assert.equal(price("€", "31,80 €"), "3180 EUR");
   assert.equal(price("EUR", "٣١٫٨٠ €"), "3180 EUR");
@@ -352,7 +367,7 @@ test("a kind of thing nobody listed: one call, one proposal to save it, charged 
       assert.deepEqual(await imp(e.import_id), { status: "needs_review", last_error: "unknown_domain", domain: "unknown" });
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
       const [u] = await understood();
-      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v5", "understand-schema-v2", "ai-policy-v4"]);
+      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v6", "understand-schema-v2", "ai-policy-v4"]);
       const state = await v2();
       assert.equal(state.universal, true);
       assert.deepEqual(state.imports[0].understanding.subjects[0].missing, ["Return date"]);

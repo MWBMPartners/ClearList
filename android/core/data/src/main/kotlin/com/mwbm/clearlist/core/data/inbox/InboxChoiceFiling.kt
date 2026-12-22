@@ -149,7 +149,14 @@ private suspend fun InboxApplier.writeChoice(
                 writeItems(payload, target(), items, existingIds(payload.itemIds, items))
             }
             ITEM_SAVE_KIND, ITEM_SET_DETAILS_KIND -> {
-                val kept = if (destination.kind == "keep") keptList(account, InboxHomesStore(prefs, account).of(row.uuid)?.keptName) else null
+                val kept =
+                    if (destination.kind ==
+                        "keep"
+                    ) {
+                        keptList(account, InboxHomesStore(prefs, account).of(row.uuid)?.keptName)
+                    } else {
+                        null
+                    }
                 writeItemAction(row.kind, row.applyPayload, { kept ?: target() }, account, row.uuid)
             }
             else -> throw InboxChoiceRefusal("failed")

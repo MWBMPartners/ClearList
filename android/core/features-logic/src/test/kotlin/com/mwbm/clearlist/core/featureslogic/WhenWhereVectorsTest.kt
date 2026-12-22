@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.testing.iossources.IosSources
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -14,7 +15,6 @@ import kotlinx.serialization.json.long
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.mwbm.clearlist.testing.iossources.IosSources
 
 /** ios/ClearlistTests/WhenWhereVectors.json through [ReminderPlan] and [CapturePlace]; WhenWhereTests.swift does the same. */
 class WhenWhereVectorsTest {
@@ -29,8 +29,51 @@ class WhenWhereVectorsTest {
 
     private fun longs(element: JsonElement) = element.jsonObject.mapValues { it.value.jsonPrimitive.long }
 
-    private fun facts(case: JsonObject) =
-        (ItemFacts.read(case.getValue("facts").toString()) as ItemFacts.Reading.Facts).facts
+    private fun facts(case: JsonObject) = (ItemFacts.read(case.getValue("facts").toString()) as ItemFacts.Reading.Facts).facts
+
+    private fun JsonObject.long(key: String) = getValue(key).jsonPrimitive.long
+
+    private fun JsonObject.text(key: String) = get(key)?.takeIf { it != JsonNull }?.jsonPrimitive?.content
+
+    private fun JsonObject.longOrNull(key: String) = get(key)?.takeIf { it != JsonNull }?.jsonPrimitive?.long
+
+    private fun choice(word: String): SnoozeChoice = Json.decodeFromString("\"$word\"")
+
+    private fun choices(element: JsonElement) =
+        element.jsonArray.map { choice(it.jsonArray[0].jsonPrimitive.content) to it.jsonArray[1].jsonPrimitive.long }
+
+    @Test
+    fun `snooze, dismiss and the next reminder`() {
+        for (t in cases("held")) {
+            val hold: ReminderHold = Json.decodeFromJsonElement(t.getValue("hold"))
+            val out = ReminderPlan.held(reminders(t), hold, t.longOrNull("end"), t.long("now"))
+            assertEquals(t.expected().jsonArray.map { it.jsonPrimitive.content }, out.map { it.id }, t["name"].toString())
+        }
+        for (t in cases("snoozeChoices")) {
+            val out =
+                ReminderPlan.snoozeChoices(
+                    t.long("now"),
+                    t.long("end"),
+                    t.text("time")!!,
+                    t.text("quietFrom"),
+                    t.text("quietTo"),
+                    ZoneId.of(t.text("zone")),
+                )
+            assertEquals(choices(t.expected()), out, t["name"].toString())
+        }
+        for (t in cases("snoozeTime")) {
+            val out = ReminderPlan.snoozeTime(choice(t.text("asked")!!), choices(t.getValue("choices")))
+            assertEquals(t.longOrNull("expected"), out, t["name"].toString())
+        }
+        for (t in cases("next")) {
+            fun longList(key: String) = t.getValue(key).jsonArray.map { it.jsonPrimitive.long }
+            assertEquals(t.longOrNull("expected"), ReminderPlan.next(longList("dated"), longList("others"), t.long("now")), t["name"].toString())
+        }
+        for (t in cases("end")) {
+            val out = ItemDates.end(t.text("dateID")!!, t.text("day")!!, facts(t), t.long("now"), ZoneId.of(t.text("zone")))
+            assertEquals(t.longOrNull("expected"), out, t["name"].toString())
+        }
+    }
 
     @Test
     fun `every shared case`() {
@@ -62,7 +105,12 @@ class WhenWhereVectorsTest {
             assertEquals(t.expected().jsonPrimitive.content, CapturePlace.degrees(t.getValue("value").jsonPrimitive.double))
         }
         for (t in cases("searchName")) {
-            val expected = t.expected().takeIf { it != JsonNull }?.jsonPrimitive?.content
+            val expected =
+                t
+                    .expected()
+                    .takeIf { it != JsonNull }
+                    ?.jsonPrimitive
+                    ?.content
             assertEquals(expected, CapturePlace.searchName(facts(t), t.getValue("title").jsonPrimitive.content), t["name"].toString())
         }
         for (t in cases("poster")) {

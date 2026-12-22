@@ -1,9 +1,5 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import com.mwbm.clearlist.core.featureslogic.PlaceMatch
-import com.mwbm.clearlist.core.data.NearbyPlace
-import com.mwbm.clearlist.core.data.PhotoPlaces
-import com.mwbm.clearlist.core.data.WhenWhere
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.common.DeviceZone
@@ -14,7 +10,9 @@ import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.NearbyPlace
 import com.mwbm.clearlist.core.data.PendingItemDelete
+import com.mwbm.clearlist.core.data.PhotoPlaces
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.RecordingRealtimeSocket
@@ -22,6 +20,7 @@ import com.mwbm.clearlist.core.data.ServiceGate
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.WeatherStore
+import com.mwbm.clearlist.core.data.WhenWhere
 import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
@@ -33,6 +32,7 @@ import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.RoomUserCustomItemStore
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem

@@ -36,6 +36,7 @@ import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ProjectType
 import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
@@ -502,6 +503,7 @@ public class AskActions(
         val waiting = item.isTickPending || item.id in engine.optimisticPendingTickIds.value
         // A waiting tick is only an admin's to act on.
         if (waiting && !actor.isAdmin) return closedStep("read_only")
+        val was = repository.rowsOf(item)
         if (!tick(list, item, done, enforced)) return closedStep("refused")
         val after = read().item(itemId)?.first
         if (!waiting && after != null && (after.isTickPending || after.id in engine.optimisticPendingTickIds.value)) {
@@ -514,7 +516,7 @@ public class AskActions(
                 when {
                     now == null || now.first.isChecked != done -> AskText(AskWord.CHANGED_SINCE)
                     !canEdit(now.second) -> AskText(AskWord.VIEW_ONLY_NOW)
-                    !tick(now.second, now.first, !done, now.second.isSharedRemotely) -> AskStep.undone("refused", 0)
+                    !tick(now.second, now.first, !done, now.second.isSharedRemotely, was) -> AskStep.undone("refused", 0)
                     else -> AskText(AskWord.UNDONE)
                 }
             }),
@@ -527,6 +529,8 @@ public class AskActions(
         item: ListItem,
         done: Boolean,
         enforced: Boolean,
+        /** Undoing: the item's rows as they were before the tick ([ListRepository.rowsOf]). */
+        undoing: List<Pair<ListKey, ListItem>>? = null,
     ): Boolean {
         if (enforced) {
             val actor = engine.itemActor(list)
@@ -538,7 +542,11 @@ public class AskActions(
                 }
             if (!allowed) return false
         }
-        return repository.setChecked(list, item.id, done) != null
+        return if (undoing == null) {
+            repository.setChecked(list, item.id, done) != null
+        } else {
+            repository.undoTick(list, item.id, undoing, !done) != null
+        }
     }
 
     /** A reminder is the item's due date, which this app reminds at; 6 pm when no time was said. */

@@ -243,7 +243,12 @@ private fun CancelByDateDialog(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    val start = TripTime.parseDay(date)?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+    val start =
+        TripTime
+            .parseDay(date)
+            ?.atStartOfDay(ZoneOffset.UTC)
+            ?.toInstant()
+            ?.toEpochMilli()
     val state = rememberDatePickerState(initialSelectedDateMillis = start)
     DatePickerDialog(
         onDismissRequest = onDismiss,

@@ -23,8 +23,8 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.featureslogic.BookingFacts
-import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.featureslogic.DestinationRule
+import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Assert.assertEquals
@@ -124,6 +124,13 @@ class InboxLearnedAndFiledTest {
     }
 
     private companion object {
-        val LEARNED = DestinationRule("type:event", "type", com.mwbm.clearlist.core.featureslogic.Destination(true), 3)
+        val LEARNED =
+            DestinationRule(
+                "type:event",
+                "type",
+                com.mwbm.clearlist.core.featureslogic
+                    .Destination(true),
+                3,
+            )
     }
 }
