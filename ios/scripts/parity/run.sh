@@ -15,7 +15,7 @@ mkdir -p "$work/in" "$work/swift" "$work/kotlin"
 python3 "$here/generate.py" "$work/in" "$seed" "$scale" ${engines:+"$engines"}
 
 sources=()
-for name in TripDays BookingShape StayPlanner RecipeMath CookPlan DestinationSuggest DestinationLearning ListPurpose \
+for name in TripDays BookingShape StayPlanner RecipeMath CookPlan DestinationSuggest DestinationLearning ListPurpose ListTypeWords \
   ItemFacts ItemDates ItemDetailsLayout PlaceMatch TravelPoint RecipeJSON CalendarDraft BookingChange TripCopy TripHub; do
   sources+=("$ios/Clearlist/Utilities$name.swift")
 done
