@@ -45,6 +45,8 @@ public class FilingMemory(
         val labels: Map<String, String> = emptyMap(),
         /** Items the person chose the list for (lower-case ids), oldest first. */
         val chosen: List<String> = emptyList(),
+        /** What the reading said a person would keep each of [chosen] under, for those it said it of. */
+        val keptUnder: Map<String, List<String>> = emptyMap(),
         val rules: List<StoredFilingRule> = emptyList(),
         val refused: List<String> = emptyList(),
     )
@@ -62,17 +64,24 @@ public class FilingMemory(
 
     public val chosen: Set<String> get() = load().chosen.toSet()
 
+    /** By item id: the words each chosen item is kept under ([PurposeItem.belongs]). */
+    public val keptUnder: Map<String, List<String>> get() = load().keptUnder
+
     public val refused: List<String> get() = load().refused
 
     /** Whether there is anything to reset. */
-    public val isEmpty: Boolean get() = rules.isEmpty() && meanings.state.state.entries.isEmpty()
+    public val isEmpty: Boolean get() = rules.isEmpty() && keptUnder.isEmpty() && meanings.state.state.entries.isEmpty()
 
-    /** The person saved [item], which means [meaning], to [choice]. */
+    /**
+     * The person saved [item], which means [meaning], to [choice]; [belongs] is what the reading said they would keep it
+     * under. The words stay with the item, so they count for whichever list it is on.
+     */
     public fun record(
         meaning: CaptureMeaning,
         item: UUID,
         choice: Destination,
         today: Int,
+        belongs: List<String> = emptyList(),
     ) {
         meanings.state = MeaningLearning.record(meanings.state, account, meaning, choice, today)
         val learnt = keys(meaning)
@@ -82,7 +91,16 @@ public class FilingMemory(
             val labels = kept.labels.toMutableMap()
             for (key in learnt) (if (key.startsWith("what:")) meaning.type else words[key])?.let { labels[key] = it }
             val id = item.toString()
-            kept.copy(labels = labels.filterKeys { it in known }, chosen = (kept.chosen - id + id).takeLast(MAX_CHOSEN))
+            val chosen = (kept.chosen - id + id).takeLast(MAX_CHOSEN)
+            val under =
+                belongs
+                    .map { words -> words.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").take(MAX_WORDS) }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(MAX_BELONGS)
+            val all = if (under.isEmpty()) kept.keptUnder - id else kept.keptUnder + (id to under)
+            val held = chosen.toSet()
+            kept.copy(labels = labels.filterKeys { it in known }, chosen = chosen, keptUnder = all.filterKeys { it in held })
         }
     }
 
@@ -93,7 +111,7 @@ public class FilingMemory(
         choice: Destination,
     ) {
         meanings.state = MeaningLearning.undo(meanings.state, account, meaning, choice)
-        change { it.copy(chosen = it.chosen - item.toString()) }
+        change { it.copy(chosen = it.chosen - item.toString(), keptUnder = it.keptUnder - item.toString()) }
     }
 
     /** The keys a thing like this is learned under. */
@@ -140,6 +158,11 @@ public class FilingMemory(
         meanings.state = meanings.state.copy(state = DestinationLearning.reset(meanings.state.state, key))
     }
 
+    /** Forgets what these items are kept under. The lists they were chosen for stay as they are. */
+    public fun forgetKeptUnder(items: Collection<String>) {
+        change { it.copy(keptUnder = it.keptUnder - items.toSet()) }
+    }
+
     public fun remove(rule: String) {
         change { kept -> kept.copy(rules = kept.rules.filterNot { it.id == rule }) }
     }
@@ -168,5 +191,6 @@ public class FilingMemory(
         const val MAX_CHOSEN = 500
         const val MAX_RULES = 100
         const val MAX_WORDS = 40
+        const val MAX_BELONGS = 6
     }
 }

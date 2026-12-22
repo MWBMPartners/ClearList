@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.model.CaptureOrigin
 import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import androidx.compose.foundation.Image
@@ -1289,7 +1290,12 @@ private fun MoreMenu(
 ) {
     var open by remember { mutableStateOf(initialMenuOpen) }
     var sorting by remember { mutableStateOf(initialSortMenuOpen) }
+    var showing by remember { mutableStateOf(false) }
     val currency = CurrencyFormat.symbolName(currencyCode)
+    // "Show on Rows" (V2 A12): offered once an item has details of its own.
+    val smart = LocalListSmart.current?.takeIf { content.items.any { !it.factsJson.isNullOrEmpty() } }
+    val showTitle = stringResource(R.string.menu_show_on_rows)
+    val priceName = stringResource(R.string.rows_price_name)
     val sortTitle = stringResource(R.string.menu_sort_by)
     val reminders =
         LocalListSmart.current?.editReminders.takeIf { !content.list.isTemplate && content.items.any { !it.factsJson.isNullOrEmpty() } }
@@ -1297,7 +1303,15 @@ private fun MoreMenu(
     val purpose = LocalListSmart.current?.takeIf { it.extras.offersPurpose(content.list) }?.editPurpose
     val purposeLabel = stringResource(R.string.purpose_menu)
     val entries =
-        if (sorting) {
+        if (showing && smart != null) {
+            val chosen = smart.detailRows(content.list.id).map(ItemFacts::plain)
+            listOf(MenuEntry(showTitle, "chevron.up") { showing = false }) +
+                smart.extras.detailNames(content.items, priceName, currencyCode).mapIndexed { index, name ->
+                    MenuEntry(name, null, checked = ItemFacts.plain(name) in chosen, divided = index == 0) {
+                        smart.toggleDetailRow(content.list.id, name)
+                    }
+                }
+        } else if (sorting) {
             listOf(MenuEntry(sortTitle, "chevron.up") { sorting = false }) +
                 ItemSortOrder.entries.map { order ->
                     MenuEntry(order.label, null, checked = order == content.sortOrder, divided = order == ItemSortOrder.entries.first()) {
@@ -1307,6 +1321,7 @@ private fun MoreMenu(
         } else {
             buildList {
                 add(MenuEntry(sortTitle, "arrow.up.arrow.down", subtitle = content.sortOrder.label) { sorting = true })
+                if (smart != null) add(MenuEntry(showTitle, "list.bullet.rectangle") { showing = true })
                 if (content.offersReorder) {
                     add(
                         MenuEntry(stringResource(R.string.menu_reorder), "arrow.up.arrow.down.circle") {
@@ -1574,9 +1589,10 @@ private fun MoreMenu(
             onDismiss = {
                 open = false
                 sorting = false
+                showing = false
             },
             entries = entries,
-            closesOnPick = { entry -> entry.title != sortTitle },
+            closesOnPick = { entry -> entry.title != sortTitle && entry.title != showTitle },
         )
     }
 }

@@ -1302,7 +1302,7 @@ public data class ItemFacts(
         internal fun concepts(list: List<String>): List<String> = list.mapNotNull { line(it, 40) }.distinctBy(::plain).take(MAX_CONCEPTS)
 
         /** For comparing labels, concepts and values: [BookingShape.words], or the text itself when it has no letters. */
-        internal fun plain(text: String): String = BookingShape.words(text, 500).ifEmpty { Normalizer.normalize(text, Normalizer.Form.NFD) }
+        public fun plain(text: String): String = BookingShape.words(text, 500).ifEmpty { Normalizer.normalize(text, Normalizer.Form.NFD) }
 
         private val ID = Regex("[A-Za-z0-9_-]{1,24}")
 

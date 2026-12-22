@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import com.mwbm.clearlist.core.designsystem.component.detailValue
 import com.mwbm.clearlist.core.data.ListExtras
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.compositionLocalOf
@@ -353,7 +354,8 @@ internal fun ItemsList(
     // "Also in …" under a row whose item shows in another list too (V2 A12).
     val places by remember(smart) { smart?.extras?.placeLines() ?: flowOf(emptyMap()) }.collectAsState(emptyMap())
     val placeLines = places.mapValues { placeLine(it.value) }
-    CompositionLocalProvider(LocalPlaceLines provides placeLines) {
+    val rows = RowDetails(smart, smart?.detailRows(content.list.id).orEmpty(), state.currencyCode)
+    CompositionLocalProvider(LocalPlaceLines provides placeLines, LocalRowDetails provides rows) {
     LazyColumn(modifier.fillMaxSize(), state = listState) {
         for (entry in entries) {
             item(entry.key, contentType = entry::class) {
@@ -398,6 +400,31 @@ internal fun ItemsList(
 }
 
 private val LocalPlaceLines = compositionLocalOf<Map<UUID, String>> { emptyMap() }
+
+private data class RowDetails(
+    val smart: ListSmartEntry? = null,
+    val chosen: List<String> = emptyList(),
+    val currency: String = "",
+)
+
+private val LocalRowDetails = compositionLocalOf { RowDetails() }
+
+/** The row's further line: the chosen details, then where else the item is (iOS `joinedDetailLine`). */
+@Composable
+private fun detailLine(
+    item: ListItem,
+    locale: Locale,
+): String? {
+    val rows = LocalRowDetails.current
+    val priceName = stringResource(R.string.rows_price_name)
+    val details =
+        rows.smart
+            ?.extras
+            ?.rowFields(item, rows.chosen, priceName, rows.currency)
+            .orEmpty()
+            .map { "${it.label}: ${detailValue(it, locale)}" }
+    return (details + listOfNotNull(LocalPlaceLines.current[item.id])).joinToString(" · ").ifEmpty { null }
+}
 
 /** iOS `ItemPlaces.Places.line`. */
 @Composable
@@ -772,7 +799,7 @@ internal fun ItemRowFor(
         labelledByRow = labelledByRow,
         link = if (link != null && host != null) ItemLinkChip(host, icon) { context.openLink(link) } else null,
         assignControl = trailing,
-        detail = LocalPlaceLines.current[item.id],
+        detail = detailLine(item, locale),
     )
 }
 

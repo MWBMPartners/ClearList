@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.runtime.mutableStateMapOf
 import com.mwbm.clearlist.core.data.WhenWhere
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -372,6 +373,17 @@ internal class ListSmartEntry(
     val editPurpose: () -> Unit,
 ) {
     val kept: KeptModel = KeptModel(extras)
+
+    private val detailRows = mutableStateMapOf<UUID, List<String>>()
+
+    fun detailRows(list: UUID): List<String> = detailRows[list] ?: extras.detailRows(list)
+
+    fun toggleDetailRow(
+        list: UUID,
+        name: String,
+    ) {
+        detailRows[list] = extras.toggleDetailRow(list, name)
+    }
 }
 
 internal val LocalListSmart = staticCompositionLocalOf<ListSmartEntry?> { null }

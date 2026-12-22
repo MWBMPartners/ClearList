@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.settings
 
+import com.mwbm.clearlist.core.data.inbox.InboxStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,8 @@ internal data class FilingState(
     /** Each learned place with the words it was learned under. */
     val learned: List<Pair<DestinationRule, String>> = emptyList(),
     val rules: List<StoredFilingRule> = emptyList(),
+    /** The words each list is known by from what was filed there. */
+    val keptUnder: List<InboxStore.KeptUnder> = emptyList(),
     val places: List<DestinationContainer> = emptyList(),
     /** The places a new rule may point to. */
     val targets: List<DestinationContainer> = emptyList(),
@@ -55,6 +58,7 @@ internal class FilingActions(
     val accept: (DestinationRule) -> Unit = {},
     val forget: (String) -> Unit = {},
     val remove: (String) -> Unit = {},
+    val forgetWords: (List<String>) -> Unit = {},
     val write: (String, Destination) -> Unit = { _, _ -> },
     val reset: () -> Unit = {},
 )
@@ -100,6 +104,37 @@ internal fun filingSections(
                     }
                 },
                 rowKeys = state.learned.map { "learned:" + it.first.key },
+            )
+    }
+    if (state.keptUnder.isNotEmpty()) {
+        sections +=
+            FormSection(
+                stringResource(InboxR.string.filing_words),
+                state.keptUnder.map { kept ->
+                    { position ->
+                        FormRow(position, vertical = 12.dp) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(
+                                    Modifier.semantics(mergeDescendants = true) {}.testTag("filing-words-${kept.list}"),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    BasicText(kept.name, style = appText(17f, ClearlistTheme.colors.text, FontWeight.SemiBold))
+                                    BasicText(kept.words.joinToString(", "), style = appText(15f, ClearlistTheme.colors.text))
+                                }
+                                RuleButton(
+                                    stringResource(InboxR.string.inbox_learned_forget),
+                                    destructive = true,
+                                    enabled = true,
+                                    tag = "filing-words-forget-${kept.list}",
+                                    spoken = stringResource(InboxR.string.filing_words_forget_spoken, kept.name),
+                                    onClick = { actions.forgetWords(kept.items) },
+                                )
+                            }
+                        }
+                    }
+                },
+                footer = stringResource(InboxR.string.filing_words_footer),
+                rowKeys = state.keptUnder.map { "words:" + it.list },
             )
     }
     val rows: MutableList<@Composable (com.mwbm.clearlist.core.designsystem.component.FormRowPosition) -> Unit> =
