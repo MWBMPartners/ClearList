@@ -23,7 +23,7 @@ class MealShoppingVectorsTest {
 
     @Test
     fun shopping() {
-        for (c in root.cases("shopping", 10)) {
+        for (c in root.cases("shopping", 11)) {
             val meals =
                 c.items("meals").map { m ->
                     MealShopping.Meal(
@@ -37,7 +37,11 @@ class MealShoppingVectorsTest {
             val items =
                 c.items("items").map { v ->
                     MealShopping.Item(
-                        v.text("id")!!, v.text("name")!!, amount(v), unit(v), pack(v),
+                        v.text("id")!!,
+                        v.text("name")!!,
+                        amount(v),
+                        unit(v),
+                        pack(v),
                         userEdited = v.flag("userEdited") ?: false,
                         done = v.flag("done") ?: false,
                     )

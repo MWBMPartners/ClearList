@@ -159,9 +159,17 @@ public object MealShopping {
             ): Entry {
                 val differs = item != null && (item.amount != line.amount || item.unit != line.unit)
                 return Entry(
-                    kind, item?.id, line.key, line.name, line.amount, line.unit, line.pack, line.optional, line.approximate,
-                    was = if (differs) item?.amount else null,
-                    wasUnit = if (differs) item?.unit else null,
+                    kind,
+                    item?.id,
+                    line.key,
+                    line.name,
+                    line.amount,
+                    line.unit,
+                    line.pack,
+                    line.optional,
+                    line.approximate,
+                    was = if (differs) item.amount else null,
+                    wasUnit = if (differs) item.unit else null,
                     meals = mealIds,
                     removedBefore = removedBefore,
                 )
@@ -186,12 +194,12 @@ public object MealShopping {
             }
             // A person's own item of the same thing.
             val wanted = RecipeMath.itemKey(line.name, line.unit, line.amount != null, line.pack)
+            val free = items.filter { it.id !in used && it.id !in featureItems }
+            val name = RecipeMath.normalisedName(line.name)
+            // Else the same name measured another way ("Rice" for 200 g of rice): it is on the list all the same.
             val own =
-                items.firstOrNull {
-                    it.id !in used &&
-                        it.id !in featureItems &&
-                        RecipeMath.itemKey(it.name, it.unit, it.amount != null, it.pack) == wanted
-                }
+                free.firstOrNull { RecipeMath.itemKey(it.name, it.unit, it.amount != null, it.pack) == wanted }
+                    ?: free.firstOrNull { RecipeMath.normalisedName(it.name) == name }
             if (own != null) {
                 used.add(own.id)
                 entries.add(entry(if (covers(own)) Kind.ON_LIST else Kind.KEEP_EDITED, own))

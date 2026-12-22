@@ -155,11 +155,13 @@ nonisolated enum MealShopping {
             }
             // A person's own item of the same thing.
             let wanted = RecipeMath.itemKey(line.name, unit: line.unit, hasAmount: line.amount != nil, pack: line.pack)
-            if let item = items.first(where: {
-                !used.contains($0.id) && !featureItems.contains($0.id)
-                    && RecipeMath.itemKey($0.name, unit: $0.unit, hasAmount: $0.amount != nil, pack: $0.pack)
-                        .utf8.elementsEqual(wanted.utf8)
-            }) {
+            let free = items.filter { !used.contains($0.id) && !featureItems.contains($0.id) }
+            let name = RecipeMath.normalisedName(line.name)
+            // Else the same name measured another way ("Rice" for 200 g of rice): it is on the list all the same.
+            if let item = free.first(where: {
+                RecipeMath.itemKey($0.name, unit: $0.unit, hasAmount: $0.amount != nil, pack: $0.pack)
+                    .utf8.elementsEqual(wanted.utf8)
+            }) ?? free.first(where: { RecipeMath.normalisedName($0.name).utf8.elementsEqual(name.utf8) }) {
                 used.insert(item.id)
                 entries.append(entry(item.amount == line.amount && item.unit == line.unit ? .onList : .keepEdited, item))
                 continue

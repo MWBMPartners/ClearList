@@ -242,6 +242,7 @@ nonisolated struct RecipeDocument: Hashable, Sendable {
             var i = Ingredient(id: id, text: text, name: f.string("name", maxIngredientLine) ?? "")
             i.amount = f.string("amount", maxWords).flatMap { f.check(amount($0)) }
             i.unit = f.string("unit", maxWords).flatMap { f.check(RecipeMath.Unit(rawValue: $0)) }
+            // A pack is exactly these two: a new field in it needs a new version.
             if let value = f.take("pack") {
                 if let a = value["amount"]?.stringValue.flatMap(fraction),
                    let u = value["unit"]?.stringValue.flatMap(RecipeMath.Unit.init(rawValue:)) {
@@ -270,7 +271,9 @@ nonisolated struct RecipeDocument: Hashable, Sendable {
         if let value = reader.take("source") {
             if let object = value.objectValue {
                 var f = Fields(object: object)
-                doc.source.typed = f.string("kind", maxWords) != "imported"
+                let kind = f.string("kind", maxWords)
+                if let kind, kind != "typed", kind != "imported" { f.fail() }
+                doc.source.typed = kind != "imported"
                 doc.source.url = f.string("url", maxURL)
                 doc.source.site = f.string("site", maxWords)
                 doc.source.author = f.string("author", maxWords)
@@ -283,7 +286,10 @@ nonisolated struct RecipeDocument: Hashable, Sendable {
         }
         doc.dietary = reader.objects("dietary", maxDietary) { f in
             guard let text = f.string("text", maxDietaryText) else { return nil }
-            var note = DietaryNote(text: text, fromSource: f.string("from", maxWords) == "source")
+            // Who said it is never guessed.
+            let from = f.string("from", maxWords)
+            if from != "source", from != "person" { f.fail() }
+            var note = DietaryNote(text: text, fromSource: from == "source")
             note.extra = f.object
             return note
         }

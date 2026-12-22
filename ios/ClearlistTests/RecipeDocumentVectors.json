@@ -26,6 +26,8 @@
   {"case": "the same id twice", "in": "{\"version\":1,\"ingredients\":[{\"id\":\"a\",\"text\":\"x\"}],\"steps\":[{\"id\":\"a\",\"text\":\"y\"}]}", "out": null},
   {"case": "waits for a later step", "in": "{\"version\":1,\"steps\":[{\"id\":\"a\",\"text\":\"x\",\"after\":[\"b\"]},{\"id\":\"b\",\"text\":\"y\"}]}", "out": null},
   {"case": "waits for itself", "in": "{\"version\":1,\"steps\":[{\"id\":\"a\",\"text\":\"x\",\"after\":[\"a\"]}]}", "out": null},
+  {"case": "a note from nobody known", "in": "{\"version\":1,\"dietary\":[{\"text\":\"Vegan\",\"from\":\"guess\"}]}", "out": null},
+  {"case": "an unknown source kind", "in": "{\"version\":1,\"source\":{\"kind\":\"guessed\"}}", "out": null},
   {"case": "waits for nothing known", "in": "{\"version\":1,\"steps\":[{\"id\":\"a\",\"text\":\"x\",\"after\":[\"z\"]}]}", "out": null}
  ],
  "plain": [

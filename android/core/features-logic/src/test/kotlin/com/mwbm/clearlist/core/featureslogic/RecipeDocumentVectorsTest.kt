@@ -19,7 +19,7 @@ class RecipeDocumentVectorsTest {
 
     @Test
     fun `stored text is read and written back byte for byte`() {
-        for (c in root.cases("decode", 27)) {
+        for (c in root.cases("decode", 28)) {
             val name = c.text("case")
             val doc = RecipeDocument.decode(c.source("in"))
             assertEquals(c.text("out"), doc?.encoded(), name)
@@ -76,7 +76,7 @@ class RecipeDocumentVectorsTest {
         pairs("wholeMinutes", 10) { number(RecipeReading.wholeMinutes(it.asText())) }
         pairs("iso", 18) { number(RecipeReading.isoMinutes(it.asText())) }
         pairs("servings", 14) { words -> number(RecipeReading.servings((words as RecipeJson.Arr).items.map { it.asText() })) }
-        pairs("lines", 12) { text -> RecipeJson.Arr(RecipeReading.lines(text.asText()).map { RecipeJson.Str(it) }) }
+        pairs("lines", 13) { text -> RecipeJson.Arr(RecipeReading.lines(text.asText()).map { RecipeJson.Str(it) }) }
         pairs("hosts", 6) { string(RecipeReading.host(it.asText())) ?: RecipeJson.Null }
     }
 
@@ -123,7 +123,7 @@ class RecipeDocumentVectorsTest {
 
     @Test
     fun edits() {
-        for (c in root.cases("edits", 25)) {
+        for (c in root.cases("edits", 26)) {
             val name = c.text("case")
             var doc = document(c["doc"])
             var refused: RecipeDocument.EditError? = null
@@ -185,10 +185,64 @@ class RecipeDocumentVectorsTest {
 
     private val pieces =
         listOf(
-            "{", "}", "[", "]", ",", ":", "\"", "\\", "\\u", "d83d", "de00", " ", "\n", "0", "1", "2", "12", ".", "-", "/",
-            "e", "true", "null", "\"version\"", "\"title\"", "\"steps\"", "\"id\"", "\"text\"", "½", "é", "e\u0301",
-            "\uD83D\uDE00", "hour", "hr", "h", "min", "m", "and", "a", "half", "an", "to", "or", "–", "&", "amp;", "#x41;",
-            "<br>", "<", ">", "PT", "P", "H", "M", "D", "T", "serves", "inch",
+            "{",
+            "}",
+            "[",
+            "]",
+            ",",
+            ":",
+            "\"",
+            "\\",
+            "\\u",
+            "d83d",
+            "de00",
+            " ",
+            "\n",
+            "0",
+            "1",
+            "2",
+            "12",
+            ".",
+            "-",
+            "/",
+            "e",
+            "true",
+            "null",
+            "\"version\"",
+            "\"title\"",
+            "\"steps\"",
+            "\"id\"",
+            "\"text\"",
+            "½",
+            "é",
+            "e\u0301",
+            "\uD83D\uDE00",
+            "hour",
+            "hr",
+            "h",
+            "min",
+            "m",
+            "and",
+            "a",
+            "half",
+            "an",
+            "to",
+            "or",
+            "–",
+            "&",
+            "amp;",
+            "#x41;",
+            "<br>",
+            "<",
+            ">",
+            "PT",
+            "P",
+            "H",
+            "M",
+            "D",
+            "T",
+            "serves",
+            "inch",
         )
 
     private fun generated(
@@ -240,7 +294,13 @@ class RecipeDocumentVectorsTest {
                     add(text ?: "-")
                     val again = text?.let(RecipeDocument::decode)
                     add(again?.encoded() ?: "-")
-                    add(again?.plain?.ingredients.orEmpty().joinToString("\n"))
+                    add(
+                        again
+                            ?.plain
+                            ?.ingredients
+                            .orEmpty()
+                            .joinToString("\n"),
+                    )
                 }
             }
         }

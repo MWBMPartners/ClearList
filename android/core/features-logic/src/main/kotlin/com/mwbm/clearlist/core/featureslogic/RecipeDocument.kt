@@ -220,7 +220,12 @@ public data class RecipeDocument(
                     ),
                 )
             val dietaryValues =
-                dietary.map { merged(it.extra, obj("text" to string(it.text), "from" to string(if (it.fromSource) "source" else "person"))) }
+                dietary.map {
+                    merged(
+                        it.extra,
+                        obj("text" to string(it.text), "from" to string(if (it.fromSource) "source" else "person")),
+                    )
+                }
             return merged(
                 extra,
                 obj(
@@ -555,9 +560,11 @@ public data class RecipeDocument(
                     reader.fail()
                 } else {
                     val f = Fields(value.members)
+                    val kind = f.string("kind", MAX_WORDS)
+                    if (kind != null && kind != "typed" && kind != "imported") f.fail()
                     source =
                         Source(
-                            typed = f.string("kind", MAX_WORDS) != "imported",
+                            typed = kind != "imported",
                             url = f.string("url", MAX_URL),
                             site = f.string("site", MAX_WORDS),
                             author = f.string("author", MAX_WORDS),
@@ -569,13 +576,28 @@ public data class RecipeDocument(
             val dietary =
                 reader.objects("dietary", MAX_DIETARY) { f ->
                     val words = f.string("text", MAX_DIETARY_TEXT) ?: return@objects null
-                    val fromSource = f.string("from", MAX_WORDS) == "source"
-                    DietaryNote(words, fromSource, f.rest)
+                    // Who said it is never guessed.
+                    val from = f.string("from", MAX_WORDS)
+                    if (from != "source" && from != "person") f.fail()
+                    DietaryNote(words, from == "source", f.rest)
                 }
             val doc =
                 RecipeDocument(
-                    version, title, servings, servingsText, prepMinutes, prepText, cookMinutes, cookText, imageUrl,
-                    ingredients, steps, source, dietary, seq, reader.rest,
+                    version,
+                    title,
+                    servings,
+                    servingsText,
+                    prepMinutes,
+                    prepText,
+                    cookMinutes,
+                    cookText,
+                    imageUrl,
+                    ingredients,
+                    steps,
+                    source,
+                    dietary,
+                    seq,
+                    reader.rest,
                 )
             if (doc.isReadOnly) return doc.copy(original = text)
             return doc.takeIf { !reader.failed && it.isWithinBounds }
@@ -587,11 +609,12 @@ public data class RecipeDocument(
             val name = f.string("name", MAX_INGREDIENT_LINE) ?: ""
             val amount = f.string("amount", MAX_WORDS)?.let { f.check(amount(it)) }
             val unit = f.string("unit", MAX_WORDS)?.let { f.check(unit(it)) }
+            // A pack is exactly these two: a new field in it needs a new version.
             val pack =
                 f.take("pack")?.let { value ->
-                    val object_ = value as? RecipeJson.Obj
-                    val a = object_?.get("amount")?.stringValue?.let(::fraction)
-                    val u = object_?.get("unit")?.stringValue?.let(::unit)
+                    val fields = value as? RecipeJson.Obj
+                    val a = fields?.get("amount")?.stringValue?.let(::fraction)
+                    val u = fields?.get("unit")?.stringValue?.let(::unit)
                     f.check(if (a != null && u != null) RecipeMath.PackSize(a, u) else null)
                 }
             val optional = f.bool("optional") ?: false
@@ -691,8 +714,8 @@ public data class RecipeDocument(
             val result = mutableListOf<T>()
             for (item in items.take(count)) {
                 val fields = Fields((item as? RecipeJson.Obj)?.members.orEmpty())
-                val read1 = read(fields)
-                if (read1 != null) result.add(read1) else fail()
+                val entry = read(fields)
+                if (entry != null) result.add(entry) else fail()
                 if (fields.failed) fail()
             }
             return result
