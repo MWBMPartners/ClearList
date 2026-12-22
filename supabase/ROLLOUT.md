@@ -509,6 +509,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20270104100000_inbox_breaker_probe
 #   20270105100000_inbox_paused_reason
 #   20270106100000_inbox_worker_saved
+#   20270107100000_list_about
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2764,6 +2765,55 @@ The worker asks it only for a person with `universal` and `destinations` on, and
 saves the capture as its own item, as before. It needs `20270101100000_universal_items`. Undo:
 `DROP FUNCTION public.inbox_worker_saved(uuid, uuid);` then
 `supabase migration repair --status reverted 20270106100000 --linked`. Evidence: `supabase/tests/inbox-same.test.mjs`.
+
+## Reading what each list is for (`20270107100000_list_about`)
+
+**Not applied to any database.** The optional V2 setting "Learn what my lists are for" (`docs/clearlist-v2/ARCHITECTURE.md` A12,
+"Reading the lists themselves"; `android/docs/API_CONTRACT.md` §17.9). No table and no column: the AI ledger and the consent
+record accept a third feature, `lists`, and one read-only function for the signed-in person, `clearlist_lists_to_read(ids)`,
+says what may be read of each list. It needs `20261224100000_ai_gateway_ledger`, `20261227100000_assistant_records` and
+`20261219100100_item_rules_history`. Nothing here is a V1 change: V1 never calls the three `lists` ops.
+
+As applied it can spend nothing: the flag `purpose:lists` is absent, every limit of `lists` is 0, and nobody has agreed.
+
+1. Apply the file, after the ones it needs.
+2. Deploy the `assistant` function of the same commit. An older one answers `invalid_request` to the new ops, and the phones
+   then don't show the setting.
+3. The owner approves the notice and the privacy paragraph (`showDraftPolicy` in `web/src/pages/Legal.tsx`) first. Then set
+   the limits and the flag, as `docs/clearlist-v2/OPERATIONS.md` says ("Reading the lists").
+
+Turn it off: `select public.inbox_set_flag('purpose:lists', 'off', 'operator', 'lists_off');`. Phones keep the words they have.
+Undo, only while nobody has used it (`supabase/tests/v2-rollback.test.mjs` runs it as written; no save is needed). It comes
+out before the gateway ledger:
+
+```sql
+-- undo: list about
+DO $undo$
+DECLARE d text := pg_get_functiondef('public.clearlist_ai_reserve(uuid, text, text, text)'::regprocedure);
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.clearlist_ai_consents WHERE feature = 'lists') OR EXISTS (SELECT 1 FROM public.clearlist_ai_tasks WHERE feature = 'lists')
+     OR EXISTS (SELECT 1 FROM public.clearlist_ai_spend WHERE feature = 'lists') THEN
+    RAISE EXCEPTION 'Somebody has used it: turn it off instead';
+  END IF;
+  IF position($a$IF p_feature IN ('assistant', 'lists') THEN$a$ IN d) = 0 THEN
+    RAISE EXCEPTION 'clearlist_ai_reserve has changed: undo it by hand';
+  END IF;
+  EXECUTE replace(d, $a$IF p_feature IN ('assistant', 'lists') THEN$a$, $a$IF p_feature = 'assistant' THEN$a$);
+  DROP FUNCTION public.clearlist_lists_to_read(uuid[]);
+  DELETE FROM public.clearlist_inbox_flags WHERE key = 'purpose:lists';
+  DELETE FROM public.clearlist_ai_feature_limits WHERE feature = 'lists';
+  ALTER TABLE public.clearlist_ai_tasks DROP CONSTRAINT clearlist_ai_tasks_feature_values,
+    ADD CONSTRAINT clearlist_ai_tasks_feature_values CHECK (feature IN ('inbox', 'assistant'));
+  ALTER TABLE public.clearlist_ai_spend DROP CONSTRAINT clearlist_ai_spend_feature_values,
+    ADD CONSTRAINT clearlist_ai_spend_feature_values CHECK (feature IN ('inbox', 'assistant'));
+  ALTER TABLE public.clearlist_ai_feature_limits DROP CONSTRAINT clearlist_ai_feature_limits_feature_values,
+    ADD CONSTRAINT clearlist_ai_feature_limits_feature_values CHECK (feature = 'assistant');
+  ALTER TABLE public.clearlist_ai_consents DROP CONSTRAINT clearlist_ai_consents_feature_values,
+    ADD CONSTRAINT clearlist_ai_consents_feature_values CHECK (feature = 'assistant');
+END $undo$;
+```
+
+Then `supabase migration repair --status reverted 20270107100000 --linked`. Evidence: `supabase/tests/lists-about.test.mjs`.
 
 ## Smart Inbox task-based lanes (`20261221100000_inbox_smart_lanes`)
 

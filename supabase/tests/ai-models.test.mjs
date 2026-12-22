@@ -19,7 +19,8 @@ test("Haiku does every reading for now, Sonnet is the second reading waiting to 
   assert.deepEqual([SMALL_MODEL, STRONG_MODEL], [LATEST.haiku, LATEST.sonnet]);
   assert.deepEqual(DEFAULT_MODEL_CONFIG, { classify: SMALL_MODEL, extract: SMALL_MODEL, escalate: null });
   assert.equal(SECOND_MODEL, null);
-  for (const [name, p] of Object.entries(PURPOSES)) assert.deepEqual(p.models.slice(0, 2), [SMALL_MODEL, STRONG_MODEL], name);
+  // What a list is for is only ever read by Haiku: that is what the person is told and the owner approved.
+  for (const [name, p] of Object.entries(PURPOSES)) assert.deepEqual(p.models.slice(0, 2), name === "lists.about" ? [SMALL_MODEL] : [SMALL_MODEL, STRONG_MODEL], name);
   assert.ok(MODEL_CATALOG[STRONG_MODEL].rank > MODEL_CATALOG[SMALL_MODEL].rank);
   const strongest = Object.values(MODEL_CATALOG).filter((m) => m.selectable).sort((a, b) => b.rank - a.rank)[0];
   assert.equal(strongest.id, STRONG_MODEL);

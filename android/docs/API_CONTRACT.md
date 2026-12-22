@@ -3571,6 +3571,36 @@ Only what is named, picked or on screen goes. Notes, booking references, prices,
 
 `clearlist_assistant_look_up`, `clearlist_assistant_apply` and `clearlist_assistant_undo` run as the caller and are the function's; apps don't call them. `clearlist_ai_feature_status` and `clearlist_assistant_names` are the service role's. No table, column or export section is added: questions, answers and approvals aren't stored. The use record and the consent are in §12's export (`ai_consents`, `ai_spend`).
 
+### 17.9 What each list is for (optional; migration `20270107100000_list_about`; NOT deployed, NOT applied)
+
+The V2 setting "Learn what my lists are for": off until the person turns it on. It has its own switch (`purpose:lists`), limits, consent and use record (feature `lists`), apart from Ask's. V1 never calls these ops.
+
+| `op` | Other keys | Answer (200, all with `v: 1`) |
+|---|---|---|
+| `lists_status` | none | `available`, `consent`, `consent_version`, as `status` |
+| `lists_consent` | `version`: the notice's version, or `null` to withdraw | as `lists_status` |
+| `lists` | `unit`, `locale`, `lists` | `lists`: one entry for each list asked about, in order |
+
+```json
+{ "op": "lists", "unit": "<uuid>", "locale": "en-GB",
+  "lists": [{ "id": "<uuid>", "own": { "name": "Loft", "kind": "general", "items": ["Lagging", "Boards"] } }, { "id": "<uuid>", "own": null }] }
+```
+
+- At most 10 lists, each once. `own` holds a list only the person can reach: the name and up to 12 item names (the newest), each at most 120 UTF-16 units, and `kind` (`grocery`, `todo`, `packing`, `gift`, `general`). `own: null` is a shared list: **the server reads it itself, as the caller**, and takes its name and only the newest 12 items this person added.
+- `unit` is this request. It is answered, and counted, at most once. The answer isn't stored: if only the reply was lost, ask again with a new one.
+- An entry is `{ id, words }`, up to 6 general words of at most 40 characters in the person's language (none when the model couldn't tell), or `{ id, skipped }`:
+
+| `skipped` | Meaning | The app |
+|---|---|---|
+| `not_found` | not theirs, deleted, archived, never backed up to the server, or shared when it was sent as private (or the other way round) | may ask another time, at most 3 times in all |
+| `unknown` | a shared list whose items' authors can't be told | leaves it |
+| `empty` | the name says nothing | leaves it |
+| `sensitive` | it has a health, identity, bank or legal matter; it was not sent | leaves it |
+
+- Refusals are §17.6's: `ask_unavailable`, `consent_required`, `limit_reached`, `rate_limited`, `paused`, `cannot_send`, `no_answer`, `try_again`, `already_answered`, `in_progress`, `invalid_request`, `too_large`. The server makes one call and never repeats it. **The app stops at the first refusal**, and tries again another day or when the person taps.
+- **On the device:** the words are kept with what filing has learned, never on the server. A list is read once, and once more if it is renamed (at most 3 readings of one list). Never sent: a list kept on this device, "Kept for later", archived lists, templates, groups, and a trip's stops. Turning the setting off, signing out, deleting the account and "Delete Smart Inbox Data" remove the words; turning it off also withdraws the consent. An app whose `lists` is answered `consent_required` turns its own setting off.
+- `clearlist_lists_to_read(p_lists uuid[])` (authenticated, SECURITY INVOKER, at most 20 ids) is the function's; apps don't call it. The use record and the consent are in §12's export (`ai_tasks`, `ai_spend`, `ai_consents`, `feature: "lists"`) and go with the account.
+
 ## 18. The trip hub (ClearList V2; migration `20261228100000`, NOT applied to any database)
 
 Design: `docs/clearlist-v2/ARCHITECTURE.md` A11. Tests: `supabase/tests/trip-hub.test.mjs`. Release order: `supabase/ROLLOUT.md`. No RPC, table or function is added: these are ordinary fields of lists and items, so the List Rules, the export, deletion and realtime cover them. **The migration must be live before a build that offers V2's trips.**

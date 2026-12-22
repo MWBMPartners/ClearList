@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { AI_GATEWAY_VERSION, REVIEWED_VERSION, UNIVERSAL_VERSION } from "./inbox-fixture.mjs";
+import { AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, REVIEWED_VERSION, UNIVERSAL_VERSION } from "./inbox-fixture.mjs";
 import { A, a1, J, O, P, PROJECTS, projectsFixture, R } from "./projects-fixture.mjs";
 import { patch, sqlForPglite } from "./schema-fixture.mjs";
 
@@ -38,7 +38,7 @@ const refuses = (f, name, message) => assert.rejects(f.db.exec(block(name)), mes
 
 /** The world before both files, taken through steps 1 and 2. */
 async function applied() {
-  const f = await projectsFixture({ skip: [PROJECTS, AI_GATEWAY_VERSION, MEALS, COOKING] });
+  const f = await projectsFixture({ skip: [PROJECTS, AI_GATEWAY_VERSION, MEALS, COOKING, LIST_ABOUT_VERSION] });
   await f.db.exec("UPDATE grocery_lists SET layout = NULL WHERE layout = 'project'");
   const before = await shape(f.db);
   await f.db.exec(block("save: projects"));
@@ -174,6 +174,23 @@ test("the inbox's reviewed changes, quotes and learned filing come out again as 
     await refuses(f, "undo: inbox reviewed", /No saved functions/);
     await f.db.exec(block("save: inbox reviewed"));
     await apply(f, REVIEWED_VERSION);
+    assert.deepEqual(await shape(f.db), applied);
+  } finally { await f.db.close(); }
+});
+
+test("reading the lists comes out again as written, needs no save, and not once anybody has agreed to it", async () => {
+  const f = await projectsFixture({ skip: [LIST_ABOUT_VERSION] });
+  try {
+    const before = await shape(f.db);
+    await apply(f, LIST_ABOUT_VERSION);
+    const applied = await shape(f.db);
+    await f.db.exec(`INSERT INTO clearlist_ai_consents(user_id, feature, version) VALUES ('${O}', 'lists', 1)`);
+    await refuses(f, "undo: list about", /Somebody has used it/);
+    assert.deepEqual(await shape(f.db), applied);
+    await f.db.exec("DELETE FROM clearlist_ai_consents");
+    await f.db.exec(block("undo: list about"));
+    assert.deepEqual(await shape(f.db), before);
+    await apply(f, LIST_ABOUT_VERSION);
     assert.deepEqual(await shape(f.db), applied);
   } finally { await f.db.close(); }
 });

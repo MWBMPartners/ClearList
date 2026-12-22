@@ -793,6 +793,9 @@ SERVICE_RPCS.push(...BREAKER_PROBE_SERVICE_RPCS);
 export const SAVED_BEFORE_VERSION = "20270106100000";
 export const SAVED_BEFORE_SERVICE_RPCS = ["inbox_worker_saved(uuid,uuid)"];
 SERVICE_RPCS.push(...SAVED_BEFORE_SERVICE_RPCS);
+/** 20270107100000_list_about: a third feature on the ledger, 'lists' (docs/clearlist-v2/ARCHITECTURE.md A12). It widens the gateway
+ *  file's checks and edits clearlist_ai_reserve, so a database without that file leaves it out too. */
+export const LIST_ABOUT_VERSION = "20270107100000";
 /** 20270105100000_inbox_paused_reason: edits inbox_defer_job, so a database without the queue's files leaves it out too. */
 export const PAUSED_REASON_VERSION = "20270105100000";
 TRIGGER_FUNCTIONS.push(...UNIVERSAL_TRIGGER_FUNCTIONS);

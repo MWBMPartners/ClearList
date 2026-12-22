@@ -54,14 +54,14 @@ const REFUSALS: Readonly<Record<string, GatewayError>> = {
   task_ceiling: "limit_reached", call_limit: "limit_reached", feature_daily_cap: "paused", global_daily_cap: "paused", global_monthly_cap: "paused", breaker_open: "paused",
   busy: "busy", rate_limited: "rate_limited", task_not_reserved: "in_progress",
 };
-const refusedBy = (reason: string | null): GatewayError => REFUSALS[reason ?? ""] ?? "unavailable";
+export const refusedBy = (reason: string | null): GatewayError => REFUSALS[reason ?? ""] ?? "unavailable";
 
 const ZERO: CallUsage = { tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheWrite: 0 };
 /** Failures that say the provider did no work. After any other (a timeout, a lost connection, an unreadable reply) it may
  *  still bill, so the call's maximum stays held. */
 const UNBILLED: ReadonlySet<ModelFailure["error"]> = new Set(["rate_limited", "bad_request", "unauthorized", "account", "no_recording", "egress_refused", "provider_not_implemented"]);
 
-function costOf(r: ModelResult): { usage: CallUsage; cost: number | null } {
+export function costOf(r: ModelResult): { usage: CallUsage; cost: number | null } {
   if (!r.ok) return { usage: ZERO, cost: UNBILLED.has(r.error) ? 0 : null };
   const usage = { ...ZERO };
   let cost: number | null = 0;
@@ -210,8 +210,8 @@ export async function ask(raw: unknown, scope: Scope, deps: GatewayDeps): Promis
   const request = readRequest(raw);
   if (!request) return done(no("invalid_request"));
   const policy: PurposePolicy | null = purposeOf(request.purpose);
-  // The inbox's purposes belong to its own worker: they are never asked for through here.
-  if (!policy || policy.feature === "inbox") return done(no("unknown_purpose"));
+  // The inbox's purposes belong to its own worker and the lists' to lists.ts: they are never asked for through here.
+  if (!policy || policy.feature !== "assistant") return done(no("unknown_purpose"));
   const purpose = request.purpose as Purpose;
   const provider = deps.providers[policy.provider];
   if (!provider) return done(no("provider_not_implemented"), purpose);
