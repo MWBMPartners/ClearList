@@ -55,6 +55,9 @@ class IosSettingsSourcesTest {
             PendingItemDelete.KEY to "PendingItemDelete",
             // The list the person picked for a `list.add_items` action (A-05).
             InboxListChoices.KEY to "InboxListChoices",
+            // Choosing where an item is saved (V2 phase 4): the choices not finished yet and what the person usually chooses.
+            "clearlist.inbox.choices." to "InboxChoiceJournal, per account",
+            "clearlist.inbox.learning." to "InboxLearningStore, per account",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
@@ -221,7 +224,12 @@ class IosSettingsSourcesTest {
      * Settings Android keeps that iOS has no key for: iOS opens a group by writing the group's id to `clearlist.openListID`, where
      * Android's group page is its own route (docs/widgets/DESIGN.md W21), so `clearlist://group` leaves its request here; the inbox's push-tap request is ShellViewModel's, so `clearlist://inbox` leaves its own flag.
      */
-    private val androidOnly: Set<String> = setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys
+    private val androidOnly: Set<String> =
+        setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + inboxChoiceKeys
+
+    /** iOS's choice journal and learner (ServicesInboxDestinationAPI.swift), in `ios/` once v2/inbox-ios is merged. */
+    private val inboxChoiceKeys: Set<String>
+        get() = setOf("clearlist.inbox.choices.", "clearlist.inbox.learning.")
 
     /** Every `"clearlist.…` literal: a whole key, or the fixed start of one built with `\(…)`. */
     private val iosKeys: Set<String> by lazy {

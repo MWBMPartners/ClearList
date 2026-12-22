@@ -6,6 +6,8 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.ReceiptStore
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyManager
@@ -22,6 +24,7 @@ import com.mwbm.clearlist.core.database.RoomInboxMarkers
 import com.mwbm.clearlist.core.database.RoomRecipeStore
 import com.mwbm.clearlist.core.datastore.EncryptedInboxCaptureKeyStore
 import com.mwbm.clearlist.core.datastore.EncryptedSecretStore
+import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseRest
@@ -158,6 +161,7 @@ object InboxModule {
         recipes: RecipeStore,
         markers: InboxMarkers,
         bills: PersonalBillStore,
+        engine: SharedListSyncEngine,
     ): InboxApplier =
         InboxApplier(
             api,
@@ -170,6 +174,9 @@ object InboxModule {
             markers,
             prefs,
             bills,
+            canAdd = { list ->
+                !list.isSharedViewer && (!list.isSharedRemotely || ItemRules.canAdd(engine.itemActor(list), list.rules))
+            },
         )
 
     /** The inbox's rows and count; its cache is in the app's cache folder (a relaunch resumes from it, the system may clear it). */
@@ -186,6 +193,7 @@ object InboxModule {
         trigger: InboxUploadTrigger,
         settings: AppSettings,
         uploader: Provider<InboxUploader>,
+        v2: V2Switch,
     ): InboxStore =
         InboxStore(
             api,
@@ -200,6 +208,8 @@ object InboxModule {
             clearSmartFiling = { InboxSmartFiling.setEnabled(settings, false) },
             // P1-L3: forgetting an account and deleting its inbox data stop its sends in flight.
             cancelUploads = { account -> uploader.get().cancelAll(account) },
+            // Choosing where an item is saved (API_CONTRACT §15) is V2's.
+            destinations = { v2.isOn },
         )
 
     // A-04: Settings ▸ Smart Inbox, Learned Rules, Export and Delete.

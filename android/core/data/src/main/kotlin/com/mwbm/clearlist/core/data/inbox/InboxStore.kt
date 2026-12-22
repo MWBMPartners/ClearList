@@ -1,12 +1,19 @@
 package com.mwbm.clearlist.core.data.inbox
 
 import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.featureslogic.CalendarDraft
+import com.mwbm.clearlist.core.featureslogic.CivilDate
+import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.DestinationLearning
+import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.network.inbox.InboxActionReply
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxApi
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
+import com.mwbm.clearlist.core.network.inbox.InboxAutonomy
 import com.mwbm.clearlist.core.network.inbox.InboxImportRow
+import com.mwbm.clearlist.core.network.inbox.InboxStateReply
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +32,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -102,6 +111,8 @@ public data class InboxRow(
     val original: JsonObject? = null,
     /** The live (not superseded) actions, in order. */
     val actions: List<InboxActionRow> = emptyList(),
+    /** What `inbox_state_v2` said about the item (API_CONTRACT §15.1). */
+    val details: JsonElement? = null,
 ) {
     val isLocalOnly: Boolean get() = importId == null
 
@@ -127,7 +138,41 @@ public data class InboxStoreState(
     val keptByUndo: Map<String, List<UUID>> = emptyMap(),
     /** Recipe suggestions as applied on this device, by action id: on a list or not. */
     val suggestionsByAction: Map<String, List<InboxSuggestedItem>> = emptyMap(),
+    /** Whether this person can choose where items are saved now: ClearList V2 is on here and the server says so (§15). */
+    val canChoose: Boolean = false,
+    /** The level set for each item type (§15.5); empty until read, or where choosing is off. */
+    val levels: Map<String, String> = emptyMap(),
 )
+
+/** Why a choice wasn't made or filed (the screen words it). */
+public sealed interface InboxChoiceProblem {
+    /** The place can't take it: a reason of `inbox_release`. */
+    public data class AskedAgain(
+        val reason: String,
+    ) : InboxChoiceProblem
+
+    /** Choosing is off for this person just now. */
+    public data object Unavailable : InboxChoiceProblem
+
+    public data object Busy : InboxChoiceProblem
+
+    public data object Stale : InboxChoiceProblem
+
+    public data class Failed(
+        val error: InboxApiError,
+    ) : InboxChoiceProblem
+}
+
+/** How a choice ended: filed, with the calendar entries still to be shown to the person, or why not. */
+public sealed interface InboxChoiceOutcome {
+    public data class Done(
+        val calendar: List<CalendarDraft> = emptyList(),
+    ) : InboxChoiceOutcome
+
+    public data class Refused(
+        val problem: InboxChoiceProblem,
+    ) : InboxChoiceOutcome
+}
 
 public class InboxStore(
     public val api: InboxApi,
@@ -145,6 +190,10 @@ public class InboxStore(
     private val clearSmartFiling: suspend () -> Unit = {},
     /** Stops an account's uploads in flight (P1-L3, iOS `cancelUploads`: the uploader's `cancelAll`). */
     private val cancelUploads: suspend (scope: String) -> Unit = {},
+    /** ClearList V2 is on here; off, the store calls the server exactly as V1 does. */
+    private val destinations: () -> Boolean = { false },
+    private val clock: () -> Instant = Instant::now,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : InboxStateForgetter {
     private val mutable = MutableStateFlow(InboxStoreState())
 
@@ -163,6 +212,15 @@ public class InboxStore(
     private var serverUnresolved = 0
     private var flight: Job? = null
     private var refreshAgain = false
+
+    /** The server has no `inbox_state_v2`: the older calls until the account changes or the app is next launched. */
+    private var v2Missing = false
+
+    /** The call the cached rows and cursor came from: 1 or 2. */
+    private var contract = 1
+
+    /** Choices being made or filed now, so a second tap or a refresh leaves them alone. */
+    private val inFlight = HashSet<String>()
 
     // MARK: Lifecycle
 
@@ -248,6 +306,8 @@ public class InboxStore(
         }
         InboxPendingAcks.removeAll(scope, prefs)
         InboxAppliedLedger.removeAll(scope, prefs)
+        InboxChoiceJournal.removeAll(scope, prefs)
+        InboxLearningStore.removeAll(scope, prefs)
         keys?.forget(scope)
         if (this.scope == scope) activate(ClearList.GUEST_SCOPE)
     }
@@ -260,7 +320,18 @@ public class InboxStore(
         imports.clear()
         actions.clear()
         serverUnresolved = 0
-        mutable.update { it.copy(keptByUndo = emptyMap(), suggestionsByAction = emptyMap(), lastError = null) }
+        v2Missing = false
+        contract = 1
+        inFlight.clear()
+        mutable.update {
+            it.copy(
+                keptByUndo = emptyMap(),
+                suggestionsByAction = emptyMap(),
+                lastError = null,
+                canChoose = false,
+                levels = emptyMap(),
+            )
+        }
         if (account != ClearList.GUEST_SCOPE) loadCache()
         rebuild()
     }
@@ -305,7 +376,7 @@ public class InboxStore(
         for (page in 0 until MAX_PAGES) {
             val reply =
                 try {
-                    api.state(cursor, pageSize)
+                    statePage(account)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -326,8 +397,54 @@ public class InboxStore(
         saveCache()
         reconcileOutbox(account)
         rebuild()
-        if (applyNeeded) applyApproved(account)
+        if (applyNeeded) {
+            applyApproved(account)
+            resumeChoices(account)
+            readLevels(account)
+        }
     }
+
+    /** One page of the state: `inbox_state_v2` while ClearList V2 is on and the server has it, else `inbox_state`. */
+    private suspend fun statePage(account: String): InboxStateReply {
+        val wantsChoosing = destinations() && !v2Missing
+        // Rows that haven't changed aren't sent again, so the other call starts from the beginning.
+        if ((contract == 2) != wantsChoosing) {
+            contract = if (wantsChoosing) 2 else 1
+            cursor = null
+        }
+        if (wantsChoosing) {
+            val reply = api.stateV2(cursor, pageSize)
+            if (reply != null) {
+                if (scopeProvider() == account) mutable.update { it.copy(canChoose = reply.destinations) }
+                return reply
+            }
+            if (scopeProvider() != account) throw InboxApiError.Cancelled
+            v2Missing = true
+            contract = 1
+            cursor = null
+        }
+        mutable.update { it.copy(canChoose = false) }
+        return api.state(cursor, pageSize)
+    }
+
+    private suspend fun readLevels(account: String) {
+        if (!mutable.value.canChoose) {
+            mutable.update { it.copy(levels = emptyMap()) }
+            return
+        }
+        val read = quietly { api.autonomy() } ?: return
+        if (scopeProvider() != account || scope != account) return
+        mutable.update { state -> state.copy(levels = read.mapNotNull { row -> row.level?.let { row.type to it } }.toMap()) }
+    }
+
+    private suspend fun <T> quietly(block: suspend () -> T): T? =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
 
     // MARK: Apply
 
@@ -365,8 +482,14 @@ public class InboxStore(
         reply: InboxActionReply,
         account: String,
     ) {
-        actions[reply.action.id] = reply.action.copy(accountScope = account)
-        reply.import?.let { imports[it.id] = it }
+        val old = actions[reply.action.id]
+        var action = reply.action.copy(accountScope = account)
+        // The older writers don't send what `inbox_state_v2` adds: keep what is held.
+        if (action.apply == null && old != null) {
+            action = action.copy(apply = old.apply, destination = old.destination, askedAgain = old.askedAgain, undo = old.undo)
+        }
+        actions[action.id] = action
+        reply.import?.let { imports[it.id] = if (it.details == null) it.copy(details = imports[it.id]?.details) else it }
         reply.unresolved?.let { serverUnresolved = it }
     }
 
@@ -428,6 +551,7 @@ public class InboxStore(
             }
         if (scopeProvider() != account) return InboxDecisionOutcome.Failed(InboxApiError.Cancelled)
         absorb(result, account)
+        forgetChoice(actions[action.id] ?: result.action, account)
         applier.compensate(actions[action.id] ?: result.action.copy(accountScope = account))
         applier.undoReports[id]?.takeIf { it.kept.isNotEmpty() }?.let { report ->
             mutable.update { it.copy(keptByUndo = it.keptByUndo + (action.id.lowercase() to report.kept)) }
@@ -454,6 +578,356 @@ public class InboxStore(
         }
         return InboxDecisionOutcome.Failed(error)
     }
+
+    // MARK: Choosing a destination (API_CONTRACT §15)
+
+    /**
+     * The person saved [action], as they read it, to [destination]. [inGroup] is the list picked inside a chosen group;
+     * [payload] carries their corrections. The choice is online only; only its acknowledgement waits.
+     */
+    public suspend fun choose(
+        action: InboxActionRow,
+        destination: Destination,
+        inGroup: UUID? = null,
+        payload: JsonElement? = null,
+    ): InboxChoiceOutcome {
+        val account = scopeProvider()
+        val id = Ids.parse(action.id)
+        if (account == ClearList.GUEST_SCOPE || action.accountScope != account || id == null) {
+            return refused(InboxChoiceProblem.Failed(InboxApiError.Unauthorized))
+        }
+        // A second tap while the first is under way does nothing.
+        if (!inFlight.add(action.id)) return InboxChoiceOutcome.Done()
+        try {
+            val kind = destination.kind
+            var picked = inGroup
+            // The device's own targets are checked first, so nothing is claimed for one that can't take the item.
+            if (kind != null && kind != "newTrip") {
+                val places = applier.places(account)
+                val target = places.target(destination, inGroup)
+                if (target is InboxPlaces.Target.Unavailable) return refused(InboxChoiceProblem.AskedAgain(target.reason))
+                if (kind == "group" && picked == null) picked = (target as InboxPlaces.Target.Into).list.id
+            }
+            val journal = InboxChoiceJournal(applier.prefs, account)
+            journal.update(id) { it.copy(list = picked?.toString()) }
+            val reply =
+                try {
+                    api.choose(id, action.version, applier.deviceId(), destination.calendar, kind, destination.id, payload)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    val error = InboxApiError.from(e)
+                    // Offline, the choice may still have landed: the entry stays, and the next refresh sorts it out.
+                    if (scopeProvider() == account && error is InboxApiError.Refused) {
+                        journal.clear(id)
+                        refresh()
+                    }
+                    val reason =
+                        (error as? InboxApiError.Refused)
+                            ?.takeIf { it.hint == InboxApiError.Hint.DESTINATION_UNAVAILABLE }
+                            ?.detailsObject
+                            ?.get("reason")
+                            .text()
+                    return refused(reason?.let(InboxChoiceProblem::AskedAgain) ?: problem(error))
+                }
+            if (scopeProvider() != account) return refused(problem(InboxApiError.Cancelled))
+            absorb(reply, account)
+            return file(action.id, account)
+        } finally {
+            inFlight.remove(action.id)
+        }
+    }
+
+    /** Files a choice this device holds the claim for, and answers the calendar entries it still wants. */
+    private suspend fun file(
+        id: String,
+        account: String,
+    ): InboxChoiceOutcome {
+        val row = actions[id]
+        val destination = row?.chosen ?: return finishChoice(account, InboxChoiceOutcome.Done())
+        if (destination.kind != null) {
+            val result = applier.fileChoice(row)
+            if (scopeProvider() != account || scope != account) return refused(problem(InboxApiError.Cancelled))
+            result.reply?.let { absorb(it, account) }
+            when (val outcome = result.outcome) {
+                InboxApplyOutcome.SentToReview ->
+                    return finishChoice(
+                        account,
+                        refused(InboxChoiceProblem.AskedAgain(actions[id]?.handedBack?.reason ?: "failed")),
+                    )
+                is InboxApplyOutcome.Failed -> return finishChoice(account, refused(problem(outcome.error)))
+                else -> Unit
+            }
+            if (!destination.calendar) learn(row, destination, account)
+        }
+        val drafts = if (destination.calendar) calendarDrafts(actions[id] ?: row) else emptyList()
+        return finishChoice(account, InboxChoiceOutcome.Done(drafts))
+    }
+
+    private suspend fun finishChoice(
+        account: String,
+        outcome: InboxChoiceOutcome,
+    ): InboxChoiceOutcome {
+        if (scopeProvider() != account || scope != account) return outcome
+        saveCache()
+        reconcileOutbox(account)
+        rebuild()
+        return outcome
+    }
+
+    /** The calendar entries for an action, filled from what the item printed. */
+    public fun calendarDrafts(action: InboxActionRow): List<CalendarDraft> {
+        if (!action.isDatedItem) return emptyList()
+        return InboxCalendarEntries.drafts(action, InboxDetails.of(imports[action.importId]?.details), zone())
+    }
+
+    /**
+     * Whether the phone's calendar app [opened] on the entry. That is all Android knows (§15.4): never that it was saved. It is
+     * written down first, then sent; offline it is sent later.
+     */
+    public suspend fun calendarFinished(
+        actionId: String,
+        opened: Boolean,
+    ) {
+        val account = scopeProvider()
+        val action = actions[actionId]
+        val id = Ids.parse(actionId)
+        val destination = action?.chosen
+        if (account == ClearList.GUEST_SCOPE || id == null || destination == null || action.accountScope != account) return
+        val before = action.calendarOutcome
+        // Only ever surer: an entry already opened says nothing new.
+        if (before == "opened" || before == "saved") return
+        val journal = InboxChoiceJournal(applier.prefs, account)
+        val applied = InboxAppliedLedger(applier.prefs, account).recorded(id)
+        journal.update(id) {
+            it.copy(
+                calendar = if (it.calendar == "opened") "opened" else if (opened) "opened" else "cancelled",
+                applied = if (destination.kind != null) it.applied ?: applied else it.applied,
+                unsent = true,
+            )
+        }
+        // Counted once: an entry opened after there was no calendar app is the same choice.
+        if (before != "cancelled") {
+            if (opened) {
+                learn(action, destination, account)
+            } else if (destination.kind != null) {
+                learn(action, destination.copy(calendar = false), account)
+            }
+        }
+        val reply = applier.sendAck(id) ?: return
+        if (scopeProvider() != account || scope != account) return
+        absorb(reply, account)
+        finishChoice(account, InboxChoiceOutcome.Done())
+    }
+
+    /** "Not Now" on a calendar-only choice that never reached the calendar: the item is asked again. */
+    public suspend fun giveUp(action: InboxActionRow): InboxChoiceOutcome {
+        val account = scopeProvider()
+        if (account == ClearList.GUEST_SCOPE || action.accountScope != account || !inFlight.add(action.id)) {
+            return InboxChoiceOutcome.Done()
+        }
+        try {
+            val result = applier.release(action, "cancelled")
+            if (scopeProvider() != account || scope != account) return refused(problem(InboxApiError.Cancelled))
+            result.reply?.let { absorb(it, account) }
+            (result.outcome as? InboxApplyOutcome.Failed)?.let { return refused(problem(it.error)) }
+            return finishChoice(account, InboxChoiceOutcome.Done())
+        } finally {
+            inFlight.remove(action.id)
+        }
+    }
+
+    /**
+     * Takes over a choice left unfinished, here or (once its claim has run out) on another device: the target is checked again,
+     * then filed.
+     */
+    public suspend fun resume(action: InboxActionRow): InboxChoiceOutcome = resume(action, refreshOnRefusal = true)
+
+    private suspend fun resume(
+        action: InboxActionRow,
+        refreshOnRefusal: Boolean,
+    ): InboxChoiceOutcome {
+        val account = scopeProvider()
+        val id = Ids.parse(action.id)
+        if (account == ClearList.GUEST_SCOPE || action.accountScope != account || id == null || !inFlight.add(action.id)) {
+            return InboxChoiceOutcome.Done()
+        }
+        try {
+            val reply =
+                try {
+                    api.resume(id, applier.deviceId())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    val error = InboxApiError.from(e)
+                    // Not from inside a refresh, which would wait for itself.
+                    if (refreshOnRefusal && error is InboxApiError.Refused && scopeProvider() == account) refresh()
+                    return refused(problem(error))
+                }
+            if (scopeProvider() != account || scope != account) return refused(problem(InboxApiError.Cancelled))
+            absorb(reply, account)
+            val reason = actions[action.id]?.handedBack?.reason
+            if (reason != null) {
+                InboxChoiceJournal(applier.prefs, account).clear(id)
+                return finishChoice(account, refused(InboxChoiceProblem.AskedAgain(reason)))
+            }
+            return file(action.id, account)
+        } finally {
+            inFlight.remove(action.id)
+        }
+    }
+
+    /**
+     * After a refresh: finishes choices this device claimed but never filed (a kill in between), sends what is still owed, and
+     * drops the journal entries that are done. The calendar is never opened by itself.
+     */
+    private suspend fun resumeChoices(account: String) {
+        val journal = InboxChoiceJournal(applier.prefs, account)
+        val device = applier.deviceId()
+        val mine =
+            actions.values.filter { action ->
+                val id = Ids.parse(action.id) ?: return@filter false
+                val chosen = action.chosen
+                action.accountScope == account &&
+                    action.state == "applying" &&
+                    action.claimDevice?.let(Ids::parse) == device &&
+                    action.id !in inFlight &&
+                    (if (chosen != null) chosen.kind != null else journal.entry(id) != null)
+            }
+        for (action in mine) {
+            val id = Ids.parse(action.id) ?: continue
+            if (applier.hasMarker(id, account)) {
+                val applied = InboxAppliedLedger(applier.prefs, account).recorded(id) ?: emptyMap()
+                journal.update(id) { it.copy(applied = applied, unsent = true) }
+            } else {
+                resume(action, refreshOnRefusal = false)
+            }
+            if (scopeProvider() != account || scope != account) return
+        }
+        var changed = false
+        for (key in journal.actionIds) {
+            val id = Ids.parse(key) ?: continue
+            if (key in inFlight) continue
+            applier.sendAck(id)?.let {
+                if (scopeProvider() != account || scope != account) return
+                absorb(it, account)
+                changed = true
+            }
+            // Done with: filed or handed back, and nothing left to say.
+            val state = actions[key]?.state
+            if (state != null && state != "applying" && state != "approved" && journal.entry(id)?.unsent == false) journal.clear(id)
+        }
+        if (changed) finishChoice(account, InboxChoiceOutcome.Done())
+    }
+
+    /** What the review screen offers for [action] on this device, read now. */
+    public suspend fun choiceModel(action: InboxActionRow): InboxChoiceModel {
+        val account = action.accountScope.ifEmpty { scopeProvider() }
+        val type = itemType(action)
+        return InboxChoiceModel.make(
+            action = action,
+            details = imports[action.importId]?.details,
+            places = applier.places(account),
+            type = type,
+            sender = sender(action),
+            learning = InboxLearningStore(applier.prefs, account).state,
+            level = mutable.value.levels[type],
+            calendarAvailable = calendarDrafts(action).isNotEmpty(),
+            today = TripTime.localDate(clock(), zone()),
+        )
+    }
+
+    /** A place's name, for a choice already made. */
+    public suspend fun placeName(id: String): String? =
+        applier
+            .places(scopeProvider())
+            .containers
+            .firstOrNull { it.id == id }
+            ?.name
+
+    /** Whether this device holds the claim on [action]; and whether another's has run out. */
+    public fun isClaimedHere(action: InboxActionRow): Boolean = action.claimDevice?.let(Ids::parse) == applier.deviceId()
+
+    public fun claimRanOut(action: InboxActionRow): Boolean =
+        action.claimUntil?.let(InboxPayloads::timestamp)?.isBefore(clock()) == true
+
+    /** The levels of every type (§15.5); null when they can't be read. */
+    public suspend fun autonomy(): List<InboxAutonomy>? = quietly { api.autonomy() }
+
+    /** Sets (or with null, resets) a type's level; null when it couldn't be saved. */
+    public suspend fun setAutonomy(
+        type: String,
+        level: String?,
+    ): List<InboxAutonomy>? {
+        val account = scopeProvider()
+        val rows = quietly { api.setAutonomy(type, level) } ?: return null
+        if (scopeProvider() == account && scope == account) {
+            mutable.update { state -> state.copy(levels = rows.mapNotNull { row -> row.level?.let { row.type to it } }.toMap()) }
+        }
+        return rows
+    }
+
+    /** Settings ▸ Smart Inbox ▸ Forget What You've Learned. */
+    public fun forgetLearning(): Unit = InboxLearningStore.removeAll(scopeProvider(), applier.prefs)
+
+    /** Who an item is from, as the learner remembers it: the provider, else the site it was shared from. */
+    private fun sender(action: InboxActionRow): String? {
+        val row = imports[action.importId] ?: return null
+        InboxDetails.of(row.details)?.provider?.let { return it }
+        val url = row.url ?: (row.source as? JsonObject)?.get("url").text() ?: return null
+        return runCatching { java.net.URI(url).host }.getOrNull()
+    }
+
+    private fun itemType(action: InboxActionRow): String {
+        InboxDetails.of(imports[action.importId]?.details)?.type?.let { if (it != "notSure") return it }
+        return when (action.kind) {
+            "list.add_link" -> "link"
+            "list.add_items" -> "shopping"
+            else -> "notSure"
+        }
+    }
+
+    private fun learn(
+        action: InboxActionRow,
+        choice: Destination,
+        account: String,
+    ) {
+        val id = Ids.parse(action.id) ?: return
+        val journal = InboxChoiceJournal(applier.prefs, account)
+        if (journal.entry(id)?.learned == true) return
+        val store = InboxLearningStore(applier.prefs, account)
+        val today = CivilDate.day(TripTime.localDate(clock(), zone())) ?: return
+        store.save(DestinationLearning.record(store.state, itemType(action), sender(action), choice, today))
+        journal.update(id) { it.copy(learned = true) }
+    }
+
+    /** An undone save stops counting. */
+    private fun forgetChoice(
+        action: InboxActionRow,
+        account: String,
+    ) {
+        val choice = action.chosen ?: return
+        val store = InboxLearningStore(applier.prefs, account)
+        var state = DestinationLearning.undo(store.state, itemType(action), sender(action), choice)
+        if (choice.calendar) {
+            state = DestinationLearning.undo(state, itemType(action), sender(action), choice.copy(calendar = false))
+        }
+        store.save(state)
+    }
+
+    private fun refused(problem: InboxChoiceProblem): InboxChoiceOutcome = InboxChoiceOutcome.Refused(problem)
+
+    private fun problem(error: InboxApiError): InboxChoiceProblem =
+        when ((error as? InboxApiError.Refused)?.hint) {
+            InboxApiError.Hint.UNAVAILABLE -> InboxChoiceProblem.Unavailable
+            InboxApiError.Hint.CLAIMED -> InboxChoiceProblem.Busy
+            InboxApiError.Hint.STALE_VERSION,
+            InboxApiError.Hint.INVALID_STATE,
+            InboxApiError.Hint.NOT_CHOSEN,
+            InboxApiError.Hint.NOT_FOUND,
+            -> InboxChoiceProblem.Stale
+            else -> InboxChoiceProblem.Failed(error)
+        }
 
     // MARK: Outbox
 
@@ -531,6 +1005,7 @@ public class InboxStore(
                     lastError = row.lastError,
                     original = row.original as? JsonObject,
                     actions = live[row.id].orEmpty(),
+                    details = row.details,
                 )
         }
         val known = itemsByImport.values.mapTo(HashSet()) { it.id }
@@ -569,6 +1044,8 @@ public class InboxStore(
         val version: Int = 1,
         val cursor: String? = null,
         val unresolved: Int = 0,
+        /** Absent in a V1 cache. */
+        val contract: Int = 1,
         val imports: List<InboxImportRow> = emptyList(),
         val actions: List<InboxActionRow> = emptyList(),
     )
@@ -585,6 +1062,7 @@ public class InboxStore(
             } ?: return
         if (cache.version != 1) return
         cursor = cache.cursor
+        contract = cache.contract
         serverUnresolved = cache.unresolved
         for (row in cache.imports) imports[row.id] = row
         for (row in cache.actions) actions[row.id] = row.copy(accountScope = scope)
@@ -592,7 +1070,7 @@ public class InboxStore(
 
     private suspend fun saveCache() {
         if (scope == ClearList.GUEST_SCOPE) return
-        val cache = Cache(1, cursor, serverUnresolved, imports.values.toList(), actions.values.toList())
+        val cache = Cache(1, cursor, serverUnresolved, contract, imports.values.toList(), actions.values.toList())
         val file = cacheFile(scope)
         withContext(io) {
             runCatching {
