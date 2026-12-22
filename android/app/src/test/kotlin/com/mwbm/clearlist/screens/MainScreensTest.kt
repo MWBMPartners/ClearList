@@ -21,9 +21,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.mwbm.clearlist.BuildConfig
 import com.mwbm.clearlist.MainActivity
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.database.dao.ListItemDao
 import com.mwbm.clearlist.core.database.dao.ReceiptDao
@@ -32,6 +34,7 @@ import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
+import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
@@ -40,6 +43,7 @@ import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.rules.ExternalResource
@@ -47,6 +51,7 @@ import org.robolectric.Shadows.shadowOf
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.inject.Inject
 import com.mwbm.clearlist.R as AppR
@@ -87,6 +92,8 @@ abstract class MainScreensTest {
 
     @Inject lateinit var receipts: ReceiptDao
 
+    @Inject lateinit var groups: GroupRepository
+
     /** The app's clock: the receipts Analytics shows are seeded by it. */
     @Inject lateinit var clock: Clock
 
@@ -112,6 +119,24 @@ abstract class MainScreensTest {
          * test's own recogniser has it (the subclass binds one; Robolectric has no ML Kit).
          */
         SCAN_TEXT_PREVIEW("scan-text-preview"),
+
+        /** ClearList V2's Home tab, its Needs attention section's own screen and Customise Home. */
+        V2_HOME("v2-home"),
+
+        /** V2's Lists tab: V1's screen over the three tabs, with New list in the bar. */
+        V2_LISTS("v2-lists"),
+        V2_SECTION("v2-home-section"),
+        V2_CUSTOMISE("v2-customise-home"),
+
+        /** V2's Groups tab, with a group. */
+        V2_GROUPS("v2-groups"),
+
+        /** Analytics as V2 shows it: Insights, pushed from Settings. */
+        V2_INSIGHTS("v2-insights"),
+        ;
+
+        /** Offered in debug builds only. */
+        val isV2: Boolean get() = name.startsWith("V2_")
     }
 
     @Before
@@ -149,18 +174,25 @@ abstract class MainScreensTest {
         screen: Screen,
         style: AppStyle = AppStyle.NATIVE,
     ) {
+        // The V2 switch does nothing in a release build.
+        if (screen.isV2) assumeTrue(BuildConfig.DEBUG)
         runBlocking {
             settings.set(AppSetting.SKIPPED_AUTH, true)
             settings.set(AppSetting.APP_STYLE, style)
+            if (screen.isV2) {
+                settings.set(AppSetting.V2_SHELL, true)
+                settings.set(AppSetting.V2_START_SCREEN, StartScreen.HOME)
+            }
         }
         // Robolectric's device has no camera unless it's given one: the add bar's Scan text with camera needs one.
         shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java))
         compose.waitForIdle()
         val groceries = seedLists()
-        if (screen == Screen.ANALYTICS) seedReceipts()
-        // Home has drawn the seeded lists.
-        waitFor { shows(hasText(WEEKEND.name)) }
+        if (screen == Screen.ANALYTICS || screen == Screen.V2_INSIGHTS) seedReceipts()
+        if (screen.isV2) seedV2(groceries)
+        // Home has drawn the seeded lists. V2 opens on its own Home, where the seeded work needs attention.
+        waitFor { if (screen.isV2) tagged("home-more-attention") else shows(hasText(WEEKEND.name)) }
         when (screen) {
             Screen.HOME -> Unit
             Screen.LIST -> openList(groceries)
@@ -198,6 +230,33 @@ abstract class MainScreensTest {
                     waitFor { shows(hasText(word(ReceiptsR.string.ocr_deselect_all))) }
                 }
             }
+            Screen.V2_HOME -> Unit
+            Screen.V2_LISTS -> {
+                compose
+                    .onNode(hasText(word(AppR.string.tab_lists)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                    .tap()
+                waitFor { shows(hasText(WEEKEND.name, substring = true) or hasText(GROUP, substring = true)) }
+            }
+            Screen.V2_SECTION -> {
+                compose.onNodeWithTag("home-more-attention").performScrollTo().tap()
+                waitFor { !tagged("home-customise") }
+            }
+            Screen.V2_CUSTOMISE -> {
+                compose.onNodeWithTag("home-customise").performScrollTo().tap()
+                waitFor { tagged("home-reset") }
+            }
+            Screen.V2_GROUPS -> {
+                compose
+                    .onNode(hasText(word(AppR.string.tab_groups)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                    .tap()
+                waitFor { tagged("groups-row-$GROUP") }
+            }
+            Screen.V2_INSIGHTS -> {
+                compose.onNodeWithTag("home-settings").tap()
+                waitFor { tagged("settings-insights") }
+                compose.onNodeWithTag("settings-insights").performScrollTo().tap()
+                waitFor { tagged("analytics-section-categories") }
+            }
             Screen.ANALYTICS -> {
                 compose
                     .onNode(hasText(word(AppR.string.tab_analytics)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
@@ -213,6 +272,31 @@ abstract class MainScreensTest {
         compose.waitForIdle()
         MainLooper.idle()
         compose.waitForIdle()
+    }
+
+    private fun tagged(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    /**
+     * What V2's Home and Groups show beyond the lists: three overdue items (so Needs attention has a "more"), one due
+     * today, and a group holding Weekend away.
+     */
+    private fun seedV2(groceries: UUID) {
+        val today = clock.instant().truncatedTo(ChronoUnit.DAYS)
+        val yesterday = today.minus(Duration.ofHours(12))
+        runBlocking {
+            items.upsertAll(
+                listOf(
+                    item("Book the ferry", AisleCategory.OTHER, 10).copy(dueDate = yesterday),
+                    item("Renew the passport", AisleCategory.OTHER, 11).copy(dueDate = yesterday.minusSeconds(3_600)),
+                    item("Pay the deposit", AisleCategory.OTHER, 12).copy(dueDate = yesterday.minusSeconds(7_200)),
+                    item("Water the plants", AisleCategory.OTHER, 13).copy(dueDate = clock.instant()),
+                ).map { it.toEntity(CHORES.id, "") },
+            )
+            val group = checkNotNull(groups.createGroup(GROUP, "🏖️", "#FF9500"))
+            val all = lists.allLists().map { it.toDomain() }
+            groups.addList(group, all.first { it.id == WEEKEND.id })
+            check(all.any { it.id == groceries })
+        }
     }
 
     private fun openList(id: UUID) {
@@ -292,6 +376,8 @@ abstract class MainScreensTest {
         private val RECORDED: Instant = Instant.parse("2026-10-29T12:00:00Z")
 
         private const val SETTLE_MILLIS = 3_000L
+
+        private const val GROUP = "Family holiday"
 
         /** When the seeded lists and items were made: a fixed time, so the screens that show one draw the same. */
         private val SEEDED: Instant = Instant.parse("2026-10-01T12:00:00Z")

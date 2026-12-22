@@ -174,6 +174,7 @@ internal val sfSymbolDrawables: Map<String, Int> =
         "leaf.fill" to R.drawable.ic_sym_eco_fill,
         "lightbulb" to R.drawable.ic_sym_lightbulb,
         "link" to R.drawable.ic_sym_link,
+        "link.badge.plus" to R.drawable.ic_sym_add_link,
         "list.bullet" to R.drawable.ic_sym_format_list_bulleted,
         "list.bullet.clipboard" to R.drawable.ic_sym_assignment,
         "list.bullet.rectangle" to R.drawable.ic_sym_list_alt,

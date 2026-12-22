@@ -3,7 +3,7 @@
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
 ## Now
-Phase 1 is done on iOS and merged on Android, where wide layouts, largest text and an emulator run are left. Servers and storage for phases 2 to 7 are merged, all off. Projects are merged on both platforms. Screens in progress: inbox destinations (both), Ask, recipes, cooking and trips (iOS). Not started: Ask, recipes, cooking and trips on Android.
+Phase 1 is done on iOS and merged on Android, where an emulator run is left. Servers and storage for phases 2 to 7 are merged, all off. Projects are merged on both platforms. Screens in progress: inbox destinations, Ask and recipes (both), cooking and trips (iOS). Not started: cooking and trips on Android; P4-5's weekly card and rule list on both.
 
 Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 is the next free one. The full backend suite passes with every V2 migration to date, trip hub included: 2,229 of 2,229, one file at a time, and the Deno check (22 Dec, 07:18).
 
@@ -28,14 +28,14 @@ The iPhone unit run on the merged projects branch passed 2,524 of 2,528. The fou
 | `v2/ask-ios` | P5-1 on iOS: ask, consent, cards, approve, undo | Running |
 | `v2/projects-android` | Phase 2 on Android: rules, storage, sync, screens | Merged. 5,164 of 5,164 tests in the affected modules and ktlint pass on the merged branch. Not run on an emulator; the project page has no screenshot tests yet. Database version 12 |
 | `v2/cooking-ios` | P6-4, P6-5 on iOS: cooking alone and together, timers | Running |
-| `v2/inbox-android` | P4-1 to P4-5 on Android: choosing where an item is saved | Running, with `v2/inbox-ios` as the reference |
+| `v2/inbox-android` | P4-1 to P4-5 on Android: choosing where an item is saved | Finished on its branch; merges after `v2/inbox-ios`, whose text its string check reads. Not built on either phone: P4-5's weekly card and list of learned rules |
 | `v2/inbox-destinations` | P4-1, P4-4, P4-5 server and contract | Merged after a full read. On its own branch 2,117 of 2,120 passed; the other three were lists of migrations and tables that didn't know the new file, since fixed. Behind the flag `destinations`, off. The 28 provider domains were written from memory: check them before the flag goes on. With the flag on, released apps with auto-filing also stop making trips by themselves |
 | `v2/inbox-ios` | P4-1 to P4-5 on iOS: choosing where an item is saved | Running, on top of `v2/inbox-destinations` |
 | `v2/projects` | P2-1 to P2-4 server, contract and `ProjectSummary` | Merged. 21 new server tests; full suite 2,009 of 2,009 run one at a time. 39 shared cases pass on Swift. Migration `20261223100000` not applied anywhere. Screens, sync and the Kotlin twin are left |
 | `v2/projects-ios` | Phase 2 on iOS: storage, sync, screens | Merged. On its own branch 1,286 of 1,287 unit tests passed; the other, a push-alert test it doesn't touch, ran out of time once and passed alone. 1 project UI test and 6 tab tests passed. Three ways to lose a project's links were found while porting and fixed in the merge; the merged branch's tests are running |
 | `v2/eval-bank` | P8-1 cases | Merged. 1,357 made-up cases, 405 held out; 30 of 30 tests pass and every deliberately wrong mock is caught. Text only, one author, not checked case by case. No model has run (B1) |
 | `v2/android-shell` | Phase 1 on Android | Merged after review. All affected tests pass on the merged branch. The merge restored three icon entries the branch had dropped and removed the double card in Tint. Not run on an emulator or phone |
-| `v2/android-shell-2` | Phase 1 on Android, what is left: wide layouts, largest text, right to left, TalkBack, an emulator run | Running |
+| `v2/android-shell-2` | Phase 1 on Android, what is left: wide layouts, largest text, right to left, TalkBack, an emulator run | Merged. From 600dp the three tabs are a rail in every style. 2,140 tests in five modules and ktlint pass on the merged branch. Found and fixed: an invisible Back button on Home's section screen, and the missing \"Add Link\" icon from the projects merge. Changes V1 in one place: at font scale 1.5 and more, a Soft list row's count moves under its name so words don't split. Not run on an emulator or with real TalkBack |
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
 | `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Merged `1d05de674`. 238 checks pass on Swift, and a step marked done can now be reopened. 1,302 of 1,302 Kotlin rule tests pass on the merged branch. No screens or storage yet |
 | `v2/meals` | P6-1 to P6-5 storage, sync and server, contract §16 | Merged after a full read. On the merged branch 456 of 456 affected backend tests, the Android database, sync, data and rules tests, and 295, 50, 40 and 281 shared recipe checks pass. 154 iPhone tests passed on its own branch. Migrations `20261226100000` and `20261226110000` not applied anywhere. The undo steps for projects and the AI ledger refuse while these are applied. Android's database is now version 11 |
@@ -45,6 +45,8 @@ The iPhone unit run on the merged projects branch passed 2,524 of 2,528. The fou
 | `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
 | `v2/trip-hub` | P7-1 to P7-4 storage, sync and writers (A11) | Merged after reading the migration and the iPhone code. On its branch with projects merged in: 94 affected backend, 505 Android and 107 iPhone tests pass. Room 12 to 13. Migration `20261228100000` not applied anywhere. What the screens call is `API_CONTRACT.md` §18.5 |
+| `v2/ask-android` | P5-1 on Android, with `v2/ask-ios` as the reference | Running |
+| `v2/recipes-android` | P6-1 to P6-3 on Android, with `v2/recipes-ios` as the reference | Running |
 | `v2/trips-ios` | P7-1 to P7-4 on iOS: trip hub, booking changes, copy, where to stay | Running |
 
 ## Phase 1

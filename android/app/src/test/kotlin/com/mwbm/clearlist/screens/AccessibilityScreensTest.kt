@@ -85,6 +85,68 @@ class AccessibilityScreensTest : MainScreensTest() {
     @Test
     fun `scan text preview`() = check(Screen.SCAN_TEXT_PREVIEW)
 
+    @Test
+    fun `v2 home`() = check(Screen.V2_HOME)
+
+    @Test
+    fun `v2 home section`() = check(Screen.V2_SECTION)
+
+    @Test
+    fun `v2 customise home`() = check(Screen.V2_CUSTOMISE)
+
+    @Test
+    fun `v2 groups`() = check(Screen.V2_GROUPS)
+
+    @Test
+    fun `v2 lists`() = check(Screen.V2_LISTS)
+
+    @Test
+    fun `v2 insights`() = check(Screen.V2_INSIGHTS)
+
+    @Test
+    fun `v2 home in Ledger`() {
+        check(Screen.V2_HOME, AppStyle.LEDGER)
+    }
+
+    @Test
+    fun `v2 groups in Ledger`() = check(Screen.V2_GROUPS, AppStyle.LEDGER)
+
+    @Test
+    fun `v2 lists in Ledger`() = check(Screen.V2_LISTS, AppStyle.LEDGER)
+
+    @Test
+    fun `v2 home in Tint`() {
+        check(Screen.V2_HOME, AppStyle.TINT)
+    }
+
+    @Test
+    fun `v2 groups in Tint`() = check(Screen.V2_GROUPS, AppStyle.TINT)
+
+    @Test
+    fun `v2 lists in Tint`() = check(Screen.V2_LISTS, AppStyle.TINT)
+
+    @Test
+    fun `v2 home in Soft`() {
+        check(Screen.V2_HOME, AppStyle.SOFT)
+    }
+
+    @Test
+    fun `v2 groups in Soft`() = check(Screen.V2_GROUPS, AppStyle.SOFT)
+
+    @Test
+    fun `v2 lists in Soft`() = check(Screen.V2_LISTS, AppStyle.SOFT)
+
+    @Test
+    fun `v2 home in Compact`() {
+        check(Screen.V2_HOME, AppStyle.COMPACT)
+    }
+
+    @Test
+    fun `v2 groups in Compact`() = check(Screen.V2_GROUPS, AppStyle.COMPACT)
+
+    @Test
+    fun `v2 lists in Compact`() = check(Screen.V2_LISTS, AppStyle.COMPACT)
+
     /** A list's add panel, toolbar and rows are each style's own: every style's list is walked. */
     @Test
     fun `list in Ledger`() = check(Screen.LIST, AppStyle.LEDGER)

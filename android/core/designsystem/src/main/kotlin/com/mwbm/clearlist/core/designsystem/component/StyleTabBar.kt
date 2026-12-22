@@ -7,11 +7,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -128,6 +131,35 @@ private fun SystemTabBar(
     }
 }
 
+/**
+ * Whether the bar makes room for large text: only V2's three tabs need it (V1's two are drawn as ever), from the sizes
+ * iOS calls accessibility sizes. Icons go above their words, and New list on a line of its own.
+ */
+@Composable
+private fun stacked(tabs: List<ClearlistTab>): Boolean = tabs.size > 2 && LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+
+/** A tab's icon beside its word, or above it when [stacked]. */
+@Composable
+private fun TabLabel(
+    stacked: Boolean,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (stacked) {
+        Column(
+            modifier.padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) { content() }
+    } else {
+        Row(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(LABEL_ICON_SPACING, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { content() }
+    }
+}
+
 /** Underlined text tabs on the left, the black New list capsule on the right. */
 @Composable
 private fun LedgerBar(
@@ -139,12 +171,7 @@ private fun LedgerBar(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val bar = tokens.metrics.tabBar
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = bar.horizontalPadding, vertical = bar.verticalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val words: @Composable () -> Unit = {
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(bar.tabSpacing)) {
             tabs.forEach { tab ->
                 val selected = tab == selection
@@ -165,12 +192,13 @@ private fun LedgerBar(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+    }
+    val newListButton: @Composable () -> Unit = {
         if (onNewList != null) {
             NewListButton(onNewList, StyleMetrics.Capsule, colors.cta) {
                 Row(
                     Modifier
-                        .height(bar.newListHeight)
+                        .heightIn(min = bar.newListHeight)
                         .padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(LABEL_ICON_SPACING),
                     verticalAlignment = Alignment.CenterVertically,
@@ -180,6 +208,19 @@ private fun LedgerBar(
                     BasicText(stringResource(R.string.new_list), style = newList.style(colors.onCta))
                 }
             }
+        }
+    }
+    val inset = Modifier.fillMaxWidth().padding(horizontal = bar.horizontalPadding, vertical = bar.verticalPadding)
+    if (stacked(tabs)) {
+        Column(inset, horizontalAlignment = Alignment.End) {
+            newListButton()
+            Box(Modifier.fillMaxWidth()) { words() }
+        }
+    } else {
+        Row(inset, verticalAlignment = Alignment.CenterVertically) {
+            words()
+            Spacer(Modifier.weight(1f))
+            newListButton()
         }
     }
 }
@@ -215,15 +256,16 @@ private fun TintBar(
                 }
             }
         }
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(bar.tabSpacing)) {
+        val stacked = stacked(tabs)
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (stacked) 0.dp else bar.tabSpacing)) {
             tabs.forEach { tab ->
                 val selected = tab == selection
                 val color = if (selected) colors.text else colors.textSecondary
-                Tab(tab, selected, onSelect) {
-                    Row(
-                        Modifier.height(bar.tabHeight),
-                        horizontalArrangement = Arrangement.spacedBy(LABEL_ICON_SPACING),
-                        verticalAlignment = Alignment.CenterVertically,
+                Tab(tab, selected, onSelect, if (stacked) Modifier.weight(1f) else Modifier) {
+                    TabLabel(
+                        stacked,
+                        // V2's three tabs are 48 dp to touch; V1's two stay as iOS draws them.
+                        Modifier.heightIn(min = if (tabs.size > 2) maxOf(bar.tabHeight, MIN_TAB_HEIGHT) else bar.tabHeight),
                     ) {
                         Symbol(tab.symbol, bar.tab.size, color)
                         BasicText(
@@ -249,17 +291,11 @@ private fun SoftBar(
     val colors = tokens.colors
     val bar = tokens.metrics.tabBar
     val pill = checkNotNull(bar.trackShape)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = bar.horizontalPadding, vertical = bar.verticalPadding),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val track: @Composable (Modifier) -> Unit = { modifier ->
         Row(
-            Modifier
-                .weight(1f)
-                .height(bar.trackHeight)
+            modifier
+                .heightIn(min = bar.trackHeight)
+                .height(IntrinsicSize.Min)
                 .background(colors.surface, pill)
                 .padding(bar.trackPadding)
                 .selectableGroup(),
@@ -287,6 +323,8 @@ private fun SoftBar(
                 }
             }
         }
+    }
+    val newListButton: @Composable () -> Unit = {
         if (onNewList != null) {
             val label = stringResource(R.string.new_list)
             NewListButton(onNewList, CircleShape, colors.accentFill, Modifier.semantics { contentDescription = label }) {
@@ -294,6 +332,28 @@ private fun SoftBar(
                     Symbol("plus", checkNotNull(bar.newList).size, colors.onAccentFill, scales = false)
                 }
             }
+        }
+    }
+    val inset = Modifier.fillMaxWidth().padding(vertical = bar.verticalPadding)
+    if (stacked(tabs)) {
+        // The pill takes the width the words need; New list goes above it.
+        Column(
+            inset.padding(horizontal = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            newListButton()
+            track(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            inset.padding(horizontal = bar.horizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Beside a rail the bar has no tabs, only New list: no empty pill.
+            if (tabs.isEmpty()) Spacer(Modifier.weight(1f)) else track(Modifier.weight(1f))
+            newListButton()
         }
     }
 }
@@ -317,14 +377,16 @@ private fun CompactBar(
             .padding(bar.trackPadding)
             .selectableGroup(),
     ) {
+        val stacked = stacked(tabs)
         tabs.forEach { tab ->
             val selected = tab == selection
             val color = if (selected) colors.onSelection else colors.textTertiary
             Tab(tab, selected, onSelect, Modifier.weight(1f), segment) {
-                Row(
+                TabLabel(
+                    stacked,
                     Modifier
                         .fillMaxWidth()
-                        .height(bar.tabHeight)
+                        .heightIn(min = bar.tabHeight)
                         .then(
                             if (selected) {
                                 Modifier
@@ -334,8 +396,6 @@ private fun CompactBar(
                                 Modifier
                             },
                         ),
-                    horizontalArrangement = Arrangement.spacedBy(LABEL_ICON_SPACING, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Symbol(tab.symbol, bar.tab.size, color)
                     BasicText(stringResource(tab.title), style = appText(bar.tab.size, color, bar.tab.weight))
@@ -389,3 +449,6 @@ private fun NewListButton(
         contentAlignment = Alignment.Center,
     ) { content() }
 }
+
+private val MIN_TAB_HEIGHT = 48.dp
+private const val STACKED_FONT_SCALE = 1.5f

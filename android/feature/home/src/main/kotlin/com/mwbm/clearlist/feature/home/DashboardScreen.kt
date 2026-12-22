@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -55,11 +58,11 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
-import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
+import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
@@ -181,6 +184,15 @@ public fun DashboardScreen(
 
 private const val MIN_WAIT = 1_000L
 
+/** iOS's accessibility sizes: from here a row's parts stack, and nothing is cut to a number of lines. */
+private const val LARGE_TEXT = 1.5f
+
+@Composable
+private fun largeText(): Boolean = LocalDensity.current.fontScale >= LARGE_TEXT
+
+@Composable
+private fun cardLines(): Int = if (largeText()) Int.MAX_VALUE else 2
+
 private fun uuidOrNull(text: String): UUID? =
     try {
         UUID.fromString(text)
@@ -230,10 +242,11 @@ internal fun DashboardFrame(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StyleIconButton("chevron.backward", stringResource(R.string.archive_back), { sectionRaw = null })
+                // "chevron.left" mirrors right to left; iOS's "chevron.backward" has no drawable here.
+                StyleIconButton("chevron.left", stringResource(R.string.archive_back), { sectionRaw = null }, Modifier.testTag("home-back"))
                 BasicText(
                     sectionTitle(section),
-                    Modifier.weight(1f).semantics { heading() },
+                    Modifier.weight(1f).testTag("home-section-title").semantics { heading() },
                     style = appText(20f, tokens.colors.text, FontWeight.Bold),
                 )
             }
@@ -311,7 +324,7 @@ private fun QuickAdd(
 ) {
     val colors = ClearlistTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        CompactQuickAdd(state, placeholder = stringResource(R.string.dashboard_add_prompt))
+        CompactQuickAdd(state, placeholder = stringResource(R.string.dashboard_add_prompt), pickerBelow = largeText())
         if (added != null) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp),
@@ -322,7 +335,7 @@ private fun QuickAdd(
                     stringResource(R.string.dashboard_added, added.item, added.list),
                     Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     style = appText(13f, colors.textSecondary),
-                    maxLines = 2,
+                    maxLines = cardLines(),
                     overflow = TextOverflow.Ellipsis,
                 )
                 Box(
@@ -384,7 +397,14 @@ private fun CardList(
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
-            ) { BasicText(stringResource(R.string.dashboard_more, more), style = appText(14f, colors.accent, FontWeight.Medium)) }
+            ) {
+                BasicText(
+                    stringResource(R.string.dashboard_more, more),
+                    // The row's label says it, with the section.
+                    Modifier.semantics { hideFromAccessibility() },
+                    style = appText(14f, colors.accent, FontWeight.Medium),
+                )
+            }
         }
     }
 }
@@ -410,62 +430,29 @@ private fun CardRow(
     val doDismiss = { actions.change { it.dismiss(card, state.now) } }
     val doSnooze = { actions.change { it.snooze(card, state.now, ZoneId.systemDefault()) } }
     val doMute = { actions.change { it.mute(card.kind) } }
-    Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier
-                .weight(1f)
-                .clickable(role = Role.Button) { actions.open(card) }
-                .semantics(mergeDescendants = true) {
-                    customActions =
-                        listOf(
-                            CustomAccessibilityAction(dismiss) {
-                                doDismiss()
-                                true
-                            },
-                            CustomAccessibilityAction(snooze) {
-                                doSnooze()
-                                true
-                            },
-                            CustomAccessibilityAction(mute) {
-                                doMute()
-                                true
-                            },
-                            CustomAccessibilityAction(why) {
-                                onExplain(card)
-                                true
-                            },
-                        )
-                }.testTag("home-card-${card.id}")
-                .heightIn(min = 52.dp)
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
-                Symbol(kindSymbol(card.kind), 17f, if (urgent) WarningText.color() else colors.textSecondary)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                BasicText(title, style = appText(16f, colors.text, FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (detail.isNotEmpty() || time != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        time?.let { BasicText(it, style = appText(13f, colors.textSecondary)) }
-                        BasicText(detail, style = appText(13f, colors.textSecondary), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
+    // At large text the words take the whole line: the icon goes above them, Add and the menu below.
+    val large = largeText()
+    val addButton: @Composable (Modifier) -> Unit = { modifier ->
         if (card.kind == HomeCardKind.LOW_STOCK) {
             val spoken = stringResource(R.string.dashboard_add_to, card.name, card.otherName.orEmpty())
             Box(
-                Modifier
+                modifier
                     .clickable(role = Role.Button) { actions.accept(card) }
                     .semantics { contentDescription = spoken }
                     .testTag("home-add-${card.id}")
                     .heightIn(min = 48.dp)
                     .widthIn(min = 52.dp),
                 contentAlignment = Alignment.Center,
-            ) { BasicText(stringResource(R.string.dashboard_add), style = appText(15f, colors.accent, FontWeight.SemiBold)) }
+            ) {
+                BasicText(
+                    stringResource(R.string.dashboard_add),
+                    Modifier.semantics { hideFromAccessibility() },
+                    style = appText(15f, colors.accent, FontWeight.SemiBold),
+                )
+            }
         }
+    }
+    val menu: @Composable () -> Unit = {
         Box {
             val moreFor = stringResource(R.string.dashboard_more_for, title)
             Box(
@@ -495,6 +482,74 @@ private fun CardRow(
                     onExplain(card)
                 }
             }
+        }
+    }
+    val icon: @Composable () -> Unit = {
+        Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
+            Symbol(kindSymbol(card.kind), 17f, if (urgent) WarningText.color() else colors.textSecondary)
+        }
+    }
+    val words: @Composable () -> Unit = {
+        BasicText(title, style = appText(16f, colors.text, FontWeight.Medium), maxLines = cardLines(), overflow = TextOverflow.Ellipsis)
+        if (detail.isNotEmpty() || time != null) {
+            val parts: @Composable () -> Unit = {
+                time?.let { BasicText(it, style = appText(13f, colors.textSecondary)) }
+                BasicText(detail, style = appText(13f, colors.textSecondary), maxLines = cardLines(), overflow = TextOverflow.Ellipsis)
+            }
+            if (large) Column { parts() } else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { parts() }
+        }
+    }
+    val opens =
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button) { actions.open(card) }
+            .semantics(mergeDescendants = true) {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(dismiss) {
+                            doDismiss()
+                            true
+                        },
+                        CustomAccessibilityAction(snooze) {
+                            doSnooze()
+                            true
+                        },
+                        CustomAccessibilityAction(mute) {
+                            doMute()
+                            true
+                        },
+                        CustomAccessibilityAction(why) {
+                            onExplain(card)
+                            true
+                        },
+                    )
+            }.testTag("home-card-${card.id}")
+            .heightIn(min = 52.dp)
+            .padding(vertical = 8.dp)
+    if (large) {
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp)) {
+            Column(opens.padding(end = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                icon()
+                words()
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                addButton(Modifier)
+                Spacer(Modifier.weight(1f))
+                menu()
+            }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).then(opens),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                icon()
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { words() }
+            }
+            addButton(Modifier)
+            menu()
         }
     }
 }
@@ -574,12 +629,23 @@ internal fun CustomiseHome(
     val colors = ClearlistTheme.colors
     val done = stringResource(R.string.dashboard_done)
     Column(Modifier.fillMaxWidth()) {
+        // The bar keeps its title to a line beside Done, so at large text the title has its own.
+        val large = largeText()
         SheetBar(
-            title = stringResource(R.string.dashboard_customise),
+            title = if (large) "" else stringResource(R.string.dashboard_customise),
             height = 56.dp,
             trailing = { SheetButton(done, appText(17f, colors.accent, FontWeight.SemiBold), onClick = onDone) },
         )
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) { CustomiseSections(prefs, onChange, onReset) }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+            if (large) {
+                BasicText(
+                    stringResource(R.string.dashboard_customise),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+                    style = appText(17f, colors.text, FontWeight.SemiBold),
+                )
+            }
+            CustomiseSections(prefs, onChange, onReset)
+        }
     }
 }
 
@@ -611,12 +677,14 @@ private fun CustomiseSections(
             stringResource(R.string.dashboard_stopped),
             muted.map { kind ->
                 { position ->
-                    FormActionRow(
-                        position,
-                        kindName(kind),
-                        { onChange { it.unmute(kind) } },
-                        value = stringResource(R.string.dashboard_show_again),
-                    )
+                    val name = kindName(kind)
+                    val again = stringResource(R.string.dashboard_show_again)
+                    FormRow(position, Modifier.clickable(role = Role.Button) { onChange { it.unmute(kind) } }) {
+                        // "Show Again" goes under a name whose longest word won't fit beside it.
+                        LabelValueRow(Modifier.weight(1f), label = { BasicText(name, style = formBody(ClearlistTheme.colors.text)) }) {
+                            BasicText(again, style = formBody(ClearlistTheme.colors.text))
+                        }
+                    }
                 }
             },
         )

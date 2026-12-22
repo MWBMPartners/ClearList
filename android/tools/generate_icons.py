@@ -211,6 +211,7 @@ SYMBOLS = {
     "leaf.fill": "eco:fill",
     "lightbulb": "lightbulb",
     "link": "link",
+    "link.badge.plus": "add_link",
     "list.bullet": "format_list_bulleted",
     "list.bullet.clipboard": "assignment",
     "list.bullet.rectangle": "list_alt",
@@ -359,6 +360,9 @@ SYMBOLS = {
 
 # Drawn by something other than this design system, with the reason (kept in the Kotlin table too).
 NOT_DRAWN = {
+    "applewatch": "Share ▸ Code for a Watch (ViewsShareListSheet.swift): Android's row is its text (OWNER REVIEW)",
+    "checkmark.square.fill": "Multi-select box in the Trip AI sheet and the Live Activity rows; Android draws its own marks",
+    "square": "The unticked box beside checkmark.square.fill (see there)",
     "apple.logo": "Sign in with Apple, its only use on iOS, is iPhone-only: Android signs in with Google only (2026-11-06)",
     # The iPhone Duo's half-folded layouts and the outer display's vertical bars (FoldArrangement, BarButton), which
     # Android doesn't have.

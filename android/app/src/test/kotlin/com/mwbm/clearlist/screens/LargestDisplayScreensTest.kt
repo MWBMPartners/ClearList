@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.screens
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.di.ClockModule
 import com.mwbm.clearlist.testing.screenshot.TextFit
 import com.mwbm.clearlist.testing.screenshot.captureScreen
@@ -33,11 +34,27 @@ class LargestDisplayScreensTest : MainScreensTest() {
     @JvmField
     val recordedClock: Clock = MainScreensTest.recordedMonth()
 
-    private fun check(screen: Screen) {
-        open(screen)
+    @Test
+    fun `v2 home in Ledger`() = check(Screen.V2_HOME, AppStyle.LEDGER)
+
+    @Test
+    fun `v2 home in Tint`() = check(Screen.V2_HOME, AppStyle.TINT)
+
+    @Test
+    fun `v2 home in Soft`() = check(Screen.V2_HOME, AppStyle.SOFT)
+
+    @Test
+    fun `v2 home in Compact`() = check(Screen.V2_HOME, AppStyle.COMPACT)
+
+    private fun check(
+        screen: Screen,
+        style: AppStyle = AppStyle.NATIVE,
+    ) {
+        open(screen, style)
         assertEquals(2.0f, context.resources.configuration.fontScale)
         val problems = TextFit.problems(compose, compose.density)
-        compose.captureScreen("src/test/screenshots/largest/${screen.file}.png")
+        val suffix = if (style == AppStyle.NATIVE) "" else "-${style.raw}"
+        compose.captureScreen("src/test/screenshots/largest/${screen.file}$suffix.png")
         assertEquals("$screen:\n" + problems.joinToString("\n"), 0, problems.size)
     }
 
@@ -58,4 +75,19 @@ class LargestDisplayScreensTest : MainScreensTest() {
 
     @Test
     fun analytics() = check(Screen.ANALYTICS)
+
+    @Test
+    fun `v2 home`() = check(Screen.V2_HOME)
+
+    @Test
+    fun `v2 home section`() = check(Screen.V2_SECTION)
+
+    @Test
+    fun `v2 customise home`() = check(Screen.V2_CUSTOMISE)
+
+    @Test
+    fun `v2 groups`() = check(Screen.V2_GROUPS)
+
+    @Test
+    fun `v2 insights`() = check(Screen.V2_INSIGHTS)
 }
