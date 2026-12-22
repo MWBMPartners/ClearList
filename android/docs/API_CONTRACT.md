@@ -3626,3 +3626,52 @@ Deploy to Production before a build with V2 on, or iCloud drops them:
 | `CD_ClearList` | `CD_stayDraftJSON`, `CD_projectBudgetCurrency` (String); `CD_travellers`, `CD_projectBudgetMinor` (Int64) |
 
 CloudKit also makes a `CD_…_ckAsset` field for a long String when the development schema is initialised; deploy those with them.
+
+## 19. Item details of any kind (V2, off)
+
+The design is `docs/clearlist-v2/ARCHITECTURE.md` A12. The server and both apps read and write this one value. Shared cases: `ios/ClearlistTests/ItemFactsVectors.json`.
+
+### 19.1 `facts`, version 1
+
+A JSON object of at most 16,384 bytes. Every key but `v` is optional; an empty one is left out. A reader ignores a key it doesn't know and keeps it when it writes. A value with another `v` is shown as "Details from a newer version" and never written over.
+
+```json
+{
+  "v": 1,
+  "type": "ceramic tile sample",
+  "look": "product",
+  "concepts": ["tile", "bathroom", "flooring"],
+  "summary": "Matt sage tile, 20 × 20 cm",
+  "fields": [
+    {"id": "f1", "label": "Size", "kind": "text", "text": "20 × 20 cm", "basis": "printed", "said": "200x200mm"},
+    {"id": "f2", "label": "Price", "kind": "money", "minor": 2450, "currency": "GBP", "per": "m²", "basis": "printed", "said": "£24.50/m2"}
+  ],
+  "dates": [
+    {"id": "d1", "role": "ends", "start": "2026-12-20", "exact": "day", "basis": "printed", "said": "17–20 December"}
+  ],
+  "places": [
+    {"id": "p1", "role": "event", "name": "Arts Theatre", "address": "6 St Edward's Passage, Cambridge", "basis": "printed"}
+  ],
+  "links": [{"id": "l1", "url": "https://example.org/show", "from": "code"}],
+  "status": {"value": "saved", "basis": "you"},
+  "source": {"import": "uuid", "subject": 0, "captured": "2026-12-22T11:04:00Z"}
+}
+```
+
+| Part | Rules |
+| --- | --- |
+| `type`, `summary` | One line of plain text, at most 60 and 280 characters |
+| `look` | `place`, `event`, `product`, `document`, `plant`, `vehicle`, `home`, `food`, `media`, `note` or `other`. An unknown word is read as `other`. It chooses an icon and nothing else |
+| `concepts` | At most 12, 40 characters each, compared without case or accents |
+| `fields` | At most 24. `label` at most 40 characters. `kind` is `text` (`text`, 500), `number` (`number` as a decimal string, `unit`), `money` (`minor` as an integer, `currency`, `per`), `flag` (`flag`), `date` (as in `dates`, without a role), `link` (`url`), `place` (`text`) or `choice` (`text`). An unknown kind is shown by its `said` and can't be edited |
+| `dates` | At most 8. `role`: `starts`, `ends`, `bookBy`, `cancelBy`, `expires`, `delivery`, `renews`, `serviceDue`, `issued`, `made`, `past`, `unknown`. `start` and `end` are `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`; `exact` is `year`, `month`, `day` or `minute` and matches. `zone` is an IANA name, or absent when unknown. A date with no printed year has `start` as `--MM-DD` and `exact` `dayNoYear`. `repeats` is `{"every": 1, "unit": "day|week|month|year"}`, only when printed or set by the person |
+| `places` | At most 4. `role`: `taken` (where the camera was), `shows`, `event`. Optional `name`, `address`, `lat`, `lon`, `accuracy` (metres), `at`, `maps` |
+| `links` | At most 5, `http` or `https`. `from`: `printed`, `code`, `shared`, `you` |
+| `status` | `saved`, `todo`, `confirmed`, `done`, `cancelled`. Passed and expired are worked out, never sent |
+| `basis` | `printed`, `seen`, `checked`, `guessed`, `you`. Nothing may replace a `you` value but the person |
+| `said` | The source's own words, at most 200 characters |
+| `id` | At most 24 characters, unique within its part, kept through edits |
+
+### 19.2 What a shared list never gets
+
+`places` with role `taken`, `source`, and any field the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two.
