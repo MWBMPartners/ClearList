@@ -45,6 +45,18 @@ import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.coroutines.launch
+import java.util.UUID
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.designsystem.component.SharedPartsSheet
+import com.mwbm.clearlist.core.designsystem.component.Symbol
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Box
 
 /** "What this list is for": written, or a suggestion accepted; where it came from shows, and it can be taken away. */
 @Composable
@@ -64,8 +76,11 @@ internal fun PurposeSheet(
             dismiss()
         }
     }
+    val readOnly = list.isSharedViewer
     var text by remember { mutableStateOf(list.purpose.orEmpty()) }
     var suggested by remember { mutableStateOf(extras.purposeWasSuggested(list)) }
+    // What was there before a suggestion was taken with one tap, for Undo.
+    var before by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val suggestion = remember(items) { suggestedPurpose(items) }
     val title = stringResource(R.string.purpose_title)
     LocalSheetWindow.current.Show(sheet, onDismiss, showsGrabber = true, containerColor = colors.canvas) {
@@ -75,14 +90,16 @@ internal fun PurposeSheet(
                 60.dp,
                 leading = { SheetButton(stringResource(R.string.purpose_cancel), appText(17f, colors.accent), onClick = close) },
                 trailing = {
-                    SheetButton(
-                        stringResource(R.string.purpose_save),
-                        appText(17f, colors.accent),
-                        onClick = {
-                            scope.launch { extras.setPurpose(list, text, suggested) }
-                            close()
-                        },
-                    )
+                    if (!readOnly) {
+                        SheetButton(
+                            stringResource(R.string.purpose_save),
+                            appText(17f, colors.accent),
+                            onClick = {
+                                scope.launch { extras.setPurpose(list, text, suggested) }
+                                close()
+                            },
+                        )
+                    }
                 },
             )
             Column(
@@ -94,6 +111,7 @@ internal fun PurposeSheet(
                     {
                         text = it.take(280)
                         suggested = false
+                        before = null
                     },
                     Modifier
                         .fillMaxWidth()
@@ -102,72 +120,245 @@ internal fun PurposeSheet(
                         .testTag("list-purpose")
                         .semantics { contentDescription = title }
                         .padding(12.dp),
+                    readOnly = readOnly,
                     textStyle = appText(17f, colors.text),
                     cursorBrush = SolidColor(colors.accent),
                 )
                 if (text.isNotEmpty()) {
-                    BasicText(
-                        stringResource(if (suggested) R.string.purpose_from_contents else R.string.purpose_from_you),
-                        style = appText(13f, colors.textSecondary),
-                    )
-                    PillChip(stringResource(R.string.purpose_remove), {
-                        text = ""
-                        suggested = false
-                    }, Modifier.heightIn(min = MinTouch))
-                } else if (suggestion != null) {
+                    val source =
+                        when {
+                            suggested -> R.string.purpose_from_contents
+                            list.isSharedRemotely -> R.string.purpose_for_shared
+                            else -> R.string.purpose_from_you
+                        }
+                    BasicText(stringResource(source), style = appText(13f, colors.textSecondary))
+                    before?.let { (old, wasSuggested) ->
+                        PillChip(stringResource(R.string.cluster_undo), {
+                            text = old
+                            suggested = wasSuggested
+                            before = null
+                            scope.launch { extras.setPurpose(list, old, wasSuggested) }
+                        }, Modifier.heightIn(min = MinTouch).testTag("list-purpose-undo"))
+                    }
+                    if (!readOnly) {
+                        PillChip(stringResource(R.string.purpose_remove), {
+                            text = ""
+                            suggested = false
+                            before = null
+                        }, Modifier.heightIn(min = MinTouch))
+                    }
+                } else if (!readOnly && suggestion != null) {
                     BasicText(stringResource(R.string.purpose_suggestion), style = appText(13f, colors.textSecondary))
                     PillChip(suggestion, {
+                        before = text to suggested
                         text = suggestion
                         suggested = true
-                    }, Modifier.heightIn(min = MinTouch))
+                        scope.launch { extras.setPurpose(list, suggestion, true) }
+                    }, Modifier.heightIn(min = MinTouch).testTag("list-purpose-suggestion"))
                 }
-                BasicText(stringResource(R.string.purpose_note), style = appText(13f, colors.textSecondary))
+                BasicText(
+                    stringResource(if (list.isSharedRemotely) R.string.purpose_note_shared else R.string.purpose_note),
+                    style = appText(13f, colors.textSecondary),
+                )
             }
         }
     }
 }
 
-/** On "Kept for later": one suggestion of a list for things that belong together, with what would move, and Undo. */
+/** The kept list's own state: what moved last, a move to a shared list waiting for approval, and what is suggested. */
+internal class KeptModel(
+    private val extras: ListExtras,
+) {
+    class Sharing(
+        val item: ListItem,
+        val target: ClearList,
+    )
+
+    private class Done(
+        val place: String,
+        val undo: suspend () -> Unit,
+    )
+
+    var sharing by mutableStateOf<Sharing?>(null)
+    var cluster by mutableStateOf<ListExtras.Cluster?>(null)
+
+    /** Where each item most likely goes: only what the filing rules would preselect. */
+    var best by mutableStateOf<Map<UUID, ClearList>>(emptyMap())
+    var targets by mutableStateOf<Map<UUID, List<ClearList>>>(emptyMap())
+    private var done by mutableStateOf<Done?>(null)
+    val movedTo: String? get() = done?.place
+
+    suspend fun refresh(
+        list: ClearList,
+        items: List<ListItem>,
+    ) {
+        targets = items.associate { it.id to extras.targets(list, it) }
+        best = extras.best(list)
+        cluster = extras.cluster(list)
+    }
+
+    suspend fun move(
+        item: ListItem,
+        from: ClearList,
+        to: ClearList,
+        keep: Set<String> = emptySet(),
+    ) {
+        val move = extras.move(item, from, to, keep) ?: return
+        done = Done(to.name) { extras.undo(move) }
+    }
+
+    suspend fun makeList(
+        kept: ClearList,
+        chosen: ListExtras.Cluster,
+    ) {
+        val made = extras.makeList(kept, chosen)
+        done = Done(made.list.name) { extras.undoList(made) }
+        cluster = null
+    }
+
+    fun refuse(chosen: ListExtras.Cluster) {
+        extras.dismiss(chosen)
+        cluster = null
+    }
+
+    suspend fun undo() {
+        val last = done ?: return
+        done = null
+        last.undo()
+    }
+}
+
+/** The top of "Kept for later": the Undo of the last move, and one suggestion of a list. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ClusterCard(
+internal fun KeptSection(
     kept: ClearList,
     items: List<ListItem>,
-    extras: ListExtras,
+    model: KeptModel,
 ) {
     val colors = ClearlistTheme.colors
     val scope = rememberCoroutineScope()
-    var cluster by remember { mutableStateOf<ListExtras.Cluster?>(null) }
-    var made by remember { mutableStateOf<ClearList?>(null) }
-    LaunchedEffect(kept.id, items) { cluster = extras.cluster(kept) }
-    val done = made
-    val found = cluster
-    if (done == null && found == null) return
+    val view = LocalView.current
+    LaunchedEffect(kept.id, items) { model.refresh(kept, items.filter { !it.isChecked }) }
+    model.sharing?.let { sharing ->
+        val facts = (ItemFacts.read(sharing.item.factsJson) as? ItemFacts.Reading.Facts)?.facts ?: ItemFacts()
+        SharedPartsSheet(
+            sharing.item.name,
+            facts,
+            sharing.target.name,
+            stringResource(R.string.kept_move_confirm),
+            { keep -> scope.launch { model.move(sharing.item, kept, sharing.target, keep) } },
+        ) { model.sharing = null }
+    }
+    model.movedTo?.let { place ->
+        val moved = stringResource(R.string.cluster_made, place)
+        LaunchedEffect(moved) {
+            @Suppress("DEPRECATION")
+            view.announceForAccessibility(moved)
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).styledCard().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BasicText(moved, Modifier.weight(1f), style = appText(15f, colors.text))
+            PillChip(stringResource(R.string.cluster_undo), { scope.launch { model.undo() } }, Modifier.heightIn(min = MinTouch))
+        }
+    }
+    val found = model.cluster ?: return
+    var name by remember(found.key) { mutableStateOf(found.shared.replaceFirstChar { it.uppercase() }) }
+    var left by remember(found.key) { mutableStateOf(emptySet<UUID>()) }
+    val members = found.items.filter { it.id !in left }
+    if (members.isEmpty()) return
+    val nameLabel = stringResource(R.string.cluster_name)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).styledCard().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (done != null) {
-            BasicText(stringResource(R.string.cluster_made, done.name), style = appText(15f, colors.text))
-            PillChip(stringResource(R.string.cluster_undo), {
-                scope.launch {
-                    extras.undoList(kept, done)
-                    made = null
+        BasicText(stringResource(R.string.cluster_offer, found.shared), style = appText(15f, colors.text))
+        BasicTextField(
+            name,
+            { name = it },
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = MinTouch)
+                .background(colors.field, RoundedCornerShape(ClearlistTheme.tokens.metrics.fieldRadius))
+                .testTag("cluster-name")
+                .semantics { contentDescription = nameLabel }
+                .padding(12.dp),
+            textStyle = appText(17f, colors.text),
+            cursorBrush = SolidColor(colors.accent),
+        )
+        members.forEach { member ->
+            val leave = stringResource(R.string.cluster_leave_out, member.name)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText(member.name, Modifier.weight(1f), style = appText(15f, colors.text))
+                Box(
+                    Modifier
+                        .size(MinTouch)
+                        .clickable(role = Role.Button) { left = left + member.id }
+                        .semantics { contentDescription = leave },
+                    contentAlignment = Alignment.Center,
+                ) { Symbol("minus.circle", 18f, colors.textSecondary) }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillChip(stringResource(R.string.cluster_make), {
+                if (name.isNotBlank()) {
+                    scope.launch { model.makeList(kept, found.copy(shared = name.trim(), items = members)) }
                 }
             }, Modifier.heightIn(min = MinTouch))
-        } else if (found != null) {
-            BasicText(stringResource(R.string.cluster_offer, found.shared), style = appText(15f, colors.text))
-            found.items.forEach { BasicText(it.name, style = appText(13f, colors.textSecondary)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillChip(stringResource(R.string.cluster_make), {
-                    scope.launch {
-                        made = extras.makeList(kept, found)
-                        cluster = null
-                    }
-                }, Modifier.heightIn(min = MinTouch))
-                PillChip(stringResource(R.string.cluster_no), {
-                    extras.dismiss(found)
-                    cluster = null
-                }, Modifier.heightIn(min = MinTouch))
+            PillChip(stringResource(R.string.cluster_no), { model.refuse(found) }, Modifier.heightIn(min = MinTouch))
+        }
+    }
+}
+
+/** Under a kept item: the suggested place in one tap, and every other. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun KeptMoveBar(
+    kept: ClearList,
+    item: ListItem,
+    model: KeptModel,
+) {
+    val scope = rememberCoroutineScope()
+    var choosing by remember(item.id) { mutableStateOf(false) }
+    val targets = model.targets[item.id].orEmpty()
+    if (targets.isEmpty()) return
+    val best = targets.firstOrNull { it.id == model.best[item.id]?.id }
+
+    fun move(target: ClearList) {
+        choosing = false
+        // Others would see it, so what goes is shown first.
+        if (target.isSharedRemotely) {
+            model.sharing = KeptModel.Sharing(item, target)
+        } else {
+            scope.launch { model.move(item, kept, target) }
+        }
+    }
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (best != null) {
+            val spoken = stringResource(R.string.kept_move_suggested, item.name, best.name)
+            PillChip(
+                stringResource(R.string.kept_move_to, best.name),
+                { move(best) },
+                Modifier.heightIn(min = MinTouch).testTag("kept-move-to-${item.name}").semantics { contentDescription = spoken },
+            )
+        }
+        val spoken = stringResource(R.string.kept_move_spoken, item.name)
+        PillChip(
+            stringResource(R.string.kept_move),
+            { choosing = !choosing },
+            Modifier.heightIn(min = MinTouch).testTag("kept-move-${item.name}").semantics { contentDescription = spoken },
+        )
+        if (choosing) {
+            targets.forEach { target ->
+                val name = if (target.isSharedRemotely) stringResource(R.string.kept_shared, target.name) else target.name
+                PillChip(name, { move(target) }, Modifier.heightIn(min = MinTouch))
             }
         }
     }
@@ -179,6 +370,8 @@ internal class ListSmartEntry(
     val whenWhere: WhenWhere,
     val editReminders: () -> Unit,
     val editPurpose: () -> Unit,
-)
+) {
+    val kept: KeptModel = KeptModel(extras)
+}
 
 internal val LocalListSmart = staticCompositionLocalOf<ListSmartEntry?> { null }

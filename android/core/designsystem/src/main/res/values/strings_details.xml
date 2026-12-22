@@ -85,6 +85,19 @@
     <string name="details_concepts">Related words</string>
     <!-- ViewsItemDetails.swift:42 -->
     <string name="details_newer_version">Details from a newer version of ClearList. Update to see them.</string>
+    <!-- ViewsItemPlaces.swift:112 -->
+    <string name="shared_parts_header">Everyone on %1$s will see</string>
+    <!-- ViewsItemPlaces.swift:114 -->
+    <string name="shared_parts_footer">Your notes, photos, price and where a photo was taken stay with you.</string>
+    <!-- ViewsItemPlaces.swift:122 -->
+    <string name="shared_parts_cancel">Cancel</string>
+    <!-- ViewsItemPlaces.swift:139 -->
+    <string name="shared_parts_what">What it is: %1$s</string>
+    <!-- ViewsItemPlaces.swift:141 -->
+    <string name="shared_parts_words">Words for it: %1$s</string>
+    <!-- ViewsItemPlaces.swift:142 -->
+    <string name="shared_parts_icon">Its icon</string>
+
 
     <!-- What the general reading leaves open. OWNER REVIEW. -->
     <!-- ViewsItemDetails.swift:185 --><string name="details_which_date">Which date is it?</string>

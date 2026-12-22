@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.database
 
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
@@ -190,6 +191,38 @@ class EngineOverRoomTest {
         )
 
     private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.content
+
+    /** iOS `UniversalResendTests`: written before the columns are seen, sent once they are, with no further edit. */
+    @Test
+    fun `details and a purpose written too early are sent without another edit`() =
+        runTest {
+            UniversalColumns.live = false
+            try {
+                val tile = ListItem(id = MILK, name = "Tile")
+                val app = launch { saveList(sharedList(role = ShareRole.OWNER)) }
+                val written = tile.copy(factsJson = "{\"v\":1,\"type\":\"tile\"}")
+                val list = sharedList(role = ShareRole.OWNER).copy(purpose = "Bathroom ideas")
+                app.store.saveList(list)
+                app.store.saveItem(LIST, written, ACCOUNT_A)
+                app.engine.pushItem(written, list)
+                app.engine.pushListMetadata(list)
+                runCurrent()
+                app.engine.flushQueues()
+                runCurrent()
+                fun sent() = (backend.upserted + backend.patches.map { it.second } + backend.metadataPatches.map { it.second }).toString()
+                assertFalse(sent().contains("tile\""))
+                assertFalse(sent().contains("Bathroom ideas"))
+
+                backend.onProbe = { UniversalColumns.seen() }
+                app.engine.flushQueues()
+                runCurrent()
+                assertTrue(sent(), backend.patches.any { "facts" in it.second })
+                assertTrue(sent(), backend.metadataPatches.any { it.second.string("purpose") == "Bathroom ideas" })
+                app.quit()
+            } finally {
+                UniversalColumns.live = false
+            }
+        }
 
     @Test
     fun `sharing a personal list uploads it and keeps it, its photo and its recipe under the account`() =

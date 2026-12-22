@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
@@ -338,6 +339,22 @@ public class SupabaseRest(
     // Lists and items
 
     /** The list row, or null when this account can't read it (revoked). */
+    /**
+     * Asks once whether the server has the columns of 20270101100000 ([UniversalColumns]): one row's `facts`. A server without
+     * them refuses the column, and nothing is learned (iOS `probeUniversalColumns`).
+     */
+    public suspend fun probeUniversalColumns() {
+        if (UniversalColumns.live) return
+        try {
+            get("/rest/v1/list_items?select=facts&limit=1", ListSerializer(JsonObject.serializer()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        UniversalColumns.seen()
+    }
+
     public suspend fun fetchRemoteList(listId: UUID): RemoteList? =
         get("/rest/v1/grocery_lists?id=eq.${Ids.wire(listId)}&select=*", ListSerializer(RemoteList.serializer())).firstOrNull()
 

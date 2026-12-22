@@ -1,32 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ClearList V2 A12, U4. New words: OWNER REVIEW. -->
 <resources>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListDetailView.swift:1379 -->
     <string name="purpose_menu">What This List Is For</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:97 -->
     <string name="purpose_title">What this list is for</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:100 -->
     <string name="purpose_cancel">Cancel</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:103 -->
     <string name="purpose_save">Save</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:68 -->
     <string name="purpose_from_contents">Suggested from what’s in the list</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:68 -->
     <string name="purpose_from_you">Written by you</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:68 -->
+    <string name="purpose_for_shared">Written for this list</string>
+    <!-- ViewsListPurpose.swift:71 -->
     <string name="purpose_remove">Remove</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:78 -->
     <string name="purpose_suggestion">Suggested from what’s in the list</string>
-    <!-- ViewsListPurpose.swift -->
-    <string name="purpose_note">Used on this phone to suggest where new things go. Everyone on the list can read it.</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- Android only: the iPhone's sentence names the iPhone. OWNER REVIEW. -->
+    <string name="purpose_note">Used on this phone to suggest where new things go.</string>
+    <!-- Android only: the iPhone's sentence names the iPhone. OWNER REVIEW. -->
+    <string name="purpose_note_shared">Used on this phone to suggest where new things go. Everyone on the list can read it.</string>
+    <!-- ViewsListPurpose.swift:252 -->
     <string name="cluster_offer">These all seem to be about %1$s. Put them in a list of their own?</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:285 -->
     <string name="cluster_make">Make List</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:290 -->
     <string name="cluster_no">Not Now</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:225 -->
     <string name="cluster_made">Moved to %1$s</string>
-    <!-- ViewsListPurpose.swift -->
+    <!-- ViewsListPurpose.swift:227 -->
     <string name="cluster_undo">Undo</string>
+    <!-- ViewsListPurpose.swift:258 -->
+    <string name="cluster_name">Name of the new list</string>
+    <!-- ViewsListPurpose.swift:268 -->
+    <string name="cluster_leave_out">Leave out %1$s</string>
+    <!-- ViewsListPurpose.swift:325 -->
+    <string name="kept_move_to">Move to %1$s</string>
+    <!-- ViewsListPurpose.swift:330 -->
+    <string name="kept_move_suggested">Suggested: move %1$s to %2$s</string>
+    <!-- ViewsListPurpose.swift:340 -->
+    <string name="kept_move">Move…</string>
+    <!-- ViewsListPurpose.swift:346 -->
+    <string name="kept_move_spoken">Move %1$s</string>
+    <!-- ViewsListPurpose.swift:335 -->
+    <string name="kept_shared">%1$s (shared)</string>
+    <!-- ViewsListPurpose.swift:356 -->
+    <string name="kept_move_confirm">Move</string>
+    <!-- ServicesItemPlaces.swift:132 -->
+    <string name="places_still_in">Still in %1$s</string>
 </resources>

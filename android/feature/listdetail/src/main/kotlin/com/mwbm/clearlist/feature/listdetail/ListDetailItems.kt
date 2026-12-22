@@ -341,6 +341,9 @@ internal fun ItemsList(
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     val rowsContent = RowsContent.of(content, state, rowsBackground(content.list), locale, use24Hour)
     val minute = rememberMinute()
+    // "Kept for later" offers moving each thing out, under its row (V2 A12).
+    val smart = LocalListSmart.current
+    val kept = smart?.kept?.takeIf { !content.isReadOnly && smart.extras.isKept(content.list) }
     LazyColumn(modifier.fillMaxSize(), state = listState) {
         for (entry in entries) {
             item(entry.key, contentType = entry::class) {
@@ -351,7 +354,14 @@ internal fun ItemsList(
                         TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
                     is ListEntry.Item -> {
                         val look = RowLook.of(entry.item, content, state, minute)
-                        ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse, animated)
+                        if (kept != null && !entry.item.isChecked) {
+                            Column(animated) {
+                                ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse)
+                                KeptMoveBar(content.list, entry.item, kept)
+                            }
+                        } else {
+                            ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse, animated)
+                        }
                     }
                     is ListEntry.Reorder -> {
                         val viewport = remember(listState, entry.key) { ReorderViewport(listState, entry.key) }
