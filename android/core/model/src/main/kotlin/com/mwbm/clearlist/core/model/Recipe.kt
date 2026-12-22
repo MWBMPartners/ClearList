@@ -5,7 +5,8 @@ import java.util.UUID
 
 /**
  * A recipe imported into a list (iOS `Recipe`, `ModelsRecipe.swift`): what the page said, kept with the list it went
- * into and gone with it. Nothing reads it back yet, on iOS either; it stays on this device.
+ * into and gone with it. In V2 it is in the library, on no list (`RecipeStore.adopt`). It stays on this device until its
+ * author puts it on a shared project.
  */
 public data class Recipe(
     val id: UUID = UUID.randomUUID(),
@@ -19,4 +20,14 @@ public data class Recipe(
     val instructions: List<String> = emptyList(),
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = createdAt,
+    /**
+     * ClearList V2: the structured recipe (`RecipeDocument.encoded()`), beside the fields above, which V1 goes on reading. Null
+     * until V2 reads or saves the recipe (iOS `documentJSON`).
+     */
+    val documentJson: String? = null,
+    /**
+     * The revision of the author's copy on the server this device last saw (`clearlist_save_recipe`, API_CONTRACT §16.3). Null:
+     * never put on a shared project (iOS `sharedRevision`).
+     */
+    val sharedRevision: Int? = null,
 )

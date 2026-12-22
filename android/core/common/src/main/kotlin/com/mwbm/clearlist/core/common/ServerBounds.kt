@@ -51,6 +51,19 @@ public object ServerBounds {
         return value
     }
 
+    /** `list_items.meal`'s and `meal_shopping`'s CHECKs (20261226100000), in Unicode scalars. */
+    public const val MEAL_LENGTH: Int = 1000
+    public const val MEAL_SHOPPING_LENGTH: Int = 10_000
+
+    /**
+     * The text of either unchanged, whether or not this version can read it, or null when it is empty or longer than [limit].
+     * Never cut: part of a JSON value is no value (iOS `ServerBounds.stored`).
+     */
+    public fun stored(
+        value: String?,
+        limit: Int,
+    ): String? = value?.takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) <= limit }
+
     /** Finite and within 0…100 000; a non-finite quantity becomes 1. */
     public fun quantity(value: Double): Double = if (value.isFinite()) value.coerceIn(0.0, 100_000.0) else 1.0
 

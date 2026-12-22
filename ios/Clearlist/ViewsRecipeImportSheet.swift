@@ -367,7 +367,7 @@ struct RecipeImportSheet: View {
             SharedListSyncEngine.shared.itemAdded(item, in: list)
         }
 
-        // Save Recipe model linked to this list (cascade-deleted when the list is deleted)
+        // V1 links the Recipe model to this list (cascade-deleted when the list is deleted); V2 keeps it in the library.
         let recipeModel = Recipe(
             name: recipe.name,
             sourceURL: recipe.sourceURL,
@@ -378,7 +378,7 @@ struct RecipeImportSheet: View {
             ingredients: recipe.ingredients,
             instructions: recipe.instructions
         )
-        recipeModel.list = list
+        recipeModel.list = V2Flags.shell() ? nil : list
         modelContext.insert(recipeModel)
 
         #if canImport(UIKit) && !os(watchOS)

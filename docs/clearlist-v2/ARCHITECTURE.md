@@ -47,8 +47,50 @@ This would change if a project ever needs members different from both its group'
 - **Personal projects** live on the device and in the owner's iCloud, so their links do too, until the project is shared. A personal list must be uploaded before a shared project can link to it.
 - **For V2 clients to handle:** a project looks like an everyday list to code that picks a default list (quick add, the inbox); and clearing ticked items removes finished tasks from its progress.
 
-## A6. Meals and cooking (decided in outline; checked again in Phase 6)
-CloudKit can't serve shared cooking, because Android has no access to it. The same idea as A5 applies: a week plan and a cooking session are lists, whose items (meals, steps) use the shared-list sync. A timer is stored as the moment it ends, never as a running count.
+## A6. Meals and cooking
+CloudKit can't serve shared cooking, because Android has no access to it. The outline said that a week plan and a cooking session are both lists. **Tested on 22 December 2026: it holds for the week plan and fails for the session** (migrations `20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions`, not applied; contract: `android/docs/API_CONTRACT.md` §16).
+
+**The week's plan is a project** of type `meal_plan` (A5), and a planned meal is one of its items. Two people editing a week is ordinary list editing: names, ticks, assignees, history, offline edits and merging already work. An item lacks two values, both optional JSON text that merges whole:
+
+- `meal`: the day, the slot, the servings and **which of the project's links** is its recipe. It never holds a recipe's id: everyone on the plan reads the item, and only the link's rule may say what it points to.
+- `meal_shopping`: on a shopping item, what the plan put there. A changed plan can then tell its own untouched line from one a person edited.
+
+**A recipe stays its author's.** It is on their device and iCloud, and reaches the server only when they put it on a shared plan. Linking shares nothing. The author then chooses what the plan's members may read: nothing, the recipe, or the recipe with their own dietary notes. The document is closed to clients, because `recipes` is readable by anyone while a recipe is public. Edits carry a revision, so a second device can't overwrite the first silently.
+
+**A cooking session is a log of taps, not a list.** The server keeps the plan, who cooks, and each tap once, in order. It stores no step state and no timer. Every phone runs `CookPlan` over the same log and reaches the same answer.
+
+| Case | What happens |
+| --- | --- |
+| Several cooks tapping, repeats, any order | Each tap has an id and is stored once; the replay gives one answer |
+| Offline | Taps queue with how long ago they were; timers go on, on the phone |
+| A wrong clock | A phone sends "seconds ago", never its time. The server stamps the tap, after whatever its sender had seen of that step |
+| The app is closed | A timer follows from the log, so the phone works out its end again and has a notification set |
+| Someone is removed in the middle | Refused at the next call, with what they had queued. Earlier taps stay |
+| A viewer | Watches; can't tap |
+| Who sees it | Everyone on the project, and it says so: the steps' text is in the plan. Dietary notes can't be, because any key off the allowed list is refused |
+| When it ends | Someone who can edit ends it, or 12 hours after the serving time |
+| Deleting | A day after it ends, with the project, or with the account of whoever started it |
+| Released apps | See an ordinary list of meals and no session |
+
+A personal plan cooks on the device with the same rules and no server.
+
+**Rejected:**
+
+- **The session as a list whose items are steps.** A tick keeps only the last writer, so a late "not done" undoes a real "done". It has no pause, resume or reopen; its times come from the phones' clocks. List Rules, approval, notifications and history would act on steps. Released apps would show it as a list anyone could edit.
+- **Storing a timer as the moment it ends** (the outline's rule). Pausing would rewrite it, and two phones would compete to. The end is worked out from the taps instead.
+- **Publishing the session's tables in realtime.** Access would then rest on the feed's own rules. A tap touches the project's row, as a link does.
+- **Several sessions at once on one project.** Two people who press Start would cook apart. The second joins the first.
+- **A recipe id on the meal**, or the recipe's text on the plan: either shows a private recipe to everyone.
+
+**The delete rule.** V1 ties an imported recipe to its list and deletes it with the list; an inbox recipe has no list. In V2 the library takes each recipe off its list and keeps both (`RecipeLibrary.adopt` on iOS, `RecipeStore.adopt()` on Android). This changes data, not the schema: the cascade rule stays, V1 behaves as before, and neither store needs a migration for it. Changing the rule itself was rejected: with the flag off, V1 would leave recipes behind that it has no screen for.
+
+- iOS does it at launch, on coming to the foreground and before a list is deleted, with V2 on only. A recipe imported in V2 never joins a list.
+- **An iCloud device still on V1** that deletes a list before the change reaches it deletes that list's recipes everywhere, as it does today.
+- **V2 turned off again:** the recipes stay, without a list. V1 shows them nowhere, and an inbox recipe with the same address is still seen as a repeat.
+- **The inbox** offers "Open" on a filed recipe only while it has a list. In V2 it must open the library instead, once there is one.
+- Android has no V2 flag yet, so nothing calls `adopt()` there.
+
+**The plan as a list, for V2 clients to handle:** clearing ticked items removes eaten meals, as in A5, and a personal plan's links get new ids when it is shared, so its meals must follow.
 
 ## A7. One AI boundary
 V1 has three functions that build their own Anthropic requests, and only the inbox has a money ledger. V2 adds one boundary, `supabase/functions/_shared/ai/`. The inbox is behind it. New purposes can only be added there.

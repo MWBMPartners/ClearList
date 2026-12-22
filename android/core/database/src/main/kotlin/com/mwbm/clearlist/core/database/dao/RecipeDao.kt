@@ -41,6 +41,13 @@ public interface RecipeDao {
     @Query("SELECT * FROM recipes WHERE listAccountScope IS NULL OR listAccountScope IN ('', :accountScope) ORDER BY name")
     public fun observeAll(accountScope: String): Flow<List<RecipeEntity>>
 
+    /**
+     * Takes every recipe off its list, changing nothing else, so no list takes one with it when it is deleted: V2's library.
+     * The foreign key stays for V1. Returns how many moved.
+     */
+    @Query("UPDATE recipes SET listAccountScope = NULL, listId = NULL WHERE listId IS NOT NULL")
+    public suspend fun adoptAll(): Int
+
     /** Every recipe, those kept with a list and those with none. */
     @Query("SELECT * FROM recipes")
     public suspend fun all(): List<RecipeEntity>

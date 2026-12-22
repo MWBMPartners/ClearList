@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 11,
-    "identityHash": "f85973bd66c77d68ddf97fa2040406a0",
+    "identityHash": "8f0851142c22cfb1c60f7bd2e2c05d8d",
     "entities": [
       {
         "tableName": "lists",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `accountScope` TEXT NOT NULL, `name` TEXT NOT NULL, `emoji` TEXT NOT NULL, `listType` TEXT NOT NULL, `accentColorHex` TEXT NOT NULL, `isPinned` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `isPermanent` INTEGER NOT NULL, `isTemplate` INTEGER NOT NULL, `eventDate` TEXT, `eventPlace` TEXT, `eventEndDate` TEXT, `placeName` TEXT, `placeAddress` TEXT, `placeLatitude` REAL, `placeLongitude` REAL, `placeMapsId` TEXT, `placeTimeZoneId` TEXT, `layout` TEXT, `parentListId` TEXT, `rootListId` TEXT, `sortOrderInParent` INTEGER, `groupId` TEXT, `ruleMembersAdd` INTEGER NOT NULL, `ruleMembersTick` INTEGER NOT NULL, `ruleTickApproval` INTEGER NOT NULL, `ruleMembersClear` INTEGER NOT NULL, `ruleMembersDeleteOwn` INTEGER NOT NULL, `rulesFollowGroup` INTEGER NOT NULL, `rulesRev` INTEGER NOT NULL, `projectType` TEXT, `projectBudgetMinor` INTEGER, `projectBudgetCurrency` TEXT, `projectLinks` TEXT, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `isSharedRemotely` INTEGER NOT NULL, `backupAccountScope` TEXT, `shareRole` TEXT, `shareOwnerId` TEXT, `budget` REAL, `archiveReason` TEXT, `completedAt` TEXT, `recurrenceFrequency` INTEGER NOT NULL, `recurrenceWeekday` INTEGER, `recurrenceDay` INTEGER, `recurrenceHour` INTEGER NOT NULL, `recurrenceMinute` INTEGER NOT NULL, `lastResetAt` TEXT, `reminderEnabled` INTEGER NOT NULL, `reminderHour` INTEGER NOT NULL, `reminderMinute` INTEGER NOT NULL, `reminderWeekday` INTEGER, `reminderDate` TEXT, PRIMARY KEY(`accountScope`, `id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `accountScope` TEXT NOT NULL, `name` TEXT NOT NULL, `emoji` TEXT NOT NULL, `listType` TEXT NOT NULL, `accentColorHex` TEXT NOT NULL, `isPinned` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `isPermanent` INTEGER NOT NULL, `isTemplate` INTEGER NOT NULL, `eventDate` TEXT, `eventPlace` TEXT, `eventEndDate` TEXT, `placeName` TEXT, `placeAddress` TEXT, `placeLatitude` REAL, `placeLongitude` REAL, `placeMapsId` TEXT, `placeTimeZoneId` TEXT, `layout` TEXT, `parentListId` TEXT, `rootListId` TEXT, `sortOrderInParent` INTEGER, `groupId` TEXT, `ruleMembersAdd` INTEGER NOT NULL, `ruleMembersTick` INTEGER NOT NULL, `ruleTickApproval` INTEGER NOT NULL, `ruleMembersClear` INTEGER NOT NULL, `ruleMembersDeleteOwn` INTEGER NOT NULL, `rulesFollowGroup` INTEGER NOT NULL, `rulesRev` INTEGER NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `isSharedRemotely` INTEGER NOT NULL, `backupAccountScope` TEXT, `shareRole` TEXT, `shareOwnerId` TEXT, `budget` REAL, `archiveReason` TEXT, `completedAt` TEXT, `recurrenceFrequency` INTEGER NOT NULL, `recurrenceWeekday` INTEGER, `recurrenceDay` INTEGER, `recurrenceHour` INTEGER NOT NULL, `recurrenceMinute` INTEGER NOT NULL, `lastResetAt` TEXT, `reminderEnabled` INTEGER NOT NULL, `reminderHour` INTEGER NOT NULL, `reminderMinute` INTEGER NOT NULL, `reminderWeekday` INTEGER, `reminderDate` TEXT, PRIMARY KEY(`accountScope`, `id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -181,26 +181,6 @@
             "notNull": true
           },
           {
-            "fieldPath": "projectType",
-            "columnName": "projectType",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "projectBudgetMinor",
-            "columnName": "projectBudgetMinor",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "projectBudgetCurrency",
-            "columnName": "projectBudgetCurrency",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "projectLinks",
-            "columnName": "projectLinks",
-            "affinity": "TEXT"
-          },
-          {
             "fieldPath": "createdAt",
             "columnName": "createdAt",
             "affinity": "TEXT",
@@ -351,7 +331,7 @@
       },
       {
         "tableName": "list_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `accountScope` TEXT NOT NULL, `listId` TEXT NOT NULL, `name` TEXT NOT NULL, `emoji` TEXT NOT NULL, `quantity` REAL NOT NULL, `unit` TEXT NOT NULL, `category` TEXT NOT NULL, `isChecked` INTEGER NOT NULL, `checkedBy` TEXT, `checkedAt` TEXT, `crossedOutAt` TEXT, `crossedOutBy` TEXT, `notes` TEXT, `estimatedPrice` REAL, `isRecurring` INTEGER NOT NULL, `recurringInterval` TEXT, `recipeSource` TEXT, `addedBy` TEXT, `assignedTo` TEXT, `assignedToUserID` TEXT, `dueDate` TEXT, `link` TEXT, `linkPriceMinor` INTEGER, `linkPriceCurrency` TEXT, `linkPriceAt` TEXT, `linkPriceKey` TEXT, `startAt` TEXT, `endAt` TEXT, `durationMinutes` INTEGER, `dayDate` TEXT, `placeName` TEXT, `placeAddress` TEXT, `placeLatitude` REAL, `placeLongitude` REAL, `placeMapsId` TEXT, `placeTimeZoneId` TEXT, `bookingRef` TEXT, `costMinor` INTEGER, `currency` TEXT, `travelModeToNext` TEXT, `sortOrder` INTEGER NOT NULL, `createdAt` TEXT NOT NULL, `addedByUserId` TEXT, `checkedByUserId` TEXT, `tickPendingBy` TEXT, `tickPendingAt` TEXT, `tickPendingName` TEXT, `extensionToggleSequencesJSON` TEXT, PRIMARY KEY(`accountScope`, `id`), FOREIGN KEY(`accountScope`, `listId`) REFERENCES `lists`(`accountScope`, `id`) ON UPDATE CASCADE ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `accountScope` TEXT NOT NULL, `listId` TEXT NOT NULL, `name` TEXT NOT NULL, `emoji` TEXT NOT NULL, `quantity` REAL NOT NULL, `unit` TEXT NOT NULL, `category` TEXT NOT NULL, `isChecked` INTEGER NOT NULL, `checkedBy` TEXT, `checkedAt` TEXT, `crossedOutAt` TEXT, `crossedOutBy` TEXT, `notes` TEXT, `estimatedPrice` REAL, `isRecurring` INTEGER NOT NULL, `recurringInterval` TEXT, `recipeSource` TEXT, `addedBy` TEXT, `assignedTo` TEXT, `assignedToUserID` TEXT, `dueDate` TEXT, `link` TEXT, `linkPriceMinor` INTEGER, `linkPriceCurrency` TEXT, `linkPriceAt` TEXT, `linkPriceKey` TEXT, `mealJSON` TEXT, `mealShoppingJSON` TEXT, `startAt` TEXT, `endAt` TEXT, `durationMinutes` INTEGER, `dayDate` TEXT, `placeName` TEXT, `placeAddress` TEXT, `placeLatitude` REAL, `placeLongitude` REAL, `placeMapsId` TEXT, `placeTimeZoneId` TEXT, `bookingRef` TEXT, `costMinor` INTEGER, `currency` TEXT, `travelModeToNext` TEXT, `sortOrder` INTEGER NOT NULL, `createdAt` TEXT NOT NULL, `addedByUserId` TEXT, `checkedByUserId` TEXT, `tickPendingBy` TEXT, `tickPendingAt` TEXT, `tickPendingName` TEXT, `extensionToggleSequencesJSON` TEXT, PRIMARY KEY(`accountScope`, `id`), FOREIGN KEY(`accountScope`, `listId`) REFERENCES `lists`(`accountScope`, `id`) ON UPDATE CASCADE ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -496,6 +476,16 @@
           {
             "fieldPath": "linkPriceKey",
             "columnName": "linkPriceKey",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mealJSON",
+            "columnName": "mealJSON",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mealShoppingJSON",
+            "columnName": "mealShoppingJSON",
             "affinity": "TEXT"
           },
           {
@@ -694,7 +684,7 @@
       },
       {
         "tableName": "recipes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `sourceURL` TEXT, `imageURL` TEXT, `servings` TEXT, `prepTime` TEXT, `cookTime` TEXT, `ingredientsJSON` TEXT NOT NULL, `instructionsJSON` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `listAccountScope` TEXT, `listId` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`listAccountScope`, `listId`) REFERENCES `lists`(`accountScope`, `id`) ON UPDATE CASCADE ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `sourceURL` TEXT, `imageURL` TEXT, `servings` TEXT, `prepTime` TEXT, `cookTime` TEXT, `ingredientsJSON` TEXT NOT NULL, `instructionsJSON` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `listAccountScope` TEXT, `listId` TEXT, `documentJSON` TEXT, `sharedRevision` INTEGER, PRIMARY KEY(`id`), FOREIGN KEY(`listAccountScope`, `listId`) REFERENCES `lists`(`accountScope`, `id`) ON UPDATE CASCADE ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -766,6 +756,16 @@
             "fieldPath": "listId",
             "columnName": "listId",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "documentJSON",
+            "columnName": "documentJSON",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sharedRevision",
+            "columnName": "sharedRevision",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -2333,7 +2333,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f85973bd66c77d68ddf97fa2040406a0')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8f0851142c22cfb1c60f7bd2e2c05d8d')"
     ]
   }
 }

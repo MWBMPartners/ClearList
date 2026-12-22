@@ -228,6 +228,9 @@ public data class ListItemEntity(
     val linkPriceCurrency: String? = null,
     val linkPriceAt: Instant? = null,
     val linkPriceKey: String? = null,
+    /** V2's meals (iOS `ListItem.mealJSON`, `mealShoppingJSON`); version 11 (`ClearlistMigrations.MIGRATION_10_11`). */
+    val mealJSON: String? = null,
+    val mealShoppingJSON: String? = null,
     /**
      * A plan's fields (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:61-89); version 5
      * (`ClearlistMigrations.MIGRATION_4_5`). The place is six flat columns, as the list's (M4 §1.3).
@@ -436,6 +439,8 @@ public fun ListItemEntity.toDomain(): ListItem =
         link = link,
         // A part, or a value out of bounds, reads as no starting price (M9e §2.3).
         linkPrice = LinkPriceBaseline.bounded(linkPriceMinor, linkPriceCurrency, linkPriceAt, linkPriceKey),
+        mealJson = mealJSON,
+        mealShoppingJson = mealShoppingJSON,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,
@@ -498,6 +503,8 @@ public fun ListItem.toEntity(
         linkPriceCurrency = price?.currency,
         linkPriceAt = price?.at,
         linkPriceKey = price?.key,
+        mealJSON = mealJson,
+        mealShoppingJSON = mealShoppingJson,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,
