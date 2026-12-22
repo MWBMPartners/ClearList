@@ -177,6 +177,9 @@ function namedMonth(m: number, q: string, s: Setting): { others: number[] } | nu
   return { others: likely.reduce((a, b) => b.length < a.length ? b : a).map(([month]) => month) };
 }
 
+/** Whether `q` (`plainDigits`) names a month in any language. */
+export const namesMonth = (q: string): boolean => mentions(q, months()).length + cutShort(q).filter((means) => means.size > 0).length > 0;
+
 /** How `quote` prints a day (`YYYY-MM-DD`, or `--MM-DD` when it gives no year). */
 export function dayIn(text: string, quote: string, s: Setting): Printed {
   const q = plainDigits(quote), bare = text.startsWith("--"), [m, d] = text.slice(-5).split("-").map(Number);

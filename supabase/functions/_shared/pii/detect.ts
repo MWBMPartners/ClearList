@@ -864,7 +864,7 @@ function refs(c: Ctx) {
   c.out = c.out.filter((f) => f.kind !== "ref" || !isProtected(c, f.start, f.end));
 }
 
-function ids(c: Ctx) {
+function ids(c: Ctx, codes: boolean) {
   const accept = (v: string) => {
     const chunks = v.split(/(?<=[ -])/);
     // The value starts with a digit-bearing chunk, or a short letter prefix before one ("PA 123456", "u-2024-30715").
@@ -885,7 +885,8 @@ function ids(c: Ctx) {
   labelled(c, ID_LABEL_CASED, ID_VALUE, "id", accept);
   labelled(c, ID_LABEL_LOOSE, ID_VALUE, "id", accept);
   // A device's IMEI or serial is Luhn-valid as often as not: it outranks the card rule.
-  labelled(c, DEVICE_LABEL, ID_VALUE, "id", accept, 86);
+  // In the general reading it is a detail of the thing itself: still a placeholder, and put back in the answer.
+  labelled(c, DEVICE_LABEL, ID_VALUE, codes ? "number" : "id", accept, 86);
   // A company's tax number, right after its legal form ("Lavandaria Sol, Lda   NIF 501 234 567"), is the company's.
   labelled(c, BUSINESS_TAX, ID_VALUE, "keep", accept, 99);
   vins(c);
@@ -1983,7 +1984,7 @@ export function detect(original: string, context: PiiContext = {}, timings?: Rec
     ["queries", () => queries(c)], ["emails", () => emails(c)], ["ibans", () => ibans(c)], ["groups", () => { groups = groupsOf(c); }],
     ["cards", () => { cards(c, groups); if (context.wide) wideCards(c); }], ["phones", () => phones(c, groups)], ["nationalIds", () => nationalIds(c)],
     ["wallets", () => wallets(c)], ["handles", () => handles(c)], ["access", () => secrets(c)],
-    ["refs", () => refs(c)], ["documents", () => ids(c)], ["dobs", () => dobs(c)], ["banks", () => banks(c)],
+    ["refs", () => refs(c)], ["documents", () => ids(c, context.codes === true)], ["dobs", () => dobs(c)], ["banks", () => banks(c)],
     ["plates", () => plates(c)], ["ips", () => ips(c)], ["health", () => health(c)], ["names", () => names(c)],
     ["addresses", () => addresses(c)], ["numbers", () => { numbers(c, groups); if (context.codes) codes(c); }], ["repeats", () => repeats(c)],
     ["strict", () => { if (context.strict === true) strictMode(c); }],
