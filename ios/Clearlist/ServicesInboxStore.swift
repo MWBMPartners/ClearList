@@ -474,7 +474,8 @@ final class InboxStore {
                 payload: InboxJSON? = nil) async -> ChoiceOutcome {
         let account = scopeProvider()
         guard account != "guest", action.accountScope == account else { return .refused(Self.sentence(.unauthorized)) }
-        // A second tap while the first is under way does nothing.
+        // A second tap does nothing, whether the first is still under way or already done.
+        if let now = actions[action.id], now.state != "proposed" || now.version != action.version { return .done(calendar: []) }
         guard inFlight.insert(action.id).inserted else { return .done(calendar: []) }
         defer { inFlight.remove(action.id) }
         // The device's own targets are checked first, so nothing is claimed for one that can't take the item.
