@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import com.mwbm.clearlist.core.model.CaptureOrigin
+import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1189,6 +1191,8 @@ private fun TopBar(
                     style = appText(17f, tint, FontWeight.SemiBold),
                 )
             } else {
+                // V2's "Add from Photo or File" on this list; nothing with V2 off.
+                if (!content.isReadOnly && !content.list.isTemplate) SmartCapture(CaptureOrigin.of(content.list))
                 val share = actions.onShare?.takeIf { !content.list.isTemplate }
                 val shareLabel = stringResource(if (content.list.isSharedRemotely) R.string.list_manage_share else R.string.list_share)
                 val shareSymbol = if (content.list.isSharedRemotely) "person.2" else "square.and.arrow.up"

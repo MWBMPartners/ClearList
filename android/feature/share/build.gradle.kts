@@ -16,6 +16,8 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     // On-device text recognition for a file's sidecar (DEV-12): the dependency the receipt scanner already carries.
     implementation(libs.mlkit.text.recognition)
+    // QR and bar codes in a captured photo, read on the device (V2 A12): the dependency the scanners already carry.
+    implementation(libs.mlkit.barcode.scanning)
     // The view model over the real Room store and sync engine, against the engine's scripted server.
     testImplementation(project(":core:database"))
     // inMemoryClearlistDatabase.

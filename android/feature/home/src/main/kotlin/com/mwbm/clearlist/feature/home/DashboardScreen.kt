@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.home
 
+import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import android.Manifest
 import android.app.NotificationManager
 import android.content.pm.PackageManager
@@ -356,7 +357,11 @@ internal fun DashboardFrame(
                             .orEmpty()
                     CardList(section, cards, 0, state, lists, actions, { explained = it }, {})
                 } else {
-                    if (quickAdd != null && lists.quickAddLists.isNotEmpty()) QuickAdd(quickAdd(), onAsk, command, onPress)
+                    if (quickAdd != null && lists.quickAddLists.isNotEmpty()) {
+                        QuickAdd(quickAdd(), onAsk, command, onPress)
+                    } else {
+                        SmartCapture(null, titled = true)
+                    }
                     for (block in feed.blocks) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val recent = block.section == HomeSection.PINNED && block.cards.firstOrNull()?.kind == HomeCardKind.RECENT
@@ -412,13 +417,19 @@ private fun QuickAdd(
     onPress: (AskCommandCard.Press) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CompactQuickAdd(
-            state,
-            placeholder = stringResource(R.string.ask_add_prompt),
-            pickerBelow = largeText(),
-            fieldLabel = stringResource(R.string.ask_field_label),
-            onAsk = onAsk,
-        )
+        Row(verticalAlignment = Alignment.Top) {
+            Box(Modifier.weight(1f)) {
+                CompactQuickAdd(
+                    state,
+                    placeholder = stringResource(R.string.ask_add_prompt),
+                    pickerBelow = largeText(),
+                    fieldLabel = stringResource(R.string.ask_field_label),
+                    onAsk = onAsk,
+                )
+            }
+            // The camera and add button (A12, UNI-01), beside the quick add.
+            SmartCapture(null)
+        }
         command?.let { AskCommandCardView(it, onPress) }
     }
 }

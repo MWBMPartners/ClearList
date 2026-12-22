@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.network.inbox.InboxAutonomy
 import com.mwbm.clearlist.core.network.inbox.InboxImportRow
 import com.mwbm.clearlist.core.network.inbox.InboxStateReply
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -207,6 +208,8 @@ public data class InboxStoreState(
     val suggestionsByAction: Map<String, List<InboxSuggestedItem>> = emptyMap(),
     /** Whether this person can choose where items are saved now: ClearList V2 is on here and the server says so (§15). */
     val canChoose: Boolean = false,
+    /** The server reads any kind of capture for this person (§19.4): only then is an origin sent. */
+    val universal: Boolean = false,
     /** The level set for each item type (§15.5); empty until read, or where choosing is off. */
     val levels: Map<String, String> = emptyMap(),
     /** What was just filed (V2); null once dismissed. */
@@ -404,6 +407,7 @@ public class InboxStore(
                 suggestionsByAction = emptyMap(),
                 lastError = null,
                 canChoose = false,
+                universal = false,
                 levels = emptyMap(),
                 filed = null,
             )
@@ -491,7 +495,9 @@ public class InboxStore(
         if (wantsChoosing) {
             val reply = api.stateV2(cursor, pageSize)
             if (reply != null) {
-                if (scopeProvider() == account) mutable.update { it.copy(canChoose = reply.destinations) }
+                if (scopeProvider() == account) mutable.update { it.copy(canChoose = reply.destinations, universal = reply.universal) }
+                // A server that reads this way has the columns too (§19.3).
+                if (reply.universal) UniversalColumns.seen()
                 return reply
             }
             if (scopeProvider() != account) throw InboxApiError.Cancelled
@@ -499,7 +505,7 @@ public class InboxStore(
             contract = 1
             cursor = null
         }
-        mutable.update { it.copy(canChoose = false) }
+        mutable.update { it.copy(canChoose = false, universal = false) }
         return api.state(cursor, pageSize)
     }
 

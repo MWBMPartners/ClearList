@@ -109,6 +109,8 @@ public data class InboxStateReply(
     @SerialName("server_time") val serverTime: String? = null,
     /** `inbox_state_v2` only: whether choosing a destination is available to this person now. */
     val destinations: Boolean = false,
+    /** `inbox_state_v2` only: this person's captures get the general reading (§19.4). */
+    val universal: Boolean = false,
 )
 
 /** What decide, claim, ack and undo answer. */

@@ -115,14 +115,16 @@ public class InboxAppCapture(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val providerTimeout: Duration = PROVIDER_TIMEOUT,
     private val deadline: Duration = DEADLINE,
+    /** Where the capture was started (V2). */
+    private val origin: InboxEnvelope.Origin? = null,
+    /** V2: codes in a photo are read on the device. */
+    private val readCodes: Boolean = false,
 ) {
     /** Saves [items] one at a time, all in one capture. Stops early when cancelled (the rest count as skipped). */
     public suspend fun save(items: List<InboxAppFile>): InboxAppResult {
-        if (!smartFilingEnabled()) return InboxAppResult(smartFilingOff = true)
-        val box = outbox
-        val account = scope()
-        if (box == null || account == null) return InboxAppResult(unavailable = true)
-        if (account == GUEST_SCOPE) return InboxAppResult(signInRequired = true)
+        refusal()?.let { return it }
+        val box = outbox!!
+        val account = scope()!!
         var unsupported = 0
         var tooLarge = 0
         var skipped = 0
@@ -153,6 +155,8 @@ public class InboxAppCapture(
                 deadline = deadline,
                 io = io,
                 sidecars = sidecars,
+                origin = origin,
+                readCodes = readCodes,
             ).capture(inputs)
         return InboxAppResult(
             report.copy(
@@ -161,6 +165,23 @@ public class InboxAppCapture(
                 skipped = report.skipped + skipped,
             ),
         )
+    }
+
+    /** What was pasted: a web address or some words, on the same terms as a file (V2; iOS `savePasted`). */
+    public suspend fun savePasted(text: String): InboxAppResult {
+        refusal()?.let { return it }
+        val report =
+            InboxShareCapture(outbox!!, scope()!!, channel = InboxEnvelope.CHANNEL_APP, io = io, origin = origin)
+                .capture(listOf(InboxShareInput.Text(text)))
+        return InboxAppResult(report)
+    }
+
+    /** Why nothing may be saved now, or null. */
+    private fun refusal(): InboxAppResult? {
+        if (!smartFilingEnabled()) return InboxAppResult(smartFilingOff = true)
+        val account = scope()
+        if (outbox == null || account == null) return InboxAppResult(unavailable = true)
+        return if (account == GUEST_SCOPE) InboxAppResult(signInRequired = true) else null
     }
 
     public companion object {

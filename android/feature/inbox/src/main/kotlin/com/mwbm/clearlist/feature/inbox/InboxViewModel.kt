@@ -4,6 +4,7 @@ import android.text.format.DateUtils
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptStore
@@ -128,6 +129,7 @@ public class InboxViewModel
                         scope = { auth.accountScope.takeIf { auth.isAuthenticated } ?: InboxAppCapture.GUEST_SCOPE },
                         smartFilingEnabled = { InboxSmartFiling.isEnabled(settings) },
                         sidecars = sidecars,
+                        readCodes = settings[AppSetting.V2_SHELL],
                     )
                 },
                 afterSave = { runCatching { upload.kick() } },

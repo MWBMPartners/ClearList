@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data.inbox
 
+import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
 import java.io.File
 
@@ -24,6 +25,9 @@ public fun interface InboxSidecarReader {
         mime: String,
         timeoutMillis: Long,
     ): InboxSidecar
+
+    /** The payloads of the QR and bar codes in an image, read on the device; none for a reader that reads no codes. */
+    public fun codes(file: File): List<String> = emptyList()
 }
 
 /**
@@ -95,6 +99,60 @@ public object InboxTextSidecar {
                 }
         }
         return bytes
+    }
+
+    /** At most this many codes, of at most this many characters each, are kept (iOS `InboxOCR.maxCodes`). */
+    public const val MAX_CODES: Int = 5
+    public const val MAX_CODE_LENGTH: Int = 2_048
+
+    /**
+     * [text] with a "Code:" line for each code worth keeping (iOS `InboxOCR.adding(codes:to:)`, ServicesInboxOCR.swift). A
+     * sign-in secret is never kept: a one-time password's code is left out, and a Wi-Fi code loses its password; a web address
+     * is cleaned as every captured link is.
+     */
+    public fun adding(
+        codes: List<String>,
+        text: String?,
+    ): String? {
+        val lines = kept(codes).map { "Code: $it" }
+        return if (lines.isEmpty()) text else bounded((lines + text.orEmpty()).joinToString("\n"))
+    }
+
+    /** The web addresses among [codes], cleaned as they are written into the text. */
+    public fun webLinks(codes: List<String>): List<String> = kept(codes).filter(::isWeb)
+
+    private fun isWeb(code: String): Boolean = code.startsWith("http://", ignoreCase = true) || code.startsWith("https://", ignoreCase = true)
+
+    private fun kept(codes: List<String>): List<String> =
+        codes
+            .mapNotNull { raw ->
+                var code = trim(raw)
+                if (code.isEmpty() || code.startsWith("otpauth", ignoreCase = true)) return@mapNotNull null
+                if (code.startsWith("wifi:", ignoreCase = true)) {
+                    code = withoutWifiPassword(code)
+                } else if (isWeb(code)) {
+                    code = InboxUrlSanitizer.clean(code)
+                }
+                ServerBounds.text(code, MAX_CODE_LENGTH)
+            }.distinct()
+            .take(MAX_CODES)
+
+    /** A `WIFI:` code's fields, split at unescaped semicolons, without the `P:` one. No regular expression, so ART agrees. */
+    private fun withoutWifiPassword(code: String): String {
+        val head = code.substring(0, 5)
+        val fields = ArrayList<String>()
+        val field = StringBuilder()
+        var escaped = false
+        for (c in code.substring(5)) {
+            field.append(c)
+            if (c == ';' && !escaped) {
+                fields += field.toString()
+                field.clear()
+            }
+            escaped = c == '\\' && !escaped
+        }
+        fields += field.toString()
+        return head + fields.filterNot { it.startsWith("P:", ignoreCase = true) }.joinToString("")
     }
 
     private fun trim(text: String): String = SwiftText.trimmed(text)

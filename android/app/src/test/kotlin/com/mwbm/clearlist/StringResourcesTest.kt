@@ -24,6 +24,18 @@ class StringResourcesTest {
     private val root = File(checkNotNull(System.getProperty("clearlist.androidRoot")))
     private val ios = IosSources.inputDir()
 
+    /**
+     * Words whose iPhone screens aren't in ios/ on this branch: each file is compared once its Swift file is. The capture
+     * button's are cited from v2/uni-ios. The Details section and its reviews have no iPhone screen yet (A12; OWNER REVIEW),
+     * so their words are Android's until the iPhone's are written and paired with them.
+     */
+    private val awaited =
+        listOf(
+            "strings_ask.xml" to "Clearlist/ViewsAskSheet.swift",
+            "strings_smart_capture.xml" to "Clearlist/ViewsSmartCapture.swift",
+            "strings_details.xml" to "Clearlist/ViewsItemDetailsSection.swift",
+        )
+
     private val resources: List<StringResource> by lazy {
         root
             .walkTopDown()
@@ -104,7 +116,7 @@ class StringResourcesTest {
      * them with; once merged, every one is checked like any other.
      */
     private fun awaitsIos(resource: StringResource): Boolean =
-        resource.file.endsWith("strings_ask.xml") && !File(ios, "Clearlist/ViewsAskSheet.swift").exists()
+        awaited.any { (xml, swift) -> resource.file.endsWith(xml) && !File(ios, swift).exists() }
 
     /**
      * A line number, or `File.swift functionName` where that file declares `func functionName`.
