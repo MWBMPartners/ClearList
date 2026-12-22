@@ -373,6 +373,7 @@ private struct TripNodeContent: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var engine = SharedListSyncEngine.shared
     @AppStorage(ShiftLaterPlans.key) private var shiftLater = true
+    @AppStorage(V2Flags.shellKey) private var v2Stored = false
     @State private var sheet: TripSheet?
     @State private var reordering = false
     @State private var showShare = false
@@ -431,7 +432,7 @@ private struct TripNodeContent: View {
         let children = self.children
         let billScope = self.billScope
         return Group {
-            if children.isEmpty {
+            if children.isEmpty || showsAgenda(despite: children) {
                 StopAgendaView(node: node, lists: lists, access: access, actions: actions, readOnly: readOnly)
             } else {
                 TripOverviewView(node: node, lists: lists, access: access, actions: actions, reordering: $reordering)
@@ -558,6 +559,12 @@ private struct TripNodeContent: View {
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+    }
+
+    /// V2: a trip whose only lists are checklists (a packing list, say) keeps its agenda and add bar; the hub lists them.
+    private func showsAgenda(despite children: [ClearList]) -> Bool {
+        V2Flags.isShellOn(stored: v2Stored) && !node.isStop
+            && children.allSatisfy { TripHubFacts.isChecklist($0, of: node) && $0.eventDate == nil && $0.effectivePlace == nil }
     }
 
     // MARK: Toolbar

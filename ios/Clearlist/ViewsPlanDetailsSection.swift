@@ -72,6 +72,7 @@ private struct PlanDetailsFields: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.deviceZone) private var deviceZone
+    @AppStorage(V2Flags.shellKey) private var v2Stored = false
     @State private var costText = ""
     @State private var currency = CurrencyFormat.currencyCode
     @State private var showPlaceSearch = false
@@ -119,6 +120,8 @@ private struct PlanDetailsFields: View {
                 }
                 Divider()
                 costRows
+                // A booking's cancel-by date and what its confirmation said (V2 P7-3).
+                if V2Flags.isShellOn(stored: v2Stored) { BookingPlanRows(item: item, lists: lists) }
             }
             .padding(16)
             .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
