@@ -2,12 +2,13 @@
 
 Tests: `supabase/tests/gdpr-logs.test.mjs`, `supabase/tests/gdpr-third-party.test.mjs` (helpers in `supabase/tests/gdpr/capture.mjs`). Both pass; `KNOWN_LEAKS` in the log test is empty, the third-party test lists the accepted-for-now entries below.
 
-## 1. Console inventory (61 calls, pinned by the log test)
+## 1. Console inventory (63 calls, pinned by the log test)
 
 Every message is a fixed string or carries only a code, a status, a class name or a count. The test drives each function on its happy and failing paths with canary-laden input (provider 4xx/5xx echoing the canaries, thrown exceptions, timeouts, database errors) and scans the output for personas, JWTs, bearer headers, keys and 64-hex tokens. At baseline two paths printed free text (LOG-01, LOG-02; fixed). `join`, `parse-natural-language` and `collab-notify` (retired) make no console call.
 
 | File | n | Can print |
 | --- | --- | --- |
+| `_shared/ai/account.ts` | 2 | fixed text: "The provider's account stop was not recorded" (22 Dec 2026) |
 | `_shared/apple.ts` | 4 | fixed text: cache read/write failed, reservation failed, `abandon`'s constant log |
 | `_shared/http.ts` | 1 | "Unhandled error:" and the error's class name |
 | `_shared/inbox/kick.ts` | 1 | `{fn, outcome}`: sent, unconfigured, failed:status |
