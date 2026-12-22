@@ -132,7 +132,7 @@ enum WatchSnapshotBuilder {
             let snapshotItems = rows.map { item -> WidgetItemSnapshot in
                 let pending = item.tick_pending_by != nil && !item.is_checked
                 let mine = pending && item.tick_pending_by?.lowercased() == me
-                let facts = ItemFacts(addedBy: item.user_id, isTicked: item.is_checked, isPending: pending)
+                let facts = RuleItemFacts(addedBy: item.user_id, isTicked: item.is_checked, isPending: pending)
                 let adder: String? = shared && item.user_id?.lowercased() != me ? item.added_by.flatMap { $0.isEmpty ? nil : $0 } : nil
                 return WidgetItemSnapshot(
                     id: item.id.lowercased(), name: item.name, emoji: item.emoji ?? "", quantity: item.quantity ?? 1,
