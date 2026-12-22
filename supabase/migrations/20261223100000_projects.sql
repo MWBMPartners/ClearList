@@ -24,7 +24,7 @@
 -- owner on one can still use "Make This a Trip" (or file a personal project in a trip): that is their own list to
 -- reshape, and the type, the budget and the links stay in place for when it is made a project again.
 --
--- Step A. Non-destructive and re-runnable: three nullable columns, one table, three RPCs, one trigger, one function
+-- Step A. Non-destructive and re-runnable: three nullable columns, one table, three RPCs, two triggers, one function
 -- body replaced and one edited in place (same signatures, security and grants). No row changes.
 
 -- ── The project's own fields ────────────────────────────────────────────────
@@ -72,13 +72,21 @@ DROP POLICY IF EXISTS "clearlist: active account" ON public.project_links;
 CREATE POLICY "clearlist: active account" ON public.project_links AS RESTRICTIVE FOR ALL TO authenticated
   USING ((SELECT public.clearlist_account_active())) WITH CHECK ((SELECT public.clearlist_account_active()));
 
--- A link made or removed (by hand, or because its target was deleted for good) touches the live project's row, stamped
--- with whoever did it, or null on a server path. The touch names no column a grocery_lists trigger watches: no loop.
+-- A link made or removed (by hand, or because its target was deleted for good) touches the live project's row. Whoever did
+-- it is stamped on it only if they have a role on the project. Otherwise nobody is: a server path, or someone else
+-- deleting their own public recipe that the project linked, whose id the project's members must not be given. The touch
+-- names no column a grocery_lists trigger watches: no loop.
 CREATE OR REPLACE FUNCTION public.project_links_touch() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_project uuid := CASE TG_OP WHEN 'DELETE' THEN OLD.project_id ELSE NEW.project_id END;
+  v_outsider boolean := auth.uid() IS NOT NULL AND public.clearlist_list_role(v_project, auth.uid()) IS NULL;
 BEGIN
+  -- clearlist_stamp_modified writes auth.uid() on every update, so an outsider's is taken off after it (below).
+  IF v_outsider THEN PERFORM set_config('clearlist.unstamped', v_project::text, true); END IF;
   UPDATE public.grocery_lists l SET updated_at = now(), last_modified_by = auth.uid()
-  WHERE l.id = CASE TG_OP WHEN 'DELETE' THEN OLD.project_id ELSE NEW.project_id END AND l.deleted_at IS NULL;
+  WHERE l.id = v_project AND l.deleted_at IS NULL;
+  IF v_outsider THEN PERFORM set_config('clearlist.unstamped', '', true); END IF;
   RETURN NULL;
 END;
 $$;
@@ -86,6 +94,19 @@ REVOKE ALL ON FUNCTION public.project_links_touch() FROM PUBLIC, anon, authentic
 DROP TRIGGER IF EXISTS project_links_touch ON public.project_links;
 CREATE TRIGGER project_links_touch AFTER INSERT OR DELETE ON public.project_links
   FOR EACH ROW EXECUTE FUNCTION public.project_links_touch();
+
+CREATE OR REPLACE FUNCTION public.grocery_lists_unstamp() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  NEW.last_modified_by := NULL;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.grocery_lists_unstamp() FROM PUBLIC, anon, authenticated;
+-- Triggers fire in name order: this one after trg_grocery_lists_stamp.
+DROP TRIGGER IF EXISTS trg_grocery_lists_unstamp ON public.grocery_lists;
+CREATE TRIGGER trg_grocery_lists_unstamp BEFORE UPDATE ON public.grocery_lists
+  FOR EACH ROW WHEN (current_setting('clearlist.unstamped', true) = NEW.id::text) EXECUTE FUNCTION public.grocery_lists_unstamp();
 
 -- ── RPCs ────────────────────────────────────────────────────────────────────
 
@@ -159,6 +180,13 @@ BEGIN
   END IF;
   IF public.clearlist_list_role(p_project, v_uid) IS NULL THEN
     RAISE EXCEPTION 'Not a member of this list' USING ERRCODE = '42501', HINT = 'forbidden';
+  END IF;
+  -- The target before the project, as deleting a target for good does (its row, its links, then the project's touch), so
+  -- the two can't wait for each other. Whether the caller may link it is checked below.
+  IF p_list IS NOT NULL THEN
+    PERFORM 1 FROM public.grocery_lists l WHERE l.id = p_list FOR KEY SHARE;
+  ELSE
+    PERFORM 1 FROM public.recipes r WHERE r.id = p_recipe FOR KEY SHARE;
   END IF;
   -- Adds to one project queue here (the lock the touch takes anyway), so the count and the duplicate check hold. The
   -- role is read again under it.
