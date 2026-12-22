@@ -11,11 +11,15 @@ import { fileURLToPath } from "node:url";
 import { HOME } from "./spend.mjs";
 
 const IOS = fileURLToPath(new URL("../../../ios/", import.meta.url));
-const SOURCES = ["BookingShape", "RecipeJSON", "ItemFacts", "ItemDates", "DestinationSuggest", "DestinationLearning", "ListPurpose"].map((n) => `Clearlist/Utilities${n}.swift`);
+/** The rules' own files, as the script that checks them names them: a file they come to need is then needed here too. */
+function sources(ios) {
+  const script = join(ios, "scripts/check-item-facts.sh");
+  return existsSync(script) ? [...readFileSync(script, "utf8").matchAll(/"\$ios_root\/(Clearlist\/\w+\.swift)"/g)].map((m) => m[1]) : [];
+}
 
 /** { ask(question) → answer, close() }, or null when this checkout has no such rules. `ios` is another checkout's folder. */
 export function openRules({ ios = IOS, cache = join(HOME, "rules") } = {}) {
-  const files = [...SOURCES, "scripts/UniversalAnswers.swift"].map((f) => join(ios, f));
+  const files = [...sources(ios), "scripts/UniversalAnswers.swift"].map((f) => join(ios, f));
   if (!files.every(existsSync) || !/enum ListPurposeAnswer\b/.test(readFileSync(files.at(-1), "utf8"))) return null;
   files.push(fileURLToPath(new URL("RulesLine.swift", import.meta.url)));
   const digest = createHash("sha256");
@@ -23,8 +27,8 @@ export function openRules({ ios = IOS, cache = join(HOME, "rules") } = {}) {
   const program = join(cache, digest.digest("hex").slice(0, 16));
   if (!existsSync(program)) {
     mkdirSync(cache, { recursive: true });
-    execFileSync("xcrun", ["swiftc", "-parse-as-library", "-swift-version", "5", "-default-isolation", "MainActor", "-O", "-module-cache-path", join(cache, "ModuleCache"), ...files, "-o", program],
-      { stdio: ["ignore", "ignore", "pipe"] });
+    try { execFileSync("xcrun", ["swiftc", "-parse-as-library", "-swift-version", "5", "-default-isolation", "MainActor", "-O", "-module-cache-path", join(cache, "ModuleCache"), ...files, "-o", program],
+      { stdio: ["ignore", "ignore", "pipe"] }); } catch (e) { throw new Error(`the filing rules in ${ios} don't compile:\n${String(e.stderr).slice(0, 1500)}`, { cause: e.status }); }
   }
   const child = spawn(program, [], { stdio: ["pipe", "pipe", "ignore"] });
   const waiting = [];

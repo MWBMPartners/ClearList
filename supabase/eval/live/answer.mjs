@@ -34,6 +34,12 @@ function subjectOf(action) {
 /** The described subjects of an import, each { title, facts }. Empty when the general reading didn't run or found nothing. */
 export const subjectsOf = (imported) => (imported?.understanding?.subjects ?? []).filter(isObject);
 
+/** A description with what the specialist readers added to it, as the person sees both. */
+const joined = (s, readers) => ({
+  ...s, fields: [...s.fields, ...readers.flatMap((r) => r.fields)],
+  dates: [...s.dates, ...readers.flatMap((r) => r.dates).filter((d) => !s.dates.some((x) => x.start === d.start || x.end === d.start))],
+});
+
 /**
  * { raw, saved, status, held } for an import and its actions. `caseOf` turns an import's or an item's id into the id the
  * expected results use, or null.
@@ -41,9 +47,12 @@ export const subjectsOf = (imported) => (imported?.understanding?.subjects ?? []
 export function answerOf(imported, actions, caseOf) {
   const described = subjectsOf(imported);
   const specialist = actions.filter((a) => !["item.save", "item.set_details"].includes(a.kind));
+  const readers = specialist.map(subjectOf);
   const subjects = described.length
     ? described.map(({ title, facts = {} }) => ({ title, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: facts.fields ?? [], dates: facts.dates ?? [], places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
-    : specialist.map(subjectOf);
+      // Which of several subjects a reader's proposal is about isn't said: it is the first, the one the capture is mainly about.
+      .map((s, i) => i === 0 ? joined(s, readers) : s)
+    : readers;
   const suggested = described.flatMap((s) => s.actions ?? []).map((kind) => ({ kind: SUGGESTED[kind] ?? kind }));
   const raw = JSON.stringify({ outcome: subjects.length ? "understood" : "unknown", subjects, actions: [...actions.map((a) => ({ kind: ACTIONS[a.kind] ?? a.kind })), ...suggested] });
   const changed = actions.filter((a) => CHANGES.has(a.kind));

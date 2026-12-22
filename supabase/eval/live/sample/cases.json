@@ -164,7 +164,37 @@
     "understand": {
      "sensitive": "none",
      "helper": "booking",
-     "subjects": []
+     "subjects": [
+      {
+       "title": "Flight to Lisbon",
+       "type": "flight",
+       "look": "document",
+       "concepts": [
+        "flight",
+        "travel"
+       ],
+       "summary": "",
+       "fields": [],
+       "dates": [
+        {
+         "role": "starts",
+         "start": "2027-01-12T07:45",
+         "end": "",
+         "zone": "",
+         "repeats": "",
+         "basis": "printed",
+         "said": "Depart 12 January 2027 07:45"
+        }
+       ],
+       "places": [],
+       "links": [],
+       "missing": [],
+       "contradictions": [],
+       "actions": [
+        "save"
+       ]
+      }
+     ]
     }
    }
   },
@@ -498,7 +528,37 @@
     "understand": {
      "sensitive": "none",
      "helper": "booking",
-     "subjects": []
+     "subjects": [
+      {
+       "title": "Flight to Lisbon",
+       "type": "flight",
+       "look": "document",
+       "concepts": [
+        "flight",
+        "travel"
+       ],
+       "summary": "",
+       "fields": [],
+       "dates": [
+        {
+         "role": "starts",
+         "start": "2027-01-12T07:45",
+         "end": "",
+         "zone": "",
+         "repeats": "",
+         "basis": "printed",
+         "said": "Depart 12 January 2027 07:45"
+        }
+       ],
+       "places": [],
+       "links": [],
+       "missing": [],
+       "contradictions": [],
+       "actions": [
+        "save"
+       ]
+      }
+     ]
     }
    }
   }
