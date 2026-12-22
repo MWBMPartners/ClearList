@@ -1,5 +1,7 @@
 plugins {
     id("clearlist.kotlin.library")
+    // CookSession's payload, and the session kept on the device.
+    alias(libs.plugins.kotlin.serialization)
 }
 
 dependencies {

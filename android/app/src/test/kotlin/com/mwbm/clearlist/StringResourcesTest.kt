@@ -743,6 +743,8 @@ class StringResourcesTest {
                 "cleared_toast" to NEW_GROUPS_COPY,
                 // The Smart Inbox's original is shown by Quick Look on iOS, which has its own Done and page words.
                 // The Smart Inbox's push (CONTRACT 16.6): its words are the server's (inbox-worker/notify.ts), which iOS shows as the system's alert.
+                "channel_cooking_timers" to "Android notification channel for cooking timers: iOS has no per-kind notification settings",
+                "channel_cooking_timers_description" to "Android notification channel's description (cooking timers)",
                 "channel_smart_inbox" to "Android notification channel (A-05): iOS has no per-kind notification settings",
                 "channel_smart_inbox_description" to "Android notification channel's description (A-05)",
                 "inbox_notify_title" to "The push's title, written by the server (inbox-worker/notify.ts) and shown by APNs on iOS",

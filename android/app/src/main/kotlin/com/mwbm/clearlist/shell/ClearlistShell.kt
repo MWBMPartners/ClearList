@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.view.MotionEvent
 import android.widget.Toast
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
@@ -78,6 +80,10 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistTab
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
+import com.mwbm.clearlist.feature.cooking.CookingBar
+import com.mwbm.clearlist.feature.cooking.CookingBarViewModel
+import com.mwbm.clearlist.feature.cooking.CookingHost
+import com.mwbm.clearlist.feature.cooking.CookingViewModel
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
 import com.mwbm.clearlist.core.featureslogic.ShellRouting
 import com.mwbm.clearlist.core.featureslogic.ShellTab
@@ -287,8 +293,17 @@ fun ClearlistAppShell(
                             viewModel.opened(id)
                             navController.navigate(route) { launchSingleTop = true }
                         }
+                        // Cooking covers the app (iOS's full-screen cover): nothing under it is read or touched.
+                        val cookingRequest by viewModel.cooking.collectAsStateWithLifecycle()
+                        val cooking = cookingRequest.takeIf { v2 }
+                        LaunchedEffect(cooking?.id) { if (cooking != null) closeSheets() }
+                        val cookingBar: @Composable () -> Unit = {
+                            CookingBar(hiltViewModel<CookingBarViewModel>(), viewModel::openCooking)
+                        }
                         MainShell(
                             navController = navController,
+                            modifier = if (cooking != null) Modifier.clearAndSetSemantics {} else Modifier,
+                            cookingBar = cookingBar.takeIf { v2 },
                             openListId = openListId,
                             onNewList = onNewList,
                             v2 = v2,
@@ -642,6 +657,9 @@ fun ClearlistAppShell(
                         ShortcutReplies(viewModel)
                         DisplayNamePromptHost(viewModel.joinNamePrompter)
                         SharedBookingHost(viewModel)
+                        if (cooking != null) {
+                            CookingHost(hiltViewModel<CookingViewModel>(), cooking, viewModel::closeCooking)
+                        }
                     }
                 }
         }
@@ -757,6 +775,8 @@ fun MainShell(
     v2: Boolean = false,
     /** V2 opened on Home. */
     startHome: Boolean = false,
+    /** The way back to what is cooking, above the tabs; it draws nothing when nothing is. */
+    cookingBar: (@Composable () -> Unit)? = null,
     onOpened: (UUID) -> Unit = {},
     dashboard: @Composable (openList: (UUID) -> Unit, goToLists: () -> Unit, tabBar: @Composable () -> Unit) -> Unit =
         { _, _, tabBar -> AnalyticsPlaceholder(tabBar) },
@@ -822,6 +842,7 @@ fun MainShell(
         }
     val wide = v2 && windowWidth >= RAIL_MIN_WIDTH
     val rail by rememberUpdatedState(wide)
+    val cooking by rememberUpdatedState(cookingBar)
     val opened by rememberUpdatedState(onOpened)
     val select = remember(navController) { { tab: ShellTab -> tab.select(navController) } }
     val openList =
@@ -862,10 +883,16 @@ fun MainShell(
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
                 if (railShown) {
-                    // No bar pads the screens clear of the system's: this does.
-                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                    Column {
+                        cookingBar?.invoke()
+                        // No bar pads the screens clear of the system's: this does.
+                        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                    }
                 } else if (usesSystemTabBar && !isList(destination) && (!v2 || onTab != null)) {
-                    SystemTabBar(selected, onSelect = select, onReselect = reselect, tabs = tabs)
+                    Column {
+                        cookingBar?.invoke()
+                        SystemTabBar(selected, onSelect = select, onReselect = reselect, tabs = tabs)
+                    }
                 }
             },
         ) { padding ->
@@ -896,7 +923,7 @@ fun MainShell(
                         homeScreen(openList) { hasAnyLists ->
                             // ViewsHomeView.swift:513-514: New list once there are lists, except in Compact (it's in the list).
                             val offersNewList = hasAnyLists && ClearlistTheme.style != ClearlistStyle.COMPACT
-                            StyleTabBarIfDrawn(ShellTab.LISTS, select, isV2, rail, onNewList = { newList() }.takeIf { offersNewList })
+                            StyleTabBarIfDrawn(ShellTab.LISTS, select, isV2, rail, onNewList = { newList() }.takeIf { offersNewList }, cooking = cooking.takeIf { !rail })
                         }
                     }
                     composable<ListRoute> { entry ->
@@ -909,7 +936,7 @@ fun MainShell(
                 navigation<DashboardTab>(startDestination = DashboardRoute) {
                     composable<DashboardRoute> {
                         dashboardScreen(openList, { ShellTab.LISTS.select(navController) }) {
-                            StyleTabBarIfDrawn(ShellTab.HOME, select, isV2, rail, onNewList = null)
+                            StyleTabBarIfDrawn(ShellTab.HOME, select, isV2, rail, onNewList = null, cooking = cooking.takeIf { !rail })
                         }
                     }
                     composable<DashboardListRoute> { entry ->
@@ -921,7 +948,7 @@ fun MainShell(
                 }
                 navigation<GroupsTab>(startDestination = GroupsRoute) {
                     composable<GroupsRoute> {
-                        groupsScreen { StyleTabBarIfDrawn(ShellTab.GROUPS, select, isV2, rail, onNewList = null) }
+                        groupsScreen { StyleTabBarIfDrawn(ShellTab.GROUPS, select, isV2, rail, onNewList = null, cooking = cooking.takeIf { !rail }) }
                     }
                     composable<GroupsListRoute> { entry ->
                         listScreen(entry.toRoute<GroupsListRoute>().listId, navController.closer(entry))
@@ -944,7 +971,7 @@ fun MainShell(
                             { navController.navigate(ReceiptsRoute) { launchSingleTop = true } },
                             { navController.navigate(BasketTrackerRoute) { launchSingleTop = true } },
                         ) {
-                            StyleTabBarIfDrawn(ShellTab.ANALYTICS, select, isV2, rail, onNewList = null)
+                            StyleTabBarIfDrawn(ShellTab.ANALYTICS, select, isV2, rail, onNewList = null, cooking = cooking.takeIf { !rail })
                         }
                     }
                     composable<ReceiptsRoute> { entry ->
@@ -983,8 +1010,11 @@ private fun StyleTabBarIfDrawn(
     /** The rail has the tabs: only New list is left for the foot. */
     rail: Boolean,
     onNewList: (() -> Unit)?,
+    /** The bar back to what is cooking, above the tabs. */
+    cooking: (@Composable () -> Unit)? = null,
 ) {
     if (!ClearlistTheme.metrics.usesSystemTabBar && (!rail || onNewList != null)) {
+        cooking?.invoke()
         StyleTabBar(
             tab.styleTab,
             onSelect = { onSelect(shellTab(it)) },
