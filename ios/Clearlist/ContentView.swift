@@ -512,7 +512,8 @@ struct ContentView: View {
                 isShared: list.isSharedRemotely,
                 canAdd: ItemRules.canAdd(who, rules),
                 isAdmin: isAdmin,
-                needsApproval: list.isSharedRemotely && rules.tickApproval
+                needsApproval: list.isSharedRemotely && rules.tickApproval,
+                isProject: list.isProject ? true : nil
             )
         }
     }
@@ -557,7 +558,8 @@ struct ContentView: View {
     private func syncListsToAppGroup(_ allLists: [ClearList]) {
         // List summaries — Share Extension / AppIntent picker
         AppGroupService.syncLists(allLists.filter(CompanionInboxApplier.mayFile(into:)).map {
-            ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex, accountScope: accountScope)
+            ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex, accountScope: accountScope,
+                        isProject: $0.isProject ? true : nil)
         }, accountScope: accountScope)
 
         // Full snapshots — widget rendering

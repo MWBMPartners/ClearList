@@ -554,6 +554,29 @@ struct RemoteListItem: Decodable {
     }
 }
 
+/// A column that remembers whether the row had it: null and "this server has no such column" decode differently.
+@propertyWrapper nonisolated struct ColumnPresence<Value: Decodable>: Decodable {
+    var wrappedValue: Value?
+    private(set) var isSent: Bool
+
+    init(wrappedValue: Value?) {
+        self.wrappedValue = wrappedValue
+        isSent = wrappedValue != nil
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        wrappedValue = container.decodeNil() ? nil : try container.decode(Value.self)
+        isSent = true
+    }
+}
+
+extension KeyedDecodingContainer {
+    nonisolated func decode<Value>(_ type: ColumnPresence<Value>.Type, forKey key: Key) throws -> ColumnPresence<Value> {
+        contains(key) ? try ColumnPresence(from: superDecoder(forKey: key)) : ColumnPresence(wrappedValue: nil)
+    }
+}
+
 /// A `grocery_lists` row as fetched for reconcile / received over realtime.
 nonisolated struct RemoteList: Decodable {
     let id:             String
@@ -591,9 +614,18 @@ nonisolated struct RemoteList: Decodable {
     var ruleMembersDeleteOwn: Bool? = nil
     var rulesFollowGroup:  Bool?   = nil
     var rulesRev:          Int?    = nil
+    /// A project's type and budget (servers before 20261223100000 send none of them).
+    @ColumnPresence var projectType: String? = nil
+    var projectBudgetMinor:     Int?    = nil
+    var projectBudgetCurrency:  String? = nil
+    /// The row carries the project columns at all, null or not.
+    var sendsProjectColumns: Bool { _projectType.isSent }
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, budget, layout
+        case projectType           = "project_type"
+        case projectBudgetMinor    = "project_budget_minor"
+        case projectBudgetCurrency = "project_budget_currency"
         case groupID           = "group_id"
         case ruleMembersAdd    = "rule_members_add"
         case ruleMembersTick   = "rule_members_tick"
@@ -691,6 +723,8 @@ enum SupabaseRows {
             for (column, value) in structure { row[column] = value }
         }
         for (column, value) in soleWriter ? metadata.soleWriterEventFields : metadata.eventFields { row[column] = value }
+        // Only a list that is or was a project: every other row is as it always was. A backup never nulls them.
+        for (column, value) in soleWriter && !backup ? metadata.soleWriterProjectFields : metadata.projectFields { row[column] = value }
         if let userID { row["user_id"] = userID }
         return row
     }
@@ -812,6 +846,15 @@ enum SupabaseError: LocalizedError {
         guard status == 400, let body = try? JSONDecoder().decode(SupabaseErrorBody.self, from: data),
               body.code == "23514", body.message?.hasPrefix(treeRefusalPrefix) == true else { return nil }
         return body.hint ?? ""
+    }
+
+    /// A server without the projects migration refused a `project_*` column (400 `PGRST204`); `sharingRequest`
+    /// gives it this message. OWNER REVIEW.
+    static let projectsUnavailableMessage = "Projects can't be shared or synced yet. Update ClearList and try again later."
+
+    var isMissingProjectColumns: Bool {
+        if case .httpError(400, let message) = self { return message == Self.projectsUnavailableMessage }
+        return false
     }
 
     /// PostgREST's answer to a call of a function (or argument list) this database doesn't have: 404 `PGRST202`.
@@ -2141,6 +2184,7 @@ final class SupabaseManager: ObservableObject {
         guard (200..<300).contains(http.statusCode) else {
             let body = try? decoder.decode(SupabaseErrorBody.self, from: data)
             var msg = body?.displayMessage ?? "HTTP \(http.statusCode)"
+            if body?.code == "PGRST204", msg.contains("'project_") { msg = SupabaseError.projectsUnavailableMessage }
             if let hint = SupabaseError.treeRefusalHint(status: http.statusCode, data: data) {
                 #if DEBUG
                 print("SupabaseManager: tree refusal (\(hint)) for \(method) \(path)")

@@ -1,5 +1,26 @@
 import Foundation
 
+/// The `project_*` columns (API_CONTRACT §14.1). Only a list that is or was a project has them, so no other list's
+/// writes change.
+struct SyncedProject: Codable, Equatable {
+    var type: String? = nil
+    /// The budget pair: both or neither.
+    var budgetMinor: Int? = nil
+    var budgetCurrency: String? = nil
+
+    init(type: String?, budgetMinor: Int?, budgetCurrency: String?) {
+        self.type = type
+        let valid = budgetMinor.map { (1...Int(ProjectSummary.maxMinor)).contains($0) } == true
+            && budgetCurrency.map { $0.utf8.count == 3 && $0.utf8.allSatisfy { (65...90).contains($0) } } == true
+        self.budgetMinor = valid ? budgetMinor : nil
+        self.budgetCurrency = valid ? budgetCurrency : nil
+    }
+
+    func hasSameBudget(_ other: SyncedProject?) -> Bool {
+        other?.budgetMinor == budgetMinor && other?.budgetCurrency == budgetCurrency
+    }
+}
+
 struct SyncedListMetadata: Codable, Equatable {
     var name: String
     var emoji: String
@@ -25,6 +46,9 @@ struct SyncedListMetadata: Codable, Equatable {
     /// The group the list is in (`group_id`, 20261219100000): the fifth structure column, owner-only like the
     /// other four (docs/groups/DESIGN.md D15). Lowercased. Journals written before groups decode it as nil.
     var groupID: String? = nil
+    /// Nil for a list that is no project, and for a server that doesn't say (before 20261223100000): never a
+    /// reason to clear what the device holds. Journals written before projects decode it as nil.
+    var project: SyncedProject? = nil
 
     init(name: String, emoji: String, accentColorHex: String, budget: Double?,
          eventAt: Int? = nil, eventPlace: String? = nil, eventEndAt: Int? = nil, place: Place? = nil,
@@ -53,6 +77,9 @@ struct SyncedListMetadata: Codable, Equatable {
         rootListID = list.rootListID?.uuidString.lowercased()
         sortOrderInParent = ServerBounds.sortOrderInParent(list.sortOrderInParent)
         groupID = list.groupID?.uuidString.lowercased()
+        if list.layout == ProjectLayout.project || list.projectType != nil {
+            project = SyncedProject(type: list.projectType, budgetMinor: list.projectBudgetMinor, budgetCurrency: list.projectBudgetCurrency)
+        }
     }
 
     /// Remote places are re-bounded (unlike `event_place`): rounding is idempotent,
@@ -71,6 +98,9 @@ struct SyncedListMetadata: Codable, Equatable {
         rootListID = list.rootListID?.lowercased()
         sortOrderInParent = ServerBounds.sortOrderInParent(list.sortOrderInParent)
         groupID = list.groupID?.lowercased()
+        if list.sendsProjectColumns, list.layout == ProjectLayout.project || list.projectType != nil {
+            project = SyncedProject(type: list.projectType, budgetMinor: list.projectBudgetMinor, budgetCurrency: list.projectBudgetCurrency)
+        }
     }
 
     /// Field by field; `eventPlace` scalar by scalar (`ClearList.sameText`), not by Swift's canonical equivalence,
@@ -78,7 +108,7 @@ struct SyncedListMetadata: Codable, Equatable {
     static func == (a: Self, b: Self) -> Bool {
         a.name == b.name && a.emoji == b.emoji && a.accentColorHex == b.accentColorHex && a.budget == b.budget
             && a.eventAt == b.eventAt && ClearList.sameText(a.eventPlace, b.eventPlace)
-            && a.eventEndAt == b.eventEndAt && a.place == b.place && a.hasSameStructure(as: b)
+            && a.eventEndAt == b.eventEndAt && a.place == b.place && a.hasSameStructure(as: b) && a.project == b.project
     }
 
     // MARK: Structure (M5)
@@ -151,6 +181,23 @@ struct SyncedListMetadata: Codable, Equatable {
         return fields
     }
 
+    /// The project columns for a full row: only what is set.
+    var projectFields: [String: Any] {
+        var fields: [String: Any] = [:]
+        if let type = project?.type { fields["project_type"] = type }
+        if let minor = project?.budgetMinor, let currency = project?.budgetCurrency {
+            fields["project_budget_minor"] = minor
+            fields["project_budget_currency"] = currency
+        }
+        return fields
+    }
+
+    /// `projectFields` with a cleared budget as nulls, for a row only its owner writes.
+    var soleWriterProjectFields: [String: Any] {
+        guard project != nil else { return [:] }
+        return projectFields.merging(["project_budget_minor": NSNull(), "project_budget_currency": NSNull()]) { set, _ in set }
+    }
+
     /// `eventFields` with every event column, null when unset, for a list row
     /// only its owner writes (`SupabaseRows.list(soleWriter:)`: the first share
     /// and the personal backup): `event_at` and `event_place` (20261019120000,
@@ -175,8 +222,10 @@ struct SyncedListMetadata: Codable, Equatable {
     /// that reached this device through iCloud), so the server's copy wins:
     /// keeping local values here would PATCH them over every member's list.
     func merging(local: Self, baseline: Self?) -> Self {
-        guard let baseline else { return self }
         var result = self
+        // A server that says nothing about the project leaves the device's.
+        if result.project == nil { result.project = local.project }
+        guard let baseline else { return result }
         if local.name != baseline.name { result.name = local.name }
         if local.emoji != baseline.emoji { result.emoji = local.emoji }
         if local.accentColorHex != baseline.accentColorHex { result.accentColorHex = local.accentColorHex }
@@ -195,6 +244,14 @@ struct SyncedListMetadata: Codable, Equatable {
         // The structure group as a whole (M5 §4.8): only the owner's copy ever has a local change to keep;
         // members pass a local copy that already took the server's shape.
         if !local.hasSameStructure(as: baseline) { result = result.adoptingStructure(of: local) }
+        // The type on its own, the budget pair as a whole.
+        if let mine = local.project, project != nil {
+            if mine.type != baseline.project?.type { result.project?.type = mine.type }
+            if !mine.hasSameBudget(baseline.project) {
+                result.project?.budgetMinor = mine.budgetMinor
+                result.project?.budgetCurrency = mine.budgetCurrency
+            }
+        }
         return result
     }
 
@@ -235,6 +292,14 @@ struct SyncedListMetadata: Codable, Equatable {
                 result.merge(place?.columns ?? Place.clearedColumns) { _, new in new }
             }
         }
+        if let project {
+            // The type is never cleared: an older app's other layout plus a type is how a project is known again.
+            if let type = project.type, type != baseline?.project?.type { result["project_type"] = type }
+            if !project.hasSameBudget(baseline?.project), baseline?.project != nil || project.budgetMinor != nil {
+                result["project_budget_minor"] = project.budgetMinor.map { $0 as Any } ?? NSNull()
+                result["project_budget_currency"] = project.budgetCurrency.map { $0 as Any } ?? NSNull()
+            }
+        }
         return result
     }
 
@@ -251,6 +316,11 @@ struct SyncedListMetadata: Codable, Equatable {
         if !ClearList.sameText(list.eventPlace, eventPlace) { list.eventPlace = eventPlace }
         if list.place != place { list.place = place }
         applyStructure(to: list)
+        if let project {
+            if list.projectType != project.type { list.projectType = project.type }
+            if list.projectBudgetMinor != project.budgetMinor { list.projectBudgetMinor = project.budgetMinor }
+            if list.projectBudgetCurrency != project.budgetCurrency { list.projectBudgetCurrency = project.budgetCurrency }
+        }
     }
 
     /// The four structure fields, each only when it differs. A parent or root id that isn't a uuid reads as nil.
