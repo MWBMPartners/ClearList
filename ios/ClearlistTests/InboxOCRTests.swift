@@ -139,7 +139,8 @@ struct InboxOCRTests {
         let v1 = InboxTextSidecar.bounded(InboxOCR.lines(from: request.results ?? []))
         #expect(await InboxOCR.read(url, mime: "image/png").text == v1)
         #expect(InboxOCR.recognizeForExtension(imageAt: url) == v1)
-        #expect(await InboxOCR.read(url, mime: "image/png", blocks: true).text == cards.joined(separator: "\n\n"))
+        let inBlocks = await InboxOCR.read(url, mime: "image/png", blocks: true).text
+        #expect(inBlocks == cards.joined(separator: "\n\n"))
     }
 
     @Test func readingInBlocksIsOffUntilTheServerSaysSo() {
