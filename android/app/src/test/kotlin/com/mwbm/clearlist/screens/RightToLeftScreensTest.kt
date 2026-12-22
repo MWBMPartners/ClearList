@@ -62,4 +62,22 @@ class RightToLeftScreensTest : MainScreensTest() {
 
     @Test
     fun analytics() = capture(Screen.ANALYTICS)
+
+    @Test
+    fun `v2 home`() = capture(Screen.V2_HOME)
+
+    @Test
+    fun `v2 home section`() = capture(Screen.V2_SECTION)
+
+    @Test
+    fun `v2 customise home`() = capture(Screen.V2_CUSTOMISE)
+
+    @Test
+    fun `v2 groups`() = capture(Screen.V2_GROUPS)
+
+    @Test
+    fun `v2 lists`() = capture(Screen.V2_LISTS)
+
+    @Test
+    fun `v2 insights`() = capture(Screen.V2_INSIGHTS)
 }

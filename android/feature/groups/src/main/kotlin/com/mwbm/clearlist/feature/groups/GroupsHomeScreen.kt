@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -122,6 +123,7 @@ public fun GroupsHomeScreen(
     }
 }
 
+private const val LARGE_TEXT = 1.5f
 private const val NEW_GROUP_EMOJI = "📁"
 private const val NEW_GROUP_ACCENT = "#007AFF"
 
@@ -163,7 +165,9 @@ private fun GroupCardRow(
     onOpen: (UUID) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
-    Row(
+    // At large text the names take the lines they need.
+    val large = LocalDensity.current.fontScale >= LARGE_TEXT
+    val card =
         Modifier
             .fillMaxWidth()
             .styledCard()
@@ -171,43 +175,62 @@ private fun GroupCardRow(
             .semantics(mergeDescendants = true) {}
             .testTag("groups-row-${row.name}")
             .heightIn(min = 48.dp)
-            .padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+            .padding(14.dp)
+    val emoji: @Composable () -> Unit = {
         BasicText(row.emoji, Modifier.clearAndSetSemantics {}, style = appText(26f, colors.text))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    }
+    val words: @Composable () -> Unit = {
+        BasicText(
+            row.name,
+            style = appText(17f, colors.text, FontWeight.SemiBold),
+            maxLines = if (large) Int.MAX_VALUE else 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        BasicText(
+            stringResource(R.string.groups_home_summary, groupCountText(row.listCount), row.left),
+            style = appText(13f, colors.textSecondary),
+        )
+        if (row.listNames.isNotEmpty()) {
             BasicText(
-                row.name,
-                style = appText(17f, colors.text, FontWeight.SemiBold),
-                maxLines = 2,
+                row.listNames.joinToString(", "),
+                style = appText(13f, colors.textTertiary),
+                maxLines = if (large) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            BasicText(
-                stringResource(R.string.groups_home_summary, groupCountText(row.listCount), row.left),
-                style = appText(13f, colors.textSecondary),
-            )
-            if (row.listNames.isNotEmpty()) {
-                BasicText(
-                    row.listNames.joinToString(", "),
-                    style = appText(13f, colors.textTertiary),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
-        row.people?.let { people ->
-            val spoken = pluralStringResource(R.plurals.groups_home_people, people, people)
+    }
+    val people: @Composable () -> Unit = {
+        row.people?.let { count ->
+            val spoken = pluralStringResource(R.plurals.groups_home_people, count, count)
             Row(
                 Modifier.clearAndSetSemantics { contentDescription = spoken },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Symbol("person.2", 13f, colors.textSecondary)
-                BasicText(people.toString(), style = appText(13f, colors.textSecondary))
+                BasicText(count.toString(), style = appText(13f, colors.textSecondary))
             }
         }
-        Symbol("chevron.right", 12f, colors.textTertiary)
+    }
+    val chevron: @Composable () -> Unit = { Symbol("chevron.right", 12f, colors.textTertiary) }
+    if (large) {
+        // The names take the whole width, under the group's emoji, people and chevron.
+        Column(card, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                emoji()
+                Spacer(Modifier.weight(1f))
+                people()
+                chevron()
+            }
+            words()
+        }
+    } else {
+        Row(card, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            emoji()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { words() }
+            people()
+            chevron()
+        }
     }
 }
 

@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.feature.home
 
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -226,6 +228,8 @@ internal fun CompactQuickAdd(
     state: QuickAddState,
     /** V2's Home says "Add an item…" (ViewsDashboardView.swift:168). */
     placeholder: String = stringResource(R.string.home_quick_add),
+    /** The list picker on a line of its own, under the field: at large text the two don't share one. */
+    pickerBelow: Boolean = false,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
@@ -235,6 +239,8 @@ internal fun CompactQuickAdd(
     var text by rememberSaveable { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
     val target = state.target
+    // Lists shows this field in Compact only; V2's Home shows it in every style.
+    val pickerStyle = ClearlistTheme.style != ClearlistStyle.COMPACT
     val shape = RoundedCornerShape(tokens.metrics.fieldRadius)
     val fieldStyle = appText(15f, colors.text)
     val label = target?.let { stringResource(R.string.home_quick_add_to, it.name) } ?: stringResource(R.string.home_quick_add_label)
@@ -251,16 +257,13 @@ internal fun CompactQuickAdd(
             }
         }
     }
-    Row(
+    val bar =
         Modifier
             .fillMaxWidth()
-            .height(48.dp)
             .background(colors.addBar, shape)
             .border(1.dp, colors.separator, shape)
-            .padding(start = 14.dp, end = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+            .padding(start = 14.dp, end = 6.dp)
+    val field: @Composable RowScope.() -> Unit = {
         Symbol("plus", 15f, colors.accent)
         BasicTextField(
             value = text,
@@ -280,19 +283,24 @@ internal fun CompactQuickAdd(
                     if (text.isEmpty()) {
                         BasicText(
                             placeholder,
-                            style = fieldStyle.copy(color = colors.textTertiary),
+                            // TalkBack has the field's label; read after it, the prompt says it twice.
+                            Modifier.semantics { hideFromAccessibility() },
+                            // Tint's and Native's textTertiary is short of 4.5:1 on the fields the other styles fill.
+                            style = fieldStyle.copy(color = if (pickerStyle) colors.textSecondary else colors.textTertiary),
                         )
                     }
                     field()
                 }
             },
         )
+    }
+    val picker: @Composable () -> Unit = {
         if (target != null) {
             val chipLabel = stringResource(R.string.home_quick_add_list, target.name)
             Box {
                 Row(
                     Modifier
-                        .height(34.dp)
+                        .heightIn(min = 34.dp)
                         .background(colors.field, RoundedCornerShape(8.dp))
                         .clickable(role = Role.Button) { menuOpen = true }
                         .semantics(mergeDescendants = true) { contentDescription = chipLabel }
@@ -302,7 +310,8 @@ internal fun CompactQuickAdd(
                 ) {
                     BasicText(
                         target.name,
-                        style = appText(13f, colors.textSecondary, FontWeight.SemiBold),
+                        Modifier.weight(1f, fill = false).semantics { hideFromAccessibility() },
+                        style = appText(13f, if (pickerStyle) colors.text else colors.textSecondary, FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -321,6 +330,22 @@ internal fun CompactQuickAdd(
                     }
                 }
             }
+        }
+    }
+    if (pickerBelow) {
+        Column(bar.padding(bottom = 6.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = field,
+            )
+            picker()
+        }
+    } else {
+        Row(bar.height(48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            field()
+            picker()
         }
     }
 }
