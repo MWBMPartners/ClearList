@@ -81,5 +81,11 @@ private const val SECOND = 1_000L
 /** "4:05", "1:02:00". */
 private fun timerText(seconds: Long): String {
     fun two(n: Long) = n.toString().padStart(2, '0')
-    return if (seconds >= 3600) "${seconds / 3600}:${two(seconds / 60 % 60)}:${two(seconds % 60)}" else "${seconds / 60}:${two(seconds % 60)}"
+    return if (seconds >=
+        3600
+    ) {
+        "${seconds / 3600}:${two(seconds / 60 % 60)}:${two(seconds % 60)}"
+    } else {
+        "${seconds / 60}:${two(seconds % 60)}"
+    }
 }

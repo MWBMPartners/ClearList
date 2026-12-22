@@ -92,6 +92,7 @@ private fun prepare(context: Context) {
 private class MapState {
     var map: MapLibreMap? = null
     var style: Style? by mutableStateOf(null)
+
     /** The pins the camera was last set round. */
     var framed: List<String>? = null
 }

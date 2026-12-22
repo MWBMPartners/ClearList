@@ -1,7 +1,5 @@
 package com.mwbm.clearlist.feature.home
 
-import com.mwbm.clearlist.core.designsystem.component.styledCard
-import com.mwbm.clearlist.core.featureslogic.InsightsSearch
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,8 +57,10 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
+import com.mwbm.clearlist.core.featureslogic.InsightsSearch
 import com.mwbm.clearlist.core.featureslogic.ItemMatch
 import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.delay

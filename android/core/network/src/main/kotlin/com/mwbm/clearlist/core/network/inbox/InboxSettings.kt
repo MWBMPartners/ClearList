@@ -96,8 +96,7 @@ public class InboxSettingsApi(
     /** Whether learned rules may file by themselves (§15.8); null from a server that can't stop just those. */
     public suspend fun learnedFiling(): Boolean? = learned("inbox_learned_filing", JsonObject(emptyMap()))
 
-    public suspend fun setLearnedFiling(on: Boolean): Boolean? =
-        learned("inbox_set_learned_filing", buildJsonObject { put("p_on", on) })
+    public suspend fun setLearnedFiling(on: Boolean): Boolean? = learned("inbox_set_learned_filing", buildJsonObject { put("p_on", on) })
 
     private suspend fun learned(
         name: String,

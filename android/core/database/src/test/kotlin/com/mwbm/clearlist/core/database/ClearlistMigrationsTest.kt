@@ -862,8 +862,22 @@ class ClearlistMigrationsTest {
                 val item = ListItem(name = "Tile", factsJson = "{\"v\":1}")
                 db.clearListDao().upsert(list.toEntity())
                 db.listItemDao().upsert(item.toEntity(list.id, PERSONAL_SCOPE))
-                assertEquals("Ideas", db.clearListDao().list(PERSONAL_SCOPE, list.id)!!.toDomain().purpose)
-                assertEquals("{\"v\":1}", db.listItemDao().item(PERSONAL_SCOPE, item.id)!!.toDomain().factsJson)
+                assertEquals(
+                    "Ideas",
+                    db
+                        .clearListDao()
+                        .list(PERSONAL_SCOPE, list.id)!!
+                        .toDomain()
+                        .purpose,
+                )
+                assertEquals(
+                    "{\"v\":1}",
+                    db
+                        .listItemDao()
+                        .item(PERSONAL_SCOPE, item.id)!!
+                        .toDomain()
+                        .factsJson,
+                )
             } finally {
                 db.close()
             }

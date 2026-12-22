@@ -223,7 +223,12 @@ public object ListPurpose {
         val asked = asked(meaning, profiles, phrases)
         if (asked.isEmpty() && phrases.isEmpty()) return emptyList()
         // The words of what it would be kept under: only these, in a list's own name or purpose, may decide for the person.
-        val kept = meaning.belongs.orEmpty().take(MAX_BELONGS).flatMap { words(it).map(::form) }.toSet() + phrases.keys
+        val kept =
+            meaning.belongs
+                .orEmpty()
+                .take(MAX_BELONGS)
+                .flatMap { words(it).map(::form) }
+                .toSet() + phrases.keys
 
         val spread = mutableMapOf<String, Int>()
         // How many lists have each word in their own name or purpose.

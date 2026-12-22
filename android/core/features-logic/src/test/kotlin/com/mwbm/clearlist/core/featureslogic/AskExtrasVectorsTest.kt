@@ -24,7 +24,14 @@ class AskExtrasVectorsTest {
 
     private fun JsonObject.string(name: String) = getValue(name).jsonPrimitive.content
 
-    private fun JsonElement?.strings(): List<String>? = if (this == null || this is JsonNull) null else jsonArray.map { it.jsonPrimitive.content }
+    private fun JsonElement?.strings(): List<String>? =
+        if (this == null ||
+            this is JsonNull
+        ) {
+            null
+        } else {
+            jsonArray.map { it.jsonPrimitive.content }
+        }
 
     @Test
     fun `follow ups`() {

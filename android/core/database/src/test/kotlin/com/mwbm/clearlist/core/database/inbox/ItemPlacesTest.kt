@@ -1,20 +1,20 @@
 package com.mwbm.clearlist.core.database.inbox
 
-import com.mwbm.clearlist.core.model.TripLayout
-import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.core.database.RoomSharedListStore
-import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
-import com.mwbm.clearlist.core.data.isLinked
-import com.mwbm.clearlist.core.data.ListRepository
-import com.mwbm.clearlist.core.data.TripRepository
-import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.ListExtras
+import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
+import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.inbox.keptListId
+import com.mwbm.clearlist.core.data.isLinked
+import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
+import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.TripLayout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -112,7 +112,10 @@ class ItemPlacesTest {
             val extras = phone.extras()
             val trips = TripRepository(RoomSharedListStore(phone.db), phone.engine, phone.auth, handingOver = phone.repository::handingOver)
 
-            for ((from, delete) in listOf<Pair<ClearList, suspend () -> Unit>>(stop to { trips.deleteStop(stop) }, root to { trips.deleteTrip(root) })) {
+            for ((from, delete) in listOf<Pair<ClearList, suspend () -> Unit>>(
+                stop to { trips.deleteStop(stop) },
+                root to { trips.deleteTrip(root) },
+            )) {
                 val original = ListItem(name = "Cafe ${from.name}", notes = from.name)
                 phone.repository.addItems(from) { _, _ -> listOf(original) }
                 val row = extras.showIn(original, home)!!

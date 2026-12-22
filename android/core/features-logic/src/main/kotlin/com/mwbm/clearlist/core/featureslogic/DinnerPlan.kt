@@ -113,7 +113,12 @@ public object DinnerPlan {
         draft: DinnerDraft,
         more: DinnerDraft,
     ): DinnerDraft {
-        fun key(name: String) = name.lowercase().split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+        fun key(name: String) =
+            name
+                .lowercase()
+                .split(' ')
+                .filter { it.isNotEmpty() }
+                .joinToString(" ")
         val dishes = draft.dishes.mapTo(HashSet()) { key(it.name) }
         val shopping = draft.shopping.mapTo(HashSet()) { key(it.name) }
         val jobs = draft.jobs.mapTo(HashSet()) { key(it.name) }

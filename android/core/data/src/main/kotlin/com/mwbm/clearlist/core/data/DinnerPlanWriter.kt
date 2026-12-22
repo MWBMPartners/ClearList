@@ -70,7 +70,11 @@ public class DinnerPlanWriter(
     private fun now(): Instant = clock.instant()
 
     private suspend fun items(list: ClearList): List<ListItem> =
-        store.items(list.key).distinctBy { it.id }.sortedBy { it.sortOrder }.filter { !it.isCrossedOut }
+        store
+            .items(list.key)
+            .distinctBy { it.id }
+            .sortedBy { it.sortOrder }
+            .filter { !it.isCrossedOut }
 
     private suspend fun stored(id: UUID): ClearList? = store.copies(id).firstOrNull { it.isVisible(auth.accountScope) }
 

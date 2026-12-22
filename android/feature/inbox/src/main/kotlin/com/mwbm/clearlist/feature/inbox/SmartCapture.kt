@@ -1,17 +1,5 @@
 package com.mwbm.clearlist.feature.inbox
 
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.UUID
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.async
-import kotlinx.coroutines.Deferred
-import com.mwbm.clearlist.core.sync.PreferenceStore
-import com.mwbm.clearlist.core.featureslogic.PlaceMatch
-import com.mwbm.clearlist.core.featureslogic.CapturePlace
-import com.mwbm.clearlist.core.data.PhotoPlaces
-import com.mwbm.clearlist.core.data.CaptureLocationStore
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.semantics.toggleableState
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -55,6 +43,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -69,6 +59,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.CaptureLocationStore
+import com.mwbm.clearlist.core.data.PhotoPlaces
 import com.mwbm.clearlist.core.data.inbox.InboxAppCapture
 import com.mwbm.clearlist.core.data.inbox.InboxAppResult
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
@@ -87,9 +79,12 @@ import com.mwbm.clearlist.core.designsystem.component.SmartCaptureSlot
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.styledCard
+import com.mwbm.clearlist.core.featureslogic.CapturePlace
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
 import com.mwbm.clearlist.core.model.CaptureOrigin
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.inbox.InboxEnvelope
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.feature.receipts.CameraAccess
 import com.mwbm.clearlist.feature.receipts.ReceiptCameraScreen
 import com.mwbm.clearlist.feature.receipts.openAppSettings
@@ -97,7 +92,12 @@ import com.mwbm.clearlist.feature.receipts.rememberCameraOpener
 import com.mwbm.clearlist.feature.receipts.rememberCameraXSession
 import com.mwbm.clearlist.feature.receipts.rememberHasCamera
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 
 // ClearList V2 (A12, UNI-01; iOS ViewsSmartCapture.swift): one button to add from the camera, the photo library, a file or

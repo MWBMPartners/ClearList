@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.itemdetail
 
+import android.icu.text.ListFormatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,21 +19,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.ListExtras
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.PillChip
+import com.mwbm.clearlist.core.designsystem.component.SharedPartsSheet
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.styledCard
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.coroutines.launch
-import com.mwbm.clearlist.core.featureslogic.ItemFacts
-import com.mwbm.clearlist.core.designsystem.component.SharedPartsSheet
-import androidx.compose.ui.platform.LocalConfiguration
-import android.icu.text.ListFormatter
 
 /** Given by the sheet that has a view model. */
 internal val LocalItemPlaces = staticCompositionLocalOf<ListExtras?> { null }

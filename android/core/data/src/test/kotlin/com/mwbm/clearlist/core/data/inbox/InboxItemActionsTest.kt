@@ -104,10 +104,19 @@ class InboxItemActionsTest {
             )
         assertEquals(listOf("summary", "fields", "fields"), offers.map { it.part })
         val (price, size) = offers[1] to offers[2]
-        assertEquals("f1", price.new.jsonObject.getValue("id").jsonPrimitive.content)
+        assertEquals(
+            "f1",
+            price.new.jsonObject
+                .getValue("id")
+                .jsonPrimitive.content,
+        )
         assertTrue(price.replacesTheirs)
         assertNull(size.old)
-        assertFalse(size.new.jsonObject.getValue("id").jsonPrimitive.content in setOf("f1", "f2"))
+        assertFalse(
+            size.new.jsonObject
+                .getValue("id")
+                .jsonPrimitive.content in setOf("f1", "f2"),
+        )
         assertNull(InboxDetailRules.offers(offers, """{"v":2}"""))
     }
 

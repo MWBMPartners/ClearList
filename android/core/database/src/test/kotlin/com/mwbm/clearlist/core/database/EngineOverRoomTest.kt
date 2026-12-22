@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.database
 
-import com.mwbm.clearlist.core.sync.UniversalColumns
 import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
@@ -33,6 +32,7 @@ import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import com.mwbm.clearlist.core.sync.SharedPullCursor
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -209,6 +209,7 @@ class EngineOverRoomTest {
                 runCurrent()
                 app.engine.flushQueues()
                 runCurrent()
+
                 fun sent() = (backend.upserted + backend.patches.map { it.second } + backend.metadataPatches.map { it.second }).toString()
                 assertFalse(sent().contains("tile\""))
                 assertFalse(sent().contains("Bathroom ideas"))

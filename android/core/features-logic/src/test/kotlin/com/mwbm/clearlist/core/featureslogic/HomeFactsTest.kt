@@ -39,7 +39,13 @@ class HomeFactsTest {
         assertEquals("2026-12-24 18:00 Europe/Rome assumed", fact.deadlines.single().cancelBy)
         assertEquals(1, fact.done)
         assertEquals(2, fact.total)
-        assertEquals(emptyList(), HomeFacts.trips(listOf(trip, hidden), items, "another", now, ZoneOffset.UTC).flatMap { it.deadlines }.filter { it.name == "Secret" })
+        assertEquals(
+            emptyList(),
+            HomeFacts.trips(listOf(trip, hidden), items, "another", now, ZoneOffset.UTC).flatMap { it.deadlines }.filter {
+                it.name ==
+                    "Secret"
+            },
+        )
     }
 
     @Test

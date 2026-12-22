@@ -40,8 +40,7 @@ class SameItemVectorsTest {
 
         fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
 
-        fun number(value: Double?) =
-            value?.let { JsonPrimitive(if (it % 1.0 == 0.0) it.toLong() as Number else it) } ?: JsonNull
+        fun number(value: Double?) = value?.let { JsonPrimitive(if (it % 1.0 == 0.0) it.toLong() as Number else it) } ?: JsonNull
         return buildJsonObject {
             when (o.text("op")) {
                 "combined" -> {

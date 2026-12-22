@@ -1,10 +1,7 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import com.mwbm.clearlist.core.data.WhenWhere
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mwbm.clearlist.core.data.ListExtras
-import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.catalog.ItemCatalog
 import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.catalog.QuickAddChip
@@ -22,6 +19,7 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.Dictation
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.LinkPreviews
+import com.mwbm.clearlist.core.data.ListExtras
 import com.mwbm.clearlist.core.data.ListOpenAction
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
@@ -35,6 +33,7 @@ import com.mwbm.clearlist.core.data.SpeechRecognition
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.data.WeatherStore
+import com.mwbm.clearlist.core.data.WhenWhere
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
 import com.mwbm.clearlist.core.designsystem.component.MESSAGE_TOAST_MILLIS
 import com.mwbm.clearlist.core.featureslogic.AddBarPaste
@@ -89,6 +88,7 @@ import com.mwbm.clearlist.core.network.GroupText
 import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.core.network.ReviewAction
 import com.mwbm.clearlist.core.platform.DeviceZoneChanges
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.feature.groups.HistoryRowState
 import com.mwbm.clearlist.feature.groups.HistoryState
 import dagger.assisted.Assisted

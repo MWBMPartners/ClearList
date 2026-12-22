@@ -1,16 +1,16 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.testing.iossources.IosSources
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * UNI-09: things nobody listed, through the generic rules the phones run (OpenWorldVectors.json, which
@@ -33,7 +33,15 @@ class OpenWorldTest {
         for (thing in named) {
             val name = thing.getValue("name").jsonPrimitive.content
             val facts = facts(thing)
-            assertEquals(saved(thing).getValue("facts").jsonObject.getValue("type").jsonPrimitive.content, facts.type, name)
+            assertEquals(
+                saved(thing)
+                    .getValue("facts")
+                    .jsonObject
+                    .getValue("type")
+                    .jsonPrimitive.content,
+                facts.type,
+                name,
+            )
             assertEquals(thing.getValue("rows").jsonArray.map { it.jsonPrimitive.content }, rows(facts).sorted(), name)
             assertEquals(facts.type, CaptureMeaning.of(facts, saved(thing).getValue("title").jsonPrimitive.content).type)
             // Stored and read again, nothing it was called is lost.
