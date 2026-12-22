@@ -47,11 +47,13 @@ nonisolated struct InboxEnvelope: Codable, Equatable, Sendable {
     var timeZone: String
     var locale: String
     var source: Source?
+    /// Where the capture was started (API_CONTRACT §19); left out when it wasn't from a list.
+    var origin: InboxOrigin? = nil
     var items: [Item]
 
     enum CodingKeys: String, CodingKey {
         case v, captureID = "capture_id", channel, deviceID = "device_id", capturedAt = "captured_at"
-        case timeZone = "time_zone", locale, source, items
+        case timeZone = "time_zone", locale, source, origin, items
     }
 
     /// The JSON the server parses. Optional fields are left out, never `null` (v1 rejects unknown shapes).
@@ -358,7 +360,8 @@ nonisolated enum InboxEnvelopeBuilder {
         let captured = group.map(\.createdAt).min() ?? now
         return InboxEnvelope(captureID: captureID, channel: group.first?.channel ?? "ios_share",
                              deviceID: deviceID.uuidString.lowercased(), capturedAt: timestamp(captured),
-                             timeZone: String(timeZone.identifier.prefix(64)), locale: localeTag(locale), source: nil, items: items)
+                             timeZone: String(timeZone.identifier.prefix(64)), locale: localeTag(locale), source: nil,
+                             origin: group.first?.origin, items: items)
     }
 
     /// `2026-12-18T09:30:00Z`: ISO 8601 with a zone and no fractional seconds.

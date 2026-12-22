@@ -233,6 +233,7 @@ nonisolated enum InboxSheetModel {
         case "expense.create": return "Expense"
         case "bill.draft_split": return "Bill"
         case "list.add_items": return "List"
+        case "item.save", "item.set_details": return "Item"
         default: return "Other"
         }
     }
@@ -265,6 +266,8 @@ nonisolated enum InboxSheetModel {
             let items = count == 1 ? "1 item" : "\(count) items"
             if let hint = payload["list_hint"]?.string, !hint.isEmpty { return "\(items) for the list \u{201C}\(hint)\u{201D}" }
             return "\(items) for a list you pick"
+        case "item.save": return "Kept as an item" // OWNER REVIEW.
+        case "item.set_details": return "Details for an item" // OWNER REVIEW.
         default: return "Held for review"
         }
     }

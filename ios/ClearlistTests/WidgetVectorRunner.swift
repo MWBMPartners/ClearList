@@ -131,7 +131,7 @@ enum WidgetVectorRunner {
         let actor = ItemActor(role: actorJSON["role"] as? String ?? "editor", isAdmin: actorJSON["isAdmin"] as? Bool ?? false,
                               userID: actorJSON["userID"] as? String)
         let rules = ListRules(wire: ruleJSON)
-        let facts = ItemFacts(addedBy: factJSON["addedBy"] as? String, isTicked: factJSON["isTicked"] as? Bool ?? false,
+        let facts = RuleItemFacts(addedBy: factJSON["addedBy"] as? String, isTicked: factJSON["isTicked"] as? Bool ?? false,
                               isPending: factJSON["isPending"] as? Bool ?? false)
         try expect(ItemRules.canAdd(actor, rules), try c.bool("canAdd"), "canAdd")
         try expect(ItemRules.canReview(actor), try c.bool("isAdmin"), "isAdmin")

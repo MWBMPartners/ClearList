@@ -133,6 +133,7 @@ enum AccountDataMigration {
                                  listType: original.listType, accentColorHex: original.accentColorHex)
             copy.backupAccountScope = unassignedBackup
             copy.budget = original.budget
+            copy.purpose = original.purpose
             metadata?.pending[original.id.uuidString]?.fields.apply(to: copy)
             context.insert(copy)
             var copiedIDs = Set<UUID>()

@@ -122,6 +122,9 @@ struct SyncedListMetadata: Codable, Equatable {
     /// Nil for a list that is no trip, and for a server that doesn't say (before 20261228100000): never a reason to clear
     /// what the device holds. Journals written before it decode it as nil.
     var trip: SyncedTrip? = nil
+    /// What the list is for (20270101100000). "" is none; nil when the server doesn't say or the device never had one,
+    /// which is never a reason to clear what the other holds.
+    var purpose: String? = nil
 
     init(name: String, emoji: String, accentColorHex: String, budget: Double?,
          eventAt: Int? = nil, eventPlace: String? = nil, eventEndAt: Int? = nil, place: Place? = nil,
@@ -154,6 +157,7 @@ struct SyncedListMetadata: Codable, Equatable {
             project = SyncedProject(type: list.projectType, budgetMinor: list.projectBudgetMinor, budgetCurrency: list.projectBudgetCurrency)
         }
         if list.isItinerary { trip = SyncedTrip(list) }
+        purpose = UniversalColumns.live ? list.purpose.map { ServerBounds.text($0, limit: ServerBounds.purposeLength) } : nil
     }
 
     /// Remote places are re-bounded (unlike `event_place`): rounding is idempotent,
@@ -181,6 +185,7 @@ struct SyncedListMetadata: Codable, Equatable {
             trip.lacksDraft = list.sendsStayDraft ? nil : true
             self.trip = trip
         }
+        purpose = list.sendsPurpose ? list.purpose ?? "" : nil
     }
 
     /// Field by field; `eventPlace` scalar by scalar (`ClearList.sameText`), not by Swift's canonical equivalence,
@@ -190,6 +195,7 @@ struct SyncedListMetadata: Codable, Equatable {
             && a.eventAt == b.eventAt && ClearList.sameText(a.eventPlace, b.eventPlace)
             && a.eventEndAt == b.eventEndAt && a.place == b.place && a.hasSameStructure(as: b) && a.project == b.project
             && a.trip ?? SyncedTrip() == b.trip ?? SyncedTrip()
+            && a.purpose ?? "" == b.purpose ?? ""
     }
 
     // MARK: Structure (M5)
@@ -308,11 +314,13 @@ struct SyncedListMetadata: Codable, Equatable {
         if result.project == nil { result.project = local.project }
         // A server that says nothing about the trip leaves the device's.
         if result.trip == nil { result.trip = local.trip }
+        if result.purpose == nil { result.purpose = local.purpose }
         guard let baseline else { return result }
         if local.name != baseline.name { result.name = local.name }
         if local.emoji != baseline.emoji { result.emoji = local.emoji }
         if local.accentColorHex != baseline.accentColorHex { result.accentColorHex = local.accentColorHex }
         if local.budget != baseline.budget { result.budget = local.budget }
+        if local.purpose ?? "" != baseline.purpose ?? "" { result.purpose = local.purpose }
         // Two merge groups (M4 design §1.6): each merges as a whole, so a
         // concurrent text edit and place pick (or start and end) can't mix into a
         // mismatched pair. Any local change to a group keeps all of its local fields.
@@ -385,6 +393,7 @@ struct SyncedListMetadata: Codable, Equatable {
             }
         }
         if let trip { result.merge(trip.changes(since: baseline?.trip ?? SyncedTrip())) { _, new in new } }
+        if let purpose, purpose != baseline?.purpose ?? "" { result["purpose"] = purpose.isEmpty ? NSNull() : purpose as Any }
         return result
     }
 
@@ -407,6 +416,7 @@ struct SyncedListMetadata: Codable, Equatable {
             if list.projectBudgetCurrency != project.budgetCurrency { list.projectBudgetCurrency = project.budgetCurrency }
         }
         trip?.apply(to: list)
+        if let purpose, list.purpose ?? "" != purpose { list.purpose = purpose }
     }
 
     /// The four structure fields, each only when it differs. A parent or root id that isn't a uuid reads as nil.

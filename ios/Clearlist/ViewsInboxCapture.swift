@@ -52,6 +52,15 @@ final class InboxCaptureModel {
     var showFiles = false
     var showPhotos = false
     var showScanner = false
+    /// V2's capture button: the camera was asked for, or Smart filing is off.
+    var wantsCamera = false
+    var refused = false
+
+    /// Where the next capture is started from (V2); the sheet's own Add has none.
+    var origin: InboxOrigin?
+
+    /// Only a server that says `universal` takes an origin; any other refuses the whole envelope.
+    private var sentOrigin: InboxOrigin? { origin.flatMap { InboxStore.shared.universal ? $0 : nil } }
 
     var capture: () -> InboxAppCapture = {
         let account = try? AppGroupService.activeAccountScope()
@@ -80,6 +89,22 @@ final class InboxCaptureModel {
         for url in cleanup { try? FileManager.default.removeItem(at: url) }
     }
 
+    /// Saves pasted words or a web address (V2).
+    func savePasted(_ text: String) {
+        guard !isSaving else { return }
+        var capture = capture()
+        capture.origin = sentOrigin
+        let result = capture.savePasted(text)
+        state = .done(result.message)
+        if result.savedCount > 0, let scope = capture.scope() { Task { await InboxUploader.app?.drain(scope: scope) } }
+    }
+
+    /// Says why nothing was captured.
+    func report(_ message: String) { if !isSaving { state = .done(message) } }
+
+    /// Takes the confirmation away.
+    func dismissStatus() { if !isSaving { state = .idle } }
+
     /// Saves `items`, then removes `cleanup` (temporary copies) and nudges the upload. Whatever happens, `scoped` and
     /// `cleanup` are released: a save refused because another is running removes its copies at once (P1-L6).
     /// `tooLarge` and `failed` count what the caller already turned away.
@@ -87,7 +112,8 @@ final class InboxCaptureModel {
         guard !isSaving || loading else { Self.release(scoped: scoped, cleanup: cleanup); return }
         loading = false
         state = .saving
-        let capture = capture()
+        var capture = capture()
+        capture.origin = sentOrigin
         task = Task { [weak self] in
             var result = await capture.save(items)
             result.tooLarge += tooLarge
