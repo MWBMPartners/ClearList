@@ -8,7 +8,7 @@
 | Package | State |
 | --- | --- |
 | U1 Server and contract | Running: `v2/uni-server`. The details format is API_CONTRACT §19 |
-| U7 Open-ended holdout | Next free place |
+| U7 Open-ended holdout | Running: `v2/uni-holdout`, by an author who can't see the prompt |
 | U2 Shared rules | Running: `v2/uni-rules` |
 | U3 to U6 iPhone, UA Android, U8 review | After U1 and U2 |
 
@@ -41,12 +41,12 @@ Every line of BRIEF.md was checked against the code and the running branches: [a
 | G4 | Ask: from a list or project, a shortcut, dictation, suggestions for the screen, a follow-up, a check for off-topic questions before a paid call; moving a booking into a trip | Ask on both phones | iPhone merged 22 Dec, not yet built with the rest. Android running: `v2/g4-ask-android` |
 | G5 | Review project: a dinner party's menu, shopping, preparation, budget and who does what, saved together or not at all | G3, G4 | iPhone merged 22 Dec, not yet built with the rest. Android running: `v2/g4-ask-android` |
 | G6 | Where to stay: a map, typed journey times, check-in and check-out, minimum stay, mobility, transport, opening hours | Trips on both phones | iPhone merged 22 Dec, not yet built with the rest. Android running: `v2/g6-stay-android` |
-| G7 | Groups and Insights: colour, rename, archive and leave from Groups; View insights on the budget card; insights in search; a microphone on Home's quick add | Ask on both phones (quick add) | Running, iPhone: `v2/g7-groups-ios` (with G12) |
+| G7 | Groups and Insights: colour, rename, archive and leave from Groups; View insights on the budget card; insights in search; a microphone on Home's quick add | Ask on both phones (quick add) | iPhone merged 22 Dec: 37 unit tests in 11 suites passed on its branch; its 2 UI tests are not run. Android not started |
 | G8 | Smart Inbox: the words a suggestion is based on, "Added to … · Undo" outside the inbox, learned places and the weekly card, turning learned automation off | Inbox on both phones | iPhone built 22 Dec, not yet built with the rest. Android running: `v2/g8-inbox-android`. Server additions (printed quotes, "reviewed", learned filing only): `v2/inbox-reviewed` |
 | G9 | Native: Show today and Open a list as intents, timer control, the current cooking step on the Watch and widget | Cooking on both phones | iPhone merged 22 Dec, not yet built with the rest. Android running: `v2/g3-recipes-android` |
 | G10 | Costs: the £1.99 simulation, spread of cost at 40 to 1,000 uses, proposed limits, fair-use wording | - | Done: [MODEL_EVALUATION.md](MODEL_EVALUATION.md), "What it would cost at £1.99". 8 of 8 tests |
 | G11 | Measures of speed, success and corrections for live AI use | - | Merged 22 Dec: `clearlist_ai_report(days)`, how to read it in OPERATIONS. What it can’t count is listed there |
-| G12 | Tests: an interrupted upgrade, a restore, queued changes after leaving a project; export of recipes, projects and meals | Recipes on both phones | Running with G7 |
+| G12 | Tests: an interrupted upgrade, a restore, queued changes after leaving a project; export of recipes, projects and meals | Recipes on both phones | iPhone merged with G7. Android not started |
 | G13 | Records: incident response, backup and recovery, staging, retention, findings, owner review, acceptance by journey | - | Written 22 Dec: OPERATIONS, SECURITY_PRIVACY and ACCEPTANCE. Journeys to be filled in as they are run |
 | G14 | Every V2 page in all five styles (Native, Ledger, Tint, Soft, Compact), light and dark, on both phones: rows added to [STYLE_COVERAGE.md](../STYLE_COVERAGE.md) with a screenshot looked at for each, and what doesn't match fixed | All screens merged | Code audit done 22 Dec: 12 certain faults, 6 to settle by screenshot. iPhone F1, F2, F3, F4 (part), S1, S3, S4, S5 fixed; Android in the merge. The cooking bar covered the Back button in every style: fixed in code, not yet run. Trip hub looked at in five styles, light only. Screenshots in the final pass |
 
