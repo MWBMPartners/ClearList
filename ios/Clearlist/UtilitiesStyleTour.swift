@@ -306,12 +306,11 @@ private struct TourItemCard: View {
 
     private var action: InboxActionRow {
         let save = kind == "item.save"
-        let new: InboxJSON = ["id": "n1", "label": "Sole", "kind": "text", "text": "Rubber", "basis": "seen"]
-        let facts: InboxJSON = ["v": 1, "type": "ceramic tile sample", "fields": [new]]
-        let payload: InboxJSON = save
-            ? ["new_ids": ["item": "22222222-0000-4000-8000-0000000000f1"], "title": "Sage green tile", "facts": facts]
-            : ["new_ids": [:], "target": ["item": .string(target?.id.uuidString.lowercased() ?? ""), "checked": false],
-               "parts": [["part": "fields", "new": new]]]
+        let new = #"{"id":"n1","label":"Sole","kind":"text","text":"Rubber","basis":"seen"}"#
+        let item = target?.id.uuidString.lowercased() ?? ""
+        let payload = InboxFacts.json(save
+            ? #"{"new_ids":{"item":"22222222-0000-4000-8000-0000000000f1"},"title":"Sage green tile","facts":{"v":1,"type":"ceramic tile sample","fields":[\#(new)]}}"#
+            : #"{"new_ids":{},"target":{"item":"\#(item)","checked":false},"parts":[{"part":"fields","new":\#(new)}]}"#) ?? .null
         let id = UUID(uuidString: save ? "22222222-0000-4000-8000-000000000001" : "22222222-0000-4000-8000-000000000002")!
         return InboxActionRow(id: id, importID: id, kind: kind, payload: payload, state: "proposed", version: 1)
     }
