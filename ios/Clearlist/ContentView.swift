@@ -77,39 +77,38 @@ struct ContentView: View {
     var body: some View {
         // Native keeps the system tab bar; the other styles draw their own on
         // each tab's first screen (StyleTabBar, see styleTabBarVisibility).
-        TabView(selection: $selectedTab) {
-            if isV2 {
-                DashboardView(selectedTab: $selectedTab, tabs: ShellTab.v2)
-                    .tabItem { tabLabel(.home) }
-                    .tag(ShellTab.home)
-            }
-            HomeView(selectedTab: $selectedTab, tabs: ShellTab.shown(v2: isV2))
-                .tabItem { tabLabel(.lists) }
-                .tag(ShellTab.lists)
-            if isV2 {
-                GroupsHomeView(selectedTab: $selectedTab, tabs: ShellTab.v2)
-                    .tabItem { tabLabel(.groups) }
-                    .tag(ShellTab.groups)
-            } else {
-                NavigationStack {
-                    AnalyticsView()
-                        // Its rail's tab switch, where the bars stand down the side.
-                        .environment(\.styleRailTabs, StyleRailTabs(selection: $selectedTab))
-                        .styleTabBarVisibility()
-                        .safeAreaInset(edge: .bottom, spacing: 0) {
-                            if !Theme.current.usesSystemTabBar { StyleTabBar(selection: $selectedTab) }
-                        }
+        // Above the tabs, not an inset over them: an inset leaves each tab's navigation bar where it was, under the bar.
+        VStack(spacing: 0) {
+            if storeIsTemporary { TemporaryStoreBanner() }
+            if isV2 { CookingBar { cooking = CookingRequest() } }
+            TabView(selection: $selectedTab) {
+                if isV2 {
+                    DashboardView(selectedTab: $selectedTab, tabs: ShellTab.v2)
+                        .tabItem { tabLabel(.home) }
+                        .tag(ShellTab.home)
                 }
-                    .tabItem { tabLabel(.analytics) }
-                    .tag(ShellTab.analytics)
+                HomeView(selectedTab: $selectedTab, tabs: ShellTab.shown(v2: isV2))
+                    .tabItem { tabLabel(.lists) }
+                    .tag(ShellTab.lists)
+                if isV2 {
+                    GroupsHomeView(selectedTab: $selectedTab, tabs: ShellTab.v2)
+                        .tabItem { tabLabel(.groups) }
+                        .tag(ShellTab.groups)
+                } else {
+                    NavigationStack {
+                        AnalyticsView()
+                            // Its rail's tab switch, where the bars stand down the side.
+                            .environment(\.styleRailTabs, StyleRailTabs(selection: $selectedTab))
+                            .styleTabBarVisibility()
+                            .safeAreaInset(edge: .bottom, spacing: 0) {
+                                if !Theme.current.usesSystemTabBar { StyleTabBar(selection: $selectedTab) }
+                            }
+                    }
+                        .tabItem { tabLabel(.analytics) }
+                        .tag(ShellTab.analytics)
+                }
             }
-        }
-        .modifier(V2ShellModifier(isV2: isV2, selectedTab: $selectedTab, showInsights: $showInsights))
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if storeIsTemporary { TemporaryStoreBanner() }
-                if isV2 { CookingBar { cooking = CookingRequest() } }
-            }
+            .modifier(V2ShellModifier(isV2: isV2, selectedTab: $selectedTab, showInsights: $showInsights))
         }
         .cookingCover($cooking)
         .onChange(of: isV2) {

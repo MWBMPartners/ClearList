@@ -94,15 +94,14 @@ Before V2 is turned on for anyone, deploy these from Development to Production i
 
 A field exists in Development only after a debug build has saved a record that uses it. Repeat the list when a branch adds a stored field.
 
-## A staging copy
-There isn't one: V2 has run only on this Mac, against a database started inside the tests. Making one needs the owner, because a second Supabase project may cost money.
+## One project for V1 and V2
+V2 uses V1's Supabase project, functions, secrets and Anthropic key (the owner, 22 December 2026). There is no separate project, so V2 has to be safe to add while V1 is in use:
 
-1. Create a separate Supabase project, or a branch of the current one, in the same region. Never copy production data into it.
-2. Apply every migration in order (`supabase/ROLLOUT.md`), leaving out the file it says to leave out.
-3. Set its own secrets: new values, never production's. Leave out the Anthropic key until B1 is settled. AI then stays off, and everything else works.
-4. Deploy the functions from the same commit.
-5. Point a debug build of each app at it, with made-up accounts. Run journeys A to F ([ACCEPTANCE.md](ACCEPTANCE.md)).
-6. Rehearse the undo steps in `supabase/ROLLOUT.md` there, then a restore, before production.
+- **Every migration only adds.** Released V1 apps go on working on the new schema; the backend tests run V1's requests against it.
+- **Everything new is off until it is switched on**: Ask by its flag and limits, inbox destinations by their flag, V2's screens by the switch on the phone. Projects, meals, cooking and trips have access rules but no switch on the server (B18).
+- **Order:** migrations at a quiet time, then functions, then app builds. Each step needs the owner's yes (B2).
+- **To try it first with a few people:** put their accounts in the beta list and leave each flag at beta before turning anything on for everyone.
+- **What this gives up:** the undo steps and a restore can't be rehearsed on a copy of the live system. The undo steps are run by `supabase/tests/v2-rollback.test.mjs` on a database inside the tests. Check that the day's backup has finished before each push.
 
 ## What to watch
 | Question | Where | Look when |
@@ -121,7 +120,7 @@ Not measured yet: speed at the 50th and 95th percentile, how often a suggestion 
 - Before applying any V2 migration, wait for that day's backup to finish and note its time in ROLLOUT.
 - V2's migrations only add. If one goes wrong, first turn the feature off and use its undo steps. A restore loses everything written since the backup, for everyone.
 - After a restore: keep the apps' writes stopped, delete again every account and item deleted since the backup, check that the row access rules are on, then open it up. Phones hold newer data than the server at that point and will send it again.
-- **No restore has been rehearsed.** Do it on staging first.
+- **No restore has been rehearsed**, and with one project there is no safe place to do it.
 - Personal lists also live in each person's iCloud or on their Android phone. A server restore doesn't change those.
 
 ## When something goes wrong

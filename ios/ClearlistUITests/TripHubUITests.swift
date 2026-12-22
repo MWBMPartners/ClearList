@@ -23,8 +23,9 @@ final class TripHubUITests: XCTestCase {
                                "-clearlist.v2.shell", v2 ? "YES" : "NO", "-clearlist.v2.startScreen", "lists",
                                "-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedTripHub", "YES",
                                "-clearlist.uiTestSeedPlaces", "YES", "-clearlist.uiTestSeedWeather", "stub",
-                               "-clearlist.uiTestSeedTravel", "stub", "-ClearlistGallery", "trip"] + extra
+                               "-clearlist.uiTestSeedTravel", "stub"] + extra
         app.launch()
+        app.listRow("Spring tour").tap()
         return app
     }
 
@@ -85,6 +86,23 @@ final class TripHubUITests: XCTestCase {
         capture("Trip hub with a packing list", packing)
     }
 
+    /// The hub in each style, in dark mode, at the largest text size and right to left; the captures are for review.
+    @MainActor
+    func testHubInEveryStyleAndSetting() {
+        var variants = ["native", "ledger", "tint", "soft", "compact"].map { ($0, ["-ClearlistStyle", $0]) }
+        variants.append(("dark", ["-AppleInterfaceStyle", "Dark"]))
+        variants.append(("largest text", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]))
+        variants.append(("right to left", ["-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"]))
+        for (name, extra) in variants {
+            let app = launch(extra)
+            XCTAssertTrue(element(app, "trip-hub").waitForExistence(timeout: 20), name)
+            capture("Trip hub, \(name)", app)
+            app.reveal(element(app, "trip-hub-booking-British Museum"))
+            capture("Trip hub bookings, \(name)", app)
+            app.terminate()
+        }
+    }
+
     @MainActor
     func testV2OffHasNoHub() {
         let app = launch(v2: false)
@@ -116,7 +134,8 @@ final class TripHubUITests: XCTestCase {
         reveal(app, "trip-hub-stay").tap()
         let add = element(app, "stay-add-place")
         XCTAssertTrue(add.waitForExistence(timeout: 5))
-        XCTAssertFalse(element(app, "stay-compare").isEnabled, "Nothing to compare without a place to stay")
+        XCTAssertFalse(reveal(app, "stay-compare").isEnabled, "Nothing to compare without a place to stay")
+        app.reveal(add, above: true)
         add.tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))

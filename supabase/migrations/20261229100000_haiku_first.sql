@@ -2,8 +2,8 @@
 -- Sonnet 5.5 for everything becomes Haiku 5.5 to classify and extract, with no second reading. To have Sonnet 5.6 read
 -- again what Haiku isn't sure about, set model_escalate = 'claude-sonnet-5-6' (supabase/ROLLOUT.md, "Haiku").
 --
--- Deploy inbox-worker from the same release BEFORE applying this: the worker live today reads an unsure item no second
--- time either, but it hasn't been tested with Haiku as its only model.
+-- Production was moved to Haiku by hand on 22 December 2026, so there this only sets the columns' defaults. The worker
+-- live that day knows Haiku 5.5 but not Sonnet 5.6: deploy inbox-worker from this release before setting model_escalate.
 --
 -- Only a row still at its shipped values changes: models the owner has set by hand stay. No limit, cap or price changes.
 

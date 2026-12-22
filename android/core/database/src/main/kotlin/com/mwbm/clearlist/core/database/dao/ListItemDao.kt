@@ -43,6 +43,16 @@ public interface ListItemDao {
     )
     public fun observeVisibleItems(scope: String): Flow<List<ListItemEntity>>
 
+    /** The meals, and what meal plans put on lists, of the everyday lists visible to [scope]: what Home reads. */
+    @Query(
+        "SELECT list_items.* FROM list_items JOIN lists " +
+            "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
+            "WHERE $VISIBLE_TO_SCOPE AND lists.isArchived = 0 AND lists.parentListId IS NULL AND lists.isTemplate = 0 " +
+            "AND (list_items.mealJSON IS NOT NULL OR list_items.mealShoppingJSON IS NOT NULL) " +
+            "ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
+    )
+    public fun observeMealItems(scope: String): Flow<List<ListItemEntity>>
+
     /** The items of the lists [ClearListDao.observeScheduledLists] returns, in [observeVisibleItems]'s order: what reminders read. */
     @Query(
         "SELECT list_items.* FROM list_items JOIN lists " +

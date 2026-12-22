@@ -82,7 +82,7 @@ private struct TripCopyContent: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(copied == nil ? "Cancel" : "Done") { dismiss() }.accessibilityIdentifier("trip-copy-close")
+                    BarButton(copied == nil ? "Cancel" : "Done", systemImage: copied == nil ? "xmark" : "checkmark") { dismiss() }.accessibilityIdentifier("trip-copy-close")
                 }
             }
         }
@@ -110,17 +110,19 @@ private struct TripCopyContent: View {
             DatePicker("New first day", selection: $start, displayedComponents: .date)
                 .accessibilityIdentifier("trip-copy-start")
         }
-        Section("What to copy") {
+        Section {
             ForEach(Self.allParts, id: \.0) { part, title in
                 Toggle(title, isOn: Binding(get: { parts.contains(part) },
                                             set: { if $0 { parts.insert(part) } else { parts.remove(part) } }))
                     .accessibilityIdentifier("trip-copy-part-\(part)")
             }
+        } header: {
+            StyleSectionTitle(title: "What to copy")
         }
         if result.status != "ok" {
             Section { Text("This trip can't be copied from that day.").foregroundStyle(Color.warningText) }
         } else {
-            Section("The copy") {
+            Section {
                 VStack(alignment: .leading, spacing: 4) {
                     if let first = result.firstDay { Text(TripText.dayRange(first: first, last: result.lastDay)) }
                     let counts = TripCopyText.counts(result.counts)
@@ -129,6 +131,8 @@ private struct TripCopyContent: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("trip-copy-preview")
+            } header: {
+                StyleSectionTitle(title: "The copy")
             }
             if !shown.namesWithReferences.isEmpty {
                 Section {
@@ -136,13 +140,13 @@ private struct TripCopyContent: View {
                         Label(name.name, systemImage: "exclamationmark.triangle")
                     }
                 } header: {
-                    Text("Booking references in names")
+                    StyleSectionTitle(title: "Booking references in names")
                 } footer: {
                     Text("These names still hold a booking reference. Rename them in the copy.")
                 }
                 .accessibilityIdentifier("trip-copy-references")
             }
-            Section("Left behind") {
+            Section {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(result.leftOut.compactMap(TripCopyText.leftOut), id: \.self) { Text($0).appFont(size: 13) }
                     Text("Travellers, cancel-by dates and where-to-stay choices aren't copied.").appFont(size: 13)
@@ -152,6 +156,8 @@ private struct TripCopyContent: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("trip-copy-left-out")
+            } header: {
+                StyleSectionTitle(title: "Left behind")
             }
             Section {
                 Button { copy(shown) } label: {

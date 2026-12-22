@@ -83,7 +83,7 @@
 > **`20261228100000_trip_hub` is NOT applied to any database.** ClearList V2 phase 7 (branch `v2/trip-hub`, 22 December 2026):
 > a plan's cancel-by date, how many people go on a trip, and the draft of where to stay. See "Trip hub" below.
 >
-> **`20261229100000_haiku_first` is NOT applied to any database.** It moves the live inbox from Sonnet to Haiku. See "Haiku" below.
+> **`20261229100000_haiku_first` is NOT applied to any database.** Production already uses Haiku (22 December 2026); the file makes it the default. See "Haiku" below.
 >
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
@@ -2919,15 +2919,17 @@ an app that holds a cancel-by date would get `PGRST204`. Turn V2 off instead. Ev
 
 ## Haiku (`20261229100000_haiku_first`)
 
-**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 (the owner's decision that day). It
-changes which model the live Smart Inbox uses, so it needs the owner's own yes, apart from any other V2 step (B2).
+**Status: the file is NOT applied, but production already uses Haiku.** On 22 December 2026 the owner asked for V1 to move to
+Haiku. `parse-receipt` and `trip-ai` were deployed from `fix/v1-haiku` (`main` with only the model changed), and
+`clearlist_inbox_ops` was set by hand to `claude-haiku-5-5` for both roles, no escalation. The `inbox-worker` already live
+knows Haiku 5.5, so it wasn't redeployed. Applying the file later only moves the columns' defaults to match.
 
 What applying it does: `clearlist_inbox_ops` names Claude Haiku 5.5 to classify and extract, unless the owner has already
 set other models there. Nothing reads an item a second time. No limit, cap or price changes.
 
 Order:
 
-1. Deploy `inbox-worker` from this release. With the row unchanged it reads with Sonnet 5.5, as today.
+1. Deploy `inbox-worker` from this release. It goes on reading with whatever the row names.
 2. Apply the file.
 3. Share one test item to each lane. Its calls in `clearlist_ai_spend` name `claude-haiku-5-5`.
 
@@ -2951,7 +2953,7 @@ ALTER TABLE public.clearlist_inbox_ops ALTER COLUMN model_classify SET DEFAULT '
 For the newest Sonnet alone, use `'claude-sonnet-5-6'` in the first line instead.
 
 `parse-receipt` and `trip-ai` name their model in code: deploying them from this release moves them to Haiku, and
-redeploying the version before moves them back. The apps' own-key receipt reading uses Haiku from the next app build.
+redeploying `main` at `83d935562` moves them back to Sonnet 5.5. The apps' own-key receipt reading uses Haiku from the next app build.
 Evidence: `supabase/tests/haiku-first.test.mjs`, `inbox-confidence.test.mjs`, `ai-models.test.mjs`.
 
 ## Undoing the V2 migrations

@@ -137,6 +137,147 @@ import Testing
         #expect(facts.count == 1)
         #expect(facts.first?.clashes.map(\.planName) == ["Museum"] && facts.first?.clashes.first?.otherName == "Lunch")
     }
+
+    // MARK: Cancel-by, meals, projects and running low
+
+    private static let morning = Date(timeIntervalSince1970: 1_798_020_000)
+
+    private func store() throws -> ModelContext {
+        ModelContext(try ModelContainer(for: ClearList.self, PurchaseHistory.self, UserCustomItem.self,
+                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+    }
+
+    private func list(_ name: String, in context: ModelContext, items: [String] = [], type: ListType = .general,
+                      foreign: Bool = false) -> ClearList {
+        let list = ClearList(name: name, emoji: "📋", listType: type)
+        if foreign { (list.isSharedRemotely, list.sharedAccountScope) = (true, "someone-else") }
+        context.insert(list)
+        for (order, name) in items.enumerated() { add(name, to: list, order: order, in: context) }
+        return list
+    }
+
+    @discardableResult
+    private func add(_ name: String, to list: ClearList, order: Int = 0, in context: ModelContext) -> ListItem {
+        let item = ListItem(name: name, sortOrder: order)
+        context.insert(item)
+        item.list = list
+        return item
+    }
+
+    @Test func aTripsCancelByProgressAndNextStepAreCollected() throws {
+        let context = try store()
+        let trip = list("Rome", in: context, items: ["Hotel", "Flight", "Old", "Ticked"])
+        trip.layout = TripLayout.itinerary
+        trip.eventDate = Self.morning
+        let items = Dictionary(uniqueKeysWithValues: trip.items.map { ($0.name, $0) })
+        items["Hotel"]?.cancelByText = "2026-12-23 18:00 Europe/Rome assumed"
+        items["Flight"]?.cancelByText = "2026-12-23 18:00 Nowhere/Town"
+        items["Old"]?.cancelByText = "2026-12-23 Europe/Rome"
+        items["Old"]?.setCrossedOut(true, by: nil)
+        items["Ticked"]?.cancelByText = "2026-12-23 Europe/Rome"
+        items["Ticked"]?.isChecked = true
+        let foreign = list("Theirs", in: context, items: ["Secret"], foreign: true)
+        foreign.layout = TripLayout.itinerary
+        foreign.parentListID = trip.id
+        foreign.items.first?.cancelByText = "2026-12-23 Europe/Rome"
+        try context.save()
+
+        let facts = HomeFactsCollector.trips(in: [trip, foreign], accountScope: "guest", now: Self.morning)
+        #expect(facts.count == 1)
+        #expect(facts.first?.deadlines?.map(\.name) == ["Hotel"])
+        #expect(facts.first?.deadlines?.first?.cancelBy == "2026-12-23 18:00 Europe/Rome assumed")
+        #expect(facts.first?.done == 1 && facts.first?.total == 3)
+        #expect(facts.first?.step == HomeTripFact.Step(kind: "decideCancellation", name: "Hotel"))
+    }
+
+    @Test func mealsAndTheirShoppingAreCollectedFromWhatTheAccountCanSee() throws {
+        let context = try store()
+        let plan = list("Week", in: context, items: ["Soup", "Pie", "Choose"])
+        plan.layout = ProjectLayout.project
+        plan.projectType = ProjectType.mealPlan.rawValue
+        let items = Dictionary(uniqueKeysWithValues: plan.items.map { ($0.name, $0) })
+        #expect(items["Soup"]?.setMeal(PlannedMeal(date: "2026-12-23", slot: .dinner)) == true)
+        #expect(items["Pie"]?.setMeal(PlannedMeal(date: "2026-12-23", slot: .lunch)) == true)
+        items["Pie"]?.setCrossedOut(true, by: nil)
+
+        let shopping = list("Shop", in: context, items: ["Leek", "Stock", "Bread", "Own"], type: .grocery)
+        let foreign = list("Theirs", in: context, items: ["Leek"], type: .grocery, foreign: true)
+        let link = LocalProjectLink(role: .shopping, kind: .list, target: shopping.id)
+        plan.localProjectLinks = [link]
+        let other = UUID()
+        for item in shopping.items + foreign.items where item.name != "Own" {
+            let record = MealShoppingRecord(key: item.name, name: item.name, amount: nil, unit: nil,
+                                            link: (item.name == "Bread" ? other : link.id).uuidString)
+            #expect(item.setMealShopping(record))
+        }
+        shopping.items.first { $0.name == "Stock" }?.isChecked = true
+        try context.save()
+
+        #expect(HomeFactsCollector.meals(on: [plan]).map(\.name) == ["Soup"])
+        #expect(HomeFactsCollector.meals(on: [plan]).first?.slot == MealShopping.Slot.dinner.rawValue)
+        let visible = [plan, shopping, foreign].filter { $0.isVisible(in: "guest") }
+        #expect(HomeFactsCollector.mealShopping(for: [plan], in: visible, links: [:]) == [plan.id.uuidString.lowercased(): 1])
+    }
+
+    @Test func runningLowHintsAreTwoAtMostShareHomesDismissalAndFollowTheSetting() throws {
+        let context = try store()
+        let grocery = list("Groceries", in: context, items: ["Eggs"], type: .grocery)
+        _ = list("Theirs", in: context, items: ["Milk"], foreign: true)
+        for name in ["milk", "bread", "tea", "eggs"] {
+            for weeks in 1...4 {
+                let record = PurchaseHistory(itemName: name, quantity: 1, unit: "each", listName: "Groceries")
+                record.purchasedAt = Self.morning.addingTimeInterval(Double(-weeks * 7) * 86_400)
+                context.insert(record)
+            }
+        }
+        try context.save()
+        func hints(_ prefs: HomeFeedPrefs = HomeFeedPrefs(), smart: Bool = true, scope: String = "guest") -> [HomeCard] {
+            HomeFactsCollector.runningLow(on: grocery, in: context, accountScope: scope, smartSuggestions: smart, prefs: prefs,
+                                          now: Self.morning)
+        }
+        // Eggs are already on the list; another account's list doesn't count milk as waiting.
+        #expect(hints().map(\.name) == ["bread", "milk"])
+        var prefs = HomeFeedPrefs()
+        prefs.dismiss(hints()[0], now: Self.morning)
+        #expect(hints(prefs).map(\.name) == ["milk", "tea"])
+        prefs.mute(.lowStock)
+        #expect(hints(prefs).isEmpty)
+        #expect(hints(smart: false).isEmpty)
+        #expect(grocery.items.count == 1)
+    }
+
+    @Test func onlyANewAttentionCardIsNews() {
+        func feed(_ ids: [String], count: Int = 1) -> HomeFeed {
+            HomeFeed(blocks: ids.isEmpty ? [] : [.init(section: .attention, cards: ids.map {
+                HomeCard(id: $0, kind: .overdue, fingerprint: "\(count)", count: count)
+            }, more: 0)])
+        }
+        var news = HomeNews()
+        #expect(news.news(in: feed(["a"])).isEmpty)
+        #expect(news.news(in: feed(["a"], count: 2)).isEmpty)
+        #expect(news.news(in: feed(["a", "b"])).map(\.id) == ["b"])
+        #expect(news.news(in: feed([])).isEmpty)
+        #expect(news.news(in: feed(["a"])).map(\.id) == ["a"])
+    }
+
+    @Test func homeIsWorkedOutAgainWhenACancelByComesUpDueOrGoes() {
+        var facts = HomeFeedFacts()
+        var trip = HomeTripFact(id: "t", name: "t", emoji: "", accentColorHex: "", startDay: "", endDay: "", zoneID: "GMT")
+        trip.deadlines = [.init(planID: "p", name: "p", stopID: "s", cancelBy: "2026-12-30 10:00 Europe/London")]
+        facts.trips = [trip]
+        let moment = HomeFeed.moment(of: "2026-12-30 10:00 Europe/London")!
+        #expect(HomeFeed.nextChange(facts, now: Self.morning) == moment.addingTimeInterval(-HomeFeed.cancelByWindow))
+        #expect(HomeFeed.nextChange(facts, now: moment.addingTimeInterval(-3_600)) == moment)
+        #expect(HomeFeed.nextChange(facts, now: moment) == nil)
+    }
+
+    @Test func anAssumedCancelByZoneIsSaid() {
+        let british = Locale(identifier: "en_GB")
+        let now = Int(Self.morning.timeIntervalSince1970)
+        let text = TripHubText.cancelBy("2026-12-24 18:00 Europe/Rome assumed", now: now, locale: british) ?? ""
+        #expect(text.hasSuffix("18:00 (Rome time, assumed): 1 day left"), "\(text)")
+        #expect(TripHubText.cancelBy("2026-12-24 18:00 Europe/Rome", now: now, locale: british)?.contains("assumed") == false)
+    }
 }
 
 private final class HomeFeedBundleToken {}

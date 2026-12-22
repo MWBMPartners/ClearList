@@ -88,7 +88,7 @@ private struct StayContent: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(added || !unsaved ? "Close" : "Cancel") { dismiss() }.accessibilityIdentifier("stay-close")
+                    BarButton(added || !unsaved ? "Close" : "Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("stay-close")
                 }
             }
         }
@@ -209,7 +209,7 @@ private struct StayContent: View {
                 .accessibilityIdentifier("stay-add-place")
             }
         } header: {
-            Text("Places you're considering")
+            StyleSectionTitle(title: "Places you're considering")
         } footer: {
             Text("Add the hotels or areas you have in mind.")
         }
@@ -232,7 +232,7 @@ private struct StayContent: View {
                     .accessibilityIdentifier("stay-activity-\(plan.name)")
                 }
             } header: {
-                Text("Plan around")
+                StyleSectionTitle(title: "Plan around")
             } footer: {
                 Text("Only plans with a place are listed. A visit with no length counts as \(StayDraft.assumedMinutes) minutes.")
             }
@@ -245,12 +245,14 @@ private struct StayContent: View {
             Section { Text(StayText.refusal(result.refusal)).foregroundStyle(Color.warningText) }
         } else {
             ForEach(result.options ?? [], id: \.stays) { option in
-                Section(StayText.bases(option.stays)) {
+                Section {
                     if let plan = option.plan {
                         optionRows(plan, option.stays, result, draft, trip)
                     } else {
                         Text(StayText.unavailable(option.unavailable)).appFont(size: 13).foregroundStyle(.secondary)
                     }
+                } header: {
+                    StyleSectionTitle(title: StayText.bases(option.stays))
                 }
             }
         }
@@ -309,7 +311,7 @@ private struct StayContent: View {
             }
             if let message { Label(message, systemImage: "checkmark.circle.fill").appFont(size: 13) }
         } header: {
-            Text("Your choice")
+            StyleSectionTitle(title: "Your choice")
         }
     }
 
@@ -341,7 +343,7 @@ private struct StayContent: View {
                 .accessibilityIdentifier("stay-add-to-trip")
             }
         } header: {
-            Text("What will be added")
+            StyleSectionTitle(title: "What will be added")
         }
     }
 
@@ -412,8 +414,11 @@ private struct StayContent: View {
     private func compare() async {
         comparing = true
         errorText = nil
+        let started = draft
         let found = await planned()
         comparing = false
+        // Changed while it was worked out: the outcome is about another draft.
+        guard draft == started else { return }
         result = found
         if let found, found.status == "ok" { AccessibilityNotification.Announcement("Options compared").post() }
     }
@@ -438,6 +443,7 @@ private struct StayContent: View {
         guard let draft else { return }
         var found = result
         if found == nil { found = await planned() }
+        guard self.draft == draft else { return }
         let trip = self.trip
         let option = found?.options?.compactMap(\.plan).first { draft.choosing($0, trip).stays == draft.stays }
         var days: [String: String] = [:]

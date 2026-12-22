@@ -5,11 +5,13 @@
 ## Now
 **22 Dec, 10:30.** Phase 1 is done on both phones. Servers and storage for phases 2 to 7 are merged, all off. Finished and waiting to merge: Ask (both phones), recipes (both), cooking on Android, inbox destinations on Android. In their last tests: inbox destinations on iPhone, trips (both), the Home gaps (G2).
 
-**Owner's decisions, 22 Dec.** (1) Haiku reads everything for now, with the newest Haiku and Sonnet only. Sonnet's second reading is built and off; it may later be kept only for planning something with a group. See [MODEL_EVALUATION.md](MODEL_EVALUATION.md). The live app still uses Sonnet 5.5 until the owner approves a deployment. (2) Every page on both phones must match all five styles: package G14.
+**Owner's decisions, 22 Dec.** (1) Haiku reads everything for now, with the newest Haiku and Sonnet only. Sonnet's second reading is built and off; it may later be kept only for planning something with a group. See [MODEL_EVALUATION.md](MODEL_EVALUATION.md). **The live app moved to Haiku the same day, at the owner's request:** `parse-receipt` and `trip-ai` were deployed from `fix/v1-haiku` (`main` with only the model changed), and the inbox's ops row names Haiku. (1a) V2 shares V1's one Supabase project and must work beside V1: there is no separate project. (2) Every page on both phones must match all five styles: package G14.
 
 Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 is the next free one. The full backend suite has 2,250 tests. With the Haiku change 2,247 passed and three needed updating for it; those three files then passed. The Deno check passes (22 Dec, 10:30).
 
 iPhone on the merged projects branch (before the trip hub): 2,524 of 2,528 unit tests passed in the full run. The four that failed measure elapsed time and ran while the Mac was overloaded (load up to 88); their four suites passed alone, 70 of 70 in 0.9 seconds. 14 of 14 UI tests passed (`ProjectUITests`, `V2ShellUITests`, `CrossOutUITests`).
+
+**How we test now (the owner, 22 Dec, 10:35):** code first. Each branch gets a compile and its quick unit tests, once. UI tests, screenshots in every style, full lint and full suites run once, together, after every branch is merged, then only what failed is rerun. Estimate given at 10:41: ready to test about 21:00 on 22 Dec, range 19:00 to 01:00.
 
 ## What the audit against the brief found (22 Dec, 09:14)
 Every line of BRIEF.md was checked against the code and the running branches: [audit/brief-gaps.md](audit/brief-gaps.md). Of 320 lines, 190 are done, 66 partly, 41 missing, 15 blocked and 8 deliberately different. Many "done" rows were judged from this file and not reopened (marked † there). The unblocked ones, as packages:
@@ -17,19 +19,19 @@ Every line of BRIEF.md was checked against the code and the running branches: [a
 | Package | What | Waits for | State |
 | --- | --- | --- | --- |
 | G1 | A cancel-by date and a changed booking, end to end. Today neither can appear: `BookingChangeSheet` is the only writer of `cancelByText` and `bookingSaid`, and it opens only when `bookingSaid` is already set. The inbox reads `cancel_by` and drops it. Needed: the inbox writes both to the plan, a changed confirmation opens the sheet, a field to type the date, a reminder; also a missing travel leg and arrival against check-in | Inbox and trips on both phones | Not started |
-| G2 | Home: a cancel-by card, today's meals, projects without a date and meal plans, next step and progress, tasks nobody has taken, tomorrow's meal; "may be running low" on a grocery list | - | Running, `v2/home-gaps` |
-| G3 | Recipes: Start cooking from the recipe and plan pages, what is probably at home, reusing an ingredient, price estimates, Ask's recipe and meal-plan cards, reusing a recipe on Home | Recipes and cooking on both phones, Ask | Not started |
-| G4 | Ask: from a list or project, a shortcut, dictation, suggestions for the screen, a follow-up, a check for off-topic questions before a paid call; moving a booking into a trip | Ask on both phones | Not started |
-| G5 | Review project: a dinner party's menu, shopping, preparation, budget and who does what, saved together or not at all | G3, G4 | Not started |
-| G6 | Where to stay: a map, typed journey times, check-in and check-out, minimum stay, mobility, transport, opening hours | Trips on both phones | Not started |
-| G7 | Groups and Insights: colour, rename, archive and leave from Groups; View insights on the budget card; insights in search; a microphone on Home's quick add | Ask on both phones (quick add) | Not started |
+| G2 | Home: a cancel-by card, today's meals, projects without a date and meal plans, next step and progress, tasks nobody has taken, tomorrow's meal; "may be running low" on a grocery list | - | Merged on both phones 22 Dec. Not yet built together with the other branches |
+| G3 | Recipes: Start cooking from the recipe and plan pages, what is probably at home, reusing an ingredient, price estimates, Ask's recipe and meal-plan cards, reusing a recipe on Home | Recipes and cooking on both phones, Ask | Running, iPhone: `v2/g3-recipes-ios` (with G9) |
+| G4 | Ask: from a list or project, a shortcut, dictation, suggestions for the screen, a follow-up, a check for off-topic questions before a paid call; moving a booking into a trip | Ask on both phones | Running, iPhone: `v2/g4-ask-ios` (with G5) |
+| G5 | Review project: a dinner party's menu, shopping, preparation, budget and who does what, saved together or not at all | G3, G4 | Running with G4 |
+| G6 | Where to stay: a map, typed journey times, check-in and check-out, minimum stay, mobility, transport, opening hours | Trips on both phones | Running, iPhone: `v2/trips-ios` |
+| G7 | Groups and Insights: colour, rename, archive and leave from Groups; View insights on the budget card; insights in search; a microphone on Home's quick add | Ask on both phones (quick add) | Running, iPhone: `v2/g7-groups-ios` (with G12) |
 | G8 | Smart Inbox: the words a suggestion is based on, "Added to … · Undo" outside the inbox, learned places and the weekly card, turning learned automation off | Inbox on both phones | Not started |
-| G9 | Native: Show today and Open a list as intents, timer control, the current cooking step on the Watch and widget | Cooking on both phones | Not started |
+| G9 | Native: Show today and Open a list as intents, timer control, the current cooking step on the Watch and widget | Cooking on both phones | Running with G3 |
 | G10 | Costs: the £1.99 simulation, spread of cost at 40 to 1,000 uses, proposed limits, fair-use wording | - | Done: [MODEL_EVALUATION.md](MODEL_EVALUATION.md), "What it would cost at £1.99". 8 of 8 tests |
-| G11 | Measures of speed, success and corrections for live AI use | - | Not started |
-| G12 | Tests: an interrupted upgrade, a restore, queued changes after leaving a project; export of recipes, projects and meals | Recipes on both phones | Not started |
+| G11 | Measures of speed, success and corrections for live AI use | - | Running, backend: `v2/g11-ai-measures` |
+| G12 | Tests: an interrupted upgrade, a restore, queued changes after leaving a project; export of recipes, projects and meals | Recipes on both phones | Running with G7 |
 | G13 | Records: incident response, backup and recovery, staging, retention, findings, owner review, acceptance by journey | - | Written 22 Dec: OPERATIONS, SECURITY_PRIVACY and ACCEPTANCE. Journeys to be filled in as they are run |
-| G14 | Every V2 page in all five styles (Native, Ledger, Tint, Soft, Compact), light and dark, on both phones: rows added to [STYLE_COVERAGE.md](../STYLE_COVERAGE.md) with a screenshot looked at for each, and what doesn't match fixed | All screens merged | Not started |
+| G14 | Every V2 page in all five styles (Native, Ledger, Tint, Soft, Compact), light and dark, on both phones: rows added to [STYLE_COVERAGE.md](../STYLE_COVERAGE.md) with a screenshot looked at for each, and what doesn't match fixed | All screens merged | Code audit done 22 Dec: 12 certain faults, 6 to settle by screenshot. iPhone F1, F2, F3, F4 (part), S1, S3, S4, S5 fixed; Android in the merge. The cooking bar covered the Back button in every style: fixed in code, not yet run. Trip hub looked at in five styles, light only. Screenshots in the final pass |
 
 Questions this raised for the owner are B17 to B19 in [BLOCKERS.md](BLOCKERS.md).
 

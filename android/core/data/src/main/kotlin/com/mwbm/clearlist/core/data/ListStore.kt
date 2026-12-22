@@ -63,6 +63,12 @@ public interface ListStore {
      */
     public fun tripTrees(scope: String): Flow<List<TripTreeRows>> = flowOf(emptyList())
 
+    /**
+     * What Home reads meals from: the everyday lists [scope] sees, and their items that hold a meal or what a meal plan put
+     * there. A default, so the stores the tests fake need not change.
+     */
+    public fun mealRows(scope: String): Flow<MealRows> = flowOf(MealRows())
+
     /** The household's "you" (iOS `householdMe`, the first current-user member): personal-list items are given to that name. */
     public fun householdMeName(): Flow<String?>
 
@@ -186,6 +192,12 @@ public interface CustomEmojiStore {
     /** Forgets every emoji chosen for [itemName]. */
     public suspend fun remove(itemName: String)
 }
+
+/** The everyday lists and their meal items, by list id ([ListStore.mealRows]). */
+public data class MealRows(
+    val lists: List<ClearList> = emptyList(),
+    val items: Map<UUID, List<ListItem>> = emptyMap(),
+)
 
 /** One trip's lists (the root and every stop) and the plans of each, by list id ([ListStore.tripTrees]). */
 public data class TripTreeRows(

@@ -11,11 +11,15 @@
 //  device-side write is covered by the unit tests, not here). Without the argument nothing in the inbox changes:
 //  the toolbar icon stays hidden.
 //
+//  With `-clearlist.uiTestSeedDestinations YES` as well (and ClearList V2 on), it holds instead a concert and a
+//  two-night stay, answers `inbox_state_v2` and the choice calls (§15), and puts a list "Days Out" on the device.
+//
 //  The store runs as the account `uitest-inbox`; nothing is read from or written to the real inbox cache.
 //
 
 #if DEBUG
 import Foundation
+import SwiftData
 
 enum UITestInboxSeed {
     static let launchKey = "clearlist.uiTestSeedInbox"
@@ -27,6 +31,55 @@ enum UITestInboxSeed {
     static let receiptAction = UUID(uuidString: "11111111-0000-4000-8000-0000000000a2")!
 
     static var isActive: Bool { UserDefaults.standard.bool(forKey: launchKey) }
+    static var choosing: Bool { UserDefaults.standard.bool(forKey: "clearlist.uiTestSeedDestinations") }
+
+    static let concertImport = UUID(uuidString: "11111111-0000-4000-8000-000000000003")!
+    static let concertAction = UUID(uuidString: "11111111-0000-4000-8000-0000000000a3")!
+    static let stayImport = UUID(uuidString: "11111111-0000-4000-8000-000000000004")!
+    static let stayAction = UUID(uuidString: "11111111-0000-4000-8000-0000000000a4")!
+    static let daysOut = UUID(uuidString: "33333333-0000-4000-8000-000000000001")!
+    private static let concertPlan = "22222222-0000-4000-8000-000000000031"
+    private static let stayPlan = "22222222-0000-4000-8000-000000000041"
+    private static let stayTrip = "22222222-0000-4000-8000-000000000042"
+
+    /// A clean list to save to, and nothing left from an earlier run.
+    @MainActor static func seedPlaces(_ context: ModelContext) {
+        for id in [concertPlan, stayPlan].compactMap(UUID.init(uuidString:)) {
+            for item in (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id }))) ?? [] { context.delete(item) }
+        }
+        for id in [daysOut, UUID(uuidString: stayTrip)!] {
+            for list in (try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id }))) ?? [] { context.delete(list) }
+        }
+        let list = ClearList(name: "Days Out", emoji: "🎟️")
+        list.id = daysOut
+        context.insert(list)
+        for operation in (try? context.fetch(FetchDescriptor<AppliedInboxOperation>())) ?? []
+        where operation.accountScope == InboxApplier.markerScope(scope) { context.delete(operation) }
+        try? context.save()
+        InboxChoiceJournal.removeAll(scope: scope, defaults: .standard)
+        InboxLearningStore.removeAll(scope: scope, defaults: .standard)
+        InboxAppliedLedger.removeAll(scope: scope, defaults: .standard)
+    }
+
+    fileprivate static func bookings() -> [(importID: UUID, actionID: UUID, title: String, payload: [String: Any], apply: [String: Any], details: [String: Any])] {
+        let concert: [String: Any] = ["kind": "event", "title": "The Lanterns", "starts_at": "2027-03-12T19:30:00+00:00", "place": "Town Hall"]
+        let stay: [String: Any] = ["kind": "hotel", "title": "Harbour Hotel", "start_date": "2027-04-02", "end_date": "2027-04-04", "place": "Whitby"]
+        let stayPayload: [String: Any] = ["new_ids": ["plans": [stayPlan], "trip": stayTrip], "new_trip": ["title": "Whitby"], "plans": [stay]]
+        return [
+            (concertImport, concertAction, "The Lanterns tickets",
+             ["new_ids": ["plans": [concertPlan]], "plans": [concert]],
+             ["kind": "event.create", "payload": ["new_ids": ["events": [concertPlan]], "events": [concert]]],
+             ["type": "event", "subtype": "concert", "provider": "ticketmaster", "provider_claimed": true,
+              "shape": ["input": ["type": "concert", "title": "The Lanterns", "start": ["date": "2027-03-12", "time": "19:30", "zone": "Europe/London"]],
+                        "result": ["decision": "event", "reason": "shortItem", "problems": [] as [String]]],
+              "facts": [["plan": concertPlan, "type": "concert", "title": "The Lanterns", "startDate": "2027-03-12", "startTime": "19:30", "startZone": "Europe/London"]]]),
+            (stayImport, stayAction, "Harbour Hotel booking", stayPayload, ["kind": "trip.add_plans", "payload": stayPayload],
+             ["type": "travel", "subtype": "hotel",
+              "shape": ["input": ["type": "hotel", "title": "Harbour Hotel", "start": ["date": "2027-04-02"], "end": ["date": "2027-04-04"], "place": ["city": "Whitby"]],
+                        "result": ["decision": "newTrip", "reason": "multiDay", "problems": [] as [String]]],
+              "facts": [] as [Any]]),
+        ]
+    }
 
     /// Cache and server for this launch.
     @MainActor static let server = FakeInboxServer()
@@ -45,6 +98,19 @@ final class FakeInboxServer: InboxTransport {
     private var actions: [UUID: [String: Any]] = [:]
 
     init() {
+        if UITestInboxSeed.choosing {
+            for (index, booking) in UITestInboxSeed.bookings().enumerated() {
+                let now = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-300 * Double(index + 1)))
+                imports[booking.importID] = ["id": booking.importID.uuidString.lowercased(), "channel": "ios_share", "kind": "file",
+                                             "status": "needs_review", "source": ["title": booking.title], "captured_at": now,
+                                             "created_at": now, "details": booking.details]
+                actions[booking.actionID] = ["id": booking.actionID.uuidString.lowercased(),
+                                             "import_id": booking.importID.uuidString.lowercased(), "ordinal": 0,
+                                             "kind": "trip.add_plans", "payload": booking.payload, "apply": booking.apply,
+                                             "policy": "review", "state": "proposed", "version": 1, "created_at": now]
+            }
+            return
+        }
         // The link arrived five minutes ago and the receipt ten, so the sheet lists the link first.
         func add(_ importID: UUID, _ actionID: UUID, minutes: Double, kind: String, channel: String, title: String, payload: [String: Any]) {
             let now = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-60 * minutes))
@@ -74,6 +140,7 @@ final class FakeInboxServer: InboxTransport {
     }
 
     func rpc(_ name: String, _ body: [String: Any]) async throws -> (status: Int, data: Data) {
+        if UITestInboxSeed.choosing, let reply = choiceCall(name, body) { return reply }
         switch name {
         case "inbox_state":
             return json(["cursor": "1", "more": false, "unresolved": unresolved, "counts": [:] as [String: Int],
@@ -114,6 +181,47 @@ final class FakeInboxServer: InboxTransport {
                                   "explanation": "You said to always file this. You still confirm each one while automatic filing is off."]])
         default:
             return refusal("invalid_request")
+        }
+    }
+
+    private func choiceCall(_ name: String, _ body: [String: Any]) -> (status: Int, data: Data)? {
+        let id = (body["p_action"] as? String).flatMap(UUID.init(uuidString:))
+        switch name {
+        case "inbox_state_v2":
+            return json(["cursor": "1", "more": false, "unresolved": unresolved, "counts": [:] as [String: Int],
+                         "imports": Array(imports.values), "actions": Array(actions.values), "v": 2, "destinations": true])
+        case "inbox_autonomy":
+            return json(["event", "travel"].map { ["type": $0, "level": NSNull(), "can_file": $0 == "travel"] as [String: Any] })
+        case "inbox_choose":
+            guard let id, var action = actions[id] else { return refusal("not_found") }
+            var destination = body["p_destination"] as? [String: Any] ?? [:]
+            destination["shared"] = false
+            action["destination"] = destination
+            action["state"] = "applying"
+            action["claim_device"] = body["p_device"]
+            action["version"] = (action["version"] as? Int ?? 1) + 1
+            actions[id] = action
+            return reply(id)
+        case "inbox_ack_choice":
+            guard let id, var action = actions[id], var destination = action["destination"] as? [String: Any] else { return refusal("not_chosen") }
+            let calendar = body["p_calendar"] as? String
+            if calendar == "cancelled", destination["kind"] is NSNull {
+                action["asked_again"] = destination.merging(["reason": "cancelled"]) { _, new in new }
+                action["destination"] = NSNull()
+                action["state"] = "proposed"
+                action["version"] = (action["version"] as? Int ?? 1) + 1
+                actions[id] = action
+                return reply(id)
+            }
+            if let calendar { destination["calendar_outcome"] = calendar }
+            action["destination"] = destination
+            if let applied = body["p_applied"] { action["applied_ids"] = applied }
+            action["state"] = "applied"
+            actions[id] = action
+            settle(action, import: "filed")
+            return reply(id)
+        default:
+            return nil
         }
     }
 

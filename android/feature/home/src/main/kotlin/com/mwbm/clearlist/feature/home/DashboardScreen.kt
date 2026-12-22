@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -88,6 +89,7 @@ import com.mwbm.clearlist.core.featureslogic.HomeCard
 import com.mwbm.clearlist.core.featureslogic.HomeCardKind
 import com.mwbm.clearlist.core.featureslogic.HomeFeed
 import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
+import com.mwbm.clearlist.core.featureslogic.HomeNews
 import com.mwbm.clearlist.core.featureslogic.HomeSection
 import com.mwbm.clearlist.core.featureslogic.WidgetTimelines
 import kotlinx.coroutines.delay
@@ -127,12 +129,18 @@ public fun DashboardScreen(
     // The next plan and midnight change Home without a save.
     LaunchedEffect(state.now, state.facts) {
         val zone = ZoneId.systemDefault()
-        val next = WidgetTimelines.todayDates(state.facts.nowNext, state.now, zone).firstOrNull { it > state.now }
+        val next =
+            listOfNotNull(
+                WidgetTimelines.todayDates(state.facts.nowNext, state.now, zone).firstOrNull { it > state.now },
+                HomeFeed.nextChange(state.facts, state.now),
+            ).minOrNull()
         if (state.loaded && next != null) {
             delay(Duration.between(state.now, next).toMillis().coerceAtLeast(MIN_WAIT))
             viewModel.refresh()
         }
     }
+    AnnounceNewAttention(state)
+    var added by remember { mutableStateOf<AddedNote?>(null) }
     var customising by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val haptics = rememberClearlistHaptics()
@@ -224,6 +232,26 @@ public fun DashboardScreen(
 
 private const val MIN_WAIT = 1_000L
 
+private val URGENT = setOf(HomeCardKind.CANCEL_BY, HomeCardKind.CLASH, HomeCardKind.OVERDUE, HomeCardKind.OVER_BUDGET)
+
+/** Says a Needs attention card that appears while Home is open (BRIEF §6): not the first load, not a changed card. */
+@Composable
+private fun AnnounceNewAttention(state: DashboardState) {
+    val news = remember { HomeNews() }
+    var new by remember { mutableStateOf(emptyList<HomeCard>()) }
+    LaunchedEffect(state) {
+        if (state.loaded) new = news.news(HomeFeed.make(state.facts, state.prefs, state.now, ZoneId.systemDefault(), limited = false))
+    }
+    if (new.isEmpty()) return
+    val titles = new.map { cardTitle(it) }.joinToString(", ")
+    val words = stringResource(R.string.dashboard_new_attention, titles)
+    val view = LocalView.current
+    LaunchedEffect(new) {
+        @Suppress("DEPRECATION")
+        view.announceForAccessibility(words)
+    }
+}
+
 /** iOS's accessibility sizes: from here a row's parts stack, and nothing is cut to a number of lines. */
 private const val LARGE_TEXT = 1.5f
 
@@ -232,6 +260,10 @@ private fun largeText(): Boolean = LocalDensity.current.fontScale >= LARGE_TEXT
 
 @Composable
 private fun cardLines(): Int = if (largeText()) Int.MAX_VALUE else 2
+
+/** A plan's next step is its own line. */
+@Composable
+private fun detailLines(): Int = if (largeText()) Int.MAX_VALUE else 3
 
 private fun uuidOrNull(text: String): UUID? =
     try {
@@ -528,7 +560,7 @@ private fun CardRow(
     val detail = cardDetail(card, state.now)
     val time = cardTime(card)
     var menuOpen by remember { mutableStateOf(false) }
-    val urgent = card.kind == HomeCardKind.CLASH || card.kind == HomeCardKind.OVERDUE || card.kind == HomeCardKind.OVER_BUDGET
+    val urgent = card.kind in URGENT
     val dismiss = stringResource(R.string.dashboard_dismiss)
     val snooze = stringResource(R.string.dashboard_snooze)
     val mute = stringResource(R.string.dashboard_mute, kindName(card.kind))
@@ -600,7 +632,7 @@ private fun CardRow(
         if (detail.isNotEmpty() || time != null) {
             val parts: @Composable () -> Unit = {
                 time?.let { BasicText(it, style = appText(13f, colors.textSecondary)) }
-                BasicText(detail, style = appText(13f, colors.textSecondary), maxLines = cardLines(), overflow = TextOverflow.Ellipsis)
+                BasicText(detail, style = appText(13f, colors.textSecondary), maxLines = detailLines(), overflow = TextOverflow.Ellipsis)
             }
             if (large) Column { parts() } else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { parts() }
         }

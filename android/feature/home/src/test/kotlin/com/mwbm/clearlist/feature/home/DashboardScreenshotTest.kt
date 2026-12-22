@@ -8,6 +8,13 @@ import com.mwbm.clearlist.core.featureslogic.HomeStockFact
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
+import com.mwbm.clearlist.core.featureslogic.HomeMealFact
+import com.mwbm.clearlist.core.featureslogic.HomeTripFact
+import com.mwbm.clearlist.core.featureslogic.WidgetItemSnapshot
+import org.junit.Assume.assumeTrue
+import java.time.Instant
+import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
+import com.mwbm.clearlist.core.featureslogic.HomeSection
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -82,6 +89,81 @@ class DashboardScreenshotTest(
         }
         compose.mainClock.advanceTimeBy(2_000)
         compose.captureRoot("src/test/screenshots/dashboard/home-${style.raw}-${if (dark) "dark" else "light"}.png")
+    }
+
+    /** The cancel-by, unassigned, meal and plan cards (home-new-<mode>.png), in one style: they use the card every kind does. */
+    @Test
+    fun newCards() {
+        assumeTrue(style == ClearlistStyle.entries.first())
+        val now = Instant.parse("2026-12-23T10:00:00Z")
+        val due =
+            WidgetItemSnapshot(
+                id = "i",
+                name = "Book the van",
+                emoji = "",
+                quantity = 1.0,
+                unit = "each",
+                isChecked = false,
+                dueAt = now.plus(Duration.ofDays(1)),
+            )
+        val project =
+            WidgetListSnapshot(
+                id = "p",
+                name = "Garden",
+                emoji = "🌱",
+                accentColorHex = "#2F855A",
+                isPinned = false,
+                items = listOf(due),
+                canAdd = true,
+                isShared = true,
+                isProject = true,
+            )
+        val facts =
+            HomeFeedFacts(
+                lists =
+                    listOf(
+                        project,
+                        project.copy(id = "w", name = "This week", emoji = "🍲", items = emptyList(), isShared = false),
+                    ),
+                trips =
+                    listOf(
+                        HomeTripFact(
+                            id = "t",
+                            name = "Rome",
+                            emoji = "✈️",
+                            accentColorHex = "#2B6CB0",
+                            startDay = "2027-01-04",
+                            endDay = "2027-01-08",
+                            zoneID = "Europe/Rome",
+                            deadlines =
+                                listOf(HomeTripFact.Deadline("h", "Hotel", "t", "2026-12-24 09:00 Europe/Rome assumed")),
+                            done = 2,
+                            total = 5,
+                            step = HomeTripFact.Step("decideCancellation", "Hotel"),
+                        ),
+                    ),
+                meals =
+                    listOf(
+                        HomeMealFact("w", "m1", "Curry", "2026-12-23", 2),
+                        HomeMealFact("w", "m2", "Soup", "2026-12-24", 1),
+                    ),
+                mealShopping = mapOf("w" to 3),
+            )
+        compose.setContentForCapture {
+            ClearlistTheme(style = style, darkMode = dark) {
+                DashboardFrame(
+                    // The sample lists aren't the facts' lists, so the recent rows are left out.
+                    DashboardState(facts, HomeFeedPrefs().show(HomeSection.PINNED, false), now = now, loaded = true),
+                    HomeSamples.state(),
+                    DashboardActions(),
+                    quickAdd = null,
+                    tabBar = {},
+                    zone = ZoneId.of("Europe/London"),
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.captureRoot("src/test/screenshots/dashboard/home-new-${if (dark) "dark" else "light"}.png")
     }
 
     companion object {

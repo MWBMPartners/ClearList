@@ -4,8 +4,8 @@ None of these stops Phases 1 to 3. Unblocked work continues around them.
 
 | ID | Needed from the owner | What it affects | What happens meanwhile |
 | --- | --- | --- | --- |
-| B1 | Approval and a spend cap for live model tests (£2 suggested, made-up documents only), and a test project to run them in | Model comparison, any claim about accuracy or cost, silent filing | Mock providers and made-up data. No accuracy is claimed |
-| B2 | Approval for each production deployment | Every backend change, including moving the live inbox to Haiku | Migrations and functions are tested locally only |
+| B1 | Approval and a spend cap for live model tests (£2 suggested, made-up documents only) | Model comparison, any claim about accuracy or cost, silent filing | Mock providers and made-up data. No accuracy is claimed |
+| B2 | Approval for each production deployment | Every backend change. The move to Haiku is approved and live (22 December) | Migrations and functions are tested locally only |
 | B3 | A yes or no on OpenAI, even for made-up test data | The Luna and Terra comparison | The adapter interface allows it; no OpenAI code is called |
 | B4 | Keep or retire "use your own Anthropic key" | The brief wants no direct calls from the app; V1 has this feature | V1 unchanged. V2 features don't use it |
 | B5 | Physical iPhone, Watch and Android testing | Share sheet, Siri, notifications, timers | Simulator and emulator results only, labelled as such |

@@ -52,6 +52,7 @@ struct DashboardView: View {
     @State private var launchInboxScanner = false
     /// The list the inbox sheet asked for, opened once the sheet has gone.
     @State private var listAfterInbox: UUID?
+    @State private var news = HomeNews()
 
     private var accountScope: String { SupabaseManager.shared.accountLease.scope }
     private var feed: HomeFeed { HomeFeed.make(facts, prefs: HomeFeedStore.shared.prefs, now: now) }
@@ -100,14 +101,15 @@ struct DashboardView: View {
         }
         .onChange(of: scenePhase) { if scenePhase == .active { Task { await ask.refresh() } } }
         .onAppear { isOnScreen = true; refresh() }
-        .onDisappear { isOnScreen = false }
+        .onDisappear { isOnScreen = false; news = HomeNews() }
         .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
         .onChange(of: InboxStore.shared.unresolvedCount) { scheduleRefresh() }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { _ in scheduleRefresh() }
         // The next plan, midnight and a snooze ending all change Home without a save.
         .task(id: now) {
-            let next = WidgetTimelines.todayDates(nowNext: facts.nowNext, now: now).first { $0 > now }
-            guard let next else { return }
+            let dates = [WidgetTimelines.todayDates(nowNext: facts.nowNext, now: now).first { $0 > now },
+                         HomeFeed.nextChange(facts, now: now)]
+            guard let next = dates.compactMap({ $0 }).min() else { return }
             try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSince(.now))))
             if !Task.isCancelled { refresh() }
         }
@@ -122,6 +124,14 @@ struct DashboardView: View {
         facts = HomeFactsCollector.collect(in: modelContext, accountScope: accountScope, preferredGroceryID: nativeGroceryListID,
                                            smartSuggestions: smartSuggestions, now: now)
         hasLoaded = true
+        announceNews()
+    }
+
+    /// Says a Needs attention card that has appeared while Home is open.
+    private func announceNews() {
+        let new = news.news(in: HomeFeed.make(facts, prefs: HomeFeedStore.shared.prefs, now: now, limited: false))
+        guard !new.isEmpty else { return }
+        AccessibilityNotification.Announcement("Needs attention: \(new.map(HomeCardText.title).joined(separator: ", "))").post()
     }
 
     /// Saves come in bursts (sync, a shopping trip): Home settles once they stop, so cards don't jump about.
@@ -389,9 +399,7 @@ struct DashboardView: View {
                 StyleIconButton(systemName: "tray", label: InboxSheetModel.buttonLabel) { showInbox = true }
             }
         }
-        .accessibilityValue(InboxSheetModel.buttonValue(unresolved: unresolved) ?? "")
-        .accessibilityIdentifier("inbox-button")
-        .overlay(alignment: .topTrailing) { InboxBadge(count: unresolved) }
+        .inboxCount(unresolved, native: theme.style == .native)
     }
 
     private func settingsButton(_ theme: Theme) -> some View {
@@ -449,7 +457,7 @@ private struct HomeCardRow: View {
                         if !detail.isEmpty {
                             HStack(spacing: 4) {
                                 if card.kind == .nextPlan, let date = card.date { Text(date, style: .time) }
-                                Text(detail).lineLimit(2)
+                                Text(detail).lineLimit(3)
                             }
                             .appFont(size: 13)
                             .foregroundStyle(theme.textSecondary)
@@ -494,7 +502,7 @@ private struct HomeCardRow: View {
         .padding(.leading, 14)
     }
 
-    private var isUrgent: Bool { card.kind == .clash || card.kind == .overdue || card.kind == .overBudget }
+    private var isUrgent: Bool { card.kind == .cancelBy || card.kind == .clash || card.kind == .overdue || card.kind == .overBudget }
 }
 
 // MARK: - Customise Home
@@ -515,14 +523,14 @@ struct CustomiseHomeSheet: View {
                         .accessibilityIdentifier("customise-\(section.rawValue)")
                     }
                 } header: {
-                    Text("Show on Home")
+                    StyleSectionTitle(title: "Show on Home")
                 } footer: {
                     Text("Home is worked out on this device from your own lists. It doesn't use AI.")
                 }
                 .styledRow()
                 let muted = HomeCardKind.allCases.filter { store.prefs.mutedKinds.contains($0) }
                 if !muted.isEmpty {
-                    Section("Stopped") {
+                    Section {
                         ForEach(muted, id: \.self) { kind in
                             Button { store.change { $0.mutedKinds.remove(kind) } } label: {
                                 LabeledContent(kind.name) { Text("Show Again").foregroundStyle(Theme.current.accent) }
@@ -530,6 +538,8 @@ struct CustomiseHomeSheet: View {
                             .buttonStyle(.plain)
                             .frame(minHeight: 44)
                         }
+                    } header: {
+                        StyleSectionTitle(title: "Stopped")
                     }
                     .styledRow()
                 }

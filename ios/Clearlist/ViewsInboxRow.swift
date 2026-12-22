@@ -40,6 +40,13 @@ enum InboxDestination {
         func item(_ id: UUID) -> ListItem? {
             (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })))?.first
         }
+        // A chosen place is what opens; the trip the server proposed only when that new trip was the choice.
+        if let chosen = action.chosen, chosen.kind != "newTrip" {
+            guard chosen.kind != nil, let id = chosen.id.flatMap(UUID.init(uuidString:)),
+                  let list = (try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id })))?.first
+            else { return nil }
+            return .list(list.treeRootID)
+        }
         switch action.kind {
         case "trip.add_plans":
             if let trip = uuid(ids?["trip"]) {
@@ -82,6 +89,8 @@ struct InboxRowView: View {
     let openList: (UUID) -> Void
     let openReceipt: (Receipt) -> Void
     var openRecipe: (Recipe) -> Void = { _ in }
+    /// Shows the calendar's editor for a chosen action (the sheet owns it: the row moves when it is filed).
+    var showCalendar: (UUID, [CalendarDraft]) -> Void = { _, _ in }
 
     @Environment(\.modelContext) private var modelContext
     @State private var original: InboxOriginalFile?
@@ -235,24 +244,34 @@ struct InboxRowView: View {
     @ViewBuilder
     private func proposalCard(_ action: InboxActionRow) -> some View {
         let id = action.id.uuidString.lowercased()
+        let choosing = store.canChoose && action.takesDestination && action.state == "proposed"
         VStack(alignment: .leading, spacing: 8) {
-            Label(InboxSheetModel.destination(action), systemImage: icon(for: action.kind))
-                .appFont(size: 15)
-                .fixedSize(horizontal: false, vertical: true)
+            // Where it goes is the chooser's to say, or the choice's.
+            if !choosing && action.chosen == nil {
+                Label(InboxSheetModel.destination(action), systemImage: icon(for: action.kind))
+                    .appFont(size: 15)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if InboxActionKind(rawValue: action.kind)?.isReconciling == true { InboxReconcileDetail(action: action, id: id) }
             else { fieldList(action, id: id) }
             flagNotes(action, id: id)
-            if let ruleNote = InboxRulesText.ruleNote(action) {
+            // The chooser shows one reason, which may be this note.
+            if !choosing, let ruleNote = InboxRulesText.ruleNote(action) {
                 Text(ruleNote)
                     .appFont(size: 13)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("inbox-rules-note-\(id)")
             }
+            if let destination = action.chosen, action.state != "proposed" {
+                InboxChosenView(action: action, destination: destination, store: store, working: $working,
+                                showCalendar: showCalendar, finished: { finish($0, of: action.id) })
+            }
             switch action.state {
-            case "proposed": proposalControls(action, id: id)
+            case "proposed":
+                if choosing { chooser(action, id: id) } else { proposalControls(action, id: id) }
             case "approved", "applying":
-                Text("Adding…").appFont(size: 13).foregroundStyle(.secondary)
+                if action.chosen == nil { Text("Adding…").appFont(size: 13).foregroundStyle(.secondary) }
             case "applied": appliedControls(action, id: id)
             default: EmptyView()
             }
@@ -260,6 +279,54 @@ struct InboxRowView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .styledCard()
+    }
+
+    /// A proposal whose place the person chooses: the fields can still be edited first.
+    @ViewBuilder
+    private func chooser(_ action: InboxActionRow, id: String) -> some View {
+        if let question = InboxSheetModel.question(of: action) {
+            Text(question.prompt)
+                .appFont(size: 15, weight: .semibold)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("inbox-question-\(id)")
+        }
+        InboxChooserView(action: action, store: store, details: row.details, ruleNote: InboxRulesText.ruleNote(action),
+                         working: $working, correction: { try correction(of: action) }, finished: { outcome in
+                             if case .done = outcome { editingAction = nil; edits = [:] }
+                             finish(outcome, of: action.id)
+                         }) {
+            if editingAction == action.id {
+                Button("Cancel Editing") { editingAction = nil; edits = [:] }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("inbox-cancel-edit-\(id)")
+            } else if InboxSheetModel.fields(action).contains(where: \.isEditable) {
+                Button("Edit…") { edits = [:]; editingAction = action.id }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("inbox-edit-\(id)")
+            }
+            Button("Dismiss") { Task { await decide(action, .dismiss) } }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("inbox-dismiss-\(id)")
+        }
+    }
+
+    private func correction(of action: InboxActionRow) throws -> InboxJSON? {
+        guard editingAction == action.id, !edits.isEmpty else { return nil }
+        return action.inApplyShape(try InboxSheetModel.corrected(action.payload, edits: edits))
+    }
+
+    private func finish(_ outcome: InboxStore.ChoiceOutcome, of action: UUID) {
+        switch outcome {
+        case .refused(let message):
+            note = message
+            AccessibilityNotification.Announcement(message).post()
+        case .done(let drafts):
+            note = nil
+            if !drafts.isEmpty { showCalendar(action, drafts) }
+        }
     }
 
     private func icon(for kind: String) -> String {
@@ -281,7 +348,13 @@ struct InboxRowView: View {
     @ViewBuilder
     private func fieldList(_ action: InboxActionRow, id: String) -> some View {
         let editing = editingAction == action.id
-        ForEach(InboxSheetModel.fields(action)) { field in
+        // With the place being chosen, the trip the server proposed isn't the answer.
+        let choosing = store.canChoose && action.takesDestination && action.state == "proposed"
+        let elsewhere = action.chosen.map { $0.kind != "newTrip" } ?? false
+        let fields = InboxSheetModel.fields(action, readable: choosing || action.chosen != nil).filter { field in
+            !((choosing || elsewhere) && (field.id.hasPrefix("new_trip.") || field.id == "list_hint"))
+        }
+        ForEach(fields) { field in
             if editing && field.isEditable {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(field.label).appFont(size: 12).foregroundStyle(.secondary)
@@ -406,7 +479,8 @@ struct InboxRowView: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("inbox-open-\(id)")
             }
-            if InboxRulesText.canOfferAlways(action) && ruleSaved[action.id] == nil {
+            // A rule can't remember a chosen place (A10), so none is offered for one.
+            if action.chosen == nil && InboxRulesText.canOfferAlways(action) && ruleSaved[action.id] == nil {
                 Button("Always Do This") { Task { await alwaysDo(action) } }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("inbox-rules-always-\(id)")

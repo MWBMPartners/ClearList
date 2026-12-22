@@ -63,6 +63,13 @@ final class CookingUITests: XCTestCase {
         capture("Cooking all done \(style)", app)
         app.buttons["cooking-close"].tap()
         XCTAssertTrue(app.buttons["cooking-bar"].waitForExistence(timeout: 5), "the way back")
+        if style == "native" {
+            // The bar pushes the page down; it once lay over the Back button and toolbar.
+            app.tabBars.buttons["Lists"].tap()
+            let navigation = app.navigationBars.firstMatch
+            XCTAssertTrue(navigation.waitForExistence(timeout: 5))
+            XCTAssertGreaterThanOrEqual(navigation.frame.minY, app.buttons["cooking-bar"].frame.maxY - 1)
+        }
         app.buttons["cooking-bar"].tap()
         app.buttons["cooking-more"].tap()
         app.buttons["cooking-end"].tap()

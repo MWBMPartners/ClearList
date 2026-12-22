@@ -349,11 +349,11 @@ private struct TripFactsSheet: View {
                             .accessibilityLabel("Number of people travelling")
                             .accessibilityIdentifier("trip-travellers")
                     } header: {
-                        Text("Travellers")
+                        StyleSectionTitle(title: "Travellers")
                     } footer: {
                         Text("Count everyone going, whether or not they use ClearList.")
                     }
-                    Section("Budget") {
+                    Section {
                         TextField("No budget", text: $budget)
                             #if canImport(UIKit)
                             .keyboardType(.decimalPad)
@@ -366,6 +366,8 @@ private struct TripFactsSheet: View {
                             LabeledContent("Currency", value: CurrencyCatalog.summary(for: currency))
                         }
                         .accessibilityIdentifier("trip-budget-currency")
+                    } header: {
+                        StyleSectionTitle(title: "Budget")
                     }
                     if let errorText {
                         Section { Text(errorText).foregroundStyle(Color.warningText) }
@@ -379,9 +381,9 @@ private struct TripFactsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.accessibilityIdentifier("trip-facts-save")
+                    BarButton("Save", systemImage: "checkmark") { save() }.accessibilityIdentifier("trip-facts-save")
                 }
             }
         }
@@ -400,12 +402,13 @@ private struct TripFactsSheet: View {
     private func save() {
         guard let people = TripHubText.typedTravellers(travellers) else { errorText = "Enter a number from 1 to 99."; return }
         guard let money = TripHubText.typedBudget(budget, currency: currency) else { errorText = "Enter an amount above zero."; return }
-        if people != root.tripTravellers { root.tripTravellers = people }
+        // The budget first: nothing may be changed when it is refused.
         if money != root.tripBudget {
             root.tripBudget = money
             // Out of bounds is refused: say so rather than keep quiet.
             guard root.tripBudget == money else { errorText = "That amount is too large."; return }
         }
+        if people != root.tripTravellers { root.tripTravellers = people }
         root.markAsUpdated()
         do {
             try modelContext.save()

@@ -127,6 +127,7 @@ import com.mwbm.clearlist.feature.inbox.InboxOpeners
 import com.mwbm.clearlist.feature.inbox.InboxSheetHost
 import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
+import com.mwbm.clearlist.feature.listdetail.RunningLowHints
 import com.mwbm.clearlist.feature.listdetail.ProjectDestination
 import com.mwbm.clearlist.feature.listdetail.ProjectSheet
 import com.mwbm.clearlist.feature.listdetail.RecipeLibraryScreen
@@ -445,6 +446,7 @@ fun ClearlistAppShell(
                                                             .takeIf { v2 },
                                                     // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
                                                     callerPresenting = templateStartId == listId.toString(),
+                                                    runningLow = { id, add -> if (v2) RunningLowHints(id, add) },
                                                     addToTripSheet = { id, onDismiss -> AddToTripSheet(id, onDismiss) },
                                                     billScanner = { id, shared, onSaved, onDismiss ->
                                                         BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })

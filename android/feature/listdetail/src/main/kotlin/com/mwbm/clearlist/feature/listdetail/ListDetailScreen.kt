@@ -356,6 +356,8 @@ public fun ListDetailScreen(
     billSheet: @Composable (billId: UUID, listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
     /** The caller shows something over this screen (the template's Start List prompt): a shake does nothing. */
     callerPresenting: Boolean = false,
+    /** V2's running-low hints on a grocery list (BRIEF §2.3); [add] puts the named item on this list. Nothing for V1. */
+    runningLow: @Composable (listId: UUID, add: (String) -> Boolean) -> Unit = { _, _ -> },
 ) {
     val baseState by viewModel.state.collectAsStateWithLifecycle()
     val itemRules by viewModel.itemRules.collectAsStateWithLifecycle()
@@ -578,6 +580,7 @@ public fun ListDetailScreen(
         presentingOver = presentingOver,
         initialFocus = focusAddBar && state.content?.isReadOnly == false,
         aiHint = aiHint,
+        runningLow = { currentListId?.let { id -> runningLow(id) { viewModel.addItem(it) } } },
         bills = bills,
     )
     val listId = state.content?.list?.id
@@ -719,6 +722,8 @@ internal fun ListDetailScreen(
     aiHint: Boolean = false,
     /** Scan Bill, Bills (n) and the pick banner. */
     bills: ListBills = ListBills(),
+    /** V2's running-low hints, under the banners. */
+    runningLow: @Composable () -> Unit = {},
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -872,6 +877,7 @@ internal fun ListDetailScreen(
                 PendingTicksBanner(waitingTicks, onReview = { actions.onOpenReview?.invoke() })
             }
             content.shoppingNowText?.let { ShoppingNowBanner(it) }
+            if (list.listType == ListType.GROCERY && !list.isTemplate && !content.isReadOnly) runningLow()
             bills.pick?.let { pick ->
                 BillPickBanner(pick, listAccent(content.list), { actions.onPickBill(pick.id) }, { actions.dismissBillPick(pick.id) })
             }

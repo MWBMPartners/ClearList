@@ -243,7 +243,6 @@ struct AskButton: View {
 
     var body: some View {
         let theme = Theme.current
-        let shape = RoundedRectangle(cornerRadius: theme.fieldRadius, style: .continuous)
         Button(action: action) {
             Text(title)
                 .appFont(size: 15, weight: .semibold)
@@ -252,8 +251,7 @@ struct AskButton: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .frame(minWidth: 44, minHeight: 44)
-                .background(prominent ? theme.accentFill : theme.field, in: shape)
-                .contentShape(shape)
+                .bigButtonShape(fill: prominent ? theme.accentFill : nil)
         }
         .buttonStyle(.plain)
     }

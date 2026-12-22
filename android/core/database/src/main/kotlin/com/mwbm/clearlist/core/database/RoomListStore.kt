@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.ListRows
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.MealRows
 import com.mwbm.clearlist.core.data.TripTreeRows
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.ListItemEntity
@@ -82,6 +83,11 @@ public class RoomListStore(
                 val own = lists.filter { it.id == root.id || it.rootListId == root.id }
                 TripTreeRows(own, own.associate { it.id to items[it.id].orEmpty() })
             }
+        }
+
+    override fun mealRows(scope: String): Flow<MealRows> =
+        combine(listDao.observeHomeLists(scope), itemDao.observeMealItems(scope)) { rows, itemRows ->
+            MealRows(rows.map { it.toDomain() }, itemRows.groupBy({ it.listId }, { it.toDomain() }))
         }
 
     override fun dueItems(scope: String): Flow<List<Pair<ListItem, ClearList>>> =

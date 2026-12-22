@@ -1,0 +1,445 @@
+//
+//  ViewsInboxDestination.swift
+//  Clearlist
+//
+//  Where a Smart Inbox item is saved (ClearList V2; API_CONTRACT §15, A10, F7 "suggest, don't decide"): the item's type
+//  and who it is from, the suggested place with one reason (a dashed card that says "Suggested", never grey alone), one
+//  tap to accept it, a picker to change it, and what became of a choice. Nothing here shows unless ClearList V2 is on
+//  and the server offers choosing, or the item already has a choice.
+//
+//  Identifiers (`<id>` is the lower-case action id): `inbox-type-<id>`, `inbox-provider-<id>`, `inbox-asked-again-<id>`,
+//  `inbox-suggestion-<id>`, `inbox-reason-<id>`, `inbox-save-to-<id>`, `inbox-change-<id>`, `inbox-saved-to-<id>`,
+//  `inbox-calendar-status-<id>`, `inbox-add-calendar-<id>`, `inbox-not-now-<id>`, `inbox-finish-here-<id>`,
+//  `inbox-calendar-stays-<id>`; in the picker `inbox-picker`, `inbox-picker-calendar`, `inbox-picker-none`,
+//  `inbox-picker-new-trip`, `inbox-picker-place-<list id>`, `inbox-picker-save`, `inbox-picker-cancel`.
+//
+
+import SwiftUI
+
+/// Buttons side by side, or stacked when the text is too large for that.
+private struct AdaptiveButtons<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { content }
+            VStack(alignment: .leading) { content }
+        }
+    }
+}
+
+// MARK: - Proposed
+
+/// A proposed item whose place the person chooses.
+struct InboxChooserView<Extra: View>: View {
+    let action: InboxActionRow
+    let store: InboxStore
+    let details: InboxJSON?
+    let ruleNote: String?
+    @Binding var working: Bool
+    /// The person's corrections in the shape `inbox_choose` takes, or nil; throws when a field isn't valid.
+    let correction: () throws -> InboxJSON?
+    let finished: (InboxStore.ChoiceOutcome) -> Void
+    /// The row's other buttons (Edit, Dismiss).
+    @ViewBuilder let extra: Extra
+
+    @State private var model: InboxChoiceModel?
+    /// What the person picked: a suggestion never replaces it.
+    @State private var picked: Picked?
+    @State private var showPicker = false
+
+    struct Picked: Equatable { var destination: Destination; var inGroup: UUID? }
+
+    private var id: String { action.id.uuidString.lowercased() }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let model {
+                header(model)
+                if let again = action.handedBack {
+                    Text(InboxDestinationText.askedAgain(again.reason))
+                        .appFont(size: 13)
+                        .foregroundStyle(Color.warningText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("inbox-asked-again-\(id)")
+                }
+                if let shown = picked?.destination ?? model.suggestion?.destination { card(shown, model) }
+                AdaptiveButtons {
+                    primary(model)
+                    extra
+                }
+                .disabled(working)
+            } else {
+                extra
+            }
+        }
+        .task(id: "\(action.version) \(store.levels.count)") { load() }
+        .sheet(isPresented: $showPicker) {
+            if let model {
+                InboxDestinationPicker(model: model, start: picked?.destination ?? model.suggestion?.destination) { destination, group in
+                    picked = Picked(destination: destination, inGroup: group)
+                    Task { await save(destination, inGroup: group) }
+                }
+            }
+        }
+    }
+
+    private func load() {
+        let made = InboxChoiceModel.make(action: action, store: store, details: details)
+        model = made
+        // A choice that didn't go through is still theirs.
+        if picked == nil, let again = action.handedBack, again.reason == "cancelled" || again.reason == "failed" {
+            picked = Picked(destination: again.destination)
+        }
+    }
+
+    @ViewBuilder
+    private func header(_ model: InboxChoiceModel) -> some View {
+        Text(InboxDestinationText.typeLabel(model.details?.type ?? store.itemType(of: action), subtype: model.details?.subtype))
+            .appFont(size: 15, weight: .semibold)
+            .accessibilityIdentifier("inbox-type-\(id)")
+        if let details = model.details {
+            if let line = InboxDestinationText.providerLine(details) {
+                note(line).accessibilityIdentifier("inbox-provider-\(id)")
+            }
+            if let line = InboxDestinationText.cancelByLine(details) { note(line) }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .appFont(size: 13)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func card(_ destination: Destination, _ model: InboxChoiceModel) -> some View {
+        let theme = Theme.current
+        let suggested = picked == nil
+        let reason = suggested ? InboxDestinationText.oneReason(match: action.match, ruleNote: ruleNote,
+                                                                suggestion: model.suggestion, shape: model.shape) : nil
+        return VStack(alignment: .leading, spacing: 4) {
+            Label(suggested ? "Suggested" : "Your choice", systemImage: suggested ? "sparkles" : "checkmark.circle")
+                .appFont(size: 12, weight: .semibold)
+                .foregroundStyle(.secondary)
+            Text(model.title(destination))
+                .appFont(size: 17, weight: .semibold)
+                .fixedSize(horizontal: false, vertical: true)
+            if let reason { note(reason).accessibilityIdentifier("inbox-reason-\(id)") }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay {
+            RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
+                .strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: suggested ? [5, 4] : []))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("inbox-suggestion-\(id)")
+    }
+
+    @ViewBuilder
+    private func primary(_ model: InboxChoiceModel) -> some View {
+        let change = Button("Change…") { showPicker = true }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("inbox-change-\(id)")
+        if let destination = picked?.destination ?? model.suggestion?.destination {
+            let accept = Button(destination.kind == "newTrip" ? "Make New Trip" : "Save") {
+                Task { await save(destination, inGroup: picked?.inGroup) }
+            }
+            .frame(minHeight: 44)
+            .accessibilityLabel("\(destination.kind == "newTrip" ? "Make new trip" : "Save") to \(model.title(destination))")
+            .accessibilityIdentifier("inbox-save-to-\(id)")
+            // Only a suggestion the engine would preselect is the standout button.
+            if picked != nil || model.preselect { accept.buttonStyle(.borderedProminent) }
+            else { accept.buttonStyle(.bordered) }
+            change
+        } else {
+            Button("Choose Where to Save") { showPicker = true }
+                .buttonStyle(.borderedProminent)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("inbox-change-\(id)")
+        }
+    }
+
+    private func save(_ destination: Destination, inGroup: UUID?) async {
+        let payload: InboxJSON?
+        do { payload = try correction() }
+        catch let error as InboxEditError { finished(.refused(error.message)); return }
+        catch { finished(.refused("That can't be saved. Check the details.")); return }
+        working = true
+        defer { working = false }
+        finished(await store.choose(action, destination, inGroup: inGroup, payload: payload))
+    }
+}
+
+// MARK: - Picker
+
+/// The calendar, a list, group, project or trip, or the calendar and one of those.
+struct InboxDestinationPicker: View {
+    let model: InboxChoiceModel
+    let save: (Destination, UUID?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var calendar: Bool
+    @State private var choice: Choice?
+    @State private var search = ""
+
+    struct Choice: Equatable {
+        var kind: String
+        var id: String?
+    }
+
+    /// Search shows past this many places.
+    static let searchAfter = 8
+
+    init(model: InboxChoiceModel, start: Destination?, save: @escaping (Destination, UUID?) -> Void) {
+        self.model = model
+        self.save = save
+        _calendar = State(initialValue: model.calendarStartsOn(start))
+        _choice = State(initialValue: start?.kind.map { Choice(kind: $0, id: start?.id) })
+    }
+
+    private var eligible: [DestinationContainer] {
+        DestinationSuggest.eligible(model.containers).filter { model.dated || $0.kind != "trip" }
+    }
+
+    private func matching(_ kind: String) -> [DestinationContainer] {
+        let groups = Set(eligible.filter { $0.kind == "group" }.map(\.id))
+        return eligible.filter {
+            $0.kind == kind && (kind != "list" || !($0.groupId.map(groups.contains) ?? false)) && matches($0)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private func matches(_ container: DestinationContainer) -> Bool {
+        search.isEmpty || (model.name(container.id) ?? container.name).localizedCaseInsensitiveContains(search)
+    }
+
+    private func inside(_ group: DestinationContainer) -> [DestinationContainer] {
+        eligible.filter { $0.kind == "list" && $0.groupId == group.id && matches($0) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private var suggested: [DestinationContainer] {
+        guard search.isEmpty, model.level != "ask" else { return [] }
+        var seen: Set<String> = []
+        return model.suggestions.compactMap { suggestion in
+            guard let id = suggestion.id, seen.insert(id).inserted else { return nil }
+            return eligible.first { $0.id == id }
+        }
+    }
+
+    private var destination: Destination? {
+        guard calendar || choice != nil else { return nil }
+        return Destination(calendar: calendar, kind: choice?.kind, id: choice?.id)
+    }
+
+    var body: some View {
+        NavigationStack {
+            searchable(list)
+                .navigationTitle("Save To")
+                #if canImport(UIKit)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        BarButton("Cancel", systemImage: "xmark") { dismiss() }
+                            .accessibilityIdentifier("inbox-picker-cancel")
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        BarButton(choice?.kind == "newTrip" ? "Make Trip" : "Save", systemImage: "checkmark") {
+                            guard let destination else { return }
+                            dismiss()
+                            save(destination, nil)
+                        }
+                        .disabled(destination == nil)
+                        .accessibilityIdentifier("inbox-picker-save")
+                    }
+                }
+        }
+        .accessibilityIdentifier("inbox-picker")
+    }
+
+    @ViewBuilder
+    private func searchable(_ content: some View) -> some View {
+        if eligible.count > Self.searchAfter { content.searchable(text: $search, prompt: "Search") }
+        else { content }
+    }
+
+    private var list: some View {
+        List {
+            if model.calendarAvailable {
+                Section {
+                    // OWNER REVIEW.
+                    Toggle(isOn: $calendar) { Label("Phone Calendar", systemImage: "calendar") }
+                        .accessibilityIdentifier("inbox-picker-calendar")
+                } footer: {
+                    Text("You check the entry before it's added.")
+                }
+                .styledRow()
+            }
+            if search.isEmpty {
+                Section {
+                    if model.calendarAvailable { row("No list or trip", value: nil, id: "inbox-picker-none") }
+                    if model.dated {
+                        row(model.newTripName.map { "New Trip \u{201C}\($0)\u{201D}" } ?? "New Trip",
+                            value: Choice(kind: "newTrip"), id: "inbox-picker-new-trip")
+                    }
+                }
+                .styledRow()
+            }
+            section("Suggested", suggested)
+            section("Lists", matching("list"))
+            groupSection
+            section("Projects", matching("project"))
+            section("Trips", matching("trip"))
+        }
+        .styledList()
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ containers: [DestinationContainer]) -> some View {
+        if !containers.isEmpty {
+            Section {
+                ForEach(containers, id: \.id) { place($0, label: model.name($0.id) ?? $0.name) }
+            } header: {
+                StyleSectionTitle(title: title)
+            }
+            .styledRow()
+        }
+    }
+
+    @ViewBuilder
+    private var groupSection: some View {
+        let groups = eligible.filter { $0.kind == "group" && (matches($0) || !inside($0).isEmpty) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if !groups.isEmpty {
+            Section {
+                ForEach(groups, id: \.id) { group in
+                    place(group, label: group.name)
+                    ForEach(inside(group), id: \.id) { place($0, label: $0.name).padding(.leading, 20) }
+                }
+            } header: {
+                StyleSectionTitle(title: "Groups")
+            }
+            .styledRow()
+        }
+    }
+
+    private func place(_ container: DestinationContainer, label: String) -> some View {
+        row(label, value: Choice(kind: container.kind, id: container.id), id: "inbox-picker-place-\(container.id)",
+            note: container.shared == true ? "Shared: others will see it" : nil)
+    }
+
+    private func row(_ label: String, value: Choice?, id: String, note: String? = nil) -> some View {
+        Button {
+            choice = value
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label).appFont(size: 17).foregroundStyle(.primary)
+                    if let note { Text(note).appFont(size: 13).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 8)
+                if choice == value { Image(systemName: "checkmark").accessibilityHidden(true) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(choice == value ? .isSelected : [])
+        .accessibilityIdentifier(id)
+    }
+}
+
+// MARK: - Chosen
+
+/// What became of a choice: where it went, the calendar, and what Undo can't take back.
+struct InboxChosenView: View {
+    let action: InboxActionRow
+    let destination: Destination
+    let store: InboxStore
+    @Binding var working: Bool
+    let showCalendar: (UUID, [CalendarDraft]) -> Void
+    let finished: (InboxStore.ChoiceOutcome) -> Void
+
+    private var id: String { action.id.uuidString.lowercased() }
+    private var isMine: Bool { action.claimDevice == store.applier.deviceID() }
+    private var claimRanOut: Bool { action.claimUntil.flatMap(InboxPayloads.timestamp).map { $0 < Date() } ?? false }
+
+    private var place: String {
+        var name: String?
+        if let placeID = destination.id {
+            name = store.places().containers.first { $0.id == placeID }?.name
+        }
+        return InboxDestinationText.title(destination, name: name)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(action.state == "applied" ? "Saved to: \(place)" : "Saving to: \(place)")
+                .appFont(size: 15)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("inbox-saved-to-\(id)")
+            if action.state == "applying" && !isMine {
+                if claimRanOut {
+                    button("Finish on This iPhone", "inbox-finish-here-\(id)") { await run { await store.resume(action) } }
+                } else {
+                    secondary("Being added on another device.")
+                }
+            } else if destination.calendar {
+                calendar
+            } else if action.state == "applying" {
+                secondary("Adding…")
+            }
+            if action.state == "applied" && action.calendarStays {
+                secondary(InboxDestinationText.calendarStays).accessibilityIdentifier("inbox-calendar-stays-\(id)")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var calendar: some View {
+        secondary(InboxDestinationText.calendarStatus(action.calendarOutcome))
+            .accessibilityIdentifier("inbox-calendar-status-\(id)")
+        if action.calendarOutcome != "saved" {
+            AdaptiveButtons {
+                button("Add to Calendar", "inbox-add-calendar-\(id)") { await addToCalendar() }
+                if action.state == "applying" && destination.kind == nil {
+                    button("Not Now", "inbox-not-now-\(id)") { await run { await store.giveUp(action) } }
+                }
+            }
+        }
+    }
+
+    private func addToCalendar() async {
+        // A choice left from before is checked again first (§15.3).
+        if action.state == "applying" {
+            await run { await store.resume(action) }
+        } else {
+            showCalendar(action.id, store.calendarDrafts(for: action))
+        }
+    }
+
+    private func run(_ work: () async -> InboxStore.ChoiceOutcome) async {
+        working = true
+        defer { working = false }
+        finished(await work())
+    }
+
+    private func button(_ title: String, _ identifier: String, _ action: @escaping () async -> Void) -> some View {
+        Button(title) { Task { await action() } }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
+            .disabled(working)
+            .accessibilityIdentifier(identifier)
+    }
+
+    private func secondary(_ text: String) -> some View {
+        Text(text)
+            .appFont(size: 13)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}

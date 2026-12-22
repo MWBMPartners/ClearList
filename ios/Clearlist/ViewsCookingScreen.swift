@@ -452,7 +452,7 @@ struct CookingScreen: View {
             VStack(spacing: 0) {
                 ForEach(Array(state.payload.steps.enumerated()), id: \.element.id) { number, step in
                     if let now = states[step.id] {
-                        if number > 0 { Divider() }
+                        if number > 0 { Divider().overlay(theme.separator) }
                         stepRow(state, plan, step, now, number, scroll, theme)
                     }
                 }

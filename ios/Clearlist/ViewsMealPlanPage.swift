@@ -254,7 +254,7 @@ struct MealPlanPage: View {
             if planner.canEdit {
                 Menu {
                     if canCook(meal, planner) {
-                        Button { cook([meal], planner) } label: { Label(CookingText.start, systemImage: "frying.pan") }
+                        Button { self.cook([meal], planner) } label: { Label(CookingText.start, systemImage: "frying.pan") }
                     }
                     Button { editing = meal.item } label: { Label("Change…", systemImage: "pencil") }
                     Button { moveDay(meal, by: -1, planner) } label: { Label("Move a Day Earlier", systemImage: "arrow.up") }

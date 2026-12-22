@@ -49,6 +49,11 @@ class HomeFeedVectorsTest {
                 case.objects("expect").map { Triple(it.text("section")!!, it.strings("ids"), it.getValue("more").jsonPrimitive.int) }
             val actual = made.blocks.map { block -> Triple(block.section.raw, block.cards.map { it.id }, block.more) }
             check("feed: ${case.text("name")}", actual, expected)
+            for ((id, fields) in case.obj("cards").orEmpty()) {
+                val card = made.blocks.flatMap { it.cards }.firstOrNull { it.id == id }
+                val want = fields.jsonObject.mapValues { it.value.jsonPrimitive.content }
+                check("card: ${case.text("name")}: $id", card?.let { values(it).filterKeys(want::containsKey) }, want)
+            }
         }
         for (case in VectorCases.read(FILE, "stock")) {
             val made = StockEstimate.make(case.instants("purchases"), case.instant("now")!!, ZoneId.of(case.text("tz")))
@@ -76,8 +81,20 @@ class HomeFeedVectorsTest {
             )
         }
         assertEquals("", failures.joinToString("\n"))
-        assertTrue(checked >= 57, "only $checked checks")
+        assertTrue(checked >= 113, "only $checked checks")
     }
+
+    /** The fields a case may name, as text. */
+    private fun values(card: HomeCard): Map<String, String?> =
+        mapOf(
+            "fingerprint" to card.fingerprint,
+            "count" to card.count?.toString(),
+            "slot" to card.slot?.toString(),
+            "done" to card.done?.toString(),
+            "total" to card.total?.toString(),
+            "step" to card.step,
+            "stepName" to card.stepName,
+        )
 
     private fun tab(name: String) = ShellTab.entries.first { it.name.equals(name, ignoreCase = true) }
 
@@ -104,6 +121,18 @@ class HomeFeedVectorsTest {
                 o.objects("stock").map {
                     HomeStockFact(it.text("name")!!, it.text("emoji").orEmpty(), it.instants("purchases"))
                 },
+            meals =
+                o.objects("meals").map {
+                    HomeMealFact(
+                        it.text("listID")!!,
+                        it.text("itemID")!!,
+                        it.text("name")!!,
+                        it.text("date")!!,
+                        it.int("slot")!!,
+                        it.flag("isDone") == true,
+                    )
+                },
+            mealShopping = o.obj("mealShopping").orEmpty().mapValues { it.value.jsonPrimitive.int },
         )
 
     private fun list(o: JsonObject) =
@@ -120,6 +149,8 @@ class HomeFeedVectorsTest {
             isShared = o.flag("isShared"),
             canAdd = o.flag("canAdd"),
             isAdmin = o.flag("isAdmin"),
+            isProject = o.flag("isProject"),
+            isReadOnly = o.flag("isReadOnly"),
             items =
                 o.objects("items").map {
                     WidgetItemSnapshot(
@@ -167,6 +198,19 @@ class HomeFeedVectorsTest {
             endDay = o.text("endDay")!!,
             zoneID = o.text("zoneID")!!,
             unpacked = o.int("unpacked") ?: 0,
+            deadlines =
+                o.objects("deadlines").map {
+                    HomeTripFact.Deadline(
+                        it.text("planID")!!,
+                        it.text("name")!!,
+                        it.text("stopID")!!,
+                        it.text("cancelBy")!!,
+                        it.text("day"),
+                    )
+                },
+            done = o.int("done"),
+            total = o.int("total"),
+            step = o.obj("step")?.let { HomeTripFact.Step(it.text("kind")!!, it.text("name")) },
             clashes =
                 o.objects("clashes").map {
                     HomeTripFact.Clash(

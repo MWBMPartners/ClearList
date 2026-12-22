@@ -25,6 +25,41 @@ nonisolated struct HomeTripFact: Codable, Equatable, Sendable {
     /// Unticked items on the trip's packing lists.
     var unpacked: Int = 0
     var clashes: [Clash] = []
+    /// Bookings not ticked or crossed out that carry a cancel-by.
+    var deadlines: [Deadline]?
+    /// Ticks in the trip, crossed-out items aside.
+    var done: Int?
+    var total: Int?
+    /// The trip hub's next step (`TripHub.make`).
+    var step: Step?
+
+    struct Deadline: Codable, Equatable, Sendable {
+        var planID: String, name: String, stopID: String
+        var day: String?
+        /// `list_items.cancel_by` as stored (`StoredCancelBy.text`).
+        var cancelBy: String
+    }
+
+    struct Step: Codable, Equatable, Sendable {
+        /// `TripHubStep.kind`.
+        var kind: String
+        /// The plan it is about.
+        var name: String?
+    }
+}
+
+/// A meal on a meal plan, crossed-out ones left out.
+nonisolated struct HomeMealFact: Codable, Equatable, Sendable {
+    /// The plan.
+    var listID: String
+    var itemID: String
+    var name: String
+    /// yyyy-MM-dd, the plan's local day.
+    var date: String
+    /// `MealShopping.Slot`'s order: breakfast 0, lunch, dinner, snack, other.
+    var slot: Int
+    /// Ticked.
+    var isDone: Bool?
 }
 
 /// Something ticked off before, with every time it was.
@@ -43,6 +78,9 @@ nonisolated struct HomeFeedFacts: Codable, Equatable {
     var groceryID: String?
     var inboxToReview: Int = 0
     var stock: [HomeStockFact] = []
+    var meals: [HomeMealFact]?
+    /// By meal plan id (lowercase): unticked items the plan put on its shopping lists.
+    var mealShopping: [String: Int]?
 }
 
 // MARK: - Cards
@@ -63,11 +101,11 @@ nonisolated enum HomeSection: String, Codable, CaseIterable, Sendable {
 }
 
 nonisolated enum HomeCardKind: String, Codable, CaseIterable, Sendable {
-    case clash, overdue, approvals, inbox, overBudget
-    case nextPlan, eventToday, dueToday, yours
+    case cancelBy, clash, overdue, unassigned, approvals, inbox, overBudget
+    case nextPlan, eventToday, dueToday, mealToday, yours
     case pinned, recent
-    case trip, event
-    case packing, lowStock
+    case trip, event, project, mealPlan
+    case packing, mealPrep, lowStock
 
     /// Pinned and recent lists are the person's own choice and use: they are unpinned or left alone, not dismissed.
     var isDismissible: Bool { self != .pinned && self != .recent }
@@ -92,6 +130,16 @@ nonisolated struct HomeCard: Codable, Equatable, Identifiable, Sendable {
     /// Whole days from today; 0 is today and a trip under way is negative.
     var days: Int?
     var isShared: Bool?
+    /// A meal's `HomeMealFact.slot`.
+    var slot: Int?
+    /// A plan's progress.
+    var done: Int?
+    var total: Int?
+    /// A plan's next step: "item", or a trip hub step's kind; with the item or plan it is about.
+    var step: String?
+    var stepName: String?
+    /// `StoredCancelBy.text`.
+    var cancelBy: String?
 }
 
 nonisolated struct HomeFeed: Equatable {
@@ -107,16 +155,22 @@ nonisolated struct HomeFeed: Equatable {
 
     static let planHorizonDays = 30
     static let packingHorizonDays = 3
+    static let unassignedHorizonDays = 3
+    /// A cancel-by is shown this long before its moment, and ranked first this close to it.
+    static let cancelByWindow: TimeInterval = 3 * 86_400
+    static let cancelByUrgent: TimeInterval = 86_400
     /// One kind can't fill Needs attention.
     static let attentionPerKind = 2
 
     static func make(_ facts: HomeFeedFacts, prefs: HomeFeedPrefs = HomeFeedPrefs(), now: Date,
                      calendar: Calendar = .current, limited: Bool = true) -> HomeFeed {
+        // Items a shown "nobody assigned" card counts, so Today doesn't list them again. `HomeSection` puts attention first.
+        var counted: Set<String> = []
         let blocks = HomeSection.allCases.compactMap { section -> Block? in
             guard !prefs.hiddenSections.contains(section) else { return nil }
-            let cards = Self.cards(section, facts, prefs, now, calendar).filter { !prefs.hides($0, now: now) }
+            let cards = Self.cards(section, facts, prefs, now, calendar)
+                .filter { !prefs.hides($0, now: now) && !($0.kind == .dueToday && counted.contains("\($0.listID ?? "")/\($0.itemID ?? "")")) }
             guard !cards.isEmpty else { return nil }
-            guard limited else { return Block(section: section, cards: cards, more: 0) }
             var shown: [HomeCard] = []
             var perKind: [HomeCardKind: Int] = [:]
             for card in cards where shown.count < section.limit {
@@ -124,6 +178,13 @@ nonisolated struct HomeFeed: Equatable {
                 perKind[card.kind, default: 0] += 1
                 shown.append(card)
             }
+            // Only what is on screen stands in for an item: a card behind "more", dismissed or stopped hides nothing.
+            for card in shown where card.kind == .unassigned {
+                for list in facts.lists where list.id == card.listID {
+                    counted.formUnion(unassigned(list, now, calendar).map { "\(list.id)/\($0.id)" })
+                }
+            }
+            guard limited else { return Block(section: section, cards: cards, more: 0) }
             return Block(section: section, cards: shown, more: cards.count - shown.count)
         }
         return HomeFeed(blocks: blocks)
@@ -146,6 +207,15 @@ nonisolated struct HomeFeed: Equatable {
         var ranked: [(rank: Int, date: Date, card: HomeCard)] = []
         for trip in facts.trips {
             let today = HomeDays.text(now, zoneID: trip.zoneID, fallback: calendar)
+            let over = HomeDays.between(today, trip.endDay).map { $0 < 0 } ?? false
+            for deadline in over ? [] : trip.deadlines ?? [] {
+                guard let moment = moment(of: deadline.cancelBy), case let left = moment.timeIntervalSince(now),
+                      left > 0, left <= cancelByWindow else { continue }
+                ranked.append((left <= cancelByUrgent ? -1 : 2, moment, HomeCard(
+                    id: "cancelBy:\(deadline.planID)", kind: .cancelBy, fingerprint: HomeDays.stamp(moment), listID: trip.id,
+                    stopID: deadline.stopID, day: deadline.day, name: deadline.name, otherName: trip.name, emoji: trip.emoji,
+                    accentColorHex: trip.accentColorHex, date: moment, cancelBy: deadline.cancelBy)))
+            }
             for clash in trip.clashes {
                 guard let days = HomeDays.between(today, clash.day), days >= 0 else { continue }
                 ranked.append((days <= 1 ? 0 : 2, now.addingTimeInterval(Double(days) * 86_400), HomeCard(
@@ -157,6 +227,13 @@ nonisolated struct HomeFeed: Equatable {
         let startOfToday = calendar.startOfDay(for: now)
         for entry in dueEntries(facts.lists) where entry.due < startOfToday {
             ranked.append((1, entry.due, itemCard(.overdue, entry)))
+        }
+        for list in facts.lists {
+            let items = unassigned(list, now, calendar)
+            guard let first = items.compactMap(\.dueAt).min() else { continue }
+            ranked.append((3, first, HomeCard(
+                id: "unassigned:\(list.id)", kind: .unassigned, fingerprint: String(items.count), listID: list.id, name: list.name,
+                emoji: list.emoji, accentColorHex: list.accentColorHex, count: items.count)))
         }
         let approvals = ChoresModel.make(lists: facts.lists, mode: .toApprove, now: now).approvals
         if let first = approvals.first {
@@ -175,6 +252,34 @@ nonisolated struct HomeFeed: Equatable {
                                             listID: list.id, name: list.name, emoji: list.emoji, accentColorHex: list.accentColorHex)))
         }
         return ranked.sorted { ($0.rank, $0.date, $0.card.id) < ($1.rank, $1.date, $1.card.id) }.map(\.card)
+    }
+
+    /// The moment a stored cancel-by ends: its time, or the end of its day when none is printed.
+    static func moment(of stored: String) -> Date? {
+        guard let by = StoredCancelBy(stored)?.by, let zone = TimeZone(identifier: by.zone) else { return nil }
+        if let minute = by.time.flatMap(CancelBy.minute) { return TripTime.instant(day: by.date, minute: minute, zone: zone) }
+        guard let day = TripTime.parseDay(by.date) else { return nil }
+        let next = TripTime.civil(fromDays: TripTime.daysFromCivil(day.0, day.1, day.2) + 1)
+        return TripTime.instant(day: String(format: "%04d-%02d-%02d", next.0, next.1, next.2), minute: 0, zone: zone)
+    }
+
+    /// The next time a cancel-by card appears, moves up or goes, so Home can be worked out again then.
+    static func nextChange(_ facts: HomeFeedFacts, now: Date) -> Date? {
+        facts.trips.flatMap { $0.deadlines ?? [] }.compactMap { moment(of: $0.cancelBy) }
+            .flatMap { [$0.addingTimeInterval(-cancelByWindow), $0.addingTimeInterval(-cancelByUrgent), $0] }
+            .filter { $0 > now }.min()
+    }
+
+    /// A shared project's or dated list's unticked items, due from today to the horizon, that nobody has. Overdue ones have
+    /// their own card. Not for someone who can only view: there is nothing they can do.
+    private static func unassigned(_ list: WidgetListSnapshot, _ now: Date, _ calendar: Calendar) -> [WidgetItemSnapshot] {
+        guard list.isShared == true, list.isProject == true || list.eventDate != nil, list.isReadOnly != true else { return [] }
+        let today = calendar.startOfDay(for: now)
+        return list.items.filter { item in
+            guard !item.isChecked, item.isPending != true, item.assignee == nil, item.assignedToMe != true, let due = item.dueAt,
+                  let days = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: due)).day else { return false }
+            return (0...unassignedHorizonDays).contains(days)
+        }
     }
 
     // MARK: Today
@@ -196,6 +301,11 @@ nonisolated struct HomeFeed: Equatable {
         }
         let due = dueEntries(facts.lists).filter { $0.due >= startOfToday && $0.due < startOfTomorrow }
         cards += due.sorted { ($0.due, $0.entry.key) < ($1.due, $1.entry.key) }.map { itemCard(.dueToday, $0) }
+        cards += meals(facts, days: 0, now, calendar).map { meal, plan in
+            HomeCard(id: "mealToday:\(meal.itemID)", kind: .mealToday, fingerprint: "\(meal.date)|\(meal.slot)|\(meal.name)",
+                     listID: plan.id, itemID: meal.itemID, name: meal.name, otherName: plan.name, emoji: plan.emoji,
+                     accentColorHex: plan.accentColorHex, slot: meal.slot)
+        }
         for list in facts.lists {
             let mine = list.items.filter { item in
                 !item.isChecked && item.assignedToMe == true && (item.dueAt.map { $0 >= startOfTomorrow } ?? true)
@@ -232,19 +342,83 @@ nonisolated struct HomeFeed: Equatable {
 
     // MARK: Active plans
 
+    /// Dated plans by date, then the undated in the lists' own order.
     private static func plans(_ facts: HomeFeedFacts, _ now: Date, _ calendar: Calendar) -> [HomeCard] {
         let pinned = Set(facts.lists.filter(\.isPinned).map { $0.id.lowercased() })
         let trips = facts.trips.compactMap { trip -> HomeCard? in
             let today = HomeDays.text(now, zoneID: trip.zoneID, fallback: calendar)
             guard !pinned.contains(trip.id.lowercased()), let start = HomeDays.between(today, trip.startDay),
                   let end = HomeDays.between(today, trip.endDay), end >= 0, start <= planHorizonDays else { return nil }
-            return HomeCard(id: "trip:\(trip.id)", kind: .trip, fingerprint: trip.startDay, listID: trip.id, name: trip.name,
-                            emoji: trip.emoji, accentColorHex: trip.accentColorHex, days: start)
+            var card = HomeCard(id: "trip:\(trip.id)", kind: .trip, fingerprint: trip.startDay, listID: trip.id, name: trip.name,
+                                emoji: trip.emoji, accentColorHex: trip.accentColorHex, days: start)
+            (card.done, card.total) = (trip.done, trip.total)
+            (card.step, card.stepName) = (trip.step?.kind, trip.step?.name)
+            return card
         }
         let events = events(facts, now, calendar).filter { card in
             (card.days ?? 0) > 0 && !pinned.contains((card.listID ?? "").lowercased())
         }
-        return (trips + events).sorted { (max($0.days ?? 0, 0), $0.id) < (max($1.days ?? 0, 0), $1.id) }
+        let dated = (trips + events).sorted { (max($0.days ?? 0, 0), $0.id) < (max($1.days ?? 0, 0), $1.id) }
+        return dated + undated(facts, now, calendar).filter { !pinned.contains(($0.listID ?? "").lowercased()) }
+    }
+
+    /// Meal plans with a meal today or later, and other projects with something left, without a date of their own.
+    private static func undated(_ facts: HomeFeedFacts, _ now: Date, _ calendar: Calendar) -> [HomeCard] {
+        let trips = Set(facts.trips.map { $0.id.lowercased() })
+        let today = HomeDays.text(now, calendar: gregorian(calendar))
+        let meals = Dictionary(grouping: facts.meals ?? [], by: { $0.listID.lowercased() })
+        return facts.lists.compactMap { list in
+            guard list.eventDate == nil, !trips.contains(list.id.lowercased()) else { return nil }
+            let kind: HomeCardKind
+            if let planned = meals[list.id.lowercased()] {
+                guard planned.contains(where: { HomeDays.between(today, $0.date).map { (0...planHorizonDays).contains($0) } ?? false })
+                else { return nil }
+                kind = .mealPlan
+            } else {
+                guard list.isProject == true, list.items.contains(where: { !$0.isChecked }) else { return nil }
+                kind = .project
+            }
+            var card = HomeCard(id: "\(kind.rawValue):\(list.id)", kind: kind, fingerprint: "", listID: list.id, name: list.name,
+                                emoji: list.emoji, accentColorHex: list.accentColorHex)
+            progress(of: list, on: &card)
+            // Dismissed until something is ticked, added or becomes the next step.
+            card.fingerprint = "\(card.done ?? 0)/\(card.total ?? 0)|\(card.stepName ?? "")"
+            return card
+        }
+    }
+
+    /// Done of total, and the next step by the project's own rule (`ProjectSummary`): the earliest due unticked item,
+    /// else the first, someone else's only when there is nothing else, never one waiting for approval.
+    private static func progress(of list: WidgetListSnapshot, on card: inout HomeCard) {
+        let tasks = list.items.enumerated().map { index, item in
+            ProjectTask(id: item.id, isDone: item.isChecked, isWaiting: item.isPending == true,
+                        assigneeID: item.assignedToMe == true ? "me" : item.assignee, assigneeName: item.assignee,
+                        due: item.dueAt.map { Int64($0.timeIntervalSince1970) }, sortOrder: index)
+        }
+        let summary = ProjectSummary.make(me: "me", now: 0, startOfTomorrow: 0, tasks: tasks, costs: [], budget: nil, linkStates: [])
+        (card.done, card.total) = (summary.progress.done, summary.progress.total)
+        guard let step = summary.nextStep, let item = list.items.first(where: { $0.id == step.taskID }) else { return }
+        (card.step, card.stepName) = ("item", item.name)
+    }
+
+    // MARK: Meals
+
+    private static func gregorian(_ calendar: Calendar) -> Calendar {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        return gregorian
+    }
+
+    /// Unticked meals `days` from today on a plan in `facts.lists`, in the order of the day.
+    private static func meals(_ facts: HomeFeedFacts, days: Int, _ now: Date,
+                              _ calendar: Calendar) -> [(meal: HomeMealFact, plan: WidgetListSnapshot)] {
+        let today = HomeDays.text(now, calendar: gregorian(calendar))
+        let plans = Dictionary(facts.lists.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        return (facts.meals ?? []).compactMap { meal -> (meal: HomeMealFact, plan: WidgetListSnapshot)? in
+            guard meal.isDone != true, HomeDays.between(today, meal.date) == days, let plan = plans[meal.listID.lowercased()]
+            else { return nil }
+            return (meal, plan)
+        }.sorted { ($0.meal.slot, $0.plan.id, $0.meal.itemID) < ($1.meal.slot, $1.plan.id, $1.meal.itemID) }
     }
 
     /// Lists with a date from today to the horizon. Trips have their own card.
@@ -255,8 +429,10 @@ nonisolated struct HomeFeed: Equatable {
             guard !trips.contains(list.id.lowercased()), let date = list.liveEvent(at: now),
                   let days = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: date)).day,
                   (0...planHorizonDays).contains(days) else { return nil }
-            return HomeCard(id: "event:\(list.id)", kind: .event, fingerprint: HomeDays.stamp(date), listID: list.id, name: list.name,
-                            emoji: list.emoji, accentColorHex: list.accentColorHex, count: ListWidgetModel.left(list), date: date, days: days)
+            var card = HomeCard(id: "event:\(list.id)", kind: .event, fingerprint: HomeDays.stamp(date), listID: list.id, name: list.name,
+                                emoji: list.emoji, accentColorHex: list.accentColorHex, count: ListWidgetModel.left(list), date: date, days: days)
+            progress(of: list, on: &card)
+            return card
         }
     }
 
@@ -269,8 +445,20 @@ nonisolated struct HomeFeed: Equatable {
             return HomeCard(id: "packing:\(trip.id)", kind: .packing, fingerprint: trip.startDay, listID: trip.id, name: trip.name,
                             emoji: trip.emoji, accentColorHex: trip.accentColorHex, count: trip.unpacked, days: days)
         }.sorted { ($0.days ?? 0, $0.id) < ($1.days ?? 0, $1.id) }
+        var seen: Set<String> = []
+        let prep = meals(facts, days: 1, now, calendar).compactMap { meal, plan -> HomeCard? in
+            guard seen.insert(plan.id).inserted, let left = facts.mealShopping?[plan.id.lowercased()], left > 0 else { return nil }
+            return HomeCard(id: "mealPrep:\(plan.id)", kind: .mealPrep, fingerprint: meal.date, listID: plan.id, name: plan.name,
+                            emoji: plan.emoji, accentColorHex: plan.accentColorHex, count: left)
+        }.sorted { $0.id < $1.id }
+        return packing + prep + runningLow(facts, now: now, calendar: calendar)
+    }
+
+    /// What may be running low and could be added to the grocery list, the most overdue first. Home shows these, and so
+    /// does that list's own screen; a dismissal covers both.
+    static func runningLow(_ facts: HomeFeedFacts, now: Date, calendar: Calendar) -> [HomeCard] {
         guard let groceryID = facts.groceryID, let grocery = facts.lists.first(where: { $0.id == groceryID }), grocery.canAdd == true else {
-            return packing
+            return []
         }
         let waiting = Set(facts.lists.flatMap { $0.items.filter { !$0.isChecked }.map { StockEstimate.key($0.name) } })
         let low = facts.stock.compactMap { fact -> (score: Int, card: HomeCard)? in
@@ -280,7 +468,7 @@ nonisolated struct HomeFeed: Equatable {
                                              name: fact.name, otherName: grocery.name, emoji: fact.emoji, count: estimate.typicalDays,
                                              days: estimate.elapsedDays))
         }.sorted { ($1.score, $0.card.id) < ($0.score, $1.card.id) }.map(\.card)
-        return packing + low
+        return low
     }
 
     // MARK: Items with a due date
@@ -305,6 +493,21 @@ nonisolated struct HomeFeed: Equatable {
         return HomeCard(id: "\(kind.rawValue):\(list.id)/\(item.id)", kind: kind, fingerprint: HomeDays.stamp(due.due), listID: list.id,
                         itemID: item.id, name: item.name, otherName: list.name, emoji: item.emoji.isEmpty ? list.emoji : item.emoji,
                         accentColorHex: list.accentColorHex, date: due.due)
+    }
+}
+
+// MARK: - Announcing
+
+/// Which Needs attention cards are new since Home was last worked out, for VoiceOver and TalkBack. The first answer is
+/// never news, and neither is a change to a card already there.
+nonisolated struct HomeNews: Equatable {
+    private var seen: Set<String>?
+
+    mutating func news(in feed: HomeFeed) -> [HomeCard] {
+        let cards = feed.blocks.first { $0.section == .attention }?.cards ?? []
+        defer { seen = Set(cards.map(\.id)) }
+        guard let seen else { return [] }
+        return cards.filter { !seen.contains($0.id) }
     }
 }
 
@@ -412,7 +615,7 @@ nonisolated struct HomeFeedPrefs: Codable, Equatable {
         guard let dismissal = dismissed[card.id] else { return false }
         // A count that only fell is nothing new.
         if card.count != nil, let then = Int(dismissal.fingerprint), let current = Int(card.fingerprint),
-           [.approvals, .inbox, .yours].contains(card.kind) {
+           [.approvals, .inbox, .yours, .unassigned].contains(card.kind) {
             return current <= then
         }
         return dismissal.fingerprint == card.fingerprint
