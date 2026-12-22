@@ -80,6 +80,7 @@ struct TripsLogicCheck {
         var text: String
         var trip: StayTrip?
         var estimates: [StayLeg]?
+        var ownEstimates: Bool?
         /// Choose the planner's option with this many stays before accepting.
         var choose: Int?
         var days: [String: String]?
@@ -101,7 +102,7 @@ struct TripsLogicCheck {
         case .damaged: return StayAnswer(reading: "damaged")
         case .draft(var draft):
             guard let trip = test.trip else { return StayAnswer(reading: "draft", text: draft.text) }
-            let setup = draft.setup(trip, estimates: test.estimates ?? [])
+            let setup = draft.setup(trip, estimates: test.ownEstimates == true ? draft.estimates(trip) : test.estimates ?? [])
             if let stays = test.choose, let option = StayPlanner.plan(setup.input).options?.first(where: { $0.stays == stays })?.plan {
                 draft = draft.choosing(option, trip)
             }

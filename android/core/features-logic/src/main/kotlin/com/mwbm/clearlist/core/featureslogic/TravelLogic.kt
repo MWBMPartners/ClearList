@@ -21,7 +21,7 @@ import kotlin.math.min
 
 /**
  * How to get to the next plan. Stored on the earlier plan as `travelModeToNext` (`walk`, `drive`, `transit`); anything else
- * reads as the default (iOS `TravelMode`, UtilitiesTravel.swift:20-31).
+ * reads as the default (iOS `TravelMode`, UtilitiesTravelPoint.swift).
  */
 public enum class TravelMode(
     public val raw: String,

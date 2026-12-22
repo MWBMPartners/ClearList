@@ -16,6 +16,8 @@ xcrun swiftc -parse-as-library -swift-version 5 -default-isolation MainActor -O 
   "$ios_root/Clearlist/UtilitiesDestinationSuggest.swift" \
   "$ios_root/Clearlist/UtilitiesDestinationLearning.swift" \
   "$ios_root/Clearlist/UtilitiesListPurpose.swift" \
+  "$ios_root/Clearlist/UtilitiesTravelPoint.swift" \
+  "$ios_root/Clearlist/UtilitiesPlaceMatch.swift" \
   "$ios_root/scripts/UniversalAnswers.swift" \
   "$ios_root/scripts/ItemFactsLogicCheck.swift" \
   -o "$output_dir/item-facts-logic-check"

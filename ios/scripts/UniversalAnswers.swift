@@ -264,3 +264,9 @@ enum ListPurposeSpeed {
         return (build, suggest, cluster)
     }
 }
+
+enum PlaceMatchAnswer {
+    static func answer(_ input: [String: Any]) -> [String: Any] {
+        encoded(PlaceMatch.match(decoded(input["sign"], PlaceMatch.Sign.self)!, decoded(input["results"], [PlaceMatch.Found].self)!)) as! [String: Any]
+    }
+}
