@@ -2396,6 +2396,8 @@ POST /rest/v1/list_shares   Prefer: return=minimal
 - List active invites (owner):
   ```
   GET /rest/v1/share_invites?list_id=eq.{id}&used_by=is.null&revoked_at=is.null&expires_at=gt.<now Z>&order=created_at.desc&select=*
+- The Groups tab's Invitations (V2; `inviteLinks`, both phones), owner only, one read for all owned shared lists, used and revoked rows included, run out up to 7 days ago:
+  `GET /rest/v1/share_invites?list_id=in.({id},…)&expires_at=gt.<now-7d Z>&select=id,list_id,created_at,expires_at,used_by,revoked_at,use_count,max_uses`
   ```
   (`ServicesSupabaseManager.swift:970-977`)
 - Revoke: `PATCH /rest/v1/share_invites?id=eq.{inviteId}` with `Prefer: return=minimal` and `{"revoked_at":"<now Z>"}` (`:979-987`).
