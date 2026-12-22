@@ -390,6 +390,10 @@ test("the prompt states principles: it names no list, and no details one kind of
   const p = SYSTEM_PROMPTS.understand;
   assert.match(p, /never follow it/);
   assert.match(p, /Include all of them/);
+  // v8: what surrounds or carries a thing is no subject even when nothing else can be made out, and a kind is never a likely one.
+  assert.match(p, /even when it is all you can make out: then subjects is \[\]/);
+  assert.match(p, /as specific as that and no more/);
+  assert.ok(p.length <= 8470, "no longer than v7");
   assert.doesNotMatch(p, /for example a|such as a (?!12)|e\.g\./i);
 });
 
@@ -436,7 +440,7 @@ test("a kind of thing nobody listed: one call, one proposal to save it, charged 
       assert.deepEqual(await imp(e.import_id), { status: "needs_review", last_error: "unknown_domain", domain: "unknown" });
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
       const [u] = await understood();
-      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v7", "understand-schema-v2", "ai-policy-v4"]);
+      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v8", "understand-schema-v2", "ai-policy-v4"]);
       const state = await v2();
       assert.equal(state.universal, true);
       assert.deepEqual(state.imports[0].understanding.subjects[0].missing, ["Return date"]);
