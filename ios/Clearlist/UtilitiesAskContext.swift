@@ -73,7 +73,7 @@ nonisolated enum AskContext {
 
     // MARK: - What comes out
 
-    /// A record in the request's own shape (API_CONTRACT §15).
+    /// A record in the request's own shape (API_CONTRACT §17).
     nonisolated struct Record: Equatable, Sendable {
         let ref: String
         let type: String

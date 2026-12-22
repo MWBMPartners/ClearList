@@ -1,4 +1,4 @@
-// The `assistant` Edge function (Ask ClearList; API_CONTRACT §15), end to end: the real handler, record reader, gateway,
+// The `assistant` Edge function (Ask ClearList; API_CONTRACT §17), end to end: the real handler, record reader, gateway,
 // ledger, row-level security and list rules, on the groups world in PGlite. Only the provider is made up (mock.ts), and it
 // can reach no network, so nothing here costs anything. Each person's RPCs run as them, as PostgREST would.
 import assert from "node:assert/strict";

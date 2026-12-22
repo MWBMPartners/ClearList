@@ -1,7 +1,7 @@
 /**
  * assistant — Supabase Edge Function
  * ===================================
- * Ask ClearList (docs/clearlist-v2/BRIEF.md §4, ARCHITECTURE.md A7; contract android/docs/API_CONTRACT.md §15). It answers a
+ * Ask ClearList (docs/clearlist-v2/BRIEF.md §4, ARCHITECTURE.md A7; contract android/docs/API_CONTRACT.md §17). It answers a
  * question the app couldn't understand by itself, from the few records the person was shown and chose, and it suggests
  * changes; it never makes one that wasn't approved. No action here deletes, shares, invites, pays or sends a message.
  *
@@ -23,7 +23,7 @@
  *   { "op": "approve", "requestId", "index", "proposal", "token", "timeZone" }   index: its place in the answer
  *   { "op": "undo", "undo" }
  *
- * RESPONSE 200, or { error, code, ...extra } (API_CONTRACT §15).
+ * RESPONSE 200, or { error, code, ...extra } (API_CONTRACT §17).
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";

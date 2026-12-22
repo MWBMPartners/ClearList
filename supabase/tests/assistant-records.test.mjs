@@ -1,4 +1,4 @@
-// Ask ClearList's SQL (20261225100000_assistant_records): what a person may see of the records a question names, what an
+// Ask ClearList's SQL (20261227100000_assistant_records): what a person may see of the records a question names, what an
 // approved change does on a shared list, and what undo puts back. On the groups world (groups-fixture.mjs), as each person.
 import assert from "node:assert/strict";
 import test, { after, before } from "node:test";

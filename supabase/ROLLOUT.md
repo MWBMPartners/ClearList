@@ -68,7 +68,7 @@
 > **`20261224100000_ai_gateway_ledger` is NOT applied to any database.** ClearList V2 phase 3 (branch `v2/gateway`, 22 December
 > 2026): the AI ledger takes a second feature, `assistant`, off and with limits of 0. See "AI gateway ledger" below.
 >
-> **`20261225100000_assistant_records` is NOT applied to any database, and the Edge function `assistant` is NOT deployed.**
+> **`20261227100000_assistant_records` is NOT applied to any database, and the Edge function `assistant` is NOT deployed.**
 > ClearList V2 step P5-1 (branch `v2/ask-server`, 22 December 2026): Ask ClearList's server half, off. See "Ask ClearList"
 > below.
 >
@@ -317,7 +317,7 @@ and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_liv
 `20261220100100_join_codes` (see "Live Activities and join codes"), nor the fifty-sixth,
 `20261221100000_inbox_smart_lanes` (see "Smart Inbox task-based lanes"), the fifty-seventh,
 `20261223100000_projects` (see "Projects"), the fifty-eighth, `20261224100000_ai_gateway_ledger` (see "AI gateway ledger"),
-and the fifty-ninth, `20261225100000_assistant_records` (see "Ask ClearList").
+and the fifty-ninth, `20261227100000_assistant_records` (see "Ask ClearList").
 Step B, the one destructive file, waits for the legacy-table export. Fifty step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
@@ -330,7 +330,7 @@ Step B, the one destructive file, waits for the legacy-table export. Fifty step 
 `20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
 `20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`, `20261219100000`,
 `20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`, `20261223100000`, `20261224100000`,
-`20261225100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20261227100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -360,7 +360,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. Since 20 December 2026 every file but the last four is live, so the
 # dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects, 20261224100000_ai_gateway_ledger and
-# 20261225100000_assistant_records (NOT applied; see "Smart Inbox task-based lanes", "Projects", "AI gateway ledger" and
+# 20261227100000_assistant_records (NOT applied; see "Smart Inbox task-based lanes", "Projects", "AI gateway ledger" and
 # "Ask ClearList").
 # Earlier: all but the last twenty-two were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
@@ -436,7 +436,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261221100000_inbox_smart_lanes
 #   20261223100000_projects
 #   20261224100000_ai_gateway_ledger
-#   20261225100000_assistant_records
+#   20261227100000_assistant_records
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2688,10 +2688,10 @@ After apply: `select feature, monthly_tasks, daily_cap_pence from clearlist_ai_f
 Rollback, before the assistant is used: restore the three ledger functions from `20261218100100` and
 `clearlist_account_export` from the file before this one, and leave the tables and the column.
 
-## Ask ClearList (`20261225100000_assistant_records`, Edge function `assistant`)
+## Ask ClearList (`20261227100000_assistant_records`, Edge function `assistant`)
 
 **Status: NOT applied and NOT deployed.** Written on 22 December 2026 for ClearList V2 step P5-1 (branch `v2/ask-server`;
-contract `android/docs/API_CONTRACT.md` §15). It needs `20261224100000_ai_gateway_ledger`. Step A: it adds eight functions
+contract `android/docs/API_CONTRACT.md` §17). It needs `20261224100000_ai_gateway_ledger`. Step A: it adds eight functions
 and no table, column, trigger or policy, and it changes nothing that exists.
 
 - Service role only: `clearlist_ai_feature_status(uuid, text)` and `clearlist_assistant_names(uuid)`.
@@ -2704,7 +2704,8 @@ approving answer `403 ask_unavailable`.
 
 Order:
 
-1. Apply `20261224100000`, then this file. No released app calls either.
+1. Apply `20261224100000`, then this file. No released app calls either. The V2 files between them (the inbox's
+   destinations and meals, on their own branches) don't matter to this one.
 2. Set the secrets. `ANTHROPIC_API_KEY` is the one `parse-receipt` uses. `ASSISTANT_APPROVAL_KEY` is new: at least 32
    random characters, made on the owner's machine and set from a file outside the checkout, never pasted into a chat or a
    commit. `SUPABASE_URL` and `SUPABASE_ANON_KEY` are the platform's.

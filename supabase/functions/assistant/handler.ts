@@ -1,4 +1,4 @@
-/** The assistant handler (Ask ClearList; API_CONTRACT §15). A signed-in person only; what they may see and change is
+/** The assistant handler (Ask ClearList; API_CONTRACT §17). A signed-in person only; what they may see and change is
  *  decided by the database as them. SDK-free like the other handlers. Logs codes, counts and times only. */
 
 import { authenticate, jwtUserWithNames, type ServiceClient } from "../_shared/auth.ts";

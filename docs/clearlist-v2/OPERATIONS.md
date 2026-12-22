@@ -27,11 +27,11 @@ Migration `20261224100000_ai_gateway_ledger.sql` adds a second feature, `assista
 **Changing an inbox prompt on purpose** makes `ai-inbox-wire.test.mjs` fail. Check the difference, then record it again with `AI_WIRE_UPDATE=1 node --test supabase/tests/ai-inbox-wire.test.mjs`.
 
 ## Ask ClearList
-The Edge function `assistant` and migration `20261225100000_assistant_records.sql` are built. Neither is deployed or applied. Every step below is the owner's (B2).
+The Edge function `assistant` and migration `20261227100000_assistant_records.sql` are built. Neither is deployed or applied. Every step below is the owner's (B2).
 
 ### Order of release
 1. Settle B9 (privacy notice) and B14 (other members' words). Run the model evaluation (B1).
-2. Apply `20261224100000`, then `20261225100000`. Set the secrets and deploy the function: `supabase/ROLLOUT.md`, "Ask ClearList".
+2. Apply `20261224100000`, then `20261227100000`. Set the secrets and deploy the function: `supabase/ROLLOUT.md`, "Ask ClearList".
 3. Check that `status` answers `available: false`.
 4. Release the apps. They show Ask only while `status` says it is available.
 5. Turn it on for testers, then for everyone.

@@ -3121,17 +3121,17 @@ Next step, progress, who has what, and the budget are pure functions of what the
 
 ---
 
-## 15. Ask ClearList (ClearList V2; Edge function `assistant`, migration `20261225100000`; NOT deployed, NOT applied)
+## 17. Ask ClearList (ClearList V2; Edge function `assistant`, migration `20261227100000`; NOT deployed, NOT applied)
 
 `POST /functions/v1/assistant`, `Authorization: Bearer <session>`, one JSON object of at most 262,144 bytes. Unknown keys are refused at every level. Source: `supabase/functions/assistant/`, `supabase/functions/_shared/ai/`. Only a question that `NativeCommand` didn't understand comes here.
 
-### 15.1 Ops
+### 17.1 Ops
 
 | `op` | Other keys | Answer (200, all with `v: 1`) |
 |---|---|---|
 | `status` | none | `available`, `consent`, `consent_version` |
 | `consent` | `version`: the wording's version, or `null` to withdraw | as `status` |
-| `ask` | `request`, `picked` | the result (§15.3), with `approvals` |
+| `ask` | `request`, `picked` | the result (§17.3), with `approvals` |
 | `revise` | `requestId`, `index`, `proposal`, `timeZone` | `proposal`, `approval` |
 | `approve` | `requestId`, `index`, `proposal`, `token`, `timeZone` | `state`, `undo`, `key` |
 | `undo` | `undo` | `state`, `kept` |
@@ -3139,7 +3139,7 @@ Next step, progress, who has what, and the budget are pure functions of what the
 - **`status`.** Show Ask only while `available` is true. It gives no reason, limit or use. A 404, any error or no network: hide Ask.
 - **`consent`.** Show the wording for `consent_version` and send that number. An older or newer number is `invalid_request`. When `consent` is false, ask again: the version may have moved. Withdrawing works while Ask is off, and takes effect at the next call, including one already being prepared.
 
-### 15.2 `ask`
+### 17.2 `ask`
 
 `request`:
 
@@ -3162,13 +3162,13 @@ Next step, progress, who has what, and the budget are pure functions of what the
 
 **A line** is `Milk`, or `Milk [done; due 2026-06-01; for Sam; day 2026-06-02; time 19:00; ref AB12; price 3.50 GBP; at 1 High St; note oat]` with any of those details in that order. A line of only brackets is the record's own: `[starts 2026-06-01; ends 2026-06-08; place Rome]`. In an item's name `[` and `]` are written `(` and `)`.
 
-### 15.3 The result
+### 17.3 The result
 
 `schemaVersion`, `requestId`, `kind` (`answer`, `clarification`, `action_proposals`, `insufficient_evidence`), `text`, `fields` (`name`, `value`, `source`, `quote`), `proposals`, `missing`, `contradictions`, `sources`, and `approvals`: one entry for each proposal, a token or `null` for one that only reads.
 
 A proposal: `{ action, target, params, risk, needsApproval, sources }`. `target` and any reference in `params` are `{ type, id, revision, shared }`. `risk` is `read`, `private` or `shared`, set by the server. The actions are in `proposals.ts` `KINDS`. None deletes, shares, invites, pays or sends a message.
 
-### 15.4 Approve
+### 17.4 Approve
 
 Show the proposal; send it back unchanged with its token, its `requestId` and its `index` (its place in `proposals`). A token lasts 10 minutes and covers that person, request, place, target, revision and every field. After an edit, call `revise` first and show what it returns: it carries the target's revision as it is now.
 
@@ -3196,7 +3196,7 @@ Show the proposal; send it back unchanged with its token, its `requestId` and it
 
 **Double tap or lost reply:** send the same call again. It is carried out once.
 
-### 15.5 Undo
+### 17.5 Undo
 
 `undo` in the answer is a token to keep on the device; it lasts 24 hours and works for that person only. It works while Ask is off and after consent is withdrawn. Nothing newer is ever overwritten.
 
@@ -3209,7 +3209,7 @@ Show the proposal; send it back unchanged with its token, its `requestId` and it
 
 `state`: `undone`, `partly`, `changed`, `refused`, `not_found`. `kept` is the number of added items that stay; 0 for every other action.
 
-### 15.6 Refusals
+### 17.6 Refusals
 
 `{ error, code }`. `error` is not for display.
 
@@ -3237,7 +3237,7 @@ Show the proposal; send it back unchanged with its token, its `requestId` and it
 
 A refusal before the question is counted costs nothing.
 
-### 15.7 `AskContext` (on the device)
+### 17.7 `AskContext` (on the device)
 
 `ios/Clearlist/UtilitiesAskContext.swift` and `AskContext.kt` in `:core:features-logic` choose what goes with a question. Both run `ios/ClearlistTests/AskContextVectors.json`. Pure; English only.
 
@@ -3247,6 +3247,6 @@ A refusal before the question is counted costs nothing.
 
 Only what is named, picked or on screen goes. Notes, booking references, prices, addresses and who has what go only when the question is about them. Attachments and links never go. **The wording must not promise that names or other details are removed: say that they may be shared with Anthropic.**
 
-### 15.8 RPCs behind it
+### 17.8 RPCs behind it
 
 `clearlist_assistant_look_up`, `clearlist_assistant_apply` and `clearlist_assistant_undo` run as the caller and are the function's; apps don't call them. `clearlist_ai_feature_status` and `clearlist_assistant_names` are the service role's. No table, column or export section is added: questions, answers and approvals aren't stored. The use record and the consent are in §12's export (`ai_consents`, `ai_spend`).
