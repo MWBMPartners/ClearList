@@ -60,3 +60,13 @@ struct RecipeFetchLimitTests {
         }
     }
 }
+
+/// Security review 2, F5.
+@MainActor struct ShoppingNoticeTests {
+    @Test func aSharedListSaysWhatOthersWillSee() {
+        #expect(ShoppingSheet.sharedNotice(shared: false, fromRecipe: true) == nil)
+        #expect(ShoppingSheet.sharedNotice(shared: true, fromRecipe: true)
+            == "Others on this list will see these changes, and the recipe's name.")
+        #expect(ShoppingSheet.sharedNotice(shared: true, fromRecipe: false) == "Others on this list will see these changes.")
+    }
+}

@@ -100,6 +100,8 @@ internal data class ShoppingUi(
     val working: Boolean = false,
     val failure: String? = null,
     val done: Boolean = false,
+    /** Shopping for one recipe: its name goes on the items. A plan's shopping sends none. */
+    val fromRecipe: Boolean = false,
 ) {
     val chosen: Int get() = rows.count { it.ticked == true }
 }
@@ -187,6 +189,7 @@ public class ShoppingViewModel
                     working = choice.working,
                     failure = choice.failure,
                     done = choice.done,
+                    fromRecipe = needs.of !is ShoppingFor.Week,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(RECIPE_SUBSCRIBED_MILLIS), ShoppingUi())
 
@@ -444,6 +447,14 @@ internal fun ShoppingButton(
     }
 }
 
+/** What a shared list's other people will see; nothing for a list of one's own. */
+internal fun sharedNotice(ui: ShoppingUi): Int? =
+    when {
+        ui.target?.isSharedRemotely != true -> null
+        ui.fromRecipe -> R.string.shop_others_see_recipe
+        else -> R.string.shop_others_see
+    }
+
 @Composable
 internal fun ShoppingContent(
     ui: ShoppingUi,
@@ -471,9 +482,7 @@ internal fun ShoppingContent(
             "shopping-list",
         )
     }
-    if (ui.target?.isSharedRemotely == true) {
-        BasicText(stringResource(R.string.shop_others_see), Modifier.testTag("shopping-shared"), style = secondary)
-    }
+    sharedNotice(ui)?.let { BasicText(stringResource(it), Modifier.testTag("shopping-shared"), style = secondary) }
     BasicText(stringResource(R.string.shop_nothing_changes), style = secondary)
     when {
         !ui.loaded -> BasicText(stringResource(R.string.shop_working), style = secondary)
