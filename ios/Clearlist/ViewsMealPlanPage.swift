@@ -175,7 +175,8 @@ struct MealPlanPage: View {
                 Text("Nothing planned").foregroundStyle(theme.textSecondary).frame(minHeight: 44)
             }
         } header: {
-            StyleSectionTitle(title: mealDayTitle(day), detail: day == MealWeek.day(.now) ? "Today" : nil)
+            // One title: the header's detail text grows far past its title at large text sizes.
+            StyleSectionTitle(title: day == MealWeek.day(.now) ? "Today, \(mealDayTitle(day))" : mealDayTitle(day))
         }
         .styledRow()
     }

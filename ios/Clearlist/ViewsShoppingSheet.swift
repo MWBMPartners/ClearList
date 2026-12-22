@@ -106,7 +106,7 @@ struct ShoppingSheet: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button { apply(chosen) } label: {
-                    Text(target == nil ? "Make List with \(chosen.count)" : "Update List (\(chosen.count))")
+                    Text(target == nil ? "Make List (\(chosen.count))" : "Update List (\(chosen.count))")
                         .accentButton(color: theme.accentFill)
                 }
                 .buttonStyle(.tactile)
