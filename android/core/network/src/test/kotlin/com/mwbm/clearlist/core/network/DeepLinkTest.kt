@@ -166,4 +166,9 @@ class DeepLinkTest {
         assertEquals(DeepLink.Widget.Ask(""), DeepLink.parse("clearlist://ask"))
         assertEquals(DeepLink.Widget.Ask("What is left?"), DeepLink.parse("clearlist://ask?q=What%20is%20left%3F"))
     }
+
+    @Test
+    fun `show today opens Home`() {
+        assertEquals(DeepLink.Widget.Today, DeepLink.parse("clearlist://today"))
+    }
 }

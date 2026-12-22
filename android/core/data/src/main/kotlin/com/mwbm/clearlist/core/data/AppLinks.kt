@@ -379,6 +379,7 @@ public class AppLinkRouter(
             DeepLink.Widget.Scan -> settings.set(AppSetting.OPEN_RECEIPT_SCANNER, true)
             // The shell opens the sheet only when the inbox is on; with it off the link lands on Home.
             DeepLink.Widget.Inbox -> settings.set(AppSetting.OPEN_INBOX, true)
+            DeepLink.Widget.Today -> settings.set(AppSetting.OPEN_TODAY, true)
             is DeepLink.Widget.Group -> {
                 val id = Ids.parse(route.groupId) ?: return
                 if (widgetLinks.isVisibleGroup(id)) settings.set(AppSetting.OPEN_GROUP_ID, route.groupId)

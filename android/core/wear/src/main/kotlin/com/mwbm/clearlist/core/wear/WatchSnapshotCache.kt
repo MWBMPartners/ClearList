@@ -23,6 +23,7 @@ public class WatchSnapshotCache(
         val groceryListId: String,
         val style: String? = null,
         val nowNext: List<WatchNowNext> = emptyList(),
+        val cooking: CookingGlance? = null,
     )
 
     /** The lists kept for the active account; none when there is none or they were another account's (iOS `readWidgetData`). */
@@ -43,12 +44,16 @@ public class WatchSnapshotCache(
     /** The upcoming plans as last received. */
     public fun nowNext(): List<WatchNowNext> = current()?.nowNext.orEmpty()
 
-    /** Keeps the style and the plans for [scope] if it's the active account. */
+    /** The cooking step as last received. */
+    public fun cooking(): CookingGlance? = current()?.cooking
+
+    /** Keeps the style, the plans and the cooking step for [scope] if it's the active account. */
     public fun writeLook(
         style: String?,
         nowNext: List<WatchNowNext>,
         scope: String,
-    ): Boolean = write(scope) { it.copy(style = style, nowNext = nowNext.take(WatchNowNext.MAX)) }
+        cooking: CookingGlance? = null,
+    ): Boolean = write(scope) { it.copy(style = style, nowNext = nowNext.take(WatchNowNext.MAX), cooking = cooking) }
 
     /** Keeps the grocery list's id for [scope] if it's the active account (iOS `writeGroceryListID`). */
     public fun writeGroceryListId(
@@ -94,6 +99,7 @@ public class WatchSnapshotCache(
                 groceryListId = o.string("groceryListID") ?: return null,
                 style = o.string("style"),
                 nowNext = WatchNowNext.decode(o["nowNext"]?.stringOrNull()?.toByteArray(Charsets.UTF_8)),
+                cooking = CookingGlance.decode(o["cooking"]?.stringOrNull()?.toByteArray(Charsets.UTF_8)),
             )
         }.getOrNull()
 
@@ -106,6 +112,7 @@ public class WatchSnapshotCache(
             ).apply {
                 stored.style?.let { put("style", JsonPrimitive(it)) }
                 if (stored.nowNext.isNotEmpty()) put("nowNext", JsonPrimitive(WatchNowNext.encode(stored.nowNext).toString(Charsets.UTF_8)))
+                stored.cooking?.let { put("cooking", JsonPrimitive(it.encode().toString(Charsets.UTF_8))) }
             },
         ).toString().toByteArray(Charsets.UTF_8)
 }

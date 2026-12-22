@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.featureslogic.ToggleRequest
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.wear.CookingGlance
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.wear.PhoneListsContext
 import com.mwbm.clearlist.core.wear.WatchInboxError
@@ -238,6 +239,7 @@ public class WatchCompanion(
         val groceryListId: String,
         val style: String?,
         val nowNext: List<WatchNowNext>,
+        val cooking: CookingGlance?,
     )
 
     private val publishing = Mutex()
@@ -250,6 +252,9 @@ public class WatchCompanion(
 
     /** The style and plans the watch last got (or will get next). */
     @Volatile private var look: WatchLook = WatchLook.NONE
+
+    /** The cooking step the watch last got (or will get next). */
+    @Volatile private var cooking: CookingGlance? = null
 
     private val refused = MutableStateFlow<String?>(null)
 
@@ -271,13 +276,17 @@ public class WatchCompanion(
         lists: Flow<ScopedWidgetData>,
         scope: CoroutineScope,
         looks: Flow<WatchLook> = flowOf(WatchLook.NONE),
+        steps: Flow<CookingGlance?> = flowOf(null),
     ): Job =
         scope.launch {
-            combine(lists, looks) { data, current -> data to current }.debounce(SETTLE).collect { (data, current) ->
-                latest.value = data
-                look = current
-                publish(data)
-            }
+            combine(lists, looks, steps) { data, current, step -> Triple(data, current, step) }
+                .debounce(SETTLE)
+                .collect { (data, current, step) ->
+                    latest.value = data
+                    look = current
+                    cooking = step
+                    publish(data)
+                }
         }
 
     /**
@@ -386,12 +395,16 @@ public class WatchCompanion(
         publishing.withLock {
             val lists = current.data.lists.map(::watchSnapshot)
             val look = look
-            val content = WatchContent(lists, current.accountScope, current.data.groceryId, look.style, look.nowNext)
+            val cooking = cooking
+            val content = WatchContent(lists, current.accountScope, current.data.groceryId, look.style, look.nowNext, cooking)
             if (!force && content == lastSent) return@withLock
             if (!link.canReachWatchApp()) return@withLock
             // The plans are encoded first: the lists fit in what they leave (W39).
             val nowNext = WatchNowNext.encode(look.nowNext)
-            val (_, bytes) = WatchPayload.fitting(lists, current.data.groceryId, nowNext = nowNext) ?: return@withLock
+            val step = cooking?.encode()
+            val (_, bytes) =
+                WatchPayload.fitting(lists, current.data.groceryId, WatchPayload.BYTE_LIMIT - (step?.size ?: 0), nowNext)
+                    ?: return@withLock
             link.putLists(
                 PhoneListsContext(
                     current.accountScope,
@@ -401,6 +414,7 @@ public class WatchCompanion(
                     version = 2,
                     style = look.style ?: AppStyle.NATIVE.raw,
                     nowNext = nowNext,
+                    cooking = step,
                 ),
             )
             lastSent = content

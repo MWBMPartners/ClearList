@@ -52,8 +52,11 @@ class IosIntentSourcesTest {
      * Smart Inbox from Shortcuts and Siri; Android's launcher shortcuts and Assistant port it with the inbox's capture (A-05).
      * Start Cooking and Next Cooking Step (ClearList V2, behind its switch) are offered to Siri and Shortcuts only; Android has
      * no launcher shortcut or App Action for cooking yet (OWNER REVIEW).
+     * Cooking Timer is Android's notification buttons; Show Today and Open a List are launcher shortcuts to
+     * `clearlist://today` and `clearlist://list?id=`, not intents that answer (`LauncherShortcuts`).
      */
-    private val notOnAndroidYet = setOf("SaveToClearList", "StartCooking", "CookingNextStep")
+    private val notOnAndroidYet =
+        setOf("SaveToClearList", "StartCooking", "CookingNextStep", "CookingTimer", "ShowToday", "OpenNamedList")
 
     /** Every discoverable intent (`ToggleItemIntent`, the widget's and Live Activity's, isn't). */
     private val iosIntents: List<IosIntent> by lazy {

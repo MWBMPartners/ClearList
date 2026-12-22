@@ -184,6 +184,9 @@ public class AppSetting<T> private constructor(
         /** A list Home should open (widgets, intents, a template; ContentView.swift:33, ViewsHomeView.swift:156). One-shot, this device only. */
         public val OPEN_LIST_ID: AppSetting<String> = text("clearlist.openListID", "", backedUp = false)
 
+        /** "Show today" asked for V2's Home (iOS `ShowTodayIntent.openKey`): the shell shows it, once. This device only. */
+        public val OPEN_TODAY: AppSetting<Boolean> = bool("clearlist.openToday", false, backedUp = false)
+
         /**
          * What a widget link asks of the list it opens (docs/widgets/DESIGN.md W21; iOS `clearlist.openListAction`):
          * `<list id lowercase>|<add, shop or review>` ([ListOpenAction.stored]), written before [OPEN_LIST_ID], consumed once by
@@ -342,6 +345,7 @@ public class AppSetting<T> private constructor(
                 SKIPPED_AUTH,
                 PENDING_INVITE_TOKEN,
                 PENDING_INVITE_SAVED_AT,
+                OPEN_TODAY,
                 OPEN_LIST_ID,
                 OPEN_LIST_ACTION,
                 OPEN_RECEIPT_SCANNER,

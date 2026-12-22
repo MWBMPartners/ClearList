@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import com.mwbm.clearlist.core.featureslogic.HomeCard
 import com.mwbm.clearlist.core.featureslogic.HomeCardKind
 import com.mwbm.clearlist.core.featureslogic.HomeSection
+import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
 import com.mwbm.clearlist.core.featureslogic.TripText
 import java.time.Instant
@@ -56,6 +57,7 @@ internal fun kindName(kind: HomeCardKind): String =
             HomeCardKind.EVENT -> R.string.dashboard_kind_event
             HomeCardKind.PACKING -> R.string.dashboard_kind_packing
             HomeCardKind.LOW_STOCK -> R.string.dashboard_kind_low_stock
+            HomeCardKind.COOK_AGAIN -> R.string.dashboard_kind_cook_again
         },
     )
 
@@ -84,6 +86,7 @@ internal fun kindWhy(kind: HomeCardKind): String =
             HomeCardKind.EVENT -> R.string.dashboard_why_event
             HomeCardKind.PACKING -> R.string.dashboard_why_packing
             HomeCardKind.LOW_STOCK -> R.string.dashboard_why_low_stock
+            HomeCardKind.COOK_AGAIN -> R.string.dashboard_why_cook_again
         },
     )
 
@@ -108,6 +111,7 @@ internal fun kindSymbol(kind: HomeCardKind): String =
         HomeCardKind.TRIP -> "airplane"
         HomeCardKind.PACKING -> "suitcase"
         HomeCardKind.LOW_STOCK -> "cart"
+        HomeCardKind.COOK_AGAIN -> "frying.pan"
     }
 
 /** Purchase history keeps names in lower case. */
@@ -128,6 +132,7 @@ internal fun cardTitle(card: HomeCard): String {
         HomeCardKind.INBOX -> pluralStringResource(R.plurals.dashboard_inbox, count, count)
         HomeCardKind.PACKING -> stringResource(R.string.dashboard_pack_for, card.name)
         HomeCardKind.LOW_STOCK -> stringResource(R.string.dashboard_running_low, capitalised(card.name))
+        HomeCardKind.COOK_AGAIN -> stringResource(R.string.dashboard_cook_again, card.name)
         else -> card.name
     }
 }
@@ -162,6 +167,7 @@ internal fun cardDetail(
         HomeCardKind.EVENT -> planDetail(card, inDays(days))
         HomeCardKind.PACKING -> stringResource(R.string.dashboard_packing, count, starts(days))
         HomeCardKind.LOW_STOCK -> stringResource(R.string.dashboard_usual_pattern)
+        HomeCardKind.COOK_AGAIN -> stringResource(R.string.dashboard_last_cooked, Kitchen.age(days))
     }
 }
 

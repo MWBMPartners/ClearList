@@ -150,18 +150,12 @@ public object ClearlistNotifications {
     public fun postCookingTimer(
         context: Context,
         id: String,
+        /** "Done" for its step, without opening the app. */
+        done: PendingIntent? = null,
     ) {
         createCookingChannel(context)
         if (!canPost(context)) return
-        val tap =
-            AppEntry.launchIntent(context)?.let {
-                PendingIntent.getActivity(
-                    context,
-                    COOKING_NOTIFICATION,
-                    it.putExtra(CookingLauncher.OPEN_KEY, true),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
-            }
+        val tap = cookingTap(context)
         val notification =
             NotificationCompat
                 .Builder(context, COOKING_TIMERS)
@@ -172,14 +166,36 @@ public object ClearlistNotifications {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setAutoCancel(true)
-                .apply { tap?.let(::setContentIntent) }
-                .build()
+                .apply {
+                    tap?.let(::setContentIntent)
+                    done?.let { addAction(0, context.getString(R.string.cooking_now_done), it) }
+                    tap?.let { addAction(0, context.getString(R.string.cooking_now_next_step), it) }
+                }.build()
         try {
             NotificationManagerCompat.from(context).notify(id, COOKING_NOTIFICATION, notification)
         } catch (_: SecurityException) {
             // The permission went between the check and the post.
         }
     }
+
+    /** Takes a timer's alert away once its step is marked done. */
+    public fun cancelCookingTimer(
+        context: Context,
+        id: String,
+    ) {
+        NotificationManagerCompat.from(context).cancel(id, COOKING_NOTIFICATION)
+    }
+
+    /** Opens the app on what is cooking. */
+    internal fun cookingTap(context: Context): PendingIntent? =
+        AppEntry.launchIntent(context)?.let {
+            PendingIntent.getActivity(
+                context,
+                COOKING_NOTIFICATION,
+                it.putExtra(CookingLauncher.OPEN_KEY, true),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        }
 
     /**
      * Where notifications stand for Settings ▸ Shared List Alerts (iOS `UNAuthorizationStatus`): allowed; not asked yet
