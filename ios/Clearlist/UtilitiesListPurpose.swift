@@ -218,6 +218,19 @@ nonisolated enum ListPurpose {
         /// `said`: the person's own words for the list have it, its name or its purpose, whatever else does.
         struct Hit { var form: String; var from: String; var strength: Int; var items: Int; var chosen: Int; var said = false }
         var found: [(id: String, hits: [Hit])] = []
+        /// The words of `kept` that something the person filed in the list has, or was to be kept under.
+        func learned(_ profile: ListProfile, _ kept: Set<String>) -> Set<String> {
+            Set(profile.terms.compactMap { term in
+                guard term.chosen > 0 || (term.kept ?? 0) > 0 else { return nil }
+                let key = form(term.word)
+                return kept.contains(key) ? key : nil
+            })
+        }
+        /// How many lists the person has filed something under each of those words in.
+        var taught: [String: Int] = [:]
+        if !kept.isEmpty {
+            for profile in profiles { learned(profile, kept).forEach { taught[$0, default: 0] += 1 } }
+        }
         var spread: [String: Int] = [:]
         /// How many lists have each word in their own name or purpose.
         var owned: [String: Int] = [:]
@@ -242,8 +255,18 @@ nonisolated enum ListPurpose {
             }
             profile.kind.forEach { add($0, "kind", 3) }
             let isWhole = profile.name.allSatisfy { asked[form($0)] != nil }
-            profile.name.forEach { add($0, "name", 5, isWhole: isWhole) }
-            profile.purpose.forEach { add($0, "purpose", 6) }
+            // The reading would keep it under all the person called the list, or all they said it is for: it names the list,
+            // which says more than a word another list picked up from what was filed there.
+            // Not when the person files things of that word somewhere else: then what they do says more.
+            func isNamed(_ said: [String]) -> Bool {
+                let all = said.filter { !vague.contains($0) }.map(form)
+                guard !all.isEmpty, all.allSatisfy(kept.contains) else { return false }
+                let mine = learned(profile, kept)
+                return all.allSatisfy { taught[$0, default: 0] == (mine.contains($0) ? 1 : 0) }
+            }
+            let nameStrength = isNamed(profile.name) ? 10 : 5, purposeStrength = isNamed(profile.purpose) ? 12 : 6
+            profile.name.forEach { add($0, "name", nameStrength, isWhole: isWhole) }
+            profile.purpose.forEach { add($0, "purpose", purposeStrength) }
             for phrase in phrases {
                 for (text, (from, strength)) in zip(profile.said, [("name", 5), ("purpose", 6)])
                 where " \(text) ".contains(" \(phrase.key) ") {

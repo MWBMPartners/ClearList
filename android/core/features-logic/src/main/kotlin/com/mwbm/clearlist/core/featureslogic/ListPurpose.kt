@@ -225,12 +225,18 @@ public object ListPurpose {
         // The words of what it would be kept under: only these, in a list's own name or purpose, may decide for the person.
         val kept = meaning.belongs.orEmpty().take(MAX_BELONGS).flatMap { words(it).map(::form) }.toSet() + phrases.keys
 
+        // How many lists the person has filed something under each of those words in.
+        val taught = mutableMapOf<String, Int>()
+        if (kept.isNotEmpty()) {
+            for (profile in profiles) learned(profile, kept).forEach { taught[it] = (taught[it] ?: 0) + 1 }
+        }
+
         val spread = mutableMapOf<String, Int>()
         // How many lists have each word in their own name or purpose.
         val owned = mutableMapOf<String, Int>()
         val found =
             profiles.mapNotNull { profile ->
-                val hits = hits(profile, asked, phrases)
+                val hits = hits(profile, asked, phrases, kept, taught)
                 hits.forEach {
                     spread[it.form] = (spread[it.form] ?: 0) + 1
                     if (it.said) owned[it.form] = (owned[it.form] ?: 0) + 1
@@ -330,6 +336,8 @@ public object ListPurpose {
         profile: ListProfile,
         asked: Map<String, Asked>,
         phrases: Map<String, Asked>,
+        kept: Set<String>,
+        taught: Map<String, Int>,
     ): Collection<Hit> {
         val hits = mutableMapOf<String, Hit>()
 
@@ -360,8 +368,17 @@ public object ListPurpose {
         }
         profile.kind.forEach { add(it, "kind", 3) }
         val isWhole = profile.name.all { form(it) in asked }
-        profile.name.forEach { add(it, "name", NAME, isWhole = isWhole) }
-        profile.purpose.forEach { add(it, "purpose", PURPOSE) }
+        // The reading would keep it under all the person called the list, or all they said it is for: it names the list,
+        // which says more than a word another list picked up from what was filed there. Not when the person files things
+        // of that word somewhere else: then what they do says more.
+        val mine by lazy { learned(profile, kept) }
+
+        fun isNamed(said: List<String>): Boolean {
+            val all = said.filter { it !in VAGUE }.map(::form)
+            return all.isNotEmpty() && all.all { it in kept && (taught[it] ?: 0) == (if (it in mine) 1 else 0) }
+        }
+        profile.name.forEach { add(it, "name", if (isNamed(profile.name)) NAME * 2 else NAME, isWhole = isWhole) }
+        profile.purpose.forEach { add(it, "purpose", if (isNamed(profile.purpose)) PURPOSE * 2 else PURPOSE) }
         for (key in phrases.keys) {
             profile.said.zip(listOf("name" to NAME, "purpose" to PURPOSE)).forEach { (text, source) ->
                 if (" $key " in " $text ") hits[key] = Hit(key, source.first, source.second * 12, 0, 0, said = true)
@@ -369,6 +386,12 @@ public object ListPurpose {
         }
         return hits.values
     }
+
+    /** The words of [kept] that something the person filed in the list has, or was to be kept under. */
+    private fun learned(
+        profile: ListProfile,
+        kept: Set<String>,
+    ): Set<String> = profile.terms.mapNotNullTo(mutableSetOf()) { term -> form(term.word).takeIf { (term.chosen > 0 || (term.kept ?: 0) > 0) && it in kept } }
 
     private const val NAME = 5
     private const val PURPOSE = 6
