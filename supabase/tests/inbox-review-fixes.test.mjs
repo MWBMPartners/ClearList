@@ -13,7 +13,7 @@ import { drainStoragePurge } from "../functions/_shared/inbox/purge.ts";
 import { WorkerStore } from "../functions/inbox-worker/store.ts";
 import { ORIGINAL_CACHE_CONTROL, supabaseInboxStorage } from "../functions/_shared/inbox/storage.ts";
 import { holdsNul, rpcRefusal } from "../functions/_shared/inbox/submit.ts";
-import { catalog, DESTINATIONS_VERSION, envelope, other, owner, pending, queueFixture, REVIEWED_VERSION, UNIVERSAL_VERSION, UNIVERSAL_WIDENED, S1_FIX_INTERNAL, S1_FIX_TABLES, S1_FIXES_VERSION, textItem, tripAiFixture, urlItem }
+import { catalog, DESTINATIONS_VERSION, DISMISS_REVIEW_VERSION, envelope, other, owner, pending, queueFixture, REVIEWED_VERSION, UNIVERSAL_VERSION, UNIVERSAL_WIDENED, S1_FIX_INTERNAL, S1_FIX_TABLES, S1_FIXES_VERSION, textItem, tripAiFixture, urlItem }
   from "./inbox-fixture.mjs";
 import { fileOf, ingestFixture, jwtOf, PDF } from "./inbox-ingest-harness.mjs";
 import { captured, flightLd, pageWith, textOf, workerFixture } from "./inbox-worker-harness.mjs";
@@ -29,7 +29,7 @@ const deferred = () => { let release; const promise = new Promise((r) => { relea
 // ---------------------------------------------------------------- the migration
 
 test("the migration only adds, replaces functions in place and widens two checks; its two tables are service-only and its helper runs for nobody", async () => {
-  const before = await tripAiFixture({ skip: [S1_FIXES_VERSION, DESTINATIONS_VERSION, REVIEWED_VERSION, UNIVERSAL_VERSION] });
+  const before = await tripAiFixture({ skip: [S1_FIXES_VERSION, DESTINATIONS_VERSION, REVIEWED_VERSION, UNIVERSAL_VERSION, DISMISS_REVIEW_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];
@@ -165,8 +165,9 @@ test("S1-M5: an import that ended without an action gets a deadline and the owne
   }
   assert.equal((await f.call(owner, "inbox_state")).data.unresolved, unresolvedBefore - 3, "the three unresolved ones leave the badge");
   assert.equal((await f.db.query("SELECT count(*)::int AS n FROM inbox_events WHERE event = 'import.dismissed' AND actor = 'user'")).rows[0].n, 4);
-  // Refused: another status, a live action, a running job, someone else's, no session, a deleting account.
-  assert.equal(refused(await dismiss(owner, seeded.needs_review.id), "P0001", "invalid_state"), true);
+  // One that waits for review with nothing proposed can go too (20270102100000; inbox-dismiss.test.mjs has every state).
+  assert.equal((await dismiss(owner, seeded.needs_review.id)).data.import.status, "dismissed");
+  // Refused: a live action, a running job, someone else's, no session, a deleting account.
   const withAction = await f.seedImport(owner, { status: "failed", text_body: "had an action" });
   await f.seedExtraction(withAction);
   await f.seedAction(withAction, { state: "proposed" });

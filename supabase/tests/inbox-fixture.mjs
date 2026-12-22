@@ -786,3 +786,8 @@ TRIGGER_FUNCTIONS.push(...UNIVERSAL_TRIGGER_FUNCTIONS);
 FLAGS.push(UNIVERSAL_FLAG);
 /** The checks it replaces with wider ones: `gone(b, a)` of an older migration's "it only adds" test leaves these out. */
 export const UNIVERSAL_WIDENED = /^con:inbox_(actions:inbox_actions_(kind_values|review_only)|destinations:inbox_destinations_(kind_values|target)):/;
+
+// ── An import that proposes nothing can be dismissed (20270102100000_inbox_dismiss_needs_review) ────────────────────
+
+/** Replaces S1-15's inbox_dismiss_import in place (so a test that applies 20261218120000 itself skips it too). */
+export const DISMISS_REVIEW_VERSION = "20270102100000";

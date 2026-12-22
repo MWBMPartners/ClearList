@@ -8,6 +8,7 @@ import { ALL_ADAPTERS, proposeKeptLines, receiptAdapter } from "../functions/_sh
 import { allocateIds } from "../functions/_shared/inbox/policy.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 import { fileItem, owner, workerFixture } from "./inbox-worker-harness.mjs";
+import "./inbox-test-ref-key.mjs";
 
 const checked = (totals) => ({ level: "partial", abstained: [], issues: [], checks: totals ? { totals } : {}, flags: [] });
 const lines = (domain, draft, totals) => proposeKeptLines(domain, draft, checked(totals))?.payload.items.map((i) => i.name) ?? null;
