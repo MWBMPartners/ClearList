@@ -170,7 +170,7 @@ public fun GroupPage(
         }
 
         Column(Modifier.padding(top = 24.dp)) {
-            val rows = if (state.isShared) 4 else 2
+            val rows = 1 + (if (state.isShared) 2 else 0) + (if (state.canManage) 1 else 0)
             var index = 0
             ValueRow(
                 FormRowPosition.of(index++, rows),
@@ -190,13 +190,15 @@ public fun GroupPage(
                     Modifier.testTag("group-people"),
                 )
             }
-            FormActionRow(
-                FormRowPosition.of(index++, rows),
-                stringResource(R.string.groups_page_share),
-                onShare,
-                Modifier.testTag("group-share"),
-                symbol = "square.and.arrow.up",
-            )
+            if (state.canManage) {
+                FormActionRow(
+                    FormRowPosition.of(index++, rows),
+                    stringResource(R.string.groups_page_share),
+                    onShare,
+                    Modifier.testTag("group-share"),
+                    symbol = "square.and.arrow.up",
+                )
+            }
             if (state.isShared) {
                 FormActionRow(
                     FormRowPosition.of(index, rows),

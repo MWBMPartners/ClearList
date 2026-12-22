@@ -70,6 +70,19 @@ class GroupPageTest {
     }
 
     @Test
+    fun onlySomeoneWhoCanManageIsOfferedShare() {
+        show(GroupsSamples.pageOwner.copy(canManage = false))
+        compose.onNodeWithTag("group-people").assertExists()
+        compose.onNodeWithTag("group-share").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPersonalGroupCanBeShared() {
+        show(GroupsSamples.pageOwner.copy(isShared = false))
+        compose.onNodeWithTag("group-share").assertExists()
+    }
+
+    @Test
     fun aSharedGroupHasItsActivity() {
         show(GroupsSamples.pageOwner)
         compose.onNodeWithTag("group-activity").performScrollTo().assertHeightIsAtLeast(48.dp)
