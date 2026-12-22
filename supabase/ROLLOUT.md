@@ -2632,8 +2632,8 @@ What applying it does:
   CHECKs. The table is scanned once for them under a short exclusive lock.
 - Creates `project_links`, closed to clients, and its three RPCs. Nothing joins the realtime publication.
 - Replaces `grocery_lists_release_trip_admins`: a list made a project, or back, keeps its admins.
-- Replaces `clearlist_account_export` with the same body plus a last section, `project_links`. **Any other unapplied
-  migration that replaces this function must be merged with it: the last one applied wins.**
+- Adds a last section, `project_links`, to `clearlist_account_export`, editing the function where it stands, so another
+  migration's section is kept. It stops with an error if the function no longer has the text it looks for.
 
 Pre-check: `select count(*) from grocery_lists where layout = 'project';` answers 0 (no released app writes it).
 
