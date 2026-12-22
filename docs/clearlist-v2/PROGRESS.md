@@ -26,7 +26,7 @@ Phase 1: iOS committed (`9e0354292`) and in simulator tests; Android port runnin
 | `v2/android-shell` | Phase 1 on Android | Running |
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
 | `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Running |
-| `v2/commands` | P3-4 native commands | Running |
+| `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
 
 ## Phase 1

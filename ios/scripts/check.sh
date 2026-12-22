@@ -70,10 +70,15 @@ run_check stay-logic bash "$ios_root/scripts/check-stay.sh"
 
 # Where a captured item could be saved, what is learned, and its calendar entry: DestinationVectors.json.
 run_check destination-logic bash "$ios_root/scripts/check-destinations.sh"
+
 # V2's trip copy, trip hub and booking changes: TripCopyVectors.json, TripHubVectors.json and BookingChangeVectors.json.
 run_check trips-v2-logic bash "$ios_root/scripts/check-trips-v2.sh"
+
 # The project summary on macOS, with no simulator: every case in ClearlistTests/ProjectVectors.json.
 run_check project-logic bash "$ios_root/scripts/check-projects.sh"
+
+# The commands understood with no AI (ClearList V2 P3-4): NativeCommandVectors.json.
+run_check command-logic bash "$ios_root/scripts/check-commands.sh"
 
 # Every widget and Live Activity #Preview, and the in-app gallery, compile; no simulator is booted.
 run_check widget-debug-build xcodebuild \
