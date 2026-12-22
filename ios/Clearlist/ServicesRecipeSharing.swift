@@ -12,6 +12,7 @@
 
 import Foundation
 import Observation
+import SwiftData
 
 nonisolated enum RecipeWire {
     static let savePath = "/rest/v1/rpc/clearlist_save_recipe"
