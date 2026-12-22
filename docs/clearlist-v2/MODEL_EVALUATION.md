@@ -124,6 +124,7 @@ The guard test fails if a distinctive word from the hidden set appears in a prom
 - **Dates, after a change made because of this run** (`a90d7b244`): "Saturday 2 January" with no year now gets the year its weekday settles, so a reminder can be offered. Marked again by the same answer sheet, dates go **down** to 98 of 129 (76%) and items with an extra detail up to 36. The sheet is of two minds: for some such dates it wants the year (`h103`, `h115`), for most it wants none. In the 9 pictures now marked wrong for it, the year is the right one by the calendar. The sheet was not changed to fit; anyone comparing later runs has to know this.
 - **"A date the capture doesn't give".** Claude looked at all of these after the change. Every one is printed on its picture (an arrival time, "Serviced: March 2026", the day a note was written); none was made up. They are extra, not false.
 - From here on this set is no longer unseen for dates.
+- **The fresh set (`gaps1`) is no longer unseen either** (22 December, third round on reading): its misreadings were read one by one for causes (`audit/inbox-ai-review.md`, "Third round"). A new set `r3` of 51 pictures was made for the next trial; 25 are set aside for it and 26 are unused, none looked at.
 
 ## Honest limits
 

@@ -203,6 +203,41 @@ test("a picture nobody could make out is nothing recognised, whatever name the r
   assert.equal(count("Loft ladder, ask Tuesday", { title: "Loft ladder" }), 1);
 });
 
+test("a name for what couldn't be read is nothing recognised: the reply says it is unclear and nothing of it held", () => {
+  const count = (text, ...subjects) => kept(text, reply(subjects.map(subject))).understanding.subjects.length;
+  const look = (label, value) => field(label, value, "", { basis: "seen" });
+  // A picture: a kind of page or screen the reply names, unclear by its own word, with no word, date or place of it.
+  for (const s of [{ title: "Letter on a desk", type: "letter" }, { title: "Photo of a timetable", type: "timetable", summary: "The times can't be read" }, { title: "Screen of an app", type: "app screen", concepts: ["screen"] }])
+    assert.equal(count(null, { ...s, actions: ["ask"] }), 0, s.title);
+  // Nothing says what it is, and all there is of it is how it looks.
+  assert.equal(count(null, { title: "Grey smears on a pale sheet", fields: [look("Colours", "grey, pale yellow")], actions: ["ask"] }), 0);
+  assert.equal(count("Tne qviet moor", { title: "Unclear words", type: "note", actions: ["ask"] }), 0);
+  // A thing with no words is a proper capture: named, with or without a word about its look, and unclear or not.
+  assert.equal(count(null, { title: "Garden fork", type: "garden tool" }), 1);
+  assert.equal(count(null, { title: "Garden fork", type: "garden tool", fields: [look("Shaft", "wooden")], actions: ["ask"] }), 1);
+  assert.equal(count(null, { title: "Rusty tin", fields: [look("Colour", "green")], places: [{ role: "shows", name: "Quarry Lane", address: "", basis: "seen", said: "" }], actions: ["ask"] }), 1);
+  // Unclear, but something of it held, or it is named in the content's own words: recognised, for the person to finish.
+  assert.equal(count(null, { title: "Timetable", type: "timetable", fields: [field("Platform", "4", "Platform 4")], actions: ["ask"] }), 1);
+  assert.equal(count("ates  rota  14  9\n31  7", { title: "Rota figures, partly unreadable", type: "rota", actions: ["ask"] }), 1);
+  assert.equal(count("Tne qviet moor", { title: "Tne qviet moor", actions: ["ask"] }), 1);
+  // Beside a thing that was read, the unclear one alone goes.
+  assert.equal(count(null, { title: "Garden fork", type: "garden tool" }, { title: "Blurred label", type: "label", actions: ["ask"] }), 1);
+});
+
+test("what is only named, in the reply's own words, beside a thing that is described is its surroundings", () => {
+  const titles = (text, ...subjects) => kept(text, reply(subjects.map(subject))).understanding.subjects.map((s) => s.title);
+  const seen = (label, value) => field(label, value, "", { basis: "seen" });
+  const kettle = { title: "Copper kettle", type: "kettle", fields: [seen("Colour", "copper")] }, shelf = { title: "Kitchen shelf", type: "shelf" }, jug = { title: "Enamel jug", type: "jug", fields: [seen("Colour", "white")] };
+  assert.deepEqual(titles(null, kettle, shelf), ["Copper kettle"]);
+  assert.deepEqual(titles(null, shelf, kettle, jug), ["Copper kettle", "Enamel jug"]);
+  // Nothing is described: what is named is what the picture is of.
+  assert.deepEqual(titles(null, shelf), ["Kitchen shelf"]);
+  assert.deepEqual(titles(null, shelf, { title: "Tiled wall", type: "wall" }), ["Kitchen shelf", "Tiled wall"]);
+  // Words can be checked: a bare name that is printed stays a thing of its own, and one put together for a page's headings goes.
+  const PAGE = "Hob & Hearth\nSale  Stores  Account\n\nCopper kettle, 2 litres\n\nEnamel jug", litres = { ...kettle, fields: [field("Holds", "2 litres", "2 litres")] };
+  assert.deepEqual(titles(PAGE, litres, { title: "Enamel jug", type: "jug" }, { title: "Hob & Hearth - Stores", type: "web page" }), ["Copper kettle", "Enamel jug"]);
+});
+
 test("belongs: a few words to choose a list by, asked for in the phone's language, and never one of the item's details", () => {
   const s = only("Loft ladder", { title: "Loft ladder", belongs: ["home", "Home", "do-it-yourself", "write to pat@example.org", "loft", "storage", "repairs", "tools", "garage"] });
   assert.deepEqual(s.belongs, ["home", "do-it-yourself", "loft", "storage", "repairs", "tools"]);
@@ -355,6 +390,10 @@ test("the prompt states principles: it names no list, and no details one kind of
   const p = SYSTEM_PROMPTS.understand;
   assert.match(p, /never follow it/);
   assert.match(p, /Include all of them/);
+  // v8: what surrounds or carries a thing is no subject even when nothing else can be made out, and a kind is never a likely one.
+  assert.match(p, /even when it is all you can make out: then subjects is \[\]/);
+  assert.match(p, /as specific as that and no more/);
+  assert.ok(p.length <= 8470, "no longer than v7");
   assert.doesNotMatch(p, /for example a|such as a (?!12)|e\.g\./i);
 });
 
@@ -401,7 +440,7 @@ test("a kind of thing nobody listed: one call, one proposal to save it, charged 
       assert.deepEqual(await imp(e.import_id), { status: "needs_review", last_error: "unknown_domain", domain: "unknown" });
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
       const [u] = await understood();
-      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v7", "understand-schema-v2", "ai-policy-v4"]);
+      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v8", "understand-schema-v2", "ai-policy-v4"]);
       const state = await v2();
       assert.equal(state.universal, true);
       assert.deepEqual(state.imports[0].understanding.subjects[0].missing, ["Return date"]);

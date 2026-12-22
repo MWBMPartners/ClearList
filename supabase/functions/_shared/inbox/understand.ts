@@ -104,6 +104,11 @@ class Reader {
     const n = norm(text);
     return n !== "" && (this.ctx.haystack?.includes(n) ?? false);
   }
+  /** Whether `text` uses a word of the content's own, of four letters or more: said from what was read, not made up for it. */
+  echoes(text: string | null): boolean {
+    const hay = this.ctx.haystack;
+    return text !== null && hay !== null && (norm(text).match(/\p{L}{4,}/gu) ?? []).some((w) => hay.includes(w));
+  }
   /** The quote behind a printed value: `check` to hold the value to (it may name a person), `keep` to store. Null when the
    *  content has text and the quote isn't in it. A picture's quote can't be checked, so its value is `seen`. */
   quote(raw: unknown): { check: string; keep?: string } | null {
@@ -351,9 +356,14 @@ function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | 
   const lost: Record<string, unknown>[] = [];
   const dates = entries(raw.dates, BOUNDS.dates, "d", (d, id) => r.date(d, id) ?? (d.basis === "printed" && lost.push(d), null)), places = entries(raw.places, BOUNDS.places, "p", (p, id) => r.place(p, id));
   const fields = entries([...strings(raw.fields), ...lost], BOUNDS.fields, "f", (f, id) => lost.includes(f) ? r.unread(f.said, "Date", id) : r.field(f, id));
-  // Nothing says what it is and nothing in it held: it wasn't recognised. A name the reply made up for that ("a blurred
-  // picture") doesn't change it.
-  if (type === null && (title === null || !r.printed(title)) && fields.length + dates.length + places.length === 0) return null;
+  // What it has of its own: something the content prints or dates or places, not only how the reply describes its look.
+  const own = fields.filter((f) => f.said !== undefined || (f.basis !== "seen" && f.basis !== "guessed")).length + dates.length + places.length;
+  const named = title !== null && r.printed(title), described = fields.length > 0;
+  // It wasn't recognised when nothing of it held and the reply itself can't say what it is, or says it isn't clear enough to
+  // act on and names it in no word of the content's. A name the reply made up for that ("a blurred picture", "a note")
+  // doesn't change it, nor does what it looks like.
+  const unsure = !described && strings(raw.actions).includes("ask") && !r.echoes(title) && !r.echoes(type);
+  if (!named && own === 0 && (type === null || unsure)) return null;
   const urls = new Map<string, FactLink["from"]>();
   if (ctx.url && httpUrl(ctx.url) && ctx.url.length <= BOUNDS.url) urls.set(ctx.url, "shared");
   for (const l of strings(raw.links)) { const url = r.link(l); if (url && !urls.has(url)) urls.set(url, "printed"); }
@@ -394,7 +404,12 @@ export function readUnderstanding(raw: unknown, given: Omit<ReadContext, "settin
   const ctx: ReadContext = { ...given, setting: { text: given.haystack ?? restore(said(), given.map), country: countryOf(reply.country, given.haystack, given.map), locale: given.locale } };
   const subjects: Subject[] = [];
   for (const s of reply.subjects) { if (subjects.length === BOUNDS.subjects) break; const kept = readSubject(s, ctx); if (kept) subjects.push(kept); }
-  return { sensitive: null, understanding: { helper: EXTRACT_DOMAINS.find((d) => d === reply.helper) ?? null, subjects } };
+  // A thing the reply names in words of its own and says nothing about, beside one it describes, is what stands behind or
+  // around that one (the room, the page's own headings): not an item. Alone, it is what the capture is of; and a name the
+  // content prints is a thing's own.
+  const r = new Reader(ctx), told = (s: Subject) => (s.facts.fields?.length ?? 0) + (s.facts.dates?.length ?? 0) + (s.facts.places?.length ?? 0) > 0 || (s.title !== null && r.printed(s.title));
+  const things = subjects.some(told) ? subjects.filter(told) : subjects;
+  return { sensitive: null, understanding: { helper: EXTRACT_DOMAINS.find((d) => d === reply.helper) ?? null, subjects: things } };
 }
 
 /** A stored understanding, or null when it isn't one (an older row, or emptied with the capture's text). */

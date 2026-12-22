@@ -17,19 +17,19 @@
  },
  "task:understand:text": {
   "requests": 9,
-  "sha256": "c327007557321dd4cdbc8b202736142fbd0ba7ce4f1bbcd2feece7ce3488d6d0"
+  "sha256": "fe2204fd99972a1247a5a0c8c134ddae288a0ef2cf8b462c6e46058fed89567a"
  },
  "task:understand:pdf": {
   "requests": 9,
-  "sha256": "0c78792ab13704a5ac347bfd7b62bbb4e0ff985326b4b56434f9e4779c6b0680"
+  "sha256": "c8e7d13087ab85fd427f24720337742d9c1586b7ee3db80115ea650021607499"
  },
  "task:understand:jpeg": {
   "requests": 9,
-  "sha256": "183d48bbd40cbd25b9d14b54a98354c68753e5e3adfb5ea8fd12bcf5c5a34bea"
+  "sha256": "f68ba9bf61ec96bdd202c767e9ce431ef66de43b6f9d0978d8f629d04bd9ae34"
  },
  "task:understand:png": {
   "requests": 9,
-  "sha256": "070afbe322ccc90d0e158c89af9cb1a71cc45f81a14cd33da32f8217348a379f"
+  "sha256": "d3fded888d0c01cc5a88c09c79c1f18d858ff8d60aeddb72d496529fd89103a5"
  },
  "task:combined:text": {
   "requests": 9,

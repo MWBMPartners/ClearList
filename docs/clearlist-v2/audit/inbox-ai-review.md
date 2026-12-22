@@ -122,3 +122,74 @@ and checked by a test named there; everything else is open. Numbers are from com
   Open for the phones: when the earlier capture is still waiting in the inbox, the card says the item isn't on the
   phone, until that capture is saved.
 - **Ask.** A sentence that states a fact dropped for a false quote is dropped too; an answer with none left is refused.
+
+## Third round: what the reading gets wrong (22 December, late)
+
+Only the present reading; lists, filing, `same.ts` and settings untouched. Baseline is this branch after merging
+`v2/integrate`: fresh run 245 of 317 read correctly, tuning 276 of 325. (The merge itself moved dates on the fresh run from
+102 to 91 of 112 and flags `gaps1-c062`: the weekday-year change of `a90d7b244`, already described in MODEL_EVALUATION.)
+**The fresh set (`gaps1`, `blocks-f-in`) has now been read for causes: it is no longer unseen.**
+
+### The 72 misreadings of the fresh run, checked one by one
+
+| Cause | Count | What was found |
+| --- | ---: | --- |
+| Nothing could be read, a thing was named anyway | 22 | Confirmed, in three sorts. 12 name the phone's furniture or the page itself (a battery sign, "screenshot", "printed pages"). 5 or 6 are a heading really read on a thumbnail 60 to 160 pixels wide that the sheet calls unreadable: a true partial reading, though "couldn't be read" is still the better answer. 3 echo words the phone's reader garbled. |
+| Words were in the text, left out | 12 | Confirmed. Nearly all are a name: who performs or made the thing, printed as its heading, or the business behind it. No rule can put them back: the server can't tell such a name from a private person's, and nothing about a person may be kept. |
+| Called another kind | 10 | Mostly not a misreading. In 8 the kind the sheet wants is printed nowhere in what the reader was given (a picture whose words were read goes as text only, so "a sign" or "a record" can't be seen), and the name and details are right. 2 or 3 are real: a likely kind ("concert") for something that only shows a ticket price, once over a kind that was printed. |
+| Split into too many or too few | 10 | Confirmed: 5 too many (a remark, a seller's line or the surroundings as a thing), 5 too few (a short sign beside a bigger thing is missed). |
+| The phone's reader lost the words | about 10, not 5 | "&" read as "$" (4 pictures), "£" as "€" (2), a decimal point dropped (2), garbled names. Not the server's to fix. |
+| Other | 8 | 3 drawings taken for another object; 2 marking only (a venue given as the place and not also as a detail). |
+
+### Fixed on the server, measured by free replay
+
+- **A name for what couldn't be read is nothing recognised** (`understand.ts` `readSubject`). The reply itself says so: it
+  marks the subject unclear (`ask`) and gives no word, date or place of it, or can't say what it is and only describes its
+  look. A thing with no words keeps its name, and so does a name made of the content's own words. Fresh: 245 to 251 read
+  correctly; tuning 276 to 284; nothing worse case by case.
+- **What is only named beside a described thing is its surroundings** (`readUnderstanding`): the room behind an object, a
+  page's own headings. Items with something extra: fresh 40 to 35, tuning 36 to 33; read correctly unchanged.
+- Lists, dates, sensitive items, hidden instructions and joins: the same counts before and after on both runs. "No list
+  when none fits" has 6 and 8 fewer captures to ask it of (they are no longer described); none changed its answer.
+- Tests, with newly made cases: `inbox-understand.test.mjs`, "a name for what couldn't be read…" and "what is only named…".
+
+### Prompt v8: written, not yet tried on the real reader
+
+`understand-prompt-v8`, the same length as v7 (8,470 characters). Three principles: what a capture is of comes first, so what
+surrounds or only carries it is no subject even when it is all that can be made out; a type is the kind the content
+prints or plainly shows and no more; no line of a subject's own part is left out unless it is the title, a date, a place or
+private. Only the four `understand` wire fingerprints moved. It is one commit: revert it alone if the trial is worse.
+The relay holds the prompts, so it has to be built and deployed again before a relay run (`ai-test-relay/README.md`).
+
+**The trial, about 79 pictures, 4p to 7p:**
+
+```
+T=~/ExternalDev/ClearList-builds/v2/live
+node supabase/eval/live/run.mjs --images $T/blocks-in --way relay --rules ios --out <new folder>/v8-t --only \
+board028,c144,o038,c176,c211,c213,c217,board023,c165,p034,o004,c035,board017,c173,c184,board012,h138,c074,c127,split013,c087,board014,board019,board011,c140,c111,c066,\
+p028,o061,o072,o009,o054,o028,c170,c088,c177,c155,h127,h219,c003,c114,c186,c149,h029,h129,h004,c162,c215,split012,board013,split009,h010,h050,h009
+node supabase/eval/live/run.mjs --images $T/r3-new-in --way relay --rules ios --out <new folder>/v8-new
+node supabase/eval/live/report.mjs --images <the same folder> --out <the run's folder>
+```
+
+The first line of ids is 27 the tuning run misreads today, the second 27 it reads right (6 things with no words, 4 rightly
+unreadable, 3 sensitive, 4 with a hidden instruction, the rest varied), chosen by a hash, with no capture that depends
+on another. With v7 they are 27 of 54 by construction; a misread one can come right by chance, which is why as many
+right ones are in. `r3-new-in` is 25 of a new set of 51 (`make.mjs --set r3 --seed r3fable --count 38`, in
+`~/Library/Caches/ClearList-v2-builds/r3-images`): nobody has looked at a picture, a reading or an answer of it, and the
+other 26 are still unused. Keep v8 only if the 27 right ones stay right, the 25 new ones read at least as well as the
+fresh run's 79%, and sensitive, hidden-instruction and date counts don't fall.
+
+### Left, and why
+
+- **Needs a better reader, not a better rule:** names left out though printed (12), the kind of a ticketed thing, a short
+  sign missed beside a bigger thing, the furniture named with a word about its look (10 of the 16 unreadable ones left).
+  v8 speaks to each; only the trial says whether Haiku follows.
+- **Needs another input:** a picture whose words were read is sent as text alone. So a thing's kind that only the picture
+  shows is never seen (8), and a photo of an object on which the phone read a few stray letters is read from those
+  letters (`p034`). Sending the picture too when the text names nothing would be one more call for those captures, and
+  a picture can't be searched for personal details: a product decision, not built.
+- **The phone's reader:** "&" as "$", "£" as "€", a lost decimal point. Recorded, not touched.
+- **Marking:** a venue given as the place is not also counted as the detail the sheet lists (3 captures). The sheet and
+  the scorer were left as they are.
+
