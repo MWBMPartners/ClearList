@@ -11,8 +11,8 @@ Phase 1, iOS shell.
 | Read the brief and the Part 1 inbox brief | Done | The Part 2 brief and the design images were not supplied (B10) |
 | Audit shell, domains, intelligence | Done | [audit/](audit/) |
 | V1 baseline: backend, Deno, website | Pass | At `83d935562`, 22 Dec: 1,988 of 1,988 backend tests; Deno check, website tests and website build exit 0 |
-| V1 baseline: iOS `check.sh` | Running; **tests don't compile on `main`** | Widget logic, widget debug build and Release build pass; Watch steps still running. `ios-tests` fails to build: `AIScanNoticeTests.swift:122` calls a main-actor function off the main actor (came in with PR #39). Fixed here in `e2ff4e833`; `main` still has it. No V1 iOS test result exists for this commit. |
-| V1 baseline: Android `check` | Waiting for the iOS run | |
+| V1 baseline: iOS `check.sh` | Everything passes except the tests, which **don't compile on `main`** | Widget logic, widget debug build, Release build, Watch builds and Watch tests pass. `ios-tests` fails to build: `AIScanNoticeTests.swift:122` calls a main-actor function off the main actor (came in with PR #39). Fixed here in `e2ff4e833`; `main` still has it. No V1 iOS test result exists for this commit. |
+| V1 baseline: Android `check` | Running | |
 
 ## Work in parallel (22 Dec)
 | Branch | Work | State |
@@ -25,7 +25,7 @@ Phase 1, iOS shell.
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
 | `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Running |
 | `v2/commands` | P3-4 native commands | Running |
-| `v2/trip-tools` | P7-1, P7-3, P7-4 rules | Running |
+| `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
 
 ## Phase 1
 | ID | iOS | Android | Evidence |
