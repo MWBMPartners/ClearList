@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.MealPlanner
 import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.database.RoomRecipeStore
@@ -44,7 +45,7 @@ class CookingEntryViewModelTest : ViewModelTestBase() {
             steps = listOf(RecipeDocument.Step("s1", "Simmer the beans.", minutes = 20)),
         )
     private val stew = Recipe(id = id(30), name = "Bean stew", documentJson = document.encoded())
-    private val bread =
+    private val flatbread =
         Recipe(id = id(31), name = "Flatbread", documentJson = RecipeDocument(title = "Flatbread", servings = 4).encoded())
     private val cooking = CookingLauncher()
 
@@ -53,7 +54,7 @@ class CookingEntryViewModelTest : ViewModelTestBase() {
             store.insertList(plan, emptyList())
             store.insertList(groceries, emptyList())
             RoomRecipeStore(this).save(stew)
-            RoomRecipeStore(this).save(bread)
+            RoomRecipeStore(this).save(flatbread)
         }
 
     private fun TestScope.recipePage(
@@ -87,6 +88,7 @@ class CookingEntryViewModelTest : ViewModelTestBase() {
                 screen.auth,
                 Clock.fixed(now, ZoneOffset.UTC),
                 cooking,
+                DeviceZone { phoneZone },
             )
         backgroundScope.launch { vm.state.collect {} }
         vm.shown()
@@ -115,7 +117,7 @@ class CookingEntryViewModelTest : ViewModelTestBase() {
     @Test
     fun `a recipe with no steps opens nothing`() =
         runTest {
-            recipePage(kitchen(), bread.id).startCooking(null)
+            recipePage(kitchen(), flatbread.id).startCooking(null)
             assertNull(cooking.request.value)
         }
 
@@ -140,7 +142,7 @@ class CookingEntryViewModelTest : ViewModelTestBase() {
         runTest {
             val screen = kitchen()
             screen.planToday(stew, MealShopping.Slot.DINNER, 4)
-            screen.planToday(bread, MealShopping.Slot.DINNER, null)
+            screen.planToday(flatbread, MealShopping.Slot.DINNER, null)
             val vm = planPage(screen)
             val ui = checkNotNull(vm.state.value)
             // The recipe with no steps isn't offered.
@@ -183,8 +185,8 @@ class CookingEntryViewModelTest : ViewModelTestBase() {
         runTest {
             val screen = kitchen()
             screen.planToday(stew, MealShopping.Slot.DINNER, 4)
-            screen.planToday(bread, MealShopping.Slot.DINNER, null)
-            // The bread becomes someone else's: its link is the server's, and the read is refused.
+            screen.planToday(flatbread, MealShopping.Slot.DINNER, null)
+            // The flatbread becomes someone else's: its link is the server's, and the read is refused.
             val link =
                 checkNotNull(
                     screen.store
@@ -192,10 +194,10 @@ class CookingEntryViewModelTest : ViewModelTestBase() {
                         .first()
                         .first { it.id == plan.id }
                         .projectLinks
-                        .firstOrNull { it.target == bread.id },
+                        .firstOrNull { it.target == flatbread.id },
                 )
             screen.store.edit(plan.key) { list -> saveList(list.copy(projectLinks = list.projectLinks - link)) }
-            RoomRecipeStore(screen.db).delete(bread.id)
+            RoomRecipeStore(screen.db).delete(flatbread.id)
             backend.projectReply = { path ->
                 if (path == RecipeWire.LINKED_PATH) {
                     HttpResponse(
@@ -219,5 +221,15 @@ class CookingEntryViewModelTest : ViewModelTestBase() {
             assertEquals(CookingProblem.NOTHING_TO_FOLLOW, checkNotNull(vm.state.value).cookingProblem)
             assertNull(cooking.request.value)
             assertTrue(!checkNotNull(vm.state.value).opening)
+        }
+
+    @Test
+    fun `today is the phone's day, not the clock's`() =
+        runTest {
+            val screen = kitchen()
+            screen.planToday(stew, MealShopping.Slot.DINNER, 4)
+            // 10:00 UTC on the 28th is already the 29th fourteen hours east.
+            phoneZone = ZoneOffset.ofHours(14)
+            assertEquals(emptyList<PlanMeal>(), checkNotNull(planPage(screen).state.value).cookToday)
         }
 }

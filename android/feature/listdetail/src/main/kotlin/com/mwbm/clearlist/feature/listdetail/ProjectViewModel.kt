@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListOpenAction
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
@@ -125,6 +126,7 @@ public class ProjectViewModel
         private val recorder: PurchaseHistoryRecorder,
         private val billsSource: ListBillsSource,
         private val clock: Clock,
+        private val deviceZone: DeviceZone,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -257,12 +259,13 @@ public class ProjectViewModel
             val server = if (shared) linkState.server[list.id] else null
             val rows = linkRows(list, shared, server, read.lists, linkState.recipes)
             val now = clock.instant()
+            val zone = deviceZone.current()
             val tomorrow =
                 now
-                    .atZone(clock.zone)
+                    .atZone(zone)
                     .toLocalDate()
                     .plusDays(1)
-                    .atStartOfDay(clock.zone)
+                    .atStartOfDay(zone)
                     .toInstant()
             val costed = listOf(list to tasks) + linked.lists
             val summary =

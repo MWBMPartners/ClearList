@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.cooking
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,13 +10,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -28,6 +25,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.bigButtonShape
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 
 /** Cooking's big buttons: at least 52 high, and their words wrap. */
@@ -40,13 +38,11 @@ internal fun CookingButton(
     enabled: Boolean = true,
 ) {
     val colors = ClearlistTheme.colors
-    val shape = RoundedCornerShape(ClearlistTheme.metrics.cardRadius)
     Box(
         modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.4f)
-            .clip(shape)
-            .background(if (primary) colors.cta else colors.field, shape)
+            .bigButtonShape(if (primary) colors.cta else null)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 52.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),

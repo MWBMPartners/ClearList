@@ -24,8 +24,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -54,6 +52,8 @@ import com.mwbm.clearlist.core.data.ask.AskCardState
 import com.mwbm.clearlist.core.data.ask.AskSessionState
 import com.mwbm.clearlist.core.data.ask.AskStage
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.FormSwitch
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.AskConsent
@@ -516,8 +516,10 @@ private fun Field(
                                 .selectable(field.value == value, role = Role.RadioButton) { onChange(value) }
                                 .heightIn(min = 48.dp),
                         ) {
-                            RadioButton(field.value == value, onClick = null, Modifier.align(Alignment.CenterVertically))
-                            Body(stringResource(name), modifier = Modifier.align(Alignment.CenterVertically))
+                            Body(stringResource(name), modifier = Modifier.weight(1f).align(Alignment.CenterVertically))
+                            if (field.value == value) {
+                                Symbol("checkmark", 17f, colors.accent, Modifier.align(Alignment.CenterVertically))
+                            }
                         }
                     }
                 }
@@ -574,7 +576,7 @@ private fun TimeField(
             .heightIn(min = 48.dp),
     ) {
         Body(atSetTime, modifier = Modifier.weight(1f).align(Alignment.CenterVertically))
-        Switch(value.isNotEmpty(), onCheckedChange = null, Modifier.align(Alignment.CenterVertically))
+        Box(Modifier.align(Alignment.CenterVertically)) { FormSwitch(value.isNotEmpty()) }
     }
     if (value.isEmpty()) return
     AskButton(askTime(context, value), { picking = true }, Modifier.testTag("ask-field-time"))

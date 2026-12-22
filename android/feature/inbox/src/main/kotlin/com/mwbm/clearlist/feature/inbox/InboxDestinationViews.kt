@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +57,7 @@ import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
+import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
@@ -274,12 +274,13 @@ private fun SuggestionCard(
 ) {
     val colors = ClearlistTheme.colors
     val outline = colors.textSecondary
+    val radius = ClearlistTheme.metrics.cardRadius
     Column(
         Modifier
             .fillMaxWidth()
             .drawBehind {
                 val dash = if (suggested) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) else null
-                drawRoundRect(outline, cornerRadius = CornerRadius(12.dp.toPx()), style = Stroke(1.dp.toPx(), pathEffect = dash))
+                drawRoundRect(outline, cornerRadius = CornerRadius(radius.toPx()), style = Stroke(1.dp.toPx(), pathEffect = dash))
             }.padding(10.dp)
             .semantics(mergeDescendants = true) {}
             .testTag(inboxSuggestionTag(id)),
@@ -444,11 +445,7 @@ private fun LazyListScope.section(
 
 @Composable
 private fun PickerHeader(text: String) {
-    BasicText(
-        text,
-        Modifier.fillMaxWidth().padding(top = 17.dp, bottom = 8.dp).semantics { heading() },
-        style = appText(13f, ClearlistTheme.colors.textSecondary, FontWeight.SemiBold),
-    )
+    StyleSectionTitle(text, Modifier.padding(top = 17.dp, bottom = 8.dp))
 }
 
 @Composable
@@ -538,7 +535,7 @@ private fun SearchField(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .background(colors.field, RoundedCornerShape(12.dp))
+                .background(colors.field, RoundedCornerShape(ClearlistTheme.metrics.fieldRadius))
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .semantics { contentDescription = hint }
                 .testTag(INBOX_PICKER_SEARCH_TAG),

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.CookPayload
@@ -167,7 +168,7 @@ internal fun CookingChooser(
             return@Column
         }
         LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-            item { CookingHeading(stringResource(R.string.cooking_choose), Modifier.padding(vertical = 8.dp)) }
+            item { StyleSectionTitle(stringResource(R.string.cooking_choose), Modifier.padding(vertical = 8.dp)) }
             items(recipes, key = { it.id.toString() }) { recipe ->
                 Box(Modifier.padding(bottom = 8.dp)) {
                     CookingTextButton(

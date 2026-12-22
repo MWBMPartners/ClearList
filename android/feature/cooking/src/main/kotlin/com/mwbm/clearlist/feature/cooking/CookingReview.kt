@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
+import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.CookDraft
 import com.mwbm.clearlist.core.featureslogic.CookPlan
@@ -339,7 +340,7 @@ private fun Questions(
     }
     val asked = questions(dishes)
     if (asked.isEmpty()) return
-    CookingHeading(stringResource(R.string.cooking_for_schedule))
+    StyleSectionTitle(stringResource(R.string.cooking_for_schedule))
     for (question in asked) {
         CookingCard {
             QuestionRow(question.number, dishes[question.dish].document.steps[question.step], words) { change ->
@@ -366,7 +367,7 @@ private fun QuestionRow(
     LaunchedEffect(step.minutes) { if (step.minutes != null && typed.toIntOrNull() != step.minutes) typed = step.minutes.toString() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         CookingText(label, 14f, secondary = true)
-        val shape = RoundedCornerShape(10.dp)
+        val shape = RoundedCornerShape(ClearlistTheme.metrics.fieldRadius)
         BasicTextField(
             typed,
             { text ->
@@ -419,7 +420,7 @@ private fun Choice(
     onSelect: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(ClearlistTheme.metrics.fieldRadius)
     Box(
         Modifier
             .clip(shape)
@@ -441,7 +442,7 @@ private fun Equipment(
 ) {
     val payload = draft.payload
     if (draft.plan == null || payload.equipment.isEmpty()) return
-    CookingHeading(stringResource(R.string.cooking_what_you_have))
+    StyleSectionTitle(stringResource(R.string.cooking_what_you_have))
     CookingCard {
         for (name in payload.equipment.keys.sorted()) {
             val count = payload.equipment[name] ?: 0
@@ -475,7 +476,7 @@ private fun Order(
             .orEmpty()
             .associate { it.id to it.start }
     val waiting = stringResource(R.string.cooking_waiting)
-    CookingHeading(stringResource(R.string.cooking_in_this_order))
+    StyleSectionTitle(stringResource(R.string.cooking_in_this_order))
     CookingCard {
         for (step in payload.steps.sortedBy { starts[it.id] ?: 0L }) {
             Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {

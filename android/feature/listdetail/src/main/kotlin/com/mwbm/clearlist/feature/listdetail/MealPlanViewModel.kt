@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.listdetail
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.MealPlanner
@@ -94,6 +95,7 @@ public class MealPlanViewModel
         private val auth: AuthClient,
         private val clock: Clock,
         private val cooking: CookingLauncher,
+        private val deviceZone: DeviceZone,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -113,7 +115,7 @@ public class MealPlanViewModel
             val problem: CookingProblem? = null,
         )
 
-        private fun today(): LocalDate = LocalDate.now(clock)
+        private fun today(): LocalDate = LocalDate.now(clock.withZone(deviceZone.current()))
 
         private data class Server(
             val links: Map<UUID, ProjectWire.Links>,

@@ -127,6 +127,8 @@ class IosSettingsSourcesTest {
             // ServicesReceiptMaintenance.swift:15, :90: deleting stored receipt photos (Android never stores them); a UI-test seed.
             "clearlist.receiptPhotosCleared" to "receipt photos are never stored on Android",
             "clearlist.uiTestSeedReceipts" to "iOS UI-test launch flag",
+            // ServicesAskUITestService.swift: Ask answered from canned replies, for the iOS UI tests.
+            "clearlist.uiTestAsk" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedLinkPreview" to "iOS UI-test launch flag",
             // UtilitiesUITestSeeds.swift:22, :122, :134 (M4): canned place search and weather for XCUITest, and the
             // weather seed's defaults suite.

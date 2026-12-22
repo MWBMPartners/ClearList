@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,13 +13,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -37,6 +34,7 @@ import com.mwbm.clearlist.core.data.ask.AskCommandCard
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.bigButtonShape
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 
 /** Buttons side by side while they fit, else one under another (the largest text sizes). */
@@ -64,12 +62,10 @@ internal fun AskButton(
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
-    val shape = RoundedCornerShape(tokens.metrics.fieldRadius)
     Box(
         modifier
             .alpha(if (enabled) 1f else 0.5f)
-            .clip(shape)
-            .background(if (prominent) colors.accentFill else colors.field, shape)
+            .bigButtonShape(if (prominent) colors.accentFill else null)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
