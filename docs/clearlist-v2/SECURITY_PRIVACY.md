@@ -48,8 +48,9 @@ This is a working record. It is not a compliance certificate, and no independent
 | --- | --- |
 | A sign, poster, email or code tells the reader what to do | Read as data only. The answer has no field that can act; actions come from the fixed list and need a tap |
 | Where someone was, leaving the phone | Capture location stays on the device. It isn't in the upload, the request, the logs or a shared copy. A test reads every outgoing body for it |
-| A private capture shown to a group | A shared list gets only the parts previewed and approved. Never the original, the capture place or private notes. Every row sent to a shared list is cut to what a preview shows: no quoted words, no camera accuracy or time, no unknown keys. Details written by a newer app version can't be told apart and travel as they are |
-| A recipe's author learning who opened it, or a link posing as another site | Someone else's picture loads only when tapped (iPhone, through the capped loader). A recipe's link is named by the address's real host; an address that hides where it goes gets no link |
+| A private capture shown to a group | A shared list gets only the parts previewed and approved. Never the original, the capture place or private notes. Every row sent to a shared list is cut to what a preview shows: no quoted words, no camera accuracy or time, no unknown keys. Details written by a newer app version can't be told apart and travel as they are. Where the personal backup already holds a list, its items are cut before its row moves or anyone can join, and nothing moves until they land. An item deleted while the list was private can still be a row on the server, uncut: the backup never deletes |
+| A change that shows others more than the card said | Ask's move of a booking carries everything the item holds, names what members will see, and Undo restores the original. A card about one item names its list. Shopping from a recipe into a shared list says the recipe's name goes too. An approved change is recorded before it is made |
+| A recipe's author learning who opened it, or a link posing as another site | Someone else's picture loads only when tapped (iPhone, through the capped loader). A recipe's link is named by the address's real host; an address that hides where it goes gets no link. An imported recipe's picture and page are fetched with size caps applied while they arrive |
 | Guessing at people | No one is identified from a face. No health, belief or other sensitive trait is described or learned |
 | A code or link that does harm | Codes are read on the phone and shown. Nothing is opened, paid or booked without a tap |
 | Many subjects to get round a limit | Five subjects at most, in one counted import |
@@ -90,6 +91,7 @@ The contracts, transfer terms and the privacy notice are the owner's to check (B
 | 22 Dec | Projects and the AI boundary (separate agent) | Nothing critical or high; one medium, five low. All fixed |
 | 22 Dec | Every V2 branch, before its merge (coordinator) | Two account-switch faults in Ask on iPhone and a missing account check in cooking's chooser: fixed. One inbox item that can stay stuck: to fix (PROGRESS) |
 | 22 Dec | Both apps, by reading (separate agent) | Seven findings, then two left-over kinds of local data. Fixed, with tests |
+| 22 Dec | What the first pass left out: AI and Ask, sharing stores, links, watches (separate agent) | Nothing critical or high; two medium, one low to medium, three low. Fixed, with tests |
 | Open | The later servers together, and both apps | Phase 8 |
 
 Reviews were done by AI agents. No outside person has reviewed V2, and the brief's reviews by other companies' models are blocked by B3.
@@ -143,6 +145,7 @@ For a shared target the server makes the change itself, as the person, once. For
 No question, answer, proposal or approval. An approved change is an ordinary edit, with the usual activity line. The undo token holds what is needed to put it back and stays on the device.
 
 ## Known gaps
+- **Deleted items of a list that was private.** The personal backup never deletes, so their server rows, quoted words included, can show when the list is first shared.
 - **Short and ordinary names get through.** The name finder skips a known name of fewer than four letters ("Leo"), and one that is also a common word.
 - **Some names get through.** Names are found by the words around them. "Call Maria Lopez" can be sent as written unless the server passes that name as known. A known first name on its own, in lower case, is also left, because it may be an ordinary word. Privacy wording must not promise that names are removed.
 - **Encoded or spelled-out values get through.** Text in base64 is sent as it is, for the assistant and the inbox alike. So is a number written in words, or split by words ("4111 x 1111").
