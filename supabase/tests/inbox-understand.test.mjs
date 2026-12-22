@@ -203,6 +203,27 @@ test("a picture nobody could make out is nothing recognised, whatever name the r
   assert.equal(count("Loft ladder, ask Tuesday", { title: "Loft ladder" }), 1);
 });
 
+test("a name for what couldn't be read is nothing recognised: the reply says it is unclear and nothing of it held", () => {
+  const count = (text, ...subjects) => kept(text, reply(subjects.map(subject))).understanding.subjects.length;
+  const look = (label, value) => field(label, value, "", { basis: "seen" });
+  // A picture: a kind of page or screen the reply names, unclear by its own word, with no word, date or place of it.
+  for (const s of [{ title: "Letter on a desk", type: "letter" }, { title: "Photo of a timetable", type: "timetable", summary: "The times can't be read" }, { title: "Screen of an app", type: "app screen", concepts: ["screen"] }])
+    assert.equal(count(null, { ...s, actions: ["ask"] }), 0, s.title);
+  // Nothing says what it is, and all there is of it is how it looks.
+  assert.equal(count(null, { title: "Grey smears on a pale sheet", fields: [look("Colours", "grey, pale yellow")], actions: ["ask"] }), 0);
+  assert.equal(count("Tne qviet moor", { title: "Unclear words", type: "note", actions: ["ask"] }), 0);
+  // A thing with no words is a proper capture: named, with or without a word about its look, and unclear or not.
+  assert.equal(count(null, { title: "Garden fork", type: "garden tool" }), 1);
+  assert.equal(count(null, { title: "Garden fork", type: "garden tool", fields: [look("Shaft", "wooden")], actions: ["ask"] }), 1);
+  assert.equal(count(null, { title: "Rusty tin", fields: [look("Colour", "green")], places: [{ role: "shows", name: "Quarry Lane", address: "", basis: "seen", said: "" }], actions: ["ask"] }), 1);
+  // Unclear, but something of it held, or it is named in the content's own words: recognised, for the person to finish.
+  assert.equal(count(null, { title: "Timetable", type: "timetable", fields: [field("Platform", "4", "Platform 4")], actions: ["ask"] }), 1);
+  assert.equal(count("ates  rota  14  9\n31  7", { title: "Rota figures, partly unreadable", type: "rota", actions: ["ask"] }), 1);
+  assert.equal(count("Tne qviet moor", { title: "Tne qviet moor", actions: ["ask"] }), 1);
+  // Beside a thing that was read, the unclear one alone goes.
+  assert.equal(count(null, { title: "Garden fork", type: "garden tool" }, { title: "Blurred label", type: "label", actions: ["ask"] }), 1);
+});
+
 test("belongs: a few words to choose a list by, asked for in the phone's language, and never one of the item's details", () => {
   const s = only("Loft ladder", { title: "Loft ladder", belongs: ["home", "Home", "do-it-yourself", "write to pat@example.org", "loft", "storage", "repairs", "tools", "garage"] });
   assert.deepEqual(s.belongs, ["home", "do-it-yourself", "loft", "storage", "repairs", "tools"]);
