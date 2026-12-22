@@ -47,3 +47,9 @@ val recipeVectors =
 tasks.withType<Test>().configureEach {
     inputs.files(recipeVectors).withPropertyName("recipeVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// NativeCommandVectorsTest runs iOS's vectors for the commands understood with no model: an edit there reruns it.
+val commandVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/NativeCommandVectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(commandVectors).withPropertyName("nativeCommandVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
