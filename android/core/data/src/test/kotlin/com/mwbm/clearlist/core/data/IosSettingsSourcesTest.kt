@@ -81,6 +81,29 @@ class IosSettingsSourcesTest {
             "clearlist.inbox.learning." to "InboxLearningStore, per account",
             "clearlist.inbox.learnedCard." to "InboxLearningStore.seen, per account",
             "clearlist.inbox.bookingAnswers." to "InboxBookingAnswers, per account",
+            // ViewsListPurpose/UtilitiesFilingMemory.swift (A12): rules, what was chosen and what things are kept under. Learning:
+            // on this phone only, per account, gone at sign-out and deletion (`removeAccountNotes`).
+            "clearlist.filing." to "FilingMemory, per account",
+            // ServicesInboxItemActions.swift: what the person saw beside a detail, and what its Undo puts back. Android keeps both in
+            // InboxHomesStore (`clearlist.inbox.homes.<account>`), gone at sign-out and deletion.
+            "clearlist.inbox.detailSeen." to "InboxHomesStore `InboxHome.held`, per account",
+            "clearlist.inbox.detailUndo." to "InboxHomesStore `before`/`after`, per account",
+            // UtilitiesListDetails.swift, ViewsListPurpose.swift: one list's view choice, and whether its purpose was a suggestion.
+            // On this phone only, keyed by the list's id. Neither phone removes them at sign-out or deletion.
+            "clearlist.listDetails." to "ListExtras.detailRows (the rows only: Android doesn't keep the sort)",
+            "clearlist.purpose.suggested." to "ListExtras.purposeWasSuggested",
+            // UtilitiesItemFactsWire.swift: that the server has the universal columns. About the server, not the person.
+            "clearlist.universal.columns" to "SharedListSyncEngine `universal.columns`, device-wide",
+            // ServicesInboxOCR.swift: whether captures are read in blocks. An AppSetting outside AppSetting.ALL, off at sign-out.
+            AppSetting.INBOX_UNIVERSAL.key to "InboxReadsBlocks",
+            // ServicesWhenWhere.swift (v2/uni-ios-when): date reminders and where a capture was made. On this phone only.
+            "clearlist.v2.captureLocation" to "CaptureLocationStore.SETTING",
+            "clearlist.capturePlaces." to "CaptureLocationStore, per account",
+            "clearlist.dateReminders.list." to "DateReminderStore, per list",
+            "clearlist.dateReminders.item." to "DateReminderStore, per item",
+            "clearlist.dateReminders.since" to "DateReminderStore",
+            "clearlist.dateReminders.ledger" to "DateReminderStore",
+            "clearlist.due.date." to "ItemDateReminders.PREFIX (notification id), not a setting",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
@@ -237,6 +260,7 @@ class IosSettingsSourcesTest {
             // (and the flag that survives a restart), not a broadcast.
             "clearlist.inboxCaptureKeyRejected" to "notification name",
             "clearlist.uiTestSeedInbox" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedInboxNothingFound" to "iOS UI-test launch flag",
             // ViewsAskEntry.swift:88 (G4): the Siri intent's words, left for the app to put in the Ask field. Android's launcher
             // shortcut opens `clearlist://ask`, so its request never leaves the process.
             "clearlist.ask.open" to "clearlist://ask (ShellViewModel request)",
@@ -258,7 +282,20 @@ class IosSettingsSourcesTest {
      * Android's group page is its own route (docs/widgets/DESIGN.md W21), so `clearlist://group` leaves its request here; the inbox's push-tap request is ShellViewModel's, so `clearlist://inbox` leaves its own flag.
      */
     private val androidOnly: Set<String> =
-        setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + inboxChoiceKeys
+        setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + inboxChoiceKeys + whenWhereKeys
+
+    /** Date reminders and capture places (ServicesWhenWhere.swift), in `ios/` once v2/uni-ios-when is merged. */
+    private val whenWhereKeys: Set<String>
+        get() =
+            setOf(
+                "clearlist.v2.captureLocation",
+                "clearlist.capturePlaces.",
+                "clearlist.dateReminders.list.",
+                "clearlist.dateReminders.item.",
+                "clearlist.dateReminders.since",
+                "clearlist.dateReminders.ledger",
+                "clearlist.due.date.",
+            )
 
     /** iOS's choice journal and learner (ServicesInboxDestinationAPI.swift), in `ios/` once v2/inbox-ios is merged. */
     private val inboxChoiceKeys: Set<String>
