@@ -8,6 +8,7 @@ extension XCUIApplication {
     /// drags, then a clear failure.
     @MainActor
     func reveal(_ target: XCUIElement, above: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+        waitForKeyboardToSettle()
         let height = windows.firstMatch.frame.height
         var looked = 0
         var lastY: CGFloat?
@@ -117,6 +118,23 @@ extension XCUIApplication {
     }
 
     /// The lowest y that isn't covered by the keyboard and the suggestion bar over it (the window's height without one).
+    /// Waits for the keyboard to be up and still, when a field has the focus. On iOS 27's simulator it slides away while a
+    /// test types and comes back about a second and a half after, over whatever the test looked at in between.
+    @MainActor
+    func waitForKeyboardToSettle() {
+        let focused = descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        guard focused.exists else { return }
+        let keyboard = keyboards.firstMatch
+        var last = CGRect.null
+        let deadline = Date().addingTimeInterval(4)
+        while Date() < deadline {
+            let frame = keyboard.exists ? keyboard.frame : .null
+            if !frame.isNull && frame == last { return }
+            last = frame
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        }
+    }
+
     @MainActor
     private func visibleBottomAboveKeyboard() -> CGFloat {
         let height = windows.firstMatch.frame.height
