@@ -13,7 +13,7 @@ import { drainStoragePurge } from "../functions/_shared/inbox/purge.ts";
 import { WorkerStore } from "../functions/inbox-worker/store.ts";
 import { ORIGINAL_CACHE_CONTROL, supabaseInboxStorage } from "../functions/_shared/inbox/storage.ts";
 import { holdsNul, rpcRefusal } from "../functions/_shared/inbox/submit.ts";
-import { catalog, DESTINATIONS_VERSION, envelope, other, owner, pending, queueFixture, REVIEWED_VERSION, S1_FIX_INTERNAL, S1_FIX_TABLES, S1_FIXES_VERSION, textItem, tripAiFixture, urlItem }
+import { catalog, DESTINATIONS_VERSION, envelope, other, owner, pending, queueFixture, REVIEWED_VERSION, UNIVERSAL_VERSION, UNIVERSAL_WIDENED, S1_FIX_INTERNAL, S1_FIX_TABLES, S1_FIXES_VERSION, textItem, tripAiFixture, urlItem }
   from "./inbox-fixture.mjs";
 import { fileOf, ingestFixture, jwtOf, PDF } from "./inbox-ingest-harness.mjs";
 import { captured, flightLd, pageWith, textOf, workerFixture } from "./inbox-worker-harness.mjs";
@@ -29,13 +29,13 @@ const deferred = () => { let release; const promise = new Promise((r) => { relea
 // ---------------------------------------------------------------- the migration
 
 test("the migration only adds, replaces functions in place and widens two checks; its two tables are service-only and its helper runs for nobody", async () => {
-  const before = await tripAiFixture({ skip: [S1_FIXES_VERSION, DESTINATIONS_VERSION, REVIEWED_VERSION] });
+  const before = await tripAiFixture({ skip: [S1_FIXES_VERSION, DESTINATIONS_VERSION, REVIEWED_VERSION, UNIVERSAL_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];
     // Nothing the earlier files made is gone, but for the two kind checks on inbox_imports, replaced by wider ones (a body
     // the retention pass blanked, S1-15a): every row that passed the old ones passes the new.
-    assert.deepEqual([...b].filter((k) => !a.has(k)).sort(), [
+    assert.deepEqual([...b].filter((k) => !a.has(k) && !UNIVERSAL_WIDENED.test(k)).sort(), [
       "con:inbox_imports:inbox_imports_text_kind:CHECK (((kind <> 'text'::text) OR (text_body IS NOT NULL)))",
       "con:inbox_imports:inbox_imports_url_kind:CHECK (((kind <> 'url'::text) OR (url IS NOT NULL)))"]);
     assert.ok([...a].some((k) => k.startsWith("con:inbox_imports:inbox_imports_text_kind:") && k.includes("body_purged_at IS NOT NULL")));

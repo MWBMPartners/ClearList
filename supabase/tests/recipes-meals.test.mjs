@@ -302,7 +302,7 @@ test("account deletion and export: the recipes, documents and shares go with the
 
 test("upgrade: today's rows are untouched, a second run changes nothing, and the result is the schema built from nothing", async () => {
   // Later files are left out on both sides: they are applied after these two, never before.
-  const LATER = ["20261228100000"], f = await mealsFixture({ skip: [MEALS, COOKING, ...LATER] });
+  const LATER = ["20261228100000", "20270101100000"], f = await mealsFixture({ skip: [MEALS, COOKING, ...LATER] });
   try {
     await f.link(O, J, "menu", { recipe: RO });
     await f.link(GE, J, "shopping", { list: A });

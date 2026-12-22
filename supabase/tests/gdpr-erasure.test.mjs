@@ -195,6 +195,8 @@ const EXPORT_PATHS = {
   "public.inbox_actions": pages => pages.flatMap(p => p.imports.flatMap(i => i.actions)),
   "public.inbox_typed_drafts": pages => pages.flatMap(p => p.imports.flatMap(i => i.typed_drafts)),
   "public.inbox_import_details": pages => pages.flatMap(p => p.imports.flatMap(i => i.details ? [i.details] : [])),
+  "public.inbox_origins": pages => pages.flatMap(p => p.imports.flatMap(i => i.origin ? [i.origin] : [])),
+  "public.inbox_understandings": pages => pages.flatMap(p => p.imports.flatMap(i => i.understanding ? [i.understanding] : [])),
   "public.inbox_destinations": pages => pages.flatMap(p => p.imports.flatMap(i => i.destinations)),
   "public.inbox_autonomy": pages => pages.flatMap(p => p.account?.autonomy ?? []),
   "public.inbox_learned_filing": pages => pages.flatMap(p => p.account?.learned_filing ? [p.account.learned_filing] : []),

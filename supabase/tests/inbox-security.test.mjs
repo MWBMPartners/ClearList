@@ -242,6 +242,7 @@ test("risk 1: every inbox function that takes an advisory lock or writes is VOLA
 // ---------------------------------------------------------------- risk 3: the SQL twin is never looser than contract.ts
 
 const vectors = JSON.parse(await readFile(new URL("./inbox-contract-vectors.json", import.meta.url), "utf8"));
+const itemActions = JSON.parse(await readFile(new URL("./inbox-item-action-vectors.json", import.meta.url), "utf8"));
 
 /** Values that sit on, or just past, an edge of some rule. */
 const ODD = [
@@ -296,9 +297,9 @@ test("risk 3: across thousands of mutated payloads, whatever the SQL check accep
   try {
     let seed = 1218;
     const next = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
-    const seeds = vectors.actions.valid;
+    const seeds = [...vectors.actions.valid, ...itemActions.valid];
     let sqlAccepted = 0, tsAccepted = 0, checked = 0;
-    for (let k = 0; k < 3000; k++) {
+    for (let k = 0; k < 4000; k++) {
       const v = seeds[next(seeds.length)];
       const payload = mutate(v.payload, next);
       const ts = validateActionPayload(v.kind, structuredClone(payload));

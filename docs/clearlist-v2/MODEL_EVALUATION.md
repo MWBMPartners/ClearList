@@ -169,4 +169,22 @@ Each cell is the middle person's month and the 95th percentile's.
 **Proposed fair-use wording (OWNER REVIEW, not in the app)**
 > Adding, sorting, searching, planning and cooking always work and never run out. Reading what you share and answering questions use AI, which has a fair monthly limit. If you reach it, your items stay saved. You can fill them in yourself, or ClearList reads them when the next month starts.
 
+### The general reading (flag `universal`, off)
+Worked out on 22 December 2026 from `cost.ts`'s prices and size estimates. **Nothing was measured and no model was called.** The answer lengths (700 tokens for a description, 500 for a reader) are guesses.
+
+| One item, Haiku | Calls | At once | Overnight |
+| --- | ---: | ---: | ---: |
+| Text, today's combined reading | 1 | $0.00057 | $0.00029 |
+| Text, described only | 1 | $0.00059 | $0.00030 |
+| Text, described, then a recipe reader | 2 | $0.00095 | $0.00048 |
+| Photo, today's combined reading | 1 | $0.0010 | $0.0005 |
+| Photo, described only | 1 | $0.0010 | $0.0005 |
+| Photo, described, then a recipe reader | 2 | $0.0019 | $0.0009 |
+| Photo, both answers at their longest | 2 | $0.0040 | $0.0020 |
+
+- **Never more than two calls**, as today. No call when rules or markup settle the item, and none for the general part when the same capture was read before.
+- **What changes:** an item that a single combined reading covers today takes two calls when a reader is named, so it costs up to about twice as much. The dearest row is about an eighth of the ceiling for one item ($0.03125), which hasn't moved.
+- The £1.99 table above doesn't include this. Add it once real use shows how often a reader is named.
+- **Not known until B1:** how well Haiku describes things, how long its answers are, and how often it names the right reader. The tests use made-up replies.
+
 Not counted: receipts and V1's trip AI (B19), maps, storage and tax outside the UK.

@@ -91,6 +91,10 @@
 > December 2026): closing a reviewed booking change, short printed quotes and a switch for learned filing. See "Smart Inbox
 > reviewed" below.
 >
+> **`20270101100000_universal_items` is NOT applied to any database.** ClearList V2 package UNI (branch `v2/uni-server`, 22
+> December 2026): details on any item, and saving any capture, behind a new inbox flag `universal` (seeded off). See
+> "Universal items" below.
+>
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
 > - Before the push:
@@ -340,9 +344,9 @@ the fifty-ninth, `20261225100000_inbox_destinations` (see "Smart Inbox destinati
 sixty-first, `20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions` (see "Recipes, meals and cooking"),
 the sixty-second, `20261227100000_assistant_records` (see "Ask ClearList"), the sixty-third,
 `20261228100000_trip_hub` (see "Trip hub"), the sixty-fourth, `20261229100000_haiku_first` (see "Haiku"), the
-sixty-fifth, `20261230100000_ai_measures` (see "AI measures"), and the sixty-sixth, `20261231100000_inbox_reviewed`
-(see "Smart Inbox reviewed").
-Step B, the one destructive file, waits for the legacy-table export. Fifty-seven step A files sort after the drop
+sixty-fifth, `20261230100000_ai_measures` (see "AI measures"), the sixty-sixth, `20261231100000_inbox_reviewed`
+(see "Smart Inbox reviewed"), and the sixty-seventh, `20270101100000_universal_items` (see "Universal items").
+Step B, the one destructive file, waits for the legacy-table export. Fifty-eight step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -361,7 +365,8 @@ Step B, the one destructive file, waits for the legacy-table export. Fifty-seven
 `20261228100000`,
 `20261229100000`,
 `20261230100000`,
-`20261231100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20261231100000`,
+`20270101100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -389,8 +394,8 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 20 December 2026 every file but the last eleven is live, so the
-# dry run lists only these (NOT applied; push projects, the gateway ledger, the trip hub and inbox reviewed one at a time, with the saves of
+# Expected: these files in this order. Since 20 December 2026 every file but the last twelve is live, so the
+# dry run lists only these (NOT applied; push projects, the gateway ledger, the trip hub, inbox reviewed and universal items one at a time, with the saves of
 # "Undoing the V2 migrations" before each, and the two meals files as their section says):
 #   20261221100000_inbox_smart_lanes: "Smart Inbox task-based lanes"
 #   20261223100000_projects: "Projects"
@@ -403,6 +408,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261229100000_haiku_first: "Haiku"
 #   20261230100000_ai_measures: "AI measures"
 #   20261231100000_inbox_reviewed: "Smart Inbox reviewed"
+#   20270101100000_universal_items: "Universal items"
 # Earlier: all but the last twenty-three were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
@@ -485,6 +491,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261229100000_haiku_first
 #   20261230100000_ai_measures
 #   20261231100000_inbox_reviewed
+#   20270101100000_universal_items
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -3036,10 +3043,62 @@ dismissed in the report again. The undo stops while anybody has learned filing o
 
 Evidence: `supabase/tests/inbox-reviewed.test.mjs`, `inbox-v1-wire.test.mjs`, `v2-rollback.test.mjs`.
 
+## Universal items (`20270101100000_universal_items`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 package UNI (branch `v2/uni-server`;
+`docs/clearlist-v2/ARCHITECTURE.md` A12, `android/docs/API_CONTRACT.md` §19). It needs every migration up to
+`20261231100000`. Step A: non-destructive; no existing row changes.
+
+What applying it does:
+
+- Adds the inbox flag `universal`, off.
+- Adds `list_items.facts` and `grocery_lists.purpose`, nullable, with a CHECK each. Each table is scanned
+  once under a short exclusive lock: run it at a quiet hour, because `list_items` is the largest table.
+- Creates two tables closed to clients: `inbox_understandings`, what the general reading said about a capture (emptied when the
+  capture's text is), and `inbox_origins`, the list or item a capture was started from. Both go with the import and the account,
+  and are in the export.
+- Lets a proposal be `item.save` or `item.set_details`, always reviewed, and a choice be `keep` or `item`.
+- Edits eleven functions where they stand: `inbox_state` (leaves both kinds out, so a released app reads what it reads today),
+  `inbox_state_v2`, `clearlist_inbox_import_v2`, `clearlist_inbox_action_v2`, `clearlist_inbox_target`, `inbox_claim_apply`,
+  `inbox_choose`, `inbox_action_payload_error`, `inbox_submit_core`, `clearlist_inbox_export` and `clearlist_scrub_items`. It
+  stops with an error if one no longer has the text it looks for. **A later migration that writes any of them out again must
+  keep the additions.** `clearlist_inbox_state_all` is a copy of `inbox_state` before the edit: a later change to one belongs in
+  both.
+
+**Before applying, run the save in "Undoing the V2 migrations"**, after `20261231100000` has gone in.
+
+Order of release:
+
+1. The migration. Released apps and the running worker carry on.
+2. Deploy `inbox-ingest` (it takes a capture's `origin`) and `inbox-worker`. With the flag off the worker reads and sends
+   exactly what it did (`ai-inbox-wire.test.mjs`). Either can also be deployed first: the flag is then absent, which is off,
+   and a capture that names an `origin` is refused by the older `inbox_submit_core` until the migration is in.
+3. The app builds that send `facts`, `purpose` or `origin`. They need the migration: without it PostgREST answers `PGRST204`.
+   `inbox_state_v2` says when to use the rest: its flag `universal` is true only when `destinations` is on too.
+4. The flags, for the beta first: `destinations` as its section says, then
+   `select public.inbox_set_flag('universal', 'beta', '<operator>', 'uni');`, then `'on'`.
+
+**What the flag changes for someone still on a released app:** a capture nobody could name waits as it does today, with nothing to
+file; its two new proposals never reach that app. A booking, receipt or recipe is still proposed as today, from the same
+reading. A capture that ended after one call may take two (`docs/clearlist-v2/MODEL_EVALUATION.md`).
+
+After apply: `select state from clearlist_inbox_flags where key = 'universal';` answers `off`;
+`select has_table_privilege('authenticated', 'public.inbox_understandings', 'select');` answers false;
+`select count(*) from list_items where facts is not null;` answers 0.
+
+Watch, with the flag on: `select kind, state, count(*) from inbox_actions where kind like 'item.%' group by 1, 2;`, and the
+month's spend as `docs/clearlist-v2/OPERATIONS.md` says.
+
+Rollback: turn the flag off. What is already proposed can still be saved or dismissed, and details already on an item stay. To take
+the migration out as well: "Undoing the V2 migrations" below. The undo stops once anybody has details, a purpose or one of the
+new proposals.
+
+Evidence: `supabase/tests/universal-items.test.mjs`, `inbox-understand.test.mjs`, `inbox-v1-wire.test.mjs`, `v2-rollback.test.mjs`.
+
 ## Undoing the V2 migrations
 
 `20261223100000_projects` and `20261224100000_ai_gateway_ledger` replace functions, and both edit
-`clearlist_account_export`; `20261228100000_trip_hub` edits `clearlist_scrub_items`; `20261231100000_inbox_reviewed` edits eight inbox functions. No migration file holds the version to go back to, so save each function just before it is
+`clearlist_account_export`; `20261228100000_trip_hub` edits `clearlist_scrub_items`; `20261231100000_inbox_reviewed` edits eight inbox functions; `20270101100000_universal_items` edits eleven functions, `clearlist_scrub_items` among them. No migration file holds the version to go back to, so save each function just before it is
 replaced. `supabase/tests/v2-rollback.test.mjs` runs the SQL blocks of this section as they are written here.
 
 Everything runs as `postgres` (the SQL editor). **Push these files separately**, with the save in between: leave
@@ -3105,9 +3164,32 @@ SELECT '20261231100000', f, pg_get_functiondef(f::regprocedure) FROM unnest(ARRA
   'public.clearlist_inbox_export(uuid, text, integer)']) AS f;
 ```
 
+**Before `20270101100000_universal_items`**, and after every file before it:
+
+```sql
+-- save: universal items
+CREATE SCHEMA IF NOT EXISTS clearlist_rollout;
+REVOKE ALL ON SCHEMA clearlist_rollout FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS clearlist_rollout.saved (
+  migration text NOT NULL, signature text NOT NULL, definition text NOT NULL, PRIMARY KEY (migration, signature));
+INSERT INTO clearlist_rollout.saved
+SELECT '20270101100000', f, pg_get_functiondef(f::regprocedure) FROM unnest(ARRAY[
+  'public.inbox_state(text, integer)',
+  'public.inbox_state_v2(text, integer, integer)',
+  'public.clearlist_inbox_import_v2(uuid)',
+  'public.clearlist_inbox_action_v2(uuid)',
+  'public.clearlist_inbox_target(uuid, text, uuid)',
+  'public.inbox_claim_apply(uuid, uuid)',
+  'public.inbox_choose(uuid, integer, uuid, jsonb, jsonb)',
+  'public.inbox_action_payload_error(text, jsonb)',
+  'public.inbox_submit_core(uuid, text, jsonb, jsonb, uuid)',
+  'public.clearlist_inbox_export(uuid, text, integer)',
+  'public.clearlist_scrub_items(uuid[])']) AS f;
+```
+
 Each save can run only once: a second run stops on the primary key, so it can't replace a saved copy with a new function.
 
-**3. To undo, start with the gateway.** If `20261226100000_recipes_and_meals` or `20261226110000_cooking_sessions` is applied,
+**3. To undo, start with universal items if it is applied** (its block is below: it edits functions the trip hub's and inbox reviewed's undo put back). **Then the gateway.** If `20261226100000_recipes_and_meals` or `20261226110000_cooking_sessions` is applied,
 undo those first ("Recipes, meals and cooking"): they edit `clearlist_account_export` too, and restoring an older one would
 leave recipes and cooking out of people's exports. Both blocks stop while either is there. Then always in this order: the projects file's saved export has no `ai_consents` section,
 so restoring it while the gateway is applied would leave consents out of people's exports. Each block is one transaction, and
@@ -3197,6 +3279,9 @@ BEGIN
   IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20261228100000') <> 1 THEN
     RAISE EXCEPTION 'No saved functions for the trip hub';
   END IF;
+  IF EXISTS (SELECT 1 FROM clearlist_rollout.saved WHERE migration = '20270101100000') THEN
+    RAISE EXCEPTION 'Undo universal items first';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.list_items WHERE cancel_by IS NOT NULL)
      OR EXISTS (SELECT 1 FROM public.grocery_lists WHERE travellers IS NOT NULL OR stay_draft IS NOT NULL) THEN
     RAISE EXCEPTION 'The trip hub is in use';
@@ -3211,6 +3296,54 @@ END $undo$;
 Its three columns stay, empty; the file accepts them when it is applied again. Then
 `supabase migration repair --status reverted 20261228100000 --linked`.
 
+**Universal items** comes out before the trip hub and inbox reviewed, whose undos stop while it is in. Turn the flag off and put the
+older `inbox-worker` back first. It stops once anybody relies on it.
+
+```sql
+-- undo: universal items
+DO $undo$
+DECLARE r record;
+BEGIN
+  IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20270101100000') <> 11 THEN
+    RAISE EXCEPTION 'No saved functions for universal items';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.list_items WHERE facts IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM public.grocery_lists WHERE purpose IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM public.inbox_actions WHERE kind IN ('item.save', 'item.set_details'))
+     OR EXISTS (SELECT 1 FROM public.inbox_destinations WHERE kind IN ('keep', 'item')) THEN
+    RAISE EXCEPTION 'Universal items are in use';
+  END IF;
+  FOR r IN SELECT definition FROM clearlist_rollout.saved WHERE migration = '20270101100000' LOOP
+    EXECUTE r.definition;
+  END LOOP;
+  ALTER TABLE public.inbox_actions DROP CONSTRAINT inbox_actions_kind_values, DROP CONSTRAINT inbox_actions_review_only,
+    ADD CONSTRAINT inbox_actions_kind_values
+      CHECK (kind IN ('trip.add_plans', 'receipt.create', 'recipe.create', 'list.add_link',
+                      'trip.update_plans', 'trip.cancel_plans', 'receipt.refund',
+                      'expense.create', 'bill.draft_split', 'list.add_items', 'place.save', 'reminder.suggest')),
+    ADD CONSTRAINT inbox_actions_review_only
+      CHECK (kind NOT IN ('trip.cancel_plans', 'receipt.refund', 'expense.create', 'bill.draft_split') OR policy = 'review');
+  ALTER TABLE public.inbox_destinations DROP CONSTRAINT inbox_destinations_kind_values, DROP CONSTRAINT inbox_destinations_target,
+    ADD CONSTRAINT inbox_destinations_kind_values CHECK (kind IN ('list', 'group', 'project', 'trip', 'newTrip')),
+    ADD CONSTRAINT inbox_destinations_target CHECK ((target_id IS NULL) = (kind IS NULL OR kind = 'newTrip'));
+  DROP TRIGGER inbox_imports_understanding_minimise ON public.inbox_imports;
+  DROP FUNCTION public.inbox_worker_understood(uuid, uuid, jsonb);
+  DROP FUNCTION public.inbox_worker_understand(uuid, uuid, jsonb, jsonb);
+  DROP FUNCTION public.inbox_worker_item(uuid, uuid);
+  DROP FUNCTION public.clearlist_inbox_check_details(uuid, jsonb, uuid, jsonb);
+  DROP FUNCTION public.clearlist_inbox_item(uuid, uuid);
+  DROP FUNCTION public.clearlist_inbox_state_all(text, integer);
+  DROP TABLE public.inbox_understandings;
+  DROP TABLE public.inbox_origins;
+  DROP FUNCTION public.inbox_understandings_minimise();
+  DELETE FROM public.clearlist_inbox_flags WHERE key = 'universal';
+  DELETE FROM clearlist_rollout.saved WHERE migration = '20270101100000';
+END $undo$;
+```
+
+Its two columns stay, empty; the file accepts them when it is applied again. Then
+`supabase migration repair --status reverted 20270101100000 --linked`.
+
 **Smart Inbox reviewed** edits functions of the destinations and AI measures files, so undo it before either of those. It stops while anybody has learned filing off: undoing it would file for them again.
 
 ```sql
@@ -3220,6 +3353,9 @@ DECLARE r record;
 BEGIN
   IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20261231100000') <> 8 THEN
     RAISE EXCEPTION 'No saved functions for inbox reviewed';
+  END IF;
+  IF EXISTS (SELECT 1 FROM clearlist_rollout.saved WHERE migration = '20270101100000') THEN
+    RAISE EXCEPTION 'Undo universal items first';
   END IF;
   IF EXISTS (SELECT 1 FROM public.inbox_learned_filing WHERE NOT enabled) THEN
     RAISE EXCEPTION 'Somebody has turned learned filing off';
