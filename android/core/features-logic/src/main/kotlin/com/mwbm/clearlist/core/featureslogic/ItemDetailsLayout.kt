@@ -193,7 +193,9 @@ public object ItemDetailsLayout {
 
     private val ItemFacts.DateRole.isAhead: Boolean
         get() =
-            this != ItemFacts.DateRole.ISSUED && this != ItemFacts.DateRole.MADE && this != ItemFacts.DateRole.PAST &&
+            this != ItemFacts.DateRole.ISSUED &&
+                this != ItemFacts.DateRole.MADE &&
+                this != ItemFacts.DateRole.PAST &&
                 this != ItemFacts.DateRole.UNKNOWN
 
     // Where a detail belongs
@@ -266,7 +268,8 @@ public object ItemDetailsLayout {
             Slot.PLACE -> value is ItemFacts.Value.Place || value is ItemFacts.Value.Text
             Slot.NOTES -> value is ItemFacts.Value.Text
             Slot.DATE ->
-                value is ItemFacts.Value.Date && isShort(value.date) &&
+                value is ItemFacts.Value.Date &&
+                    isShort(value.date) &&
                     (value.date.first?.exact == ItemFacts.Exact.DAY || value.date.first?.exact == ItemFacts.Exact.MINUTE)
         }
 
@@ -311,7 +314,10 @@ public object ItemDetailsLayout {
         val uses =
             others
                 .flatMap { other ->
-                    other.fields.filter { it.value != null }.map { ItemFacts.plain(it.label) to it }.distinctBy { it.first }
+                    other.fields
+                        .filter { it.value != null }
+                        .map { ItemFacts.plain(it.label) to it }
+                        .distinctBy { it.first }
                 }.filter { it.first !in has }
                 .groupBy({ it.first }, { it.second })
 
@@ -324,7 +330,10 @@ public object ItemDetailsLayout {
                 .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy(codePointOrder) { it.key })
                 .first()
                 .key
-        val common = uses.values.sortedByDescending { it.size }.map { all -> Label(top(all.map { it.label }), top(all.map { it.value!!.kind }), all.size) }
+        val common =
+            uses.values.sortedByDescending { it.size }.map { all ->
+                Label(top(all.map { it.label }), top(all.map { it.value!!.kind }), all.size)
+            }
         val asked =
             missing
                 .mapNotNull { ItemFacts.line(it, 40) }
@@ -390,7 +399,8 @@ public object ItemDetailsLayout {
                         else -> point
                     }
                 }.toArray()
-        return date(String(points, 0, points.size), writing)?.let(ItemFacts.Value::Date) ?: amount(points, writing) ?: ItemFacts.Value.Text(typed)
+        return date(String(points, 0, points.size), writing)?.let(ItemFacts.Value::Date) ?: amount(points, writing)
+            ?: ItemFacts.Value.Text(typed)
     }
 
     private fun isSpace(point: Int): Boolean = point == 0x20 || point == 0xA0 || point == 0x2007 || point == 0x2009 || point == 0x202F
@@ -473,7 +483,11 @@ public object ItemDetailsLayout {
         val first = line.indexOfFirst(::isDigit)
         if (first < 0) return null
         val decimal = writing.decimal.firstOrNull()?.code
-        val group = writing.group.firstOrNull()?.code?.let { if (isSpace(it)) ' '.code else it }
+        val group =
+            writing.group
+                .firstOrNull()
+                ?.code
+                ?.let { if (isSpace(it)) ' '.code else it }
         var end = first
         while (end < line.size) {
             val isMark = line[end] == decimal || line[end] == group
@@ -565,12 +579,19 @@ public object ItemDetailsLayout {
         val signs = "%‰°′″'\""
         var points = text.codePoints().toArray().toList()
         if (points.size > 12 || writing.notUnits.any { ItemFacts.plain(it) == ItemFacts.plain(text) }) return false
-        if (points.size > 1 && (points.last() == '2'.code || points.last() == '3'.code) && points[0] != 'x'.code) points = points.dropLast(1)
+        if (points.size > 1 &&
+            (points.last() == '2'.code || points.last() == '3'.code) &&
+            points[0] != 'x'.code
+        ) {
+            points = points.dropLast(1)
+        }
         val first = points.firstOrNull() ?: return false
         if (!Character.isAlphabetic(first) && signs.none { it.code == first }) return false
         return points.all { point ->
             val type = Character.getType(point).toByte()
-            type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK || Character.isAlphabetic(point) ||
+            type == Character.NON_SPACING_MARK ||
+                type == Character.COMBINING_SPACING_MARK ||
+                Character.isAlphabetic(point) ||
                 "$signs/²³·".any { it.code == point }
         }
     }
@@ -637,7 +658,19 @@ public object ItemDetailsLayout {
             val home = slots[part]
             val change = changes.firstOrNull { it.from == part }
             when {
-                home != null -> Offer(part, if (home.has == "nothing") "add" else home.has, slot = home.slot, isYours = home.has == "differs")
+                home != null ->
+                    Offer(
+                        part,
+                        if (home.has ==
+                            "nothing"
+                        ) {
+                            "add"
+                        } else {
+                            home.has
+                        },
+                        slot = home.slot,
+                        isYours = home.has == "differs",
+                    )
                 change == null -> Offer(part, if (isFull) "full" else "same")
                 change.what == "added" -> Offer(part, "add")
                 change.what == "leftOut" -> Offer(part, "full")
