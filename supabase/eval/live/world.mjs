@@ -201,11 +201,14 @@ export async function openWorld({ dir, accounts, modelFetch, fetchPage = async (
   const service = new WorkerStore({ rpc });
 
   // The worker: one import a pass, so its model calls are known to be its own, and at most `atOnce` passes.
-  const passes = new Set();
-  let closed = false;
+  const passes = new Set(), background = new Set();
+  let closed = false, taking = 0;
   async function pass() {
     const ctx = {};
     const store = new Proxy(service, { get: (s, k) => k !== "claim" ? typeof s[k] === "function" ? s[k].bind(s) : s[k] : async (lane, _limit, lease) => {
+      // The intake saves an import before its picture, and a pass that claims it in between puts it off for two minutes. That
+      // can happen in the live service too, but here the cases crowd each other: a claim waits until nothing is half taken in.
+      while (taking || background.size) await new Promise((ok) => setTimeout(ok, 5));
       const jobs = closed ? [] : await s.claim(lane, 1, lease);
       if (jobs[0]) {
         ctx.importId = jobs[0].import_id;
@@ -223,7 +226,6 @@ export async function openWorld({ dir, accounts, modelFetch, fetchPage = async (
   }
   const waiting = async () => Number((await db.query("SELECT count(*) AS n FROM public.inbox_jobs WHERE state IN ('pending', 'leased') AND lane = 'instant'")).rows[0].n);
 
-  const background = new Set();
   const userOf = async (jwt) => {
     const id = jwt?.startsWith(PREFIX) ? jwt.slice(PREFIX.length) : "";
     return /^[0-9a-f-]{36}$/.test(id) && (await db.query("SELECT 1 FROM auth.users WHERE id = $1", [id])).rows.length ? id : null;
@@ -240,7 +242,10 @@ export async function openWorld({ dir, accounts, modelFetch, fetchPage = async (
   async function handle(request) {
     const url = new URL(request.url), path = url.pathname;
     try {
-      if (path === "/functions/v1/inbox-ingest") return await ingest(request);
+      if (path === "/functions/v1/inbox-ingest") {
+        taking++;
+        try { return await ingest(request); } finally { taking--; }
+      }
       if (path === "/functions/v1/inbox-api") return await api(request);
       if (path.startsWith("/functions/v1/")) return reply(503, { error: "unavailable", message: "Not part of the bench." });
       if (path.startsWith("/storage/v1/object/sign/")) {

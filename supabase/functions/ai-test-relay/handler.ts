@@ -18,8 +18,9 @@ import { ANTHROPIC_URL } from "../parse-receipt/anthropic.ts";
 import type { Allowed } from "./allowed.ts";
 
 export const LIMITS = {
-  /** 5 MB of picture in base64, and the prompt and schema around it. */
-  bodyBytes: 7_200_000, imageChars: 7_000_000, textBytes: 60_000, replyChars: 200_000, timeoutMs: 70_000, tokenChars: 43,
+  /** 5 MB of picture in base64, and the prompt and schema around it. No prompt may answer in more than outputTokens, whatever
+   *  the list says; the list holds each prompt's own, smaller limit. */
+  bodyBytes: 7_200_000, imageChars: 7_000_000, textBytes: 60_000, replyChars: 200_000, outputTokens: 4_000, timeoutMs: 70_000, tokenChars: 43,
 } as const;
 const IMAGES: readonly string[] = ["image/jpeg", "image/png"];
 
@@ -75,7 +76,7 @@ export async function permitted(text: string, allowed: Allowed): Promise<Message
   if (!out || out.model !== SMALL_MODEL || out.fallback) return null;
   const [system, schema] = await Promise.all([hexHash(out.system), hexHash(JSON.stringify(out.schema))]);
   const prompt = allowed.prompts.find((p) => p.system === system && p.schema === schema);
-  if (!prompt || typeof out.maxTokens !== "number" || out.maxTokens > prompt.maxTokens || refusal(inboxPurpose(body), body) !== null) return null;
+  if (!prompt || typeof out.maxTokens !== "number" || out.maxTokens > Math.min(prompt.maxTokens, LIMITS.outputTokens) || refusal(inboxPurpose(body), body) !== null) return null;
   return fits(out.parts) ? body : null;
 }
 

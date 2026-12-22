@@ -116,6 +116,8 @@ export async function runCases({ images, accountsFile, out, way = "mock", only =
       [row] = await world.query("SELECT id, status, last_error, created_at FROM public.inbox_imports WHERE item_id = $1", [itemId]);
       if (!row || !WAITING.has(row.status)) break;
       if (cut.has(itemId) || performance.now() - started > CASE_TIMEOUT_MS) break;
+      // After a stop, what the worker has put off for later won't be read in this run either.
+      if (model.stopped() && !(await world.query("SELECT 1 FROM public.inbox_jobs WHERE import_id = $1 AND state = 'leased'", [row.id])).length) cut.add(itemId);
       world.work();
       await sleep(40);
     }

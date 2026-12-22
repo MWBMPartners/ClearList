@@ -51,10 +51,11 @@ To stop it at once, step 2 alone is enough: without its token it refuses everyth
 ## What it allows
 
 One POST with the token, before the end date (at most 72 hours after the build): one standard Messages call to the one
-address in the code, for the newest Haiku, with a system prompt and schema on the list, no more output than that prompt's
-limit, no tools, and exactly one picture (JPEG or PNG, 5 MB) or one text (60 KB), which must also pass the inbox's own check
-for personal details. Every refusal is the same empty 404. It logs nothing, and neither reads nor could read ClearList's data:
-it has no service key, only the public one.
+address in the code, for Haiku 5.5 alone, with a system prompt and schema on the list, no more output than that prompt's
+limit (4,000 tokens for the general reading, 1,500 or less for every other; 4,000 is also fixed in the code), no tools, and
+exactly one picture (JPEG or PNG, 5 MB) or one text (60 KB), which must also pass the inbox's own check for personal
+details. Every refusal is the same empty 404. It logs nothing, and neither reads nor could read ClearList's data: it has no
+service key, only the public one.
 
 ## What holds the limit
 

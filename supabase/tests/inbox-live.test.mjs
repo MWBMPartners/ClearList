@@ -2,7 +2,7 @@
 // with a made-up Anthropic: nothing here leaves this machine. Its own folders are temporary, never ~/.clearlist-live-test.
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -20,6 +20,7 @@ import { allowedPrompts, allowedSource, counterSql } from "../eval/live/relay-bu
 import { judge, report } from "../eval/live/report.mjs";
 import { inspection, readRecords, runCases, sidecar } from "../eval/live/run.mjs";
 import { launchArguments, serve } from "../eval/live/server.mjs";
+import { choose, director, landing, page, withoutSecrets } from "../eval/live/simulator.mjs";
 import { LIMIT_MICRO_USD, spendingStop } from "../eval/live/spend.mjs";
 import { modelWay } from "../eval/live/ways.mjs";
 import { openWorld, readAccounts, tokenOf } from "../eval/live/world.mjs";
@@ -212,23 +213,60 @@ test("what a request says about a person is counted, and the report marks what m
   assert.equal(sidecar("  Harbour fair \n\n\n\nSaturday "), "Harbour fair\n\nSaturday");
 });
 
+test("the simulator's script: a varied choice, one image at a time, and what each step left in the database", async () => {
+  const people = readAccounts(accounts), all = readCases(JSON.parse(readFileSync(join(SAMPLE, "cases.json"), "utf8")), people);
+  const picked = choose(all, "ada", 25);
+  assert.ok(picked.length > 1 && picked.every((c) => c.person === "ada") && new Set(picked).size === picked.length);
+  assert.deepEqual(choose(all, "ada", 1, ["s-flight-again"]).map((c) => c.id), ["s-flight", "s-flight-again"]);
+  assert.deepEqual(landing({ expected: { list: { ids: ["lisbon"] } } }, "shows"), false);
+  assert.deepEqual(withoutSecrets({ PATH: "p", CLEARLIST_TEST_ANTHROPIC_KEY: "k", CLEARLIST_RELAY_TOKEN: "t" }), { PATH: "p" });
+
+  const world = await openWorld({ dir: folder(), accounts, modelFetch: () => { throw new Error("no call was asked for"); } });
+  try {
+    const person = world.people.get("ada"), cases = [all.find((c) => c.id === "s-flight"), all.find((c) => c.id === "s-note" || c.person === "ada" && c.id !== "s-flight")], records = [], placed = [];
+    const bench = director({ cases, person, world, place: async (_, name) => { placed.push(name); }, record: async (r) => { records.push({ ...r, personal: 0 }); } });
+    const go = async (path) => (await bench(new Request(`http://127.0.0.1/bench/${path}`))).json();
+    assert.equal(await bench(new Request("http://127.0.0.1/rest/v1/list_items")), null);
+    assert.deepEqual(await go("next"), { state: "add", file: "Picture 01" });
+    assert.deepEqual(await go("import"), { state: "wait" });
+    await world.query("INSERT INTO inbox_imports(owner_id, capture_id, item_id, channel, kind, text_body, content_hash, status) VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'ios_app', 'text', 'x', repeat('a', 64), 'needs_review')", [person.id]);
+    const read = await go("import");
+    assert.deepEqual([read.state, read.actions, read.place], ["review", [], person.listIds.get("lisbon")]);
+    // The app files something, then takes it back.
+    const [item] = await world.asPerson(person.id, "INSERT INTO list_items(list_id, user_id, name) VALUES ($1, $2, 'Filed') RETURNING id", [person.listIds.get("shows"), person.id]);
+    await go("note?step=filed");
+    await world.query("DELETE FROM list_items WHERE id = $1", [item.id]);
+    await go("note?step=undone");
+    assert.deepEqual(await go("next"), { state: "add", file: "Picture 02" });
+    await go("note?step=not-added");
+    assert.deepEqual(await go("next"), { state: "done" });
+    assert.deepEqual(records.map((r) => [r.caseId, r.status]), [["s-flight", "needs_review"], [cases[1].id, null]]);
+    assert.deepEqual([records[0].steps.filed.lists, records[0].steps.undone.back], [{ shows: 1 }, true]);
+    assert.match(page(cases, records, null, "mock"), /\| s-flight \| sharp \| needs_review \| its own place \| shows \+1 \| – \| yes \| 0 \|/);
+  } finally { await world.close(); }
+});
+
 test("the app side can't reach a release build: every line that knows the test address is inside #if DEBUG", async () => {
-  const ios = new URL("../../ios/", import.meta.url), files = ["Clearlist/ServicesInboxUploader.swift", "Clearlist/ServicesSupabaseManager.swift"];
-  let named = 0;
+  const ios = new URL("../../ios/", import.meta.url), targets = (await readdir(ios)).filter((d) => /^Clearlist/.test(d) && !/UITests|\./.test(d));
+  const files = (await Promise.all(targets.map(async (d) => (await readdir(new URL(`${d}/`, ios), { recursive: true })).filter((f) => f.endsWith(".swift")).map((f) => `${encodeURIComponent(d)}/${f}`)))).flat();
+  assert.ok(files.length > 100);
+  const named = {};
   for (const f of files) {
     const depth = [];
+    if (!/LiveInboxTest|liveTest|live-test|http:\/\/127\.0\.0\.1/.test(await readFile(new URL(f, ios), "utf8"))) continue;
     for (const line of (await readFile(new URL(f, ios), "utf8")).split("\n")) {
       const t = line.trim();
       if (/^#if\b/.test(t)) depth.push(t === "#if DEBUG");
       else if (/^#(?:else|elseif)\b/.test(t)) depth[depth.length - 1] = false;
       else if (t === "#endif") depth.pop();
-      else if (/LiveTest|liveTest|127\.0\.0\.1/.test(t)) { named++; assert.ok(depth.includes(true), `${f}: ${t}`); }
+      else if (/LiveInboxTest|liveTest|live-test|http:\/\/127\.0\.0\.1/.test(t)) { named[f] = (named[f] ?? 0) + 1; assert.ok(depth.includes(true), `${f}: ${t}`); }
     }
     assert.equal(depth.length, 0, f);
   }
-  assert.ok(named > 5);
+  // Every place that knows it: a new one is looked at by a person.
+  assert.deepEqual(named, { "Clearlist/ServicesInboxUploader.swift": 7, "Clearlist/ServicesSupabaseManager.swift": 2 });
   // The names the server prints are the names the app reads, and no plist opens the app to plain addresses.
-  const source = await readFile(new URL(files[0], ios), "utf8");
+  const source = await readFile(new URL("Clearlist/ServicesInboxUploader.swift", ios), "utf8");
   for (const name of launchArguments(1, "x").filter((a) => a.startsWith("-"))) assert.ok(source.includes(`"${name}"`), name);
   assert.doesNotMatch(await readFile(new URL("Clearlist/Info.plist", ios), "utf8"), /NSAppTransportSecurity/);
   // DEBUG is the Debug configuration's alone.
@@ -312,6 +350,12 @@ test("the relay's list is this checkout's prompts, and it is committed empty", a
   assert.equal(prompts.length, Object.keys(SCHEMAS).length);
   assert.ok(await permitted(JSON.stringify(bodyFor()), { until: HOUR, prompts }));
   assert.match(allowedSource(HOUR, prompts), /maxTokens: \d+/);
+  // Only the general reading may answer at length, and no list can raise that.
+  const long = prompts.filter((p) => p.maxTokens > 2_000);
+  assert.deepEqual(long.map((p) => p.maxTokens), [LIMITS.outputTokens]);
+  assert.ok(await permitted(JSON.stringify(bodyFor("understand")), { until: HOUR, prompts }));
+  const raised = prompts.map((p) => ({ ...p, maxTokens: 9_000 }));
+  assert.equal(await permitted(JSON.stringify(bodyFor("understand", undefined, SMALL_MODEL, 4_001)), { until: HOUR, prompts: raised }), null);
 });
 
 test("the relay's counter: its own schema, only with its secret, never past a limit, and gone afterwards", async () => {
