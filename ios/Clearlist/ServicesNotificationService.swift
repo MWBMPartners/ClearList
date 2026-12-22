@@ -132,6 +132,9 @@ final class NotificationService {
     // MARK: Due items
 
     private static let duePrefix = "clearlist.due."
+    /// V2's reminders for items' dates: under the due prefix, so the same sweep clears them.
+    static let dateReminderPrefix = "clearlist.due.date."
+    private var dueRefresh: Task<Void, Never>?
 
     /// Which open items remind this device when they fall due: everything on a
     /// personal list, and on a shared list the user's own items and nobody's.
@@ -152,6 +155,17 @@ final class NotificationService {
     /// Re-arms a reminder at each due item's time (the nearest 40: iOS keeps 64
     /// pending, and lists' own reminders need room).
     func refreshDueReminders(in context: ModelContext, now: Date = Date()) async {
+        // One sweep at a time: a later one must not leave an earlier one's reminders behind it.
+        let previous = dueRefresh
+        let task = Task {
+            await previous?.value
+            await sweepDueReminders(in: context, now: now)
+        }
+        dueRefresh = task
+        await task.value
+    }
+
+    private func sweepDueReminders(in context: ModelContext, now: Date) async {
         // One scan of the pending set: drop our stale due reminders and measure how
         // much of iOS's 64-request ceiling the list reset/reminder alerts already use.
         let pending = await center.pendingNotificationRequests().map(\.identifier)
@@ -185,8 +199,14 @@ final class NotificationService {
         }
         if V2Flags.shell() {
             let cancelBy = cancelByRequests(in: context, now: now, myUserID: me)
-            // The soonest of both fit under the ceiling.
-            requests = Array((requests + cancelBy).sorted { Self.fireDate($0) < Self.fireDate($1) }.prefix(room))
+            let store = DateReminderStore()
+            let dated = ItemReminders.requests(in: context, now: now, myUserID: me, store: store)
+            // The soonest of all fit under the ceiling.
+            requests = Array((requests + cancelBy + dated.map(\.request)).sorted { Self.fireDate($0) < Self.fireDate($1) }.prefix(room))
+            let kept = Set(requests.map(\.identifier))
+            let scheduled = dated.filter { kept.contains($0.request.identifier) }.map { ($0.reminder.id, $0.reminder.at) }
+            store.ledger = ReminderPlan.ledger(store.ledger, scheduled: Dictionary(scheduled) { first, _ in first },
+                                               now: Int(now.timeIntervalSince1970))
         }
         await withTaskGroup(of: Void.self) { group in
             for request in requests {

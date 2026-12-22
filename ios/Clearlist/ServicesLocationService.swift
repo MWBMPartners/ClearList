@@ -50,6 +50,8 @@ final class LocationService: NSObject, ObservableObject {
     /// Callers waiting for the one-shot fix in flight; each is called exactly once.
     private var locationCompletions: [(CLLocation?) -> Void] = []
     private var modelContext: ModelContext?
+    /// Set while permission was asked only to note where a photo is taken: that never leads to asking for Always.
+    private var whenInUseOnly = false
 
     override private init() {
         access = SystemLocationAccess(manager: locationManager)
@@ -80,6 +82,7 @@ final class LocationService: NSObject, ObservableObject {
     /// Region monitoring only wakes the app with Always access, and the
     /// arrival alert needs notification permission.
     func enableArrivalAlerts() {
+        whenInUseOnly = false
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         if authorizationStatus == .notDetermined {
             access.requestWhenInUse()
@@ -101,6 +104,13 @@ final class LocationService: NSObject, ObservableObject {
     var arrivalAlertsNeedSettings: Bool {
         isDenied || (authorizationStatus == .authorizedWhenInUse
                      && UserDefaults.standard.bool(forKey: Self.requestedAlwaysKey))
+    }
+
+    /// Asks for While Using access, for location at capture, when the person turns that on.
+    func requestCapturePermission() {
+        guard authorizationStatus == .notDetermined else { return }
+        whenInUseOnly = true
+        access.requestWhenInUse()
     }
 
     // MARK: - Geofencing
@@ -271,7 +281,7 @@ extension LocationService: CLLocationManagerDelegate {
             switch authorizationStatus {
             case .authorizedAlways:
                 registerGeofences()
-            case .authorizedWhenInUse where previous == .notDetermined:
+            case .authorizedWhenInUse where previous == .notDetermined && !whenInUseOnly:
                 // iOS only offers Always as a second, separate prompt.
                 requestAlwaysAuthorization()
             default:
@@ -311,6 +321,7 @@ final class LocationService: ObservableObject {
     var currentLocation: Any? { nil }
     var isAuthorized: Bool { false }
     var isDenied: Bool { false }
+    func requestCapturePermission() {}
     var arrivalAlertsNeedSettings: Bool { false }
     func configure(with context: ModelContext) {}
     func enableArrivalAlerts() {}

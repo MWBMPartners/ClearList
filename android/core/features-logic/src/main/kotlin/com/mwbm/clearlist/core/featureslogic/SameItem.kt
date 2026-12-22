@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.featureslogic
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
+import java.util.UUID
 
 /**
  * One item shown in several lists, counted and done once (ClearList V2 A12, UNI-04). An item's identity is
@@ -171,5 +172,15 @@ public object SameItem {
                 rows.map { row -> row.sameItemId?.let(byId::get)?.let { row.copy(estimatedPrice = it.estimatedPrice) } ?: row }
             }
         }
+    }
+
+    /** For the open list [key]: the price each linked row on one's own list carries, its item's ([amount]). */
+    public fun linkedAmounts(
+        items: Map<ListKey, List<ListItem>>,
+        key: ListKey,
+    ): Map<UUID, Double?> {
+        if (key.accountScope != null || items[key].orEmpty().none { it.sameItemId != null }) return emptyMap()
+        val byId = items.values.flatten().associateBy { it.id }
+        return items[key].orEmpty().mapNotNull { row -> row.sameItemId?.let(byId::get)?.let { row.id to it.estimatedPrice } }.toMap()
     }
 }

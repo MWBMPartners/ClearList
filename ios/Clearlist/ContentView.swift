@@ -66,6 +66,7 @@ struct ContentView: View {
     /// Receipts or AI permissions changed since the spending summary and the AI
     /// export's receipt sections were computed; list edits leave them alone.
     @State private var receiptDataIsStale = true
+    @State private var dateReminderTask: Task<Void, Never>?
     @State private var aiReceiptSections: AIExportService.ReceiptSections?
     @State private var exportedAILists: [AIExportList]?
     /// Process-wide (survives the account remount): see `endStaleLiveActivitiesOnce`.
@@ -289,6 +290,7 @@ struct ContentView: View {
             let changes = Self.companionChanges(in: notification)
             if changes.receipts { receiptDataIsStale = true }
             if changes.lists || changes.receipts { scheduleCompanionRefresh() }
+            if changes.lists && V2Flags.shell() { scheduleDateReminders() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: DispatchQueue.main)) { _ in
             // iCloud imports. In the foreground the next save or leaving the app
@@ -455,6 +457,15 @@ struct ContentView: View {
             catch { return }
             guard isCurrentAccount, !storeIsTemporary, (try? AppGroupService.activeAccountScope()) == accountScope else { return }
             await NowNextService.shared.refresh(in: modelContext, accountScope: accountScope, isActive: scenePhase == .active)
+        }
+    }
+
+    /// V2: an edit, a sync or a changed booking replaces the reminders it was behind, once the changes settle.
+    private func scheduleDateReminders() {
+        dateReminderTask?.cancel()
+        dateReminderTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { await NotificationService.shared.refreshDueReminders(in: modelContext) }
         }
     }
 

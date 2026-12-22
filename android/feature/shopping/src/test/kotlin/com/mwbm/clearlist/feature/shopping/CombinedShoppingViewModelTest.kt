@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.shopping
 
+import com.mwbm.clearlist.core.featureslogic.ShoppingChoice
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.database.entity.toDomain
@@ -718,4 +719,24 @@ class CombinedShoppingViewModelTest : ShoppingTestBase() {
                     .map { it.toDomain() }
             assertEquals(listOf("Weekly · 29 Oct 2026"), archived.map { it.name })
         }
+
+    @Test
+    fun `an item in two chosen lists is counted once on Start Combined`() {
+        val shop = ClearList(name = "Shop")
+        val party = ClearList(name = "Party")
+        val lemons = ListItem(name = "Lemons")
+        val items = mapOf(shop.key to listOf(lemons), party.key to listOf(ListItem(name = "Lemons", sameItemId = lemons.id)))
+        val state =
+            StartShoppingState(
+                loaded = true,
+                list = shop,
+                items = items.getValue(shop.key),
+                isGone = false,
+                combinable = listOf(ShoppingChoice(party, 1)),
+                selectedIds = setOf(shop.id, party.id),
+                everyItem = items,
+            )
+        assertEquals(1, state.totalUnchecked)
+    }
 }
+

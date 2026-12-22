@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.WhenWhere
 import com.mwbm.clearlist.core.data.inbox.InboxMissing
+import com.mwbm.clearlist.core.data.withPricesOf
 import com.mwbm.clearlist.core.featureslogic.Analytics
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
@@ -398,7 +399,7 @@ public class ItemDetailViewModel
                 ItemDetailState(
                     loaded = current != null,
                     list = current?.list,
-                    item = current?.item?.let { item -> main?.let { item.copy(estimatedPrice = it.second.estimatedPrice) } ?: item },
+                    item = current?.item?.let { item -> main?.let { item.withPricesOf(it.second) } ?: item },
                     isGone = current != null && (current.list == null || current.item == null),
                     photo = image.takeIf { current?.item != null },
                     rememberedEmoji = emoji,
@@ -545,12 +546,7 @@ public class ItemDetailViewModel
                     is ItemDetail.PriceEdit.Set -> change.price
                     null -> return
                 }
-            val main = priced.value
-            if (main == null) {
-                edit { it.copy(estimatedPrice = price) }
-            } else if (editable() != null) {
-                write { repository.editItem(main.first, main.second.id) { it.copy(estimatedPrice = price) } }
-            }
+            edit { it.copy(estimatedPrice = price) }
         }
 
         /** The notes field: emptied, the item has no notes. */
@@ -594,9 +590,10 @@ public class ItemDetailViewModel
 
         /** Runs [change] on the stop's plans as the screen has them, writing only the items it changed. */
         private fun planEdit(change: (PlanEditing, ListItem) -> List<ListItem>) {
-            val (list, item) = editable() ?: return
+            val (list, stored) = editable() ?: return
             val trip = state.value.trip ?: return
-            val stopItems = trip.items[list.id].orEmpty().ifEmpty { listOf(item) }
+            val item = priced.value?.let { stored.withPricesOf(it.second) } ?: stored
+            val stopItems = trip.items[list.id].orEmpty().ifEmpty { listOf(item) }.map { if (it.id == item.id) item else it }
             val zone = planZone(list, trip)
             val editing =
                 PlanEditing(
@@ -759,8 +756,10 @@ public class ItemDetailViewModel
             val (_, item) = editable() ?: return false
             val currency = state.value.currencyCode
             val isPlan = state.value.isPlan
-            val next = item.saving(draft, locale, names, currency, isPlan) ?: return false
-            detailUndo = item to next
+            // A linked row is read with its item's price; the write sends a new one there.
+            val shown = priced.value?.let { item.withPricesOf(it.second) } ?: item
+            val next = shown.saving(draft, locale, names, currency, isPlan) ?: return false
+            detailUndo = shown to next
             // Made again from what is stored when it is written, so a change that arrived meanwhile is kept.
             edit { latest -> latest.saving(draft, locale, names, currency, isPlan) ?: latest }
             return true

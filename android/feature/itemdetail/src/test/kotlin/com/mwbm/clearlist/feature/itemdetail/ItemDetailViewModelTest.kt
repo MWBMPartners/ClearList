@@ -1,5 +1,8 @@
 package com.mwbm.clearlist.feature.itemdetail
 
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.data.BuiltInNames
+import com.mwbm.clearlist.core.database.RoomListStore
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.ServerBounds
@@ -191,6 +194,39 @@ class ItemDetailViewModelTest : ItemDetailTestBase() {
             assertEquals(100_000.0, sheet.stored()?.quantity!!, 0.0)
             afterThePause()
             assertEquals(listOf("patch"), backend.requests())
+        }
+
+    @Test
+    fun `a price saved in Details on a linked row changes the item, not the row, and undo puts it back`() =
+        runTest {
+            val main = ListItem(id = id(40), name = "Milk", createdAt = t0)
+            val sheet =
+                sheet(groceries, milk.copy(sameItemId = main.id)) {
+                    RoomListStore(this).insertList(ClearList(id = id(41), name = "Weekly", createdAt = t0), listOf(main))
+                }
+
+            suspend fun price() =
+                sheet.store
+                    .visibleItems(account)
+                    .first()
+                    .values
+                    .flatten()
+                    .single { it.id == main.id }
+                    .estimatedPrice
+
+            sheet.vm.saveDetail(
+                DetailDraft(name = "Price", kind = "money", text = "4.50", currency = sheet.state.currencyCode),
+                Locale.UK,
+                BuiltInNames("Price", "Link", "Notes", "Due", "Place"),
+            )
+            runCurrent()
+            assertEquals(4.5, price()!!, 0.0)
+            assertNull(sheet.stored()?.estimatedPrice)
+
+            sheet.vm.undoDetail()
+            runCurrent()
+            assertNull(price())
+            assertNull(sheet.stored()?.estimatedPrice)
         }
 
     @Test

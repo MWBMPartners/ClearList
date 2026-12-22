@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
@@ -91,6 +92,20 @@ class ListDetailViewModelTest : ViewModelTestBase() {
             runCurrent()
             assertFalse(screen.vm.state.value.isReordering)
             assertEquals(listOf(listOf("aubergine", "Zucchini")), screen.names())
+        }
+
+    @Test
+    fun `the open list's budget bar counts a linked row at its item's price`() =
+        runTest {
+            val main = ListItem(id = id(90), name = "Cake", estimatedPrice = 6.0, createdAt = now)
+            val screen =
+                screen(groceries.copy(budget = 20.0)) {
+                    it.insertList(groceries.copy(budget = 20.0), listOf(milk.copy(estimatedPrice = 4.0, sameItemId = null)))
+                    it.insertList(ClearList(id = id(91), name = "Party", createdAt = now), listOf(main))
+                    it.edit(groceries.key) { _ -> saveItem(ListItem(id = id(92), name = "Cake", sameItemId = main.id, createdAt = now)) }
+                }
+            assertEquals(10.0, screen.content.stats.estimatedTotal!!, 0.0)
+            assertEquals(0.5, screen.content.stats.budgetUsageRatio!!, 0.0)
         }
 
     @Test

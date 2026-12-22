@@ -277,8 +277,9 @@ struct InboxDetailJournal {
 
 extension InboxApplier {
     /// One new item on the chosen list, under the id the server allocated. A list others see gets only the parts a
-    /// preview shows.
-    func writeSavedItem(_ payload: InboxItemSave, to target: ClearList, in context: ModelContext) throws -> Written {
+    /// preview shows. `taken` is where the photo was taken: added on this phone, and never sent.
+    func writeSavedItem(_ payload: InboxItemSave, to target: ClearList, in context: ModelContext,
+                        taken: PlaceMatch.Fix? = nil) throws -> Written {
         var written = Written()
         let id = payload.itemID
         if ((try? context.fetchCount(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id }))) ?? 0) > 0 {
@@ -307,6 +308,9 @@ extension InboxApplier {
             // Written by a newer version: kept as it is, never read into.
             object["source"] = nil
             item.factsJSON = InboxFacts.text(.object(object))
+        }
+        if let taken, item.detailReading != .newer {
+            item.setDetails(CapturePlace.adding(taken, to: item.details))
         }
         target.markAsUpdated()
         written.created = 1

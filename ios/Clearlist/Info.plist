@@ -34,7 +34,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>ClearList uses speech recognition to convert your voice into item names.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>ClearList uses your location to detect when you arrive at a store and remind you to start shopping.</string>
+	<string>ClearList uses your location to remind you to shop when you arrive at a saved store and, if you turn it on, to note where you took a photo.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>ClearList uses background location to notify you when you arrive at a saved store, even when the app is closed.</string>
 	<key>NSSupportsLiveActivities</key>

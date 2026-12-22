@@ -102,7 +102,7 @@ enum ItemPlaces {
 
     /// Call just before `doomed` are really deleted. One that other rows show hands its details to the first of the
     /// person's own rows, so removing it from one list never loses it from the others.
-    static func handOver(_ doomed: [ListItem], in context: ModelContext) {
+    static func handOver(_ doomed: [ListItem], in context: ModelContext, reminders: DateReminderStore = DateReminderStore()) {
         var rows: [ListItem]?
         let gone = Set(doomed.map(\.id))
         for item in doomed where item.sameItemID == nil {
@@ -114,6 +114,7 @@ enum ItemPlaces {
             take(from: item, into: heir)
             heir.sameItemID = nil
             for other in others where other.id != heir.id { other.sameItemID = heir.id }
+            reminders.move(from: item.id, to: heir.id)
             heir.list?.markAsUpdated()
         }
     }
