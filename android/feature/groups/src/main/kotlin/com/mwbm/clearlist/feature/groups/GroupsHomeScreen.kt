@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
@@ -93,6 +94,7 @@ public fun GroupsHomeScreen(
         modifier = modifier,
         onOpenProject = onOpenProject,
         onNewProject = onNewProject,
+        invitations = { InvitationsSection(hiltViewModel<InvitationsViewModel>(), onShare) },
         onAction = { id, action ->
             if (action == GroupActionRules.Action.PEOPLE) onShare(id) else viewModel.start(id, action)
         },
@@ -155,6 +157,8 @@ internal fun GroupsHomeFrame(
     onOpenProject: (UUID) -> Unit = {},
     onNewProject: (() -> Unit)? = null,
     onAction: (UUID, GroupActionRules.Action) -> Unit = { _, _ -> },
+    /** The tab's Invitations, above the groups. */
+    invitations: @Composable () -> Unit = {},
 ) {
     val tokens = ClearlistTheme.tokens
     val newGroup = stringResource(R.string.groups_home_new)
@@ -165,6 +169,7 @@ internal fun GroupsHomeFrame(
                 StyleIconButton("checklist", stringResource(R.string.groups_home_new_project), it, Modifier.testTag("groups-new-project"))
             }
         }
+        invitations()
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             if (state.groups.isEmpty() && state.projects.isEmpty()) {
                 if (state.loaded) NoGroups(onNewGroup, onNewProject)

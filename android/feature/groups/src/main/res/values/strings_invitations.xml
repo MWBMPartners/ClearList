@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Groups tab's Invitations (ClearList V2), in iOS's words. All OWNER REVIEW. -->
+
+    <!-- ViewsInvitationsSection.swift:48. OWNER REVIEW -->
+    <string name="groups_invites_title">Invitations</string>
+    <!-- ViewsInvitationsSection.swift:70. OWNER REVIEW -->
+    <string name="groups_invites_waiting">Invitation waiting</string>
+    <!-- ViewsInvitationsSection.swift:73. OWNER REVIEW -->
+    <string name="groups_invites_opened">You opened an invite link and haven\'t joined yet.</string>
+    <!-- ViewsInvitationsSection.swift:73. OWNER REVIEW -->
+    <string name="groups_invites_opened_signed_out">You opened an invite link. Sign in to join.</string>
+    <!-- ViewsInvitationsSection.swift:74. OWNER REVIEW -->
+    <string name="groups_invites_expiring">Nobody has used the invite link yet. It runs out within 2 days.</string>
+    <!-- ViewsInvitationsSection.swift:75. OWNER REVIEW -->
+    <string name="groups_invites_expired">The invite link ran out before anyone used it.</string>
+    <!-- ViewsInvitationsSection.swift:110. OWNER REVIEW -->
+    <string name="groups_invites_dismiss">Dismiss invitation</string>
+    <!-- ViewsInvitationsSection.swift:110. OWNER REVIEW -->
+    <string name="groups_invites_dismiss_for">Dismiss invitation for %1$s</string>
+</resources>

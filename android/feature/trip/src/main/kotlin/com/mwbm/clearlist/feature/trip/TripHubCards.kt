@@ -11,7 +11,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,6 +41,7 @@ import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.styledCard
+import com.mwbm.clearlist.core.featureslogic.SavedPlaces
 import com.mwbm.clearlist.core.featureslogic.StayDraft
 import com.mwbm.clearlist.core.featureslogic.TripAccess
 import com.mwbm.clearlist.core.featureslogic.TripHub
@@ -105,6 +111,7 @@ internal fun TripHubCards(
         if (bookings.isNotEmpty()) Bookings(bookings, hub, facts, words, input.now, taps)
         if (hub.phase != "over") GettingThere(facts, words, ui.now, taps)
         Packing(facts, words, access, taps)
+        Places(facts, words, taps)
         Planning(hub, facts, access, taps)
     }
 }
@@ -410,6 +417,47 @@ private fun Packing(
         }
     }
 }
+
+/** The trip's saved places ([SavedPlaces]), each opening its item. */
+@Composable
+private fun Places(
+    facts: TripHubFacts,
+    words: TripHubText,
+    taps: TripHubTaps,
+) {
+    val places = remember(facts) { SavedPlaces.rows(facts.savedPlaces()) }
+    var all by rememberSaveable { mutableStateOf(false) }
+    val addIdea = LocalHubAddIdea.current
+    if (places.isEmpty()) return
+    HubCard(stringResource(R.string.trip_hub_places)) {
+        places.take(if (all) places.size else SavedPlaces.SHOWN).forEach { place ->
+            val day = place.day
+            val list = place.list
+            val detail =
+                when {
+                    list != null -> stringResource(R.string.trip_hub_place_in, list)
+                    day != null -> words.day(day)
+                    else -> stringResource(R.string.trip_hub_place_idea)
+                }
+            val found = facts.find(place.id)
+            HubRow(
+                "trip-hub-place-${place.title}",
+                found?.let { (node, item) -> { taps.openPlan(node.id, item.id) } },
+                "${place.title}, $detail",
+            ) {
+                BasicText(place.title, style = primary())
+                BasicText(detail, style = secondary())
+            }
+        }
+        if (places.size > SavedPlaces.SHOWN && !all) {
+            HubAction(stringResource(R.string.trip_hub_all_places, places.size), "chevron.down", "trip-hub-all-places") { all = true }
+        }
+        if (addIdea != null) HubAction(stringResource(R.string.trip_hub_add_idea), "lightbulb", "trip-hub-add-idea", addIdea)
+    }
+}
+
+/** Gives the screen's add bar the keyboard for an idea; null where the hub's screen has no add bar. */
+internal val LocalHubAddIdea = compositionLocalOf<(() -> Unit)?> { null }
 
 private fun canAddPacking(
     root: ClearList,

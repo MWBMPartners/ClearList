@@ -1311,6 +1311,16 @@ final class SharedListSyncEngine: ObservableObject {
         }
     }
 
+    /// The links of the shared lists this account owns among `lists`, for the Groups tab's Invitations.
+    func inviteLinks(for lists: [ClearList]) async throws -> [AttentionInvites.Link] {
+        try await leased {
+            let owned = Set(lists.map { channelRoot(of: $0) }.filter { $0.isSharedRemotely && $0.shareRole == "owner" }
+                .map { $0.id.uuidString.lowercased() })
+            guard !owned.isEmpty else { return [] }
+            return try await supabase.fetchShareInviteStates(listIds: owned.sorted()).compactMap(\.link)
+        }
+    }
+
     func revokeInvite(_ invite: ShareInvite) async throws {
         #if DEBUG
         if let listID = UUID(uuidString: invite.listId), uiTestInvites[listID] != nil {

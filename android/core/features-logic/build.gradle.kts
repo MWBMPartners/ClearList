@@ -88,6 +88,16 @@ tasks.withType<Test>().configureEach {
     inputs.files(tripToolsVectors).withPropertyName("tripToolsVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+// AttentionInvitesTest and SavedPlacesTest run iOS's vectors: an edit there reruns them.
+val attentionAndPlaceVectors =
+    rootProject.layout.projectDirectory.files(
+        "../ios/ClearlistTests/AttentionInviteVectors.json",
+        "../ios/ClearlistTests/SavedPlaceVectors.json",
+    )
+tasks.withType<Test>().configureEach {
+    inputs.files(attentionAndPlaceVectors).withPropertyName("attentionAndPlaceVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // NativeCommandVectorsTest runs iOS's vectors for the commands understood with no model: an edit there reruns it.
 val commandVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/NativeCommandVectors.json")
 tasks.withType<Test>().configureEach {

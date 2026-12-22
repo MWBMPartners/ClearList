@@ -25,6 +25,19 @@ public data class ShareInvite(
     @SerialName("expires_at") val expiresAt: String,
 )
 
+/** What became of an invite link, for the Groups tab (iOS `ShareInviteState`). */
+@Serializable
+public data class ShareInviteState(
+    val id: String,
+    @SerialName("list_id") val listId: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("expires_at") val expiresAt: String,
+    @SerialName("used_by") val usedBy: String? = null,
+    @SerialName("revoked_at") val revokedAt: String? = null,
+    @SerialName("use_count") val useCount: Int? = null,
+    @SerialName("max_uses") val maxUses: Int? = null,
+)
+
 /** A `list_activity` row. */
 @Serializable
 public data class ListActivityRow(
