@@ -43,7 +43,7 @@ Android database versions: 11 meals and 12 projects (merged), 13 trip hub. The f
 | (read only) | Security review of the projects and AI gateway backend | Done 22 Dec: nothing critical or high; one medium and five low. Four fixed on `v2/gateway`, merged (full suite there 2,097 of 2,097), with a real deadlock between linking and deleting a target. Two being fixed on `v2/ask-server`: work done before the size and consent checks, and approvals usable twice |
 | `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
-| `v2/trip-hub` | P7-1 to P7-4 storage, sync and writers (A11) | On its branch. Migration `20261228100000` not applied anywhere. No screens yet; what they call is `API_CONTRACT.md` §18.5 |
+| `v2/trip-hub` | P7-1 to P7-4 storage, sync and writers (A11) | On its branch. With projects merged in: 94 affected backend, 505 Android and 107 iPhone tests pass. Room 12 to 13. Migration `20261228100000` not applied anywhere. No screens yet; what they call is `API_CONTRACT.md` §18.5 |
 
 ## Phase 1
 | ID | iOS | Android | Evidence |
