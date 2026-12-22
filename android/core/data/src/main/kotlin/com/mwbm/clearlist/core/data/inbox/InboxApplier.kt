@@ -873,6 +873,12 @@ public class InboxApplier(
                     var item = makePlan(plan, payload.planIds[index], all, tripZone) ?: continue
                     bookingStamp(item.id)?.let { stamp ->
                         item = item.copy(cancelByText = stamp.cancelBy ?: item.cancelByText, bookingSaidJson = stamp.said?.text)
+                        // The price the confirmation printed (§15.1). The item is new, so there is none of the person's to keep.
+                        val minor = stamp.said?.facts?.costMinor
+                        val code = stamp.said?.facts?.currency
+                        if (minor != null && !code.isNullOrEmpty() && item.costMinor == null) {
+                            item = item.copy(costMinor = minor, currency = code)
+                        }
                     }
                     all = all + item
                     made += item

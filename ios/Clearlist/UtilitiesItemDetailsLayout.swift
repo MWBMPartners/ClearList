@@ -183,13 +183,15 @@ nonisolated enum ItemDetailsLayout {
         /// nil when its role says what it is: the start, where it happens, its address.
         var label: String?
 
+        // A guessed date never goes to the item's own date, which reminds: the person says which day it is first.
         init?(_ field: ItemFacts.Field) {
             guard let value = field.value else { return nil }
+            if case .date = value, field.basis == .guessed { return nil }
             (self.value, label) = (value, ItemFacts.plain(field.label))
         }
 
         init?(_ date: ItemFacts.DateFact) {
-            guard date.role == .starts else { return nil }
+            guard date.role == .starts, date.basis != .guessed else { return nil }
             value = .date(date.when)
         }
 

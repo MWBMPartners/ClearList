@@ -437,13 +437,17 @@ nonisolated struct ItemFacts: Equatable, Sendable {
             guard let old = fields.first(where: { $0.id == id }), old.value != nil else { return nil }
             field.said = old.said
             field.extra = old.extra
+            // The person's value: nothing is left to ask about it.
+            (field.extra["or"], field.extra["amount"]) = (nil, nil)
         }
         return putting(field, id: id, in: \.fields)
     }
 
     func setDate(id: String? = nil, role: DateRole, when: When) -> ItemFacts? {
         let old = dates.first { $0.id == id }
-        let date = DateFact(id: "", role: role, when: when, basis: .you, said: old?.said, extra: old?.extra ?? .init())
+        var extra = old?.extra ?? .init()
+        extra["or"] = nil
+        let date = DateFact(id: "", role: role, when: when, basis: .you, said: old?.said, extra: extra)
         return putting(date, id: id, in: \.dates)
     }
 
@@ -470,11 +474,27 @@ nonisolated struct ItemFacts: Equatable, Sendable {
     /// The person says a value is right as it stands.
     func confirm(_ part: String) -> ItemFacts {
         with { facts in
-            for i in facts.fields.indices where "fields:\(facts.fields[i].id)" == part { facts.fields[i].basis = .you }
-            for i in facts.dates.indices where "dates:\(facts.dates[i].id)" == part { facts.dates[i].basis = .you }
+            for i in facts.fields.indices where "fields:\(facts.fields[i].id)" == part {
+                (facts.fields[i].basis, facts.fields[i].extra["or"]) = (.you, nil)
+            }
+            for i in facts.dates.indices where "dates:\(facts.dates[i].id)" == part {
+                (facts.dates[i].basis, facts.dates[i].extra["or"]) = (.you, nil)
+            }
             for i in facts.places.indices where "places:\(facts.places[i].id)" == part { facts.places[i].basis = .you }
             if part == "status" { facts.status?.basis = .you }
         }
+    }
+
+    /// The person's answer to a date that can be read two ways: the first reading, or the `other`. nil: there is no such part.
+    func choose(_ part: String, other wanted: Bool) -> ItemFacts? {
+        if !wanted { return confirm(part) }
+        if let date = dates.first(where: { "dates:\($0.id)" == part }), let when = Self.other(date) {
+            return setDate(id: date.id, role: date.role ?? .unknown, when: when)
+        }
+        if let field = fields.first(where: { "fields:\($0.id)" == part }), let when = Self.other(field) {
+            return setField(id: field.id, label: field.label, value: .date(when))
+        }
+        return nil
     }
 
     func remove(_ part: String) -> ItemFacts {
@@ -696,6 +716,12 @@ nonisolated struct ItemFacts: Equatable, Sendable {
         let other = When(start: start, end: extra["or"]?["end"]?.stringValue, time: isBare ? when.time : nil,
                          endTime: isBare ? when.endTime : nil, zone: when.zone, repeats: when.repeats)
         return other.isValid && other != when ? other : nil
+    }
+
+    /// A guessed date with no second reading: its weekday isn't that day's, so the person is asked to look.
+    static func isDoubtful(_ date: DateFact) -> Bool { date.basis == .guessed && other(date) == nil }
+    static func isDoubtful(_ field: Field) -> Bool {
+        if case .date = field.value { field.basis == .guessed && other(field) == nil } else { false }
     }
 
     static func shown(_ when: When) -> ShownWhen? {

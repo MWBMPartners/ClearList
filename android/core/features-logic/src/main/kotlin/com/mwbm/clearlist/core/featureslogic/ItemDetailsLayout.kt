@@ -225,10 +225,18 @@ public object ItemDetailsLayout {
         val label: String? = null,
     ) {
         companion object {
-            fun of(field: ItemFacts.Field): Detail? = field.value?.let { Detail(it, ItemFacts.plain(field.label)) }
+            // A guessed date never goes to the item's own date, which reminds: the person says which day it is first.
+            fun of(field: ItemFacts.Field): Detail? =
+                field.value
+                    ?.takeUnless { it is ItemFacts.Value.Date && field.basis == ItemFacts.Basis.GUESSED }
+                    ?.let { Detail(it, ItemFacts.plain(field.label)) }
 
             fun of(date: ItemFacts.DateFact): Detail? =
-                if (date.role == ItemFacts.DateRole.STARTS) Detail(ItemFacts.Value.Date(date.date)) else null
+                if (date.role == ItemFacts.DateRole.STARTS && date.basis != ItemFacts.Basis.GUESSED) {
+                    Detail(ItemFacts.Value.Date(date.date))
+                } else {
+                    null
+                }
 
             fun of(place: ItemFacts.Place): Detail? =
                 (place.name ?: place.address)

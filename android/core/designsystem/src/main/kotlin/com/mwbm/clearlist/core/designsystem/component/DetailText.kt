@@ -127,7 +127,11 @@ private fun momentText(
     return when {
         month == null -> year?.toString().orEmpty()
         day == null -> pattern("MMMMy").format(LocalDate.of(year ?: LEAP_YEAR, month, 1))
-        year == null -> pattern("dMMMM").format(LocalDate.of(LEAP_YEAR, month, day))
+        year == null -> {
+            val at = minute ?: 0
+            pattern(if (minute == null) "dMMMM" else "dMMMMjm")
+                .format(LocalDateTime.of(LEAP_YEAR, month, day, at / MINUTES, at % MINUTES))
+        }
         minute == null -> DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(LocalDate.of(year, month, day))
         else ->
             DateTimeFormatter
@@ -192,6 +196,28 @@ public fun detailValue(
         null -> field.said.orEmpty()
     }
 
+/** An amount on offer for the field [label], as its accessibility words. */
+@Composable
+internal fun detailValue(
+    label: String,
+    price: ItemFacts.Value.Money,
+    locale: Locale,
+): String {
+    val amount = moneyText(price.minor, price.currency, locale)
+    return "$label, ${price.per?.let { stringResource(R.string.details_per, amount, it) } ?: amount}"
+}
+
+/** A date, with its second reading when it has one: "3 April 2027 or 4 March 2027". */
+@Composable
+private fun detailReadings(
+    date: ItemFacts.When,
+    other: ItemFacts.When?,
+    locale: Locale,
+): String {
+    val first = detailDate(date, locale)
+    return other?.let { stringResource(R.string.details_date_or, first, detailDate(it, locale)) } ?: first
+}
+
 /** One part of an item's details as words. */
 public data class DetailWords(
     val part: String,
@@ -218,11 +244,15 @@ public fun detailWords(
         words += DetailWords("status", stringResource(R.string.details_status), stringResource(detailStatus(it.value)), detailMark(it.basis))
     }
     for (field in facts.fields) {
-        words += DetailWords("fields:${field.id}", field.label, detailValue(field, locale), detailMark(field.basis))
+        val date = field.value as? ItemFacts.Value.Date
+        val value = date?.let { detailReadings(it.date, ItemFacts.other(field), locale) } ?: detailValue(field, locale)
+        val mark = if (ItemFacts.isDoubtful(field)) R.string.details_check_weekday else detailMark(field.basis)
+        words += DetailWords("fields:${field.id}", field.label, value, mark)
     }
     for (date in facts.dates) {
+        val mark = if (ItemFacts.isDoubtful(date)) R.string.details_check_weekday else detailMark(date.basis)
         words +=
-            DetailWords("dates:${date.id}", stringResource(detailRole(date.role)), detailDate(date.date, locale), detailMark(date.basis))
+            DetailWords("dates:${date.id}", stringResource(detailRole(date.role)), detailReadings(date.date, ItemFacts.other(date), locale), mark)
     }
     for (place in facts.places) {
         words +=
