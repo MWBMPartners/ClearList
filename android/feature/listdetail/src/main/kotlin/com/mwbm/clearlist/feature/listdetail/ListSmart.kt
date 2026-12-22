@@ -54,6 +54,8 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.ListDetailChoice
+import com.mwbm.clearlist.core.featureslogic.ListDetailFilter
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.coroutines.launch
@@ -84,6 +86,7 @@ internal fun PurposeSheet(
     var before by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val suggestion = remember(items) { suggestedPurpose(items) }
     val title = stringResource(R.string.purpose_title)
+    val example = stringResource(R.string.purpose_example)
     LocalSheetWindow.current.Show(sheet, onDismiss, showsGrabber = true, containerColor = colors.canvas) {
         Column(Modifier.fillMaxSize()) {
             SheetBar(
@@ -124,6 +127,12 @@ internal fun PurposeSheet(
                     readOnly = readOnly,
                     textStyle = appText(17f, colors.text),
                     cursorBrush = SolidColor(colors.accent),
+                    decorationBox = { field ->
+                        Box {
+                            if (text.isEmpty()) BasicText(example, style = appText(17f, colors.textTertiary))
+                            field()
+                        }
+                    },
                 )
                 if (text.isNotEmpty()) {
                     val source =
@@ -391,6 +400,39 @@ internal class ListSmartEntry(
         name: String,
     ) {
         detailRows[list] = extras.toggleDetailRow(list, name)
+    }
+
+    private val choices = mutableStateMapOf<UUID, ListDetailChoice>()
+    private val filters = mutableStateMapOf<UUID, ListDetailFilter>()
+
+    /** The list's order by a detail; the rows chosen are [detailRows]. */
+    fun detailChoice(list: UUID): ListDetailChoice = choices[list] ?: extras.detailChoice(list)
+
+    fun sortByDetail(
+        list: UUID,
+        sort: String?,
+        descending: Boolean,
+    ) {
+        extras.setDetailSort(list, sort, descending)
+        choices[list] = extras.detailChoice(list)
+    }
+
+    /** What the list is narrowed to, while the screen lasts. */
+    fun detailFilter(list: UUID): ListDetailFilter? = filters[list]
+
+    fun setDetailFilter(
+        list: UUID,
+        filter: ListDetailFilter?,
+    ) {
+        if (filter == null) filters.remove(list) else filters[list] = filter
+    }
+
+    /** "Show as Usual". */
+    fun showAsUsual(list: UUID) {
+        extras.resetDetails(list)
+        detailRows[list] = emptyList()
+        choices[list] = ListDetailChoice()
+        filters.remove(list)
     }
 }
 

@@ -123,6 +123,9 @@ nonisolated enum InboxSheetModel {
     static func statusLabel(_ row: InboxRow) -> String {
         if let status = row.status {
             if row.serverStatus == "ready" { return "Organising" }
+            // Reading is stopped for everyone just now (the server's `ai_paused`): it is kept and read when reading starts
+            // again, with nothing for the person to do. OWNER REVIEW. Android: InboxSheetModel.statusLabel.
+            if status == .queued, row.lastError == "ai_paused" { return "Waiting: Reading Is Paused" }
             return status.label
         }
         switch row.serverStatus {

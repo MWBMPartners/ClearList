@@ -240,7 +240,7 @@ private fun askResource(word: AskWord): Int =
         AskWord.FILE -> R.string.ask_file
         AskWord.FILING_UNSUPPORTED -> R.string.ask_filing
         AskWord.UNKNOWN_CHANGE -> R.string.ask_unknown_change
-        AskWord.UPDATE_APP -> R.string.ask_update_app
+        AskWord.UPDATE_APP -> R.string.ask_update_to_use
         AskWord.SHARED_NOTICE -> R.string.ask_shared_notice
         AskWord.APPROVE -> R.string.ask_approve
         AskWord.STATE_DONE -> R.string.ask_state_done

@@ -396,7 +396,13 @@ public object ListPurpose {
     private fun learned(
         profile: ListProfile,
         kept: Set<String>,
-    ): Set<String> = profile.terms.mapNotNullTo(mutableSetOf()) { term -> form(term.word).takeIf { (term.chosen > 0 || (term.kept ?: 0) > 0) && it in kept } }
+    ): Set<String> =
+        profile.terms.mapNotNullTo(mutableSetOf()) { term ->
+            form(term.word).takeIf {
+                (term.chosen > 0 || (term.kept ?: 0) > 0) &&
+                    it in kept
+            }
+        }
 
     private const val NAME = 5
     private const val PURPOSE = 6
@@ -413,6 +419,12 @@ public object ListPurpose {
         first: Match,
         second: Match,
     ): Boolean = second.score * 2 > first.score
+
+    /**
+     * The second list fits by what the person themselves called it or said it is for, on two of the capture's phrases: it
+     * is a place for this too, however much better the first fits, so the person says which.
+     */
+    internal fun fitsToo(second: Match): Boolean = (second.from == "purpose" || second.from == "name") && second.words.size >= 2
 
     private fun whole(text: String?): String = DestinationSuggest.words(text).joinToString(" ")
 

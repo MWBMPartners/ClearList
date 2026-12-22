@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.inbox
 
+import android.net.Uri
 import android.text.format.DateUtils
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,8 +8,13 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.CaptureLocationStore
+import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptStore
+import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.inbox.FileByHand
+import com.mwbm.clearlist.core.data.inbox.FileByHandActions
+import com.mwbm.clearlist.core.data.inbox.FileByHandOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxAppCapture
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
@@ -46,12 +52,18 @@ import com.mwbm.clearlist.core.network.inbox.InboxOriginalLinks
 import com.mwbm.clearlist.core.network.inbox.InboxRulesApi
 import com.mwbm.clearlist.core.network.inbox.InboxRulesText
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.feature.receipts.ReceiptImages
+import com.mwbm.clearlist.feature.receipts.ReceiptJpeg
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -86,6 +98,10 @@ public data class InboxChrome(
     val value: String? = null,
 )
 
+// An item's photo (iOS `receiptUploadJPEG(maxDimension: 1600, maxBytes: 1_048_576)`, ViewsSmartCapture.swift:361).
+private const val ITEM_PHOTO_SIDE = 1600
+private const val ITEM_PHOTO_BYTES = 1_048_576
+
 /** The toolbar icon's state, from the smart filing switch and the store's rows. */
 @HiltViewModel
 public class InboxChromeViewModel
@@ -118,11 +134,46 @@ public class InboxViewModel
         private val receipts: ReceiptStore,
         private val recipes: RecipeStore,
         private val rules: InboxRulesApi,
+        listRepository: ListRepository,
         private val outbox: InboxOutbox,
         private val settings: AppSettings,
         private val sidecars: InboxSidecarReader,
         private val upload: InboxUploadTrigger,
+        emoji: RememberedEmoji,
+        photos: ReceiptImages,
     ) : ViewModel() {
+        private val fileByHand =
+            FileByHand(
+                outbox,
+                applier,
+                lists,
+                listRepository,
+                emoji,
+                settings,
+                scope = { auth.accountScope },
+                photo = { file ->
+                    photos.load(Uri.fromFile(file))?.let { bitmap ->
+                        withContext(Dispatchers.Default) { ReceiptJpeg.encode(bitmap, ITEM_PHOTO_SIDE, ITEM_PHOTO_BYTES) }
+                    }
+                },
+            )
+
+        // Saved in this view model's scope: a sheet closed mid-save must not leave the capture behind its item.
+        private val byHandActions =
+            object : FileByHandActions by fileByHand {
+                override suspend fun save(
+                    itemId: UUID,
+                    name: String,
+                    listId: UUID?,
+                ): FileByHandOutcome =
+                    viewModelScope
+                        .async {
+                            fileByHand.save(itemId, name, listId).also {
+                                if (it == FileByHandOutcome.SAVED) viewModelScope.launch { store.refresh() }
+                            }
+                        }.await()
+            }
+
         // The in-app capture (iOS `InboxCaptureModel`): Files, Photos and the camera, saved to the outbox as `android_app`.
         private val captureModel =
             InboxCaptureModel(
@@ -145,6 +196,8 @@ public class InboxViewModel
         public val host: InboxHost =
             object : InboxHost {
                 override val capture: InboxCaptureModel = captureModel
+
+                override val byHand: FileByHandActions? get() = byHandActions.takeIf { settings[AppSetting.V2_SHELL] }
 
                 override suspend fun refresh() = store.refresh()
 

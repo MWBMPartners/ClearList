@@ -1,11 +1,5 @@
 package com.mwbm.clearlist
 
-import java.time.ZoneId
-import com.mwbm.clearlist.core.sync.PreferenceStore
-import com.mwbm.clearlist.core.platform.ClearlistNotifications
-import com.mwbm.clearlist.core.featureslogic.ReminderOverride
-import com.mwbm.clearlist.core.data.ItemDateReminders
-import com.mwbm.clearlist.core.data.DateReminderStore
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
@@ -27,8 +21,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.DateReminderStore
 import com.mwbm.clearlist.core.data.DueReminderAlarms
 import com.mwbm.clearlist.core.data.DueReminders
+import com.mwbm.clearlist.core.data.ItemDateReminders
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NotificationPrompt
@@ -36,6 +32,7 @@ import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
+import com.mwbm.clearlist.core.featureslogic.ReminderOverride
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
@@ -43,6 +40,8 @@ import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.PersistedAuthState
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.core.platform.ClearlistNotifications
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.di.ApplicationScope
 import com.mwbm.clearlist.di.AssignmentsGraphTest
 import com.mwbm.clearlist.di.TestServer
@@ -71,6 +70,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlarmManager
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
 
@@ -366,12 +366,15 @@ class DueRemindersFlowTest {
         // The manifest's filter takes the button's intent, address and all. Robolectric registers manifest receivers
         // without their data schemes, so the delivery itself names the class the filter resolved to.
         val sent = shadowOf(dismiss.actionIntent).savedIntent
-        val receiver = context.packageManager.queryBroadcastReceivers(sent, 0).single().activityInfo.name
+        val receiver =
+            context.packageManager
+                .queryBroadcastReceivers(sent, 0)
+                .single()
+                .activityInfo.name
         context.sendBroadcast(Intent(sent).setClassName(context, receiver))
 
         waitFor { dated.plan(listOf(item to groceries), null, Instant.now(), ZoneId.systemDefault()).isEmpty() }
         assertTrue(shadowOf(notifications).allNotifications.isEmpty())
         assertEquals(item, stored("Voucher"))
     }
-
 }

@@ -39,6 +39,7 @@ import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.CookingDish
 import com.mwbm.clearlist.core.featureslogic.CookingRequest
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.RecipeLineText
 import com.mwbm.clearlist.core.featureslogic.RecipeMath
@@ -533,6 +534,12 @@ private fun SubHeading(text: String) {
     )
 }
 
+/**
+ * What the link to where a recipe came from says: the address's own host, never the name its author gave the site. Null, and
+ * no link, for an address that hides where it goes (iOS `RecipePage.sourceLink`).
+ */
+internal fun recipeSourceHost(url: String?): String? = url?.let(ItemFacts::host)
+
 /** The title, who wrote it, and where it came from. */
 @Composable
 private fun RecipeHeader(
@@ -548,13 +555,13 @@ private fun RecipeHeader(
         )
         val by = listOfNotNull(document.source.author, document.source.publisher)
         if (by.isNotEmpty()) BasicText(stringResource(R.string.recipe_by, by.joinToString(", ")), style = recipeSecondary())
-        val url = document.source.url?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
-        if (url != null) {
+        val url = document.source.url
+        val host = recipeSourceHost(url)
+        if (url != null && host != null) {
             val uri = LocalUriHandler.current
-            val site = document.source.site ?: RecipeReading.host(url)
-            val spoken = stringResource(R.string.recipe_original_on, site ?: stringResource(R.string.recipe_the_web))
+            val spoken = stringResource(R.string.recipe_original_on, host)
             RecipeLink(
-                site ?: stringResource(R.string.recipe_original),
+                host,
                 { runCatching { uri.openUri(url) } },
                 Modifier.semanticsLabel(spoken).testTag("recipe-source"),
             )

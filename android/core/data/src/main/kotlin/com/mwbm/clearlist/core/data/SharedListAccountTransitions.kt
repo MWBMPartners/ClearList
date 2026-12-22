@@ -32,7 +32,7 @@ public class SharedListAccountTransitions(
     private val pushKeys: () -> PushKeyRing? = { null },
     /** The AI scan consent record, which goes with the deleted account. */
     private val aiScanNotice: () -> AiScanNoticeStore? = { null },
-    /** Where Ask ClearList keeps the approvals it applied, which go with the deleted account. */
+    /** Where Ask ClearList keeps the approvals it applied, and the pantry is kept: both go with the deleted account. */
     private val askPrefs: () -> PreferenceStore? = { null },
     private val engine: () -> SharedListSyncEngine,
 ) : AccountTransitions {
@@ -53,7 +53,10 @@ public class SharedListAccountTransitions(
         inbox()?.forget(scope)
         pushKeys()?.deleteAll()
         aiScanNotice()?.forget(scope.lowercase())
-        askPrefs()?.let { AskAppliedLedger(it, scope).forget() }
+        askPrefs()?.let {
+            AskAppliedLedger(it, scope).forget()
+            PantryStore(it, scope).forget()
+        }
     }
 
     override fun deletionStarted() {
@@ -92,6 +95,7 @@ public class SharedListAccountTransitions(
                 AppSetting.OPEN_BILL_ID,
                 AppSetting.OPEN_SETTLEMENT_ID,
                 AppSetting.OPEN_GROUP_ID,
+                AppSetting.INVITES_DISMISSED,
             )) {
                 try {
                     stored.remove(setting)

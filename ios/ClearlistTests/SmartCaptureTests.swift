@@ -89,4 +89,58 @@ private func outbox() -> InboxOutbox {
         #expect(item.list?.id == list.id && item.notes == words)
         #expect(try box.items(scope: "alice").isEmpty)
     }
+
+    @Test func filingByHandNeverLosesAPictureOrMakesTwoItems() async throws {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let context = ModelContext(container)
+        let list = ClearList(name: "Days Out")
+        context.insert(list)
+        let box = outbox()
+        defer { try? FileManager.default.removeItem(at: box.directory) }
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jpg")
+        try Data("picture".utf8).write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        func capture() throws -> UUID {
+            try box.enqueueFile(copying: source, mimeType: "image/jpeg", scope: "alice", captureID: UUID()).id
+        }
+        func file(_ id: UUID, photo: @escaping (URL) async -> Data?) async -> FileByHand.Outcome {
+            await FileByHand.file(id, scope: "alice", name: "Fete", to: list, outbox: box, in: context, photo: photo)
+        }
+
+        // A picture that can't be read: no item, and the capture is still there.
+        let id = try capture()
+        #expect(await file(id) { _ in nil } == .photoUnreadable)
+        #expect(list.items.isEmpty)
+        #expect(try box.item(id: id, scope: "alice") != nil)
+
+        // Two saves at once, both past the first look: one item.
+        func slowly(_ url: URL) async -> Data? {
+            try? await Task.sleep(for: .milliseconds(20))
+            return Data("photo".utf8)
+        }
+        async let first = file(id, photo: slowly)
+        async let second = file(id, photo: slowly)
+        let both = await [first, second]
+        #expect(both.filter { $0 == .saved }.count == 1 && both.contains(.gone))
+        #expect(list.items.count == 1 && list.items.first?.photoData == Data("photo".utf8))
+        #expect(await file(id, photo: slowly) == .gone)
+
+        // Sent while the sheet was open: ClearList has it, so nothing is made here.
+        let sent = try capture()
+        try box.move(id: sent, scope: "alice", to: .received, importID: UUID())
+        #expect(await file(sent, photo: slowly) == .gone)
+        #expect(list.items.count == 1)
+    }
+
+    @Test func aFileWithNoWordsDoesNotSayItsWordsAreKept() throws {
+        let box = outbox()
+        defer { try? FileManager.default.removeItem(at: box.directory) }
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        try Data("scan".utf8).write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let item = try box.enqueueFile(copying: source, mimeType: "application/pdf", scope: "alice", captureID: UUID())
+        #expect(FileByHand.fileNote(item, words: "") == "Only the name is kept. The file itself is not.")
+        #expect(FileByHand.fileNote(item, words: "Rally") == "The words read from the file are kept. The file itself is not.")
+    }
 }

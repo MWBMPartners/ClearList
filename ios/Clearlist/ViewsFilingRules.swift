@@ -63,7 +63,7 @@ struct FilingRuleSections: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: list.name).appFont(size: 17, weight: .semibold)
-                            Text("Things kept under \(list.words.formatted(.list(type: .and)))").sectionNote()
+                            Text(verbatim: list.words.joined(separator: ", ")).sectionNote()
                         }
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityElement(children: .combine)
@@ -73,14 +73,15 @@ struct FilingRuleSections: View {
                             Image(systemName: "trash").frame(width: 44, height: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel("Forget what \(list.name) is found by")
+                        .accessibilityLabel("Forget the words for \(list.name)")
                         .accessibilityIdentifier("filing-forget-words-\(list.id)")
                     }
                 }
             } header: {
-                StyleSectionTitle(title: "What Lists Are Found By")
+                // One wording on both phones (strings_filing.xml `filing_words…`). OWNER REVIEW.
+                StyleSectionTitle(title: "Words Your Lists Have Learned")
             } footer: {
-                Text("From things you saved there yourself. They only put a list higher in the suggestions.").sectionNote()
+                Text("From things you saved in these lists yourself. They only put a list higher in the suggestions.").sectionNote()
             }
             .styledRow()
         }

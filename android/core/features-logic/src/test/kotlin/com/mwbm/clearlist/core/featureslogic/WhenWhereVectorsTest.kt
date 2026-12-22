@@ -67,7 +67,11 @@ class WhenWhereVectorsTest {
         }
         for (t in cases("next")) {
             fun longList(key: String) = t.getValue(key).jsonArray.map { it.jsonPrimitive.long }
-            assertEquals(t.longOrNull("expected"), ReminderPlan.next(longList("dated"), longList("others"), t.long("now")), t["name"].toString())
+            assertEquals(
+                t.longOrNull("expected"),
+                ReminderPlan.next(longList("dated"), longList("others"), t.long("now")),
+                t["name"].toString(),
+            )
         }
         for (t in cases("end")) {
             val out = ItemDates.end(t.text("dateID")!!, t.text("day")!!, facts(t), t.long("now"), ZoneId.of(t.text("zone")))

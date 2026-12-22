@@ -16,6 +16,7 @@ import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BookingFacts
 import com.mwbm.clearlist.core.featureslogic.BookingSaid
+import com.mwbm.clearlist.core.featureslogic.SavedPlaces
 import com.mwbm.clearlist.core.featureslogic.StayDraft
 import com.mwbm.clearlist.core.featureslogic.TripHubMoney
 import com.mwbm.clearlist.core.featureslogic.tripBudget
@@ -195,6 +196,24 @@ class TripHubViewModelRoomTest {
     private val Hub.facts get() = checkNotNull(vm.state.value.facts)
 
     private fun Hub.plan(id: UUID): ListItem = facts.lists.flatMap(facts::plans).first { it.id == id }
+
+    @Test
+    fun `saved places are the trip's ideas and what has a place, from the stored rows`() =
+        runTest {
+            hub {
+                val entries = facts.savedPlaces()
+                // Every row offered opens an item of this trip.
+                assertTrue(entries.all { facts.find(it.id) != null })
+                val places = SavedPlaces.rows(entries)
+                assertTrue(places.isNotEmpty())
+                // A booked museum with no place and on a day isn't a saved place.
+                assertFalse(entries.any { it.id == museum.id.toString() && it.lat == null && it.day != null })
+                val idea = ListItem(id = UUID.randomUUID(), name = "Gelato crawl", createdAt = TripGallery.NOW)
+                store.insertList(facts.lists.first { it.id == london.id }, listOf(idea))
+                settle()
+                assertTrue(SavedPlaces.rows(facts.savedPlaces()).any { it.id == idea.id.toString() && it.day == null })
+            }
+        }
 
     @Test
     fun `travellers and the budget are saved, and a refused budget writes neither`() =

@@ -60,6 +60,14 @@ import Testing
         #expect(InboxSheetModel.statusLabel(row(status: .filed, server: "filed")) == "Organised")
         // Ready means the server is done and this device has yet to file it.
         #expect(InboxSheetModel.statusLabel(row(status: .processing, server: "ready")) == "Organising")
+        // Waiting because reading is stopped for everyone says so; any other wait, or the same code on another status, doesn't.
+        var waiting = row(status: .queued, server: "queued")
+        #expect(InboxSheetModel.statusLabel(waiting) == "Queued")
+        waiting.lastError = "ai_paused"
+        #expect(InboxSheetModel.statusLabel(waiting) == "Waiting: Reading Is Paused")
+        var read = row(status: .needsReview, server: "needs_review")
+        read.lastError = "ai_paused"
+        #expect(InboxSheetModel.statusLabel(read) == "Needs Review")
         #expect(InboxSheetModel.statusLabel(row(server: "duplicate")) == "Already Have It")
     }
 

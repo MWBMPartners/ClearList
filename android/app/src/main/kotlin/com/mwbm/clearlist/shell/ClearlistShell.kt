@@ -151,6 +151,7 @@ import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import com.mwbm.clearlist.feature.settings.LearnedRulesPage
 import com.mwbm.clearlist.feature.settings.SettingsSheet
 import com.mwbm.clearlist.feature.settings.settingsViewModel
+import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.DisplayNamePromptHost
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
@@ -452,6 +453,7 @@ fun ClearlistAppShell(
                                             onNewList = onNewList,
                                             onShare = { shareGroupId = it },
                                             onNewProject = { onNewProject(groupId) }.takeIf { v2 },
+                                            activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
                                         )
                                     }
                                 },

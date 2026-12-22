@@ -332,7 +332,8 @@ struct StopAgendaView: View {
             // Laid out whole, never lazily (1.47): see the file's header.
             VStack(alignment: .leading, spacing: 8) {
                 // V2 only, and only on a trip without stops (it shows nothing otherwise).
-                TripHubSection(node: node, lists: lists, access: access, actions: actions)
+                TripHubSection(node: node, lists: lists, access: access, actions: actions,
+                               addIdea: access.showsAddBar ? { addIdea() } : nil)
                     .padding(.horizontal, 16)
                 // One card, and only for someone who can add the dates: an empty trip's card already offers them.
                 if access.canShape {
@@ -564,6 +565,13 @@ struct StopAgendaView: View {
         guard new != current else { return }
         if new == .all { scroll.firstHeaderBelowTop = true; scroll.dayInView = nil }
         if reduceMotion { selection = new } else { withAnimation(.easeInOut(duration: 0.15)) { selection = new } }
+    }
+
+    /// The hub's "Add an Idea": the add bar on Ideas, with the keyboard.
+    private func addIdea() {
+        if current != nil { select(.ideas) }
+        focusAddBar = false
+        Task { focusAddBar = true }
     }
 
     private func submit() -> Bool {

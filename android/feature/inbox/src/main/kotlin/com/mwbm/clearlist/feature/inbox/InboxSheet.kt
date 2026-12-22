@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +62,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.CaptureLocationStore
+import com.mwbm.clearlist.core.data.inbox.FileByHandActions
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
@@ -82,6 +84,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
 import com.mwbm.clearlist.core.data.inbox.chosen
 import com.mwbm.clearlist.core.data.inbox.inApplyShape
 import com.mwbm.clearlist.core.data.inbox.takesDestination
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.WarningText
@@ -324,6 +327,9 @@ public interface InboxHost {
 
     /** The in-app capture (the Add menu: Files, Photos, Scan Document); null shows no Add button, as a screenshot's stand-in has none. */
     public val capture: InboxCaptureModel? get() = null
+
+    /** V2 "File by Hand" for a capture that never reached the server; null hides it. */
+    public val byHand: FileByHandActions? get() = null
 
     /** Whether the host makes rules ("Always Do This"); a screenshot's stand-in doesn't, so only the app's own host shows the button. */
     public val supportsRules: Boolean get() = false
@@ -750,6 +756,7 @@ internal fun InboxRowView(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         RowHeader(row, host)
+        FileByHandButton(row, host.byHand)
         InboxSheetModel.holdNote(row)?.let { hold -> BasicText(hold, style = appText(13f, WarningText.color())) }
         val pairs = InboxSheetModel.alternatives(row.actions)
         val paired = pairs.flatMap { listOf(it.expense.id, it.split.id) }.toSet()
@@ -935,6 +942,8 @@ internal fun InboxRowView(
                 },
                 minHeight = 44.dp,
                 label = InboxSheetModel.dismissLabel(row),
+                // iOS's `.bordered` is a wash of the tint (UtilitiesStyle.swift:273); Native's field grey is the page's own.
+                fill = colors.accent.copy(alpha = BORDERED_ALPHA).takeIf { ClearlistTheme.style == ClearlistStyle.NATIVE },
             )
         }
         ui.note?.let { note ->
@@ -1562,6 +1571,8 @@ private fun AppliedControls(
     }
 }
 
+private const val BORDERED_ALPHA = 0.15f
+
 /**
  * iOS's `.borderedProminent` (the accent) and `.bordered` (the field grey) capsule buttons, in a row 44 points tall; one that stands
  * alone takes that as its own [minHeight]. [label] is what TalkBack reads when the text alone doesn't say what it acts on.
@@ -1576,16 +1587,18 @@ internal fun PillButton(
     minHeight: Dp = 36.dp,
     /** What TalkBack reads instead of [text]. */
     label: String? = null,
+    /** In place of the kind's own fill. */
+    fill: Color? = null,
 ) {
     val colors = ClearlistTheme.colors
     val shape = StyleMetrics.Capsule
-    val fill = if (prominent) colors.accentFill else colors.field
+    val background = fill ?: if (prominent) colors.accentFill else colors.field
     val content = if (prominent) colors.onAccentFill else colors.accent
     Box(
         Modifier
             .heightIn(min = minHeight)
             .clip(shape)
-            .background(fill, shape)
+            .background(background, shape)
             .clickable(enabled = enabled, role = Role.Button, indication = ripple(), interactionSource = null, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .then(if (label == null) Modifier else Modifier.semantics { contentDescription = label })

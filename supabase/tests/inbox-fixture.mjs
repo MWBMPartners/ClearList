@@ -782,6 +782,15 @@ export const UNIVERSAL_INTERNAL = ["clearlist_inbox_state_all(text,integer)", "c
 export const UNIVERSAL_FLAG = "universal";
 INBOX_TABLES.push(...UNIVERSAL_TABLES);
 SERVICE_RPCS.push(...UNIVERSAL_SERVICE_RPCS);
+
+/** 20270104100000_inbox_breaker_probe: after the provider turned the account away, one capture at a time tries again.
+ *  It edits clearlist_ai_call_begin, so a database without the gateway's ledger file leaves it out too. */
+export const BREAKER_PROBE_VERSION = "20270104100000";
+/** The worker's (EXECUTE to service_role only). */
+export const BREAKER_PROBE_SERVICE_RPCS = ["inbox_breaker_probe_claim()", "inbox_breaker_probe_bind(uuid)", "inbox_breaker_probe_end(uuid,boolean)"];
+SERVICE_RPCS.push(...BREAKER_PROBE_SERVICE_RPCS);
+/** 20270105100000_inbox_paused_reason: edits inbox_defer_job, so a database without the queue's files leaves it out too. */
+export const PAUSED_REASON_VERSION = "20270105100000";
 TRIGGER_FUNCTIONS.push(...UNIVERSAL_TRIGGER_FUNCTIONS);
 FLAGS.push(UNIVERSAL_FLAG);
 /** The checks it replaces with wider ones: `gone(b, a)` of an older migration's "it only adds" test leaves these out. */

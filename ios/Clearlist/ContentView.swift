@@ -114,7 +114,8 @@ struct ContentView: View {
                     .tabItem { tabLabel(.lists) }
                     .tag(ShellTab.lists)
                 if isV2 {
-                    GroupsHomeView(selectedTab: $selectedTab, tabs: ShellTab.v2)
+                    GroupsHomeView(selectedTab: $selectedTab, tabs: ShellTab.v2, invitationWaiting: !pendingInviteToken.isEmpty,
+                                   onOpenInvitation: openWaitingInvite, onForgetInvitation: { rememberInvite("") })
                         .tabItem { tabLabel(.groups) }
                         .tag(ShellTab.groups)
                 } else {
@@ -265,6 +266,7 @@ struct ContentView: View {
                 archiveEndedPermanentTrips()
                 // Run any recurring list resets that came due while closed, and
                 // re-arm reset/reminder notifications.
+                ListLocalData.sweep(in: modelContext)
                 NotificationService.shared.reconcile(in: modelContext)
                 updateListCompletionDates()
                 // A new day, week or month moves the spending totals.
@@ -465,7 +467,9 @@ struct ContentView: View {
         dateReminderTask?.cancel()
         dateReminderTask = Task {
             try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { await NotificationService.shared.refreshDueReminders(in: modelContext) }
+            guard !Task.isCancelled else { return }
+            ListLocalData.sweep(in: modelContext)
+            await NotificationService.shared.refreshDueReminders(in: modelContext)
         }
     }
 
@@ -940,6 +944,15 @@ struct ContentView: View {
             } catch {
                 notice = ("Couldn't Join List", ErrorText.message(for: error))
             }
+        }
+    }
+
+    /// The Groups tab's waiting invitation, tapped: the same question, or the same "sign in first".
+    private func openWaitingInvite() {
+        if supabase.isAuthenticated {
+            presentPendingInviteIfPossible()
+        } else {
+            notice = ("Sign In to Join", LinkConfirmationCopy.signInToJoin)
         }
     }
 

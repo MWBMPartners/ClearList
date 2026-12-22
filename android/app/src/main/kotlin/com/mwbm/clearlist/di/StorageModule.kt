@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.data.NutritionCacheStore
 import com.mwbm.clearlist.core.data.RecentReceipts
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListStore
+import com.mwbm.clearlist.core.data.forgetListData
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomHouseholdStore
@@ -92,7 +93,10 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun sharedListStore(db: ClearlistDatabase): SharedListStore = RoomSharedListStore(db)
+    fun sharedListStore(
+        db: ClearlistDatabase,
+        prefs: PreferenceStore,
+    ): SharedListStore = RoomSharedListStore(db) { list, items -> forgetListData(prefs, list, items) }
 
     @Provides
     @Singleton
@@ -101,7 +105,10 @@ object DatabaseModule {
     /** The lists and items the screens show and write (through `ListRepository`). */
     @Provides
     @Singleton
-    fun listStore(db: ClearlistDatabase): ListStore = RoomListStore(db)
+    fun listStore(
+        db: ClearlistDatabase,
+        prefs: PreferenceStore,
+    ): ListStore = RoomListStore(db) { list, items -> forgetListData(prefs, list, items) }
 
     @Provides
     @Singleton

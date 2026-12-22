@@ -9,6 +9,12 @@
 import Foundation
 
 nonisolated enum TripHubText {
+    /// Where a saved place stands: its day, its list, or neither.
+    static func savedPlace(_ place: SavedPlaces.Row, locale: Locale = .current) -> String {
+        if let list = place.list { return "In \(list)" }
+        return place.day.map { day($0, locale: locale) } ?? "Idea, not on a day yet"   // OWNER REVIEW
+    }
+
     static let sharedNote = "Others on this trip will see your changes."   // OWNER REVIEW
 
     static func money(_ minor: Int, _ currency: String, locale: Locale = .current) -> String {

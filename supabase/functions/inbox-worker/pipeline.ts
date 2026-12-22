@@ -206,10 +206,21 @@ export class Meter implements ModelClient {
     this.raw = raw; this.store = store; this.task = task; this.opts = opts; this.mode = raw.mode;
   }
 
-  /** Counting sends the request to the provider, so it needs the same go-ahead as the call it precedes. */
-  private guard(body: MessagesBody): void {
+  /** The task this job sends as the probe of a stopped provider account, while it does; and whether it has reported. */
+  private probe: { task: string; ended: boolean } | null = null;
+
+  /** Counting sends the request to the provider, so it needs the same go-ahead as the call it precedes. While the breaker is
+   *  open, one job every so often is the probe (the database says which, and only when the provider's account was the
+   *  reason): its calls go through, and the first answer closes the breaker for everyone or leaves it as it is. */
+  private async guard(body: MessagesBody): Promise<void> {
     if (!this.opts.consent) throw new ConsentHeld();
-    if (this.opts.paused !== null) throw new AiHeld(this.opts.paused, HELD_DELAYS[this.opts.paused] ?? 300);
+    if (this.opts.paused === "breaker_open" && this.probe === null) {
+      let task: string | null = null;
+      try { if (await this.store.probeClaim()) { task = await this.ensureTask(); if (!(await this.store.probeBind(task))) task = null; } }
+      catch (e) { if (e instanceof ReservationEnded) throw e; task = null; }
+      if (task === null) throw new AiHeld("breaker_open", HELD_DELAYS.breaker_open);
+      this.probe = { task, ended: false };
+    } else if (this.opts.paused !== null && this.probe === null) throw new AiHeld(this.opts.paused, HELD_DELAYS[this.opts.paused] ?? 300);
     const domain = requestDomain(body);
     if (domain !== null && this.opts.pausedDomains?.includes(domain)) throw new DomainPaused(domain);
   }
@@ -227,7 +238,7 @@ export class Meter implements ModelClient {
   }
 
   async countTokens(body: MessagesBody, hint?: { pdfPages?: number | null }): Promise<number> {
-    this.guard(body);
+    await this.guard(body);
     await this.ensureTask();
     this.hint = hint ?? {};
     this.counted = await this.raw.countTokens(body, hint);
@@ -235,7 +246,7 @@ export class Meter implements ModelClient {
   }
 
   async send(body: MessagesBody): Promise<ModelResult> {
-    this.guard(body);
+    await this.guard(body);
     if (this.opts.deadlineAt !== undefined && this.opts.now() + MODEL_TIMEOUT_MS > this.opts.deadlineAt) throw new AiHeld("deadline", 5);
     const task = await this.ensureTask();
     const inputTokens = this.counted > 0 ? this.counted : estimateInputTokens(body, "upper", this.hint);
@@ -245,13 +256,21 @@ export class Meter implements ModelClient {
     if (!begun.allowed || begun.spend_id === null) throw heldFor(begun.reason);
     let r: ModelResult;
     try { r = await this.raw.send(body); }
-    catch (e) { await this.store.end(begun.spend_id, ZERO, null); throw e; }
+    catch (e) { await this.store.end(begun.spend_id, ZERO, null); await this.probed(false); throw e; }
     this.calls++;
     const { usage, cost } = callUsage(r, "standard");
     if (!r.ok) this.lastFailure = r.detail ?? r.error;
     await this.store.end(begun.spend_id, usage, cost);
+    await this.probed(r.ok);
     if (!r.ok && accountFault(r.error)) await providerStopped(this.store);
     return r;
+  }
+
+  /** The probe's first call came back: an answer starts AI again for everyone, anything else leaves it stopped. */
+  private async probed(ok: boolean): Promise<void> {
+    if (this.probe === null || this.probe.ended) return;
+    this.probe.ended = true;
+    try { await this.store.probeEnd(this.probe.task, ok); } catch { /* still stopped: the next probe tries again */ }
   }
 
   submitBatch(requests: { customId: string; body: MessagesBody }[]) { return this.raw.submitBatch(requests); }

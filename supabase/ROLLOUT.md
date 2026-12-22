@@ -505,6 +505,9 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261231100000_inbox_reviewed
 #   20270101100000_universal_items
 #   20270102100000_inbox_dismiss_needs_review
+#   20270103100000_inbox_dismiss_unseen
+#   20270104100000_inbox_breaker_probe
+#   20270105100000_inbox_paused_reason
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2711,6 +2714,46 @@ $$;
 REVOKE ALL ON FUNCTION public.inbox_dismiss_import(uuid) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.inbox_dismiss_import(uuid) TO authenticated;
 ```
+
+## AI stopped by the provider: the probe and the waiting words (`20270104100000_inbox_breaker_probe`, `20270105100000_inbox_paused_reason`)
+
+**Neither is applied to any database.** Neither has a flag: both only act while the shared breaker is open or a cap
+is reached, and an app that doesn't know `last_error = 'ai_paused'` shows "Queued" as before.
+
+- `20270104100000_inbox_breaker_probe` adds `clearlist_inbox_ops.breaker_probe_at` and `breaker_probe_task`, three
+  service-role functions (`inbox_breaker_probe_claim`, `_bind`, `_end`) and edits `clearlist_ai_call_begin` so the one
+  probe task passes an open breaker. Only reason `provider_account` is probed, one task every 20 minutes; a manual stop
+  never is. It needs the `inbox-worker` of the same commit to do anything; the older worker ignores it.
+- `20270105100000_inbox_paused_reason` edits `inbox_defer_job`: a job put back because AI is stopped sets the
+  import's `last_error` to `ai_paused`, and any other deferral clears that word.
+
+Both edit a function in place, so save the two definitions first (as `postgres`), after every earlier file is in:
+
+```sql
+CREATE SCHEMA IF NOT EXISTS clearlist_rollout;
+REVOKE ALL ON SCHEMA clearlist_rollout FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS clearlist_rollout.saved (
+  migration text NOT NULL, signature text NOT NULL, definition text NOT NULL, PRIMARY KEY (migration, signature));
+INSERT INTO clearlist_rollout.saved
+SELECT '20270104100000', f, pg_get_functiondef(f::regprocedure) FROM unnest(ARRAY[
+  'public.clearlist_ai_call_begin(uuid, text, text, bigint)',
+  'public.inbox_defer_job(uuid, uuid, text, integer)']) AS f;
+```
+
+Undo (both, the later first; nothing a person made is lost, waiting captures say "Queued" again):
+
+```sql
+DO $$ DECLARE d text; BEGIN
+  FOR d IN SELECT definition FROM clearlist_rollout.saved WHERE migration = '20270104100000' LOOP EXECUTE d; END LOOP;
+END $$;
+UPDATE public.inbox_imports SET last_error = NULL WHERE last_error = 'ai_paused';
+DROP FUNCTION public.inbox_breaker_probe_claim(), public.inbox_breaker_probe_bind(uuid), public.inbox_breaker_probe_end(uuid, boolean);
+ALTER TABLE public.clearlist_inbox_ops DROP COLUMN breaker_probe_at, DROP COLUMN breaker_probe_task;
+```
+
+Then `supabase migration repair --status reverted 20270105100000 20270104100000 --linked`. The save and the undo were run once
+by hand on the test database on 22 December 2026 (every function, grant and column as before); no standing test runs
+them. Evidence for the migrations: `supabase/tests/ai-account-outage.test.mjs`.
 
 ## Smart Inbox task-based lanes (`20261221100000_inbox_smart_lanes`)
 

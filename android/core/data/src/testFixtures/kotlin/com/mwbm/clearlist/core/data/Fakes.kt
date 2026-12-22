@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.MembersState
 import com.mwbm.clearlist.core.network.MembershipError
 import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.network.ShareInviteState
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.TreeRows
@@ -538,6 +539,19 @@ public class FakeBackend : SharedListBackend {
     override suspend fun fetchShareInvites(listId: UUID): List<ShareInvite> {
         step("invites")
         return listOf(invite)
+    }
+
+    /** What the Groups tab's read of the links answers, and the lists each read asked for. */
+    public var inviteStates: List<ShareInviteState> = emptyList()
+    public val inviteStateReads: MutableList<List<UUID>> = mutableListOf()
+
+    override suspend fun fetchShareInviteStates(
+        listIds: List<UUID>,
+        since: Instant,
+    ): List<ShareInviteState> {
+        step("invite-states")
+        inviteStateReads += listIds
+        return inviteStates
     }
 
     override suspend fun revokeShareInvite(inviteId: String) {

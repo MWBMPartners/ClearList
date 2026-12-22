@@ -694,4 +694,14 @@
         <item quantity="one">%1$d journey is over your limit</item>
         <item quantity="other">%1$d journeys are over your limit</item>
     </plurals>
+    <!-- ViewsTripHubSection.swift:344. OWNER REVIEW -->
+    <string name="trip_hub_places">Saved places</string>
+    <!-- UtilitiesTripHubText.swift:14. OWNER REVIEW -->
+    <string name="trip_hub_place_in">In %1$s</string>
+    <!-- UtilitiesTripHubText.swift:15. OWNER REVIEW -->
+    <string name="trip_hub_place_idea">Idea, not on a day yet</string>
+    <!-- ViewsTripHubSection.swift:362. OWNER REVIEW -->
+    <string name="trip_hub_all_places" tools:ignore="PluralsCandidate">Show All %1$d Places</string>
+    <!-- ViewsTripHubSection.swift:368. OWNER REVIEW -->
+    <string name="trip_hub_add_idea">Add an Idea</string>
 </resources>

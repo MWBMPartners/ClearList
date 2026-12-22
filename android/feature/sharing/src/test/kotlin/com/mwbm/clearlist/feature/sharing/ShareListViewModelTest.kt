@@ -18,6 +18,7 @@ import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.MembershipRules
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.GroupLayout
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
@@ -206,6 +207,42 @@ class ShareListViewModelTest {
         runCurrent()
         return Sheet(vm, store, engine, ai)
     }
+
+    // Share on a list in a group (iOS `ShareEntrySheet`, ViewsGroupPage.swift): the group, or this list only?
+
+    private val holiday = ClearList(id = testId(2), name = "Holiday", layout = GroupLayout.GROUP, createdAt = t0, updatedAt = t0)
+
+    private suspend fun TestScope.entryFor(
+        list: ClearList,
+        group: ClearList?,
+    ): ShareEntry? {
+        val sheet = sheet(list)
+        group?.let { sheet.store.insertList(it, emptyList()) }
+        runCurrent()
+        return sheet.vm.entry.value
+    }
+
+    @Test
+    fun `a list in a group you own asks which to share`() =
+        runTest {
+            val entry = entryFor(party.copy(groupId = holiday.id), holiday)
+            assertEquals(ShareEntry(ShareGroupChoice(holiday.id, "Holiday", "Party")), entry)
+        }
+
+    @Test
+    fun `a list in someone else's shared group goes straight to the list`() =
+        runTest {
+            val theirs =
+                holiday.copy(isSharedRemotely = true, sharedAccountScope = account, shareRole = ShareRole.EDITOR, shareOwnerId = "owner")
+            assertEquals(ShareEntry(), entryFor(party.copy(groupId = holiday.id), theirs))
+        }
+
+    @Test
+    fun `a list outside a group, or whose group you can't read, asks nothing`() =
+        runTest {
+            assertEquals(ShareEntry(), entryFor(party, holiday))
+            assertEquals(ShareEntry(), entryFor(party.copy(groupId = testId(3)), null))
+        }
 
     @Test
     fun `signed out, the sheet offers sign-in and loads nothing`() =

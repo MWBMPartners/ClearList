@@ -1,0 +1,59 @@
+{
+ "about": "What a shared list gets of an item's details (android/docs/API_CONTRACT.md §19.2): ItemFactsWire.forList on both phones. `sent` is what `local` sends, `backup` what the owner's own backup keeps. `received` arrives from the server, and `after` is what the device then holds. null: nothing.",
+ "cases": [
+  {
+   "name": "quotes, the camera's position and unknown keys don't go",
+   "local": {"v":1,"type":"tile","secret":"x","source":{"import":"abc"},
+    "status":{"value":"todo","basis":"you","k":1},
+    "fields":[{"id":"f1","label":"Price","kind":"money","minor":2450,"currency":"GBP","basis":"printed","said":"Dear Ms Ode, £24.50","note":"n"}],
+    "dates":[{"id":"d1","role":"starts","start":"2027-04-02","basis":"printed","said":"q","repeats":{"every":1,"unit":"week","k":1}}],
+    "places":[{"id":"p1","role":"taken","lat":1.5,"lon":2.5},{"id":"p2","role":"shows","name":"Boathouse","lat":3.5,"lon":4.5,"accuracy":8,"at":"2026-12-22T11:04:00Z","said":"q"},{"id":"p3","role":"orbit","name":"?"}],
+    "links":[{"id":"l1","url":"https://c.example/","from":"code","k":1}]},
+   "sent": {"v":1,"type":"tile","status":{"value":"todo","basis":"you"},
+    "fields":[{"id":"f1","label":"Price","kind":"money","minor":2450,"currency":"GBP","basis":"printed"}],
+    "dates":[{"id":"d1","role":"starts","start":"2027-04-02","basis":"printed","repeats":{"every":1,"unit":"week"}}],
+    "places":[{"id":"p2","role":"shows","name":"Boathouse","lat":3.5,"lon":4.5}],
+    "links":[{"id":"l1","url":"https://c.example/","from":"code"}]}
+  },
+  {
+   "name": "a value that can't be read goes as its own words, and nothing hides inside a key",
+   "local": {"v":1,"summary":{"said":"q"},"fields":[{"id":"f1","label":"Hull no.","kind":"serial","basis":"printed","said":"HX-1","raw":"1"},{"id":"f2","label":"Size","kind":"text","said":"q","text":{"said":"q"}},{"id":"f3","label":"Empty","kind":"serial"}]},
+   "sent": {"v":1,"fields":[{"id":"f1","label":"Hull no.","kind":"text","text":"HX-1","basis":"printed"},{"id":"f2","label":"Size","kind":"text","text":"q"}]}
+  },
+  {
+   "name": "only what stays here still sends the version, over what a backup left",
+   "local": {"v":1,"source":{"import":"abc"},"places":[{"id":"p1","role":"taken","lat":1.5,"lon":2.5}]},
+   "sent": {"v":1}
+  },
+  {
+   "name": "a newer version can't be told apart",
+   "local": {"v":7,"later":[1,true],"source":{"import":"abc"}},
+   "sent": {"v":7,"later":[1,true]}
+  },
+  {
+   "name": "the row comes back as sent: everything here stays",
+   "local": {"v":1,"mine":"m","fields":[{"id":"f1","label":"Size","kind":"text","text":"S","said":"Size S"}]},
+   "sent": {"v":1,"fields":[{"id":"f1","label":"Size","kind":"text","text":"S"}]},
+   "received": {"v":1,"fields":[{"id":"f1","label":"Size","kind":"text","text":"S"}]},
+   "after": {"v":1,"mine":"m","fields":[{"id":"f1","label":"Size","kind":"text","text":"S","said":"Size S"}]}
+  },
+  {
+   "name": "another member edits: unchanged rows keep their quotes, changed ones don't, unsent ones stay",
+   "local": {"v":1,"mine":"m","type":"boat","source":{"import":"abc"},
+    "fields":[{"id":"f1","label":"Size","kind":"text","text":"S","said":"Size S"},{"id":"f2","label":"Colour","kind":"text","text":"red","said":"a red one"},{"id":"f3","label":"Gone","kind":"text","text":"g","said":"g"}],
+    "places":[{"id":"p1","role":"taken","lat":1.5,"lon":2.5},{"id":"p2","role":"shows","name":"Shed","lat":3.5,"lon":4.5,"accuracy":8}]},
+   "sent": {"v":1,"type":"boat","fields":[{"id":"f1","label":"Size","kind":"text","text":"S"},{"id":"f2","label":"Colour","kind":"text","text":"red"},{"id":"f3","label":"Gone","kind":"text","text":"g"}],"places":[{"id":"p2","role":"shows","name":"Shed","lat":3.5,"lon":4.5}]},
+   "received": {"v":1,"type":"canoe","fields":[{"id":"f1","label":"Size","kind":"text","text":"S"},{"id":"f2","label":"Colour","kind":"text","text":"blue"}],"places":[{"id":"p2","role":"shows","name":"Shed","lat":3.5,"lon":4.5}]},
+   "after": {"v":1,"type":"canoe","mine":"m","source":{"import":"abc"},
+    "fields":[{"id":"f1","label":"Size","kind":"text","text":"S","said":"Size S"},{"id":"f2","label":"Colour","kind":"text","text":"blue"}],
+    "places":[{"id":"p2","role":"shows","name":"Shed","lat":3.5,"lon":4.5,"accuracy":8},{"id":"p1","role":"taken","lat":1.5,"lon":2.5}]}
+  },
+  {
+   "name": "another member's quote is not taken in",
+   "local": {"v":1,"type":"a"},
+   "sent": {"v":1,"type":"a"},
+   "received": {"v":1,"type":"b","fields":[{"id":"f9","label":"N","kind":"text","text":"t","said":"theirs"}]},
+   "after": {"v":1,"type":"b","fields":[{"id":"f9","label":"N","kind":"text","text":"t"}]}
+  }
+ ]
+}

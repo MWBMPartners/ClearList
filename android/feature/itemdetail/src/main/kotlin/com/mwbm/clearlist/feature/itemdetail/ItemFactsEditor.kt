@@ -75,6 +75,8 @@ internal object DetailEditorTags {
     const val SAVE = "detail-save"
     const val REMOVE = "detail-remove"
     const val CONFIRM = "detail-confirm"
+    const val MOVE_UP = "detail-move-up"
+    const val MOVE_DOWN = "detail-move-down"
 }
 
 /**
@@ -92,6 +94,8 @@ internal fun DetailEditor(
     save: (DetailDraft) -> Boolean,
     change: (String, DetailChange) -> Unit,
     onDismiss: () -> Unit,
+    /** Whether this detail can go up, and down, among the others. */
+    moves: Pair<Boolean, Boolean> = false to false,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
@@ -218,6 +222,18 @@ internal fun DetailEditor(
                 if (part != null && basis == true) {
                     Plain(stringResource(R.string.details_confirm), accent, DetailEditorTags.CONFIRM) {
                         change(part, DetailChange.CONFIRM)
+                        close()
+                    }
+                }
+                if (part != null && moves.first) {
+                    Plain(stringResource(R.string.details_move_up), accent, DetailEditorTags.MOVE_UP) {
+                        change(part, DetailChange.MOVE_UP)
+                        close()
+                    }
+                }
+                if (part != null && moves.second) {
+                    Plain(stringResource(R.string.details_move_down), accent, DetailEditorTags.MOVE_DOWN) {
+                        change(part, DetailChange.MOVE_DOWN)
                         close()
                     }
                 }

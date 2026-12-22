@@ -365,6 +365,25 @@ class SupabaseRestTest {
         }
 
     @Test
+    fun `the links of several lists are read with what became of each`() =
+        runBlocking<Unit> {
+            reply(
+                """[{"id":"inv-1","list_id":"$listPath","created_at":"2026-10-20T12:00:00+00:00","expires_at":"2026-10-27T12:00:00+00:00",
+                |"used_by":null,"revoked_at":null,"use_count":0,"max_uses":1}]
+                """.trimMargin(),
+            )
+            val row = rest.fetchShareInviteStates(listOf(list, list), Instant.parse("2026-10-20T12:34:56Z")).single()
+            assertEquals("inv-1", row.id)
+            assertNull(row.usedBy)
+            assertEquals(1, row.maxUses)
+            take().assertCall(
+                "GET",
+                "/rest/v1/share_invites?list_id=in.($listPath,$listPath)&expires_at=gt.2026-10-20T12:34:56Z" +
+                    "&select=id,list_id,created_at,expires_at,used_by,revoked_at,use_count,max_uses",
+            )
+        }
+
+    @Test
     fun `activity entries carry bounded names and only the fields given`() =
         runBlocking<Unit> {
             reply(code = 201)

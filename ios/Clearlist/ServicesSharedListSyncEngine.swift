@@ -132,6 +132,8 @@ final class SharedListSyncEngine: ObservableObject {
     private var storedContext: ModelContext?
     private var configuredLease: AccountLease?
     private var operations: [UUID: Task<Void, Never>] = [:]
+    /// The configured store, for what has to read it as the account changes.
+    var configuredContext: ModelContext? { storedContext }
     private var context: ModelContext? {
         get { isCurrentOperation ? storedContext : nil }
         set { storedContext = newValue }
@@ -212,6 +214,9 @@ final class SharedListSyncEngine: ObservableObject {
     func removeDeletedAccountData(scope: String) throws {
         guard scope == supabase.accountScope, let context else { throw CancellationError() }
         let lists = try context.fetch(FetchDescriptor<ClearList>())
+        // The account's lists, those that stay on the phone too: their view choices and date reminders go with it.
+        let owned = lists.filter { $0.isSharedRemotely ? $0.sharedAccountScope == scope : $0.backupAccountScope == scope }
+        ListLocalData.forget(lists: Set(owned.map(\.id)), items: Set(owned.flatMap(\.items).map(\.id)))
         for list in lists where list.isSharedRemotely && list.sharedAccountScope == scope {
             context.delete(list)
         }
@@ -1308,6 +1313,16 @@ final class SharedListSyncEngine: ObservableObject {
             let invites = try await supabase.fetchShareInvites(listId: rootID.uuidString)
             for invite in invites { noteInvite(invite, listID: rootID) }
             return invites
+        }
+    }
+
+    /// The links of the shared lists this account owns among `lists`, for the Groups tab's Invitations.
+    func inviteLinks(for lists: [ClearList]) async throws -> [AttentionInvites.Link] {
+        try await leased {
+            let owned = Set(lists.map { channelRoot(of: $0) }.filter { $0.isSharedRemotely && $0.shareRole == "owner" }
+                .map { $0.id.uuidString.lowercased() })
+            guard !owned.isEmpty else { return [] }
+            return try await supabase.fetchShareInviteStates(listIds: owned.sorted()).compactMap(\.link)
         }
     }
 

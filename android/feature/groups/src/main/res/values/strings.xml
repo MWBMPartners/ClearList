@@ -38,6 +38,9 @@
 
     <!-- The group page (§5.3 3). OWNER REVIEW. -->
     <string name="groups_page_lists">Lists</string>
+    <!-- ViewsGroupPage.swift:55 -->
+    <string name="groups_page_open" tools:ignore="PluralsCandidate">%1$d open</string>
+    <!-- OWNER REVIEW. -->
     <string name="groups_page_new_list">New list in this group</string>
     <string name="groups_page_add_lists">Add Lists…</string>
     <string name="groups_page_people">People</string>
@@ -45,7 +48,7 @@
     <string name="groups_page_share">Share Group</string>
     <string name="groups_page_other_items">Other items</string>
     <string name="groups_page_other_items_footer">Items added to the group itself, before it held lists.</string>
-    <string name="groups_page_activity">Group activity</string>
+    <string name="groups_page_activity">Activity</string>
     <string name="groups_page_remove_list">Remove from Group</string>
 
     <!-- Move to Group (§5.3 4). OWNER REVIEW. -->

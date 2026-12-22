@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pantry and the step order in the recipe editor (ClearList V2; iOS ViewsPantry.swift, UtilitiesPantry.swift,
+     UtilitiesStepOrder.swift, ViewsRecipeEditor.swift). OWNER REVIEW. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- ViewsPantry.swift:47 -->
+    <string name="pantry_title">What’s at Home</string>
+    <!-- ViewsPantry.swift:25 -->
+    <string name="pantry_none">Nothing noted yet. Add what you have, and shopping lists made from your meals will say “You may have this”.</string>
+    <!-- ViewsPantry.swift:31 -->
+    <string name="pantry_add">Add Something</string>
+    <!-- ViewsPantry.swift:38 -->
+    <string name="pantry_footer">This is only what you have noted, kept on this device. Check before you rely on it.</string>
+    <!-- ViewsPantry.swift:82 -->
+    <string name="pantry_still">Still Have It</string>
+    <!-- ViewsPantry.swift:85 -->
+    <string name="pantry_change">Change…</string>
+    <!-- ViewsPantry.swift:89 -->
+    <string name="pantry_remove">Remove</string>
+    <!-- ViewsPantry.swift:147 -->
+    <string name="pantry_add_title">Add to Home</string>
+    <!-- ViewsPantry.swift:147 -->
+    <string name="pantry_change_title">Change</string>
+    <!-- ViewsPantry.swift:134 -->
+    <string name="pantry_name">What is it? e.g. rice</string>
+    <!-- ViewsPantry.swift:137 -->
+    <string name="pantry_quantity">How much, e.g. 500 g (optional)</string>
+    <!-- ViewsPantry.swift:140 -->
+    <string name="pantry_day">Noted on</string>
+    <!-- ViewsPantry.swift:156 -->
+    <string name="pantry_save">Save</string>
+    <!-- UtilitiesPantry.swift:82 -->
+    <string name="pantry_noted">noted %1$s</string>
+    <!-- UtilitiesPantry.swift:82 -->
+    <string name="pantry_noted_old">noted %1$s, so it may be gone</string>
+    <!-- UtilitiesPantry.swift:88 -->
+    <string name="pantry_noted_first">Noted %1$s</string>
+    <!-- UtilitiesPantry.swift:88 -->
+    <string name="pantry_noted_first_old">Noted %1$s, so it may be gone</string>
+    <!-- UtilitiesPantry.swift:93 -->
+    <string name="pantry_may_have">You may have this: %1$s</string>
+
+    <!-- UtilitiesStepOrder.swift:145 -->
+    <string name="step_starts_now">Can start right away</string>
+    <!-- UtilitiesStepOrder.swift:145 -->
+    <string name="step_starts_one" tools:ignore="PluralsCandidate">Starts after step %1$s</string>
+    <!-- UtilitiesStepOrder.swift:145 -->
+    <string name="step_starts_many">Starts after steps %1$s</string>
+    <!-- UtilitiesStepOrder.swift:148 -->
+    <string name="step_same_time" tools:ignore="PluralsCandidate">Can be done at the same time as step %1$d</string>
+    <!-- ViewsRecipeEditor.swift:222 -->
+    <string name="step_start_after">Can start after…</string>
+    <!-- UtilitiesStepOrder.swift:149 -->
+    <string name="step_usual" tools:ignore="PluralsCandidate">Usual order: after step %1$d</string>
+    <!-- UtilitiesStepOrder.swift:150 -->
+    <string name="step_also_one" tools:ignore="PluralsCandidate">Also wait for step %1$s</string>
+    <!-- UtilitiesStepOrder.swift:150 -->
+    <string name="step_also_many">Also wait for steps %1$s</string>
+    <!-- ViewsRecipeEditor.swift:271 -->
+    <string name="step_suggested">Suggested: %1$s</string>
+    <!-- ViewsRecipeEditor.swift:246 -->
+    <string name="step_through">Already done first, through another step</string>
+    <!-- UtilitiesStepOrder.swift:153 -->
+    <string name="step_blocked" tools:ignore="PluralsCandidate">Step %1$d starts after step %2$d, so it has to stay below it. Change “Can start after…” to move it.</string>
+    <!-- ViewsRecipeEditor.swift:232 -->
+    <string name="step_open">Open</string>
+    <!-- ViewsRecipeEditor.swift:232 -->
+    <string name="step_closed">Closed</string>
+    <!-- ViewsRecipeLibrary.swift:149 -->
+    <string name="recipes_pantry">What’s at Home</string>
+</resources>
