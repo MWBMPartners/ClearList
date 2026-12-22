@@ -508,6 +508,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20270103100000_inbox_dismiss_unseen
 #   20270104100000_inbox_breaker_probe
 #   20270105100000_inbox_paused_reason
+#   20270106100000_inbox_worker_saved
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2754,6 +2755,15 @@ ALTER TABLE public.clearlist_inbox_ops DROP COLUMN breaker_probe_at, DROP COLUMN
 Then `supabase migration repair --status reverted 20270105100000 20270104100000 --linked`. The save and the undo were run once
 by hand on the test database on 22 December 2026 (every function, grant and column as before); no standing test runs
 them. Evidence for the migrations: `supabase/tests/ai-account-outage.test.mjs`.
+
+## A capture about something saved before (`20270106100000_inbox_worker_saved`)
+
+**Not applied to any database.** One read-only function for the service role, `inbox_worker_saved(job, token)`: the
+`item.save` proposals of the same person's other captures that are waiting or were accepted, newest first, at most 100.
+The worker asks it only for a person with `universal` and `destinations` on, and a worker that finds no such function
+saves the capture as its own item, as before. It needs `20270101100000_universal_items`. Undo:
+`DROP FUNCTION public.inbox_worker_saved(uuid, uuid);` then
+`supabase migration repair --status reverted 20270106100000 --linked`. Evidence: `supabase/tests/inbox-same.test.mjs`.
 
 ## Smart Inbox task-based lanes (`20261221100000_inbox_smart_lanes`)
 

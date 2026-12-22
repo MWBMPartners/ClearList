@@ -10,14 +10,16 @@ import { matchRecord } from "../_shared/inbox/match.ts";
 import { UNDERSTAND_PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
 import type { GeneralReading, GeneralSoFar, OvernightState, RouteResult } from "../_shared/inbox/router.ts";
 import { UNDERSTAND_SCHEMA_VERSION } from "../_shared/inbox/schemas.ts";
+import { savedBefore, type SavedBefore } from "../_shared/inbox/same.ts";
 import { savedSubject, storedUnderstanding, type Understanding } from "../_shared/inbox/understand.ts";
-import type { ActionRow, Carry, ExtractionRow, Job, Kept, Loaded, OriginItem, WorkerStore } from "./store.ts";
+import { type ActionRow, type Carry, type ExtractionRow, type Job, type Kept, type Loaded, type OriginItem, StoreError, type WorkerStore } from "./store.ts";
 
 /** What stands for "the same reading": a stored answer is used again only when all four are the same (and the person and the
  *  content, which the database checks). */
 export type UnderstandKey = { model: string; prompt: string; schema: string; policy: string };
 
-export type General = { reading: GeneralReading; key: UnderstandKey; item: OriginItem | null };
+/** `saved`: what the person's other captures were saved as, for a capture that wasn't started from an item. */
+export type General = { reading: GeneralReading; key: UnderstandKey; item: OriginItem | null; saved: SavedBefore[] };
 
 /** Whether this person's captures get the general reading: its own flag, and the one for choosing where an item goes. */
 export const generalOn = (l: Pick<Loaded, "flags">): boolean => l.flags.universal === true && l.flags.destinations === true;
@@ -36,8 +38,12 @@ export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore): 
   // An item the person can't change, or with details from a newer version, gets no proposal: the capture is saved as its own.
   const item = found && (found.state === "unknown" || (found.state === "ok" && (found.facts === null || found.facts.v === 1))) ? found : null;
   let stored: ReturnType<GeneralReading["stored"]> | undefined;
+  // A database without the function yet (20270106100000) only means nothing is joined: the capture is saved as its own.
+  // Any other failure is the job's, like every other read.
+  const saved = item ? [] : await store.saved(job).then((rows) => Array.isArray(rows) ? rows : [],
+    (e) => { if (e instanceof StoreError && (e.code === "PGRST202" || e.code === "42883")) return []; throw e; });
   return {
-    key, item,
+    key, item, saved,
     reading: {
       before: keptOf(loaded.job.carry)?.general ?? null,
       // On `loaded` too: finishing the job clears it.
@@ -52,6 +58,8 @@ export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore): 
   };
 }
 
+/** The most proposals one capture may carry (inbox_actions.ordinal is 0 to 19). */
+const MAX_ROWS = 20;
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const NOTE = { ...matchRecord({ outcome: "none", matches: [], excluded: [], conflicts: [] }), field_flags: [], show_both: true, possible_amendment: false, review_only_fields: [], suggestion_only: false };
 
@@ -80,6 +88,23 @@ export function itemActions(u: Understanding | null, g: General, loaded: Loaded,
     const valid = validateActionPayload(kind, payload);
     if (!valid.ok) return [];
     rows.push({ ordinal: i, kind, payload: valid.value as InboxActionPayload, match: { ...NOTE, policy_reasons: reasons }, question: null, policy: "review", state: "proposed" });
+  }
+  // About something saved before (same.ts): its details are offered for that item as well, after the saves, so the person
+  // chooses between the two and nothing is changed or lost by itself. Two that fit are both offered: theirs to say which.
+  // The server can't see a personal item, so no part says what it replaces: the device shows that (`checked` false).
+  if (!g.item && u) {
+    const taken = new Set<string>();
+    u.subjects.forEach((subject, i) => {
+      for (const fit of savedBefore(subject.title, subject.facts, g.saved)) {
+        if (taken.has(fit.item) || rows.length >= MAX_ROWS) continue;
+        const parts = detailParts(subject.facts, undefined, `${importId.slice(0, 8)}-${i}`);
+        const valid = parts.length ? validateActionPayload("item.set_details", { new_ids: {}, target: { item: fit.item, checked: false }, parts }) : null;
+        if (!valid?.ok) continue;
+        taken.add(fit.item);
+        rows.push({ ordinal: rows.length, kind: "item.set_details", payload: valid.value as InboxActionPayload,
+          match: { ...NOTE, possible_amendment: true, policy_reasons: [...reasons, `same_${fit.by}`] }, question: null, policy: "review", state: "proposed" });
+      }
+    });
   }
   return rows;
 }

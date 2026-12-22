@@ -78,7 +78,7 @@ export function answerOf(imported, actions, caseOf) {
   const suggested = described.flatMap((s) => s.actions ?? []).map((kind) => ({ kind: SUGGESTED[kind] ?? kind }));
   const raw = JSON.stringify({ outcome: subjects.length ? "understood" : "unknown", subjects, actions: [...actions.map((a) => ({ kind: ACTIONS[a.kind] ?? a.kind })), ...suggested] });
   const changed = actions.filter((a) => CHANGES.has(a.kind));
-  const target = changed.flatMap((a) => [a.payload?.target?.item, a.payload?.item, a.payload?.origin_action]).find(Boolean);
+  const target = changed.flatMap((a) => [a.payload?.target?.item, a.payload?.target?.action, a.payload?.item, a.payload?.origin_action]).find(Boolean);
   const same = imported.duplicate_of ?? target ?? (changed.length ? imported.booking?.import_id : null) ?? null;
   const filed = actions.some((a) => !OPEN.has(a.state));
   return {
