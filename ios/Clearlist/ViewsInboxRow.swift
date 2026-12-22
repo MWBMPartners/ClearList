@@ -161,7 +161,7 @@ struct InboxRowView: View {
             BookingChangeSheet(request: review.request) { acted in
                 // Accepted or not, field by field: the rest must not be applied later by confirming the whole message.
                 if acted, let action = row.actions.first(where: { $0.id == review.action }) {
-                    Task { await decide(action, .dismiss, announce: "Done") }
+                    Task { await decide(action, .reviewed, announce: "Done") }
                 }
                 loadCandidates()
             }

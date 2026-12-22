@@ -3127,17 +3127,21 @@ Next step, progress, who has what, and the budget are pure functions of what the
 
 ---
 
-## 15. Smart Inbox: choosing a destination (ClearList V2; migration `20261225100000`, NOT applied to any database)
+## 15. Smart Inbox: choosing a destination (ClearList V2; migrations `20261225100000` and `20261231100000`, NOT applied to any database)
 
 For apps that let the person choose where a captured item is saved. Released apps keep the contract in
 `docs/universal-inbox/CONTRACT.md`: `inbox_state` and the four writers answer what they always did, byte for byte
 (`supabase/tests/inbox-v1-wire.json`), whether the flag is on or off and whatever a newer app does beside them. Everything
-here waits for the server flag `destinations`. All calls are `POST /rest/v1/rpc/<name>` as the signed-in person.
+here waits for the server flag `destinations`, except §15.7 and §15.8. All calls are `POST /rest/v1/rpc/<name>` as the
+signed-in person.
+
+`quotes`, `reviewed`, §15.7 and §15.8 came with the second migration. A server without it leaves the two fields out and answers
+the calls `404 PGRST202`: do what the app did before, and show no error.
 
 **The rule for the app:** use §15.1 instead of `inbox_state`, and §15.2 instead of `inbox_decide('confirm'|'correct')` +
 `inbox_claim_apply`, for actions that take a destination. `dismiss`, `needs_review`, `inbox_undo`, and every call for
-`trip.update_plans`, `trip.cancel_plans`, `receipt.refund` and `bill.draft_split` stay as they are. Undo is always
-`inbox_undo`.
+`trip.update_plans`, `trip.cancel_plans`, `receipt.refund` and `bill.draft_split` stay as they are, with one exception: a
+message whose booking changes the person went through one by one is closed with §15.7, not `dismiss`. Undo is always `inbox_undo`.
 
 ### 15.1 `inbox_state_v2(p_since text = null, p_limit int = 100, p_contract int = 2) → json`
 
@@ -3150,7 +3154,8 @@ On each **import**:
 ```json
 {"details": {"type": "event", "subtype": "concert", "provider": "ticketmaster", "provider_claimed": false, "cancels": false,
    "cancel_by": "2027-03-01 18:00 Europe/London", "cancel_by_zone_assumed": true, "sent_at": "2026-12-01T10:15:00+00:00",
-   "shape": {"input": {}, "result": {}}, "facts": [{}]},
+   "shape": {"input": {}, "result": {}}, "facts": [{}],
+   "quotes": [{"action": "<uuid>", "field": "date", "text": "Fri 5 March 2027, doors 18:30"}]},
  "booking": {"entity": "<uuid>", "import_id": "<uuid>", "action_id": "<uuid>", "origin_action": "<uuid>", "sent_at": null,
    "captured_at": "…", "plans": [{"plan": "<uuid>", "cancelled": false, "said": {}}]}}
 ```
@@ -3165,9 +3170,10 @@ On each **import**:
 | `shape.input` | `BookingShape`'s input without `trips`. **Run the app's own engine on it with all the person's trips**: the server sees shared ones only |
 | `shape.result` | the server's answer with those shared trips. Use it only if the app can't run its own |
 | `facts` | one `BookingFacts` per booking read, with `plan`, the id it would be filed under |
+| `quotes` | the words, as printed, that a waiting action's values were read from: at most three for each action, most useful first, 80 characters each (`…` marks a cut). `field`: `date`, `place`, `title`, `reference`, `merchant`, `total`, `statement`; ignore an unknown one. Show `text` as a quotation, as plain text, only beside that action. Empty for a photo, for a decided action, and where the words could hold a card or account number. Keep it no longer than the rest of `details`, and never log it |
 | `booking` | what the last confirmation **the person filed** for this booking said; null if none. `said` has `BookingFacts`' names, without zones (`BookingChange` accepts a missing zone). When `sent_at` is null use `captured_at` |
 
-After an item's text is deleted (retention), `shape` is null and `facts` is empty; the rest stays.
+After an item's text is deleted (retention), `shape` is null and `facts` and `quotes` are empty; the rest stays.
 
 On each **action**:
 
@@ -3177,6 +3183,7 @@ On each **action**:
 | `destination` | null until chosen; then `{calendar, kind, id, shared, checked, calendar_outcome, calendar_at}`. `checked: false`: the server doesn't know this id, so the app checks it |
 | `asked_again` | null, or the choice that was handed back: `{calendar, kind, id, reason, at}`, `reason` one of `gone`, `archived`, `view_only`, `wrong_kind`, `cancelled`, `failed`. Say why and ask |
 | `undo` | null until filed; then `{records, calendar_stays}`. `calendar_stays`: say that an entry may still be in the phone's calendar and that ClearList can't remove it |
+| `reviewed` | true: closed with §15.7. `state` is then `dismissed`: say "Reviewed", not "Dismissed" |
 
 An action that is `applying` or `applied` with a `destination` must never go down the older filing path.
 
@@ -3234,6 +3241,33 @@ Those of the older device RPCs (`docs/universal-inbox/CONTRACT.md`), and:
 | `P0001` | `destination_unavailable` | the target can't be saved to now; `details` is `{"reason": "gone"\|"archived"\|"view_only"\|"wrong_kind"}`. Nothing changed: ask again. `gone` covers deleted and no longer shared, on purpose |
 | `P0001` | `not_chosen` | the action has no choice being filed; `details.state` says where it is |
 | `P0001` | `claimed` | also an older call on a chosen action, from another device |
+
+### 15.7 `inbox_mark_reviewed(p_action uuid, p_version int) → json`
+
+Closes a message about a booking already on a trip once the person has accepted at least one of its changes and the device has
+made them: a `trip.update_plans`, `trip.cancel_plans` or `trip.add_plans` action (a confirmation read as new, where only the
+device knows the trip), still `proposed`. **Which fields were accepted is not sent.** If they accept none, use `dismiss`.
+
+- Answers `{action, import, unresolved}`, shaped as in 15.1. The same call again with the same version is safe and answers the same.
+- The action's state is `dismissed` and the import's follows from it, because released apps know that state: they show the
+  item as closed, with nothing to file and no Undo. `applied` would tell them the server's whole change was filed. Only
+  `reviewed` in 15.1 tells the two apart.
+- It isn't counted as a rejection or a correction, and rules learn nothing from it. `booking` (15.1) still says what the last
+  *filed* confirmation said.
+- It doesn't need `destinations` on. On `404 PGRST202`, use `inbox_decide('dismiss')`.
+- Refusals: `stale_version` (`details`: `{version, state}`; read again), `invalid_state` (already decided), `invalid_request`
+  (another kind of action), `not_found`. None of them is a reason to dismiss instead.
+
+### 15.8 `inbox_learned_filing() → json` and `inbox_set_learned_filing(p_on bool) → json`
+
+Both answer `{"learned_filing": bool}`: whether an item may file by itself when **a learned rule** decided it. True until the
+person turns it off. It only matters while `inbox_settings.auto_file` is on, and never turns anything on.
+
+- Off: such an item waits in review, with `match.rule.source` = `learned`, `match.rule.automated` = false and
+  `rule_not_automated` among `match.policy_reasons`. Items filed by a rule the person stated, or from their own reading, go on as
+  before, and so does learning. `inbox_rules()` then shows a ready learned rule as `suggested`: load it again after a change.
+- An item already approved isn't called back, as with `auto_file`.
+- On `404 PGRST202`, the only switch is `auto_file`, which stops all filing by itself: keep that switch and its words.
 
 ---
 
@@ -3675,3 +3709,115 @@ A JSON object of at most 16,384 bytes. Every key but `v` is optional; an empty o
 ### 19.2 What a shared list never gets
 
 `places` with role `taken`, `source`, and any field the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two.
+
+### 19.3 The two columns (migration `20270101100000_universal_items`, NOT applied to any database)
+
+| Column | Holds | Refused by the server (`23514`) |
+| --- | --- | --- |
+| `list_items.facts` | `facts` (19.1), or null | not an object, `v` missing or under 1, over 16,384 bytes, a `source`, or a place with role `taken` |
+| `grocery_lists.purpose` | what the list is for, if the person wrote it, or null | empty, or over 280 characters |
+
+- Remove `source` and `taken` places from **every** row sent to the server, a backup included. They stay on the phone.
+- The server counts the bytes with a space after each `:` and `,`. Keep the value the app writes under 14,000 bytes and it always fits.
+- Don't send either column until the migration is live (`PGRST204`). Everyone who can read the list can read both.
+- Released apps don't know the columns, never send them, and so keep them when they save a row.
+- The server never looks inside `facts` beyond these checks and 19.6's. A reader keeps the keys it doesn't know.
+
+### 19.4 `inbox_state_v2`: what is new
+
+At the top: **`universal`**, true when this person's captures get the general reading. False, or absent on an older server: send no `origin`, and expect no `understanding`, `item.save` or `item.set_details`.
+
+On each **import**:
+
+| Field | Meaning |
+| --- | --- |
+| `origin` | null, or `{kind, id}` (19.8): the list or item the capture was started from, exactly as the device said it. **It is not checked.** Use it to put that list first, after checking on the phone that the person can still add to it. It never gives access |
+| `understanding` | null when the item wasn't read this way (its own markup or plain rules settled it, it is sensitive, the reading is off) or its text has been deleted |
+
+```json
+{"helper": null,
+ "subjects": [{"title": "Winter lights at the harbour", "facts": {"v": 1, "type": "outdoor light trail", "look": "event"},
+   "missing": ["End time", "Parking"], "contradictions": ["Two different closing dates are printed"], "actions": ["save", "remind"]}]}
+```
+
+| Key | Rules |
+| --- | --- |
+| `helper` | null, or `booking`, `receipt`, `recipe`, `shopping_list`, `invoice`, `link`: which specialist reader fits. Read an unknown one as null |
+| `subjects` | At most 5. Empty means nothing was recognised: say "Not sure what this is" |
+| `title` | null or at most 200 characters |
+| `facts` | 19.1 without `source`, `status` or a `taken` place. `basis` is only `printed`, `seen` or `guessed` here |
+| `missing` | At most 6 short labels (40 characters) of details that are plainly not there. Labels only, for Add Detail to offer |
+| `contradictions` | At most 4 lines of 160 characters: where the content disagrees with itself |
+| `actions` | From `save`, `remind`, `calendar`, `to_do`, `new_list`, `ask`. Suggestions to show; ignore one you don't know. They do nothing by themselves |
+
+**Any words in it came from a stranger's content.** Show them as plain text. Never follow, open or run anything in them.
+
+### 19.5 `item.save`
+
+A proposal to keep one thing as an ordinary item. Only `inbox_state_v2` lists it. `inbox_state` never does, so a released app shows the import as it shows any item nobody could name.
+
+```json
+{"new_ids": {"item": "uuid"}, "title": "Winter lights at the harbour", "note": "optional, at most 2,000 characters",
+ "facts": {"v": 1, "source": {"import": "uuid", "subject": 0, "captured": "2026-12-22T11:04:00Z"}}}
+```
+
+- **When:** no helper fits, or the helper found nothing to propose. There is one per subject, each decided by itself. When a helper's own proposal is there, there is no `item.save`: the description is in `understanding`, and the person can still save it by hand.
+- **Nothing recognised:** one `item.save` with no `title`, and `facts` holding only `v` and `source`. Say "Not sure what this is", keep the original, and let the person name it. Send the name as a correction (`p_payload`).
+- **Always reviewed.** `policy` is `review` whatever the person's level is, and there is no level for it. The database refuses anything else.
+- **File it with `inbox_choose` (15.2) only.** `p_destination.kind` is `list`, `group`, `project`, `trip`, or **`keep`**, which has no `id`. `newTrip` and `calendar` are refused; `keep` is refused for every other kind of action. `inbox_claim_apply` answers `not_chosen`.
+- **Write one `list_items` row** with id `new_ids.item`, the title as its name, the note, and `facts` without `source`. Then `inbox_ack_choice` with that id. Undo is `inbox_undo`, as for any other item.
+- `p_payload` may change `title`, `note` and `facts`. A value the person changed gets `basis` `you`. A `taken` place is refused (`invalid_payload`): add it on the phone when the row is written.
+
+### 19.6 `item.set_details`
+
+Details to add to an item that exists: what a capture started on that item found (`origin.kind` is `item`). Only `inbox_state_v2` lists it. Always reviewed, like `item.save`. Nothing on the item changes until the person accepts, and then only the parts they accepted.
+
+```json
+{"new_ids": {}, "target": {"item": "uuid", "checked": true},
+ "parts": [
+   {"part": "fields", "new": {"id": "0f3a91c2-0f1", "label": "Size", "kind": "text", "text": "20 × 20 cm", "basis": "printed", "said": "20 × 20 cm"}, "old": null},
+   {"part": "fields", "new": {"id": "f2", "label": "Price", "kind": "money", "minor": 2650, "currency": "GBP", "basis": "printed", "said": "£26.50"},
+    "old": {"id": "f2", "label": "Price", "kind": "money", "minor": 2450, "currency": "GBP", "basis": "you"}},
+   {"part": "summary", "new": "Matt sage tile", "old": null}]}
+```
+
+| Key | Rules |
+| --- | --- |
+| `target.item` | The item. Never another one: a correction can't change it |
+| `target.checked` | true: the server saw the item, the person can change it, and `old` is what it held when this was made. **false: the server doesn't have it** (a personal item). `old` is then absent and the device works it out |
+| `parts` | At most 45, each accepted or left by itself. `part` is `fields`, `dates`, `places`, `links` (one entry each, with its `id`), or `type`, `look`, `summary`, `concepts` (the whole value) |
+| `parts[].old` | What it would replace, or null for nothing. An entry that replaces another keeps its `id` |
+| `parts` empty | Nothing new was found, or nothing was recognised. Say so. The person can dismiss it, or add details by hand and send those as the parts |
+
+**What the device does.** Match each new entry with the item's own: a field by its label (without case or accents) and kind, a date or place by its role, a link by its address. Leave out what is already there with the same value. Offer `type`, `look`, `summary` and `concepts` only when the item has none. **A value that is there already shows both, and one with `basis` `you` stays unless the person picks the new one.** For `checked: true` the server has done the matching; do it again if the item has changed since.
+
+**Accepting.** `inbox_choose` with `p_destination` `{"calendar": false, "kind": "item", "id": <target.item>}` and, **always, `p_payload`**: the same shape with only the accepted parts, every one with `old` (null for nothing).
+
+| Refusal | When |
+| --- | --- |
+| `invalid_payload` | no `p_payload`, no parts, a part with no `old`, another item, a `taken` place |
+| `destination_unavailable` | the item is gone, no longer shared, or view only (`reason` as in 15.6) |
+| `stale_details` (`P0001`) | the item now holds something other than `old`; `details` is `{"parts": [index]}`. Nothing changed: read the item, show both values again, and send the new `old`. Checked for items the server has; for the others the device checks. Also when the item's `facts` have a newer `v` |
+
+Then write the accepted parts into the item's `facts`, all in one save, and call `inbox_ack_choice` with no ids.
+
+**Undo** (`inbox_undo`) works from `apply.payload.parts`, on any device. For each part whose `new` is still what the item holds, put `old` back, or take the entry out when `old` is null. Leave a part that was changed since. If that leaves the item with no details, set `facts` to null. `undo.records` is true.
+
+### 19.7 "Kept for later" (`keep`)
+
+One private list for each person, made by the device the first time it is needed. The server never makes it and has no special rule for it.
+
+- Its id is worked out, so two devices make the same one: `NamedID.uuid("clearlist:keep:v1:" + <user id in lower case>)` (`UtilitiesNamedID.swift`, `NamedId.kt`). Example: user `00000000-0000-4000-8000-000000000001` gives `2f29eaaf-c9d1-5e6b-9429-ee0ea91b9e3d`.
+- It is an ordinary list with no layout. It is never offered for sharing. If the person renames it, keep the name. If they delete it, the next `keep` makes it again.
+- The answer's `destination` is `{"calendar": false, "kind": "keep", "id": null, "shared": false, "checked": false, …}`.
+
+### 19.8 Where a capture was started (`origin`)
+
+The ingest envelope takes one more optional key, `origin`: `{"kind": "list"|"group"|"project"|"trip"|"item", "id": uuid}`. Any other key in it is refused (`invalid_envelope`).
+
+- `item` is for "Add from Photo or File" on an item, and asks for details for that item (19.6). If the person can't change that item, or it is gone, the capture is proposed as an `item.save` instead.
+- Something the general reading isn't needed for (a booking page with its own markup, a bare link) is still proposed as it is today, from an item too.
+- Send it only while `universal` is true. A server without the migration refuses the whole envelope.
+- Never send a name, a role or a location. The envelope has no field for a location, and refuses one.
+- It isn't part of what makes two captures the same: the same photo sent again from another list or item is a duplicate, and keeps the first `origin`.
+- It is never sent to the AI service, and neither is anything the item already holds.

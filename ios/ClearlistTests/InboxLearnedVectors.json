@@ -113,6 +113,98 @@
     "ruleLabel": "An Evening With\nThe Very Long   Named Orchestra Of Leeds"
    },
    "words": "An Evening With The Very Long Named Orc…"
+  },
+  {
+   "name": "a quote wins over the title",
+   "input": {
+    "reason": "nameMatch",
+    "field": "title",
+    "title": "The Lanterns",
+    "quotes": {
+     "title": "The Lanterns: Winter Tour",
+     "date": "Fri 12 March 2027, doors 18:30",
+     "place": "Town Hall, Leeds"
+    }
+   },
+   "words": "“The Lanterns: Winter Tour”"
+  },
+  {
+   "name": "a date's quote stands for the time too",
+   "input": {
+    "reason": "dated",
+    "date": "12 March 2027",
+    "time": "19:30",
+    "quotes": {
+     "title": "The Lanterns: Winter Tour",
+     "date": "Fri 12 March 2027, doors 18:30",
+     "place": "Town Hall, Leeds"
+    }
+   },
+   "words": "“Fri 12 March 2027, doors 18:30”"
+  },
+  {
+   "name": "quotes for the date and the place",
+   "input": {
+    "reason": "datesInTrip",
+    "date": "12 March 2027",
+    "place": "Town Hall",
+    "quotes": {
+     "title": "The Lanterns: Winter Tour",
+     "date": "Fri 12 March 2027, doors 18:30",
+     "place": "Town Hall, Leeds"
+    }
+   },
+   "words": "“Fri 12 March 2027, doors 18:30”, “Town Hall, Leeds”"
+  },
+  {
+   "name": "only the fields quoted change",
+   "input": {
+    "reason": "datesInTrip",
+    "date": "12 March 2027",
+    "place": "Town Hall",
+    "quotes": {
+     "place": "Town Hall, Leeds"
+    }
+   },
+   "words": "12 March 2027, “Town Hall, Leeds”"
+  },
+  {
+   "name": "a blank quote and an unknown field are ignored",
+   "input": {
+    "reason": "dated",
+    "date": "12 March 2027",
+    "time": "19:30",
+    "quotes": {
+     "date": " \n ",
+     "colour": "red"
+    }
+   },
+   "words": "12 March 2027, 19:30"
+  },
+  {
+   "name": "a rule and a sender are never quoted from the item",
+   "input": {
+    "reason": "learned",
+    "by": "sender",
+    "sender": "Ticketmaster",
+    "quotes": {
+     "title": "The Lanterns: Winter Tour",
+     "date": "Fri 12 March 2027, doors 18:30",
+     "place": "Town Hall, Leeds"
+    }
+   },
+   "words": "Ticketmaster"
+  },
+  {
+   "name": "a long quote is cut at 80",
+   "input": {
+    "reason": "newTrip",
+    "date": "12 March 2027",
+    "quotes": {
+     "date": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   },
+   "words": "“xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…”"
   }
  ],
  "card": [
