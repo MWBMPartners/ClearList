@@ -340,8 +340,9 @@ final class CompanionInboxApplier {
     /// The list Siri, widgets and the Watch treat as groceries — this device's own
     /// Groceries while it is writable, else the first writable grocery list — and
     /// failing that, for imports with nowhere else to go, the first writable list.
+    /// A project is never picked: things go into one only when the person chooses it.
     static func primaryWritableList(in lists: [ClearList], preferredID: String) -> ClearList? {
-        let writable = lists.filter(mayFile(into:))
+        let writable = lists.filter { mayFile(into: $0) && !$0.isProject }
         let groceries = writable.filter { $0.listType == .grocery }
         return groceries.first { $0.id.uuidString == preferredID } ?? groceries.first ?? writable.first
     }

@@ -673,7 +673,9 @@ struct HomeView: View {
                 }
                 Button("Cancel", role: .cancel) { listToClearCollected = nil }
             } message: {
-                Text("Items you still need stay on the list.")
+                Text(listToClearCollected?.isProject == true
+                     ? "Items you still need stay on the list. This is a project: ticked tasks also leave its progress."   // OWNER REVIEW
+                     : "Items you still need stay on the list.")
             }
     }
 
@@ -742,7 +744,7 @@ struct HomeView: View {
     private var firstGroceryList: ClearList? { Self.firstGroceryList(in: lists) }
 
     private static func firstGroceryList(in lists: [ClearList]) -> ClearList? {
-        let writable = lists.filter { !$0.isSharedViewer }
+        let writable = lists.filter { !$0.isSharedViewer && !$0.isProject }
         return writable.first { $0.listType == .grocery } ?? writable.first
     }
 

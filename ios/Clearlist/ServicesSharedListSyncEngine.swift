@@ -202,6 +202,7 @@ final class SharedListSyncEngine: ObservableObject {
         votes?.resetForAccountTransition()
         // AI trip suggestions are the account's: the state cache and the applied ledger go with it (AI trips I1).
         tripAI?.resetForAccountTransition()
+        projectLinks.reset()
     }
 
     func removeDeletedAccountData(scope: String) throws {
@@ -219,6 +220,7 @@ final class SharedListSyncEngine: ObservableObject {
         pendingPushItemIDs = []; pendingPushListIDs = []
         listDeleteQueue = ListDeleteQueue(); treeOf = [:]; sharedRootIDs = []
         pendingTreeUploads = []; treeEvents = [:]
+        projectLinks.reset()
         // Shared bills are the server's (it anonymises the account's places); personal bills stay (M7 §1.8).
         bills?.removeDeletedAccountData(scope: scope)
         paymentLinks?.resetForAccountTransition()
@@ -349,6 +351,9 @@ final class SharedListSyncEngine: ObservableObject {
     /// This account's id, lowercase, for the rules' screens (who a waiting tick is from).
     var myUserIDForRules: String? { supabase.currentUserId?.lowercased() }
 
+    /// Shared projects' links (ServicesProjectLinks.swift).
+    let projectLinks: ProjectLinkStore
+
     private convenience init() {
         self.init(supabase: .shared, realtime: RealtimeClient(), connectsRealtime: true, bills: .shared,
                   paymentLinks: .shared, fxRates: .shared, votes: .shared, tripAI: .shared)
@@ -369,6 +374,7 @@ final class SharedListSyncEngine: ObservableObject {
         self.fxRates = fxRates
         self.votes = votes
         self.tripAI = tripAI
+        projectLinks = ProjectLinkStore(supabase: supabase)
     }
 
     // MARK: - Configuration
@@ -433,6 +439,7 @@ final class SharedListSyncEngine: ObservableObject {
             realtime.refreshAccessToken()
             await reconcileAllShared()
             await flushQueues()
+            await projectLinks.refreshAll()
             await bills?.flush()
             // The recurring bills that came due while the app was away, for the lists on screen (M8 §7).
             await bills?.materializeDue(listIDs: subscribedLists.flatMap { liveTreeIDs($0) })
@@ -855,6 +862,7 @@ final class SharedListSyncEngine: ObservableObject {
                 sharedListIDs.insert(listID)
 
                 openChannel(for: list)
+                await projectLinks.uploadPending(list)
                 return noteInvite(try await supabase.createShareInvite(listId: listID.uuidString, role: inviteRole), listID: listID)
             } catch {
                 // Only repair when the model is still live for this account; a
@@ -991,6 +999,7 @@ final class SharedListSyncEngine: ObservableObject {
             try requireAvailableList(root, id: listID)
             let detached = tree.filter { !$0.isDeleted }
             for member in detached {
+                projectLinks.keepOnDevice(member)
                 forgetList(member.id)
                 treeOf.removeValue(forKey: member.id)
                 listDeleteQueue.remove(listID: member.id.uuidString)
@@ -1770,7 +1779,7 @@ final class SharedListSyncEngine: ObservableObject {
             guard isCurrentOperation, supabase.isAuthenticated,
                   metadataPushesInFlight.insert(listID).inserted else { return }
             defer { if isCurrentOperation { metadataPushesInFlight.remove(listID) } }
-            while let entry = listMetadataJournal.pending[listID.uuidString] {
+            while var entry = listMetadataJournal.pending[listID.uuidString] {
                 guard let list = fetchList(listID), list.isSharedRemotely, list.isVisible(in: supabase.accountScope) else { return }
                 // A viewer's edit can never be sent; retrying it forever would
                 // also keep merging it over the server's copy.
@@ -1782,7 +1791,17 @@ final class SharedListSyncEngine: ObservableObject {
                     // Only the owner shapes a tree (M5 §4.6): nobody else ever sends structure columns.
                     let patch = entry.fields.changes(since: entry.baseline, includeStructure: list.shareRole == "owner")
                     var stored: RemoteListShape?
-                    if !patch.isEmpty { stored = try await supabase.patchListMetadataRow(id: listID.uuidString, fields: patch) }
+                    if !patch.isEmpty {
+                        do {
+                            stored = try await supabase.patchListMetadataRow(id: listID.uuidString, fields: patch)
+                        } catch let error as SupabaseError where error.isMissingProjectColumns {
+                            // A server without projects: the rest goes now, and the project stays on the device
+                            // (the baseline keeps it unsent, so it is offered again after a pull).
+                            let rest = patch.filter { !$0.key.hasPrefix("project_") }
+                            if !rest.isEmpty { stored = try await supabase.patchListMetadataRow(id: listID.uuidString, fields: rest) }
+                            entry.fields.project = entry.baseline?.project
+                        }
+                    }
                     guard isCurrentOperation else { return }
                     if let stored, !entry.fields.adoptingStructure(of: stored).hasSameStructure(as: entry.fields) {
                         // The server stored another shape (a corrected root, a kept layout): it snaps back.
@@ -1923,6 +1942,11 @@ final class SharedListSyncEngine: ObservableObject {
         if change.table == VoteWire.table {
             votes?.apply(change)   // keyed by the row's own list_id; a DELETE by its id alone (M9c §A4.4)
             return
+        }
+        // A link added or removed only touches the project's row (§14.6): read them again, our own echo included.
+        if change.table == "grocery_lists", change.kind != .delete, let id = (change.record["id"] as? String).flatMap(UUID.init(uuidString:)),
+           projectLinks.links[id] != nil || fetchList(id)?.isProject == true {
+            launch { [self] in await projectLinks.refresh(id) }
         }
         // A list added to, edited in, or taken out of a shared group (its `group_id`): live on the group's channel.
         if change.table == "grocery_lists", fetchList(listID)?.isGroup == true,
@@ -2144,6 +2168,8 @@ final class SharedListSyncEngine: ObservableObject {
         // Their bills are other people's financial details: off the list, they go (M7 review N8). So do the votes.
         forgetMoney(tree.map(\.id) + [listID])
         votes?.forget(listIDs: tree.map(\.id) + [listID])
+        // Access is gone: so are any links this device kept for it.
+        for list in tree where !list.isDeleted && list.projectLinksData != nil { list.projectLinksData = nil }
         TripTreeSync.revoke(tree)
     }
 
@@ -3002,6 +3028,7 @@ final class SharedListSyncEngine: ObservableObject {
         resetSyncState(of: listID)
         pullCursor.forget(listID)
         pendingTreeUploads.remove(listID.uuidString.lowercased())
+        projectLinks.forget(listID)
     }
 
     /// Drops unsent edits, queued deletes, baselines and the pull cursor, so
@@ -3399,6 +3426,7 @@ final class SharedListSyncEngine: ObservableObject {
                 for list in nodes where list.rules != .everyday && (list.isGroup || !(list.rulesFollowGroup ?? true)) {
                     _ = try? await supabase.setListRules(listID: list.id, rules: list.rules)
                 }
+                for list in nodes where !list.isDeleted && list.isProject { await projectLinks.uploadPending(list) }
                 return noteInvite(try await supabase.createShareInvite(listId: groupID.uuidString, role: inviteRole), listID: groupID)
             } catch {
                 if let context = try? requireAvailableList(group, id: groupID) {
@@ -3458,6 +3486,7 @@ final class SharedListSyncEngine: ObservableObject {
             list.rules = group.rules
             persistQueues()
             await reconcileUnit(listID)
+            await projectLinks.uploadPending(list)
         }
     }
 
