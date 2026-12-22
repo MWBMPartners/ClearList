@@ -3362,6 +3362,14 @@ final class SharedListSyncEngine: ObservableObject {
         await refreshActivity(listID: listID)
     }
 
+    /// After the server changed a shared list for this person (Ask ClearList, API_CONTRACT §17.4): Realtime drops
+    /// their own echo and this device never wrote the row, so the list, or its trip, is fetched again.
+    func refetch(listID: UUID) async {
+        guard let list = fetchList(listID), list.isSharedRemotely else { return }
+        pullCursor.restart(listID)
+        await reconcileUnit(list.treeRootID)
+    }
+
     /// A full pull of one list's items (after a restore, a review, or a refusal).
     func refreshItems(of list: ClearList) async {
         pullCursor.restart(list.id)

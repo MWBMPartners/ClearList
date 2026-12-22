@@ -3444,7 +3444,7 @@ No message holds any of the content. Anon answers `42501` without a hint. A serv
 
 ### 17.3 The result
 
-`schemaVersion`, `requestId`, `kind` (`answer`, `clarification`, `action_proposals`, `insufficient_evidence`), `text`, `fields` (`name`, `value`, `source`, `quote`), `proposals`, `missing`, `contradictions`, `sources`, and `approvals`: one entry for each proposal, a token or `null` for one that only reads.
+`schemaVersion`, `requestId`, `kind` (`answer`, `draft`, `clarification`, `action_proposals`, `abstain`: "not enough to go on"; an app reads an unknown kind as `abstain`), `text`, `fields` (`name`, `value`, `source`, `quote`), `proposals`, `missing`, `contradictions`, `sources`, and `approvals`: one entry for each proposal, a token or `null` for one that only reads.
 
 A proposal: `{ action, target, params, risk, needsApproval, sources }`. `target` and any reference in `params` are `{ type, id, revision, shared }`. `risk` is `read`, `private` or `shared`, set by the server. The actions are in `proposals.ts` `KINDS`. None deletes, shares, invites, pays or sends a message.
 

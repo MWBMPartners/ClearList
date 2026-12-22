@@ -1932,6 +1932,10 @@ struct CompactQuickAdd: View {
     @Binding var targetID: UUID?
     let fallback: ClearList?
     var prompt: LocalizedStringKey = "Quick add…"
+    /// What VoiceOver calls the field, when it does more than add.
+    var fieldLabel: String? = nil
+    /// Ask ClearList with what is typed (false: it couldn't open, so the text stays); nil hides the button.
+    var onAsk: ((String) -> Bool)? = nil
     /// Adds `name` to the list; false when nothing was added (the text stays).
     let onAdd: (String, ClearList) -> Bool
 
@@ -1958,36 +1962,56 @@ struct CompactQuickAdd: View {
                     .focused($focused)
                     .submitLabel(.done)
                     .onSubmit(add)
-                    .accessibilityLabel(target.map { "Quick add to \($0.name)" } ?? "Quick add")
+                    .accessibilityLabel(fieldLabel ?? target.map { "Quick add to \($0.name)" } ?? "Quick add")
+                    .frame(minHeight: 44)
             }
-            if let target {
-                Menu {
-                    ForEach(lists, id: \.persistentModelID) { list in
-                        Button {
-                            targetID = list.id
-                        } label: {
-                            if list.id == target.id {
-                                Label(list.name, systemImage: "checkmark")
-                            } else {
-                                Text(list.name)
+            HStack(spacing: 8) {
+                if let onAsk, !text.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button {
+                        guard onAsk(text) else { return }
+                        focused = false
+                        text = ""
+                    } label: {
+                        // OWNER REVIEW.
+                        Text("Ask")
+                            .appFont(size: 14, weight: .semibold)
+                            .foregroundStyle(theme.accent)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Ask ClearList")
+                    .accessibilityIdentifier("ask-button")
+                }
+                if let target {
+                    Menu {
+                        ForEach(lists, id: \.persistentModelID) { list in
+                            Button {
+                                targetID = list.id
+                            } label: {
+                                if list.id == target.id {
+                                    Label(list.name, systemImage: "checkmark")
+                                } else {
+                                    Text(list.name)
+                                }
                             }
                         }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(target.name).lineLimit(1)
+                            Image(systemName: "chevron.down").appFont(size: 11, weight: .bold)
+                        }
+                        .appFont(size: 13, weight: .semibold)
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 34)
+                        .background(theme.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        // A 44 pt tap target inside the 48 pt bar.
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(target.name).lineLimit(1)
-                        Image(systemName: "chevron.down").appFont(size: 11, weight: .bold)
-                    }
-                    .appFont(size: 13, weight: .semibold)
-                    .foregroundStyle(theme.textSecondary)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 34)
-                    .background(theme.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    // A 44 pt tap target inside the 48 pt bar.
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                    .accessibilityLabel("Add to \(target.name)")
                 }
-                .accessibilityLabel("Add to \(target.name)")
             }
         }
         .padding(.leading, 14)

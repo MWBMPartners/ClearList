@@ -107,6 +107,9 @@ struct SettingsView: View {
     @State private var showResetLayoutAlert = false
     @State private var layoutToReset: String?
 
+    // ── Ask ClearList (V2) ────────────────────────────────────────────────
+    @State private var askConsent = AskConsentModel()
+
     // ── Data ──────────────────────────────────────────────────────────────
     @State private var historyCount = 0
     @Query private var storedLists: [ClearList]
@@ -131,6 +134,7 @@ struct SettingsView: View {
                     if supabase.isAuthenticated { ListAlertsSection() }
                     if supabase.isAuthenticated { PaymentLinksSection() }
                     if supabase.isAuthenticated { InboxSettingsSection() }
+                    if V2Flags.isShellOn(stored: v2Shell) { AskSettingsSection(model: askConsent) }
                     if V2Flags.isOffered { v2Section }
                     appearanceSection
                     listsSection
@@ -158,6 +162,7 @@ struct SettingsView: View {
             }
             .task { await loadiCloudStatus() }
             .task { await scanAllowance.refresh() }
+            .task { if V2Flags.isShellOn(stored: v2Shell) { await askConsent.load() } }
             .task { notificationsRefused = await SystemLeaveNotificationCenter().authorization() == .denied }
             .task { refreshCalendarRefusal() }
             .onChange(of: scenePhase) { _, phase in
