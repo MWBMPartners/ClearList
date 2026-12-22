@@ -13,8 +13,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.DeviceExport
-import com.mwbm.clearlist.core.data.PantryStore
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.PantryStore
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.network.AuthClient

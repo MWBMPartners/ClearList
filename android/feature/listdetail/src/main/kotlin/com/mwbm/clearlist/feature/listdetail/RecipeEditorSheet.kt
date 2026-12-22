@@ -380,11 +380,8 @@ private fun StepFields(
 
     val ids = form.steps.map { UUID.nameUUIDFromBytes(it.key.toByteArray()) }
     key(refusals) {
-        ReorderColumn(ids, onMove = { _, from, destination -> move(from, if (destination > from) destination - 1 else destination) }) {
-                index,
-                position,
-                handle,
-            ->
+        val moveTo = { _: List<UUID>, from: Int, destination: Int -> move(from, if (destination > from) destination - 1 else destination) }
+        ReorderColumn(ids, onMove = moveTo) { index, position, handle ->
             val step = form.steps[index]
             val name = stringResource(R.string.editor_step_n, position + 1)
             val set: ((RecipeForm.Step) -> RecipeForm.Step) -> Unit = { edit ->

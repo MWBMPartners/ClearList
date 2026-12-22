@@ -219,7 +219,12 @@ private fun PantryEntrySheet(
     }
     if (picking) {
         val start = (MealWeek.date(day) ?: LocalDate.parse(today)).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val last = LocalDate.parse(today).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val last =
+            LocalDate
+                .parse(today)
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli()
         val state =
             rememberDatePickerState(
                 initialSelectedDateMillis = start,
