@@ -103,7 +103,7 @@ test("the ledger's refusals: off, no consent, over a limit, over budget, paused;
   await f.setOps({ breaker_open: true }); await says("paused"); await f.setOps({ breaker_open: false });
   assert.deepEqual(await tasks(), []);
   // Refused at the call, after the reservation: the task is given back.
-  await limits({ daily_cap_pence: 0 }); await says("limit_reached"); await limits(LIMITS);
+  await limits({ daily_cap_pence: 0 }); await says("paused"); await limits(LIMITS);
   await limits({ task_ceiling_pence: 0.01 }); await says("limit_reached"); await limits(LIMITS);
   await f.setOps({ global_daily_cap_pence: 0 }); await says("paused"); await f.setOps({ global_daily_cap_pence: 1000 });
   assert.deepEqual((await tasks()).map(t => [t.state, t.release_reason, t.cost]), Array(3).fill(["released", "not_allowed", 0]));
@@ -277,6 +277,22 @@ test("a provider that isn't there, or isn't implemented, refuses before any rese
   assert.deepEqual(await w.ask(request(), mock(undefined)), refused("invalid_output"));
   const say = () => ({ message: message(reply()) });
   assert.deepEqual((await w.ask(request(), mock(say))).result.text, (await w.ask(request(), mock(say))).result.text);
+});
+
+test("an oversized request is refused before any of its text is worked on, whether it is long or only becomes so", async () => {
+  const records = line => Array.from({ length: 30 }, (_, i) => ({ ...L1, ref: `L${i + 1}`, id: `list-${i}`, lines: Array(100).fill(line) }));
+  // U+FDFA is one character that NFKC writes out as eighteen.
+  for (const over of [{ context: records("Meet at the station. ".repeat(14)) }, { context: [{ ...L1, lines: Array(100).fill("\u{FDFA}".repeat(20)) }] }, { command: "\u{FDFA}".repeat(500) },
+    { evidence: [1, 2, 3, 4].map(i => ({ ref: `E${i}`, text: "\u{FDFA}".repeat(9_000) })) }]) {
+    const w = world(reply());
+    let priced = 0;
+    const anthropic = { ...w.deps.providers.anthropic, refusal: () => { priced++; return null; }, maxInputTokens: () => { priced++; return 1; } };
+    assert.deepEqual(await w.ask(request(over), { providers: { anthropic } }), refused("too_large"));
+    assert.deepEqual([priced, w.sent.length, await tasks()], [0, 0, []]);
+  }
+  // What the server's lookup adds is held to the same limit.
+  const w = world(reply());
+  assert.deepEqual(await w.ask(request(), { lookUp: async (_scope, context) => context.map(c => ({ ...c, lines: Array(100).fill("x".repeat(300)) })) }), refused("too_large"));
 });
 
 test("content past a purpose's bounds is refused before a reservation", async () => {

@@ -68,6 +68,10 @@
 > **`20261224100000_ai_gateway_ledger` is NOT applied to any database.** ClearList V2 phase 3 (branch `v2/gateway`, 22 December
 > 2026): the AI ledger takes a second feature, `assistant`, off and with limits of 0. See "AI gateway ledger" below.
 >
+> **`20261227100000_assistant_records` is NOT applied to any database, and the Edge function `assistant` is NOT deployed.**
+> ClearList V2 step P5-1 (branch `v2/ask-server`, 22 December 2026): Ask ClearList's server half, off. See "Ask ClearList"
+> below.
+>
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
 > - Before the push:
@@ -312,8 +316,9 @@ The thirty-first, `20261217120000_membership_succession`, was applied on 17 Dece
 and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_live_activities` and
 `20261220100100_join_codes` (see "Live Activities and join codes"), nor the fifty-sixth,
 `20261221100000_inbox_smart_lanes` (see "Smart Inbox task-based lanes"), the fifty-seventh,
-`20261223100000_projects` (see "Projects"), and the fifty-eighth, `20261224100000_ai_gateway_ledger` (see "AI gateway ledger").
-Step B, the one destructive file, waits for the legacy-table export. Forty-nine step A files sort after the drop
+`20261223100000_projects` (see "Projects"), the fifty-eighth, `20261224100000_ai_gateway_ledger` (see "AI gateway ledger"),
+and the fifty-ninth, `20261227100000_assistant_records` (see "Ask ClearList").
+Step B, the one destructive file, waits for the legacy-table export. Fifty step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -324,7 +329,8 @@ Step B, the one destructive file, waits for the legacy-table export. Forty-nine 
 `20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
 `20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
 `20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`, `20261219100000`,
-`20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`, `20261223100000`, `20261224100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`, `20261223100000`, `20261224100000`,
+`20261227100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -352,10 +358,11 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 20 December 2026 every file but the last three is live, so the
-# dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects and 20261224100000_ai_gateway_ledger
-# (push the last two one at a time, with the saves of "Undoing the two V2 migrations" before each)
-# (NOT applied; see "Smart Inbox task-based lanes", "Projects" and "AI gateway ledger").
+# Expected: these files in this order. Since 20 December 2026 every file but the last four is live, so the
+# dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects, 20261224100000_ai_gateway_ledger and
+# 20261227100000_assistant_records (push projects and the gateway ledger one at a time, with the saves of "Undoing the two
+# V2 migrations" before each; NOT applied; see "Smart Inbox task-based lanes", "Projects", "AI gateway ledger" and
+# "Ask ClearList").
 # Earlier: all but the last twenty-two were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
@@ -430,6 +437,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261221100000_inbox_smart_lanes
 #   20261223100000_projects
 #   20261224100000_ai_gateway_ledger
+#   20261227100000_assistant_records
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2692,6 +2700,46 @@ After apply: `select feature, monthly_tasks, daily_cap_pence from clearlist_ai_f
 Rollback: "Undoing the two V2 migrations" below, whose second step must run **before** this file is applied. Once the
 assistant has been used, don't undo it: turn it off with `select public.inbox_set_flag('purpose:assistant', 'off',
 '<operator>', '<reason>');`.
+
+## Ask ClearList (`20261227100000_assistant_records`, Edge function `assistant`)
+
+**Status: NOT applied and NOT deployed.** Written on 22 December 2026 for ClearList V2 step P5-1 (branch `v2/ask-server`;
+contract `android/docs/API_CONTRACT.md` §17). It needs `20261224100000_ai_gateway_ledger`. Step A: it adds eight functions
+and no table, column, trigger or policy, and it changes nothing that exists.
+
+- Service role only: `clearlist_ai_feature_status(uuid, text)` and `clearlist_assistant_names(uuid)`.
+- For signed-in people, run as the caller (`SECURITY INVOKER`, so row-level security and the List Rules decide):
+  `clearlist_assistant_look_up`, `clearlist_assistant_apply`, `clearlist_assistant_undo`, and their helpers
+  `clearlist_assistant_revision`, `clearlist_assistant_name` and `clearlist_assistant_zone`.
+
+It turns nothing on. With the flag absent and the limits at 0, `status` answers `available: false`, and asking, editing and
+approving answer `403 ask_unavailable`.
+
+Order:
+
+1. Apply `20261224100000`, then this file. No released app calls either. The V2 files between them (the inbox's
+   destinations and meals, on their own branches) don't matter to this one.
+2. Set the secrets. `ANTHROPIC_API_KEY` is the one `parse-receipt` uses. `ASSISTANT_APPROVAL_KEY` is new: at least 32
+   random characters, made on the owner's machine and set from a file outside the checkout, never pasted into a chat or a
+   commit. `SUPABASE_URL` and `SUPABASE_ANON_KEY` are the platform's.
+
+   ```sh
+   supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_ASSISTANT_ENV_FILE"
+   supabase functions deploy assistant --project-ref awflqeelefizohkgcopn
+   ```
+
+   `supabase/config.toml` has `[functions.assistant]` with `verify_jwt = true`.
+3. Release the apps that show Ask. They hide it while `status` says it isn't available.
+4. Turn it on last, for testers first: `docs/clearlist-v2/OPERATIONS.md`, "Ask ClearList".
+
+After apply: `select has_function_privilege('authenticated', 'public.clearlist_assistant_names(uuid)', 'execute');` and the
+same for `clearlist_ai_feature_status(uuid, text)` answer false;
+`select prosecdef from pg_proc where proname = 'clearlist_assistant_apply';` answers false. After deploy: a call without a
+session answers 401, and `{"op":"status"}` with one answers `available: false`.
+
+Rollback: turn the flag off, which stops asking and approving at once. Then, if needed, delete the Edge function, and after
+that drop the eight functions. No data goes with them. Changes people approved are ordinary items, assignments and trip
+details, and stay. Evidence: `supabase/tests/assistant-records.test.mjs`, `assistant.test.mjs` and `edge-secrets.test.mjs`.
 
 ## Undoing the two V2 migrations
 

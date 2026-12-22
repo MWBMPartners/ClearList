@@ -3118,3 +3118,135 @@ The account export (§12) gains a last section, `project_links`: links the user 
 ### 14.8 The project summary (computed on the device)
 
 Next step, progress, who has what, and the budget are pure functions of what the device already holds: `ios/Clearlist/UtilitiesProjectSummary.swift`, checked by `ios/ClearlistTests/ProjectVectors.json`. Android ports the code and runs the same file. The rules are in the Swift file's header.
+
+---
+
+## 17. Ask ClearList (ClearList V2; Edge function `assistant`, migration `20261227100000`; NOT deployed, NOT applied)
+
+`POST /functions/v1/assistant`, `Authorization: Bearer <session>`, one JSON object of at most 262,144 bytes. Unknown keys are refused at every level. Source: `supabase/functions/assistant/`, `supabase/functions/_shared/ai/`. Only a question that `NativeCommand` didn't understand comes here.
+
+### 17.1 Ops
+
+| `op` | Other keys | Answer (200, all with `v: 1`) |
+|---|---|---|
+| `status` | none | `available`, `consent`, `consent_version` |
+| `consent` | `version`: the wording's version, or `null` to withdraw | as `status` |
+| `ask` | `request`, `picked` | the result (§17.3), with `approvals` |
+| `revise` | `requestId`, `index`, `proposal`, `timeZone` | `proposal`, `approval` |
+| `approve` | `requestId`, `index`, `proposal`, `token`, `timeZone` | `state`, `undo`, `key` |
+| `undo` | `undo` | `state`, `kept` |
+
+- **`status`.** Show Ask only while `available` is true. It gives no reason, limit or use. A 404, any error or no network: hide Ask.
+- **`consent`.** Show the wording for `consent_version` and send that number. An older or newer number is `invalid_request`. When `consent` is false, ask again: the version may have moved. Withdrawing works while Ask is off, and takes effect at the next call, including one already being prepared.
+
+### 17.2 `ask`
+
+`request`:
+
+```json
+{ "schemaVersion": 1, "requestId": "<uuid>", "commandId": "<uuid>", "purpose": "assistant.command",
+  "command": "What is left to buy?",
+  "context": [{ "ref": "L1", "type": "list", "id": "<id>", "revision": "<text>", "shared": true, "title": "Groceries", "lines": ["Milk", "Eggs [done]"] }],
+  "evidence": [{ "ref": "E1", "text": "..." }],
+  "day": "2026-12-22", "timeZone": "Europe/London", "locale": "en-GB" }
+```
+
+- `picked`: the ids of the shared lists, groups, projects and trips the person chose for this question (at most 30). A stop counts when its trip is picked. A shared record outside them is `422 list_not_picked`.
+- UUIDs are lower case. `commandId` is the question: it is answered, and counted, at most once. Keep it for a retry: a question that failed can be asked again with the same id. The answer isn't stored, so if only the reply was lost the repeat says `already_answered`, and asking again takes a new id and counts again. `requestId` is this attempt.
+- Limits: command 2,000 characters; 30 records of 100 lines, 300 characters a line, title 200; 4 documents of 30,000; and in total 24,000 characters of records and 40,000 of documents, counted again after placeholders. `AskContext` keeps well inside them.
+- `type`: `list`, `item`, `project`, `group`, `trip`, `recipe`, `person`, `capture`. `ref`: a capital letter except E, then 1 to 99.
+
+**A shared record's words come from the database, not from the request.** The server reads each one again as the caller. It uses the title, and for each line only the item the line names and only the kinds of detail the line has. An item that has gone or was renamed is left out. A record sent as private that the server finds is shared is treated as shared, so it needs picking too.
+
+**A record that lives only on the device** is taken as sent and stays marked private. Its proposals never touch the server's rows.
+
+**A line** is `Milk`, or `Milk [done; due 2026-06-01; for Sam; day 2026-06-02; time 19:00; ref AB12; price 3.50 GBP; at 1 High St; note oat]` with any of those details in that order. A line of only brackets is the record's own: `[starts 2026-06-01; ends 2026-06-08; place Rome]`. In an item's name `[` and `]` are written `(` and `)`.
+
+### 17.3 The result
+
+`schemaVersion`, `requestId`, `kind` (`answer`, `clarification`, `action_proposals`, `insufficient_evidence`), `text`, `fields` (`name`, `value`, `source`, `quote`), `proposals`, `missing`, `contradictions`, `sources`, and `approvals`: one entry for each proposal, a token or `null` for one that only reads.
+
+A proposal: `{ action, target, params, risk, needsApproval, sources }`. `target` and any reference in `params` are `{ type, id, revision, shared }`. `risk` is `read`, `private` or `shared`, set by the server. The actions are in `proposals.ts` `KINDS`. None deletes, shares, invites, pays or sends a message.
+
+### 17.4 Approve
+
+Show the proposal; send it back unchanged with its token, its `requestId` and its `index` (its place in `proposals`). A token lasts 10 minutes and covers that person, request, place, target, revision and every field. After an edit, call `revise` first and show what it returns: it carries the target's revision as it is now.
+
+| `state` | Meaning |
+|---|---|
+| `done` | the server carried it out, now or at an earlier try of this approval |
+| `device` | it still stands, and **the app must do it** (see below) |
+| `pending` | a tick that waits for an admin |
+| `already` | it was so already |
+| `changed` | the target, or a record it names, has changed since it was shown. Show it again |
+| `not_found` | not there for the caller, or the assignee isn't on the list |
+| `read_only` | the caller may only view it |
+| `refused` | the list's rules don't allow it |
+| `dates` | the trip would end before it starts, or last over a year |
+| `needs_app` | the trip has stops, or plans on a day being dropped: open Trip Details |
+
+**The server carries out**, on a shared list, trip, group or project: `item.add`, `item.mark`, `assignment.propose`, and `trip.change` of `title`, `start_day` and `end_day`. It writes as the caller, so RLS and the List Rules apply. The rows arrive over Realtime like any other write, **but §4.3 drops them on the caller's own devices as their own echo**, and this device never wrote them. So fetch the list again after `done` or `pending`, and after an undo.
+
+**The app does everything else** (`device`): anything new, reminders, recipes, meal plans, filing, a trip's destination or note, and anything private. For these the server guarantees only that the token is genuine, unexpired and for exactly this proposal, person and place, and that each shared record it names is still there for them at the revision shown. It does not know whether a private record still matches, whether the app applied the change, or whether it did so once. So the app must:
+
+1. compare a private target's revision with what it holds, and show the proposal again if it differs;
+2. record `key` (64 hex characters, the same for every repeat of one approval) with the change, and do nothing if it is already there;
+3. use its ordinary commands, with their own permission checks;
+4. provide its own undo.
+
+**Double tap or lost reply:** send the same call again. It is carried out once.
+
+### 17.5 Undo
+
+`undo` in the answer is a token to keep on the device; it lasts 24 hours and works for that person only. It works while Ask is off and after consent is withdrawn. Nothing newer is ever overwritten.
+
+| Action | Puts back | Limits |
+|---|---|---|
+| `item.add` | removes the items it added | Items changed since, or that the rules keep, stay: `partly`, or `changed` when all of them do |
+| `item.mark` | the tick as it was | Only if nobody has changed the item since. A `pending` tick has no undo here: withdraw it as usual |
+| `assignment.propose` | who had it before | Only if the item is unchanged since. Someone who has left isn't put back. Notifications already sent stay sent. No undo after a repeat |
+| `trip.change` | the title or dates before | Only if the trip is unchanged since. No undo after a repeat |
+
+`state`: `undone`, `partly`, `changed`, `refused`, `not_found`. `kept` is the number of added items that stay; 0 for every other action.
+
+### 17.6 Refusals
+
+`{ error, code }`. `error` is not for display.
+
+| Status | `code` | What the app does |
+|---|---|---|
+| 401 | (none) | the usual session refresh |
+| 400 | `invalid_body` | a bug |
+| 403 | `ask_unavailable` | hide Ask |
+| 403 | `consent_required`, with `consent_version` | show the wording |
+| 403 | `account_unavailable` | the account is being deleted |
+| 404 | `not_found` | a record isn't theirs, was taken away, was deleted or never existed: one answer |
+| 409 | `approval_expired`, `approval_invalid` | show the proposal again (`revise`) |
+| 409 | `undo_expired`, `undo_invalid` | say it can't be undone here |
+| 409 | `in_progress`, `already_answered` | wait; or ask again with a new `commandId` |
+| 413 | `body_too_large`, `too_large` | send less |
+| 422 | `invalid_request` | a bug, or an unknown time zone |
+| 422 | `list_not_picked` | ask whether that shared list may be used |
+| 422 | `cannot_send` | the text holds something that may not be sent, such as a card number |
+| 422, 502 | `no_answer` | say there is no answer |
+| 429 | `limit_reached` | the person's own month is used up |
+| 429 | `rate_limited`, with `retryAfter` and `Retry-After` | wait |
+| 503 | `paused` | resting for everyone; try later |
+| 503, 504 | `try_again` | try again with the same `commandId` |
+| 500 | (none) | try again |
+
+A refusal before the question is counted costs nothing.
+
+### 17.7 `AskContext` (on the device)
+
+`ios/Clearlist/UtilitiesAskContext.swift` and `AskContext.kt` in `:core:features-logic` choose what goes with a question. Both run `ios/ClearlistTests/AskContextVectors.json`. Pure; English only.
+
+- **`send`**: `records` (the request's `context`), `picked`, `shows` and `leftOut`. **Show `shows`, with the records' titles and lines, and send only after the person says so.**
+- **`which`**: ask which is meant: `same` (several of that name), `unsure` (only something like it), `shared` (the shared list on screen: may it be sent?) or `none`. Run it again with the answer in `pickedIDs`.
+- **`no`**: `empty` or `tooLong`.
+
+Only what is named, picked or on screen goes. Notes, booking references, prices, addresses and who has what go only when the question is about them. Attachments and links never go. **The wording must not promise that names or other details are removed: say that they may be shared with Anthropic.**
+
+### 17.8 RPCs behind it
+
+`clearlist_assistant_look_up`, `clearlist_assistant_apply` and `clearlist_assistant_undo` run as the caller and are the function's; apps don't call them. `clearlist_ai_feature_status` and `clearlist_assistant_names` are the service role's. No table, column or export section is added: questions, answers and approvals aren't stored. The use record and the consent are in §12's export (`ai_consents`, `ai_spend`).

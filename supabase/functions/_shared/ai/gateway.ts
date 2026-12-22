@@ -20,7 +20,7 @@ import { placeholderParts } from "./egress.ts";
 import type { CallUsage, Ledger } from "./ledger.ts";
 import { readProposals } from "./proposals.ts";
 import type { ModelCall, ModelFailure, ModelResult, ProviderAdapter, ProviderName } from "./provider.ts";
-import { POLICY_VERSION, type Purpose, purposeOf, type PurposePolicy } from "./purposes.ts";
+import { type ContentClass, POLICY_VERSION, type Purpose, purposeOf, type PurposePolicy } from "./purposes.ts";
 
 export type GatewayError =
   | "invalid_request" | "unknown_purpose" | "not_found" | "too_large" | "egress_refused" | "provider_not_implemented"
@@ -48,8 +48,8 @@ const no = (error: GatewayError, retryAfterS: number | null = null): GatewayOutc
 // ---------------------------------------------------------------- the ledger's answers
 
 const REFUSALS: Readonly<Record<string, GatewayError>> = {
-  purpose_disabled: "disabled", consent_required: "consent_required", quota_exhausted: "limit_reached", spend_cap: "limit_reached", feature_daily_cap: "limit_reached",
-  task_ceiling: "limit_reached", call_limit: "limit_reached", global_daily_cap: "paused", global_monthly_cap: "paused", breaker_open: "paused",
+  purpose_disabled: "disabled", consent_required: "consent_required", quota_exhausted: "limit_reached", spend_cap: "limit_reached",
+  task_ceiling: "limit_reached", call_limit: "limit_reached", feature_daily_cap: "paused", global_daily_cap: "paused", global_monthly_cap: "paused", breaker_open: "paused",
   busy: "busy", rate_limited: "rate_limited", task_not_reserved: "in_progress",
 };
 const refusedBy = (reason: string | null): GatewayError => REFUSALS[reason ?? ""] ?? "unavailable";
@@ -76,6 +76,16 @@ function costOf(r: ModelResult): { usage: CallUsage; cost: number | null } {
 // ---------------------------------------------------------------- the request
 
 type Labelled = { ref: string; text: string };
+
+/** Whether the content is over what its purpose may send, as written or once compatibility characters are written out (one
+ *  can become eighteen). It is asked before any of the text is worked on, so an oversized request costs next to nothing:
+ *  the plain length first, and only what passes is normalised. The egress check still holds the exact text to the limits. */
+export function oversized(r: { command: string; context: readonly Pick<ContextItem, "title" | "lines">[]; evidence: readonly { text: string }[] }, policy: PurposePolicy): boolean {
+  const classes: [ContentClass, string[]][] = [["command", [r.command]], ["app_context", r.context.flatMap((c) => [c.title, ...c.lines])], ["evidence", r.evidence.map((e) => e.text)]];
+  const over = (length: (text: string) => number) => classes.some(([name, texts]) => texts.reduce((sum, text) => sum + length(text), 0) > (policy.content[name]?.chars ?? 0));
+  return over((text) => text.length) || over((text) => text.normalize("NFKC").length);
+}
+
 /** What the model reads, placeholdered, and the map that restores its reply. */
 export type Sent = { command: string; records: Labelled[]; documents: Labelled[]; map: PiiMap };
 
@@ -163,6 +173,7 @@ export async function ask(raw: unknown, scope: Scope, deps: GatewayDeps): Promis
   try {
     const context = request.context.length === 0 ? [] : await deps.lookUp(scope, request.context);
     if (!context || context.length !== request.context.length || context.some((c, i) => c.ref !== request.context[i].ref || c.id !== request.context[i].id || c.type !== request.context[i].type)) return done(no("not_found"), purpose);
+    if (oversized({ ...request, context }, policy)) return done(no("too_large"), purpose);
 
     const sent = seal(request.command, context, request.evidence, scope.knownNames);
     const call: ModelCall = {

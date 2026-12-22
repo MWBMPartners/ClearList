@@ -1,0 +1,46 @@
+/**
+ * assistant — Supabase Edge Function
+ * ===================================
+ * Ask ClearList (docs/clearlist-v2/BRIEF.md §4, ARCHITECTURE.md A7; contract android/docs/API_CONTRACT.md §17). It answers a
+ * question the app couldn't understand by itself, from the few records the person was shown and chose, and it suggests
+ * changes; it never makes one that wasn't approved. No action here deletes, shares, invites, pays or sends a message.
+ *
+ * OFF until the owner turns it on (docs/clearlist-v2/OPERATIONS.md): it needs the flag `purpose:assistant`, limits above 0
+ * in clearlist_ai_feature_limits, both secrets below, and each person's own consent. Any one missing and nothing is read,
+ * sent or spent. The person's rights are the database's: records are read and approved changes written with the caller's own
+ * session, so row-level security and the list rules decide. The service role is used only for the session, the switch,
+ * consent, the names to hide and the spend ledger. Handler: ./handler.ts; records: ./records.ts.
+ *
+ * Secrets: ANTHROPIC_API_KEY (as parse-receipt) and ASSISTANT_APPROVAL_KEY (at least 32 random characters: it signs
+ * approvals and undos; changing it cancels the ones given out). SUPABASE_URL and SUPABASE_ANON_KEY are the platform's.
+ *
+ * REQUEST  (POST /functions/v1/assistant, a JSON object of at most 262144 bytes; unknown keys anywhere are refused)
+ *   Authorization: Bearer <supabase_jwt>
+ *   { "op": "status" }                                                whether to show Ask at all
+ *   { "op": "consent", "version": 1 | null }                          agree to that wording, or take it back
+ *   { "op": "ask", "request": IntelligenceRequest, "picked": [ids] }   picked: the shared lists chosen for this question
+ *   { "op": "revise", "requestId", "index", "proposal", "timeZone" }    an edited proposal: checked, with a token of its own
+ *   { "op": "approve", "requestId", "index", "proposal", "token", "timeZone" }   index: its place in the answer
+ *   { "op": "undo", "undo" }
+ *
+ * RESPONSE 200, or { error, code, ...extra } (API_CONTRACT §17).
+ */
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
+import { liveAdapter } from "../_shared/ai/anthropic.ts";
+import { serviceAdapter } from "../_shared/supabase.ts";
+import { createAssistantHandler } from "./handler.ts";
+
+const env = (name: string) => Deno.env.get(name) ?? "";
+const apiKey = env("ANTHROPIC_API_KEY"), url = env("SUPABASE_URL"), anonKey = env("SUPABASE_ANON_KEY");
+
+Deno.serve(createAssistantHandler({
+  client: serviceAdapter,
+  person: (jwt) => {
+    const client = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${jwt}` } } });
+    return { rpc: (fn, args) => client.rpc(fn, args) };
+  },
+  providers: apiKey && url && anonKey ? { anthropic: liveAdapter({ apiKey, fetch }) } : null,
+  approvalKey: env("ASSISTANT_APPROVAL_KEY"),
+  now: () => Date.now(),
+}));

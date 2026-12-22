@@ -84,3 +84,9 @@ listOf("parity.in", "parity.out").forEach { name ->
         }
     }
 }
+
+// AskContextVectorsTest runs iOS's vectors for what goes with a question to Ask ClearList: an edit there reruns it.
+val askVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/AskContextVectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(askVectors).withPropertyName("askContextVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

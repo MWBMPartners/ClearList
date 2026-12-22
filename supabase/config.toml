@@ -52,6 +52,11 @@ verify_jwt = true
 [functions.trip-ai]
 verify_jwt = true
 
+# Ask ClearList: gateway JWT check plus internal getUser. Off until the owner
+# turns it on (docs/clearlist-v2/OPERATIONS.md).
+[functions.assistant]
+verify_jwt = true
+
 # Weather on lists (WeatherKit): gateway JWT check plus internal getUser,
 # before the per-account rate limit and any Apple call.
 [functions.weather]
