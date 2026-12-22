@@ -14,8 +14,10 @@ and checked by a test named there; everything else is open. Numbers are from com
    the Ask gateway stops too, and the operator alert that already exists for an open breaker fires. A plain `bad_request`
    is now tried again after 15 minutes until its attempts run out (`pipeline.ts:527`). Tests:
    `supabase/tests/ai-account-outage.test.mjs` (5).
-   Still open: receipts (`parse-receipt/mode-scan.ts`) and trip plans (`trip-ai/anthropic.ts:315`) answer "temporarily
-   unavailable", which is honest and loses nothing, but they don't use the breaker and raise no alert on their own.
+   Receipts and trip plans now raise the same operator alert (`_shared/ai/account.ts` `reportAccountRefused`); what V1
+   is answered is unchanged. Tests: `supabase/tests/ai-account-alert.test.mjs` (4).
+   A test this broke went unnoticed until 22 December: `ai-gateway.test.mjs` sends a 401, which now stops AI, so its
+   later cases were answered "paused" and one waited for ever. The test now closes the stop and its wait has an end.
 2. **FIXED. Learning made unused lists worse on Android** (and would on the iPhone once it learned the same way). A
    general word one list had picked up from three filings ("admin", "Ideen") outweighed another list's whole name or
    purpose: lists nobody had filed into were first for 36% of their probes before any filing and 27% after fifty.
@@ -33,23 +35,27 @@ and checked by a test named there; everything else is open. Numbers are from com
    details)" and "When in doubt between a class and none, choose the class"; a bill prints the payee's account details.
    Proposal, not made: say that `bank` means the person's own statement, card or login, and that a bill, invoice or
    payslip that only prints where to pay is not one. It needs a prompt version, the relay updated and a paid slice.
-6. **Open: it never asks which list.** On the saved real run, "asked when it should" is 0 of 15, and a list was marked
-   in 7 of those 15 and in 3 of 12 captures that belong nowhere. Most need knowledge the phone doesn't have; the one
-   general case is two lists fitting on different words of the same capture.
+6. **Partly fixed: it rarely asks which list.** On the 325-picture tuning run, "asked when it should" was 5 of 21.
+   The general case is now a question: a runner-up that fits by its own name or purpose on two of the capture's
+   kept-under phrases stops the first being marked (`ListPurpose.fitsToo`, both phones, two shared vectors). Free
+   replay: asked 6 of 21, lists marked 50 to 45 (three right ones are no longer marked, the price), marked wrongly 6
+   and 6, right list first 85/113 and offered 93/113 unchanged, learning curve unchanged. 14 of the remaining 15 want
+   a second list the phone doesn't offer at all: that needs knowledge about the lists that the phone doesn't have.
 7. **FIXED. "Forget What You've Learned" on the iPhone left the learned filing memory** (only the older inbox learning
    went). `ServicesInboxStore.swift:820` now clears both and keeps the rules the person wrote.
 
 ## 2. Weak
 
-8. **While AI is stopped a capture just says "Queued"** (`ModelsInboxStatus.swift:47`); neither phone has words for
-   "paused, nothing is lost". Wording is the owner's.
-9. **The breaker stays open until an operator closes it** after `provider_account` (no probe closes it by itself).
-   Safe, but a person waits until someone acts. Owner decision.
+8. **FIXED, OWNER REVIEW, migration not applied.** A capture that waits because AI is stopped says "Waiting: Reading
+   Is Paused" on both phones (`inbox_defer_job` writes `last_error = 'ai_paused'`, migration `20270105100000`).
+9. **FIXED, migration not applied.** After `provider_account`, one capture every 20 minutes is let through as a probe
+   and the breaker closes when it succeeds; one probe at a time across workers, none for a manual stop (migration
+   `20270104100000`, `inbox-worker/pipeline.ts` `Meter`). A probe happens only when a capture is waiting. Known gap: a
+   provider stop that races a manual stop overwrites its reason, and would then be probed.
 10. **Words that say nothing are an English list** (`UtilitiesListPurpose.swift:330` `vague`, `:338` `wide`). In other
     languages only the spread across lists helps: the Spanish and German people start at 40% and 33%.
-11. **A move between lists never tells the habit learner.** `DestinationLearning.correct` and `prune`
-    (`DestinationLearning.kt:175`, `:215`; Swift `:97`, `:128`) are called by neither app. The contents learner follows
-    the moved item, which is why the cases pass; either wire `correct` to a move or delete both.
+11. **FIXED. A move between lists teaches the habit learner**, once, and Undo takes it back (`FilingMemory.moved`,
+    `unmoved`; a list made from a suggestion teaches nothing). Two cases in the shared learning scenarios.
 
 ## 3. Inconsistent between phones
 
@@ -64,9 +70,16 @@ and checked by a test named there; everything else is open. Numbers are from com
 14. **FIXED. "71% after learning" was a simulation, not the app** (`docs/clearlist-v2/PROGRESS.md:12`). The new harness
     drives the real code and storage on both phones: 41% before any filing, 73% after 5, 85% after 10, 86% after 20
     and 50 (six assertion people), 194 lists marked for them, 1 wrongly.
-15. Aisle order learning (`ServicesAisleMemoryService.swift`, `Shopping.kt` `AisleMemory`) has rule tests on Android and
-    no over-time test on either phone. Not done here.
-16. The Ask assistant's answers have no quality set beyond its context and command vectors. Not done here.
+15. **DONE. Aisle order learning has an over-time test on both phones** from one file
+    (`supabase/eval/learning/aisles.mjs` writes `ios/ClearlistTests/AisleLearningScenarios.json`: four shops, seven
+    cases). Android, real Room store: aisle pairs in the shop's own order 0% before three trips, then 90, 96, 100, 97,
+    100% after 3, 5, 10, 20, 30 trips (three assertion shops). The iPhone test compiles in the test target; it has not
+    been run. The suggestions' "Your Items" and the tallies count but don't change a choice over time beyond their
+    existing rule tests; no over-time test was added for them.
+16. **DONE for Ask.** `supabase/eval/ask` (17 questions, 13 wrong replies, tuning and assert people), run free by
+    `supabase/tests/assistant-quality.test.mjs`. Quick add was already covered on both phones by
+    `NativeCommandVectors.json`. Found: when a fact's field is dropped for having no words in its source, the same
+    false fact written into the answer's sentence stays. Open.
 
 ## 5. Needlessly complicated
 
@@ -90,3 +103,14 @@ and checked by a test named there; everything else is open. Numbers are from com
 - Real pictures, free replay: `node supabase/eval/live/refile.mjs --images <blocks-in> --out <run v5ok-t>`: first 28/36,
   offered 33/36, before and after.
 - Outage: `node --test supabase/tests/ai-account-outage.test.mjs`.
+- Aisles: `cd android && ./gradlew :core:database:testDebugUnitTest --tests '*AisleLearningTest*'`.
+- Ask: `node supabase/eval/ask/run.mjs` (free); `--cost` says what a live run would hold (at most about 2p).
+- Which list, free replay of the full run: `node supabase/eval/live/refile.mjs --images <blocks-in> --out <full-t-r2> --misses`.
+
+## Seen on the full run, not changed
+
+- A reminder was offered on a date with a condition beside it ("if the ice holds"). The reading did say so (a field
+  and the action `ask`), but neither reaches the phone's reminder rule. General fix: carry "ask" into the item's
+  facts and leave that date's reminder unticked. It touches the wire contract and both phones' date rules.
+- Changes missed (four): the readings have the words ("moved to", "your time has changed", "cancelled") but the
+  capture isn't joined to the item saved before, so it becomes a new item or a plain review.
