@@ -47,4 +47,10 @@ Phase 1 on iOS works on the simulator: 6 of 6 tab tests pass in all five styles,
 | P1-8 | Built, testing | Running | |
 | P1-9 | Built, testing | Running | |
 
-Phases 2 to 8: not started.
+Seen in the Phase 1 screenshots and kept for the Phase 8 accessibility pass:
+- `HomeListRow` (also V1's Lists): at the largest text size the count sits beside the name and splits words ("Grocerie s"). It should move under the name at accessibility sizes, in every style and on Android.
+- `chevron.right` doesn't mirror in right-to-left; `chevron.forward` does. The app is English only today.
+
+Found on `main` too: with Native in dark mode, iOS 27's glass bars draw our icons black on black (`AppStyledModifier`). Fix written on this branch, being tested.
+
+Phases 2 to 8: servers and rules under way (the table above). No screens yet except projects on iOS.
