@@ -90,7 +90,7 @@ internal fun FileByHandButton(
     }
 }
 
-/** iOS `FileByHandSheet` (ViewsSmartCapture.swift:285): a name, the list, and Save. */
+/** iOS `FileByHandSheet` (ViewsSmartCapture.swift:340): a name, the list, and Save. */
 @Composable
 internal fun FileByHandContent(
     itemId: UUID,
@@ -203,7 +203,7 @@ internal fun FileByHandContent(
             if (note) {
                 FormRow(FormRowPosition.of(count - 1, count)) {
                     BasicText(
-                        stringResource(R.string.by_hand_words_only),
+                        stringResource(if (draft?.hasWords == false) R.string.by_hand_name_only else R.string.by_hand_words_only),
                         Modifier.weight(1f),
                         style = appText(13f, colors.textSecondary),
                     )

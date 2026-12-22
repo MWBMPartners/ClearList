@@ -634,8 +634,6 @@ class StringResourcesTest {
          */
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
-                "by_hand_gone" to "iOS makes the item from a capture that has gone, which can file it twice (Android refuses)",
-                "by_hand_photo_unreadable" to "iOS drops a picture it couldn't convert; Android keeps the capture and says so",
                 "reminders_list_footer" to "the iPhone's sentence names the iPhone",
                 "purpose_note" to "the iPhone's sentence names the iPhone",
                 "purpose_note_shared" to "the iPhone's sentence names the iPhone",

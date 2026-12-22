@@ -23,13 +23,14 @@ import java.io.File
 import java.net.URI
 import java.util.UUID
 
-/** What the "File by Hand" sheet starts with. [fileIsDropped]: a file that isn't a picture, so only its words are kept. */
+/** What the "File by Hand" sheet starts with. [fileIsDropped]: a file that isn't a picture, so only its words are kept, if [hasWords]. */
 public data class FileByHandDraft(
     val itemId: UUID,
     val name: String,
     val lists: List<ClearList>,
     val listId: UUID?,
     val fileIsDropped: Boolean,
+    val hasWords: Boolean = true,
 )
 
 public enum class FileByHandOutcome {
@@ -58,11 +59,9 @@ public interface FileByHandActions {
 }
 
 /**
- * "File by Hand" (iOS `FileByHand`, ViewsSmartCapture.swift:285): an ordinary item made from a capture that never reached the
+ * "File by Hand" (iOS `FileByHand`, ViewsSmartCapture.swift:252): an ordinary item made from a capture that never reached the
  * server, which is then dropped from the outbox. All of it is on this phone, so it works offline; only the person's Save does it.
- *
- * Two things differ from iOS, both so that nothing is lost or made twice: the capture is looked up again at Save, and a picture
- * that can't be turned into the item's photo keeps the capture.
+ * The capture is looked up again at Save, and a picture that can't be turned into the item's photo keeps the capture.
  */
 public class FileByHand(
     private val outbox: InboxOutbox,
@@ -83,6 +82,7 @@ public class FileByHand(
         val item = waiting(itemId, account) ?: return null
         val open = openLists(account)
         val origin = Ids.parse(item.origin?.id.orEmpty())
+        val words = words(item)
         val from =
             open.firstOrNull { list ->
                 list.id == origin ||
@@ -90,10 +90,11 @@ public class FileByHand(
             }
         return FileByHandDraft(
             itemId = item.id,
-            name = suggestedName(item, words(item)),
+            name = suggestedName(item, words),
             lists = open,
             listId = (from ?: RecipeImport.primaryWritableList(open, settings[AppSetting.NATIVE_GROCERY_LIST_ID]))?.id,
             fileIsDropped = item.kind == InboxOutboxItem.Kind.FILE && !item.isPicture,
+            hasWords = words.isNotEmpty(),
         )
     }
 

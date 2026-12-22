@@ -120,6 +120,16 @@ class FileByHandTest {
         }
 
     @Test
+    fun `a file with no words read from it doesn't say they are kept`() =
+        runTest {
+            val phone = InboxPhone(this).also { it.seed() }
+            val source = folder.newFile("made-up.pdf").apply { writeBytes(byteArrayOf(9, 9, 9, 9)) }
+            val capture = outbox.enqueueFile(source, mimeType = "application/pdf", scope = ALICE, captureId = UUID.randomUUID())
+            val draft = subject(phone).draft(capture.id)!!
+            assertEquals(listOf(true, false), listOf(draft.fileIsDropped, draft.hasWords))
+        }
+
+    @Test
     fun `a picture becomes the item's photo, and one that can't be read keeps the capture`() =
         runTest {
             val phone = InboxPhone(this).also { it.seed() }
