@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import Observation
 
 nonisolated enum AttentionInvites {
     /// A link runs out "soon" within this.
@@ -62,5 +63,32 @@ nonisolated enum DismissedInvites {
 
     static func add(_ id: String, in defaults: UserDefaults = .standard) {
         defaults.set(all(in: defaults).union([id]).sorted(), forKey: key)
+    }
+}
+
+/// What the Groups tab's Invitations holds: the links last read, and those dismissed. Android: `InvitationsViewModel`.
+@MainActor @Observable
+final class AttentionInvitesModel {
+    private(set) var links: [AttentionInvites.Link] = []
+    private(set) var dismissed: Set<String>
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        dismissed = DismissedInvites.all(in: defaults)
+    }
+
+    /// Asks for the links again. Offline, signed out or refused, nothing is said about links.
+    func refresh(_ read: () async throws -> [AttentionInvites.Link]) async {
+        links = (try? await read()) ?? []
+    }
+
+    func rows(opened: Bool, now: Int) -> [AttentionInvites.Row] {
+        AttentionInvites.rows(opened: opened, links: links, dismissed: dismissed, now: now)
+    }
+
+    func dismiss(_ id: String) {
+        DismissedInvites.add(id, in: defaults)
+        dismissed = DismissedInvites.all(in: defaults)
     }
 }

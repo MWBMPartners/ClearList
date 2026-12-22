@@ -24,15 +24,13 @@ struct InvitationsSection: View {
     @Environment(\.modelContext) private var modelContext
     @ObservedObject private var engine = SharedListSyncEngine.shared
     @ObservedObject private var supabase = SupabaseManager.shared
-    @State private var links: [AttentionInvites.Link] = []
-    @State private var dismissed = DismissedInvites.all()
+    @State private var model = AttentionInvitesModel()
     @State private var sharing: ClearList?
     /// Raised when the share sheet closes: a new link may have replaced an old one.
     @State private var asked = 0
 
     private var rows: [AttentionInvites.Row] {
-        AttentionInvites.rows(opened: opened, links: links, dismissed: dismissed,
-                              now: Int(Date().timeIntervalSince1970))
+        model.rows(opened: opened, now: Int(Date().timeIntervalSince1970))
     }
 
     private func list(_ row: AttentionInvites.Row) -> ClearList? {
@@ -58,8 +56,7 @@ struct InvitationsSection: View {
         .frame(maxWidth: .infinity)
         .padding(.bottom, rows.isEmpty ? -gap : 0)
         .task(id: [lists.map(\.id.uuidString).sorted().joined(), "\(asked)", "\(supabase.isAuthenticated)"]) {
-            // Offline or signed out: nothing is said about links.
-            links = (try? await engine.inviteLinks(for: lists)) ?? []
+            await model.refresh { try await engine.inviteLinks(for: lists) }
         }
         .sheet(item: $sharing, onDismiss: { asked += 1 }) { ShareListSheet(list: $0) }
     }
@@ -94,8 +91,7 @@ struct InvitationsSection: View {
             .accessibilityIdentifier("groups-invitation-\(key)")
             Button {
                 if let id = row.inviteID {
-                    DismissedInvites.add(id)
-                    dismissed = DismissedInvites.all()
+                    model.dismiss(id)
                 } else {
                     onForgetInvitation()
                 }
