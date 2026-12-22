@@ -24,7 +24,7 @@ import java.util.UUID
  * The part of "Download My Data" that only this device holds (ClearList V2 G12; iOS `DeviceExport`, ServicesDeviceExport.swift):
  * the server's export has the rows it stores, but not the recipe library with its favourites, tags and notes, a personal
  * project's links, or anything on a list that was never uploaded. Recipes, projects with their tasks and links, planned meals,
- * what meal plans put on shopping lists and stay drafts, under iOS's keys. No other person's name is in it.
+ * what meal plans put on shopping lists, stay drafts, item details and what lists are for, under iOS's keys. No other person's name is in it.
  */
 public class DeviceExport(
     private val lists: SharedListStore,
@@ -44,6 +44,8 @@ public class DeviceExport(
         val meals = ArrayList<JsonElement>()
         val shopping = ArrayList<JsonElement>()
         val stays = ArrayList<JsonElement>()
+        val details = ArrayList<JsonElement>()
+        val purposes = ArrayList<JsonElement>()
         for (list in visible) {
             val items = lists.items(list.id, scope).sortedWith(compareBy({ it.sortOrder }, { it.id.toString() }))
             if (list.isProject || list.wasProject) {
@@ -66,6 +68,16 @@ public class DeviceExport(
                 // "" is one taken away, which the next backup clears.
                 item.mealJson?.takeIf { it.isNotEmpty() }?.let { meals += row("meal", it) }
                 item.mealShoppingJson?.takeIf { it.isNotEmpty() }?.let { shopping += row("record", it) }
+                // All of them: where a photo was taken is only here.
+                item.factsJson?.takeIf { it.isNotEmpty() }?.let { details += row("facts", it) }
+            }
+            list.purpose?.takeIf { it.isNotEmpty() }?.let { purpose ->
+                purposes +=
+                    buildJsonObject {
+                        put("list_id", id(list.id))
+                        put("list", list.name)
+                        put("purpose", purpose)
+                    }
             }
             list.stayDraftJson?.takeIf { it.isNotEmpty() }?.let { draft ->
                 stays +=
@@ -85,6 +97,8 @@ public class DeviceExport(
                 put("planned_meals", JsonArray(meals))
                 put("shopping_records", JsonArray(shopping))
                 put("stay_drafts", JsonArray(stays))
+                put("item_details", JsonArray(details))
+                put("list_purposes", JsonArray(purposes))
             }
         return PRETTY.encodeToString(JsonObject.serializer(), document).toByteArray(Charsets.UTF_8)
     }

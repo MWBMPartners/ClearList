@@ -179,6 +179,11 @@ public data class SyncedListMetadata(
     val project: SyncedProject? = null,
     /** Empty for a list that is no trip. Journals written before the trip hub decode it as empty. */
     val trip: SyncedTrip = SyncedTrip(),
+    /**
+     * What the list is for (20270101100000). "" is none; null when the server doesn't say or the device never had one,
+     * which is never a reason to clear what the other holds (iOS `SyncedListMetadata.purpose`).
+     */
+    val purpose: String? = null,
 ) {
     // Structure (M5; ServicesListMetadataJournal.swift:77-127)
 
@@ -303,7 +308,8 @@ public data class SyncedListMetadata(
     ): SyncedListMetadata {
         // A server that says nothing about the project leaves the device's.
         val project = mergedProject(local, baseline)
-        baseline ?: return copy(project = project)
+        baseline ?: return copy(project = project, purpose = purpose ?: local.purpose)
+        val purposeEdited = local.purpose.orEmpty() != baseline.purpose.orEmpty()
         // Any local change to a group keeps all of its local fields, so a concurrent text edit and place pick (or start
         // and end) can't mix into a mismatched pair.
         val datesEdited = local.eventAt != baseline.eventAt || local.eventEndAt != baseline.eventEndAt
@@ -319,6 +325,7 @@ public data class SyncedListMetadata(
             place = if (placeEdited) local.place else place,
             project = project,
             trip = trip.merging(local.trip, baseline.trip),
+            purpose = if (purposeEdited) local.purpose else purpose ?: local.purpose,
         ).let {
             // The structure group as a whole (M5 §4.8; ServicesListMetadataJournal.swift:183-185): only the owner's copy
             // ever has a local change to keep; members pass a local copy that already took the server's shape.
@@ -395,6 +402,9 @@ public data class SyncedListMetadata(
                     }
                 }
                 putAll(trip.changes(since?.trip ?: SyncedTrip()))
+                if (purpose != null && purpose != since?.purpose.orEmpty() && UniversalColumns.live) {
+                    put("purpose", if (purpose.isEmpty()) JsonNull else JsonPrimitive(purpose))
+                }
             },
         )
 
@@ -431,6 +441,7 @@ public data class SyncedListMetadata(
                 projectBudgetCurrency = if (project != null) project.budgetCurrency else list.projectBudgetCurrency,
             ).let(::applyStructure)
             .let { if (layout == TripLayout.ITINERARY) trip.applyTo(it) else it }
+            .let { if (purpose != null && it.purpose.orEmpty() != purpose) it.copy(purpose = purpose) else it }
 
     public companion object {
         /** The structure columns a patch carries (`patchListMetadataRow` asks for the stored shape back). */
@@ -464,6 +475,7 @@ public data class SyncedListMetadata(
                         null
                     },
                 trip = if (list.layout == TripLayout.ITINERARY) SyncedTrip.of(list) else SyncedTrip(),
+                purpose = ItemFactsWire.purpose(list.purpose),
             )
         }
 
@@ -511,6 +523,7 @@ public data class SyncedListMetadata(
                                     remote.projectBudgetCurrency,
                                 ).copy(lacksDraft = !remote.sendsStayDraft)
                     },
+                purpose = if (remote.sendsPurpose) remote.purposeColumn.orEmpty() else null,
             )
         }
 

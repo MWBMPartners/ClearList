@@ -83,6 +83,8 @@ public data class SyncedItemFields(
     val mealShopping: String? = null,
     /** A booking's cancel-by date (20261228100000), one text that merges whole. Null in journals written before it. */
     val cancelBy: String? = null,
+    /** An item's details (20270101100000), one JSON value that merges whole ([ItemFactsWire.shared]). */
+    val facts: String? = null,
 ) {
     /**
      * Remote state with every field the user changed locally since [base] kept.
@@ -111,6 +113,7 @@ public data class SyncedItemFields(
                 meal = if (local.meal != base.meal) local.meal else meal,
                 mealShopping = if (local.mealShopping != base.mealShopping) local.mealShopping else mealShopping,
                 cancelBy = if (local.cancelBy != base.cancelBy) local.cancelBy else cancelBy,
+                facts = if (local.facts != base.facts) local.facts else facts,
             )
         // Checked state, who and when travel together, so a local re-attribution is carried forward too.
         val localCheckEdit = local.isChecked != base.isChecked || local.checkedBy != base.checkedBy || local.checkedAt != base.checkedAt
@@ -260,6 +263,7 @@ public data class SyncedItemFields(
                 if (meal != null) put("meal", JsonPrimitive(meal))
                 if (mealShopping != null) put("meal_shopping", JsonPrimitive(mealShopping))
                 if (cancelBy != null) put("cancel_by", JsonPrimitive(cancelBy))
+                facts?.let { put("facts", ItemFactsWire.column(it)) }
             },
         )
 
@@ -316,6 +320,8 @@ public data class SyncedItemFields(
                 if (meal != base.meal) put("meal", text(meal))
                 if (mealShopping != base.mealShopping) put("meal_shopping", text(mealShopping))
                 if (cancelBy != base.cancelBy) put("cancel_by", text(cancelBy))
+                // Never while the server has no column: a journal from before a restart must not clear it.
+                if (facts != base.facts && UniversalColumns.live) put("facts", facts?.let(ItemFactsWire::column) ?: JsonNull)
             },
         )
     }
@@ -377,6 +383,13 @@ public data class SyncedItemFields(
                     mealShopping
                 },
             cancelByText = if (ServerBounds.cancelBy(item.cancelByText) == cancelBy) item.cancelByText else cancelBy,
+            // Likewise; this device's photo position and capture stay with the server's value.
+            factsJson =
+                if (ItemFactsWire.shared(item.factsJson) == facts) {
+                    item.factsJson
+                } else {
+                    facts?.let { ItemFactsWire.keepingLocal(it, item.factsJson) }
+                },
         )
 
     public companion object {
@@ -387,7 +400,7 @@ public data class SyncedItemFields(
          * unset: those rows have the same ids, so a value cleared after a backup must be cleared on the server before the
          * list is shared, or the next pull brings it back. A server without a column answers PGRST204 to every such row,
          * so a column joins this list only once its migration is live or ROLLOUT requires it before the apps ship. `meal`,
-         * `meal_shopping` (20261226100000) and `cancel_by` (20261228100000) aren't in it: V1 must back up to a server without
+         * `meal_shopping` (20261226100000), `cancel_by` (20261228100000) and `facts` (20270101100000) aren't in it: V1 must back up to a server without
          * them, so `SupabaseRows.item` names them only for an item that had one.
          */
         public val OPTIONAL_COLUMNS: List<String> =
@@ -456,6 +469,7 @@ public data class SyncedItemFields(
                     meal = ServerBounds.stored(item.mealJson, ServerBounds.MEAL_LENGTH),
                     mealShopping = ServerBounds.stored(item.mealShoppingJson, ServerBounds.MEAL_SHOPPING_LENGTH),
                     cancelBy = ServerBounds.cancelBy(item.cancelByText),
+                    facts = ItemFactsWire.shared(item.factsJson),
                 )
             }.withLinkPrice(item.linkPrice?.let { ServerBounds.linkPrice(it.amountMinor, it.currency, it.at, it.key) })
 
@@ -503,6 +517,8 @@ public data class SyncedItemFields(
                     meal = ServerBounds.stored(remote.meal, ServerBounds.MEAL_LENGTH),
                     mealShopping = ServerBounds.stored(remote.mealShopping, ServerBounds.MEAL_SHOPPING_LENGTH),
                     cancelBy = ServerBounds.cancelBy(remote.cancelBy),
+                    // A realtime row can leave out a long value that didn't change: not sent is never "taken away".
+                    facts = if (remote.sendsFacts) ItemFactsWire.text(remote.facts) else ItemFactsWire.shared(fallback.factsJson),
                 )
             }.withLinkPrice(
                 // Re-bounded, so another writer's value can't look like a local edit (M9e §3.1).

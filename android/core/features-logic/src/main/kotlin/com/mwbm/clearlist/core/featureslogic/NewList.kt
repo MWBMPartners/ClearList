@@ -33,6 +33,7 @@ public object ListTemplates {
                 listType = template.listType,
                 accentColorHex = template.accentColorHex,
                 budget = template.budget,
+                purpose = template.purpose,
                 createdAt = now,
                 updatedAt = now,
             )
@@ -57,6 +58,7 @@ public object ListTemplates {
                 accentColorHex = list.accentColorHex,
                 isTemplate = true,
                 budget = list.budget,
+                purpose = list.purpose,
                 createdAt = now,
                 updatedAt = now,
             )
