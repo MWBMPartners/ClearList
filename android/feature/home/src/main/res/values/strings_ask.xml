@@ -534,21 +534,21 @@
     <string name="ask_booking_note">note</string>
     <!-- ServicesAskBooking.swift:59 -->
     <string name="ask_booking_price">price</string>
-    <!-- ServicesAskBooking.swift, shown. OWNER REVIEW -->
+    <!-- ServicesAskBooking.swift:83. OWNER REVIEW -->
     <string name="ask_booking_link">link</string>
-    <!-- ServicesAskBooking.swift, shown. OWNER REVIEW -->
+    <!-- ServicesAskBooking.swift:84. OWNER REVIEW -->
     <string name="ask_booking_details">details</string>
-    <!-- ServicesAskBooking.swift, shown. OWNER REVIEW -->
+    <!-- ServicesAskBooking.swift:85. OWNER REVIEW -->
     <string name="ask_booking_times">date and time</string>
-    <!-- ServicesAskBooking.swift, shown. OWNER REVIEW -->
+    <!-- ServicesAskBooking.swift:86. OWNER REVIEW -->
     <string name="ask_booking_place">place</string>
-    <!-- ServicesAskBooking.swift, shown. OWNER REVIEW -->
+    <!-- ServicesAskBooking.swift:87. OWNER REVIEW -->
     <string name="ask_booking_cancel_by">cancel-by date</string>
-    <!-- ServicesAskBooking.swift, shown. OWNER REVIEW -->
+    <!-- ServicesAskBooking.swift:88. OWNER REVIEW -->
     <string name="ask_booking_reminder">reminder date</string>
-    <!-- ServicesAskBooking.swift, shown. OWNER REVIEW -->
+    <!-- ServicesAskBooking.swift:89. OWNER REVIEW -->
     <string name="ask_booking_recipe">recipe name</string>
-    <!-- ServicesAskBooking.swift, shown. OWNER REVIEW -->
+    <!-- ServicesAskBooking.swift:90. OWNER REVIEW -->
     <string name="ask_booking_person">name of who has it</string>
     <!-- ServicesAskBooking.swift:82 -->
     <string name="ask_booking_moved">Moved %1$s into %2$s</string>
