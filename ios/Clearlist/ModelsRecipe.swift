@@ -31,6 +31,12 @@ final class Recipe {
     /// The revision of the author's copy on the server this device last saw (`clearlist_save_recipe`,
     /// API_CONTRACT §16.3). Nil: never put on a shared project.
     var sharedRevision: Int? = nil
+    /// ClearList V2's library, on the person's own devices and iCloud only, never sent to a plan's members: a favourite,
+    /// their tags (cuisine, category, anything) as a JSON array, and their notes. CloudKit: as above, with
+    /// `CD_isFavourite`, `CD_tagsJSON` and `CD_notes`.
+    var isFavourite: Bool = false
+    var tagsJSON: String? = nil
+    var notes: String? = nil
 
     /// The list this recipe was imported into. Nil for standalone/archived recipes, and for every recipe in V2's
     /// library (`RecipeLibrary.adopt`): a list takes its recipes with it when it is deleted.

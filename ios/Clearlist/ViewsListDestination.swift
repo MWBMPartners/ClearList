@@ -53,6 +53,8 @@ private struct ProjectDestination: View {
     var body: some View {
         if asList {
             ListDetailView(list: project)
+        } else if project.projectKind == .mealPlan {
+            MealPlanPage(plan: project, onOpen: onOpen)
         } else {
             ProjectPage(project: project, onOpen: onOpen)
         }
