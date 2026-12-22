@@ -85,6 +85,13 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
   const configured = deps.providers !== null && deps.approvalKey.length >= 32;
   const nowS = () => deps.now() / 1000;
 
+  /** A count of what was done with a proposal, for the operator's figures: no person, and it never fails the request. */
+  const count = async (event: "edited" | "approved" | "undone") => {
+    try {
+      await ledgerOver(service).measure({ purpose: PURPOSE, model: PURPOSES[PURPOSE].models[0], event });
+    } catch { /* the figures never fail a request */ }
+  };
+
   async function statusOf(user: string): Promise<Status> {
     const s = await service("clearlist_ai_feature_status", { p_user: user, p_feature: FEATURE });
     if (!isObject(s) || typeof s.available !== "boolean" || typeof s.consent !== "boolean" || typeof s.consent_version !== "number" || typeof s.rate_limited !== "boolean") throw new Error("Invalid status");
@@ -138,6 +145,7 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     if (!sent || !sent.needsApproval || !step || typeof body.timeZone !== "string") return invalid();
     const proposal = await asItStands(person, sent, body.timeZone);
     if (!proposal) return notFound();
+    await count("edited");
     return json({ v: 1, proposal, approval: await approvalToken(proposal, step, nowS(), deps.approvalKey) });
   }
 
@@ -155,12 +163,14 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
       const r = await person("clearlist_assistant_apply", { p_action: p.action, p_target: p.target.id, p_revision: p.target.revision, p_params: params, p_key: key, p_zone: body.timeZone });
       if (!isObject(r) || !OUTCOMES.has(r.state as string)) throw new Error("Invalid outcome");
       const undo = r.undo === null ? null : await undoToken({ action: p.action, target: p.target.id, undo: r.undo } as Undo, user, nowS(), deps.approvalKey);
+      if (r.state === "done") await count("approved");
       return json({ v: 1, state: r.state, undo, key });
     }
     // The app's to do. Every shared record it names must still be there, at the revision shown, and nothing sent as private
     // may have become shared.
     const bounds = boundsOf(p), now = await current(person, bounds, body.timeZone);
     const state = now.includes(null) ? "not_found" : now.some((b, i) => b!.revision !== bounds[i].revision || b!.shared !== bounds[i].shared) ? "changed" : "device";
+    if (state === "device") await count("approved");
     return json({ v: 1, state, undo: null, key });
   }
 
@@ -170,6 +180,7 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     if (typeof u === "string") return fail(409, u === "expired" ? "undo_expired" : "undo_invalid", "This can't be undone here any more");
     const r = await person("clearlist_assistant_undo", { p_action: u.action, p_target: u.target, p_undo: u.undo });
     if (!isObject(r) || typeof r.state !== "string") throw new Error("Invalid outcome");
+    if (r.state === "undone" || r.state === "partly") await count("undone");
     return json({ v: 1, state: r.state, kept: r.kept });
   }
 

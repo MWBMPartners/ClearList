@@ -219,12 +219,24 @@ export async function ask(raw: unknown, scope: Scope, deps: GatewayDeps): Promis
     const reservation = await deps.ledger.reserve(scope.userId, policy.feature, request.commandId);
     if (!reservation.reserved || reservation.task_id === null) return done(no(refusedBy(reservation.reason), reservation.retry_after_s ?? null), purpose);
     if (reservation.existing) return done(no(reservation.state === "settled" ? "already_answered" : "in_progress"), purpose);
+    /** For the operator's figures: why it failed, more closely than the answer says, and whether a second model was asked. */
+    let why: string | null = null, asked = false;
     const outcome = await run(reservation.task_id, call, worst);
+    try {
+      await deps.ledger.measure({
+        purpose, model: call.model, event: "request", outcome: outcome.ok ? outcome.result.kind : why ?? outcome.error,
+        ms: Math.max(0, deps.now() - started), second: asked, proposals: outcome.ok ? outcome.result.proposals.filter((p) => p.needsApproval).length : 0,
+      });
+    } catch { /* the figures never fail a request, or change what was charged */ }
     return done(outcome, purpose);
 
     async function run(task: string, call: ModelCall, worst: number): Promise<GatewayOutcome> {
       // Whatever happens, the unit ends. If that write fails, it lapses in the database and its money stays held.
-      const release = async (reason: string, outcome: GatewayOutcome) => { await deps.ledger.release(task, reason).catch(() => undefined); return outcome; };
+      const release = async (reason: string, outcome: GatewayOutcome) => {
+        if (reason === "ledger_failed") why = reason;
+        await deps.ledger.release(task, reason).catch(() => undefined);
+        return outcome;
+      };
       const left = () => policy!.calls.deadlineMs - (deps.now() - started);
       /** One call, its cost recorded; or why it wasn't made. */
       const send = async (c: ModelCall, most: number): Promise<{ r: ModelResult } | { blocked: "ledger" | string | null }> => {
@@ -252,6 +264,7 @@ export async function ask(raw: unknown, scope: Scope, deps: GatewayDeps): Promis
         if ("blocked" in got) {
           if (got.blocked === "ledger") return release("ledger_failed", no("unavailable"));
           // A second call that no longer fits: the first one's failure is the answer.
+          why = failure?.error ?? null;
           return failure ? release("call_failed", failed(failure)) : release("not_allowed", no(refusedBy(got.blocked)));
         }
         const { r } = got;
@@ -270,6 +283,7 @@ export async function ask(raw: unknown, scope: Scope, deps: GatewayDeps): Promis
         if (calls >= own || left() - wait < policy!.calls.timeoutMs) break;
         await (deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms))))(wait);
       }
+      why = failure?.error ?? null;
       return release("call_failed", failed(failure));
 
       /** The stronger model's answer to the same request, once, when the first wasn't sure enough: null when the purpose has
@@ -281,6 +295,7 @@ export async function ask(raw: unknown, scope: Scope, deps: GatewayDeps): Promis
         const most = provider!.refusal(again) ? null : worstOf(again);
         if (most === null) return null;
         const got = await send(again, most);
+        asked = "r" in got;
         return "r" in got && got.r.ok && got.r.reply.stopReason !== "refusal" ? read(got.r) : null;
       }
     }
