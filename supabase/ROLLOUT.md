@@ -68,6 +68,10 @@
 > **`20261224100000_ai_gateway_ledger` is NOT applied to any database.** ClearList V2 phase 3 (branch `v2/gateway`, 22 December
 > 2026): the AI ledger takes a second feature, `assistant`, off and with limits of 0. See "AI gateway ledger" below.
 >
+> **`20261225100000_inbox_destinations` is NOT applied to any database.** ClearList V2 phase 4 (branch `v2/inbox-destinations`,
+> 22 December 2026): choosing where a captured item is saved, behind a new inbox flag `destinations` (seeded off). See
+> "Smart Inbox destinations" below.
+>
 > **`20261227100000_assistant_records` is NOT applied to any database, and the Edge function `assistant` is NOT deployed.**
 > ClearList V2 step P5-1 (branch `v2/ask-server`, 22 December 2026): Ask ClearList's server half, off. See "Ask ClearList"
 > below.
@@ -288,7 +292,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has fifty-six files and no table
+Pending migrations go out in two pushes. Step A has sixty files and no table
 drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
 `20261217120000_membership_succession` (17 December).
@@ -317,8 +321,9 @@ and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_liv
 `20261220100100_join_codes` (see "Live Activities and join codes"), nor the fifty-sixth,
 `20261221100000_inbox_smart_lanes` (see "Smart Inbox task-based lanes"), the fifty-seventh,
 `20261223100000_projects` (see "Projects"), the fifty-eighth, `20261224100000_ai_gateway_ledger` (see "AI gateway ledger"),
-and the fifty-ninth, `20261227100000_assistant_records` (see "Ask ClearList").
-Step B, the one destructive file, waits for the legacy-table export. Fifty step A files sort after the drop
+the fifty-ninth, `20261225100000_inbox_destinations` (see "Smart Inbox destinations"), and the sixtieth,
+`20261227100000_assistant_records` (see "Ask ClearList").
+Step B, the one destructive file, waits for the legacy-table export. Fifty-one step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -330,6 +335,7 @@ Step B, the one destructive file, waits for the legacy-table export. Fifty step 
 `20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
 `20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`, `20261219100000`,
 `20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`, `20261223100000`, `20261224100000`,
+`20261225100000`,
 `20261227100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -358,11 +364,11 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 20 December 2026 every file but the last four is live, so the
-# dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects, 20261224100000_ai_gateway_ledger and
-# 20261227100000_assistant_records (push projects and the gateway ledger one at a time, with the saves of "Undoing the two
-# V2 migrations" before each; NOT applied; see "Smart Inbox task-based lanes", "Projects", "AI gateway ledger" and
-# "Ask ClearList").
+# Expected: these files in this order. Since 20 December 2026 every file but the last five is live, so the
+# dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects, 20261224100000_ai_gateway_ledger,
+# 20261225100000_inbox_destinations and 20261227100000_assistant_records (push projects and the gateway ledger one at a
+# time, with the saves of "Undoing the two V2 migrations" before each; NOT applied; see "Smart Inbox task-based lanes",
+# "Projects", "AI gateway ledger", "Smart Inbox destinations" and "Ask ClearList").
 # Earlier: all but the last twenty-two were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
@@ -437,6 +443,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261221100000_inbox_smart_lanes
 #   20261223100000_projects
 #   20261224100000_ai_gateway_ledger
+#   20261225100000_inbox_destinations
 #   20261227100000_assistant_records
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
@@ -2700,6 +2707,52 @@ After apply: `select feature, monthly_tasks, daily_cap_pence from clearlist_ai_f
 Rollback: "Undoing the two V2 migrations" below, whose second step must run **before** this file is applied. Once the
 assistant has been used, don't undo it: turn it off with `select public.inbox_set_flag('purpose:assistant', 'off',
 '<operator>', '<reason>');`.
+
+## Smart Inbox destinations (`20261225100000_inbox_destinations`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 4 (branch
+`v2/inbox-destinations`; `docs/clearlist-v2/ARCHITECTURE.md` A10, `android/docs/API_CONTRACT.md` §15). It needs every inbox
+migration up to `20261221100000`, and `20261223100000_projects`. Step A: non-destructive; no existing row changes.
+
+What applying it does:
+
+- Adds the flag `destinations`, off.
+- Creates `inbox_import_details`, `inbox_destinations` and `inbox_autonomy`, closed to clients, seven client RPCs and two for the
+  worker. `inbox_actions` and what released apps read of it don't change.
+- Replaces three functions with one added condition each: `inbox_claim_apply` (never gives another device an item whose
+  destination was chosen), `inbox_rule_evidence_hook` (a chosen item teaches the rules nothing) and `inbox_hold_auto_file`
+  (holds more back; never less). With no choice, no level set and the flag off, all three answer as before.
+- Edits `clearlist_inbox_export` in place. It stops with an error if the text it looks for is gone. **A later migration that
+  writes any of these four functions out again must keep the additions.**
+
+Order of release:
+
+1. The migration. Released apps and the running worker carry on.
+2. Deploy `inbox-worker`. With the flag off it reads and sends exactly what it did (`ai-inbox-wire.test.mjs`). It can also be
+   deployed before the migration: the flag is then absent, which is off.
+3. The app builds that call `inbox_state_v2`. While `destinations` is false they use the older flow.
+4. The flag, for the beta first: `select public.inbox_set_flag('destinations', 'beta', '<operator>', 'p4');`, then `'on'`.
+
+**What the flag changes for someone still on a released app:** where filing by itself is on for them, a booking no longer makes a
+new trip, and an update or cancellation is no longer applied, without asking. Both wait in review like any
+other item. Items with no obvious type may also be read in one AI call instead of two, when they come from a known
+provider's site or mention an appointment or a table booking.
+
+After apply: `select state from clearlist_inbox_flags where key = 'destinations';` answers `off`;
+`select has_table_privilege('authenticated', 'public.inbox_destinations', 'select');` answers false; anon calls to
+`inbox_choose` answer 401 `42501`.
+
+Watch, with the flag on: `select event, count(*) from inbox_events where event in ('action.destination', 'action.asked_again')
+group by 1;`, and `details_unavailable` in the worker's log (the item is still filed or reviewed as usual, without its type).
+
+Rollback: turn the flag off. New choices are refused and apps go back to the older flow; a choice already being filed can still
+be finished. **Keep the migration and keep `inbox_claim_apply` as replaced while any chosen action is `applying`**: the older one
+would let a released app file it as a new trip after 24 hours. To check: `select count(*) from inbox_actions a join
+inbox_destinations d on d.action_id = a.id where a.state = 'applying' and d.released_at is null;`. The previous `inbox-worker`
+can be redeployed at any time.
+
+Evidence: `supabase/tests/inbox-v1-wire.test.mjs` (a released app's answers, recorded before this change),
+`inbox-destinations.test.mjs`, `inbox-item-type.test.mjs`.
 
 ## Ask ClearList (`20261227100000_assistant_records`, Edge function `assistant`)
 

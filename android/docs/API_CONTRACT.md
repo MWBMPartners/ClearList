@@ -3121,6 +3121,116 @@ Next step, progress, who has what, and the budget are pure functions of what the
 
 ---
 
+## 15. Smart Inbox: choosing a destination (ClearList V2; migration `20261225100000`, NOT applied to any database)
+
+For apps that let the person choose where a captured item is saved. Released apps keep the contract in
+`docs/universal-inbox/CONTRACT.md`: `inbox_state` and the four writers answer what they always did, byte for byte
+(`supabase/tests/inbox-v1-wire.json`), whether the flag is on or off and whatever a newer app does beside them. Everything
+here waits for the server flag `destinations`. All calls are `POST /rest/v1/rpc/<name>` as the signed-in person.
+
+**The rule for the app:** use §15.1 instead of `inbox_state`, and §15.2 instead of `inbox_decide('confirm'|'correct')` +
+`inbox_claim_apply`, for actions that take a destination. `dismiss`, `needs_review`, `inbox_undo`, and every call for
+`trip.update_plans`, `trip.cancel_plans`, `receipt.refund` and `bill.draft_split` stay as they are. Undo is always
+`inbox_undo`.
+
+### 15.1 `inbox_state_v2(p_since text = null, p_limit int = 100, p_contract int = 2) → json`
+
+Send the highest contract the app reads. The answer is `inbox_state`'s, with `v: 2` (never above what was asked),
+`destinations` (whether choosing is available to this person now) and these additions. If `destinations` is false, use the
+older flow. A server without the migration answers `404 PGRST202`: use `inbox_state`.
+
+On each **import**:
+
+```json
+{"details": {"type": "event", "subtype": "concert", "provider": "ticketmaster", "provider_claimed": false, "cancels": false,
+   "cancel_by": "2027-03-01 18:00 Europe/London", "cancel_by_zone_assumed": true, "sent_at": "2026-12-01T10:15:00+00:00",
+   "shape": {"input": {}, "result": {}}, "facts": [{}]},
+ "booking": {"entity": "<uuid>", "import_id": "<uuid>", "action_id": "<uuid>", "origin_action": "<uuid>", "sent_at": null,
+   "captured_at": "…", "plans": [{"plan": "<uuid>", "cancelled": false, "said": {}}]}}
+```
+
+| Field | Meaning |
+|---|---|
+| `details` | null for an item read before the flag was on: treat it as `notSure` |
+| `type` | `travel`, `event`, `appointment`, `shopping`, `receipt`, `recipe`, `link`, `document`, `notSure` (the apps' `DestinationItemType`) |
+| `subtype` | null, or `flight`, `train`, `coach`, `ferry`, `hotel`, `carHire`, `concert`, `theatre`, `sport`, `cinema`, `restaurant`, `appointment`, `delivery`, `other`, `invoice`, `place`. Read an unknown one as none |
+| `provider`, `provider_claimed` | a code from the server's table. `claimed`: only a "From:" line says so, which anyone can write. Say "says it is from", never "from" |
+| `cancel_by`, `sent_at` | only when the source states it. `cancel_by_zone_assumed`: no zone was printed, so say the time is taken as local |
+| `shape.input` | `BookingShape`'s input without `trips`. **Run the app's own engine on it with all the person's trips**: the server sees shared ones only |
+| `shape.result` | the server's answer with those shared trips. Use it only if the app can't run its own |
+| `facts` | one `BookingFacts` per booking read, with `plan`, the id it would be filed under |
+| `booking` | what the last confirmation **the person filed** for this booking said; null if none. `said` has `BookingFacts`' names, without zones (`BookingChange` accepts a missing zone). When `sent_at` is null use `captured_at` |
+
+After an item's text is deleted (retention), `shape` is null and `facts` is empty; the rest stays.
+
+On each **action**:
+
+| Field | Meaning |
+|---|---|
+| `apply` | `{kind, payload}`: **what to file.** `kind` is the action's own, or `event.create`, whose payload is `{new_ids: {events: [uuid]}, events: [plan]}`, one id per event, each event shaped as a plan. The action's own `kind` stays `trip.add_plans` |
+| `destination` | null until chosen; then `{calendar, kind, id, shared, checked, calendar_outcome, calendar_at}`. `checked: false`: the server doesn't know this id, so the app checks it |
+| `asked_again` | null, or the choice that was handed back: `{calendar, kind, id, reason, at}`, `reason` one of `gone`, `archived`, `view_only`, `wrong_kind`, `cancelled`, `failed`. Say why and ask |
+| `undo` | null until filed; then `{records, calendar_stays}`. `calendar_stays`: say that an entry may still be in the phone's calendar and that ClearList can't remove it |
+
+An action that is `applying` or `applied` with a `destination` must never go down the older filing path.
+
+### 15.2 `inbox_choose(p_action uuid, p_version int, p_device uuid, p_destination json, p_payload json = null) → json`
+
+The person's choice. In one step it checks the target, stores the choice, confirms the action (or corrects it with
+`p_payload`, in the shape of `apply.payload`) and claims it for this device for 24 hours.
+
+`p_destination` is `{"calendar": bool, "kind": "list"|"group"|"project"|"trip"|"newTrip"|null, "id": uuid|null}`: the calendar,
+one place in ClearList, or both. `id` goes with every kind but `newTrip`. Any other key is refused; never send a name.
+`calendar` and `newTrip` are for `trip.add_plans` actions only.
+
+- Answers `{action, import, unresolved}`, shaped as in 15.1. File `action.apply` at `action.destination`, under the ids given,
+  then call 15.4.
+- **A new trip is made only for `newTrip`.** Preselecting it is a suggestion; the tap is the person's.
+- The same call again from the same device is safe and answers the action as it is now.
+- **Online only.** Don't queue a choice; queue the acknowledgement.
+
+### 15.3 `inbox_resume(p_action, p_device)` and `inbox_release(p_action, p_device, p_reason)`
+
+- **`inbox_resume`**: call it before filing a choice left over from an earlier launch, on this device or (after the 24 hours)
+  another. The target is checked again. If it can't be saved to, the answer is the action back in `proposed` with
+  `asked_again` set, not an error. Before adding anything, look for the records by id: another device may have added them.
+- **`inbox_release`**: this device can't file it (`reason` as in `asked_again`). The item goes back to be asked.
+
+### 15.4 `inbox_ack_choice(p_action uuid, p_device uuid, p_applied json = null, p_calendar text = null) → json`
+
+`p_applied` is `{id: fingerprint}`, as for `inbox_ack_applied`; for `event.create` the ids are the events'. A trip id is refused
+unless `newTrip` was chosen. `p_calendar`, only when the calendar was chosen:
+
+| Value | Send it when |
+|---|---|
+| `saved`, `cancelled` | iOS: what `EKEventEditViewController` reported |
+| `opened` | Android: the calendar was opened. That is all it knows |
+
+- The calendar alone needs `p_calendar`. `cancelled` then files nothing and asks again. With a list too, the list is filed.
+- The outcome may come in a second call, after the records. It only becomes surer: `cancelled`, `opened`, `saved`.
+- Queue it when offline and send it whenever the app is back; a repeat is safe. `invalid_state` means the item was decided
+  again meanwhile: drop the call and leave the records alone.
+
+### 15.5 `inbox_autonomy() → json` and `inbox_set_autonomy(p_type text, p_level text) → json`
+
+Both answer `[{type, level, can_file}]` for all nine types. `level` is null (not set: today's behaviour), `ask` (always ask, with
+nothing preselected), `suggest` (one tap accepts) or `auto`. `auto` only where `can_file` is true: `travel`, `receipt`,
+`recipe`. **`auto` turns nothing on**: `inbox_settings.auto_file` and every other gate still decide, so say so beside it.
+`ask` and `suggest` hold back an item that would have filed by itself; the app does the rest. Null resets.
+
+### 15.6 Refusals
+
+Those of the older device RPCs (`docs/universal-inbox/CONTRACT.md`), and:
+
+| Code | `hint` | When |
+|---|---|---|
+| `P0001` | `unavailable` | choosing is off for this person. A choice already being filed can still finish |
+| `P0001` | `destination_unavailable` | the target can't be saved to now; `details` is `{"reason": "gone"\|"archived"\|"view_only"\|"wrong_kind"}`. Nothing changed: ask again. `gone` covers deleted and no longer shared, on purpose |
+| `P0001` | `not_chosen` | the action has no choice being filed; `details.state` says where it is |
+| `P0001` | `claimed` | also an older call on a chosen action, from another device |
+
+---
+
 ## 17. Ask ClearList (ClearList V2; Edge function `assistant`, migration `20261227100000`; NOT deployed, NOT applied)
 
 `POST /functions/v1/assistant`, `Authorization: Bearer <session>`, one JSON object of at most 262,144 bytes. Unknown keys are refused at every level. Source: `supabase/functions/assistant/`, `supabase/functions/_shared/ai/`. Only a question that `NativeCommand` didn't understand comes here.
