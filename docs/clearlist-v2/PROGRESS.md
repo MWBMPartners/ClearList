@@ -7,16 +7,18 @@
 
 | Package | State |
 | --- | --- |
-| U1 Server and contract | Running: `v2/uni-server`. The details format is API_CONTRACT §19 |
+| U1 Server and contract | Merged; security review's faults fixed. The details format is API_CONTRACT §19 |
 | U7 Open-ended holdout | Merged 22 Dec, 12:25: 120 development and 310 held-out captures, scorer and guard; 45 of 45 evaluation tests. No adapter to the real reading yet (U8), so nothing is measured |
-| U2 Shared rules | Running: `v2/uni-rules` |
-| U3 iPhone details and capture | Running: `v2/uni-ios` |
-| U9 Image test with the real AI | Images and account running: `v2/uni-images`. The live run waits for U1 to U4 and for a sign-in or key on this Mac (B1) |
+| U2 Shared rules | Merged; list ranking being reworked after the first real run: `v2/uni-rules` |
+| U3 iPhone details and capture | Written, in its last tests: `v2/uni-ios` |
+| U9 Image test with the real AI | **First real run, 22 Dec, 13:55** (327 tuning pictures, Haiku, 19p, no errors): read correctly 74%, right list first 50%, dates 56%, nothing filed by itself, no hidden instruction obeyed, 1 personal number sent (must be 0). Causes and general fixes: reading in `v2/reading-gaps`, list choosing in `v2/uni-rules`. Then a second run, fresh pictures, 25 through the app, and the 328 hidden pictures once. Spent 21p of £2. Results: `~/ExternalDev/ClearList-builds/v2/live/` |
 | U4 to U6 iPhone, UA Android, U8 review | After U1 to U3 |
 
 **The owner, 22 Dec, 12:15:** an item's page must adapt and make room for whatever a screenshot holds, clearly laid out; details exist only where they are needed and can be added by hand or by the Smart Inbox. Decided in A12 ("The item's page makes room"), built in U1 to U3 and UA.
 
 **Screenshot tour (22 Dec, 12:20):** `V2StyleTourUITests` takes one sheet a page: five styles in light and dark, the largest text and right to left; about 35 minutes for all 43 pages. Three pages run and looked at: Home, project, Travellers and Budget. They match their styles; two faults found and fixed (small print drawn as body text on 31 V2 footers, Home's cards cutting the largest text). The other 40 wait for the final run.
+
+**Merged and tested (22 Dec, 13:55):** all 2,375 server tests pass on the merged code. Merged Android: 1,265 core tests, one updated for the iPhone's new address form and rerun; the booking review fixes are in.
 
 **LIVE AND TEMPORARY since 13:30 on 22 December: the function `ai-test-relay`** in the live Supabase project (approved by the owner; it stops working by itself at 13:30 on 23 December). Deployed from `~/ClearList-uni-live` at `31e879c2d`; nothing else in the project changed. **To delete it:** `supabase functions delete ai-test-relay --project-ref awflqeelefizohkgcopn`, then `node supabase/eval/live/relay-build.mjs --off` in that folder, then check `supabase functions list`. First real answers from Haiku: 6 samples, no errors, £0.0029 of the £2.
 

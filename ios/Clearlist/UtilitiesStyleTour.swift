@@ -179,6 +179,10 @@ private struct StyleTourHost: View {
         case "booking-change": sheet { if let request = s.bookingChange { BookingChangeSheet(request: request) } }
         case "booking-rows": sheet { if let museum = s.museum { ItemDetailSheet(item: museum, accentColor: .teal) } }
 
+        case "item-details": sheet { if let boots = s.boots { ItemDetailSheet(item: boots, accentColor: .teal) } }
+        case "inbox-item": sheet { TourItemCard(kind: "item.save", target: s.boots) }
+        case "inbox-details": sheet { TourItemCard(kind: "item.set_details", target: s.boots) }
+
         default: Text("No tour page called \(key)")
         }
     }
@@ -201,6 +205,7 @@ private struct StyleTourHost: View {
         var trip: ClearList?
         var museum: ListItem?
         var bookingChange: BookingChangeRequest?
+        var boots: ListItem?
     }
 
     private static let parsed = ParsedRecipe(
@@ -264,6 +269,20 @@ private struct StyleTourHost: View {
                                        startZone: "Europe/London", costMinor: 2600, currency: "GBP"))
         }
 
+        // An item with details of several kinds, for its page and for a review of more of them.
+        let boots = ListItem(name: "Walking boots", emoji: "", category: .other, sortOrder: 90)
+        modelContext.insert(boots)
+        groceries.addItem(boots)
+        var facts = ItemFacts().setType("walking boots")
+        facts = facts.setField(label: "Size", value: .number("42", unit: nil)) ?? facts
+        facts = facts.setField(label: "Colour", value: .text("Forest green")) ?? facts
+        facts = facts.setField(label: "Waterproof", value: .flag(true)) ?? facts
+        facts = facts.setDate(role: .expires, when: .init(start: "2027-03-12")) ?? facts
+        facts = facts.addLink("https://www.example.com/boots") ?? facts
+        boots.setDetails(facts)
+        try? modelContext.save()
+        seeded.boots = boots
+
         // No session left over from an earlier launch; the cooking pages make their own.
         let engine = CookingEngine.shared
         engine.restore()
@@ -276,6 +295,38 @@ private struct StyleTourHost: View {
         if key == "cooking-stopped" { engine.notice = "This session ended on another phone." }
         if UITestInboxSeed.isActive { await InboxStore.shared.refresh() }
         return seeded
+    }
+}
+
+/// The Smart Inbox's card for a thing of any kind, over a made-up proposal.
+private struct TourItemCard: View {
+    let kind: String
+    let target: ListItem?
+    @State private var working = false
+
+    private var action: InboxActionRow {
+        let save = kind == "item.save"
+        let new = #"{"id":"n1","label":"Sole","kind":"text","text":"Rubber","basis":"seen"}"#
+        let item = target?.id.uuidString.lowercased() ?? ""
+        let payload = InboxFacts.json(save
+            ? #"{"new_ids":{"item":"22222222-0000-4000-8000-0000000000f1"},"title":"Sage green tile","facts":{"v":1,"type":"ceramic tile sample","fields":[\#(new)]}}"#
+            : #"{"new_ids":{},"target":{"item":"\#(item)","checked":false},"parts":[{"part":"fields","new":\#(new)}]}"#) ?? .null
+        let id = UUID(uuidString: save ? "22222222-0000-4000-8000-000000000001" : "22222222-0000-4000-8000-000000000002")!
+        return InboxActionRow(id: id, importID: id, kind: kind, payload: payload, state: "proposed", version: 1)
+    }
+
+    var body: some View {
+        ScrollView {
+            Group {
+                if kind == "item.save" {
+                    InboxItemSaveCard(action: action, store: InboxStore.shared, working: $working, finished: { _ in }) { EmptyView() }
+                } else {
+                    InboxSetDetailsCard(action: action, store: InboxStore.shared, working: $working, finished: { _ in }) { EmptyView() }
+                }
+            }
+            .padding(16)
+        }
+        .styledCanvas()
     }
 }
 #endif

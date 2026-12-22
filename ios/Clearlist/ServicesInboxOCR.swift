@@ -36,11 +36,14 @@ nonisolated enum InboxOCR {
     static let timeout: TimeInterval = 20
 
     /// The sidecar for the file at `url`, or an empty result. Never throws; honours cancellation.
-    static func read(_ url: URL, mime: String, timeout: TimeInterval = InboxOCR.timeout) async -> InboxOCRResult {
+    /// `codes` (V2): the QR and bar codes on an image are added to its text, as text: nothing is ever opened.
+    static func read(_ url: URL, mime: String, timeout: TimeInterval = InboxOCR.timeout, codes: Bool = false) async -> InboxOCRResult {
         guard mime == "application/pdf" || mime.hasPrefix("image/") else { return InboxOCRResult() }
         return await withTaskGroup(of: InboxOCRResult?.self) { group in
             group.addTask {
-                mime == "application/pdf" ? await Self.readPDFWithScanFallback(url) : InboxOCRResult(text: await Self.recognize(imageAt: url))
+                if mime == "application/pdf" { return await Self.readPDFWithScanFallback(url) }
+                let text = await Self.recognize(imageAt: url)
+                return InboxOCRResult(text: codes ? Self.adding(codes: Self.codes(imageAt: url), to: text) : text)
             }
             group.addTask {
                 try? await Task.sleep(for: .seconds(timeout))
@@ -97,6 +100,39 @@ nonisolated enum InboxOCR {
     static func readPDF(_ url: URL) -> InboxOCRResult {
         let layer = InboxPDFTextLayer.read(url)
         return InboxOCRResult(text: layer.text, pages: layer.pages)
+    }
+
+    // MARK: Codes
+
+    /// At most this many codes, of at most this many characters each, are kept.
+    static let maxCodes = 5
+    static let maxCodeLength = 2_048
+
+    /// The payloads of the QR and bar codes in the image, read on the device.
+    static func codes(imageAt url: URL) -> [String] {
+        let request = VNDetectBarcodesRequest()
+        guard (try? VNImageRequestHandler(url: url, options: [:]).perform([request])) != nil else { return [] }
+        return (request.results ?? []).compactMap(\.payloadStringValue)
+    }
+
+    /// The text with a "Code:" line for each code worth keeping. A sign-in secret is never kept: a one-time password's
+    /// code is left out, and a Wi-Fi code loses its password; a web address is cleaned as every captured link is.
+    static func adding(codes: [String], to text: String?) -> String? {
+        var seen: Set<String> = []
+        let lines = codes.compactMap { code -> String? in
+            var code = code.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = code.lowercased()
+            if code.isEmpty || lower.hasPrefix("otpauth") { return nil }
+            if lower.hasPrefix("wifi:") {
+                code = code.replacingOccurrences(of: #"(?i)([:;])P:(\\.|[^;\\])*;"#, with: "$1", options: .regularExpression)
+            } else if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+                code = InboxURLSanitizer.clean(code)
+            }
+            code = String(code.prefix(maxCodeLength))
+            return seen.insert(code).inserted ? "Code: \(code)" : nil
+        }.prefix(maxCodes)
+        guard !lines.isEmpty else { return text }
+        return InboxTextSidecar.bounded((lines + [text ?? ""]).joined(separator: "\n"))
     }
 
     // MARK: Images

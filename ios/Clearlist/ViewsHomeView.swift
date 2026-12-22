@@ -1958,6 +1958,9 @@ struct CompactQuickAdd: View {
     var dictates = false
     /// Return after dictating; nil adds what was heard with `onAdd`.
     var onAddSpoken: ((String, ClearList) -> Bool)? = nil
+    /// V2's camera and add button; the screen attaches `smartCapture` with the same model. `capturesFor` is the origin.
+    var capture: InboxCaptureModel? = nil
+    var capturesFor: InboxOrigin? = nil
     /// Adds `name` to the list; false when nothing was added (the text stays).
     let onAdd: (String, ClearList) -> Bool
 
@@ -1990,6 +1993,7 @@ struct CompactQuickAdd: View {
             }
             HStack(spacing: 8) {
                 if dictates { DictationButton(text: $text, heard: $heard) }
+                if let capture { SmartCaptureButton(model: capture, origin: capturesFor) }
                 if let onAsk, !text.trimmingCharacters(in: .whitespaces).isEmpty {
                     Button {
                         guard onAsk(text) else { return }

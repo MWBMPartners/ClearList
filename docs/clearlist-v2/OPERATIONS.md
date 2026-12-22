@@ -89,11 +89,14 @@ Before V2 is turned on for anyone, deploy these from Development to Production i
 
 | Record type | Fields |
 | --- | --- |
-| `CD_ClearList` | `CD_projectType`, `CD_projectBudgetMinor`, `CD_projectBudgetCurrency`, `CD_projectLinksData` (with its `_ckAsset` field if the console shows one), `CD_travellers`, `CD_stayDraftJSON` |
-| `CD_ListItem` | `CD_mealJSON`, `CD_mealShoppingJSON`, `CD_cancelByText`, `CD_bookingSaidJSON` |
+| `CD_ClearList` | `CD_projectType`, `CD_projectBudgetMinor`, `CD_projectBudgetCurrency`, `CD_projectLinksData` (with its `_ckAsset` field if the console shows one), `CD_travellers`, `CD_stayDraftJSON`, `CD_purpose` |
+| `CD_ListItem` | `CD_mealJSON`, `CD_mealShoppingJSON`, `CD_cancelByText`, `CD_bookingSaidJSON`, `CD_factsJSON` |
 | `CD_Recipe` | `CD_documentJSON`, `CD_sharedRevision`, `CD_isFavourite`, `CD_tagsJSON`, `CD_notes` |
 
 A field exists in Development only after a debug build has saved a record that uses it. Repeat the list when a branch adds a stored field.
+
+## Before release: the temporary test function
+`ai-test-relay` must not be in the live project (`supabase functions list`), and `[functions.ai-test-relay]` must be gone from `supabase/config.toml`. Date deleted: not yet.
 
 ## One project for V1 and V2
 V2 uses V1's Supabase project, functions, secrets and Anthropic key (the owner, 22 December 2026). There is no separate project, so V2 has to be safe to add while V1 is in use:

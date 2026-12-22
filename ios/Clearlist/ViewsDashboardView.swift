@@ -40,6 +40,7 @@ struct DashboardView: View {
     @State private var refreshTask: Task<Void, Never>?
     @State private var quickAddListID: UUID?
     @State private var ask = AskHome()
+    @State private var capture = InboxCaptureModel()
     /// Observed so the screen hears of a sign-out or another account.
     @ObservedObject private var supabase = SupabaseManager.shared
     /// The list a refused command opens Share or Balances for.
@@ -172,7 +173,7 @@ struct DashboardView: View {
         let writable = writableLists
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
-                if !writable.isEmpty { quickAdd(theme, writable) }
+                if writable.isEmpty { SmartCaptureButton(model: capture, titled: true) } else { quickAdd(theme, writable) }
                 ForEach(feed.blocks) { block in section(block, theme) }
                 if feed.blocks.isEmpty && hasLoaded { emptyState(theme) }
                 Button { showCustomise = true } label: {
@@ -192,6 +193,7 @@ struct DashboardView: View {
         }
         .styledCanvas()
         .accessibilityIdentifier("dashboard")
+        .smartCapture(capture)
     }
 
     private func quickAdd(_ theme: Theme, _ writable: [ClearList]) -> some View {
@@ -201,7 +203,7 @@ struct DashboardView: View {
             CompactQuickAdd(lists: writable, targetID: $quickAddListID, fallback: fallback, prompt: "Add or ask anything…",
                             fieldLabel: "Add or ask anything",
                             onAsk: ask.available ? { ask.ask($0, actions: actions) } : nil, dictates: true,
-                            onAddSpoken: { submit($0, to: $1, spoken: true) }) { submit($0, to: $1) }
+                            onAddSpoken: { submit($0, to: $1, spoken: true) }, capture: capture) { submit($0, to: $1) }
             if let card = ask.card {
                 AskCommandCardView(card: card) { press($0, writable: writable, fallback: fallback) }
             }

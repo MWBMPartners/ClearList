@@ -71,6 +71,13 @@ final class ListItem {
     /// What the booking's last confirmation said (`BookingSaid.text`), when it wasn't filed from the inbox, which keeps
     /// its own. On this person's devices only: never sent to the server, so nobody else on the trip has it.
     var bookingSaidJSON: String? = nil
+    /// ClearList V2 (`list_items.facts`, 20270101100000): the details of an item of any kind, one versioned JSON value
+    /// (API_CONTRACT §19). Stored as it is: a newer version's value is never written over. Nil and "" as `mealJSON`.
+    /// What is sent is `ItemFactsWire.shared`. CloudKit: deploy `CD_factsJSON` on `CD_ListItem` to Production before
+    /// V2 is on.
+    var factsJSON: String? = nil
+    /// An item still being reviewed, on no list: its details stay details until it is filed.
+    @Transient var isDraft = false
 
     // MARK: Plan fields (holiday plan M5; ModelsTrip.swift). Optional with nil defaults, never in `init`, so
     // older builds keep decoding. CloudKit: deploy `CD_startAt`, `CD_endAt`, `CD_durationMinutes`, `CD_dayDate`,
