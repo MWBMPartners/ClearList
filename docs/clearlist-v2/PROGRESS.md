@@ -22,7 +22,8 @@ Phase 1, iOS shell.
 | `v2/gateway` | Phase 3 server | Running |
 | `v2/projects` | Phase 2 backend and rules | Running |
 | `v2/eval-bank` | P8-1 cases | Running |
-| `v2/destinations` | P4-1, P4-3, P4-5 on the device | Running |
+| `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
+| `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Running |
 | `v2/commands` | P3-4 native commands | Running |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules | Running |
 

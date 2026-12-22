@@ -47,6 +47,15 @@ The server can't read personal lists (they live on the device and in the person'
 ## A8. Data changes
 Only additions: new columns are optional or defaulted, and nothing is renamed or dropped. SwiftData has no versioned schema, so a V2 field must load in a V1 store. New CloudKit fields need the owner to deploy the CloudKit schema to Production. Room gets one explicit, tested migration per step. New Supabase tables come with access rules, grants, account deletion, the data export, realtime and tests in the same migration.
 
+## A9. Adding to the phone's calendar
+The app opens the system's own event editor, filled in: on iOS `EKEventEditViewController`, on Android an insert intent. That is the preview, and it needs no calendar permission.
+
+- The app can't find or remove the event afterwards. No Undo is offered; the text says it can be deleted in Calendar.
+- iOS reports saved or cancelled. Android reports nothing, so the app says the calendar was opened, never that the event was added.
+- An Undo inside ClearList would need full calendar access. That is the owner's choice (B13).
+
+What a person usually chooses is remembered on the device only, because it holds senders and list ids. It only reorders suggestions. It is kept per account and cleared on sign-out. The server's own merchant and host rules stay as they are.
+
 ## Failure modes
 | Failure | Behaviour |
 | --- | --- |

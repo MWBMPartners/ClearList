@@ -16,3 +16,4 @@ None of these stops Phases 1 to 3. Unblocked work continues around them.
 | B10 | The Part 2 email brief and the six design images | Phase 9; visual comparison | Email stays off. The design follows the app's styles and the brief's words |
 | B11 | How tests run at each deployment, since GitHub's checks aren't used | The brief's "on every deployment" gate | One local release command, planned in Phase 8 |
 | B12 | V1's outstanding items: deploy the lane change, website billing, CodeQL default setup | V1 only | Not part of V2 |
+| B13 | Should ClearList ask for full calendar access, so it can undo an added event and warn about clashes? | An in-app Undo for calendar entries | The system's own editor, with no permission and no Undo |
