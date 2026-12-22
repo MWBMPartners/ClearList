@@ -511,7 +511,7 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
     @Test func undoOfTripDatesLeavesANewerEndDate() throws {
         let fixture = try Fixture()
         let trip = ClearList(name: "Spain", listType: .general)
-        trip.layout = "trip"
+        trip.layout = TripLayout.itinerary
         trip.eventDate = TripTime.noon(day: "2027-03-01", zone: .current)
         trip.eventEndDate = TripTime.noon(day: "2027-03-05", zone: .current)
         fixture.context.insert(trip)
@@ -529,7 +529,7 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
         let day = proposal("reminder.propose", ["day": .string("2099-01-02")], target: bound("item", fixture.milk.id))
         let reminder = try change(fixture.actions.apply(day))
         let trip = ClearList(name: "Spain", listType: .general)
-        trip.layout = "trip"
+        trip.layout = TripLayout.itinerary
         fixture.context.insert(trip)
         let rename = try change(fixture.actions.apply(proposal("trip.change", ["field": .string("title"), "value": .string("Portugal")],
                                                                target: bound("list", trip.id))))
