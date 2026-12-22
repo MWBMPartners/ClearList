@@ -176,10 +176,10 @@ nonisolated enum FilingLearningRunner {
 
     static func record(_ memory: inout FilingMemory, _ meaning: CaptureMeaning, account: String, item: UUID, choice: Destination, today: Int,
                        belongs: [String]) {
-        memory.record(meaning, account: account, item: item, choice: choice, today: today)
+        memory.record(meaning, account: account, item: item, choice: choice, today: today, belongs: belongs)
     }
 
-    static func keptUnder(_ memory: FilingMemory, _ item: String) -> [String]? { nil }
+    static func keptUnder(_ memory: FilingMemory, _ item: String) -> [String]? { memory.belongs?[item] }
 
     static func moved(_ memory: inout FilingMemory, _ meaning: CaptureMeaning, account: String, from: Destination, to: Destination, today: Int) {}
 
@@ -272,7 +272,7 @@ nonisolated enum FilingLearningRunner {
                 phone.store.change { $0.write(step.words!, target: Destination(calendar: false, kind: phone.lists[at].kind, id: phone.lists[at].spec.id)) }
             case "expectEmpty":
                 if step.learned == true, !phone.store.memory.learned(today: phone.day).isEmpty { fail(step, "something learned is still in force") }
-                if step.chosen == true, !phone.store.memory.chosen.isEmpty { fail(step, "a choice is still remembered") }
+                if step.chosen == true, !phone.store.memory.chosen.isEmpty || !(phone.store.memory.belongs ?? [:]).isEmpty { fail(step, "a choice is still remembered") }
                 if step.stored == true, defaults.object(forKey: FilingMemoryStore.key(phone.account)) != nil { fail(step, "something is still stored") }
             case "expect":
                 let offers = phone.offers(step.thing!)
