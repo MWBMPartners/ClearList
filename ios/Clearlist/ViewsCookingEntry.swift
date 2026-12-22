@@ -555,7 +555,7 @@ struct CookingBar: View {
                 .frame(minHeight: 44)
                 .frame(maxWidth: .infinity)
                 .background(theme.surface)
-                .overlay(alignment: .top) { Rectangle().fill(theme.separator).frame(height: 1) }
+                .overlay(alignment: .bottom) { Rectangle().fill(theme.separator).frame(height: 1) }
                 .contentShape(Rectangle())
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }

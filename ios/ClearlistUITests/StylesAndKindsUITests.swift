@@ -35,7 +35,7 @@ final class StylesAndKindsUITests: XCTestCase {
     /// Dark mode and a right-to-left language: the digits keep their order and stay readable.
     @MainActor
     func testFlipClockCountdownInDarkModeAndRightToLeft() {
-        for (name, extra) in [("dark", ["-AppleInterfaceStyle", "Dark"]),
+        for (name, extra) in [("dark", ["-clearlist.colorScheme", "dark"]),
                               ("rtl", ["-AppleLanguages", "(ar)", "-AppleLocale", "ar_SA"])] {
             let app = launch(["-ClearlistGallery", "countdown"] + extra)
             let clock = app.descendants(matching: .any)["event-countdown"].firstMatch
