@@ -213,8 +213,8 @@ test("a public recipe's structured document leaves out its author's own notes fo
     }
     const fns = (await f.db.query(`SELECT p.proname AS n, p.prosecdef AS d, p.proconfig[1] AS c, has_function_privilege('anon', p.oid, 'EXECUTE') AS anon,
       has_function_privilege('authenticated', p.oid, 'EXECUTE') AS auth FROM pg_proc p WHERE p.proname IN
-      ('clearlist_save_recipe','clearlist_read_recipe','clearlist_share_recipe','clearlist_project_recipes','clearlist_recipe_access') ORDER BY 1`)).rows;
-    assert.deepEqual(fns.map(x => [x.n, x.d, x.c, x.anon, x.auth]), [["clearlist_project_recipes", true, 'search_path=""', false, true],
+      ('clearlist_save_recipe','clearlist_read_recipe','clearlist_share_recipe','clearlist_linked_recipes','clearlist_recipe_access') ORDER BY 1`)).rows;
+    assert.deepEqual(fns.map(x => [x.n, x.d, x.c, x.anon, x.auth]), [["clearlist_linked_recipes", true, 'search_path=""', false, true],
       ["clearlist_read_recipe", true, 'search_path=""', false, true], ["clearlist_recipe_access", true, 'search_path=""', false, false],
       ["clearlist_save_recipe", true, 'search_path=""', false, true], ["clearlist_share_recipe", true, 'search_path=""', false, true]]);
   } finally { await f.db.close(); }

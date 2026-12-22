@@ -267,7 +267,7 @@ $$;
 -- "recipeId", "name", "revision", "mine", "share"}]}. share is set on the caller's own only. A meal names a linkId; one
 -- that isn't here is private or gone, and the meal shows its item's own name. Further refusal: 42501 forbidden (not on the
 -- live project, or no such project).
-CREATE OR REPLACE FUNCTION public.clearlist_project_recipes(p_project uuid) RETURNS json
+CREATE OR REPLACE FUNCTION public.clearlist_linked_recipes(p_project uuid) RETURNS json
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -295,11 +295,11 @@ $$;
 REVOKE ALL ON FUNCTION public.clearlist_save_recipe(uuid, text, integer) FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.clearlist_read_recipe(uuid) FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.clearlist_share_recipe(uuid, uuid, text) FROM PUBLIC, anon, service_role;
-REVOKE ALL ON FUNCTION public.clearlist_project_recipes(uuid) FROM PUBLIC, anon, service_role;
+REVOKE ALL ON FUNCTION public.clearlist_linked_recipes(uuid) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.clearlist_save_recipe(uuid, text, integer) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.clearlist_read_recipe(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.clearlist_share_recipe(uuid, uuid, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.clearlist_project_recipes(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_linked_recipes(uuid) TO authenticated;
 -- Deleting: the author's own DELETE on public.recipes ("recipes: author delete") takes the document and the links with
 -- it, and the links' trigger tells each project.
 

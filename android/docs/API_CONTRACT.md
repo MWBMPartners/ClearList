@@ -3158,7 +3158,7 @@ Both are JSON **text**, written with sorted keys and no spaces, so the two apps 
 `key`, `name`, `amount`, `unit` and `pack` (`{"amount","unit"}`) are what the plan gave the item; pass them to `MealShopping.propose` as `Added`. `link` is the plan's link to this shopping list: only offer to change items whose `link` is one of the plan's own.
 
 - Keep unknown keys. A value the app can't read stays as stored: show the item by its name, and treat its shopping as the person's own.
-- A `link` that `clearlist_project_recipes` (§16.5) doesn't return is private or gone. Show the item's name; don't say which.
+- A `link` that `clearlist_linked_recipes` (§16.5) doesn't return is private or gone. Show the item's name; don't say which.
 - A personal project uses its device-side link ids. When it is shared, `clearlist_project_add_link` gives new ids: rewrite each meal's `link`, and each shopping item's, in the same step.
 - **Don't put dietary or allergen notes in either value, nor in an item's name or note, without asking**: everyone on the list reads them.
 
@@ -3199,7 +3199,7 @@ Don't write a recipe that isn't `mine` into the library: hold it only while the 
 
 **`clearlist_share_recipe(p_project uuid, p_link uuid, p_share text) → json`**: the recipe's author only. `p_share` is `none`, `recipe` or `with_dietary`; it holds for every link of that recipe on that project. Replies `{"projectId", "linkId", "share"}`. Linking (§14.3) shares nothing by itself, so ask at that moment, and ask about dietary notes separately. It lasts while the link stands and both people are on the project. The author can take it back after leaving.
 
-**`clearlist_project_recipes(p_project uuid) → json`**: anyone on the project.
+**`clearlist_linked_recipes(p_project uuid) → json`**: anyone on the project.
 
 ```json
 {"projectId": "<uuid>", "recipes": [
