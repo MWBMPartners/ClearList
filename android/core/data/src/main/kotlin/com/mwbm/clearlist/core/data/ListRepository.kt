@@ -656,17 +656,49 @@ public class ListRepository(
             item
         }
 
-    /** Any other change to an item (Item Details: name, amount, aisle, price, notes …), applied to the item as stored now. */
+    /**
+     * Any other change to an item (Item Details: name, amount, aisle, price, notes …), applied to the item as stored now.
+     * A linked row of one's own lists holds no price of its own (V2 A12): [change] sees its item's price and budget amount,
+     * and a new one goes to that item. Every write of a price to a row that may be linked comes through here.
+     */
     public suspend fun editItem(
         list: ClearList,
         itemId: UUID,
         change: (ListItem) -> ListItem,
     ): ListItem? =
         engine.localEdit {
-            val (written, item) = writeItem(list, itemId, touchesList = false) { _, item -> change(item) } ?: return@localEdit null
+            val main = pricedBy(list, itemId)
+            var priced: ListItem? = null
+            val (written, item) =
+                writeItem(list, itemId, touchesList = false) { _, item ->
+                    if (main == null) return@writeItem change(item)
+                    val seen = item.withPricesOf(main.second)
+                    val next = change(seen)
+                    if (next.withPricesOf(seen) != next) priced = next
+                    next.withPricesOf(item)
+                } ?: return@localEdit null
+            val wanted = priced
+            if (main != null && wanted != null) {
+                writeItem(main.first, main.second.id, touchesList = false) { _, held -> held.withPricesOf(wanted) }
+                    ?.let { (held, changed) -> engine.itemEdited(changed, held) }
+            }
             engine.itemEdited(item, written)
             item
         }
+
+    /** The list and row whose price the row [itemId] on [list] shows ([SameItem.amountRow]); null when it holds its own. */
+    private suspend fun pricedBy(
+        list: ClearList,
+        itemId: UUID,
+    ): Pair<ClearList, ListItem>? {
+        if (list.isSharedRemotely) return null
+        val target = store.items(list.key).firstOrNull { it.id == itemId }?.sameItemId ?: return null
+        val (key, main) =
+            store.visibleItems(auth.accountScope).first().firstNotNullOfOrNull { (key, held) ->
+                held.firstOrNull { it.id == target }?.let { key to it }
+            } ?: return null
+        return store.list(key)?.let { it to main }
+    }
 
     // Who's getting what (iOS `ListDetailView.assign`, `applyAssignments`, ViewsListDetailView.swift:1966-1992)
 

@@ -176,4 +176,25 @@ class ItemPlacesTest {
             assertTrue(!phone.itemsOf(shop).single().isChecked)
             assertEquals(bought, history.all())
         }
+
+    @Test
+    fun `a price or cost written to a linked row goes to its item, and clearing it clears the item's`() =
+        runTest {
+            val phone = phone()
+            val shop = phone.list("Shop")
+            val party = phone.list("Party")
+            val original = ListItem(name = "Cake")
+            phone.repository.addItems(shop) { _, _ -> listOf(original) }
+            val row = phone.extras().showIn(original, party)!!
+
+            phone.repository.editItem(party, row.id) { it.copy(costMinor = 900, currency = "GBP") }
+            assertEquals(900L, phone.itemsOf(shop).single().costMinor)
+            assertNull(phone.itemsOf(party).single().costMinor)
+
+            phone.repository.editItem(party, row.id) { it.copy(name = "Big cake") }
+            assertEquals(900L, phone.itemsOf(shop).single().costMinor)
+
+            phone.repository.editItem(party, row.id) { it.copy(costMinor = null, currency = null) }
+            assertNull(phone.itemsOf(shop).single().costMinor)
+        }
 }

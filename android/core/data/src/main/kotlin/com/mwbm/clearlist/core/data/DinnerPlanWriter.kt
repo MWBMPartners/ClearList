@@ -56,6 +56,8 @@ public class DinnerPlanWriter(
     private val remembered: RememberedEmoji,
     private val clock: Clock,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** [ListRepository.editItem], for the price of a linked row. */
+    private val price: suspend (ClearList, UUID, (ListItem) -> ListItem) -> Any? = { _, _, _ -> null },
     /** The last step inside the transaction: tests stand in a save that fails. */
     private val commit: suspend () -> Unit = {},
 ) {
@@ -208,16 +210,17 @@ public class DinnerPlanWriter(
                             apply(draft, changes, current, existing, people).also { commit() }
                         }
                     written.report()
-                    written.project
+                    written
                 }
+            for ((row, owner) in saved.linkedPrices) price(owner, row.id) { it.withPricesOf(row) }
             val notes =
                 buildList {
-                    if (links.isShared(saved)) {
+                    if (links.isShared(saved.project)) {
                         add("Others on this project see these changes as they sync, and they can't be taken back from here.")
                         if (made != null) add("The new shopping list is only yours until you share it.")
                     }
                 }
-            return Saved(saved, notes.takeIf { it.isNotEmpty() }?.joinToString(" "))
+            return Saved(saved.project, notes.takeIf { it.isNotEmpty() }?.joinToString(" "))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -284,6 +287,8 @@ public class DinnerPlanWriter(
         val assigned: List<Pair<ListItem, ClearList>>,
         val changed: List<Pair<ListItem, ClearList>>,
         val lists: List<ClearList>,
+        /** New prices of linked rows, for their items. */
+        val linkedPrices: List<Pair<ListItem, ClearList>>,
     ) {
         fun report() {
             for ((item, list) in added) engine.itemAdded(item, list)
@@ -402,6 +407,7 @@ public class DinnerPlanWriter(
 
         val dishes = draft.dishes.mapTo(HashSet()) { it.id }
         val edited = mutableListOf<Pair<ListItem, ClearList>>()
+        val linkedPrices = mutableListOf<Pair<ListItem, ClearList>>()
         for (edit in changes.edits) {
             val owner = if (draft.shopping.any { it.id == edit.id }) list else target
             val source = if (owner?.id == target.id) held else bought
@@ -414,7 +420,8 @@ public class DinnerPlanWriter(
                 item = item.copy(dueDate = due)
             }
             if (edit.setsPrice) {
-                item = item.copy(costMinor = edit.priceMinor, currency = edit.priceMinor?.let { draft.currency })
+                val priced = item.copy(costMinor = edit.priceMinor, currency = edit.priceMinor?.let { draft.currency })
+                if (item.sameItemId != null && !owner.isSharedRemotely) linkedPrices += priced to owner else item = priced
             }
             // A renamed dish keeps its mark.
             if (edit.id in dishes) item = item.copy(emoji = DISH_EMOJI)
@@ -456,6 +463,7 @@ public class DinnerPlanWriter(
             assigned,
             changed,
             listOfNotNull(target.takeIf { it.id in touched }, list?.takeIf { it.id in touched }),
+            linkedPrices,
         )
     }
 
