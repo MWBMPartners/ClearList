@@ -1,0 +1,2648 @@
+{
+ "id": "i-main",
+ "name": "Main account",
+ "locale": "en_GB",
+ "people": [
+  {
+   "id": "p-priyanka",
+   "name": "Priyanka Vell",
+   "email": "priyanka@example.com"
+  },
+  {
+   "id": "p-tobiah",
+   "name": "Tobiah Grent",
+   "email": "tobiah@example.org"
+  }
+ ],
+ "lists": [
+  {
+   "id": "m01",
+   "name": "Big shop",
+   "kind": "list",
+   "type": "grocery",
+   "access": "owner",
+   "sharedWith": [
+    "p-priyanka"
+   ],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Oat milk",
+     "checked": false
+    },
+    {
+     "name": "Eggs",
+     "checked": false
+    },
+    {
+     "name": "Sourdough",
+     "checked": false
+    },
+    {
+     "name": "Bananas",
+     "checked": false
+    },
+    {
+     "name": "Tinned tomatoes",
+     "checked": false
+    },
+    {
+     "name": "Chickpeas",
+     "checked": false
+    },
+    {
+     "name": "Washing-up liquid",
+     "checked": false
+    },
+    {
+     "name": "Coffee beans",
+     "checked": false
+    },
+    {
+     "name": "Spring onions",
+     "checked": false
+    },
+    {
+     "name": "Halloumi",
+     "checked": false
+    },
+    {
+     "name": "Kitchen roll",
+     "checked": false
+    },
+    {
+     "name": "Greek yoghurt",
+     "checked": false
+    },
+    {
+     "name": "Limes",
+     "checked": false
+    },
+    {
+     "name": "Basmati rice",
+     "checked": false
+    },
+    {
+     "name": "Peanut butter",
+     "checked": false
+    },
+    {
+     "name": "Frozen peas",
+     "checked": false
+    },
+    {
+     "name": "Parmesan",
+     "checked": false
+    },
+    {
+     "name": "Cat litter",
+     "checked": true
+    },
+    {
+     "name": "Bin bags",
+     "checked": true
+    },
+    {
+     "name": "Hummus",
+     "checked": false
+    },
+    {
+     "name": "Porridge oats",
+     "checked": false
+    },
+    {
+     "name": "Olive oil",
+     "checked": false
+    },
+    {
+     "name": "Cheddar",
+     "checked": false
+    },
+    {
+     "name": "Carrots",
+     "checked": false
+    },
+    {
+     "name": "Foil",
+     "checked": false
+    },
+    {
+     "name": "Soy sauce",
+     "checked": false
+    },
+    {
+     "name": "Tea bags",
+     "checked": false
+    },
+    {
+     "name": "Sparkling water",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m02",
+   "name": "Sunday pot thing",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Things to cook when there's time",
+   "archived": false,
+   "items": [
+    {
+     "name": "Aubergine miso stew",
+     "checked": false
+    },
+    {
+     "name": "Leek and butter bean pie",
+     "checked": false
+    },
+    {
+     "name": "Grandma's plum crumble",
+     "checked": false
+    },
+    {
+     "name": "Black dal",
+     "checked": false
+    },
+    {
+     "name": "Lemon drizzle",
+     "checked": false
+    },
+    {
+     "name": "Mushroom barley risotto",
+     "checked": false
+    },
+    {
+     "name": "Shakshuka",
+     "checked": false
+    },
+    {
+     "name": "Flatbreads",
+     "checked": false
+    },
+    {
+     "name": "Pumpkin gnocchi",
+     "checked": false
+    },
+    {
+     "name": "Ribollita",
+     "checked": false
+    },
+    {
+     "name": "Cardamom buns",
+     "checked": false
+    },
+    {
+     "name": "Green goddess soup",
+     "checked": false
+    },
+    {
+     "name": "Okonomiyaki",
+     "checked": false
+    },
+    {
+     "name": "Fennel salad",
+     "checked": false
+    },
+    {
+     "name": "Rice pudding",
+     "checked": false
+    },
+    {
+     "name": "Miso butter corn",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m03",
+   "name": "Back room, finally",
+   "kind": "project",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [
+    "p-priyanka"
+   ],
+   "purpose": "Redoing the spare room into a study",
+   "archived": false,
+   "items": [
+    {
+     "name": "Sand the skirting",
+     "checked": false
+    },
+    {
+     "name": "Paint sample: Damp Slate",
+     "checked": true
+    },
+    {
+     "name": "Measure alcove (94 cm)",
+     "checked": false
+    },
+    {
+     "name": "Desk under £180",
+     "checked": false
+    },
+    {
+     "name": "Floor boards or cork?",
+     "checked": false
+    },
+    {
+     "name": "Blackout blind 120 x 140",
+     "checked": false
+    },
+    {
+     "name": "Fill nail holes",
+     "checked": false
+    },
+    {
+     "name": "Second plug socket quote",
+     "checked": false
+    },
+    {
+     "name": "Bookshelf brackets",
+     "checked": false
+    },
+    {
+     "name": "Curtain pole",
+     "checked": false
+    },
+    {
+     "name": "Warm white bulbs",
+     "checked": false
+    },
+    {
+     "name": "Rug 160 x 230",
+     "checked": false
+    },
+    {
+     "name": "Sell the futon",
+     "checked": false
+    },
+    {
+     "name": "Radiator paint",
+     "checked": false
+    },
+    {
+     "name": "Order primer",
+     "checked": false
+    },
+    {
+     "name": "Sockets and faceplates",
+     "checked": false
+    },
+    {
+     "name": "Picture rail",
+     "checked": false
+    },
+    {
+     "name": "Chair for the desk",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m04",
+   "name": "Shed & mud",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "The garden and the little shed",
+   "archived": false,
+   "items": [
+    {
+     "name": "Order tulip bulbs",
+     "checked": false
+    },
+    {
+     "name": "Repair water butt tap",
+     "checked": false
+    },
+    {
+     "name": "Compost",
+     "checked": false
+    },
+    {
+     "name": "Prune the fig",
+     "checked": false
+    },
+    {
+     "name": "Slug collars",
+     "checked": false
+    },
+    {
+     "name": "Sharpen secateurs",
+     "checked": false
+    },
+    {
+     "name": "Seed potatoes",
+     "checked": false
+    },
+    {
+     "name": "Trellis for jasmine",
+     "checked": false
+    },
+    {
+     "name": "Bird feeder",
+     "checked": false
+    },
+    {
+     "name": "Replace shed felt",
+     "checked": false
+    },
+    {
+     "name": "Lavender by the path",
+     "checked": false
+    },
+    {
+     "name": "Hose connector",
+     "checked": false
+    },
+    {
+     "name": "Rhubarb crown",
+     "checked": false
+    },
+    {
+     "name": "Net the strawberries",
+     "checked": false
+    },
+    {
+     "name": "Rake leaves",
+     "checked": false
+    },
+    {
+     "name": "Sow broad beans",
+     "checked": false
+    },
+    {
+     "name": "Terracotta pots",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m05",
+   "name": "Noisy nights",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Gigs and club nights to go to",
+   "archived": false,
+   "items": [
+    {
+     "name": "The Velvet Harrows tour",
+     "checked": false
+    },
+    {
+     "name": "Ask Tobiah about the folk all-dayer",
+     "checked": false
+    },
+    {
+     "name": "Brass band at the Guildhall",
+     "checked": false
+    },
+    {
+     "name": "Earplugs",
+     "checked": false
+    },
+    {
+     "name": "Sister Meridian — spring",
+     "checked": false
+    },
+    {
+     "name": "Quiet Engines listening party",
+     "checked": false
+    },
+    {
+     "name": "Check railcard before booking",
+     "checked": false
+    },
+    {
+     "name": "Nine Lanterns",
+     "checked": false
+    },
+    {
+     "name": "Jazz at the Boathouse",
+     "checked": false
+    },
+    {
+     "name": "Fen Folk Weekender",
+     "checked": false
+    },
+    {
+     "name": "Choir in the car park",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m06",
+   "name": "Sit in the dark",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [
+    "p-priyanka"
+   ],
+   "purpose": "Plays, films and comedy out",
+   "archived": false,
+   "items": [
+    {
+     "name": "The Lighthouse Accounts (play)",
+     "checked": false
+    },
+    {
+     "name": "Friday comedy at the Cellar",
+     "checked": false
+    },
+    {
+     "name": "Open-air cinema",
+     "checked": false
+    },
+    {
+     "name": "Panto tickets for the niblings",
+     "checked": true
+    },
+    {
+     "name": "Outer Fen Film Weekend",
+     "checked": false
+    },
+    {
+     "name": "Dance thing Priyanka mentioned",
+     "checked": false
+    },
+    {
+     "name": "Puppet Hamlet",
+     "checked": false
+    },
+    {
+     "name": "Stand-up: Ola Brightwater",
+     "checked": false
+    },
+    {
+     "name": "The Glass Harbour matinee",
+     "checked": false
+    },
+    {
+     "name": "Improv night",
+     "checked": false
+    },
+    {
+     "name": "Silent film with piano",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m07",
+   "name": "Shelf guilt",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Books to read or borrow",
+   "archived": false,
+   "items": [
+    {
+     "name": "A Weather of Herons",
+     "checked": false
+    },
+    {
+     "name": "The Cartographer's Aunt",
+     "checked": false
+    },
+    {
+     "name": "Salt Year",
+     "checked": false
+    },
+    {
+     "name": "Mossgrove Lane",
+     "checked": false
+    },
+    {
+     "name": "On Keeping Bees",
+     "checked": false
+    },
+    {
+     "name": "Return library books",
+     "checked": false
+    },
+    {
+     "name": "The Ninth Ferry",
+     "checked": false
+    },
+    {
+     "name": "Small Hours Cookery",
+     "checked": false
+    },
+    {
+     "name": "Night Trains of the North",
+     "checked": false
+    },
+    {
+     "name": "The Understudy",
+     "checked": false
+    },
+    {
+     "name": "Lichen: a field guide",
+     "checked": false
+    },
+    {
+     "name": "Paper Orchard",
+     "checked": false
+    },
+    {
+     "name": "The Salt Road",
+     "checked": false
+    },
+    {
+     "name": "Ten Gardens",
+     "checked": false
+    },
+    {
+     "name": "Half-Light Atlas",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m08",
+   "name": "Presents (don't look P)",
+   "kind": "list",
+   "type": "gift",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Gift ideas for family and friends",
+   "archived": false,
+   "items": [
+    {
+     "name": "Juno: star projector",
+     "checked": false
+    },
+    {
+     "name": "Dad: flat cap or decent torch",
+     "checked": false
+    },
+    {
+     "name": "Priyanka: the green kettle",
+     "checked": false
+    },
+    {
+     "name": "Mum: pottery voucher",
+     "checked": false
+    },
+    {
+     "name": "Tobiah: seed tin",
+     "checked": false
+    },
+    {
+     "name": "Nephew Arlo: wooden train",
+     "checked": false
+    },
+    {
+     "name": "Gran: large-print puzzle book",
+     "checked": false
+    },
+    {
+     "name": "Sam: running socks",
+     "checked": false
+    },
+    {
+     "name": "Wrapping paper",
+     "checked": false
+    },
+    {
+     "name": "Niece: watercolour set",
+     "checked": false
+    },
+    {
+     "name": "Dad: whittling knife",
+     "checked": false
+    },
+    {
+     "name": "Priyanka: bath salts",
+     "checked": false
+    },
+    {
+     "name": "Uncle Rafe: chutney",
+     "checked": false
+    },
+    {
+     "name": "Teacher: notebook",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m09",
+   "name": "Paperwork goblin",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Bills, renewals and forms",
+   "archived": false,
+   "items": [
+    {
+     "name": "Renew contents insurance",
+     "checked": false
+    },
+    {
+     "name": "Council tax direct debit",
+     "checked": true
+    },
+    {
+     "name": "Passport expires — check",
+     "checked": false
+    },
+    {
+     "name": "TV licence",
+     "checked": false
+    },
+    {
+     "name": "Boiler cover",
+     "checked": false
+    },
+    {
+     "name": "Send meter reading",
+     "checked": false
+    },
+    {
+     "name": "Self assessment",
+     "checked": false
+    },
+    {
+     "name": "Cancel the streaming trial",
+     "checked": false
+    },
+    {
+     "name": "Update electoral roll",
+     "checked": false
+    },
+    {
+     "name": "Scan the deposit certificate",
+     "checked": false
+    },
+    {
+     "name": "Water bill query",
+     "checked": false
+    },
+    {
+     "name": "Domain renewal",
+     "checked": false
+    },
+    {
+     "name": "Car tax reminder",
+     "checked": false
+    },
+    {
+     "name": "Cancel gym",
+     "checked": false
+    },
+    {
+     "name": "Claim train refund",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m10",
+   "name": "Things with plugs",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Appliances, gadgets, warranties and manuals",
+   "archived": false,
+   "items": [
+    {
+     "name": "Dishwasher warranty",
+     "checked": false
+    },
+    {
+     "name": "Kettle descaler",
+     "checked": false
+    },
+    {
+     "name": "Router password card",
+     "checked": false
+    },
+    {
+     "name": "Washing machine filter",
+     "checked": false
+    },
+    {
+     "name": "Vacuum model number",
+     "checked": false
+    },
+    {
+     "name": "Headphones receipt",
+     "checked": false
+    },
+    {
+     "name": "Toaster (returned)",
+     "checked": true
+    },
+    {
+     "name": "Printer ink 305XL",
+     "checked": false
+    },
+    {
+     "name": "Smart bulb hub manual",
+     "checked": false
+    },
+    {
+     "name": "Dehumidifier",
+     "checked": false
+    },
+    {
+     "name": "Fridge shelf replacement",
+     "checked": false
+    },
+    {
+     "name": "Boiler manual",
+     "checked": false
+    },
+    {
+     "name": "Camera battery",
+     "checked": false
+    },
+    {
+     "name": "Sewing machine service",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m11",
+   "name": "Two wheels",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Looking after the bike",
+   "archived": false,
+   "items": [
+    {
+     "name": "Brake pads",
+     "checked": false
+    },
+    {
+     "name": "New inner tube 700x35c",
+     "checked": false
+    },
+    {
+     "name": "Chain lube",
+     "checked": false
+    },
+    {
+     "name": "Annual service in March",
+     "checked": false
+    },
+    {
+     "name": "Front light charger",
+     "checked": false
+    },
+    {
+     "name": "Bell",
+     "checked": false
+    },
+    {
+     "name": "Mudguard stay",
+     "checked": false
+    },
+    {
+     "name": "Register frame number",
+     "checked": false
+    },
+    {
+     "name": "Saddle bag",
+     "checked": false
+    },
+    {
+     "name": "Gear cable",
+     "checked": false
+    },
+    {
+     "name": "Pump",
+     "checked": false
+    },
+    {
+     "name": "Spoke key",
+     "checked": false
+    },
+    {
+     "name": "Reflective ankle bands",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m12",
+   "name": "Mothball admin",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [
+    "p-priyanka"
+   ],
+   "purpose": "Everything for the cat",
+   "archived": false,
+   "items": [
+    {
+     "name": "Flea treatment",
+     "checked": false
+    },
+    {
+     "name": "Vet booster",
+     "checked": false
+    },
+    {
+     "name": "Scratch post",
+     "checked": false
+    },
+    {
+     "name": "Microchip details",
+     "checked": false
+    },
+    {
+     "name": "Grain-free food",
+     "checked": false
+    },
+    {
+     "name": "Cat sitter for May",
+     "checked": false
+    },
+    {
+     "name": "Carrier with top opening",
+     "checked": false
+    },
+    {
+     "name": "Claw clippers",
+     "checked": false
+    },
+    {
+     "name": "Pet insurance renewal",
+     "checked": false
+    },
+    {
+     "name": "Feather toy",
+     "checked": false
+    },
+    {
+     "name": "Litter tray liners",
+     "checked": false
+    },
+    {
+     "name": "Photo for the passport-style tag",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m13",
+   "name": "Body MOT",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Health appointments and prescriptions",
+   "archived": false,
+   "items": [
+    {
+     "name": "Dentist check-up",
+     "checked": false
+    },
+    {
+     "name": "Optician — new lenses",
+     "checked": false
+    },
+    {
+     "name": "Repeat prescription",
+     "checked": false
+    },
+    {
+     "name": "Physio exercises",
+     "checked": false
+    },
+    {
+     "name": "Flu jab",
+     "checked": true
+    },
+    {
+     "name": "Hearing test for Dad",
+     "checked": false
+    },
+    {
+     "name": "Book blood test",
+     "checked": false
+    },
+    {
+     "name": "Insoles",
+     "checked": false
+    },
+    {
+     "name": "Sunscreen",
+     "checked": false
+    },
+    {
+     "name": "Contact lens solution",
+     "checked": false
+    },
+    {
+     "name": "Refill water bottle",
+     "checked": false
+    },
+    {
+     "name": "Ask about vitamin D",
+     "checked": false
+    },
+    {
+     "name": "Foot clinic",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m14",
+   "name": "Porthwenna week",
+   "kind": "trip",
+   "type": "packing",
+   "access": "owner",
+   "sharedWith": [
+    "p-priyanka"
+   ],
+   "purpose": "Cottage holiday by the sea",
+   "archived": false,
+   "items": [
+    {
+     "name": "Wetsuits",
+     "checked": false
+    },
+    {
+     "name": "Cottage keys info",
+     "checked": false
+    },
+    {
+     "name": "Tide times",
+     "checked": false
+    },
+    {
+     "name": "Crab line",
+     "checked": false
+    },
+    {
+     "name": "Waterproofs",
+     "checked": false
+    },
+    {
+     "name": "Boat trip?",
+     "checked": false
+    },
+    {
+     "name": "Walk to the lighthouse",
+     "checked": false
+    },
+    {
+     "name": "Cheese shop on the quay",
+     "checked": false
+    },
+    {
+     "name": "Board games",
+     "checked": false
+    },
+    {
+     "name": "Parking permit for the cottage",
+     "checked": false
+    },
+    {
+     "name": "Dog-friendly beach list (for Sam)",
+     "checked": false
+    },
+    {
+     "name": "Ice cream stall",
+     "checked": false
+    },
+    {
+     "name": "Binoculars",
+     "checked": false
+    }
+   ],
+   "dates": {
+    "start": "2027-05-08",
+    "end": "2027-05-15"
+   },
+   "place": "Porthwenna"
+  },
+  {
+   "id": "m15",
+   "name": "Lisbon, probably",
+   "kind": "trip",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Spring city break",
+   "archived": false,
+   "items": [
+    {
+     "name": "Flights",
+     "checked": false
+    },
+    {
+     "name": "Somewhere to stay in Alfama",
+     "checked": false
+    },
+    {
+     "name": "Tile museum",
+     "checked": false
+    },
+    {
+     "name": "Tram 28",
+     "checked": false
+    },
+    {
+     "name": "Pastel de nata crawl",
+     "checked": false
+    },
+    {
+     "name": "Day trip to Sintra",
+     "checked": false
+    },
+    {
+     "name": "Travel insurance",
+     "checked": false
+    },
+    {
+     "name": "Adaptor",
+     "checked": false
+    },
+    {
+     "name": "Fado night",
+     "checked": false
+    },
+    {
+     "name": "Comfy shoes",
+     "checked": false
+    },
+    {
+     "name": "Ginjinha",
+     "checked": false
+    },
+    {
+     "name": "Viewpoint at sunset",
+     "checked": false
+    },
+    {
+     "name": "Ferry across the river",
+     "checked": false
+    }
+   ],
+   "dates": {
+    "start": "2027-03-12",
+    "end": "2027-03-16"
+   },
+   "place": "Lisbon"
+  },
+  {
+   "id": "m16",
+   "name": "Dad's 70th",
+   "kind": "project",
+   "type": "todo",
+   "access": "edit",
+   "sharedWith": [
+    "p-priyanka"
+   ],
+   "purpose": "Surprise party on 17 April",
+   "archived": false,
+   "items": [
+    {
+     "name": "Book the village hall",
+     "checked": true
+    },
+    {
+     "name": "Cake (lemon)",
+     "checked": false
+    },
+    {
+     "name": "Invite the bowls club",
+     "checked": false
+    },
+    {
+     "name": "Playlist 1960s",
+     "checked": false
+    },
+    {
+     "name": "Borrow trestle tables",
+     "checked": false
+    },
+    {
+     "name": "Photo slideshow",
+     "checked": false
+    },
+    {
+     "name": "Balloons — no, bunting",
+     "checked": false
+    },
+    {
+     "name": "Caterer quotes",
+     "checked": false
+    },
+    {
+     "name": "Speech",
+     "checked": false
+    },
+    {
+     "name": "Parking for guests",
+     "checked": false
+    },
+    {
+     "name": "Name badges",
+     "checked": false
+    },
+    {
+     "name": "Ice bucket",
+     "checked": false
+    },
+    {
+     "name": "Guest book",
+     "checked": false
+    },
+    {
+     "name": "Ask Gran about photos",
+     "checked": false
+    },
+    {
+     "name": "Taxi home for Dad",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m17",
+   "name": "Allotment rota",
+   "kind": "group",
+   "type": "todo",
+   "access": "view",
+   "sharedWith": [
+    "p-tobiah"
+   ],
+   "purpose": "The shared allotment's jobs",
+   "archived": false,
+   "items": [
+    {
+     "name": "Water week 1: Tobiah",
+     "checked": false
+    },
+    {
+     "name": "Mow the paths",
+     "checked": false
+    },
+    {
+     "name": "Order manure",
+     "checked": false
+    },
+    {
+     "name": "Padlock code changed",
+     "checked": false
+    },
+    {
+     "name": "Committee meeting",
+     "checked": false
+    },
+    {
+     "name": "Netting over brassicas",
+     "checked": false
+    },
+    {
+     "name": "Seed swap",
+     "checked": false
+    },
+    {
+     "name": "Shared tools inventory",
+     "checked": false
+    },
+    {
+     "name": "Label the water cans",
+     "checked": false
+    },
+    {
+     "name": "Fix the gate latch",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m18",
+   "name": "Flat 4 bins & bits",
+   "kind": "group",
+   "type": "todo",
+   "access": "edit",
+   "sharedWith": [
+    "p-priyanka",
+    "p-tobiah"
+   ],
+   "purpose": "Shared jobs for the flat",
+   "archived": false,
+   "items": [
+    {
+     "name": "Green bin Thursday",
+     "checked": false
+    },
+    {
+     "name": "Recycling bags",
+     "checked": false
+    },
+    {
+     "name": "Buzzer fuse",
+     "checked": false
+    },
+    {
+     "name": "Stair light",
+     "checked": false
+    },
+    {
+     "name": "Parcel for Flat 2",
+     "checked": true
+    },
+    {
+     "name": "Descale shower",
+     "checked": false
+    },
+    {
+     "name": "Smoke alarm battery",
+     "checked": false
+    },
+    {
+     "name": "Window cleaner cash",
+     "checked": false
+    },
+    {
+     "name": "Bleach",
+     "checked": false
+    },
+    {
+     "name": "Lightbulb for the hall",
+     "checked": false
+    },
+    {
+     "name": "Letter from the landlord",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m19",
+   "name": "The usual suitcase",
+   "kind": "list",
+   "type": "packing",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Packing list reused for trips",
+   "archived": false,
+   "items": [
+    {
+     "name": "Toothbrush",
+     "checked": false
+    },
+    {
+     "name": "Charger",
+     "checked": false
+    },
+    {
+     "name": "Passport",
+     "checked": false
+    },
+    {
+     "name": "Socks",
+     "checked": false
+    },
+    {
+     "name": "Swimming things",
+     "checked": false
+    },
+    {
+     "name": "Book",
+     "checked": false
+    },
+    {
+     "name": "Painkillers",
+     "checked": false
+    },
+    {
+     "name": "Phone lead",
+     "checked": false
+    },
+    {
+     "name": "Raincoat",
+     "checked": false
+    },
+    {
+     "name": "Headphones",
+     "checked": false
+    },
+    {
+     "name": "Sleep mask",
+     "checked": false
+    },
+    {
+     "name": "Travel towel",
+     "checked": false
+    },
+    {
+     "name": "Glasses case",
+     "checked": false
+    },
+    {
+     "name": "Plug bags",
+     "checked": false
+    },
+    {
+     "name": "Umbrella",
+     "checked": false
+    },
+    {
+     "name": "Earplugs",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m20",
+   "name": "Fork-worthy",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [
+    "p-priyanka"
+   ],
+   "purpose": "Places to eat and drink",
+   "archived": false,
+   "items": [
+    {
+     "name": "The Pickled Heron",
+     "checked": false
+    },
+    {
+     "name": "Noodle place on Cable Street",
+     "checked": false
+    },
+    {
+     "name": "Ask about the Sunday roast at The Drover",
+     "checked": false
+    },
+    {
+     "name": "Café Marisol",
+     "checked": false
+    },
+    {
+     "name": "Ramen Kite",
+     "checked": false
+    },
+    {
+     "name": "Bakery with the queue",
+     "checked": false
+    },
+    {
+     "name": "Tapas for Tobiah's birthday",
+     "checked": false
+    },
+    {
+     "name": "Tea room at the lock",
+     "checked": false
+    },
+    {
+     "name": "Dumpling stall Saturdays",
+     "checked": false
+    },
+    {
+     "name": "The Copper Kettle breakfast",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m21",
+   "name": "Go and look",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Museums, walks, days out",
+   "archived": false,
+   "items": [
+    {
+     "name": "Salt marsh walk",
+     "checked": false
+    },
+    {
+     "name": "Clockwork museum",
+     "checked": false
+    },
+    {
+     "name": "Sculpture trail",
+     "checked": false
+    },
+    {
+     "name": "Bluebell wood in April",
+     "checked": false
+    },
+    {
+     "name": "Castle ruins",
+     "checked": false
+    },
+    {
+     "name": "Planetarium late",
+     "checked": false
+    },
+    {
+     "name": "Open studios weekend",
+     "checked": false
+    },
+    {
+     "name": "Steam railway",
+     "checked": false
+    },
+    {
+     "name": "Glasshouse at the botanics",
+     "checked": false
+    },
+    {
+     "name": "Lantern festival walk",
+     "checked": false
+    },
+    {
+     "name": "Old waterworks tour",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m22",
+   "name": "Wardrobe gaps",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Clothes to buy and sizes",
+   "archived": false,
+   "items": [
+    {
+     "name": "Walking boots UK 7",
+     "checked": false
+    },
+    {
+     "name": "Navy jumper M",
+     "checked": false
+    },
+    {
+     "name": "Waterproof trousers",
+     "checked": false
+    },
+    {
+     "name": "Wool socks",
+     "checked": false
+    },
+    {
+     "name": "Linen shirt",
+     "checked": false
+    },
+    {
+     "name": "Belt 34",
+     "checked": false
+    },
+    {
+     "name": "Rain hat",
+     "checked": false
+    },
+    {
+     "name": "Slippers",
+     "checked": false
+    },
+    {
+     "name": "Interview blazer",
+     "checked": false
+    },
+    {
+     "name": "Gloves",
+     "checked": false
+    },
+    {
+     "name": "Gym shorts",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m23",
+   "name": "Sofa queue",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Films and series to watch at home",
+   "archived": false,
+   "items": [
+    {
+     "name": "The Glasswright",
+     "checked": false
+    },
+    {
+     "name": "Harbour Nights S2",
+     "checked": false
+    },
+    {
+     "name": "A Quiet Ledger",
+     "checked": false
+    },
+    {
+     "name": "Moth Season",
+     "checked": false
+    },
+    {
+     "name": "Documentary about eels",
+     "checked": false
+    },
+    {
+     "name": "Winter Post",
+     "checked": false
+    },
+    {
+     "name": "Tin Crown S1",
+     "checked": false
+    },
+    {
+     "name": "The Long Orchard",
+     "checked": false
+    },
+    {
+     "name": "Puffin documentary",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m24",
+   "name": "Wax and tape",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Records and music to buy",
+   "archived": false,
+   "items": [
+    {
+     "name": "Sister Meridian — Undertow LP",
+     "checked": false
+    },
+    {
+     "name": "Quiet Engines EP",
+     "checked": false
+    },
+    {
+     "name": "Needle replacement",
+     "checked": false
+    },
+    {
+     "name": "Brass band compilation",
+     "checked": false
+    },
+    {
+     "name": "Lantern Choir CD for Gran",
+     "checked": false
+    },
+    {
+     "name": "Nine Lanterns cassette",
+     "checked": false
+    },
+    {
+     "name": "Gran's old hymns on CD",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m25",
+   "name": "Bertha (car)",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "The old estate car",
+   "archived": false,
+   "items": [
+    {
+     "name": "MOT due June",
+     "checked": false
+    },
+    {
+     "name": "Screenwash",
+     "checked": false
+    },
+    {
+     "name": "Tyre pressures",
+     "checked": false
+    },
+    {
+     "name": "Parking permit renewal",
+     "checked": false
+    },
+    {
+     "name": "Breakdown cover",
+     "checked": false
+    },
+    {
+     "name": "Wiper blades",
+     "checked": false
+    },
+    {
+     "name": "Dent quote",
+     "checked": false
+    },
+    {
+     "name": "Insurance renewal August",
+     "checked": false
+    },
+    {
+     "name": "Phone holder",
+     "checked": false
+    },
+    {
+     "name": "De-icer",
+     "checked": false
+    },
+    {
+     "name": "Spare bulb kit",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m26",
+   "name": "Hands busy",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Pottery, knitting, printmaking supplies",
+   "archived": false,
+   "items": [
+    {
+     "name": "Stoneware clay 12.5 kg",
+     "checked": false
+    },
+    {
+     "name": "4 mm circular needles",
+     "checked": false
+    },
+    {
+     "name": "Indigo yarn",
+     "checked": false
+    },
+    {
+     "name": "Lino cutters",
+     "checked": false
+    },
+    {
+     "name": "Block printing ink",
+     "checked": false
+    },
+    {
+     "name": "Glaze test tiles",
+     "checked": false
+    },
+    {
+     "name": "Darning mushroom",
+     "checked": false
+    },
+    {
+     "name": "Sketchbook A4",
+     "checked": false
+    },
+    {
+     "name": "Kiln firing fee",
+     "checked": false
+    },
+    {
+     "name": "Wax resist",
+     "checked": false
+    },
+    {
+     "name": "Apron",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m27",
+   "name": "Night school",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Courses and classes to join",
+   "archived": false,
+   "items": [
+    {
+     "name": "Portuguese beginners",
+     "checked": false
+    },
+    {
+     "name": "Bread course",
+     "checked": false
+    },
+    {
+     "name": "Life drawing Mondays",
+     "checked": false
+    },
+    {
+     "name": "Bouldering induction",
+     "checked": false
+    },
+    {
+     "name": "First aid refresher",
+     "checked": false
+    },
+    {
+     "name": "Bookbinding Saturday",
+     "checked": false
+    },
+    {
+     "name": "Sea swimming intro",
+     "checked": false
+    },
+    {
+     "name": "Calligraphy taster",
+     "checked": false
+    },
+    {
+     "name": "Sign language level 1",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m28",
+   "name": "Work odds",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Loose work jobs",
+   "archived": false,
+   "items": [
+    {
+     "name": "Expenses for November",
+     "checked": true
+    },
+    {
+     "name": "Book meeting room",
+     "checked": false
+    },
+    {
+     "name": "Renew staff pass",
+     "checked": false
+    },
+    {
+     "name": "Slides for the 14th",
+     "checked": false
+    },
+    {
+     "name": "Order standing desk mat",
+     "checked": false
+    },
+    {
+     "name": "Reply to Morwenna",
+     "checked": false
+    },
+    {
+     "name": "Conference abstract",
+     "checked": false
+    },
+    {
+     "name": "Laptop sleeve",
+     "checked": false
+    },
+    {
+     "name": "Fill in the survey",
+     "checked": false
+    },
+    {
+     "name": "Water the office plant",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "m29",
+   "name": "Kitchen (done!)",
+   "kind": "project",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Old kitchen work, finished",
+   "archived": true,
+   "items": [
+    {
+     "name": "Worktop fitted",
+     "checked": true
+    },
+    {
+     "name": "Tiles",
+     "checked": true
+    },
+    {
+     "name": "Extractor",
+     "checked": true
+    },
+    {
+     "name": "Paint: Buttermilk",
+     "checked": true
+    },
+    {
+     "name": "Skip hire",
+     "checked": true
+    }
+   ]
+  },
+  {
+   "id": "m30",
+   "name": "Hmm",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Ask about the thing",
+     "checked": false
+    }
+   ]
+  }
+ ],
+ "past": [
+  [
+   "gig",
+   "m05"
+  ],
+  [
+   "theatre",
+   "m06"
+  ],
+  [
+   "comedy",
+   "m06"
+  ],
+  [
+   "paint",
+   "m03"
+  ],
+  [
+   "recipe",
+   "m02"
+  ],
+  [
+   "book",
+   "m07"
+  ],
+  [
+   "plant",
+   "m04"
+  ],
+  [
+   "restaurant",
+   "m20"
+  ],
+  [
+   "warranty",
+   "m10"
+  ],
+  [
+   "bill",
+   "m09"
+  ],
+  [
+   "craft",
+   "m26"
+  ],
+  [
+   "record",
+   "m24"
+  ]
+ ],
+ "home": {
+  "groceries": "m01",
+  "recipe": "m02",
+  "paint": "m03",
+  "flooring": "m03",
+  "furniture": "m03",
+  "lighting": "m03",
+  "diy": "m03",
+  "garden": "m04",
+  "plant": "m04",
+  "gig": "m05",
+  "theatre": "m06",
+  "cinema": "m06",
+  "comedy": "m06",
+  "book": "m07",
+  "library": "m07",
+  "gift": "m08",
+  "toy": "m08",
+  "bill": "m09",
+  "renewal": "m09",
+  "meter": "m09",
+  "appliance": "m10",
+  "warranty": "m10",
+  "gadget": "m10",
+  "bike": "m11",
+  "pet": "m12",
+  "health": "m13",
+  "cornwall": "m14",
+  "lisbon": "m15",
+  "travel-other": "-",
+  "party": "m16",
+  "allotment": "-",
+  "flat": "m18",
+  "bins": "m18",
+  "packing": "m19",
+  "restaurant": "m20",
+  "cafe": "m20",
+  "visit": "m21",
+  "walk": "m21",
+  "museum": "m21",
+  "clothing": "m22",
+  "tv": "m23",
+  "record": "m24",
+  "car": "m25",
+  "craft": "m26",
+  "class": "m27",
+  "work": "m28",
+  "community": "?m06,m21",
+  "festival": "?m05,m21",
+  "delivery": "-",
+  "parking": "-",
+  "sign": "-",
+  "timetable": "-",
+  "property": "-",
+  "job": "-",
+  "note": "-",
+  "other": "-"
+ },
+ "eval": {
+  "id": "i-main",
+  "lists": [
+   {
+    "id": "m01",
+    "name": "Big shop",
+    "items": [
+     "Oat milk",
+     "Eggs",
+     "Sourdough",
+     "Bananas",
+     "Tinned tomatoes",
+     "Chickpeas",
+     "Washing-up liquid",
+     "Coffee beans",
+     "Spring onions",
+     "Halloumi",
+     "Kitchen roll",
+     "Greek yoghurt",
+     "Limes",
+     "Basmati rice",
+     "Peanut butter",
+     "Frozen peas",
+     "Parmesan",
+     "Cat litter",
+     "Bin bags",
+     "Hummus",
+     "Porridge oats",
+     "Olive oil",
+     "Cheddar",
+     "Carrots",
+     "Foil",
+     "Soy sauce",
+     "Tea bags",
+     "Sparkling water"
+    ],
+    "purpose": null,
+    "shared": true
+   },
+   {
+    "id": "m02",
+    "name": "Sunday pot thing",
+    "items": [
+     "Aubergine miso stew",
+     "Leek and butter bean pie",
+     "Grandma's plum crumble",
+     "Black dal",
+     "Lemon drizzle",
+     "Mushroom barley risotto",
+     "Shakshuka",
+     "Flatbreads",
+     "Pumpkin gnocchi",
+     "Ribollita",
+     "Cardamom buns",
+     "Green goddess soup",
+     "Okonomiyaki",
+     "Fennel salad",
+     "Rice pudding",
+     "Miso butter corn"
+    ],
+    "purpose": "Things to cook when there's time",
+    "shared": false
+   },
+   {
+    "id": "m03",
+    "name": "Back room, finally",
+    "items": [
+     "Sand the skirting",
+     "Paint sample: Damp Slate",
+     "Measure alcove (94 cm)",
+     "Desk under £180",
+     "Floor boards or cork?",
+     "Blackout blind 120 x 140",
+     "Fill nail holes",
+     "Second plug socket quote",
+     "Bookshelf brackets",
+     "Curtain pole",
+     "Warm white bulbs",
+     "Rug 160 x 230",
+     "Sell the futon",
+     "Radiator paint",
+     "Order primer",
+     "Sockets and faceplates",
+     "Picture rail",
+     "Chair for the desk"
+    ],
+    "purpose": "Redoing the spare room into a study",
+    "shared": true
+   },
+   {
+    "id": "m04",
+    "name": "Shed & mud",
+    "items": [
+     "Order tulip bulbs",
+     "Repair water butt tap",
+     "Compost",
+     "Prune the fig",
+     "Slug collars",
+     "Sharpen secateurs",
+     "Seed potatoes",
+     "Trellis for jasmine",
+     "Bird feeder",
+     "Replace shed felt",
+     "Lavender by the path",
+     "Hose connector",
+     "Rhubarb crown",
+     "Net the strawberries",
+     "Rake leaves",
+     "Sow broad beans",
+     "Terracotta pots"
+    ],
+    "purpose": "The garden and the little shed",
+    "shared": false
+   },
+   {
+    "id": "m05",
+    "name": "Noisy nights",
+    "items": [
+     "The Velvet Harrows tour",
+     "Ask Tobiah about the folk all-dayer",
+     "Brass band at the Guildhall",
+     "Earplugs",
+     "Sister Meridian — spring",
+     "Quiet Engines listening party",
+     "Check railcard before booking",
+     "Nine Lanterns",
+     "Jazz at the Boathouse",
+     "Fen Folk Weekender",
+     "Choir in the car park"
+    ],
+    "purpose": "Gigs and club nights to go to",
+    "shared": false
+   },
+   {
+    "id": "m06",
+    "name": "Sit in the dark",
+    "items": [
+     "The Lighthouse Accounts (play)",
+     "Friday comedy at the Cellar",
+     "Open-air cinema",
+     "Panto tickets for the niblings",
+     "Outer Fen Film Weekend",
+     "Dance thing Priyanka mentioned",
+     "Puppet Hamlet",
+     "Stand-up: Ola Brightwater",
+     "The Glass Harbour matinee",
+     "Improv night",
+     "Silent film with piano"
+    ],
+    "purpose": "Plays, films and comedy out",
+    "shared": true
+   },
+   {
+    "id": "m07",
+    "name": "Shelf guilt",
+    "items": [
+     "A Weather of Herons",
+     "The Cartographer's Aunt",
+     "Salt Year",
+     "Mossgrove Lane",
+     "On Keeping Bees",
+     "Return library books",
+     "The Ninth Ferry",
+     "Small Hours Cookery",
+     "Night Trains of the North",
+     "The Understudy",
+     "Lichen: a field guide",
+     "Paper Orchard",
+     "The Salt Road",
+     "Ten Gardens",
+     "Half-Light Atlas"
+    ],
+    "purpose": "Books to read or borrow",
+    "shared": false
+   },
+   {
+    "id": "m08",
+    "name": "Presents (don't look P)",
+    "items": [
+     "Juno: star projector",
+     "Dad: flat cap or decent torch",
+     "Priyanka: the green kettle",
+     "Mum: pottery voucher",
+     "Tobiah: seed tin",
+     "Nephew Arlo: wooden train",
+     "Gran: large-print puzzle book",
+     "Sam: running socks",
+     "Wrapping paper",
+     "Niece: watercolour set",
+     "Dad: whittling knife",
+     "Priyanka: bath salts",
+     "Uncle Rafe: chutney",
+     "Teacher: notebook"
+    ],
+    "purpose": "Gift ideas for family and friends",
+    "shared": false
+   },
+   {
+    "id": "m09",
+    "name": "Paperwork goblin",
+    "items": [
+     "Renew contents insurance",
+     "Council tax direct debit",
+     "Passport expires — check",
+     "TV licence",
+     "Boiler cover",
+     "Send meter reading",
+     "Self assessment",
+     "Cancel the streaming trial",
+     "Update electoral roll",
+     "Scan the deposit certificate",
+     "Water bill query",
+     "Domain renewal",
+     "Car tax reminder",
+     "Cancel gym",
+     "Claim train refund"
+    ],
+    "purpose": "Bills, renewals and forms",
+    "shared": false
+   },
+   {
+    "id": "m10",
+    "name": "Things with plugs",
+    "items": [
+     "Dishwasher warranty",
+     "Kettle descaler",
+     "Router password card",
+     "Washing machine filter",
+     "Vacuum model number",
+     "Headphones receipt",
+     "Toaster (returned)",
+     "Printer ink 305XL",
+     "Smart bulb hub manual",
+     "Dehumidifier",
+     "Fridge shelf replacement",
+     "Boiler manual",
+     "Camera battery",
+     "Sewing machine service"
+    ],
+    "purpose": "Appliances, gadgets, warranties and manuals",
+    "shared": false
+   },
+   {
+    "id": "m11",
+    "name": "Two wheels",
+    "items": [
+     "Brake pads",
+     "New inner tube 700x35c",
+     "Chain lube",
+     "Annual service in March",
+     "Front light charger",
+     "Bell",
+     "Mudguard stay",
+     "Register frame number",
+     "Saddle bag",
+     "Gear cable",
+     "Pump",
+     "Spoke key",
+     "Reflective ankle bands"
+    ],
+    "purpose": "Looking after the bike",
+    "shared": false
+   },
+   {
+    "id": "m12",
+    "name": "Mothball admin",
+    "items": [
+     "Flea treatment",
+     "Vet booster",
+     "Scratch post",
+     "Microchip details",
+     "Grain-free food",
+     "Cat sitter for May",
+     "Carrier with top opening",
+     "Claw clippers",
+     "Pet insurance renewal",
+     "Feather toy",
+     "Litter tray liners",
+     "Photo for the passport-style tag"
+    ],
+    "purpose": "Everything for the cat",
+    "shared": true
+   },
+   {
+    "id": "m13",
+    "name": "Body MOT",
+    "items": [
+     "Dentist check-up",
+     "Optician — new lenses",
+     "Repeat prescription",
+     "Physio exercises",
+     "Flu jab",
+     "Hearing test for Dad",
+     "Book blood test",
+     "Insoles",
+     "Sunscreen",
+     "Contact lens solution",
+     "Refill water bottle",
+     "Ask about vitamin D",
+     "Foot clinic"
+    ],
+    "purpose": "Health appointments and prescriptions",
+    "shared": false
+   },
+   {
+    "id": "m14",
+    "name": "Porthwenna week",
+    "items": [
+     "Wetsuits",
+     "Cottage keys info",
+     "Tide times",
+     "Crab line",
+     "Waterproofs",
+     "Boat trip?",
+     "Walk to the lighthouse",
+     "Cheese shop on the quay",
+     "Board games",
+     "Parking permit for the cottage",
+     "Dog-friendly beach list (for Sam)",
+     "Ice cream stall",
+     "Binoculars"
+    ],
+    "purpose": "Cottage holiday by the sea",
+    "shared": true
+   },
+   {
+    "id": "m15",
+    "name": "Lisbon, probably",
+    "items": [
+     "Flights",
+     "Somewhere to stay in Alfama",
+     "Tile museum",
+     "Tram 28",
+     "Pastel de nata crawl",
+     "Day trip to Sintra",
+     "Travel insurance",
+     "Adaptor",
+     "Fado night",
+     "Comfy shoes",
+     "Ginjinha",
+     "Viewpoint at sunset",
+     "Ferry across the river"
+    ],
+    "purpose": "Spring city break",
+    "shared": false
+   },
+   {
+    "id": "m16",
+    "name": "Dad's 70th",
+    "items": [
+     "Book the village hall",
+     "Cake (lemon)",
+     "Invite the bowls club",
+     "Playlist 1960s",
+     "Borrow trestle tables",
+     "Photo slideshow",
+     "Balloons — no, bunting",
+     "Caterer quotes",
+     "Speech",
+     "Parking for guests",
+     "Name badges",
+     "Ice bucket",
+     "Guest book",
+     "Ask Gran about photos",
+     "Taxi home for Dad"
+    ],
+    "purpose": "Surprise party on 17 April",
+    "shared": true
+   },
+   {
+    "id": "m17",
+    "name": "Allotment rota",
+    "items": [
+     "Water week 1: Tobiah",
+     "Mow the paths",
+     "Order manure",
+     "Padlock code changed",
+     "Committee meeting",
+     "Netting over brassicas",
+     "Seed swap",
+     "Shared tools inventory",
+     "Label the water cans",
+     "Fix the gate latch"
+    ],
+    "purpose": "The shared allotment's jobs",
+    "shared": true
+   },
+   {
+    "id": "m18",
+    "name": "Flat 4 bins & bits",
+    "items": [
+     "Green bin Thursday",
+     "Recycling bags",
+     "Buzzer fuse",
+     "Stair light",
+     "Parcel for Flat 2",
+     "Descale shower",
+     "Smoke alarm battery",
+     "Window cleaner cash",
+     "Bleach",
+     "Lightbulb for the hall",
+     "Letter from the landlord"
+    ],
+    "purpose": "Shared jobs for the flat",
+    "shared": true
+   },
+   {
+    "id": "m19",
+    "name": "The usual suitcase",
+    "items": [
+     "Toothbrush",
+     "Charger",
+     "Passport",
+     "Socks",
+     "Swimming things",
+     "Book",
+     "Painkillers",
+     "Phone lead",
+     "Raincoat",
+     "Headphones",
+     "Sleep mask",
+     "Travel towel",
+     "Glasses case",
+     "Plug bags",
+     "Umbrella",
+     "Earplugs"
+    ],
+    "purpose": "Packing list reused for trips",
+    "shared": false
+   },
+   {
+    "id": "m20",
+    "name": "Fork-worthy",
+    "items": [
+     "The Pickled Heron",
+     "Noodle place on Cable Street",
+     "Ask about the Sunday roast at The Drover",
+     "Café Marisol",
+     "Ramen Kite",
+     "Bakery with the queue",
+     "Tapas for Tobiah's birthday",
+     "Tea room at the lock",
+     "Dumpling stall Saturdays",
+     "The Copper Kettle breakfast"
+    ],
+    "purpose": "Places to eat and drink",
+    "shared": true
+   },
+   {
+    "id": "m21",
+    "name": "Go and look",
+    "items": [
+     "Salt marsh walk",
+     "Clockwork museum",
+     "Sculpture trail",
+     "Bluebell wood in April",
+     "Castle ruins",
+     "Planetarium late",
+     "Open studios weekend",
+     "Steam railway",
+     "Glasshouse at the botanics",
+     "Lantern festival walk",
+     "Old waterworks tour"
+    ],
+    "purpose": "Museums, walks, days out",
+    "shared": false
+   },
+   {
+    "id": "m22",
+    "name": "Wardrobe gaps",
+    "items": [
+     "Walking boots UK 7",
+     "Navy jumper M",
+     "Waterproof trousers",
+     "Wool socks",
+     "Linen shirt",
+     "Belt 34",
+     "Rain hat",
+     "Slippers",
+     "Interview blazer",
+     "Gloves",
+     "Gym shorts"
+    ],
+    "purpose": "Clothes to buy and sizes",
+    "shared": false
+   },
+   {
+    "id": "m23",
+    "name": "Sofa queue",
+    "items": [
+     "The Glasswright",
+     "Harbour Nights S2",
+     "A Quiet Ledger",
+     "Moth Season",
+     "Documentary about eels",
+     "Winter Post",
+     "Tin Crown S1",
+     "The Long Orchard",
+     "Puffin documentary"
+    ],
+    "purpose": "Films and series to watch at home",
+    "shared": false
+   },
+   {
+    "id": "m24",
+    "name": "Wax and tape",
+    "items": [
+     "Sister Meridian — Undertow LP",
+     "Quiet Engines EP",
+     "Needle replacement",
+     "Brass band compilation",
+     "Lantern Choir CD for Gran",
+     "Nine Lanterns cassette",
+     "Gran's old hymns on CD"
+    ],
+    "purpose": "Records and music to buy",
+    "shared": false
+   },
+   {
+    "id": "m25",
+    "name": "Bertha (car)",
+    "items": [
+     "MOT due June",
+     "Screenwash",
+     "Tyre pressures",
+     "Parking permit renewal",
+     "Breakdown cover",
+     "Wiper blades",
+     "Dent quote",
+     "Insurance renewal August",
+     "Phone holder",
+     "De-icer",
+     "Spare bulb kit"
+    ],
+    "purpose": "The old estate car",
+    "shared": false
+   },
+   {
+    "id": "m26",
+    "name": "Hands busy",
+    "items": [
+     "Stoneware clay 12.5 kg",
+     "4 mm circular needles",
+     "Indigo yarn",
+     "Lino cutters",
+     "Block printing ink",
+     "Glaze test tiles",
+     "Darning mushroom",
+     "Sketchbook A4",
+     "Kiln firing fee",
+     "Wax resist",
+     "Apron"
+    ],
+    "purpose": "Pottery, knitting, printmaking supplies",
+    "shared": false
+   },
+   {
+    "id": "m27",
+    "name": "Night school",
+    "items": [
+     "Portuguese beginners",
+     "Bread course",
+     "Life drawing Mondays",
+     "Bouldering induction",
+     "First aid refresher",
+     "Bookbinding Saturday",
+     "Sea swimming intro",
+     "Calligraphy taster",
+     "Sign language level 1"
+    ],
+    "purpose": "Courses and classes to join",
+    "shared": false
+   },
+   {
+    "id": "m28",
+    "name": "Work odds",
+    "items": [
+     "Expenses for November",
+     "Book meeting room",
+     "Renew staff pass",
+     "Slides for the 14th",
+     "Order standing desk mat",
+     "Reply to Morwenna",
+     "Conference abstract",
+     "Laptop sleeve",
+     "Fill in the survey",
+     "Water the office plant"
+    ],
+    "purpose": "Loose work jobs",
+    "shared": false
+   },
+   {
+    "id": "m30",
+    "name": "Hmm",
+    "items": [
+     "Ask about the thing"
+    ],
+    "purpose": null,
+    "shared": false
+   }
+  ],
+  "past": [
+   {
+    "about": "gig",
+    "listId": "m05"
+   },
+   {
+    "about": "theatre",
+    "listId": "m06"
+   },
+   {
+    "about": "comedy",
+    "listId": "m06"
+   },
+   {
+    "about": "paint",
+    "listId": "m03"
+   },
+   {
+    "about": "recipe",
+    "listId": "m02"
+   },
+   {
+    "about": "book",
+    "listId": "m07"
+   },
+   {
+    "about": "plant",
+    "listId": "m04"
+   },
+   {
+    "about": "restaurant",
+    "listId": "m20"
+   },
+   {
+    "about": "warranty",
+    "listId": "m10"
+   },
+   {
+    "about": "bill",
+    "listId": "m09"
+   },
+   {
+    "about": "craft",
+    "listId": "m26"
+   },
+   {
+    "about": "record",
+    "listId": "m24"
+   }
+  ]
+ }
+}
