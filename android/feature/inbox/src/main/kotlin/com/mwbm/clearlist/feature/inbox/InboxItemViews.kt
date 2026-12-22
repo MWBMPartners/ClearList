@@ -1,5 +1,9 @@
 package com.mwbm.clearlist.feature.inbox
 
+import java.util.UUID
+import kotlin.math.ceil
+import kotlinx.coroutines.delay
+import com.mwbm.clearlist.core.data.CaptureLocationStore
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
@@ -269,6 +273,7 @@ private fun SaveProposal(
         }
     }
 
+    CapturePlaceRow(action, save.itemId, host)
     model?.missing?.takeIf { it.isNotEmpty() }?.let {
         Note(stringResource(R.string.item_action_not_shown, it.joinToString(", ")))
     }
@@ -619,3 +624,45 @@ private fun ownPlaceOf(
     val slot = placed.slot?.takeIf { it != ItemDetailsLayout.Slot.NOTES } ?: return null
     return slot to placed.has
 }
+
+/** Where the capture's photo was taken, before its item is saved: kept unless turned off (iOS `InboxCapturePlaceRow`). */
+@Composable
+private fun CapturePlaceRow(
+    action: InboxActionRow,
+    item: UUID,
+    host: InboxHost,
+) {
+    var record by remember(action.id) { mutableStateOf<CaptureLocationStore.Record?>(null) }
+    var keep by rememberSaveable(action.id) { mutableStateOf(true) }
+    LaunchedEffect(action.id) {
+        // The position may still be arriving.
+        repeat(PLACE_TRIES) {
+            record = host.capturePlace(action, item)
+            if (record != null) return@LaunchedEffect
+            delay(1_000)
+        }
+    }
+    val found = record ?: return
+    val colors = ClearlistTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = MinTouch)
+            .testTag("capture-place-keep")
+            .toggleable(keep, role = Role.Switch) {
+                keep = it
+                host.keepCapturePlace(found, it)
+            },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            BasicText(stringResource(R.string.capture_place_keep), style = appText(15f, colors.text))
+            val metres = ceil(found.fix.accuracy).toInt().toString()
+            BasicText(stringResource(R.string.capture_place_detail, metres), style = appText(12f, colors.textSecondary))
+        }
+        Symbol(if (keep) "checkmark.circle.fill" else "circle", 20f, if (keep) colors.accent else colors.textSecondary)
+    }
+}
+
+private const val PLACE_TRIES = 10

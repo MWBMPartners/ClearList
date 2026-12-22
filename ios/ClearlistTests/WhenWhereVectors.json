@@ -1,0 +1,467 @@
+{
+ "about": "Which reminders a phone really sets (ReminderPlan) and what is kept about where a photo was taken (CapturePlace). All times are seconds since 1970, all places made up.",
+ "without": [
+  {
+   "name": "nothing else speaks",
+   "reminders": [
+    {
+     "id": "a",
+     "at": 1800000000,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "b",
+     "at": 1800259200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    }
+   ],
+   "others": [],
+   "hasCancelBy": false,
+   "zone": "Europe/London",
+   "expected": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "name": "the due reminder speaks that day",
+   "reminders": [
+    {
+     "id": "a",
+     "at": 1800000000,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "b",
+     "at": 1800259200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    }
+   ],
+   "others": [
+    1800007200
+   ],
+   "hasCancelBy": false,
+   "zone": "Europe/London",
+   "expected": [
+    "b"
+   ]
+  },
+  {
+   "name": "a booking's own cancel-by stands for every cancel-by date",
+   "reminders": [
+    {
+     "id": "a",
+     "at": 1800000000,
+     "dateID": "d1",
+     "role": "cancelBy",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    },
+    {
+     "id": "b",
+     "at": 1800259200,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    }
+   ],
+   "others": [],
+   "hasCancelBy": true,
+   "zone": "Europe/London",
+   "expected": [
+    "b"
+   ]
+  },
+  {
+   "name": "two minutes that fall on one day where the person is",
+   "reminders": [
+    {
+     "id": "a",
+     "at": 1800057540,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    }
+   ],
+   "others": [
+    1800057660
+   ],
+   "hasCancelBy": false,
+   "zone": "Pacific/Auckland",
+   "expected": []
+  },
+  {
+   "name": "the same two minutes either side of midnight",
+   "reminders": [
+    {
+     "id": "a",
+     "at": 1800057540,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    }
+   ],
+   "others": [
+    1800057660
+   ],
+   "hasCancelBy": false,
+   "zone": "Europe/London",
+   "expected": [
+    "a"
+   ]
+  },
+  {
+   "name": "the next day is not the same day",
+   "reminders": [
+    {
+     "id": "a",
+     "at": 1800000000,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    }
+   ],
+   "others": [
+    1800086400
+   ],
+   "hasCancelBy": false,
+   "zone": "Europe/London",
+   "expected": [
+    "a"
+   ]
+  }
+ ],
+ "undelivered": [
+  {
+   "name": "new",
+   "reminders": [
+    {
+     "id": "a",
+     "at": 1800000100,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    }
+   ],
+   "ledger": {},
+   "now": 1800000000,
+   "expected": [
+    "a"
+   ]
+  },
+  {
+   "name": "still pending",
+   "reminders": [
+    {
+     "id": "a",
+     "at": 1800000100,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    }
+   ],
+   "ledger": {
+    "a": 1800000100
+   },
+   "now": 1800000000,
+   "expected": [
+    "a"
+   ]
+  },
+  {
+   "name": "delivered is never set again",
+   "reminders": [
+    {
+     "id": "a",
+     "at": 1800000100,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    }
+   ],
+   "ledger": {
+    "a": 1799999940
+   },
+   "now": 1800000000,
+   "expected": []
+  },
+  {
+   "name": "delivered this second",
+   "reminders": [
+    {
+     "id": "a",
+     "at": 1800000100,
+     "dateID": "d1",
+     "role": "starts",
+     "day": "2027-03-10",
+     "kind": "before",
+     "days": 1
+    }
+   ],
+   "ledger": {
+    "a": 1800000000
+   },
+   "now": 1800000000,
+   "expected": []
+  }
+ ],
+ "ledger": [
+  {
+   "name": "delivered are kept, dropped pending ones are not",
+   "old": {
+    "gone": 1800000500,
+    "done": 1799999500
+   },
+   "scheduled": {
+    "new": 1800000900
+   },
+   "now": 1800000000,
+   "expected": {
+    "done": 1799999500,
+    "new": 1800000900
+   }
+  },
+  {
+   "name": "a delivered one keeps its first time",
+   "old": {
+    "a": 1799999500
+   },
+   "scheduled": {
+    "a": 1800000900
+   },
+   "now": 1800000000,
+   "expected": {
+    "a": 1799999500
+   }
+  },
+  {
+   "name": "very old entries are forgotten",
+   "old": {
+    "a": 1765353600,
+    "b": 1765526400
+   },
+   "scheduled": {},
+   "now": 1800000000,
+   "expected": {
+    "b": 1765526400
+   }
+  }
+ ],
+ "usable": [
+  {
+   "name": "taken with the photo",
+   "fix": {
+    "lat": 54.5,
+    "lon": -3.2,
+    "accuracy": 12,
+    "at": 1800000000
+   },
+   "takenAt": 1800000020,
+   "expected": true
+  },
+  {
+   "name": "rough but kept",
+   "fix": {
+    "lat": 54.5,
+    "lon": -3.2,
+    "accuracy": 5000,
+    "at": 1800000000
+   },
+   "takenAt": 1800000000,
+   "expected": true
+  },
+  {
+   "name": "a region, not a place",
+   "fix": {
+    "lat": 54.5,
+    "lon": -3.2,
+    "accuracy": 20000,
+    "at": 1800000000
+   },
+   "takenAt": 1800000000,
+   "expected": false
+  },
+  {
+   "name": "no accuracy",
+   "fix": {
+    "lat": 54.5,
+    "lon": -3.2,
+    "accuracy": -1,
+    "at": 1800000000
+   },
+   "takenAt": 1800000000,
+   "expected": false
+  },
+  {
+   "name": "from a while before",
+   "fix": {
+    "lat": 54.5,
+    "lon": -3.2,
+    "accuracy": 12,
+    "at": 1799999879
+   },
+   "takenAt": 1800000000,
+   "expected": false
+  },
+  {
+   "name": "nought, nought",
+   "fix": {
+    "lat": 0,
+    "lon": 0,
+    "accuracy": 12,
+    "at": 1800000000
+   },
+   "takenAt": 1800000000,
+   "expected": false
+  },
+  {
+   "name": "off the map",
+   "fix": {
+    "lat": 91,
+    "lon": 0,
+    "accuracy": 12,
+    "at": 1800000000
+   },
+   "takenAt": 1800000000,
+   "expected": false
+  }
+ ],
+ "degrees": [
+  {
+   "value": 54.5,
+   "expected": "54.50000"
+  },
+  {
+   "value": -3.2000049,
+   "expected": "-3.20000"
+  },
+  {
+   "value": -1e-07,
+   "expected": "0.00000"
+  },
+  {
+   "value": 1.5e-05,
+   "expected": "0.00002"
+  },
+  {
+   "value": 179.999999,
+   "expected": "180.00000"
+  }
+ ],
+ "searchName": [
+  {
+   "name": "a named place wins",
+   "facts": {
+    "v": 1,
+    "places": [
+     {
+      "id": "p1",
+      "role": "shows",
+      "name": "The Kiln",
+      "basis": "seen"
+     }
+    ]
+   },
+   "title": "Poster",
+   "expected": "The Kiln"
+  },
+  {
+   "name": "the item's name",
+   "facts": {
+    "v": 1
+   },
+   "title": "  Harbour Office ",
+   "expected": "Harbour Office"
+  },
+  {
+   "name": "a taken place names nothing",
+   "facts": {
+    "v": 1,
+    "places": [
+     {
+      "id": "p1",
+      "role": "taken",
+      "name": "Mill Lane",
+      "lat": "54.5",
+      "lon": "-3.2"
+     }
+    ]
+   },
+   "title": "Lamp",
+   "expected": "Lamp"
+  },
+  {
+   "name": "nothing to search",
+   "facts": {
+    "v": 1
+   },
+   "title": "  ",
+   "expected": null
+  }
+ ],
+ "poster": [
+  {
+   "name": "an event",
+   "facts": {
+    "v": 1,
+    "look": "event"
+   },
+   "expected": true
+  },
+  {
+   "name": "it starts on a day",
+   "facts": {
+    "v": 1,
+    "dates": [
+     {
+      "id": "d1",
+      "role": "starts",
+      "start": "2027-05-04",
+      "exact": "day",
+      "basis": "printed"
+     }
+    ]
+   },
+   "expected": true
+  },
+  {
+   "name": "a shop front",
+   "facts": {
+    "v": 1,
+    "look": "place"
+   },
+   "expected": false
+  }
+ ]
+}

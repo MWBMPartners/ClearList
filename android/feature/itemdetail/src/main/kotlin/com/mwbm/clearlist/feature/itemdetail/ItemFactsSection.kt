@@ -249,6 +249,7 @@ private fun line(
                     part,
                     stringResource(label),
                     words.ifEmpty { target },
+                    note = if (place.role == ItemFacts.PlaceRole.TAKEN) takenNote(place) else null,
                     mark = detailMark(place.basis),
                     open = R.string.details_open_map to { context -> context.openMap(target) },
                 )
@@ -266,6 +267,14 @@ private fun line(
         else -> null
     }
 }
+
+/** How exact a photo's position is, and that it isn't where the thing is. */
+@Composable
+private fun takenNote(place: ItemFacts.Place): String =
+    listOfNotNull(
+        place.accuracy?.let { stringResource(R.string.place_within, it) },
+        stringResource(R.string.place_taken_note),
+    ).joinToString(" · ")
 
 @Composable
 private fun fieldLine(

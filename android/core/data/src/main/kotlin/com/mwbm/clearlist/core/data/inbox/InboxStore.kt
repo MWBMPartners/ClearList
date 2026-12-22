@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data.inbox
 
+import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.featureslogic.MeaningLearning
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
@@ -412,6 +413,7 @@ public class InboxStore(
         InboxChoiceJournal.removeAll(scope, prefs)
         InboxLearningStore.removeAll(scope, prefs)
         InboxBookingAnswers.removeAll(scope, prefs)
+        removeAccountNotes(scope, prefs)
         keys?.forget(scope)
         if (this.scope == scope) activate(ClearList.GUEST_SCOPE)
     }
@@ -1123,6 +1125,25 @@ public class InboxStore(
             val place = InboxFiledPlace.Named("")
             it.copy(filed = InboxFiledNotice(id, place, serial, canUndo = false, note = InboxFiledNote.ValuesChanged))
         }
+    }
+
+    /** V2: where [action]'s photo was taken, kept on this phone; linked to the [item] it is proposed as. */
+    public fun capturePlace(
+        action: InboxActionRow,
+        item: UUID,
+    ): CaptureLocationStore.Record? {
+        val capture = imports[action.importId]?.captureId ?: return null
+        val places = CaptureLocationStore(applier.prefs, scopeProvider())
+        places.link(capture, item)
+        return places.record(capture)
+    }
+
+    public fun keepCapturePlace(
+        record: CaptureLocationStore.Record,
+        keep: Boolean,
+    ) {
+        val places = CaptureLocationStore(applier.prefs, scopeProvider())
+        if (keep) places.add(record) else places.remove(record.captureId)
     }
 
     public fun dismissFiled(): Unit = mutable.update { it.copy(filed = null) }

@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.core.database.inbox
 
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
+import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.data.inbox.InboxHomes
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
@@ -1122,6 +1124,25 @@ class InboxDestinationTest {
             val saved = rig.itemsOf(list).single()
             assertEquals(24.5, saved.estimatedPrice)
             assertNull(saved.factsJson)
+        }
+
+    @Test
+    fun `where the photo was taken goes on the item made from it, on this phone`() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Ideas")
+            val item = UUID.randomUUID()
+            val row = rig.server.add("item.save", json("""{"new_ids":{"item":"$item"},"title":"Mural","facts":{"v":1}}"""))
+            rig.store.refresh()
+            val places = CaptureLocationStore(rig.phone.prefs, rig.action(row.id).accountScope)
+            val at = rig.phone.now.epochSecond
+            places.add(
+                CaptureLocationStore.Record("c1", item.toString(), PlaceMatch.Fix(54.5, -3.2, 11.2, at), at),
+                rig.phone.now,
+            )
+            rig.store.choose(rig.action(row.id), Destination(false, "list", list.id.toString()))
+            val taken = factsOf(rig.itemsOf(list).single()).places.single()
+            assertEquals(listOf("54.50000", "-3.20000", "12"), listOf(taken.lat, taken.lon, taken.accuracy))
         }
 
     @Test

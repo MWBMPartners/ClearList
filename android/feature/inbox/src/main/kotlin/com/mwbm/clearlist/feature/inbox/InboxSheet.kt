@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.inbox
 
+import com.mwbm.clearlist.core.data.CaptureLocationStore
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.text.format.DateFormat
@@ -222,6 +223,18 @@ public interface InboxHost {
 
     /** Where an `item.save` might go, ranked with why. */
     public suspend fun saveModel(action: InboxActionRow): InboxSaveModel? = null
+
+    /** V2: where this capture's photo was taken, if the person had it noted; linked to the item it is proposed as. */
+    public fun capturePlace(
+        action: InboxActionRow,
+        item: UUID,
+    ): CaptureLocationStore.Record? = null
+
+    /** V2: kept with the item, or forgotten. */
+    public fun keepCapturePlace(
+        record: CaptureLocationStore.Record,
+        keep: Boolean,
+    ) {}
 
     /** What accepting will put in places the item has of its own. */
     public fun setHomes(

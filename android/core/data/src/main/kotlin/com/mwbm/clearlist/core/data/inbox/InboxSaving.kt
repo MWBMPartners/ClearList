@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data.inbox
 
+import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.data.detailBuiltIns
@@ -173,6 +174,16 @@ public class InboxMeaningStore(
     public var state: MeaningLearningState
         get() = MeaningLearningState(account, prefs.getString(key)?.let(DestinationLearningState::decode) ?: DestinationLearningState())
         set(value) = prefs.putString(key, value.state.encode())
+}
+
+/** What V2 keeps about an account's captures on this phone only, all of it gone with the account. */
+internal fun removeAccountNotes(
+    account: String,
+    prefs: PreferenceStore,
+) {
+    CaptureLocationStore.forget(prefs, account)
+    listOf("clearlist.inbox.missing.", "clearlist.inbox.meaning.", "clearlist.inbox.homes.", "clearlist.itemPlaces.")
+        .forEach { prefs.remove(it + account) }
 }
 
 /** A detail to put in a place the item has of its own, if that place still holds what the person saw. */

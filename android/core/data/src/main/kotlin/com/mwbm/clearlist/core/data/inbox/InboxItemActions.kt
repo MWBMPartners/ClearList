@@ -1,5 +1,8 @@
 package com.mwbm.clearlist.core.data.inbox
 
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
+import com.mwbm.clearlist.core.featureslogic.CapturePlace
+import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.data.holding
 import com.mwbm.clearlist.core.data.detailBuiltIns
@@ -355,6 +358,8 @@ internal suspend fun InboxApplier.writeItemAction(
                         createdAt = now(),
                     )
                 item = item.keepingFor(list, homes)
+                // Where the photo was taken, noted on this phone; a sync never sends it.
+                CaptureLocationStore(prefs, account).forItem(save.itemId)?.let { item = item.taken(it.fix) }
                 listOf(item)
             }
         for (item in added) {
@@ -403,6 +408,18 @@ private fun ListItem.keepingFor(
         }
     }
     return item.copy(factsJson = if (facts.isEmpty) null else facts.stored)
+}
+
+private fun ListItem.taken(fix: PlaceMatch.Fix): ListItem {
+    val facts =
+        when (val reading = ItemFacts.read(factsJson)) {
+            is ItemFacts.Reading.Facts -> reading.facts
+            ItemFacts.Reading.None -> ItemFacts()
+            // Another version's details are never written over.
+            else -> return this
+        }
+    val next = CapturePlace.adding(fix, facts)
+    return if (next == facts) this else copy(factsJson = next.stored)
 }
 
 /** Undo of either, after the server said so; safe to run again, and on any device for details. */

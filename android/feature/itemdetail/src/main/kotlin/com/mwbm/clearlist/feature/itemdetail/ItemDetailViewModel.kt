@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.itemdetail
 
+import com.mwbm.clearlist.core.data.WhenWhere
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
@@ -248,6 +249,8 @@ public class ItemDetailViewModel
         /** The phone's zone: due dates and a plan's days are read in it (the app's clock is UTC, so its zone is never this). */
         private val deviceZone: DeviceZone,
         private val prefs: PreferenceStore,
+        /** An item's dates and its photo's place (V2 A12). */
+        internal val whenWhere: WhenWhere,
     ) : ViewModel() {
         private val accountNow: () -> String = { auth.accountScope }
 
@@ -755,6 +758,14 @@ public class ItemDetailViewModel
             val next = changedFacts(item.factsJson) { it.changed(part, change) } ?: return
             detailUndo = item to item.copy(factsJson = next.text)
             changeFacts(item) { it.changed(part, change) }
+        }
+
+        /** The place the person chose, written like any other change to the details. */
+        internal fun setFacts(change: (ItemFacts) -> ItemFacts?): Boolean {
+            val (_, item) = editable() ?: return false
+            val next = changedFacts(item.factsJson, change) ?: return false
+            detailUndo = item to item.copy(factsJson = next.text)
+            return changeFacts(item, change)
         }
 
         private var detailUndo: Pair<ListItem, ListItem>? = null

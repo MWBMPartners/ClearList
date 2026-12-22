@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.inbox
 
+import com.mwbm.clearlist.core.data.CaptureLocationStore
 import android.text.format.DateUtils
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -199,6 +200,16 @@ public class InboxViewModel
                 override suspend fun detailTarget(item: UUID) = store.detailTarget(item)
 
                 override fun codeLinks() = store.codeLinks()
+
+                override fun capturePlace(
+                    action: InboxActionRow,
+                    item: UUID,
+                ): CaptureLocationStore.Record? = store.capturePlace(action, item)
+
+                override fun keepCapturePlace(
+                    record: CaptureLocationStore.Record,
+                    keep: Boolean,
+                ): Unit = store.keepCapturePlace(record, keep)
 
                 override suspend fun saveModel(action: InboxActionRow) = store.saveModel(action)
 

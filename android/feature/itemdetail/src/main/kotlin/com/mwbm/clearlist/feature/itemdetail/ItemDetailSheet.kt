@@ -264,7 +264,9 @@ public fun ItemDetailSheet(
             )
         }
     val places = viewModel.extras.takeIf { LocalSmartCapture.current != null }
-    CompositionLocalProvider(LocalItemPlaces provides places) {
+    val whenWhere = viewModel.whenWhere.takeIf { LocalSmartCapture.current != null }
+    val page = remember(whenWhere) { whenWhere?.let { ItemWhenWherePage(it, viewModel::setFacts) } }
+    CompositionLocalProvider(LocalItemPlaces provides places, LocalItemWhenWhere provides page) {
         if (state.loaded) {
             ItemDetailSheet(
                 state,
@@ -455,8 +457,9 @@ private fun ItemDetailContent(
                 builtIn = item.detailBuiltIns(names, state.currencyCode, state.isPlan),
                 undo = actions.undoDetail,
             )
-            val places = LocalItemPlaces.current
             val list = state.list
+            LocalItemWhenWhere.current?.let { ItemWhenWhereSection(it, item, list, readOnly, accent) }
+            val places = LocalItemPlaces.current
             if (places != null && list != null) ItemPlacesSection(list, item, places, readOnly)
             if (!readOnly) SmartCapture(CaptureOrigin.of(item), Modifier.fillMaxWidth(), titled = true)
         }

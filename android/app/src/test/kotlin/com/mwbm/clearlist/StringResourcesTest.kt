@@ -32,6 +32,7 @@ class StringResourcesTest {
         listOf(
             "strings_list_smart.xml" to "Clearlist/ViewsListPurpose.swift",
             "strings_places.xml" to "Clearlist/ViewsItemPlaces.swift",
+            "strings_when_where.xml" to "Clearlist/ViewsWhenWhere.swift",
         )
 
     private val resources: List<StringResource> by lazy {
@@ -633,6 +634,7 @@ class StringResourcesTest {
          */
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
+                "place_search" to "the button that searches the typed name; the iPhone pushes its search page",
                 "details_mark_read" to "the iPhone shows no mark for a value read by AI",
                 "details_mark_code" to "the iPhone names only a code's link (ViewsItemDetails.swift:154)",
                 "details_role_past" to "the iPhone's role picker leaves the past out",
