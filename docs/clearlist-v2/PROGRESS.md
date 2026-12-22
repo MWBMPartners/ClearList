@@ -19,7 +19,7 @@
 
 **Reading, 22 Dec, 16:35.** First run: 74% of 327 tuning pictures read correctly. Then, all general: the words of one thing are kept together (`UtilitiesTextBlocks.swift`, `TextBlocks.kt`; before, things were mixed on 52 of 74 pictures that hold several); prompts v3 to v5 (backgrounds, what can't be made out, who a published thing is by, what a list holds); a shared sign (`kr`, `$`) takes the currency printed beside it or the country's. On the 61 pictures with several things or lots of words, the hardest group: 31 right with the old order, 36 with the new, 42 with the currency rule (replayed free). A full run with everything together is still to come.
 
-**19:50, 22 Dec (`fd99bdda9`):** merged:
+**19:35, 22 Dec (`fd99bdda9`):** merged:
 - **"File by Hand" on Android** (row 4 of the parity audit), so no known gap is left from that audit. Porting it showed faults on the iPhone, fixed in `9ac70c2e5` with tests that haven't run yet: a picture it couldn't convert was deleted, a capture sent or dismissed since could be filed twice, and so could a double tap. Left on both phones: a capture whose upload is under way while it is filed by hand can come back as a second inbox entry (nothing is lost).
 - **Recipe step order and "What's at Home"** on both phones: 28 iPhone and 48 Android tests passed on the branch. What is noted at home stays on the device, is in the export and goes with the account. Not yet seen on screen in the five styles, large text or with a screen reader; that is in the final pass.
 - Checks of the merge are queued (`byhand-1945`, `pantry-1950`); the iPhone app is built from here once the last four branches are in.
