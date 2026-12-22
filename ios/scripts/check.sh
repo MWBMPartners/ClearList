@@ -68,6 +68,9 @@ run_check recipe-logic bash "$ios_root/scripts/check-recipes.sh"
 # Where to stay, and what kind of thing a booking is: StayVectors.json and BookingShapeVectors.json.
 run_check stay-logic bash "$ios_root/scripts/check-stay.sh"
 
+# V2's trip copy, trip hub and booking changes: TripCopyVectors.json, TripHubVectors.json and BookingChangeVectors.json.
+run_check trips-v2-logic bash "$ios_root/scripts/check-trips-v2.sh"
+
 # Every widget and Live Activity #Preview, and the in-app gallery, compile; no simulator is booted.
 run_check widget-debug-build xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
