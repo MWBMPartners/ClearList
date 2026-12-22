@@ -2123,7 +2123,6 @@ struct ListDetailView: View {
         let wasChecked = item.isChecked
         if list.isSharedRemotely {
             // The rules (docs/groups/DESIGN.md D32): a tick the server would drop isn't sent.
-            let actor = syncEngine.itemActor(for: list)
             let allowed = wasChecked
                 ? ItemRules.canUntick(actor, list.rules, item.ruleFacts)
                 : ItemRules.tick(actor, list.rules, item.ruleFacts) != .refused
