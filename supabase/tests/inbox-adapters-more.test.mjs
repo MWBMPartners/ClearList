@@ -460,7 +460,8 @@ test("the worker stores a due invoice's reminder and a shop receipt's budget ent
     const [reminder] = await draftRows(w, inv.import_id);
     assert.deepEqual([reminder.kind, reminder.flag, reminder.state], ["reminder.suggest", "domain:invoices", "held"]);
     assert.equal(reminder.draft.amount_minor, 12040);
-    assert.deepEqual((await w.actions(inv.import_id)).map((a) => a.kind), [], "a due invoice has no action");
+    assert.deepEqual((await w.actions(inv.import_id)).map((a) => [a.kind, a.policy, a.state, a.payload.items]),
+      [["list.add_items", "review", "proposed", [{ name: "Northwind Utilities, £120.40" }]]], "a due invoice is no expense: a line the person can keep or dismiss");
     assert.equal((await w.importRow(inv.import_id)).status, "needs_review");
     const [budget] = await draftRows(w, order.import_id);
     assert.deepEqual([budget.kind, budget.flag, budget.draft], ["budget.expense", "domain:budget", { merchant: "Lamp & Co", purchased_on: "2026-12-10", currency: "GBP", total_minor: 900 }]);
