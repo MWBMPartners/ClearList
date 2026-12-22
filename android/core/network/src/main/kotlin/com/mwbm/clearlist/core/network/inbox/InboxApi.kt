@@ -455,6 +455,30 @@ public class InboxApi(
             InboxActionReply.serializer(),
         )
 
+    /**
+     * `inbox_mark_reviewed` (§15.7): a booking's changes were gone through and the accepted ones made. Null from a server
+     * without it (`404 PGRST202`), which means dismiss; every other refusal is thrown.
+     */
+    public suspend fun markReviewed(
+        action: UUID,
+        version: Int,
+    ): InboxActionReply? {
+        val body =
+            buildJsonObject {
+                put("p_action", Ids.wire(action))
+                put("p_version", version)
+            }
+        val answer =
+            try {
+                transport.rpc("inbox_mark_reviewed", body)
+            } catch (e: Throwable) {
+                throw InboxApiError.from(e)
+            }
+        if (answer.status == 404 && isMissingFunction(answer.body)) return null
+        if (answer.status !in 200..299) throw InboxApiError.from(answer.status, answer.body)
+        return decoded(InboxActionReply.serializer(), answer.body)
+    }
+
     public suspend fun claim(
         action: UUID,
         device: UUID,

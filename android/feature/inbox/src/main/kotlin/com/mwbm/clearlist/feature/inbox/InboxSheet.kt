@@ -877,7 +877,7 @@ internal fun InboxRowView(
             if (acted) {
                 scope.launch {
                     ui.working = true
-                    finish(host.decide(action, InboxDecision.Dismiss), R.string.inbox_announce_confirmed)
+                    finish(host.decide(action, InboxDecision.Reviewed), R.string.inbox_done)
                     ui.working = false
                 }
             }

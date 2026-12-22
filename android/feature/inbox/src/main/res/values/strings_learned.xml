@@ -19,6 +19,10 @@
     <string name="inbox_learned_waits">Nothing files by itself, whatever ClearList has learned. Every item waits for you to approve it. Places you usually choose are still suggested.</string>
     <!-- ViewsInboxLearned.swift:31. OWNER REVIEW -->
     <string name="inbox_learned_auto">Let ClearList File by Itself</string>
+    <!-- ViewsInboxLearned.swift:34, UtilitiesInboxLearned.swift:121. OWNER REVIEW -->
+    <string name="inbox_learned_auto_rules">Let Learned Rules File by Themselves</string>
+    <string name="inbox_learned_rules_wait">Anything a learned rule would file waits for you. ClearList may still file other bookings, receipts and recipes by itself when every check passes. Places you usually choose are still suggested.</string>
+    <!-- ViewsInboxLearned.swift:31. OWNER REVIEW -->
     <string name="inbox_learned_places">Places You Usually Choose</string>
     <string name="inbox_learned_kept">Kept only on this phone. They are suggested, never filed without you.</string>
     <string name="inbox_learned_forget">Forget</string>

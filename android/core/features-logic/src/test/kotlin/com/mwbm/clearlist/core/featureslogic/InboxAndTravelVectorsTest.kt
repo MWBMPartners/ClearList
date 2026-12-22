@@ -37,7 +37,7 @@ class InboxAndTravelVectorsTest {
     @Test
     fun `the words a suggestion rests on`() {
         val cases = VectorCases.read("InboxLearnedVectors.json", "basis")
-        assertTrue(cases.size >= 13)
+        assertTrue(cases.size >= 20)
         for (case in cases) {
             val o = case.obj("input")!!
             val input =
@@ -51,6 +51,7 @@ class InboxAndTravelVectorsTest {
                     date = o.text("date"),
                     time = o.text("time"),
                     ruleLabel = o.text("ruleLabel"),
+                    quotes = o.obj("quotes")?.let { quotes -> quotes.keys.associateWith { quotes.text(it)!! } },
                 )
             assertEquals(case.text("words"), InboxBasisText.words(input), case.text("name"))
         }

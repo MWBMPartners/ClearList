@@ -55,6 +55,8 @@ internal data class InboxLearnedState(
     val loaded: Boolean = false,
     val saving: Boolean = false,
     val message: String? = null,
+    /** Whether learned rules may file; null where the server can't stop just those. */
+    val learnedFiling: Boolean? = null,
     val rules: List<DestinationRule> = emptyList(),
     val containers: List<DestinationContainer> = emptyList(),
 )
@@ -82,6 +84,7 @@ internal class InboxLearnedViewModel
                     loaded = model.isLoaded,
                     saving = saving,
                     message = model.message,
+                    learnedFiling = model.learnedFiling,
                     rules = store.learnedRules(),
                     containers = containers,
                 )
@@ -92,21 +95,26 @@ internal class InboxLearnedViewModel
             viewModelScope.launch {
                 containers = store.places()
                 publish()
-                model.load()
+                model.loadWithLearned()
                 publish()
             }
         }
 
-        fun setAutoFile(on: Boolean) {
+        /** The switch: the learned rules' own, else all filing by itself. [changed] runs once the server has answered. */
+        fun setFiling(
+            on: Boolean,
+            changed: () -> Unit,
+        ) {
             viewModelScope.launch {
                 saving = true
                 publish()
                 try {
-                    model.setAutoFile(on)
+                    if (model.learnedFiling == null) model.setAutoFile(on) else model.setLearnedFiling(on)
                 } finally {
                     saving = false
                     publish()
                 }
+                changed()
             }
         }
 
@@ -118,27 +126,32 @@ internal class InboxLearnedViewModel
 
 /** The sections over their own view model; none while V2 is off, so V1's page is unchanged. */
 @Composable
-internal fun inboxLearnedSections(): List<FormSection> {
+internal fun inboxLearnedSections(
+    /** The switch moved: the rules below say something else about themselves now. */
+    changed: () -> Unit,
+): List<FormSection> {
     val viewModel = pageViewModel<InboxLearnedViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
-    return inboxLearnedSections(state, viewModel::setAutoFile, viewModel::forget)
+    return inboxLearnedSections(state, { viewModel.setFiling(it, changed) }, viewModel::forget)
 }
 
 @Composable
 internal fun inboxLearnedSections(
     state: InboxLearnedState,
-    setAutoFile: (Boolean) -> Unit,
+    setFiling: (Boolean) -> Unit,
     forget: (String) -> Unit,
 ): List<FormSection> {
     if (!state.shown) return emptyList()
     val context = LocalContext.current
-    val auto = stringResource(InboxR.string.inbox_learned_auto)
+    val own = state.learnedFiling
+    val auto = stringResource(if (own == null) InboxR.string.inbox_learned_auto else InboxR.string.inbox_learned_auto_rules)
     val note =
-        if (state.loaded) {
-            stringResource(if (state.settings.autoFile) InboxR.string.inbox_learned_files else InboxR.string.inbox_learned_waits)
-        } else {
-            null
+        when {
+            !state.loaded -> null
+            !state.settings.autoFile -> stringResource(InboxR.string.inbox_learned_waits)
+            own == false -> stringResource(InboxR.string.inbox_learned_rules_wait)
+            else -> stringResource(InboxR.string.inbox_learned_files)
         }
     val sections =
         mutableListOf(
@@ -148,10 +161,13 @@ internal fun inboxLearnedSections(
                     FormToggleRow(
                         position,
                         auto,
-                        state.settings.autoFile,
-                        setAutoFile,
+                        state.settings.autoFile && own != false,
+                        setFiling,
                         modifier = Modifier.testTag("inbox-learned-auto"),
-                        enabled = state.loaded && !state.saving && state.settings.autoFileAvailable,
+                        // Learned rules file nothing while filing by itself is off, so there is nothing to switch.
+                        enabled =
+                            state.loaded && !state.saving && state.settings.autoFileAvailable &&
+                                (own == null || state.settings.autoFile),
                     )
                 },
                 footer = note ?: state.message,

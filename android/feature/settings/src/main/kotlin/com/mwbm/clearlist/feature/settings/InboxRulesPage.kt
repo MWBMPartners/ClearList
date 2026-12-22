@@ -151,7 +151,7 @@ internal fun InboxRulesRoute(onBack: () -> Unit) {
             resetAll = viewModel::resetAll,
         ),
         onBack,
-        learned = inboxLearnedSections(),
+        learned = inboxLearnedSections(changed = viewModel::load),
     )
 }
 

@@ -5,6 +5,8 @@ import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceJournal
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem
+import com.mwbm.clearlist.core.data.inbox.InboxDecision
+import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxDetails
 import com.mwbm.clearlist.core.data.inbox.InboxLearningStore
 import com.mwbm.clearlist.core.data.inbox.InboxPayloads
@@ -101,6 +103,8 @@ class InboxDestinationTest {
         val calls = mutableListOf<Pair<String, JsonObject>>()
         val failures = HashMap<String, Throwable>()
         var onCall: (suspend (String) -> Unit)? = null
+        /** A server with §15.7; without it the call is `404 PGRST202`. */
+        var reviews = true
         var levels = """[{"type":"travel","level":null,"can_file":true}]"""
 
         fun count(name: String) = calls.count { it.first == name }
@@ -231,6 +235,14 @@ class InboxDestinationTest {
                     (body["p_applied"] as? JsonObject)?.let { row.applied = it }
                     if (calendar != null) row.outcome = calendar
                     row.claimDevice = null
+                    row.version += 1
+                    answer(row)
+                }
+                "inbox_mark_reviewed", "inbox_decide" -> {
+                    if (name == "inbox_mark_reviewed" && !reviews) return missingReply
+                    if (row == null) return refuse("not_found")
+                    if (row.version != (body["p_version"] as JsonPrimitive).intOrNull) return refuse("stale_version")
+                    row.state = "dismissed"
                     row.version += 1
                     answer(row)
                 }
@@ -394,6 +406,29 @@ class InboxDestinationTest {
             assertEquals(InboxFiledNote.Undone, rig.store.state.value.filed?.note)
             rig.store.dismissFiled()
             assertNull(rig.store.state.value.filed)
+        }
+
+    @Test
+    fun aReviewedBookingIsClosedAsReviewedAndOnlyAServerWithoutTheCallGetsDismiss() =
+        runTest {
+            val rig = Rig(this)
+            val first = rig.server.add("trip.update_plans", linkPayload()).id
+            val second = rig.server.add("trip.update_plans", linkPayload()).id
+            val third = rig.server.add("trip.cancel_plans", linkPayload()).id
+            rig.store.refresh()
+
+            assertIs<InboxDecisionOutcome.Done>(rig.store.decide(rig.action(first), InboxDecision.Reviewed))
+            assertEquals(1, rig.server.count("inbox_mark_reviewed"))
+            assertEquals(0, rig.server.count("inbox_decide"))
+
+            // Another refusal is not a reason to dismiss.
+            val moved = rig.action(second).copy(version = 9)
+            assertEquals(InboxDecisionOutcome.Stale, rig.store.decide(moved, InboxDecision.Reviewed))
+            assertEquals(0, rig.server.count("inbox_decide"))
+
+            rig.server.reviews = false
+            assertIs<InboxDecisionOutcome.Done>(rig.store.decide(rig.action(third), InboxDecision.Reviewed))
+            assertEquals("dismiss", (rig.server.body("inbox_decide")!!["p_decision"] as JsonPrimitive).contentOrNull)
         }
 
     @Test

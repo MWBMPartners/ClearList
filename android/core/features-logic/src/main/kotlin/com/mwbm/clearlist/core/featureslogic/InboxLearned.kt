@@ -19,34 +19,51 @@ public data class InboxBasisInput(
     val time: String? = null,
     /** The server rule's `label`. */
     val ruleLabel: String? = null,
+    /**
+     * The item's own printed words by field (`title`, `place`, `date`), from a server that sends them. They win over the
+     * values read from them; a date's words stand for the time too.
+     */
+    val quotes: Map<String, String>? = null,
 )
 
 public object InboxBasisText {
     private const val LIMIT = 40
 
+    /** A quotation is cut by the server; this only bounds one that wasn't. */
+    private const val QUOTE_LIMIT = 80
+
     public fun words(input: InboxBasisInput): String? {
+        fun quote(field: String): String? = short(input.quotes?.get(field), QUOTE_LIMIT)?.let { "“$it”" }
+        val title = quote("title") ?: short(input.title)
+        val place = quote("place") ?: short(input.place)
+        val quotedDate = quote("date")
+        val date = quotedDate ?: short(input.date)
+        val time = if (quotedDate == null) short(input.time) else null
         val parts =
             when (input.reason) {
-                "rule" -> listOf(input.ruleLabel)
-                "learned" -> if (input.by == "sender") listOf(input.sender) else emptyList()
+                "rule" -> listOf(short(input.ruleLabel))
+                "learned" -> if (input.by == "sender") listOf(short(input.sender)) else emptyList()
                 "nameMatch" ->
                     listOf(
                         when (input.field) {
-                            "sender" -> input.sender
-                            "place" -> input.place
-                            else -> input.title
+                            "sender" -> short(input.sender)
+                            "place" -> place
+                            else -> title
                         },
                     )
-                "datesInTrip" -> listOf(input.date, input.place)
-                "newTrip", "tripNearby" -> listOf(input.date)
-                "dated" -> listOf(input.date, input.time)
+                "datesInTrip" -> listOf(date, place)
+                "newTrip", "tripNearby" -> listOf(date)
+                "dated" -> listOf(date, time)
                 else -> emptyList()
             }
-        return parts.mapNotNull(::short).takeIf { it.isNotEmpty() }?.joinToString(", ")
+        return parts.filterNotNull().takeIf { it.isNotEmpty() }?.joinToString(", ")
     }
 
-    /** One line, at most [LIMIT] characters (Unicode scalars); null when blank. */
-    private fun short(text: String?): String? {
+    /** One line, at most [limit] characters (Unicode scalars); null when blank. */
+    private fun short(
+        text: String?,
+        limit: Int = LIMIT,
+    ): String? {
         val clean = StringBuilder()
         var gap = false
         for (char in text.orEmpty()) {
@@ -60,8 +77,8 @@ public object InboxBasisText {
         }
         if (clean.isEmpty()) return null
         val line = clean.toString()
-        if (line.codePointCount(0, line.length) <= LIMIT) return line
-        return line.substring(0, line.offsetByCodePoints(0, LIMIT - 1)).trimEnd() + "…"
+        if (line.codePointCount(0, line.length) <= limit) return line
+        return line.substring(0, line.offsetByCodePoints(0, limit - 1)).trimEnd() + "…"
     }
 }
 

@@ -80,6 +80,9 @@ public sealed interface InboxDecision {
     ) : InboxDecision
 
     public data object Dismiss : InboxDecision
+
+    /** A booking's changes were gone through one at a time, and the accepted ones are made: closed, not turned down. */
+    public data object Reviewed : InboxDecision
 }
 
 /** How a `decide` or `undo` ended. */
@@ -591,6 +594,9 @@ public class InboxStore(
                     InboxDecision.Confirm -> api.decide(id, InboxApi.Decision.CONFIRM, version = action.version)
                     is InboxDecision.Correct -> api.decide(id, InboxApi.Decision.CORRECT, decision.payload, action.version)
                     InboxDecision.Dismiss -> api.decide(id, InboxApi.Decision.DISMISS, version = action.version)
+                    InboxDecision.Reviewed ->
+                        api.markReviewed(id, action.version)
+                            ?: api.decide(id, InboxApi.Decision.DISMISS, version = action.version)
                 }
             } catch (e: CancellationException) {
                 throw e

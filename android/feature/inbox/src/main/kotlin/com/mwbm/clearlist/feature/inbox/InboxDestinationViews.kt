@@ -277,6 +277,7 @@ private fun basisWords(
             date = start?.date?.let(InboxDestinationText::day),
             time = start?.time,
             ruleLabel = rule.text("label"),
+            quotes = model.details?.quotes?.get(action.id.lowercase()),
         ),
     )
 }

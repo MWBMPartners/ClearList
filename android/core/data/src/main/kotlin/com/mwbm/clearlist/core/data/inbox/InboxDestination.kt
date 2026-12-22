@@ -43,6 +43,8 @@ public data class InboxDetails(
     /** When the message was sent (seconds since 1970), when it says. */
     val sentAt: Long? = null,
     val cancels: Boolean = false,
+    /** The item's printed words behind a suggestion, by action id (lower case) and then field (`date`, `place`, `title`…). */
+    val quotes: Map<String, Map<String, String>> = emptyMap(),
 ) {
     public data class Fact(
         /** The id the plan would be filed under, lower case. */
@@ -71,7 +73,19 @@ public data class InboxDetails(
                     },
                 sentAt = body.string("sent_at")?.let(InboxPayloads::timestamp)?.epochSecond,
                 cancels = body.flag("cancels"),
+                quotes = quotes(body["quotes"]),
             )
+        }
+
+        private fun quotes(json: JsonElement?): Map<String, Map<String, String>> {
+            val found = HashMap<String, HashMap<String, String>>()
+            for (element in (json as? JsonArray).orEmpty()) {
+                val row = element as? JsonObject ?: continue
+                val action = row.string("action")?.lowercase(Locale.ROOT) ?: continue
+                val field = row.string("field") ?: continue
+                found.getOrPut(action, ::HashMap)[field] = row.string("text") ?: continue
+            }
+            return found
         }
 
         private fun moment(json: JsonElement?): ShapeMoment? =
