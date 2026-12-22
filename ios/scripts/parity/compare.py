@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compares the Swift, Kotlin and TypeScript answers of run.sh and checks what each rule promises, over every answer."""
-import json, os, sys, unicodedata
+import json, os, re, sys, unicodedata
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from fractions import Fraction
@@ -294,6 +294,13 @@ def item_dates(i, o):
     yield "a guess causes a reminder", bool(o["ids"]) and not any(d.get("basis") in firm for d in i["facts"].get("dates") or [])
 
 
+def is_day(text):
+    try:
+        return bool(re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", text or "")) and bool(date.fromisoformat(text))
+    except ValueError:
+        return False
+
+
 def list_purpose(i, o):
     lists = {}
     for x in i["lists"]:
@@ -307,6 +314,10 @@ def list_purpose(i, o):
     yield "chosen though it is thin", o["preselect"] and not o["clear"] and s[0]["reason"] in ("purpose", "rule")
     yield "chosen though two are close", o["preselect"] and o["check"]["match"] in ("close", "none")
     yield "a guess is chosen by what fits", o["preselect"] and s[0]["reason"] == "purpose" and o["check"]["evidence"] == "guessed"
+    over = {n for n, x in lists.items() if x["kind"] == "trip" and is_day(x.get("lastDay")) and "1900" < x["lastDay"] < i["today"]}
+    yield "a trip that is over is offered for what fits", any(x.get("id") in over for x in s if x["reason"] in ("purpose", "learned", "nameMatch"))
+    yield "chosen by the kind of list", o["preselect"] and s[0]["reason"] == "purpose" and s[0]["field"] == "kind" and len(s[0]["words"]) < 2
+    yield "a fit far below the best", any(x["score"] * 4 < o["rank"][0]["score"] for x in o["rank"])
     c = o.get("cluster")
     yield "a group of fewer than three", c is not None and len(set(c["items"])) < 3
     yield "one not confirmed is grouped", c is not None and any(all(not k["confirmed"] for k in i["kept"] if k["id"] == n) for n in c["items"])

@@ -1,6 +1,10 @@
 package com.mwbm.clearlist.core.data.inbox
 
+import com.mwbm.clearlist.core.featureslogic.DestinationContainer
+import com.mwbm.clearlist.core.featureslogic.DestinationLearningState
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -8,6 +12,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -48,6 +53,34 @@ class InboxItemActionsTest {
         assertEquals(8 to 12, valid.size to invalid.size)
         assertEquals(emptyList(), valid.filterNot { it.second }.map { it.first })
         assertEquals(emptyList(), invalid.filter { it.second }.map { it.first })
+    }
+
+    @Test
+    fun `a capture is offered the list its words fit, and a finished trip never`() {
+        fun list(
+            name: String,
+            purpose: String? = null,
+            type: ListType = ListType.GENERAL,
+        ) = ClearList(id = UUID.randomUUID(), name = name, purpose = purpose, listType = type)
+        val lists = listOf(list("Tank", "Aquarium and fish"), list("Weekly", type = ListType.GROCERY), list("Fish trip"))
+        val ended = lists[2].id.toString()
+        val containers =
+            lists.map {
+                val isTrip = it.id.toString() == ended
+                val day = if (isTrip) "2026-12-01" else null
+                DestinationContainer(it.id.toString(), it.name, if (isTrip) "trip" else "list", lastDay = day)
+            }
+
+        fun offered(vararg belongs: String): List<String?> {
+            val save = InboxItemSave(UUID.randomUUID(), "Model 40", null, json("""{"v":1,"type":"pump"}""").jsonObject)
+            val learning = DestinationLearningState()
+            return saveModel(save, null, containers, lists, { emptyList() }, "a", "2026-12-22", learning, null, belongs.toList())
+                .suggestions
+                .map { it.id }
+        }
+        assertEquals(emptyList(), offered())
+        assertEquals(listOf<String?>(lists[0].id.toString()), offered("aquarium", "fish"))
+        assertEquals(listOf<String?>(lists[1].id.toString()), offered("food", "groceries"))
     }
 
     private val held =

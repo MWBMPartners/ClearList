@@ -202,7 +202,7 @@ enum GroupTree {
     /// archived. `sharedGroup`: a shared group refuses a list with bills (the caller says which lists have some).
     static func canMoveIn(_ list: ClearList, intoSharedGroup sharedGroup: Bool = false, hasBills: Bool = false) -> Bool {
         guard !list.isDeleted, !list.isGroup, !list.isTripNode, list.groupID == nil, !list.isArchived,
-              !list.isTemplate else { return false }
+              !list.isTemplate, !InboxKeptList.isKeptPrivate(list) else { return false }
         return !(sharedGroup && hasBills)
     }
 

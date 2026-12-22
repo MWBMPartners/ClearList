@@ -116,6 +116,12 @@ nonisolated struct InboxImportRow: Codable, Equatable, Identifiable, Sendable {
         case deviceID = "device_id", capturedAt = "captured_at", lastError = "last_error", resolvedAt = "resolved_at"
         case createdAt = "created_at", updatedAt = "updated_at"
     }
+
+    /// What the reading said of the thing `action` would save: the subject its details came from.
+    func subject(of action: InboxActionRow) -> InboxJSON? {
+        let subjects = understanding?["subjects"]?.array ?? [], index = action.applyPayload["facts"]?["source"]?["subject"]?.int ?? 0
+        return subjects.indices.contains(index) ? subjects[index] : nil
+    }
 }
 
 /// An action as `inbox_state` and the writers shape it.

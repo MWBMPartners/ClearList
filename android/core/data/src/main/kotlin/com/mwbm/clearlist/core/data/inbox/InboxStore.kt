@@ -1329,6 +1329,7 @@ public class InboxStore(
             TripTime.localDate(clock(), zone()),
             InboxLearningStore(applier.prefs, account).state,
             InboxMeaningStore(applier.prefs, account).state,
+            subjectWords(understanding, save.facts, "belongs"),
         ).copy(
             missing = missingLabels(understanding, save.facts),
             contradictions = subjectWords(understanding, save.facts, "contradictions"),
