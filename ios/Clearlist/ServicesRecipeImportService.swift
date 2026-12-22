@@ -111,7 +111,8 @@ struct RecipeImportService {
     }
 
     /// The page at a link, fetched safely.
-    static func fetchHTML(from urlString: String) async throws -> String {
+    static func fetchHTML(from urlString: String,
+                          configuration: URLSessionConfiguration = .ephemeral) async throws -> String {
         // SSRF guard: only fetch https public hosts. A user-supplied URL (or a
         // redirect from one) must not be able to reach http://, localhost, the
         // link-local metadata address, or an internal/private network.
@@ -129,15 +130,20 @@ struct RecipeImportService {
 
         // Ephemeral session (no page caching) with a delegate that re-validates
         // every redirect target against the same SSRF rules.
-        let session = URLSession(configuration: .ephemeral, delegate: RecipeRedirectGuard(), delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
+        let session = URLSession(configuration: configuration, delegate: RecipeRedirectGuard(), delegateQueue: nil)
+        // Cancels what is still arriving when the cap stops the read.
+        defer { session.invalidateAndCancel() }
 
         let data: Data
         do {
-            let (body, response) = try await session.data(for: request)
-            guard response.expectedContentLength <= Int64(maxResponseBytes),
-                  body.count <= maxResponseBytes else {
-                throw RecipeImportError.parsingFailed
+            // Read as it arrives: a reply that names no length, or never ends, is stopped at the cap.
+            let (bytes, response) = try await session.bytes(for: request)
+            guard response.expectedContentLength <= Int64(maxResponseBytes) else { throw RecipeImportError.parsingFailed }
+            var body = Data()
+            if response.expectedContentLength > 0 { body.reserveCapacity(Int(response.expectedContentLength)) }
+            for try await byte in bytes {
+                body.append(byte)
+                guard body.count <= maxResponseBytes else { throw RecipeImportError.parsingFailed }
             }
             data = body
         } catch let error as RecipeImportError {

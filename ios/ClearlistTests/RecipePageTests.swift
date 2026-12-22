@@ -49,7 +49,7 @@ private actor Fetches {
     }
 }
 
-/// Security review 2, F3.
+/// Security review 2, F3 and F6.
 struct RecipeFetchLimitTests {
     /// A page's picture address is the page's word: no recipe screen may hand it to the system's loader, which has no cap.
     @Test func recipeScreensLoadPicturesThroughTheCappedLoader() throws {
@@ -59,6 +59,30 @@ struct RecipeFetchLimitTests {
             #expect(!source.contains("AsyncImage("), "\(file)")
         }
     }
+
+    @Test(.timeLimit(.minutes(1))) func aPageThatNeverEndsIsStoppedAtTheCap() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [EndlessPage.self]
+        await #expect {
+            _ = try await RecipeImportService.fetchHTML(from: "https://example.com/soup", configuration: configuration)
+        } throws: { error in
+            if case RecipeImportError.parsingFailed = error { true } else { false }
+        }
+    }
+}
+
+/// Six mebibytes with no length named, and then no end.
+private nonisolated final class EndlessPage: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                             headerFields: ["Content-Type": "text/html"]) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for _ in 0..<96 { client?.urlProtocol(self, didLoad: Data(repeating: 32, count: 64 * 1024)) }
+    }
+    override func stopLoading() {}
 }
 
 /// Security review 2, F5.
