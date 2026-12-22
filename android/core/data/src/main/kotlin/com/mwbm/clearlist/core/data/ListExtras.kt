@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.featureslogic.KeptItem
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.PurposeItem
 import com.mwbm.clearlist.core.featureslogic.RelatedCluster
+import com.mwbm.clearlist.core.featureslogic.everydayWords
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.sync.PreferenceStore
@@ -77,6 +78,7 @@ public class ListExtras(
                         val facts = factsOf(item)
                         PurposeItem(item.name, facts?.type, facts?.concepts.orEmpty())
                     },
+                    list.listType.everydayWords,
                 )
             }
         val found =

@@ -116,6 +116,7 @@ public class InboxPlaces(
                     archived = list.isArchived,
                     shared = list.isSharedRemotely,
                     lastUsed = list.updatedAt.epochSecond,
+                    lastDay = if (kind == "trip") TripTree.tripDays(list.id, lists, zone).lastOrNull() else null,
                 )
             }
     }
