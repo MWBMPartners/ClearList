@@ -196,7 +196,8 @@ test("the account export has them, and deleting an account hands a shared trip o
 });
 
 test("upgrade: no row changes, running it again changes nothing, and it ends as a schema built from nothing", async () => {
-  const f = await tripWorld({ skip: [TRIP_HUB] });
+  // 20270101100000 edits the same function after it, so it is left out on both sides.
+  const f = await tripWorld({ skip: [TRIP_HUB, "20270101100000"] });
   try {
     const rows = async () => (await f.db.query("SELECT 'l' AS k, to_jsonb(x) AS r FROM grocery_lists x UNION ALL SELECT 'i', to_jsonb(x) FROM list_items x ORDER BY 1, 2")).rows;
     const scrub = async db => (await db.query("SELECT md5(pg_get_functiondef(oid)) AS d, proacl::text AS a FROM pg_proc WHERE proname='clearlist_scrub_items'")).rows;
@@ -211,7 +212,7 @@ test("upgrade: no row changes, running it again changes nothing, and it ends as 
     const once = [await rows(), await scrub(f.db)];
     await f.db.exec(sqlForPglite(patch(TRIP_HUB)));
     assert.deepEqual([await rows(), await scrub(f.db)], once);
-    const fresh = await baseDb();
+    const fresh = await baseDb({ skip: ["20270101100000"] });
     try { assert.deepEqual(await scrub(f.db), await scrub(fresh.db)); } finally { await fresh.db.close(); }
     // A body this file doesn't recognise stops it.
     await f.db.exec("CREATE OR REPLACE FUNCTION public.clearlist_scrub_items(p_ids uuid[]) RETURNS integer LANGUAGE sql AS 'SELECT 0'");

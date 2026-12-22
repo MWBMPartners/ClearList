@@ -1,0 +1,302 @@
+// The general reading (ClearList V2; docs/clearlist-v2/ARCHITECTURE.md A12, android/docs/API_CONTRACT.md §19): what a capture
+// of anything at all is, as up to five subjects with their details. The prompt and the schema are in prompts.ts and
+// schemas.ts beside the others. This file decides what of the reply is kept, and the model has no say in that: a printed
+// value needs its quote in the source and has to be in it, a date is only as exact as printed, an amount or an address
+// of a page that fails is dropped and never corrected, and nothing about a person is kept. There is no code here for any
+// one kind of thing, and there must never be. Pure TypeScript: no logs.
+
+import { epochDay, isObject } from "../json.ts";
+import { decimalToMinor, exponent, validCurrency } from "../money.ts";
+import { cleanText } from "../notice-text.ts";
+import { detect, type PiiKind } from "../pii/detect.ts";
+import { PLACEHOLDER, type PiiMap, restore } from "../pii/tokenise.ts";
+import { incoming } from "../../trip-ai/sanitize.ts";
+import { EXTRACT_DOMAINS, type ExtractDomain, SENSITIVE_CLASSES, type SensitiveClass } from "./adapter.ts";
+import { type Basis, DATE_ROLES, EXACT, type FactDate, type FactField, type FactLink, type FactPlace, type FactsSource, type ItemFacts, LOOKS, REPEAT_UNITS, type When } from "./facts.ts";
+import { norm } from "./prompts.ts";
+import { amountInQuote, currencyEvidenced, dateInQuote, ianaZone, monthNames, SUBJECT_ACTIONS, timeInQuote } from "./schemas.ts";
+
+export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][] };
+/** What `inbox_understandings` keeps and the apps read (API_CONTRACT §19.4). No subjects: nothing was recognised. */
+export type Understanding = { helper: ExtractDomain | null; subjects: Subject[] };
+
+/** API_CONTRACT §19.1 and §19.4. */
+export const BOUNDS = {
+  subjects: 5, title: 200, type: 60, summary: 280, concepts: 12, concept: 40, fields: 24, label: 40, text: 500, unit: 20, dates: 8, places: 4, placeName: 200,
+  address: 300, links: 5, url: 2048, said: 200, missing: 6, contradictions: 4, contradiction: 160,
+  /** Compact JSON, in bytes: under the column's 16,384 as Postgres counts it, with room for what the person adds. */
+  factsBytes: 12_000,
+} as const;
+
+/** A place's coordinates in shared text or a link: a decimal pair, a labelled one, degrees and minutes, or a geo: address. */
+const COORDINATES = [
+  /\bgeo:[^\s"'<>]+/giu,
+  /\b(?:lat(?:itude)?|lng|lon(?:gitude)?|ll|sll|daddr|saddr)\b["']?\s*[:=]\s*["']?-?\d{1,3}\.\d{2,}(?:\s*(?:,|%2C)\s*-?\d{1,3}\.\d{2,})?/giu,
+  /(?<![\d.])[-+]?\d{1,3}\.\d{4,}°?\s?[NS]?\s*(?:[,;/ ]|%2C)\s*[-+]?\d{1,3}\.\d{4,}°?\s?[EW]?(?!\d)/giu,
+  /\d{1,3}\s?°\s?\d{1,2}(?:\.\d+)?\s?['′’]\s?(?:\d{1,2}(?:\.\d+)?\s?(?:["″”]|''))?\s?[NSEW]\b/giu,
+];
+/** `text` with every coordinate pair blanked out: on this path a request never says where somebody is (A12, "Location"). */
+export const withoutCoordinates = (text: string): string => COORDINATES.reduce((t, re) => t.replace(re, "…"), text);
+
+/** Personal kinds that are never kept in a detail. An address, a postcode, a reference or a number is what a detail is for. */
+const PERSONAL: ReadonlySet<PiiKind> = new Set(["name", "email", "phone", "dob", "id", "bank", "iban", "card", "health", "plate", "ip", "secret"]);
+const KEPT_LABELS: ReadonlySet<string> = new Set(["ADDRESS", "POSTCODE", "REF", "NUM", "QUERY"]);
+
+export type ReadContext = {
+  /** The source as evidence (prompts.ts `PreparedSource.evidence`), or null for a picture or a PDF with no text of its own. */
+  haystack: string | null;
+  locale: string;
+  map: PiiMap;
+  knownNames?: readonly string[];
+  /** The link that was shared, already checked by the contract. */
+  url: string | null;
+};
+
+/** One subject's reader: what the model said, as it may be kept. */
+class Reader {
+  private readonly ctx: ReadContext;
+  constructor(ctx: ReadContext) { this.ctx = ctx; }
+
+  /** `raw` with the values its placeholders stand for, or null when one of them is about a person. */
+  private restored(raw: unknown): string | null {
+    if (typeof raw !== "string") return null;
+    for (const m of raw.matchAll(PLACEHOLDER)) if (!KEPT_LABELS.has(m[1])) return null;
+    const text = restore(raw, this.ctx.map);
+    return /[⟦⟧]/u.test(text) ? null : text;
+  }
+  private personal(text: string, label = ""): boolean {
+    const said = label ? `${label}: ${text}` : text;
+    return detect(said, { knownNames: this.ctx.knownNames }).some((s) => PERSONAL.has(s.kind) && s.end > said.length - text.length);
+  }
+  /** One line of plain words with nothing personal, no link and no markup; null when it isn't that. Too long is cut. */
+  words(raw: unknown, max: number, label = ""): string | null {
+    const text = incoming(this.restored(raw), 1, max);
+    return text === null || this.personal(text, label) ? null : text;
+  }
+  /** Whether the content prints `text`. */
+  printed(text: string): boolean {
+    const n = norm(text);
+    return n !== "" && (this.ctx.haystack?.includes(n) ?? false);
+  }
+  /** The quote behind a printed value: `check` to hold the value to (it may name a person), `keep` to store. Null when the
+   *  content has text and the quote isn't in it. A picture's quote can't be checked, so its value is `seen`. */
+  quote(raw: unknown): { check: string; keep?: string } | null {
+    if (typeof raw !== "string") return null;
+    const check = cleanText(restore(raw, this.ctx.map));
+    if (check === "" || Array.from(check).length > BOUNDS.said || (this.ctx.haystack !== null && !this.printed(check))) return null;
+    const keep = this.restored(raw);
+    return { check, ...(keep !== null && !this.personal(check) ? { keep: check } : {}) };
+  }
+  /** How a value with a quote is known. */
+  get basis(): Basis { return this.ctx.haystack === null ? "seen" : "printed"; }
+  known(q: { keep?: string }): { basis: Basis; said?: string } { return { basis: this.basis, ...(q.keep ? { said: q.keep } : {}) }; }
+
+  /** The moment(s) `raw` gives, if `quote` prints them just as exactly; else null. */
+  when(start: unknown, end: unknown, zone: unknown, repeats: unknown, quote: string): When | null {
+    const { locale } = this.ctx;
+    const from = moment(start, quote, locale);
+    if (!from) return null;
+    const out: When = { start: from.text, exact: from.exact };
+    if (typeof end === "string" && end.trim() !== "") {
+      const to = moment(end, quote, locale);
+      if (!to || to.exact !== from.exact || (from.exact !== "dayNoYear" && to.text < from.text)) return null;
+      if (to.text !== from.text) out.end = to.text;
+    }
+    const tz = from.exact === "minute" ? ianaZone(zone) : null;
+    if (tz) out.zone = tz;
+    const every = typeof repeats === "string" ? /^(\d{1,3}) (day|week|month|year)s?$/.exec(repeats.trim()) : null;
+    if (every && Number(every[1]) > 0) out.repeats = { every: Number(every[1]), unit: every[2] as (typeof REPEAT_UNITS)[number] };
+    return out;
+  }
+
+  field(raw: Record<string, unknown>, id: string): FactField | null {
+    const label = this.words(raw.label, BOUNDS.label);
+    if (label === null) return null;
+    const q = this.quote(raw.said), kind = raw.kind;
+    if (kind === "text" || kind === "place") {
+      const text = this.words(raw.value, BOUNDS.text, label);
+      if (text === null) return null;
+      if (raw.basis === "printed") {
+        if (!q) return null;
+        // Words that aren't in the content are the model's own wording of the quote: shown, but as a guess.
+        return { id, label, kind, text, ...this.known(q), ...(this.ctx.haystack !== null && !this.printed(text) ? { basis: "guessed" as const } : {}) };
+      }
+      return { id, label, kind, text, basis: raw.basis === "seen" && this.ctx.haystack === null ? "seen" : "guessed" };
+    }
+    if (kind === "flag") {
+      if (raw.value !== "yes" && raw.value !== "no") return null;
+      if (raw.basis === "printed") return q ? { id, label, kind, flag: raw.value === "yes", ...this.known(q) } : null;
+      return { id, label, kind, flag: raw.value === "yes", basis: raw.basis === "seen" && this.ctx.haystack === null ? "seen" : "guessed" };
+    }
+    if (kind === "link") {
+      const url = this.link(raw.value);
+      return url === null ? null : { id, label, kind, url, basis: this.basis };
+    }
+    // Everything below is a value to act on: it is printed, or it isn't there.
+    if (!q || raw.basis === "guessed") return null;
+    if (kind === "date") {
+      const when = this.when(raw.value, "", "", "", q.check);
+      return when && { id, label, kind, ...when, ...this.known(q) };
+    }
+    const value = typeof raw.value === "string" ? raw.value.trim() : "";
+    const digits = /^(-?)(\d{1,12})(?:\.(\d{1,6}))?$/.exec(value);
+    if (!digits || this.personal(value, label)) return null;
+    const inQuote = (text: string | null) => text !== null && norm(q.check).includes(norm(text));
+    if (kind === "number") {
+      const places = digits[3]?.length ?? 0, unit = blank(raw.unit) ? "" : this.words(raw.unit, BOUNDS.unit);
+      if (unit === null || (unit !== "" && !inQuote(unit)) || (digits[1] && !/-\s?\d/.test(norm(q.check)))) return null;
+      if (!amountInQuote(decimalToMinor(value.replace("-", ""), places), places, q.check)) return null;
+      return { id, label, kind, number: value, ...(unit ? { unit } : {}), ...this.known(q) };
+    }
+    if (kind === "money") {
+      const currency = validCurrency(raw.unit), per = blank(raw.per) ? "" : this.words(raw.per, BOUNDS.unit);
+      if (!currency || digits[1] || per === null || (per !== "" && !inQuote(per))) return null;
+      const e = exponent(currency);
+      if ((digits[3] ?? "").replace(/0+$/, "").length > e) return null;
+      const minor = decimalToMinor(value, e);
+      if (minor > MAX_MINOR || !amountInQuote(minor, e, q.check) || !currencyEvidenced(currency, this.ctx.haystack ?? norm(q.check), this.ctx.locale)) return null;
+      return { id, label, kind, minor: Number(minor), currency, ...(per ? { per } : {}), ...this.known(q) };
+    }
+    return null;
+  }
+
+  date(raw: Record<string, unknown>, id: string): FactDate | null {
+    const q = this.quote(raw.said);
+    if (!q || raw.basis === "guessed") return null;
+    const when = this.when(raw.start, raw.end, raw.zone, raw.repeats, q.check);
+    return when && { id, role: raw.role as (typeof DATE_ROLES)[number], ...when, ...this.known(q) };
+  }
+
+  place(raw: Record<string, unknown>, id: string): FactPlace | null {
+    const role = raw.role === "event" ? "event" : "shows", guess = raw.basis === "guessed";
+    // An address nobody printed is a guess at where something is: never kept. A name may be one, and says so.
+    const part = (value: unknown, max: number, may: boolean) => {
+      const text = this.words(value, max);
+      return text !== null && (may || this.ctx.haystack === null || this.printed(text)) ? text : null;
+    };
+    const name = part(raw.name, BOUNDS.placeName, guess), address = guess ? null : part(raw.address, BOUNDS.address, false);
+    if (name === null && address === null) return null;
+    const q = this.quote(raw.said);
+    return { id, role, ...(name ? { name } : {}), ...(address ? { address } : {}), basis: guess ? "guessed" : this.basis, ...(q?.keep && !guess ? { said: q.keep } : {}) };
+  }
+
+  /** An http or https address the content prints (or a picture shows). It is never opened, here or by itself in an app. */
+  link(raw: unknown): string | null {
+    const text = this.restored(raw)?.trim() ?? "";
+    if (text === "" || text.length > BOUNDS.url || /[\s\p{Cc}\p{Cf}]/u.test(text)) return null;
+    // An address printed without its scheme is still that address.
+    const url = httpUrl(/^[a-z][a-z0-9+.-]*:/iu.test(text) && !/^[^/]+\.[^/]+:\d/u.test(text) ? text : `https://${text}`);
+    if (url === null) return null;
+    const bare = text.replace(/^https?:\/\//iu, "").replace(/\/$/, "");
+    return this.ctx.haystack === null || this.printed(bare) ? url : null;
+  }
+}
+
+const MAX_MINOR = 1_000_000_000_000n;
+const blank = (v: unknown) => typeof v !== "string" || v.trim() === "";
+
+function httpUrl(text: string): string | null {
+  try {
+    const u = new URL(text);
+    return (u.protocol === "http:" || u.protocol === "https:") && !u.username && !u.password && u.hostname.includes(".") ? text : null;
+  } catch { return null; }
+}
+
+/** Whether `quote` prints the year `y`: in full, or as the last part of a date in numbers. */
+const yearIn = (y: string, quote: string): boolean => {
+  const q = norm(quote);
+  return new RegExp(`(?<!\\d)${y}(?!\\d)`).test(q) || new RegExp(`\\d{1,2}[./-]\\d{1,2}[./-]${y.slice(2)}(?!\\d)|'${y.slice(2)}(?!\\d)`).test(q);
+};
+
+/** One moment as printed: its text and how exact it is, or null when `quote` doesn't print it that exactly. */
+function moment(raw: unknown, quote: string, locale: string): { text: string; exact: (typeof EXACT)[number] } | null {
+  if (typeof raw !== "string") return null;
+  const m = /^(?:(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T([01]\d|2[0-3]):([0-5]\d))?)?)?|--(\d{2})-(\d{2}))$/.exec(raw.trim());
+  if (!m) return null;
+  const [text, year, month, day, hour, minute, monthOnly, dayOnly] = m;
+  if (monthOnly) {
+    // A leap year, so 29 February is a day. A year in the quote makes it another date.
+    const iso = `2000-${monthOnly}-${dayOnly}`;
+    return epochDay(iso) !== null && dateInQuote(iso, quote, locale) && !/(?<!\d)(?:19|20)\d{2}(?!\d)/.test(norm(quote)) ? { text, exact: "dayNoYear" } : null;
+  }
+  if (Number(year) < 1000 || !yearIn(year, quote)) return null;
+  if (!month) return { text, exact: "year" };
+  if (!day) {
+    const q = norm(quote);
+    const named = monthNames(Number(month), locale).some((n) => q.includes(n)) || new RegExp(`(?<!\\d)0?${Number(month)}[./-]${year}(?!\\d)|${year}[./-]${month}(?!\\d)`).test(q);
+    return Number(month) >= 1 && Number(month) <= 12 && named ? { text, exact: "month" } : null;
+  }
+  const iso = `${year}-${month}-${day}`;
+  if (epochDay(iso) === null || !dateInQuote(iso, quote, locale)) return null;
+  if (!hour) return { text, exact: "day" };
+  return timeInQuote(`${hour}:${minute}`, quote) ? { text, exact: "minute" } : null;
+}
+
+const strings = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
+/** Each of `raw` that `read` keeps, at most `max`, with ids `<letter>1`, `<letter>2`…. */
+function entries<T>(raw: unknown, max: number, letter: string, read: (r: Record<string, unknown>, id: string) => T | null): T[] {
+  const out: T[] = [];
+  for (const r of strings(raw)) {
+    if (out.length === max) break;
+    const kept = isObject(r) ? read(r, `${letter}${out.length + 1}`) : null;
+    if (kept) out.push(kept);
+  }
+  return out;
+}
+/** Short plain phrases, each once. */
+function phrases(r: Reader, raw: unknown, count: number, max: number): string[] {
+  const out = new Map<string, string>();
+  for (const v of strings(raw)) { const t = r.words(v, max); if (t !== null && !out.has(norm(t))) out.set(norm(t), t); if (out.size === count) break; }
+  return [...out.values()];
+}
+
+const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+
+function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | null {
+  const r = new Reader(ctx);
+  const title = r.words(raw.title, BOUNDS.title), type = r.words(raw.type, BOUNDS.type), summary = r.words(raw.summary, BOUNDS.summary);
+  const concepts = phrases(r, raw.concepts, BOUNDS.concepts, BOUNDS.concept);
+  const fields = entries(raw.fields, BOUNDS.fields, "f", (f, id) => r.field(f, id));
+  const dates = entries(raw.dates, BOUNDS.dates, "d", (d, id) => r.date(d, id)), places = entries(raw.places, BOUNDS.places, "p", (p, id) => r.place(p, id));
+  // Nothing says what it is and nothing in it held: it wasn't recognised.
+  if (title === null && type === null && fields.length + dates.length + places.length === 0) return null;
+  const urls = new Map<string, FactLink["from"]>();
+  if (ctx.url && httpUrl(ctx.url) && ctx.url.length <= BOUNDS.url) urls.set(ctx.url, "shared");
+  for (const l of strings(raw.links)) { const url = r.link(l); if (url && !urls.has(url)) urls.set(url, "printed"); }
+  const links = [...urls].slice(0, BOUNDS.links).map(([url, from], i) => ({ id: `l${i + 1}`, url, from }));
+  const facts: ItemFacts = {
+    v: 1, ...(type ? { type } : {}), look: raw.look as (typeof LOOKS)[number], ...(concepts.length ? { concepts } : {}), ...(summary ? { summary } : {}),
+    ...(fields.length ? { fields } : {}), ...(dates.length ? { dates } : {}), ...(places.length ? { places } : {}), ...(links.length ? { links } : {}),
+  };
+  // The last details go first when it is too much for one item.
+  while (bytes(facts) > BOUNDS.factsBytes && facts.fields?.length) { facts.fields.pop(); if (!facts.fields.length) delete facts.fields; }
+  while (bytes(facts) > BOUNDS.factsBytes && facts.links?.length) { facts.links.pop(); if (!facts.links.length) delete facts.links; }
+  const coming = dates.some((d) => d.exact === "day" || d.exact === "minute");
+  return {
+    title, facts,
+    missing: phrases(r, raw.missing, BOUNDS.missing, BOUNDS.label), contradictions: phrases(r, raw.contradictions, BOUNDS.contradictions, BOUNDS.contradiction),
+    actions: SUBJECT_ACTIONS.filter((a) => strings(raw.actions).includes(a) && (a !== "calendar" || coming)),
+  };
+}
+
+/** What of a reply is kept. `raw` conforms to UNDERSTAND_SCHEMA and still holds its placeholders. A sensitive one keeps nothing. */
+export function readUnderstanding(raw: unknown, ctx: ReadContext): { sensitive: SensitiveClass | null; understanding: Understanding } {
+  const reply = raw as { sensitive: string; helper: string; subjects: Record<string, unknown>[] };
+  const sensitive = SENSITIVE_CLASSES.find((c) => c === reply.sensitive) ?? null;
+  if (sensitive) return { sensitive, understanding: { helper: null, subjects: [] } };
+  const subjects: Subject[] = [];
+  for (const s of reply.subjects) { if (subjects.length === BOUNDS.subjects) break; const kept = readSubject(s, ctx); if (kept) subjects.push(kept); }
+  return { sensitive: null, understanding: { helper: EXTRACT_DOMAINS.find((d) => d === reply.helper) ?? null, subjects } };
+}
+
+/** A stored understanding, or null when it isn't one (an older row, or emptied with the capture's text). */
+export function storedUnderstanding(raw: unknown): Understanding | null {
+  return isObject(raw) && Array.isArray(raw.subjects) && raw.subjects.length <= BOUNDS.subjects
+    && raw.subjects.every((s) => isObject(s) && isObject(s.facts) && s.facts.v === 1) ? raw as Understanding : null;
+}
+
+/** What an `item.save` carries for subject `index` of `u`, or for a capture nobody could name (no such subject). */
+export function savedSubject(u: Understanding | null, index: number, source: Omit<FactsSource, "subject">): { title?: string; facts: ItemFacts & { source: FactsSource } } {
+  const s = u?.subjects[index];
+  return { ...(s?.title ? { title: s.title } : {}), facts: { ...(s?.facts ?? { v: 1 }), source: { ...source, subject: index } } };
+}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { merchantKey } from "../functions/_shared/inbox/rules.ts";
-import { catalog, DESTINATIONS_FLAG, pending, queueFixture, REVIEWED_CLIENT_RPCS, REVIEWED_GATE, REVIEWED_INTERNAL, REVIEWED_TABLES, REVIEWED_VERSION, tripAiFixture } from "./inbox-fixture.mjs";
+import { catalog, DESTINATIONS_FLAG, pending, queueFixture, REVIEWED_CLIENT_RPCS, REVIEWED_GATE, REVIEWED_INTERNAL, REVIEWED_TABLES, REVIEWED_VERSION, UNIVERSAL_VERSION, UNIVERSAL_WIDENED, tripAiFixture } from "./inbox-fixture.mjs";
 import { hotelLd, propose, rpc, transcript } from "./inbox-v1-wire.mjs";
 import { other, owner, pageWith, textOf, workerFixture } from "./inbox-worker-harness.mjs";
 import { patch } from "./schema-fixture.mjs";
@@ -49,11 +49,11 @@ async function change(w, call, hour = 17) {
 // ---------------------------------------------------------------- the migration
 
 test("the migration adds one closed table and its functions, and drops nothing", async () => {
-  const before = await tripAiFixture({ skip: [REVIEWED_VERSION] });
+  const before = await tripAiFixture({ skip: [REVIEWED_VERSION, UNIVERSAL_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];
-    assert.deepEqual([...b].filter((k) => !a.has(k)), []);
+    assert.deepEqual([...b].filter((k) => !a.has(k) && !UNIVERSAL_WIDENED.test(k)), []);
     assert.doesNotMatch(patch(REVIEWED_VERSION), /\bDROP\b|\bTRUNCATE\b|CREATE OR REPLACE/);
     const { db } = after;
     for (const [fns, expected] of [[REVIEWED_CLIENT_RPCS, [false, true, false]], [REVIEWED_GATE, [false, false, true]], [REVIEWED_INTERNAL, [false, false, false]]]) {
@@ -75,7 +75,7 @@ test("a released app's answers are the same without the migration, with it, and 
   const seen = [];
   for (const [base, off] of [[true, false], [false, false], [false, true]]) {
     const w = base ? await (async () => {
-      const f = await queueFixture({ skip: [REVIEWED_VERSION] });
+      const f = await queueFixture({ skip: [REVIEWED_VERSION, UNIVERSAL_VERSION] });
       await f.open();
       return workerFixture({ base: f });
     })() : await workerFixture();

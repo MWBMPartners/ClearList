@@ -12,7 +12,7 @@ import {
   withRuleFields,
 } from "../functions/_shared/inbox/rules.ts";
 import { patch } from "./schema-fixture.mjs";
-import { ACTORS, catalog, DESTINATIONS_VERSION, other, owner, pending, REVIEWED_VERSION, RULE_INTERNAL, RULE_RPCS, RULE_SERVICE_RPCS, RULE_TABLES, RULE_TRIGGER_FUNCTIONS, RULES_VERSION,
+import { ACTORS, catalog, DESTINATIONS_VERSION, other, owner, pending, REVIEWED_VERSION, UNIVERSAL_VERSION, UNIVERSAL_WIDENED, RULE_INTERNAL, RULE_RPCS, RULE_SERVICE_RPCS, RULE_TABLES, RULE_TRIGGER_FUNCTIONS, RULES_VERSION,
   rulesFixture, stranger, tripAiFixture } from "./inbox-fixture.mjs";
 
 async function withFixture(fn) {
@@ -108,11 +108,11 @@ test("catalog: the rule tables are owner-read only behind the active-account pol
 }));
 
 test("non-destructive: the file only adds (every existing object, definition, policy and grant is unchanged)", async () => {
-  const before = await tripAiFixture({ skip: [RULES_VERSION, DESTINATIONS_VERSION, REVIEWED_VERSION] });
+  const before = await tripAiFixture({ skip: [RULES_VERSION, DESTINATIONS_VERSION, REVIEWED_VERSION, UNIVERSAL_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];
-    assert.deepEqual([...b].filter(k => !a.has(k)), []);
+    assert.deepEqual([...b].filter(k => !a.has(k) && !UNIVERSAL_WIDENED.test(k)), []);
     // It replaces, drops and truncates nothing, creates no extension, and alters no existing table (inbox_actions only
     // gains a trigger).
     const sql = patch(RULES_VERSION);

@@ -16,14 +16,14 @@
 --   or to 'keep': the person's private "Kept for later", which the device makes.
 -- - item.set_details: a proposal to add details to one item that exists, part by part, always reviewed. Each part carries the
 --   value it would replace, so nothing goes silently and Undo can put it back.
--- - inbox_imports.origin: the list or item a capture was started from, as the device said it. Evidence for a suggestion: it
+-- - inbox_origins: the list or item a capture was started from, as the device said it. Evidence for a suggestion: it
 --   gives access to nothing and is never sent to a model. Who may change an item is worked out from the item.
 --
 -- Released apps read inbox_state and would show a row for a proposal they can't file, so it never lists either. What it
 -- lists of the import is what it lists today for an item nobody could name. inbox_state_v2 pages over everything, so the two
 -- share one body under two names.
 --
--- Step A. Non-destructive: one flag, three nullable columns, one table, seven new functions, four constraints widened, and
+-- Step A. Non-destructive: one flag, two nullable columns, two tables, seven new functions, four constraints widened, and
 -- eleven functions edited in place (same signatures, security and grants). Each edit stops the migration if the text it looks
 -- for is gone. No existing row changes.
 
@@ -44,13 +44,17 @@ ALTER TABLE public.grocery_lists
 
 -- ── The list or item a capture was started from ─────────────────────────────
 
-ALTER TABLE public.inbox_imports
-  ADD COLUMN IF NOT EXISTS origin jsonb
-    CONSTRAINT inbox_imports_origin_shape CHECK (origin IS NULL OR COALESCE(
-      jsonb_typeof(origin) = 'object' AND origin - ARRAY['kind', 'id'] = '{}'::jsonb
-      AND jsonb_typeof(origin -> 'kind') = 'string' AND origin ->> 'kind' IN ('list', 'group', 'project', 'trip', 'item')
-      AND jsonb_typeof(origin -> 'id') = 'string'
-      AND origin ->> 'id' ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$', false));
+-- Its own table: a released app reads inbox_imports whole, and gets no new column.
+CREATE TABLE public.inbox_origins (
+  import_id uuid PRIMARY KEY,
+  owner_id uuid NOT NULL,
+  kind text NOT NULL CONSTRAINT inbox_origins_kind_values CHECK (kind IN ('list', 'group', 'project', 'trip', 'item')),
+  -- As the device said it. No foreign key: it may be on that device only.
+  target_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT inbox_origins_import FOREIGN KEY (import_id, owner_id) REFERENCES public.inbox_imports (id, owner_id) ON DELETE CASCADE
+);
+CREATE INDEX inbox_origins_owner ON public.inbox_origins (owner_id);
 
 -- ── What the general reading said ───────────────────────────────────────────
 
@@ -74,11 +78,15 @@ CREATE TABLE public.inbox_understandings (
 CREATE INDEX inbox_understandings_owner_hash ON public.inbox_understandings (owner_id, content_hash);
 
 -- As 20261225100000: take back Supabase's default grants, then the service role only. Clients go through inbox_state_v2.
-ALTER TABLE public.inbox_understandings ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.inbox_understandings FROM PUBLIC, anon, authenticated, service_role;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.inbox_understandings TO service_role;
-CREATE POLICY "clearlist: active account" ON public.inbox_understandings AS RESTRICTIVE FOR ALL TO authenticated
-  USING ((SELECT public.clearlist_account_active())) WITH CHECK ((SELECT public.clearlist_account_active()));
+DO $$ DECLARE tab text; BEGIN
+  FOREACH tab IN ARRAY ARRAY['inbox_origins', 'inbox_understandings'] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tab);
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated, service_role', tab);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO service_role', tab);
+    EXECUTE format('CREATE POLICY "clearlist: active account" ON public.%I AS RESTRICTIVE FOR ALL TO authenticated '
+      'USING ((SELECT public.clearlist_account_active())) WITH CHECK ((SELECT public.clearlist_account_active()))', tab);
+  END LOOP;
+END $$;
 CREATE TRIGGER inbox_understandings_updated_at BEFORE UPDATE ON public.inbox_understandings
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
@@ -180,8 +188,8 @@ DECLARE
   v_job public.inbox_jobs%ROWTYPE;
 BEGIN
   v_job := public.clearlist_inbox_leased(p_job, p_token);
-  RETURN (SELECT jsonb_build_object('id', lower(i.origin ->> 'id')) || (public.clearlist_inbox_item(i.owner_id, (i.origin ->> 'id')::uuid) - 'shared')
-          FROM public.inbox_imports i WHERE i.id = v_job.import_id AND i.origin ->> 'kind' = 'item');
+  RETURN (SELECT jsonb_build_object('id', o.target_id) || (public.clearlist_inbox_item(o.owner_id, o.target_id) - 'shared')
+          FROM public.inbox_origins o WHERE o.import_id = v_job.import_id AND o.kind = 'item');
 END;
 $$;
 REVOKE ALL ON FUNCTION public.inbox_worker_item(uuid, uuid) FROM PUBLIC, anon, authenticated;
@@ -264,7 +272,7 @@ BEGIN
     ['public.clearlist_inbox_import_v2(uuid)',
      $a$'booking', public.clearlist_inbox_last_said(i.owner_id, i.id))$a$,
      $a$'booking', public.clearlist_inbox_last_said(i.owner_id, i.id),
-    'origin', i.origin,
+    'origin', (SELECT jsonb_build_object('kind', o.kind, 'id', o.target_id) FROM public.inbox_origins o WHERE o.import_id = i.id),
     'understanding', (SELECT u.understanding FROM public.inbox_understandings u
                       WHERE u.import_id = i.id AND u.understanding <> '{}'::jsonb))$a$],
     -- What an Undo puts back is in the payload, not in applied_ids.
@@ -389,15 +397,21 @@ BEGIN
          AND (p_envelope -> 'origin') -> 'kind' IN ('"list"', '"group"', '"project"', '"trip"', '"item"')
          AND jsonb_typeof(p_envelope -> 'origin' -> 'id') = 'string' AND (p_envelope -> 'origin' ->> 'id') ~ c_uuid, false))$a$],
     ['public.inbox_submit_core(uuid, text, jsonb, jsonb, uuid)',
-     $a$duplicate_of, source, text_body, url, device_id, capture_key_id, captured_at, created_at)$a$,
-     $a$duplicate_of, source, text_body, url, device_id, capture_key_id, captured_at, created_at, origin)$a$],
-    ['public.inbox_submit_core(uuid, text, jsonb, jsonb, uuid)',
-     $a$v_device, p_capture_key, v_captured, clock_timestamp())$a$,
-     $a$v_device, p_capture_key, v_captured, clock_timestamp(), p_envelope -> 'origin')$a$],
+     $a$    RETURNING * INTO v_import;
+
+    IF v_kind = 'file' AND v_dup IS NULL THEN$a$,
+     $a$    RETURNING * INTO v_import;
+    IF p_envelope ? 'origin' THEN
+      INSERT INTO public.inbox_origins (import_id, owner_id, kind, target_id)
+      VALUES (v_import.id, p_owner, p_envelope #>> '{origin,kind}', (p_envelope #>> '{origin,id}')::uuid);
+    END IF;
+
+    IF v_kind = 'file' AND v_dup IS NULL THEN$a$],
     ['public.clearlist_inbox_export(uuid, text, integer)',
      $a$      'details', (SELECT to_jsonb(t) FROM public.inbox_import_details t WHERE t.import_id = i.id AND t.owner_id = p_owner),$a$,
      $a$      'details', (SELECT to_jsonb(t) FROM public.inbox_import_details t WHERE t.import_id = i.id AND t.owner_id = p_owner),
-      'understanding', (SELECT to_jsonb(u) FROM public.inbox_understandings u WHERE u.import_id = i.id AND u.owner_id = p_owner),$a$],
+      'understanding', (SELECT to_jsonb(u) FROM public.inbox_understandings u WHERE u.import_id = i.id AND u.owner_id = p_owner),
+      'origin', (SELECT to_jsonb(o) FROM public.inbox_origins o WHERE o.import_id = i.id AND o.owner_id = p_owner),$a$],
     -- The 30-day scrub empties the details too (20261219100100).
     ['public.clearlist_scrub_items(uuid[])', 'link_price_key = NULL,', 'link_price_key = NULL, facts = NULL,']
   ] LOOP

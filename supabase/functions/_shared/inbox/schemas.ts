@@ -21,10 +21,13 @@ import {
   type Validation,
 } from "./adapter.ts";
 import { PLACE_CATEGORIES, type PlaceCategory } from "./contract.ts";
+import { DATE_ROLES, LOOKS } from "./facts.ts";
 import { type GuidedTask, norm, type PromptTask, suspectLine } from "./prompts.ts";
 
 /** v3 (S2-09): receipts read adjustments and a kind, places a category, and the shopping-list and invoice schemas. */
 export const SCHEMA_VERSION = "inbox-schemas-v3";
+/** The general reading's own (prompts.ts `UNDERSTAND_PROMPT_VERSION` says why). */
+export const UNDERSTAND_SCHEMA_VERSION = "understand-schema-v1";
 /** A reply longer than this is refused unread. */
 export const MAX_REPLY_CHARS = 64_000;
 export const LIMITS = { bookings: 20, receiptItems: 200, recipeLines: 200, quoteChars: 300, adjustments: 10, listItems: 100 } as const;
@@ -102,6 +105,24 @@ export const CHANGE_SCHEMA = obj({
   cancellation: obj({ scope: enumOf(["all", "part", "unknown"]), numbers: { type: "array", items: STR } }),
   refund: obj({ amount: NUM, currency: STR, quote: STR, date: obj({ value: STR, quote: STR }) }),
 });
+export const SUBJECT_ACTIONS = ["save", "remind", "calendar", "to_do", "new_list", "ask"] as const;
+/** The kinds of value the general reading may give a detail (facts.ts `FactField`; `choice` is the app's). */
+export const READ_KINDS = ["text", "number", "money", "flag", "date", "link", "place"] as const;
+const BASIS = enumOf(["printed", "seen", "guessed"]);
+/** Any capture (docs/clearlist-v2/ARCHITECTURE.md A12). Every value is a string, amounts included, so nothing passes through a
+ *  floating-point number; "" is none. understand.ts reads it and sets the bounds. */
+export const UNDERSTAND_SCHEMA = obj({
+  sensitive: CLASS_FIELDS.sensitive, helper: enumOf(["none", ...EXTRACT_DOMAINS]),
+  subjects: { type: "array", items: obj({
+    title: STR, type: STR, look: enumOf(LOOKS), concepts: { type: "array", items: STR }, summary: STR,
+    fields: { type: "array", items: obj({ label: STR, kind: enumOf(READ_KINDS), value: STR, unit: STR, per: STR, basis: BASIS, said: STR }) },
+    dates: { type: "array", items: obj({ role: enumOf(DATE_ROLES), start: STR, end: STR, zone: STR, repeats: STR, basis: BASIS, said: STR }) },
+    places: { type: "array", items: obj({ role: enumOf(["event", "shows"]), name: STR, address: STR, basis: BASIS, said: STR }) },
+    links: { type: "array", items: STR },
+    missing: { type: "array", items: STR }, contradictions: { type: "array", items: STR },
+    actions: { type: "array", items: enumOf(SUBJECT_ACTIONS) },
+  }) },
+});
 const DOMAIN_SCHEMAS: Readonly<Record<ExtractDomain, Schema>> = {
   booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA, recipe: RECIPE_SCHEMA, link: LINK_SCHEMA, shopping_list: SHOPPING_LIST_SCHEMA,
   invoice: INVOICE_SCHEMA,
@@ -109,7 +130,7 @@ const DOMAIN_SCHEMAS: Readonly<Record<ExtractDomain, Schema>> = {
 /** A guided one-pass read (S2-09): the classification, and the guessed domain's draft or null. */
 const guidedSchema = (d: ExtractDomain): Schema => obj({ ...CLASS_FIELDS, [d]: orNull(DOMAIN_SCHEMAS[d]) });
 export const SCHEMAS: Readonly<Record<PromptTask, Schema>> = {
-  classify: CLASSIFY_SCHEMA, combined: COMBINED_SCHEMA, change: CHANGE_SCHEMA, ...DOMAIN_SCHEMAS,
+  classify: CLASSIFY_SCHEMA, combined: COMBINED_SCHEMA, change: CHANGE_SCHEMA, understand: UNDERSTAND_SCHEMA, ...DOMAIN_SCHEMAS,
   ...Object.fromEntries(EXTRACT_DOMAINS.map((d) => [`combined_${d}`, guidedSchema(d)])) as Record<GuidedTask, Schema>,
 };
 
@@ -213,7 +234,7 @@ function quoteOf(c: Collector, value: unknown): string | null {
 const MONTH_FIRST_REGIONS = new Set(["US", "PH", "FM", "MH", "PW", "GU", "AS", "MP", "VI", "UM"]);
 const region = (locale: string) => /^[A-Za-z]{2,3}[_-]([A-Za-z]{2})\b/.exec(locale)?.[1].toUpperCase() ?? null;
 
-function monthNames(month: number, locale: string): string[] {
+export function monthNames(month: number, locale: string): string[] {
   const names = new Set<string>();
   for (const loc of [locale.replace(/_/g, "-"), "en"]) {
     for (const style of ["long", "short"] as const) {
