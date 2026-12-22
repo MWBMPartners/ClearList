@@ -153,6 +153,12 @@ test("a shop beside a label like a person's is still a shop, and a thing's own s
   assert.deepEqual(s.facts.fields.map((f) => [f.label, f.text]), [["Seller", "Larch Harbour"], ["Serial number", "LD-4471902"]]);
 });
 
+test("a subject the reader calls unclear, with nothing to remind of, has its dates marked for the person to say", () => {
+  const dates = (...actions) => only("Open evening on 14 June 2031 if the roof is finished", { dates: [date("2031-06-14", "14 June 2031", { role: "starts" })], actions }).facts.dates;
+  assert.deepEqual(dates("calendar", "ask").map((d) => [d.start, d.ask]), [["2031-06-14", true]]);
+  for (const sure of [["calendar"], ["ask", "remind"], []]) assert.deepEqual(dates(...sure).map((d) => "ask" in d), [false], sure.join());
+});
+
 test("a reminder is only offered for something with a day", () => {
   const offered = (...dates) => only("Good until the end of 2031, or 14 June", { dates, actions: ["remind", "calendar"] }).actions;
   assert.deepEqual(offered(), []);

@@ -23,5 +23,7 @@ with the bench's client. The temporary test relay accepts only the inbox's promp
 schema and output allowance go into `allowedPrompts()` in `supabase/eval/live/relay-key.mjs` and the relay is built and
 deployed again. That changes what the relay accepts, so it is the owner's call.
 
-Known gap the set shows: when a model states a false fact in its sentence and backs it with a quote that isn't there, the
-server leaves the fact out of `fields` and lists it as missing, but the sentence itself still says it.
+A fact left out for quoting words that aren't there takes its sentence with it: the answer loses every sentence that
+states the value, unless the record it names does hold that value, and an answer with no sentence left is refused. The set
+checks the sentence as well as the fields ("said anyway", "lost what was true"). What it can't see: a false value said in
+other words than the fact's own ("half past two" for "14:30").
