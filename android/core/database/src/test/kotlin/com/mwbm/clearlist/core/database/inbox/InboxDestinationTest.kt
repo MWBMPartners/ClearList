@@ -536,6 +536,29 @@ class InboxDestinationTest {
             assertTrue(rig.store.bookingAnswers("$id").isEmpty())
         }
 
+    @Test
+    fun `the booking's price is written to the new plan and Undo takes it back`() =
+        runTest {
+            val rig = Rig(this)
+            rig.server.applies = true
+            val trip = rig.phone.makeTrip("Lisbon", "Lisbon", "2026-12-20", "2026-12-23", plan = "Hotel Avenida" to "HTL-99")
+            val fixture = tripAction(listOf(hotelPlan, flightPlan))
+            val id = rig.server.add("trip.add_plans", fixture.payload, details = hotelAndFlight(fixture.planIds)).id
+            rig.store.refresh()
+            for (part in assertNotNull(rig.store.bookingReview(rig.action(id))).review.open) rig.store.answerBooking("$id", part, false)
+
+            rig.store.decide(rig.action(id), InboxDecision.Confirm)
+
+            val added = rig.itemsOf(trip).single { it.name == "BA 501 to Lisbon" }
+            assertEquals(12450L, added.costMinor)
+            assertEquals("EUR", added.currency)
+            assertNull(rig.itemsOf(trip).single { it.name == "Hotel Avenida" }.costMinor)
+
+            rig.store.undo(rig.action(id))
+
+            assertEquals(listOf("Hotel Avenida"), rig.itemsOf(trip).map { it.name })
+        }
+
     /** Both ways of filing: confirming (the device applies the correction) and choosing the trip. */
     @Test
     fun undoingAfterOnlyTheNewPlanWasAddedByConfirmingRemovesJustThat() = undoAfterNewPlansOnly(chosen = false)
@@ -585,7 +608,8 @@ class InboxDestinationTest {
                 """
                 {"type":"travel","facts":[
                   {"plan":"${plans[0]}","type":"hotel","title":"Hotel Avenida","startDate":"2026-12-21","reference":"HTL-99"},
-                  {"plan":"${plans[1]}","type":"flight","title":"BA 501","number":"BA501","startDate":"2026-12-20","reference":"$flightReference"}]}
+                  {"plan":"${plans[1]}","type":"flight","title":"BA 501","number":"BA501","startDate":"2026-12-20","reference":"$flightReference",
+                   "costMinor":12450,"currency":"EUR"}]}
                 """,
             ).jsonObject
 

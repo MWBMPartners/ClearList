@@ -66,6 +66,17 @@ class ItemFactsEditingTest {
     }
 
     @Test
+    fun `a time printed with no year is kept through an edit`() {
+        val read = facts("""{"v":1,"dates":[{"id":"d1","role":"starts","start":"--08-07","time":"10:00","basis":"printed"}]}""")
+        val draft = checkNotNull(draftFor("dates:d1", read, "GBP", Locale.UK))
+        assertEquals("10:00", draft.time)
+        assertEquals("10:00", checkNotNull(read.saving(draft, Locale.UK)).dates.single().date.time)
+        val later = checkNotNull(read.saving(draft.copy(time = "11:00"), Locale.UK)).dates.single().date
+        assertEquals("--08-07" to "11:00", later.start to later.time)
+        assertEquals("2027-08-07T10:00", checkNotNull(read.saving(draft.copy(day = "2027-08-07"), Locale.UK)).dates.single().date.start)
+    }
+
+    @Test
     fun `this is right and remove`() {
         val read = facts("""{"v":1,"fields":[{"id":"f1","label":"Size","kind":"text","text":"L","basis":"guessed"}]}""")
         assertEquals(ItemFacts.Basis.YOU, read.changed("fields:f1", DetailChange.CONFIRM).fields.single().basis)
