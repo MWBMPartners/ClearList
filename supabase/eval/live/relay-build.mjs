@@ -1,54 +1,36 @@
 // Prepares one deployment of the temporary relay (functions/ai-test-relay/README.md):
-//   node supabase/eval/live/relay-build.mjs --hours 24 [--calls 3000]    writes the list, the secrets and the counter's SQL
-//   node supabase/eval/live/relay-build.mjs --off                        puts the committed, empty list back
-// The secrets go to ~/.clearlist-live-test, readable by this user only, and never to the screen. Nothing is deployed.
+//   node supabase/eval/live/relay-build.mjs [--hours 24] [--calls 3000]   makes a key pair, and writes the list for the function
+//   node supabase/eval/live/relay-build.mjs --off                         puts the committed, empty list back, deletes the key
+// The private key goes to ~/.clearlist-live-test/relay-key.json, readable by this user only, and never to the screen, the
+// function or the repository. The function gets the public key, the end date and the prompts. Nothing is deployed.
 
-import { randomBytes } from "node:crypto";
-import { chmod, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { hexHash } from "../../functions/ai-test-relay/handler.ts";
-import { MAX_OUTPUT_TOKENS, SYSTEM_PROMPTS } from "../../functions/_shared/inbox/prompts.ts";
-import { SCHEMAS } from "../../functions/_shared/inbox/schemas.ts";
+import { LIMITS } from "../../functions/ai-test-relay/handler.ts";
+import { allowedSource, build, KEY_FILE, NOTHING } from "./relay-key.mjs";
 import { flag } from "./server.mjs";
 import { HOME } from "./spend.mjs";
 
-const RELAY = new URL("../../functions/ai-test-relay/", import.meta.url);
+const LIST = new URL("../../functions/ai-test-relay/allowed.ts", import.meta.url);
 /** Longer than this and the relay is no longer temporary. */
 const MAX_HOURS = 72;
-
-/** The prompts the inbox sends in this checkout, as hashes: another branch's prompts need another build. */
-export const allowedPrompts = () => Promise.all(Object.keys(SYSTEM_PROMPTS).map(async (task) => ({
-  system: await hexHash(SYSTEM_PROMPTS[task]), schema: await hexHash(JSON.stringify(SCHEMAS[task])), maxTokens: MAX_OUTPUT_TOKENS[task],
-})));
-
-export const allowedSource = (until, prompts) => `// Written by supabase/eval/live/relay-build.mjs just before a deploy, and put back after it. As committed it allows nothing.
-export type Allowed = { until: string; prompts: readonly { system: string; schema: string; maxTokens: number }[] };
-export const ALLOWED: Allowed = { until: ${JSON.stringify(until)}, prompts: [${prompts.length ? `\n${prompts.map((p) => `  { system: ${JSON.stringify(p.system)}, schema: ${JSON.stringify(p.schema)}, maxTokens: ${p.maxTokens} },\n`).join("")}` : ""}] };
-`;
-
-export const counterSql = async ({ secret, until, calls }) => (await readFile(new URL("counter.sql", RELAY), "utf8"))
-  .replace("'<secret_sha256>'", `'${await hexHash(secret)}'`).replace("'<until>'", `'${until}'`).replace("<max_calls>", String(calls));
-
 async function main(argv) {
-  const list = new URL("allowed.ts", RELAY), files = { secrets: join(HOME, "relay-secrets.env"), runner: join(HOME, "relay-runner.env"), sql: join(HOME, "relay-counter.sql") };
   if (argv.includes("--off")) {
-    await writeFile(list, allowedSource("1970-01-01T00:00:00Z", []));
-    for (const f of Object.values(files)) await rm(f, { force: true });
-    console.log("The list is empty again and the secrets are gone from this Mac.");
+    await writeFile(LIST, allowedSource(NOTHING));
+    await rm(KEY_FILE, { force: true });
+    console.log("The list is empty again and the private key is gone from this Mac.");
     return 0;
   }
-  const hours = Number(flag(argv, "hours")), calls = Number(flag(argv, "calls", 3000));
-  if (!(hours > 0 && hours <= MAX_HOURS) || !(Number.isInteger(calls) && calls > 0 && calls <= 10_000)) { console.error(`relay-build.mjs --hours 1-${MAX_HOURS} [--calls 1-10000] | --off`); return 2; }
-  const until = new Date(Date.now() + hours * 3_600_000).toISOString(), token = randomBytes(32).toString("base64url"), secret = randomBytes(32).toString("base64url");
+  const hours = Number(flag(argv, "hours", 24)), calls = Number(flag(argv, "calls", LIMITS.calls));
+  if (!(hours > 0 && hours <= MAX_HOURS) || !(Number.isInteger(calls) && calls > 0 && calls <= LIMITS.calls)) { console.error(`relay-build.mjs [--hours 1-${MAX_HOURS}] [--calls 1-${LIMITS.calls}] | --off`); return 2; }
+  const { allowed, file } = build({ hours, calls });
   await mkdir(HOME, { recursive: true, mode: 0o700 });
-  const keep = async (file, text) => { await writeFile(file, text, { mode: 0o600 }); await chmod(file, 0o600); };
-  await keep(files.secrets, `AI_TEST_RELAY_TOKEN=${token}\nAI_TEST_RELAY_COUNTER=${secret}\n`);
-  await keep(files.runner, `CLEARLIST_RELAY_TOKEN=${token}\n`);
-  await keep(files.sql, await counterSql({ secret, until, calls }));
-  const prompts = await allowedPrompts();
-  await writeFile(list, allowedSource(until, prompts));
-  console.log(`${prompts.length} prompts, ${calls} calls, until ${until}.\nWritten: ${fileURLToPath(list)}\n${Object.values(files).join("\n")}\nNext: functions/ai-test-relay/README.md, step 2.`);
+  // Removed first, so that it is made anew with its own permissions.
+  await rm(KEY_FILE, { force: true });
+  await writeFile(KEY_FILE, JSON.stringify(file), { mode: 0o600, flag: "wx" });
+  await chmod(KEY_FILE, 0o600);
+  await writeFile(LIST, allowedSource(allowed));
+  console.log(`${allowed.prompts.length} prompts, ${calls} calls, until ${allowed.until}.\nFor the function: ${fileURLToPath(LIST)}\nThe private key, for the bench only: ${KEY_FILE}\nNext: functions/ai-test-relay/README.md, step 2.`);
   return 0;
 }
 

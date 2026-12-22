@@ -38,6 +38,8 @@ export const ASSUMPTIONS = {
   ],
   /** Share of the output budget used, thinking included. */
   output: [0.15, 0.4, 1],
+  /** Tokens of a general reading's answer (flag `universal`), thinking included: up to its whole budget. */
+  described: [300, 700, MAX_OUTPUT_TOKENS.understand],
   /** Tokens of the person's records and words sent with an Ask request. */
   askContext: [100, 1200, 7000],
   /** Calls that fail after being billed and are made again. */
@@ -54,12 +56,18 @@ export const STRATEGIES = [
   { name: "Haiku, 20% checked by Sonnet", inbox: HAIKU, escalate: 0.2 },
   { name: "Haiku, 50% checked by Sonnet", inbox: HAIKU, escalate: 0.5 },
   { name: "Haiku reads everything", inbox: HAIKU, escalate: 0 },
+  // `general`: the general reading describes every inbox item, and names a specialist reader for this share of them, which reads
+  // it again. How often it will is unknown: half, and the most it could be.
+  { name: "The same, described first, half with a reader", inbox: HAIKU, escalate: 0, general: 0.5 },
+  { name: "The same, described first, all with a reader", inbox: HAIKU, escalate: 0, general: 1 },
 ];
 /** Free's four a month, then BRIEF §7's levels. */
 export const TASK_COUNTS = [4, 40, 100, 200, 500, 1000];
 
 const size = (system, schema) => estimateInputTokens({ system, output_config: { format: schema } }, "typical");
-const INBOX_PROMPT = size(SYSTEM_PROMPTS.combined, SCHEMAS.combined);
+const INBOX_PROMPT = size(SYSTEM_PROMPTS.combined, SCHEMAS.combined), GENERAL_PROMPT = size(SYSTEM_PROMPTS.understand, SCHEMAS.understand);
+/** The receipt reader stands for them all: it has the longest prompt. */
+const READER_PROMPT = size(SYSTEM_PROMPTS.receipt, SCHEMAS.receipt);
 const ASK_PROMPT = size(ASSISTANT_SYSTEM, ASSISTANT_SCHEMA);
 
 /** A draw from [fewest, usual, most], most of them near usual. */
@@ -72,8 +80,8 @@ function between(r, [low, mode, high]) {
 /** One task's calls. Every one is billed, the first reader's included when Sonnet reads again. */
 export function drawCalls(r, strategy, personal, a = ASSUMPTIONS) {
   const calls = [];
-  const add = (model, mode, inputTokens, budget) => {
-    const usage = { inputTokens: Math.round(inputTokens), outputTokens: Math.round(budget * between(r, a.output)) };
+  const add = (model, mode, inputTokens, budget, output = budget * between(r, a.output)) => {
+    const usage = { inputTokens: Math.round(inputTokens), outputTokens: Math.round(output) };
     calls.push({ model, mode, usage, maxTokens: budget });
     if (r.next() < a.retry) calls.push({ model, mode, usage, maxTokens: budget });
   };
@@ -86,8 +94,14 @@ export function drawCalls(r, strategy, personal, a = ASSUMPTIONS) {
   const mode = r.next() < a.instantShare ? "standard" : "batch";
   let pick = r.next();
   const kind = a.kinds.find((k) => (pick -= k.share) < 0) ?? a.kinds.at(-1);
-  const input = INBOX_PROMPT + (kind.images ?? 0) * TOKEN_ESTIMATE.image.typical + personal * between(r, kind.text)
+  const content = (kind.images ?? 0) * TOKEN_ESTIMATE.image.typical + personal * between(r, kind.text)
     + Math.round(personal * (kind.pages ? between(r, kind.pages) : 0)) * TOKEN_ESTIMATE.pdfPage.typical;
+  if (strategy.general !== undefined) {
+    add(strategy.inbox, mode, GENERAL_PROMPT + content, MAX_OUTPUT_TOKENS.understand, between(r, a.described));
+    if (r.next() < strategy.general) add(strategy.inbox, mode, READER_PROMPT + content, MAX_OUTPUT_TOKENS.receipt);
+    return calls;
+  }
+  const input = INBOX_PROMPT + content;
   add(strategy.inbox, mode, input, MAX_OUTPUT_TOKENS.combined);
   if (r.next() < strategy.escalate) add(SONNET, mode, input, MAX_OUTPUT_TOKENS.combined);
   return calls;
