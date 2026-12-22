@@ -195,7 +195,11 @@ public class AppLinkRouter(
 
     /** The waiting invite, tapped: the Join question again, or "sign in first". Never joins by itself. */
     public suspend fun openStoredInvite() {
-        if (invites.signedIn) presentStoredInvite() else if (liveToken() != null) invites.askToSignIn()
+        if (invites.signedIn) {
+            presentStoredInvite()
+        } else if (liveToken() != null) {
+            invites.askToSignIn()
+        }
     }
 
     /** The waiting invite, dismissed: as Cancel on its question. */

@@ -52,6 +52,9 @@ class SavedPlacesScreenshotTest(
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} {1}")
-        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { style -> listOf("light", "dark", "large").map { arrayOf(style, it) } }
+        fun cases(): List<Array<Any>> =
+            ClearlistStyle.entries.flatMap { style ->
+                listOf("light", "dark", "large").map { arrayOf(style, it) }
+            }
     }
 }

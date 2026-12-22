@@ -331,7 +331,13 @@ class FilingLearningTest {
                 "undo" -> phone.undo(step.text("filing")!!)
                 "move" -> phone.move(step.text("filing")!!, step.text("to")!!)
                 "unmove" -> phone.move(step.text("filing")!!, step.text("to")!!, back = true)
-                "expectNoRule" -> if (phone.memory.learned(phone.day).any { it.choice.id == id(step.text("list")!!) }) fail("a habit for ${step.text("list")} is still in force")
+                "expectNoRule" ->
+                    if (phone.memory.learned(phone.day).any {
+                            it.choice.id == id(step.text("list")!!)
+                        }
+                    ) {
+                        fail("a habit for ${step.text("list")} is still in force")
+                    }
                 "rename" -> phone.held(step.text("list")!!)?.let { it.list = it.list.copy(name = step.text("name")!!) }
                 "archive" ->
                     phone.held(step.text("list")!!)?.let {

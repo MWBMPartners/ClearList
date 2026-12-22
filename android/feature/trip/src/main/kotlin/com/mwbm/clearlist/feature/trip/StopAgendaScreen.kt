@@ -111,8 +111,8 @@ import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.TripAiSuggestion
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.feature.listdetail.WeatherAttributionRow
-import java.util.UUID
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /** What a node's cards and menus ask its screen to do (iOS `TripNodeActions`, ViewsTripRootView.swift:195-200). */
 internal class TripNodeActions(

@@ -33,9 +33,6 @@ import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.feature.listdetail.ListBillsSource
-import java.time.Clock
-import java.time.ZoneOffset
-import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +51,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.ZoneOffset
+import java.util.UUID
 
 /** The trip hub's view model over Room: each write, and what refuses it (view only, record gone, changed since, another account). */
 @OptIn(ExperimentalCoroutinesApi::class)

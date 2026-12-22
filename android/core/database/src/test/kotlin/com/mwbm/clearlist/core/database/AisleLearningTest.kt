@@ -47,7 +47,12 @@ class AisleLearningTest : DatabaseTest() {
         layout: LearnedStoreLayout?,
         route: List<String>,
     ): Int {
-        val at = layout?.learnedOrder.orEmpty().withIndex().associate { it.value to it.index }
+        val at =
+            layout
+                ?.learnedOrder
+                .orEmpty()
+                .withIndex()
+                .associate { it.value to it.index }
         var right = 0
         var pairs = 0
         for (i in route.indices) {
@@ -69,7 +74,11 @@ class AisleLearningTest : DatabaseTest() {
             for (case in all["cases"]!!.jsonArray.map { it.jsonObject }) {
                 val memory = RoomAisleMemoryStore(db)
                 // Each case starts with nothing known of its shops.
-                case["steps"]!!.jsonArray.mapNotNull { it.jsonObject.text("store") }.distinct().forEach { memory.deleteLayout(it) }
+                case["steps"]!!
+                    .jsonArray
+                    .mapNotNull { it.jsonObject.text("store") }
+                    .distinct()
+                    .forEach { memory.deleteLayout(it) }
                 for ((n, step) in case["steps"]!!.jsonArray.map { it.jsonObject }.withIndex()) {
                     val store = step.text("store")!!
                     when (step.text("op")) {
@@ -81,9 +90,27 @@ class AisleLearningTest : DatabaseTest() {
                             fun fail(what: String) {
                                 failures += "${case.text("name")}, step $n: $what"
                             }
-                            step["learned"]?.jsonPrimitive?.booleanOrNull?.let { if ((layout != null) != it) fail("learned: ${layout != null}") }
-                            step["confident"]?.jsonPrimitive?.booleanOrNull?.let { if (confident(layout) != it) fail("confidence ${layout?.confidence}") }
-                            step["trips"]?.jsonPrimitive?.intOrNull?.let { if (layout?.tripCount != it) fail("trips: ${layout?.tripCount}") }
+                            step["learned"]?.jsonPrimitive?.booleanOrNull?.let {
+                                if ((layout != null) !=
+                                    it
+                                ) {
+                                    fail("learned: ${layout != null}")
+                                }
+                            }
+                            step["confident"]?.jsonPrimitive?.booleanOrNull?.let {
+                                if (confident(layout) !=
+                                    it
+                                ) {
+                                    fail("confidence ${layout?.confidence}")
+                                }
+                            }
+                            step["trips"]?.jsonPrimitive?.intOrNull?.let {
+                                if (layout?.tripCount !=
+                                    it
+                                ) {
+                                    fail("trips: ${layout?.tripCount}")
+                                }
+                            }
                             step["atLeast"]?.jsonPrimitive?.intOrNull?.let { least ->
                                 val got = agreement(layout, step.texts("route"))
                                 if (got < least) fail("the route is $got% right, under $least%: ${layout?.learnedOrder}")
@@ -100,7 +127,12 @@ class AisleLearningTest : DatabaseTest() {
         runTest {
             val memory = RoomAisleMemoryStore(db)
             val floors = all["floors"]!!.jsonObject
-            val lines = arrayListOf("aisle pairs in the shop's own order, %, after ${checkpoints.joinToString(", ")} trips (- none learned, * may sort by it)")
+            val lines =
+                arrayListOf(
+                    "aisle pairs in the shop's own order, %, after ${checkpoints.joinToString(
+                        ", ",
+                    )} trips (- none learned, * may sort by it)",
+                )
             val failures = ArrayList<String>()
             val held = HashMap<Int, MutableList<Int>>()
             for (shop in all["shops"]!!.jsonArray.map { it.jsonObject }) {
@@ -129,7 +161,11 @@ class AisleLearningTest : DatabaseTest() {
             println(lines.joinToString("\n"))
             for ((count, least) in floors["agreement"]!!.jsonObject) {
                 val got = mean.getValue(count.toInt())
-                if (got < least.jsonPrimitive.intOrNull!!) failures += "after $count trips the route is $got% right, under the floor of $least%"
+                if (got <
+                    least.jsonPrimitive.intOrNull!!
+                ) {
+                    failures += "after $count trips the route is $got% right, under the floor of $least%"
+                }
             }
             assertEquals(emptyList<String>(), failures)
         }

@@ -57,7 +57,10 @@ class InboxSheetModelTest {
         val waiting = row(status = InboxStatus.QUEUED, server = "queued")
         assertEquals("Queued", InboxSheetModel.statusLabel(waiting))
         assertEquals("Waiting: Reading Is Paused", InboxSheetModel.statusLabel(waiting.copy(lastError = "ai_paused")))
-        assertEquals("Needs Review", InboxSheetModel.statusLabel(row(status = InboxStatus.NEEDS_REVIEW, server = "needs_review").copy(lastError = "ai_paused")))
+        assertEquals(
+            "Needs Review",
+            InboxSheetModel.statusLabel(row(status = InboxStatus.NEEDS_REVIEW, server = "needs_review").copy(lastError = "ai_paused")),
+        )
     }
 
     @Test
