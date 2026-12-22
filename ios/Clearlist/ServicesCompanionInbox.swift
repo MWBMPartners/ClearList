@@ -368,6 +368,7 @@ final class CompanionInboxApplier {
         PendingItemDelete.clear()
         let descriptor = FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == pendingID })
         guard let item = try? context.fetch(descriptor).first, item.list == nil else { return }
+        ItemPlaces.handOver([item], in: context)
         context.delete(item)
     }
 }
