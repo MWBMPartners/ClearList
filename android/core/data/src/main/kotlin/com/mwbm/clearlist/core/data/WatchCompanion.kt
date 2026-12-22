@@ -449,6 +449,7 @@ public class WatchCompanion(
                 canAdd = list.canAdd,
                 isAdmin = list.isAdmin,
                 needsApproval = list.needsApproval,
+                isProject = list.isProject,
             )
 
         /** The empty lists of an account, as [publish] reads them. */

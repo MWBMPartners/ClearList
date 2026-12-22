@@ -213,11 +213,15 @@ class IosSettingsSourcesTest {
             "clearlist.supabaseSessionRefreshed" to "notification name",
         )
 
+    /** iOS's project page keys (ViewsProjectPage.swift), in `ios/` once v2/projects-ios is merged. */
+    private val projectKeys: Set<String>
+        get() = setOf(AppSetting.V2_PROJECT_SUGGESTIONS_HIDDEN.key, AppSetting.V2_PROJECT_RESTORE_DISMISSED.key)
+
     /**
      * Settings Android keeps that iOS has no key for: iOS opens a group by writing the group's id to `clearlist.openListID`, where
      * Android's group page is its own route (docs/widgets/DESIGN.md W21), so `clearlist://group` leaves its request here; the inbox's push-tap request is ShellViewModel's, so `clearlist://inbox` leaves its own flag.
      */
-    private val androidOnly: Set<String> = setOf("clearlist.openGroupID", "clearlist.openInboxLink")
+    private val androidOnly: Set<String> = setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys
 
     /** Every `"clearlist.…` literal: a whole key, or the fixed start of one built with `\(…)`. */
     private val iosKeys: Set<String> by lazy {
@@ -252,7 +256,9 @@ class IosSettingsSourcesTest {
         // the tree now; the next test pins that declaration); its default is checked below wherever it's declared.
         val declared =
             declarations.map { it.second }.toSet() -
-                AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key - AppSetting.OPEN_SETTLEMENT_ID.key
+                AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key - AppSetting.OPEN_SETTLEMENT_ID.key -
+                // The project page's two, counted apart as they arrive with v2/projects-ios; their defaults are checked below.
+                projectKeys
         // 23 with Shift Later Plans (M5, ViewsSettingsView.swift); 24 with the bill an alert opens (M7,
         // ViewsListDetailView.swift, `clearlist.openBillID`); 25 with the Settings request the Save to ClearList intent makes
         // (ViewsHomeView.swift, `clearlist.openSettingsRequest`, iOS only above). The invite token is a file

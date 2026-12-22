@@ -243,6 +243,25 @@ public object ClearlistMigrations {
             }
         }
 
+    /**
+     * Version 12 (ClearList V2 projects, docs/clearlist-v2/ARCHITECTURE.md A5): on `lists` a project's type, budget (minor
+     * units and currency) and the links kept on this device. Each statement is copied from the exported `schemas/.../12.json`.
+     * Every existing list keeps every value and is no project.
+     */
+    public val MIGRATION_11_12: Migration =
+        object : Migration(11, 12) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (statement in listOf(
+                    "ALTER TABLE `lists` ADD COLUMN `projectType` TEXT",
+                    "ALTER TABLE `lists` ADD COLUMN `projectBudgetMinor` INTEGER",
+                    "ALTER TABLE `lists` ADD COLUMN `projectBudgetCurrency` TEXT",
+                    "ALTER TABLE `lists` ADD COLUMN `projectLinks` TEXT",
+                )) {
+                    connection.execSQL(statement)
+                }
+            }
+        }
+
     public val all: List<Migration> =
         listOf(
             MIGRATION_1_2,
@@ -255,5 +274,6 @@ public object ClearlistMigrations {
             MIGRATION_8_9,
             MIGRATION_9_10,
             MIGRATION_10_11,
+            MIGRATION_11_12,
         )
 }

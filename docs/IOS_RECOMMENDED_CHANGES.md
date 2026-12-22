@@ -111,6 +111,14 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 4.3 | `Font.app(size:)` is a fixed-size font app-wide (UtilitiesStyle.swift:548-555), so Dynamic Type doesn't grow text drawn with it; only system-font controls such as the Unit picker grow. Android's text scales with font scale. Found by the M9e review (M9e, not caused by it). | Decide whether the app's text should scale: if so, `Font.app` needs a relative-to-text-style base (`@ScaledMetric` or `Font.custom(_:size:relativeTo:)`). | M9e review |
 | 4.4 | `StylesAndKindsUITests` `testItemNotesStayAboveKeyboard` and `testItemNotesEditingTheMiddleKeepsPosition` miss by 12 pt on the iPhone 17 Pro Max simulator (581 vs 569) and pass on the iPhone 17 Pro. Both fail at base `4853a246` too. | Make the tests' keyboard geometry device-independent, or pin them to the Pro in the gate. | M9e review |
 
+## 5. ClearList V2 projects (found porting them to Android)
+
+Three link losses were fixed on iOS on 22 December 2026, before any release. One is left as it is:
+
+| # | Today (iOS and Android) | Why it stays |
+|---|---|---|
+| 5.4 | On a server without the projects migration, a backup drops the `project_*` columns and then records the list's fingerprint as uploaded, so they aren't sent after the migration until the list next changes. | The migration goes live before any app that writes the columns (`supabase/ROLLOUT.md`, "Projects"), so it can't happen in the release order. |
+
 ## Not recommended
 
 - **Speech that stops after a pause:** Android's speech recogniser ends a session after a pause, where iOS listens until the mic is tapped. iOS's behaviour is the better one; Android is limited by its recogniser.

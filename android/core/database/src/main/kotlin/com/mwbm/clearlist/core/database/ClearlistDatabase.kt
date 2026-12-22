@@ -130,7 +130,7 @@ public abstract class ClearlistDatabase : RoomDatabase() {
     public abstract fun billDao(): BillDao
 
     public companion object {
-        public const val VERSION: Int = 11
+        public const val VERSION: Int = 12
         public const val FILE_NAME: String = "clearlist.db"
 
         /**
