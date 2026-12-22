@@ -399,9 +399,7 @@ struct DashboardView: View {
                 StyleIconButton(systemName: "tray", label: InboxSheetModel.buttonLabel) { showInbox = true }
             }
         }
-        .accessibilityValue(InboxSheetModel.buttonValue(unresolved: unresolved) ?? "")
-        .accessibilityIdentifier("inbox-button")
-        .overlay(alignment: .topTrailing) { InboxBadge(count: unresolved) }
+        .inboxCount(unresolved, native: theme.style == .native)
     }
 
     private func settingsButton(_ theme: Theme) -> some View {

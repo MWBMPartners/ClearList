@@ -699,10 +699,12 @@ enum InboxTripMatcher {
 @MainActor
 final class InboxApplier {
     let api: InboxAPI
-    private let scope: () -> String
-    private let deviceID: () -> UUID
+    let scope: () -> String
+    let deviceID: () -> UUID
     let contextProvider: @MainActor () -> ModelContext
     let defaults: UserDefaults
+    /// Whether the List Rules let this account add to a list (a chosen destination may be a shared one).
+    var canAdd: (ClearList) -> Bool = { SharedListSyncEngine.shared.canAdd(to: $0) }
     /// What each compensation removed and kept, by action id (this process).
     private(set) var undoReports: [UUID: InboxUndoReport] = [:]
 
@@ -744,7 +746,16 @@ final class InboxApplier {
         var results: [InboxApplyResult] = []
         var dismissedHere: Set<UUID> = []
         let ordered = actions.sorted { ($0.ordinal ?? 0, $0.createdAt ?? "") < ($1.ordinal ?? 0, $1.createdAt ?? "") }
+        let choices = InboxChoiceJournal(defaults: defaults, scope: current)
         for row in ordered {
+            // A chosen destination is filed by `fileChoice` only (API_CONTRACT §15.1), never as its kind says.
+            if (row.state == "approved" || row.state == "applying") && row.destination?.object != nil { continue }
+            if let choice = choices.entry(row.id), row.state == "approved" || row.state == "applying" {
+                // The server never holds a choice as `approved`: this one didn't land, and the item was approved some
+                // other way meanwhile. With nothing filed and nothing to send, it is filed as usual.
+                guard row.state == "approved", choice.applied == nil, choice.calendar == nil, !choice.unsent else { continue }
+                choices.clear(row.id)
+            }
             guard row.accountScope == current, current != "guest" else {
                 if row.state == "approved" || row.state == "applying" {
                     results.append(InboxApplyResult(actionID: row.id, outcome: .ignored(.otherAccount)))
@@ -782,6 +793,7 @@ final class InboxApplier {
         }
         let account = scope()
         guard account != "guest", row.accountScope == account else { return done(.ignored(.otherAccount)) }
+        guard row.destination?.object == nil else { return done(.ignored(.notApproved)) }
         guard let kind = InboxActionKind(rawValue: row.kind) else { return done(.ignored(.notApplicable)) }
         let device = deviceID()
         guard row.state == "approved" || (row.state == "applying" && row.claimDevice == device) else { return done(.ignored(.notApproved)) }
@@ -998,6 +1010,13 @@ final class InboxApplier {
             // belongs to a shared, archived or other record) has none, so Undo leaves it alone.
             if let id = payload.tripID, root.id == id { written.fingerprints[id.uuidString.lowercased()] = InboxFingerprint.trip(root) }
         }
+        addPlans(payload, to: root, skip: skip, lists: lists, written: &written, in: context)
+        return written
+    }
+
+    /// The payload's plans, but those in `skip`, on the trip `root`.
+    func addPlans(_ payload: InboxTripPayload, to root: ClearList, skip: Set<Int>, lists: [ClearList],
+                  written: inout Written, in context: ModelContext) {
         let tree = TripTree.tree(rootID: root.id, in: lists + [root])
         let zone = TripTree.zone(of: root, in: tree)
         var days: Set<String> = []
@@ -1014,10 +1033,9 @@ final class InboxApplier {
             written.fingerprints[id.uuidString.lowercased()] = InboxFingerprint.plan(item)
             written.created += 1
         }
-        return written
     }
 
-    private func makeTrip(_ payload: InboxTripPayload, in context: ModelContext, idTaken: Bool = false) -> ClearList {
+    func makeTrip(_ payload: InboxTripPayload, in context: ModelContext, idTaken: Bool = false) -> ClearList {
         let draft = payload.newTrip
         let title = ServerBounds.text((draft?.title ?? "Imported plans").trimmingCharacters(in: .whitespacesAndNewlines),
                                       limit: ServerBounds.nameLength)
@@ -1037,7 +1055,7 @@ final class InboxApplier {
     }
 
     /// One plan. A time prints a time; a date alone makes an untimed plan on that day: no midnight is invented.
-    private func makePlan(_ plan: InboxTripPlan, id: UUID, in stop: ClearList, zone: TimeZone, context: ModelContext) -> ListItem? {
+    func makePlan(_ plan: InboxTripPlan, id: UUID, in stop: ClearList, zone: TimeZone, context: ModelContext) -> ListItem? {
         let name = ServerBounds.text(plan.title.trimmingCharacters(in: .whitespacesAndNewlines), limit: ServerBounds.nameLength)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
@@ -1188,6 +1206,13 @@ final class InboxApplier {
                 target = list
             }
         }
+        return writeLink(payload, to: target, in: context)
+    }
+
+    /// The link as an item on `target`.
+    func writeLink(_ payload: InboxLinkPayload, to target: ClearList, in context: ModelContext) -> Written {
+        var written = Written()
+        let itemID = payload.itemID
         let link = ServerBounds.link(payload.url)
         if let link, target.items.contains(where: { !$0.isDeleted && $0.link.map(Self.normalizedURL) == Self.normalizedURL(link) }) {
             written.duplicates = 1

@@ -60,6 +60,7 @@ struct InboxSettingsSection: View {
             }
             if model.settings.smartFiling {
                 InboxRulesLink()
+                if V2Flags.shell() { InboxChoiceSettingsRows() }
                 Toggle("Daily Digest", isOn: digest)
                     .disabled(!notify.isLoaded || notify.isSaving)
                     .accessibilityIdentifier("inbox-digest")

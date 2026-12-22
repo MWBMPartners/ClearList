@@ -154,7 +154,9 @@ nonisolated enum InboxSheetModel {
         default: break
         }
         if row.actions.contains(where: { $0.state == "proposed" && (question(of: $0) != nil || reconcileQuestion(of: $0) != nil) }) { return .questions }
-        if row.hasProposal || row.isUnresolved { return .needsYou }
+        // A choice of the calendar alone that was never saved waits for the person too.
+        let awaitsCalendar = row.actions.contains { $0.state == "applying" && $0.chosen?.calendar == true && $0.chosen?.kind == nil }
+        if row.hasProposal || row.isUnresolved || awaitsCalendar { return .needsYou }
         if row.status == .filed || row.actions.contains(where: { $0.state == "applied" }) { return .organised }
         return .onItsWay
     }
@@ -169,6 +171,17 @@ nonisolated enum InboxSheetModel {
     // MARK: Actions
 
     static func canUndo(_ action: InboxActionRow) -> Bool { action.state == "applied" }
+
+    /// Rows with something filed without asking in the last seven days.
+    static func filedByItself(_ rows: [InboxRow], now: Date) -> [InboxRow] {
+        rows.filter { row in
+            row.actions.contains { action in
+                action.state == "applied" && action.policy?.string == "auto"
+                    && (action.updatedAt ?? action.createdAt).flatMap(InboxPayloads.timestamp)
+                        .map { now.timeIntervalSince($0) < 7 * 86_400 } == true
+            }
+        }
+    }
 
     /// "You've changed 2 things since; they were kept."
     static func keptNote(count: Int) -> String {
@@ -278,9 +291,28 @@ nonisolated enum InboxSheetModel {
         return (Double(minor) / scale).formatted(.currency(code: currency))
     }
 
+    /// A printed date, or date and time, the way a person reads it (ClearList V2). The day and time are the ones
+    /// printed, never moved into the phone's zone; a date alone gets no time; anything else is shown unchanged.
+    static func readableWhen(_ raw: String, locale: Locale = .autoupdatingCurrent) -> String {
+        guard let match = raw.wholeMatch(of: #/(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?/#)
+        else { return raw }
+        let (_, year, month, day, hour, minute) = match.output
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let parts = DateComponents(year: Int(year), month: Int(month), day: Int(day),
+                                   hour: hour.flatMap { Int($0) } ?? 12, minute: minute.flatMap { Int($0) } ?? 0)
+        guard parts.isValidDate(in: calendar), let date = calendar.date(from: parts) else { return raw }
+        var style = Date.FormatStyle(date: .omitted, time: .omitted, locale: locale, calendar: calendar, timeZone: .gmt)
+            .weekday(.abbreviated).day().month(.abbreviated).year()
+        if hour != nil { style = style.hour().minute() }
+        return date.formatted(style)
+    }
+
     /// The lines to show, in order. Those with `isEditable` can be changed; the rest are for reading. `names` maps
     /// a plan's id (lower case) to the name it has on this device, for the reconciling kinds.
-    static func fields(_ action: InboxActionRow, names: [String: String] = [:]) -> [InboxField] {
+    /// `readable` (the V2 choice is offered) words a plan's dates for a person; off, they stay as V1 shows them.
+    static func fields(_ action: InboxActionRow, names: [String: String] = [:], readable: Bool = false,
+                       locale: Locale = .autoupdatingCurrent) -> [InboxField] {
         let payload = action.payload
         var out: [InboxField] = []
         func add(_ id: String, _ label: String, _ value: String?, editable: Bool = false) {
@@ -297,12 +329,15 @@ nonisolated enum InboxSheetModel {
                 let label = planKindLabel(plan["kind"]?.string)
                 add("plans.\(index).title", label, plan["title"]?.string, editable: true)
                 let when = plan["starts_at"]?.string ?? plan["start_date"]?.string
-                add("plans.\(index).when", "When", when.map { String($0.prefix(16)).replacingOccurrences(of: "T", with: " ") })
+                func shown(_ value: String) -> String {
+                    readable ? readableWhen(value, locale: locale) : String(value.prefix(16)).replacingOccurrences(of: "T", with: " ")
+                }
+                add("plans.\(index).when", "When", when.map(shown))
                 if plan["place"] != nil || action.state == "proposed" {
                     add("plans.\(index).place", "Place", plan["place"]?.string, editable: plan["place"] != nil)
                 }
                 let until = plan["ends_at"]?.string ?? plan["end_date"]?.string
-                add("plans.\(index).until", "Until", until.map { String($0.prefix(16)).replacingOccurrences(of: "T", with: " ") })
+                add("plans.\(index).until", "Until", until.map(shown))
                 add("plans.\(index).reference", "Reference", plan["reference"]?.string)
             }
         case "receipt.create":
