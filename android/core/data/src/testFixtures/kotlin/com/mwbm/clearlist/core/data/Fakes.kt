@@ -430,11 +430,20 @@ public class FakeBackend : SharedListBackend {
     /** How long a list row's read takes (virtual time): a slow network under a channel's reconcile. */
     public var listReadDelay: Duration = Duration.ZERO
 
+    /** Hold the next read of a list's row, or of its items, after it has read them, as [treeGate] does. */
+    public var listGate: CompletableDeferred<Unit>? = null
+    public var itemsGate: CompletableDeferred<Unit>? = null
+
     override suspend fun fetchRemoteList(listId: UUID): RemoteList? {
         reachable()
         calls += "list"
         if (listReadDelay > Duration.ZERO) delay(listReadDelay)
-        return remoteLists[listId]
+        val row = remoteLists[listId]
+        listGate?.let {
+            listGate = null
+            it.await()
+        }
+        return row
     }
 
     /** Every prune asked for, and the ids it kept; it deletes from [remoteItems] as `clearlist_backup_prune` does. */
@@ -457,7 +466,12 @@ public class FakeBackend : SharedListBackend {
         calls += "items"
         pulls += listId to since
         if (pullFails) throw IOException("dropped mid-pull")
-        return remoteItems[listId].orEmpty()
+        val rows = remoteItems[listId].orEmpty()
+        itemsGate?.let {
+            itemsGate = null
+            it.await()
+        }
+        return rows
     }
 
     override suspend fun logActivity(

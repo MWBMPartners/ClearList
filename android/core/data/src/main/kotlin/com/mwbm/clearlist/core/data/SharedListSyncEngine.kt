@@ -259,7 +259,10 @@ public class SharedListSyncEngine(
 
     /**
      * Tree pulls compare their fetch's start with [treeEvents] (the generation of each list's last confirm, adopt, add,
-     * remove or detach): the snapshot is older than those ([TripTreeSync.plan]'s `changedDuringPull`).
+     * remove or detach): the snapshot is older than those ([TripTreeSync.plan]'s `changedDuringPull`). Every other pull does
+     * the same for its rows ([isOutdated]): a list's or item's acknowledged write, or its last live row, is an event too. The
+     * request's order decides, not `updated_at`: the replies to writes don't carry it, and it's the time a transaction began,
+     * not the order of commits.
      */
     private var treeGeneration = 0
     private val treeEvents = HashMap<UUID, Int>()
@@ -850,13 +853,18 @@ public class SharedListSyncEngine(
                 if (storedTick == null) {
                     backend.upsertListItemRows(listOf(fullBody))
                 } else {
+                    // Before the pull a refusal asks for, which must not count as older than this write.
+                    if (isCurrentOperation()) noteTreeEvent(itemId)
                     readTickReply(itemId, list, sentChecked = patch["is_checked"]?.let { it.toString() == "true" } == true, storedTick)
                 }
             } else if (!backend.patchListItemRow(itemId, patch)) {
                 backend.upsertListItemRows(listOf(fullBody))
             }
         }
-        if (isCurrentOperation()) serverFields[itemId] = entry.fields
+        if (isCurrentOperation()) {
+            serverFields[itemId] = entry.fields
+            noteTreeEvent(itemId)
+        }
     }
 
     /**
@@ -937,6 +945,7 @@ public class SharedListSyncEngine(
                     continue
                 }
                 if (!isCurrentOperation()) return
+                if (patch.isNotEmpty()) noteTreeEvent(listId)
                 if (stored != null && !entry.fields.adoptingStructure(stored).hasSameStructure(entry.fields)) {
                     // The server stored another shape (a corrected root, a kept layout): it snaps back.
                     listMetadataJournal.acknowledge(entry, listId, stored)
@@ -1281,6 +1290,7 @@ public class SharedListSyncEngine(
         for ((key, _) in outbound) {
             val (listId, itemId, fields) = key
             serverFields[itemId] = fields
+            noteTreeEvent(itemId)
             itemJournal.remember(fields, itemId, listId)
         }
         persistQueues()
@@ -1372,6 +1382,7 @@ public class SharedListSyncEngine(
             if (!isCurrentOperation()) return
             if (TripTreeSync.listDeleteOutcome(failure) != ListDeleteOutcome.KEEP) {
                 listDeleteQueue.remove(delete.listID)
+                Ids.parse(delete.listID)?.let(::noteTreeEvent)
                 queueWriter.request()
             }
         } finally {
@@ -1730,6 +1741,7 @@ public class SharedListSyncEngine(
     ): RulesReply =
         withLease {
             val reply = if (rules == null) backend.followGroupRules(listId) else backend.setListRules(listId, rules)
+            noteTreeEvent(listId)
             store.updateList(listId, accountScope) {
                 it.copy(rules = reply.rules, rulesFollowGroup = reply.followGroup, rulesRev = reply.rev)
             }
@@ -1746,6 +1758,7 @@ public class SharedListSyncEngine(
     ): ReviewReply =
         withLease {
             val reply = backend.reviewTicks(listId, items, action)
+            items.forEach(::noteTreeEvent)
             // The ticker is told by the server from this call (P6); a withdraw sends nothing.
             if (action != ReviewAction.WITHDRAW) alerts?.tellReviewed(listId)
             optimisticPending.value = optimisticPending.value - items.toSet()
@@ -1766,6 +1779,7 @@ public class SharedListSyncEngine(
     ): RestoreReply =
         withLease {
             val reply = backend.restoreItems(listId, items)
+            items.forEach(::noteTreeEvent)
             // The restored rows are live again with a newer `updated_at`: a forced full pull brings them in.
             resync(listId)
             reply
@@ -2492,6 +2506,19 @@ public class SharedListSyncEngine(
     private fun treeChanges(started: Int): Set<UUID> = treeEvents.filterValues { it > started }.keys
 
     /**
+     * Whether a row of a pull that began at [started] may be older than what this device knows of [id], and so must not be
+     * applied. A live row ([started] null) never is: it's noted, so a pull already on its way doesn't undo it.
+     */
+    private fun isOutdated(
+        id: UUID,
+        started: Int?,
+    ): Boolean {
+        if (started != null) return (treeEvents[id] ?: return false) > started
+        noteTreeEvent(id)
+        return false
+    }
+
+    /**
      * Pulls [rootId]'s tree for an own-account row (review 2, S4), one pull at a time per tree: rows arriving during it (a
      * burst of reorders, say) owe it exactly one more (ServicesSharedListSyncEngine.swift:657-671).
      */
@@ -2822,6 +2849,7 @@ public class SharedListSyncEngine(
         for (group in groups) {
             val groupRole = group.shareRole ?: ShareRole.EDITOR
             val here = local.filter { it.groupId == group.id }
+            val started = beginTreePull()
             val rows =
                 try {
                     backend.fetchGroupLists(group.id, here.map { it.id })
@@ -2876,7 +2904,7 @@ public class SharedListSyncEngine(
                         if (existing.isSharedRemotely) {
                             val withRole = setShareRole(role, existing)
                             // A group pull for an event: the server's row, a rules change among them (our own echo never rebases).
-                            if (applyRows && !isMine(remote.lastModifiedBy)) applyRemoteList(remote, withRole)
+                            if (applyRows && !isMine(remote.lastModifiedBy)) applyRemoteList(remote, withRole, started)
                         }
                 }
             }
@@ -2976,17 +3004,7 @@ public class SharedListSyncEngine(
         if (!syncs(list)) return
         val pulled =
             try {
-                // The list row first: RLS hides it once access ends.
-                val remoteList = backend.fetchRemoteList(listId)
-                val current = availableList(listId) ?: return
-                if (remoteList != null) {
-                    applyRemoteList(remoteList, current)
-                } else {
-                    // RLS hides a list this account has left or lost, the owner's too (they may have left on another device).
-                    handleRevocation(listId)
-                    return
-                }
-                true
+                pullListRow(listId)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -2996,35 +3014,71 @@ public class SharedListSyncEngine(
     }
 
     /**
+     * Pulls and applies the list's own row; false when the list isn't available any more. A row [isOutdated] on arrival is
+     * asked for once more, then left to the next pull.
+     */
+    private suspend fun pullListRow(listId: UUID): Boolean {
+        repeat(2) {
+            val started = beginTreePull()
+            val remote = backend.fetchRemoteList(listId)
+            val current = availableList(listId) ?: return false
+            if (remote == null) {
+                // RLS hides a list this account has left or lost, the owner's too (they may have left on another device).
+                handleRevocation(listId)
+                return false
+            }
+            if (applyRemoteList(remote, current, started)) return true
+        }
+        return true
+    }
+
+    /**
      * One list's item delta pull (a full one on the first run), then a push of local rows the server has never seen. Every
      * page arrives before anything is applied, and the cursor only moves to a server time this pull received
-     * (ServicesSharedListSyncEngine.swift:2043-2089).
+     * (ServicesSharedListSyncEngine.swift:2043-2089). Rows passed over as [isOutdated] are asked for once more at once: they may
+     * also hold another member's change. The cursor stays before them, so whatever is still passed over comes with the next pull.
      */
     internal suspend fun pullItems(listId: UUID) {
-        if (!isCurrentOperation() || !auth.isAuthenticated) return
-        var current = availableList(listId) ?: return
+        if (pullItemsOnce(listId)) pullItemsOnce(listId)
+    }
+
+    /** One item pull; true when it passed rows over. */
+    private suspend fun pullItemsOnce(listId: UUID): Boolean {
+        if (!isCurrentOperation() || !auth.isAuthenticated) return false
+        var current = availableList(listId) ?: return false
         // A tombstoned list revoked this copy: its items stay as they are in the archive.
-        if (current.shareRole == ShareRole.REVOKED || listId !in sharedListIds) return
+        if (current.shareRole == ShareRole.REVOKED || listId !in sharedListIds) return false
         val cursor = pullCursor
         val lastSync = cursor.lastSync(listId)
         val since = cursor.pullStart(listId)
+        val started = beginTreePull()
         try {
             val remoteItems = backend.fetchRemoteListItems(listId, since)
-            current = availableList(listId) ?: return
-            if (current.shareRole == ShareRole.REVOKED || listId !in sharedListIds) return
-            var newest = lastSync
+            current = availableList(listId) ?: return false
+            if (current.shareRole == ShareRole.REVOKED || listId !in sharedListIds) return false
+            val applied = ArrayList<Instant>()
+            var passedOver: Instant? = null
             for (remote in remoteItems) {
-                applyRemoteItem(remote, current, pulse = false)
                 val stamp = SupabaseTimestamp.parse(remote.updatedAt)
-                if (stamp != null && (newest == null || stamp > newest)) newest = stamp
+                if (applyRemoteItem(remote, current, pulse = false, started = started)) {
+                    stamp?.let(applied::add)
+                } else {
+                    passedOver = minOf(passedOver ?: Instant.MAX, stamp ?: Instant.MIN)
+                }
             }
-            if (newest != null && newest != lastSync) cursor.advance(listId, newest)
+            val newest = applied.filter { passedOver == null || it < passedOver }.maxOrNull()
+            if (passedOver != null && lastSync != null && lastSync >= passedOver) {
+                cursor.restart(listId) // A forced full pull's row, from before the cursor.
+            } else if (newest != null && (lastSync == null || newest > lastSync)) {
+                cursor.advance(listId, newest)
+            }
 
             // A first pull: anything local the server doesn't know (made offline or before sharing) is pushed.
             if (lastSync == null && !current.isSharedViewer) {
                 val remoteIds = remoteItems.mapNotNullTo(HashSet()) { runCatching { UUID.fromString(it.id) }.getOrNull() }
                 for (item in store.items(listId, current.copyScope)) {
-                    if (item.id in remoteIds) continue
+                    // One that reached the server after the pull began isn't unknown to it.
+                    if (item.id in remoteIds || isOutdated(item.id, started)) continue
                     // A complete pull without the row: any baseline is a seeded assumption, and the push must be an insert.
                     if (itemPushCoordinator.sentFields[item.id] == null) {
                         serverFields.remove(item.id)
@@ -3033,10 +3087,11 @@ public class SharedListSyncEngine(
                     pushItem(outgoing(item, current), current)
                 }
             }
+            return passedOver != null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Offline: realtime, reconnect or the next foreground retries.
+            return false // Offline: realtime, reconnect or the next foreground retries.
         }
     }
 
@@ -3066,15 +3121,8 @@ public class SharedListSyncEngine(
         availableList(rootId) ?: return
         val pulled =
             try {
-                val remoteRoot = backend.fetchRemoteList(rootId)
+                if (!pullListRow(rootId)) return
                 var root = availableList(rootId) ?: return
-                if (remoteRoot != null) {
-                    applyRemoteList(remoteRoot, root)
-                } else {
-                    handleRevocation(rootId)
-                    return
-                }
-                root = availableList(rootId) ?: return
                 if (root.shareRole == ShareRole.REVOKED || rootId !in sharedListIds) return
                 // Owner: personal lists that arrived under this shared root (finding 3) are fetched with the tree.
                 val isOwner = root.shareRole == ShareRole.OWNER
@@ -3144,7 +3192,7 @@ public class SharedListSyncEngine(
             val list = store.list(localId, accountScope) ?: continue
             when (TripTreeSync.updateAction(list, root, localId in sharedListIds)) {
                 TreeUpdateAction.ADOPT -> adopt(remote, list, root)
-                TreeUpdateAction.MERGE -> applyRemoteList(remote, list)
+                TreeUpdateAction.MERGE -> applyRemoteList(remote, list, started)
             }
         }
         persistQueues()
@@ -3254,24 +3302,29 @@ public class SharedListSyncEngine(
 
     /**
      * Applies one server row: a tombstone deletes, anything else merges with unsent local edits. Read, merged and
-     * written in one turn ([rows]), so a screen's edit lands before or after it, never in between.
+     * written in one turn ([rows]), so a screen's edit lands before or after it, never in between. [started] is when the
+     * row's pull began (null for a live row); false when the row was passed over as [isOutdated].
      */
     internal suspend fun applyRemoteItem(
         remote: RemoteListItem,
         list: ClearList,
         pulse: Boolean,
-    ): Unit = rowsTurn { applyRemoteItemInTurn(remote, list, pulse) }
+        started: Int? = null,
+    ): Boolean = rowsTurn { applyRemoteItemInTurn(remote, list, pulse, started) }
 
     private suspend fun applyRemoteItemInTurn(
         remote: RemoteListItem,
         list: ClearList,
         pulse: Boolean,
-    ) {
-        val itemId = runCatching { UUID.fromString(remote.id) }.getOrNull() ?: return
+        started: Int?,
+    ): Boolean {
+        val itemId = runCatching { UUID.fromString(remote.id) }.getOrNull() ?: return true
         val key = itemId.toString()
         // A local delete waiting to be sent wins over any remote edit.
-        if (queuedDeletes.any { it.itemID == key }) return
+        if (queuedDeletes.any { it.itemID == key }) return true
         val existing = store.item(itemId, accountScope)?.takeIf { it.listId == list.id }?.item
+        // After the last read: nothing suspends from here until the row is written, so no acknowledgement can slip in.
+        if (isOutdated(itemId, started)) return false
 
         if (remote.deletedAt != null) {
             // An add the server stored as a "not added" tombstone (D34): the adder is told once, and only of a recent one.
@@ -3291,7 +3344,7 @@ public class SharedListSyncEngine(
             queuedUpsertItemIds.remove(key)
             queueWriter.request()
             if (existing != null) store.deleteItem(itemId, list.copyScope)
-            return
+            return true
         }
 
         val received = ItemAttribution.receive(remote, existing ?: ListItem(id = itemId, name = remote.name), isNew = existing == null)
@@ -3313,9 +3366,13 @@ public class SharedListSyncEngine(
                 existing == null -> incoming
                 else -> incoming.merging(local, serverFields[itemId])
             }
+        val known = serverFields[itemId]
         store.saveItem(list.id, ServerRules.apply(remote, merged.applyTo(received)), list.copyScope)
-        serverFields[itemId] = incoming
-        itemJournal.remember(incoming, itemId, list.id)
+        // Unless a write of ours was acknowledged while the row was being saved: what it sent is the newer baseline.
+        if (serverFields[itemId] === known) {
+            serverFields[itemId] = incoming
+            itemJournal.remember(incoming, itemId, list.id)
+        }
         queueWriter.request()
 
         if (pulse) {
@@ -3325,28 +3382,34 @@ public class SharedListSyncEngine(
                 recentlyChanged.value = recentlyChanged.value - itemId
             }
         }
+        return true
     }
 
     /**
      * The server's list row: a tombstone revokes this copy; otherwise its metadata merges with unsent local edits.
-     * Merged into [list] as it's stored now, in one turn ([rows]): a screen's edit since [list] was read is kept.
+     * Merged into [list] as it's stored now, in one turn ([rows]): a screen's edit since [list] was read is kept. [started] is
+     * when the row's pull began (null for a live row); false when the row was passed over as [isOutdated].
      */
     internal suspend fun applyRemoteList(
         remote: RemoteList,
         list: ClearList,
-    ) {
+        started: Int? = null,
+    ): Boolean {
         // A new `user_id` is a handover (a transfer, a succession): the members are read again, which brings our new role.
-        val handedOver = rowsTurn { applyRemoteListRow(remote, list) }
+        val handedOver = rowsTurn { applyRemoteListRow(remote, list, started) } ?: return false
         if (handedOver) refreshMembersQuietly(treeOf[list.id] ?: list.id)
+        return true
     }
 
-    /** [applyRemoteList]'s turn; true when the row names another owner than the copy knew. */
+    /** [applyRemoteList]'s turn; true when the row names another owner than the copy knew, null when it was passed over. */
     private suspend fun applyRemoteListRow(
         remote: RemoteList,
         list: ClearList,
-    ): Boolean {
+        started: Int?,
+    ): Boolean? {
         run {
             val current = store.list(list.id, accountScope)?.takeIf { syncs(it) } ?: return false
+            if (isOutdated(current.id, started)) return null
             if (remote.deletedAt != null) {
                 if (current.shareRole != ShareRole.OWNER) handleRevocation(treeOf[current.id] ?: current.id)
                 return false
@@ -3438,6 +3501,7 @@ public class SharedListSyncEngine(
     private fun acknowledgeDelete(delete: QueuedDelete) {
         queuedDeletes.remove(delete)
         itemJournal.acknowledgeDeletion(UUID.fromString(delete.itemID))
+        noteTreeEvent(UUID.fromString(delete.itemID))
         queueWriter.request()
     }
 
