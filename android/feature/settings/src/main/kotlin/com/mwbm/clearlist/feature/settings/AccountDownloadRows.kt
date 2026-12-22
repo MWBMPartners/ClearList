@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.DeviceExport
+import com.mwbm.clearlist.core.data.PantryStore
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.V2Switch
@@ -20,6 +21,7 @@ import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.inbox.InboxDataModel
 import com.mwbm.clearlist.core.network.inbox.InboxExportApi
 import com.mwbm.clearlist.core.network.inbox.InboxExportOriginals
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.feature.analytics.ExportFileProvider
 import com.mwbm.clearlist.feature.analytics.ExportedFile
 import com.mwbm.clearlist.feature.analytics.shareIntent
@@ -74,10 +76,11 @@ internal class AccountDownloadViewModel
         store: ListStore,
         private val v2: V2Switch,
         private val auth: AuthClient,
+        prefs: PreferenceStore,
         @ApplicationContext private val context: Context,
     ) : ViewModel() {
         private val data = InboxDataModel(exportApi, originals, File(context.cacheDir, ExportFileProvider.DIRECTORY), {})
-        private val device = DeviceExport(lists, store::recipes)
+        private val device = DeviceExport(lists, { PantryStore(prefs, it).entries() }, store::recipes)
         private val mutable = MutableStateFlow(AccountDownloadState())
         val state: StateFlow<AccountDownloadState> = mutable.asStateFlow()
 

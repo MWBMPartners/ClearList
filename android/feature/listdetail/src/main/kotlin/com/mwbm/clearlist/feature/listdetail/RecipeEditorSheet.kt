@@ -1,11 +1,20 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -13,7 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,11 +38,14 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.CookPlan
+import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.RecipeForm
 import com.mwbm.clearlist.core.featureslogic.RecipeFormProblem
+import com.mwbm.clearlist.core.featureslogic.StepOrder
 import com.mwbm.clearlist.core.featureslogic.applying
 import com.mwbm.clearlist.core.featureslogic.document
 import com.mwbm.clearlist.core.featureslogic.tags
@@ -287,50 +305,7 @@ internal fun RecipeEditorFields(
         Modifier.testTag("recipe-form-add-ingredient"),
     )
     StyleSectionTitle(stringResource(R.string.recipe_method))
-    val notSaid = stringResource(R.string.editor_not_said)
-    val yes = stringResource(R.string.editor_yes)
-    val waits = stringResource(R.string.editor_waits)
-    form.steps.forEachIndexed { index, step ->
-        val name = stringResource(R.string.editor_step_n, index + 1)
-        val set: ((RecipeForm.Step) -> RecipeForm.Step) -> Unit = { edit ->
-            change { f -> f.copy(steps = f.steps.map { if (it.key == step.key) edit(it) else it }) }
-        }
-        RecipeCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RecipeField(
-                    name,
-                    step.text,
-                    { value -> set { it.copy(text = value) } },
-                    "recipe-form-step-${index + 1}",
-                    Modifier.weight(1f),
-                )
-                RowMenu(
-                    name,
-                    index,
-                    form.steps.size,
-                    onMove = { to -> change { it.copy(steps = it.steps.swapped(index, to)) } },
-                    onRemove = { change { f -> f.copy(steps = f.steps.filter { it.key != step.key }) } },
-                )
-            }
-            NumberField(stringResource(R.string.editor_minutes), step.minutes, optional, "recipe-form-step-minutes-${index + 1}") { value ->
-                set { it.copy(minutes = value) }
-            }
-            RecipeChoice<Boolean?>(
-                stringResource(R.string.editor_someone),
-                step.handsOn,
-                listOf(null to notSaid, true to yes, false to waits),
-                { value -> set { it.copy(handsOn = value) } },
-                "recipe-form-step-hands-${index + 1}",
-            )
-            RecipeField(
-                stringResource(R.string.editor_equipment),
-                step.equipment,
-                { value -> set { it.copy(equipment = value) } },
-                "recipe-form-step-equipment-${index + 1}",
-                spoken = stringResource(R.string.editor_equipment_for, index + 1),
-            )
-        }
-    }
+    StepFields(form, change)
     RecipeAction(
         stringResource(R.string.editor_add_step),
         "plus",
@@ -363,6 +338,194 @@ internal fun RecipeEditorFields(
         )
     }
     BasicText(stringResource(R.string.editor_dietary_footer), style = appText(13f, ClearlistTheme.colors.textSecondary))
+}
+
+/**
+ * The steps, each with when it can start ([StepOrder]). They move by the grip or by Move Up and Move Down; a move that
+ * would put a step above one it starts after is refused and says why.
+ */
+@Composable
+private fun StepFields(
+    form: RecipeForm,
+    change: ((RecipeForm) -> RecipeForm) -> Unit,
+) {
+    val optional = stringResource(R.string.editor_optional)
+    val notSaid = stringResource(R.string.editor_not_said)
+    val yes = stringResource(R.string.editor_yes)
+    val waits = stringResource(R.string.editor_waits)
+    var choosing by remember { mutableStateOf<String?>(null) }
+    // The step that couldn't be moved and why, as positions.
+    var refused by remember { mutableStateOf<Pair<String, StepOrder.Blocked>?>(null) }
+    // A refused drag leaves the column showing the new order: it is drawn afresh.
+    var refusals by remember { mutableIntStateOf(0) }
+
+    fun rows(apply: (List<StepOrder.Row>) -> List<StepOrder.Row>) {
+        refused = null
+        change { it.withSteps(apply(it.stepRows)) }
+    }
+
+    fun move(
+        from: Int,
+        to: Int,
+    ) {
+        val current = form.stepRows
+        val blocked = StepOrder.blocked(current, from, to)
+        if (blocked != null) {
+            refused = current[from].id to blocked
+            refusals++
+        } else {
+            rows { StepOrder.moved(it, from, to) ?: it }
+        }
+    }
+
+    val ids = form.steps.map { UUID.nameUUIDFromBytes(it.key.toByteArray()) }
+    key(refusals) {
+        ReorderColumn(ids, onMove = { _, from, destination -> move(from, if (destination > from) destination - 1 else destination) }) {
+                index,
+                position,
+                handle,
+            ->
+            val step = form.steps[index]
+            val name = stringResource(R.string.editor_step_n, position + 1)
+            val set: ((RecipeForm.Step) -> RecipeForm.Step) -> Unit = { edit ->
+                change { f -> f.copy(steps = f.steps.map { if (it.key == step.key) edit(it) else it }) }
+            }
+            RecipeCard(Modifier.padding(bottom = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RecipeField(
+                        name,
+                        step.text,
+                        { value -> set { it.copy(text = value) } },
+                        "recipe-form-step-${position + 1}",
+                        Modifier.weight(1f),
+                    )
+                    RowMenu(
+                        name,
+                        index,
+                        form.steps.size,
+                        onMove = { to -> move(index, to) },
+                        onRemove = { rows { StepOrder.removing(it, index) } },
+                    )
+                    handle(name)
+                }
+                refused?.takeIf { it.first == step.key }?.second?.let {
+                    BasicText(
+                        stringResource(R.string.step_blocked, it.later + 1, it.earlier + 1),
+                        Modifier.testTag("recipe-form-step-move-notice").semantics { liveRegion = LiveRegionMode.Polite },
+                        style = appText(13f, WarningText.color()),
+                    )
+                }
+                NumberField(
+                    stringResource(R.string.editor_minutes),
+                    step.minutes,
+                    optional,
+                    "recipe-form-step-minutes-${position + 1}",
+                ) { value ->
+                    set { it.copy(minutes = value) }
+                }
+                RecipeChoice<Boolean?>(
+                    stringResource(R.string.editor_someone),
+                    step.handsOn,
+                    listOf(null to notSaid, true to yes, false to waits),
+                    { value -> set { it.copy(handsOn = value) } },
+                    "recipe-form-step-hands-${position + 1}",
+                )
+                RecipeField(
+                    stringResource(R.string.editor_equipment),
+                    step.equipment,
+                    { value -> set { it.copy(equipment = value) } },
+                    "recipe-form-step-equipment-${position + 1}",
+                    spoken = stringResource(R.string.editor_equipment_for, position + 1),
+                )
+                if (index > 0) {
+                    StepStart(form, index, choosing == step.key, { choosing = step.key.takeIf { key -> key != choosing } }, ::rows)
+                }
+            }
+        }
+    }
+}
+
+/** "Can be done at the same time as step 2" and "Can start after…", with what is only ever suggested. */
+@Composable
+private fun StepStart(
+    form: RecipeForm,
+    index: Int,
+    open: Boolean,
+    onOpen: () -> Unit,
+    rows: ((List<StepOrder.Row>) -> List<StepOrder.Row>) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    val current = form.stepRows
+    val waiting = StepOrder.waits(current, index).toSet()
+    val done = StepOrder.before(current, index)
+    val numbers = current.indices.filter { current[it].id in waiting }.map { "${it + 1}" }
+    val starts =
+        when (numbers.size) {
+            0 -> stringResource(R.string.step_starts_now)
+            1 -> stringResource(R.string.step_starts_one, numbers.first())
+            else -> stringResource(R.string.step_starts_many, Kitchen.andList(numbers))
+        }
+    val sideBySide = StepOrder.isSideBySide(current, index)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(sideBySide, role = Role.Switch) { on -> rows { StepOrder.settingSideBySide(it, index, on) } }
+            .testTag("recipe-form-step-same-${index + 1}")
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Symbol(if (sideBySide) "checkmark.circle.fill" else "circle", 20f, if (sideBySide) colors.accent else colors.textTertiary)
+        BasicText(stringResource(R.string.step_same_time, index), Modifier.weight(1f), style = appText(16f, colors.text))
+    }
+    val state = stringResource(if (open) R.string.step_open else R.string.step_closed)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onOpen)
+            .semantics(mergeDescendants = true) { stateDescription = state }
+            .testTag("recipe-form-step-after-${index + 1}")
+            .heightIn(min = 48.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        BasicText(stringResource(R.string.step_start_after), style = appText(16f, colors.accent))
+        BasicText(starts, style = appText(13f, colors.textSecondary))
+    }
+    if (open) {
+        for (other in 0 until index) {
+            val id = current[other].id
+            val text = form.steps[other].text.trim()
+            val title = if (text.isEmpty()) stringResource(R.string.editor_step_n, other + 1) else "${other + 1}. $text"
+            val ticked = id in waiting
+            val through = if (!ticked && id in done) stringResource(R.string.step_through) else null
+            RecipeTick(
+                title,
+                through,
+                ticked,
+                { rows { StepOrder.toggled(it, index, id) } },
+                Modifier.testTag("recipe-form-step-after-${index + 1}-${other + 1}"),
+            )
+        }
+        if (form.steps[index].after != null) {
+            RecipeLink(stringResource(R.string.step_usual, index), { rows { StepOrder.settingSideBySide(it, index, false) } })
+        }
+    }
+    val extra = StepOrder.suggestion(current, index).toSet()
+    if (extra.isNotEmpty()) {
+        // A suggestion, said as one: nothing changes unless it is tapped.
+        val missed = current.indices.filter { current[it].id in extra }.map { "${it + 1}" }
+        val also =
+            if (missed.size == 1) {
+                stringResource(R.string.step_also_one, missed.first())
+            } else {
+                stringResource(R.string.step_also_many, Kitchen.andList(missed))
+            }
+        RecipeLink(
+            stringResource(R.string.step_suggested, also),
+            { rows { StepOrder.accepting(it, index) } },
+            Modifier.testTag("recipe-form-step-suggestion-${index + 1}"),
+        )
+    }
 }
 
 @Composable

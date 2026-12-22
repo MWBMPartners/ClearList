@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pantry and the step order in the recipe editor (ClearList V2; iOS ViewsPantry.swift, UtilitiesPantry.swift,
+     UtilitiesStepOrder.swift, ViewsRecipeEditor.swift). OWNER REVIEW. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="pantry_title">What’s at Home</string>
+    <string name="pantry_none">Nothing noted yet. Add what you have, and shopping lists made from your meals will say “You may have this”.</string>
+    <string name="pantry_add">Add Something</string>
+    <string name="pantry_footer">This is only what you have noted, kept on this device. Check before you rely on it.</string>
+    <string name="pantry_still">Still Have It</string>
+    <string name="pantry_change">Change…</string>
+    <string name="pantry_remove">Remove</string>
+    <string name="pantry_add_title">Add to Home</string>
+    <string name="pantry_change_title">Change</string>
+    <string name="pantry_name">What is it? e.g. rice</string>
+    <string name="pantry_quantity">How much, e.g. 500 g (optional)</string>
+    <string name="pantry_day">Noted on</string>
+    <string name="pantry_save">Save</string>
+    <string name="pantry_noted">noted %1$s</string>
+    <string name="pantry_noted_old">noted %1$s, so it may be gone</string>
+    <string name="pantry_noted_first">Noted %1$s</string>
+    <string name="pantry_noted_first_old">Noted %1$s, so it may be gone</string>
+    <string name="pantry_may_have">You may have this: %1$s</string>
+
+    <string name="step_starts_now">Can start right away</string>
+    <string name="step_starts_one" tools:ignore="PluralsCandidate">Starts after step %1$s</string>
+    <string name="step_starts_many">Starts after steps %1$s</string>
+    <string name="step_same_time" tools:ignore="PluralsCandidate">Can be done at the same time as step %1$d</string>
+    <string name="step_start_after">Can start after…</string>
+    <string name="step_usual" tools:ignore="PluralsCandidate">Usual order: after step %1$d</string>
+    <string name="step_also_one" tools:ignore="PluralsCandidate">Also wait for step %1$s</string>
+    <string name="step_also_many">Also wait for steps %1$s</string>
+    <string name="step_suggested">Suggested: %1$s</string>
+    <string name="step_through">Already done first, through another step</string>
+    <string name="step_blocked" tools:ignore="PluralsCandidate">Step %1$d starts after step %2$d, so it has to stay below it. Change “Can start after…” to move it.</string>
+    <string name="step_open">Open</string>
+    <string name="step_closed">Closed</string>
+    <string name="recipes_pantry">What’s at Home</string>
+</resources>

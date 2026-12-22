@@ -119,7 +119,12 @@ public fun RecipeLibraryScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var writing by rememberSaveable { mutableStateOf(false) }
     var way by rememberSaveable { mutableStateOf<RecipeWay?>(null) }
+    var home by rememberSaveable { mutableStateOf(false) }
     val planName = stringResource(R.string.recipes_new_plan_name)
+    if (home) {
+        PantryScreen({ home = false }, modifier)
+        return
+    }
     RecipeLibraryContent(
         state ?: return,
         onBack = onBack,
@@ -129,6 +134,7 @@ public fun RecipeLibraryScreen(
         onWrite = { writing = true },
         onImport = { way = it },
         onOpenInbox = onOpenInbox,
+        onHome = { home = true },
         modifier = modifier,
     )
     if (writing) {
@@ -156,6 +162,7 @@ internal fun RecipeLibraryContent(
     onImport: (RecipeWay) -> Unit,
     onOpenInbox: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onHome: () -> Unit = {},
 ) {
     var search by rememberSaveable { mutableStateOf("") }
     var favouritesOnly by rememberSaveable { mutableStateOf(false) }
@@ -215,6 +222,15 @@ internal fun RecipeLibraryContent(
                         Modifier.testTag("recipes-new-plan"),
                     )
                 }
+            }
+            item(key = "home") {
+                RecipeRow(
+                    stringResource(R.string.recipes_pantry),
+                    null,
+                    onHome,
+                    Modifier.padding(top = 8.dp).testTag("recipes-pantry"),
+                    symbol = "house",
+                )
             }
         }
         item(key = "recipes-title") { StyleSectionTitle(stringResource(R.string.recipes_title), Modifier.padding(top = 8.dp)) }

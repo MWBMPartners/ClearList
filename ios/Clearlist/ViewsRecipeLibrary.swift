@@ -6,7 +6,7 @@
 //  every recipe on the device with search and favourites. Words are OWNER REVIEW.
 //
 //  Identifiers: `recipe-library`, `recipes-add`, `recipes-add-hand`, `recipes-add-link`, `recipes-add-text`,
-//  `recipes-add-photo`, `recipes-add-inbox`, `recipes-favourites`, `recipes-new-plan`, `recipes-plan-<name>`,
+//  `recipes-add-photo`, `recipes-add-inbox`, `recipes-pantry`, `recipes-favourites`, `recipes-new-plan`, `recipes-plan-<name>`,
 //  `recipe-row-<name>`, `recipes-done`.
 //
 
@@ -17,7 +17,7 @@ struct RecipeLibraryView: View {
     /// Opens the Smart Inbox (the sheet closes first); nil while smart filing is off.
     var openInbox: (() -> Void)? = nil
 
-    private enum Route: Hashable { case recipe(UUID), plan(UUID) }
+    private enum Route: Hashable { case recipe(UUID), plan(UUID), pantry }
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -48,7 +48,10 @@ struct RecipeLibraryView: View {
         let theme = Theme.current
         NavigationStack(path: $path) {
             List {
-                if search.isEmpty { planSection(theme) }
+                if search.isEmpty {
+                    planSection(theme)
+                    homeSection(theme)
+                }
                 recipeSection(theme)
             }
             .styledList()
@@ -75,6 +78,8 @@ struct RecipeLibraryView: View {
                     } else {
                         ContentUnavailableView("Recipe Not Available", systemImage: "book.closed", description: Text("It was deleted."))
                     }
+                case .pantry:
+                    PantryView()
                 case .plan(let id):
                     if let plan = allLists.first(where: { $0.id == id && ListViewSafety.isAvailable($0, in: modelContext) }) {
                         ListDestination(list: plan) { path.append(.plan($0.id)) }
@@ -134,6 +139,16 @@ struct RecipeLibraryView: View {
             }
         } header: {
             StyleSectionTitle(title: "Meal plans")
+        }
+        .styledRow()
+    }
+
+    private func homeSection(_ theme: Theme) -> some View {
+        Section {
+            NavigationLink(value: Route.pantry) {
+                Label("What’s at Home", systemImage: "house").appFont(size: 16).foregroundStyle(theme.text).frame(minHeight: 44)
+            }
+            .accessibilityIdentifier("recipes-pantry")
         }
         .styledRow()
     }
