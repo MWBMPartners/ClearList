@@ -437,6 +437,18 @@ public class FakeBackend : SharedListBackend {
         return remoteLists[listId]
     }
 
+    /** Every prune asked for, and the ids it kept; it deletes from [remoteItems] as `clearlist_backup_prune` does. */
+    public val prunes: MutableList<Pair<UUID, List<String>>> = mutableListOf()
+
+    override suspend fun pruneBackupRows(
+        listId: UUID,
+        keep: List<String>,
+    ) {
+        step("prune")
+        prunes += listId to keep
+        remoteItems[listId] = remoteItems[listId].orEmpty().filter { it.id.lowercase() in keep }
+    }
+
     override suspend fun fetchRemoteListItems(
         listId: UUID,
         since: Instant?,

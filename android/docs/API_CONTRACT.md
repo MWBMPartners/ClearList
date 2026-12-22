@@ -2785,6 +2785,8 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 
 ### 8.1 Personal backup prune (`clearlist_backup_prune`, migration `20261218150300`; for the apps to add)
 
+**Also before a share.** Before a private list the server holds becomes readable by anybody else (share, move into a shared group, trip or project), the shared-list engine calls it once per list that has a live row of this account's own for an item the phone no longer shows. `item_ids` is every other row of the list (others' rows and tombstones included). A non-2xx answer stops the share.
+
 Status: the RPC is written and tested (`supabase/tests/gdpr-backup-prune.test.mjs`) and not yet applied to any database. Both apps now call it after each backup run (E-01: iOS `SupabaseSyncService.prune`, Android `PersonalBackup.prune`). Beyond §8.1's rules, a list whose prune failed stays in a per-account set `clearlist.backup.<scope>.prune` and is pruned to its current snapshot on the next run, as long as the ledger holds its fingerprint; a list over 10,000 items is not pruned.
 
 `POST /rest/v1/rpc/clearlist_backup_prune` with the JWT, `authenticated` only:

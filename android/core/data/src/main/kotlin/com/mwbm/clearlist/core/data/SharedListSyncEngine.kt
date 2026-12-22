@@ -1189,7 +1189,15 @@ public class SharedListSyncEngine(
             // A list the server already holds (the personal backup's row) becomes the trip's the moment its row moves, so its
             // items are cut first. Failed, nothing is sent and every list stays pending.
             val held = rows.mapTo(HashSet()) { it.id.lowercase() }
-            if (!uploadItems(toSend.map { it.id }.filter { Ids.wire(it) in held })) return
+            val heldIds = toSend.map { it.id }.filter { Ids.wire(it) in held }
+            try {
+                dropUnshownRows(heldIds, toSend.flatMap { list -> store.items(list.id, list.copyScope).map { Ids.wire(it.id) } }.toSet())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return
+            }
+            if (!isCurrentOperation() || !uploadItems(heldIds)) return
             if (!isCurrentOperation()) return
             val result =
                 TripTreeSync.uploadRows(sent.map { it.first to it.second }) { batch ->
@@ -1282,17 +1290,47 @@ public class SharedListSyncEngine(
     }
 
     /**
-     * Before a share: the items of any list the server already holds are sent cut, before its row moves or anyone can
-     * join. Throws when they don't land, so nothing is shared.
+     * Before a share: any list the server already holds loses the rows this phone doesn't show, and its items are sent
+     * cut, before its row moves or anyone can join. Throws when that doesn't land, so nothing is shared.
      */
     private suspend fun sendHeldItemsFirst(
         listIds: List<UUID>,
         rows: List<Pair<UUID, JsonObject>>,
     ) {
-        if (rows.isEmpty()) return
         val held = backend.fetchListRows(listIds).mapTo(HashSet()) { it.id.lowercase() }
+        dropUnshownRows(
+            listIds.filter { Ids.wire(it) in held },
+            rows.mapNotNull { (_, row) -> (row["id"] as? JsonPrimitive)?.content?.lowercase() }.toSet(),
+        )
         val first = rows.filter { Ids.wire(it.first) in held }.map { it.second }
         if (first.isNotEmpty()) backend.upsertListItemRows(first)
+    }
+
+    /**
+     * Deletes the live rows this person's backup left in a still-private list for items this phone no longer shows (deleted
+     * since), which would otherwise reach everyone. `clearlist_backup_prune`, as the backup uses it: the server acts only on
+     * a list nobody else can read. Rows someone else wrote are kept, and so are tombstones. Deleted outright, not
+     * tombstoned: an item another of this person's devices still holds is sent again by that device's first pull as a
+     * normal item (ServicesSharedListSyncEngine.swift `dropUnshownRows`).
+     */
+    private suspend fun dropUnshownRows(
+        listIds: List<UUID>,
+        shown: Set<String>,
+    ) {
+        val me = myUserId?.lowercase() ?: throw SharedListError.NotAuthenticated()
+        for (listId in listIds) {
+            val rows = backend.fetchRemoteListItems(listId, null)
+            val gone =
+                rows
+                    .filter {
+                        it.deletedAt == null &&
+                            it.userId?.lowercase() == me &&
+                            (it.lastModifiedBy?.lowercase() ?: me) == me &&
+                            it.id.lowercase() !in shown
+                    }.mapTo(HashSet()) { it.id.lowercase() }
+            if (gone.isEmpty()) continue
+            backend.pruneBackupRows(listId, rows.map { it.id.lowercase() }.filter { it !in gone })
+        }
     }
 
     /** The server now holds [sent]: it's the baseline, and anything edited since is pending (ServicesSharedListSyncEngine.swift:1290-1302). */
@@ -1655,6 +1693,7 @@ public class SharedListSyncEngine(
                 backend.upsertListRows(listOf(SupabaseRows.list(list, uid, soleWriter = true)))
                 list = requireList(listId)
                 listMetadataJournal.receive(sentMetadata, SyncedListMetadata.from(list), listId)
+                dropUnshownRows(listOf(listId), outbound.map { Ids.wire(it.first) }.toSet())
                 backend.upsertListItemRows(outbound.map { it.third })
                 for ((itemId, fields, _) in outbound) {
                     serverFields[itemId] = fields

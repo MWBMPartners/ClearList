@@ -1667,8 +1667,11 @@ final class SharedListSyncEngine: ObservableObject {
                 // A list the server already holds (the personal backup's row) becomes the trip's the moment its row
                 // moves, so its items are cut first. Failed, nothing is sent and every list stays pending.
                 let held = Set(rows.map { $0.id.lowercased() })
-                guard await uploadItems(of: toSend.map(\.id).filter { held.contains($0.uuidString.lowercased()) }),
-                      isCurrentOperation else { return }
+                let heldIDs = toSend.map(\.id).filter { held.contains($0.uuidString.lowercased()) }
+                do {
+                    try await dropUnshownRows(heldIDs, shown: Set(toSend.flatMap { $0.items.map(\.id) }))
+                } catch { return }
+                guard isCurrentOperation, await uploadItems(of: heldIDs), isCurrentOperation else { return }
                 let result = await TripTreeSync.uploadRows(sent.map { ($0.id, $0.row) }) { rows in
                     guard self.isCurrentOperation else { throw CancellationError() }
                     return try await self.supabase.upsertTreeListRows(rows)
@@ -1732,13 +1735,37 @@ final class SharedListSyncEngine: ObservableObject {
         return true
     }
 
-    /// Before a share: the items of any list the server already holds are sent cut, before its row moves or anyone
-    /// can join. Throws when they don't land, so nothing is shared.
+    /// Before a share: any list the server already holds loses the rows this phone doesn't show, and its items are
+    /// sent cut, before its row moves or anyone can join. Throws when that doesn't land, so nothing is shared.
     private func sendHeldItemsFirst(_ listIDs: [UUID], _ rows: [(listID: UUID, body: [String: Any])]) async throws {
-        guard !rows.isEmpty else { return }
         let held = Set(try await supabase.fetchListRows(ids: listIDs).map { $0.id.lowercased() })
+        try await dropUnshownRows(listIDs.filter { held.contains($0.uuidString.lowercased()) },
+                                  shown: Set(rows.compactMap { ($0.body["id"] as? String).flatMap(UUID.init(uuidString:)) }))
         let first = rows.filter { held.contains($0.listID.uuidString.lowercased()) }.map(\.body)
         if !first.isEmpty { try await supabase.upsertListItemRows(first) }
+    }
+
+    /// Deletes the live rows this person's backup left in a still-private list for items this phone no longer shows
+    /// (deleted since), which would otherwise reach everyone. `clearlist_backup_prune`, as the backup uses it: the
+    /// server acts only on a list nobody else can read. Rows someone else wrote are kept, and so are tombstones.
+    /// Deleted outright, not tombstoned: an item this person's other device still holds (iCloud hasn't brought it
+    /// here) is sent again by that device's first pull as a normal item.
+    private func dropUnshownRows(_ listIDs: [UUID], shown: Set<UUID>) async throws {
+        guard let me = myUserID?.lowercased() else { throw SharedListError.notAuthenticated }
+        for listID in listIDs {
+            let rows = try await supabase.fetchRemoteListItems(listId: listID.uuidString, since: nil)
+            let gone = Set(rows.filter { row in
+                row.deletedAt == nil && row.userId?.lowercased() == me && (row.lastModifiedBy?.lowercased() ?? me) == me
+                    && UUID(uuidString: row.id).map { !shown.contains($0) } == true
+            }.map { $0.id.lowercased() })
+            if gone.isEmpty { continue }
+            let keep = rows.map { $0.id.lowercased() }.filter { !gone.contains($0) }
+            let reply = try await supabase.backupPrune(
+                lists: [["list_id": listID.uuidString.lowercased(), "item_ids": keep]], forget: [])
+            guard (200..<300).contains(reply.status) else {
+                throw SupabaseError.httpError(statusCode: reply.status, message: "Couldn't tidy the list before sharing it.")
+            }
+        }
     }
 
     /// The server now holds `sent`: it's the baseline, and anything edited since is pending.
@@ -3554,6 +3581,7 @@ final class SharedListSyncEngine: ObservableObject {
                 for item in list.items { item.fitServerBounds() }
                 let items = list.items.map { outbound($0, listID: listID) }
                 try await supabase.upsertListRows([SupabaseRows.list(list, userID: uid, soleWriter: true)])
+                try await dropUnshownRows([listID], shown: Set(items.map(\.itemID)))
                 try await supabase.upsertListItemRows(items.map(\.fullBody))
                 for item in items {
                     serverFields[item.itemID] = item.fields

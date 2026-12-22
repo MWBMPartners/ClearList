@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListRules
@@ -28,7 +29,9 @@ import com.mwbm.clearlist.core.network.TreeRows
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import com.mwbm.clearlist.core.sync.RemoteListShape
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 import java.util.UUID
 
@@ -152,6 +155,15 @@ public interface SharedListBackend {
 
     /** Finds out whether the server has the details and purpose columns, when nothing read has said. */
     public suspend fun probeUniversalColumns() {}
+
+    /**
+     * `clearlist_backup_prune` for one of this account's own private lists: its rows outside [keep] are deleted. The server
+     * leaves a list anybody else can read alone. Throws when it isn't done.
+     */
+    public suspend fun pruneBackupRows(
+        listId: UUID,
+        keep: List<String>,
+    )
 
     /** Every page since [since] (or everything), tombstones included. */
     public suspend fun fetchRemoteListItems(
@@ -328,6 +340,16 @@ public class SupabaseSharedListBackend(
     override suspend fun emptyItemHistory(list: UUID): Int = groups.emptyHistory(list)
 
     override suspend fun upsertListItemRows(rows: List<JsonObject>): Unit = rest.upsertListItemRows(rows)
+
+    override suspend fun pruneBackupRows(
+        listId: UUID,
+        keep: List<String>,
+    ) {
+        val entry =
+            JsonObject(mapOf("list_id" to JsonPrimitive(Ids.wire(listId)), "item_ids" to JsonArray(keep.map(::JsonPrimitive))))
+        val reply = rest.backupPrune(listOf(entry), emptyList())
+        check(reply.status in 200..299) { "Couldn't tidy the list before sharing it (${reply.status})." }
+    }
 
     override suspend fun patchListItemRow(
         itemId: UUID,
