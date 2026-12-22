@@ -19,6 +19,8 @@ const at = (name) => ({ id: "p", role: "event", name, basis: "printed" });
 const facts = (more = {}) => ({ v: 1, ...more });
 let n = 0;
 const saved = (title, f = {}, state = "applied") => ({ import: `import-${++n}`, state, item: `item-${n}`, title, facts: facts(f) });
+// Something each prints, with nothing in common between the two: a join by name needs both to print something.
+const A = { fields: [text("Top line", "printed on it")] }, B = { fields: [text("Foot", "small print here")] };
 const fits = (title, f, ...earlier) => savedBefore(title, facts(f), earlier).map((x) => [earlier.find((e) => e.item === x.item).title, x.by]);
 
 test("the same reference is the same thing, whatever each is called and whenever it is", () => {
@@ -37,12 +39,31 @@ test("the same reference is the same thing, whatever each is called and whenever
 test("the same name needs something more in common, and a name that only shares words is another thing", () => {
   const fair = saved("Midsummer Plant Fair", { type: "plant fair", dates: [on("2027-06-19")] });
   assert.deepEqual(fits("Midsummer Plant Fair", { type: "fair", dates: [on("2027-06-26")] }, fair), [["Midsummer Plant Fair", "name"]]);
-  assert.deepEqual(fits("plant fair, MIDSUMMER", { type: "fair" }, fair), [["Midsummer Plant Fair", "name"]], "any order, any case");
-  assert.deepEqual(fits("Midsummer Plant Fair", { type: "poster" }, fair), [], "nothing more in common");
+  assert.deepEqual(fits("plant fair, MIDSUMMER", { type: "fair", ...A }, fair), [["Midsummer Plant Fair", "name"]], "any order, any case");
+  assert.deepEqual(fits("Midsummer Plant Fair", { type: "poster", ...A }, fair), [], "nothing more in common");
   assert.deepEqual(fits("Midsummer Plant Fair", { type: "poster", dates: [on("2027-06-19T10:00")] }, fair), [["Midsummer Plant Fair", "name"]], "the same day");
   assert.deepEqual(fits("Midsummer Plant Fair", { type: "poster", fields: [text("Run by", "Dell Road Growers")] }, saved("Midsummer Plant Fair", { fields: [text("Organiser", "Dell Road Growers")] })), [["Midsummer Plant Fair", "name"]], "the same organiser");
   for (const near of ["Midsummer Fair", "Midsummer Plant Fair Volunteers", "Autumn Plant Fair", ""]) assert.deepEqual(fits(near, { type: "plant fair", dates: [on("2027-06-19")] }, fair), [], near);
   assert.deepEqual(savedBefore(null, facts({ type: "plant fair" }), [fair]), []);
+});
+
+test("a title that only says what kind of thing it is names nothing, and a detail that says something else parts two things", () => {
+  for (const [title, kind, theirs] of [["Shopping list", "shopping list", "handwritten shopping list"], ["Receipt", "till receipt", "receipt"], ["Voice memo", "voice memo", "memo"]]) {
+    assert.deepEqual(fits(title, { type: kind }, saved(title, { type: theirs })), [], title);
+  }
+  // With a name of its own it is one thing, whatever kind each reading called it.
+  assert.deepEqual(fits("Otter Lane shopping list", { type: "shopping list", ...A }, saved("Otter Lane shopping list", { type: "handwritten shopping list", ...B })).length, 1);
+  // One word is a heading as often as a name: the same kind and a line in common aren't enough, the same day is.
+  const rota = saved("Rota", { type: "cleaning schedule", fields: [text("Week 1", "bins and hallway")], dates: [on("2027-03-01")] });
+  assert.deepEqual(fits("Rota", { type: "schedule", fields: [text("Week one", "bins and hallway")] }, rota), []);
+  assert.deepEqual(fits("Rota", { type: "schedule", fields: [text("Week one", "stairs")], dates: [on("2027-03-01")] }, rota).length, 1);
+  // A photograph of a thing prints nothing: the name is only what the reader called it.
+  const seen = (label, value) => ({ ...text(label, value), basis: "seen" });
+  assert.deepEqual(fits("Red enamel kettle", { type: "kettle", fields: [seen("Colour", "red")] }, saved("Red enamel kettle", { type: "kettle", fields: [seen("Colour", "red")] })), []);
+  assert.deepEqual(fits("Red enamel kettle", { type: "kettle", fields: [text("Model", "Dorrin 1.7 L")] }, saved("Red enamel kettle", { type: "kettle", fields: [seen("Colour", "red")] })), [], "only one of them prints anything");
+  const bay = saved("Visitor parking", { type: "sign", fields: [text("Bay", "14"), text("Hours", "8am - 6pm")] });
+  assert.deepEqual(fits("Visitor parking", { type: "sign", fields: [text("Bay", "22"), text("Hours", "8am - 6pm")] }, bay), [], "another bay");
+  assert.deepEqual(fits("Visitor parking", { type: "sign", fields: [text("Bay", "14")] }, bay).length, 1);
 });
 
 test("near misses stay apart: the same name somewhere else, the same organiser's other event, another reference", () => {
@@ -57,13 +78,13 @@ test("near misses stay apart: the same name somewhere else, the same organiser's
 });
 
 test("several that fit are all offered, a numbered one before any by name, three at most and each item once", () => {
-  const a = saved("Lido season pass", { type: "pass" }), b = saved("Lido season pass", { type: "swim pass" });
-  assert.deepEqual(fits("Lido season pass", { type: "pass" }, a, b), [["Lido season pass", "name"], ["Lido season pass", "name"]]);
+  const a = saved("Lido season pass", { type: "pass", ...B }), b = saved("Lido season pass", { type: "swim pass", ...B });
+  assert.deepEqual(fits("Lido season pass", { type: "pass", ...A }, a, b), [["Lido season pass", "name"], ["Lido season pass", "name"]]);
   const numbered = saved("Pass 2027", { fields: [text("No.", "LP-200431")] });
   assert.deepEqual(fits("Lido season pass", { type: "pass", fields: [text("Pass", "LP-200431")] }, a, numbered), [["Pass 2027", "reference"]]);
-  const many = [1, 2, 3, 4].map(() => saved("Lido season pass", { type: "pass" }));
-  assert.equal(savedBefore("Lido season pass", facts({ type: "pass" }), many).length, 3);
-  assert.equal(savedBefore("Lido season pass", facts({ type: "pass" }), [a, { ...a, import: "again" }]).length, 1);
+  const many = [1, 2, 3, 4].map(() => saved("Lido season pass", { type: "pass", ...B }));
+  assert.equal(savedBefore("Lido season pass", facts({ type: "pass", ...A }), many).length, 3);
+  assert.equal(savedBefore("Lido season pass", facts({ type: "pass", ...A }), [a, { ...a, import: "again" }]).length, 1);
 });
 
 // ---------------------------------------------------------------- the worker

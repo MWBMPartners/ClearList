@@ -95,7 +95,7 @@ export function itemActions(u: Understanding | null, g: General, loaded: Loaded,
   if (!g.item && u) {
     const taken = new Set<string>();
     u.subjects.forEach((subject, i) => {
-      for (const fit of savedBefore(subject.title, subject.facts, g.saved)) {
+      for (const fit of savedBefore(subject.title, subject.facts, g.saved ?? [])) {
         if (taken.has(fit.item) || rows.length >= MAX_ROWS) continue;
         const parts = detailParts(subject.facts, undefined, `${importId.slice(0, 8)}-${i}`);
         const valid = parts.length ? validateActionPayload("item.set_details", { new_ids: {}, target: { item: fit.item, checked: false }, parts }) : null;
