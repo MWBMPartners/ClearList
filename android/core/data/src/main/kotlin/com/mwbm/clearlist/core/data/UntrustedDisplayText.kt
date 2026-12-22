@@ -49,6 +49,10 @@ public object UntrustedDisplayText {
     }
 
     private const val ZWJ: Int = 0x200D
+
+    // The blocks emoji are in. `Character.isEmoji` needs API 36 and crashes on every older phone.
+    private val EMOJI_SYMBOLS: IntRange = 0x203C..0x3299
+    private val EMOJI_PICTURES: IntRange = 0x1F000..0x1FAFF
     private const val ZWSP: Int = 0x200B
     private const val ZWNJ: Int = 0x200C
     private const val BOM: Int = 0xFEFF
@@ -84,7 +88,7 @@ public object UntrustedDisplayText {
         var index = 0
         while (index < grapheme.length) {
             val codePoint = grapheme.codePointAt(index)
-            if (codePoint != ZWJ && codePoint != 0xFE0F && Character.isEmoji(codePoint)) return true
+            if (codePoint == 0xA9 || codePoint == 0xAE || codePoint in EMOJI_SYMBOLS || codePoint in EMOJI_PICTURES) return true
             index += Character.charCount(codePoint)
         }
         return false
