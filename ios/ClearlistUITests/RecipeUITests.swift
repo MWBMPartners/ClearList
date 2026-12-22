@@ -146,7 +146,8 @@ final class RecipeUITests: XCTestCase {
             capture("\(look): library", app)
             let row = element(app, "recipe-row-\(name)")
             app.reveal(row)
-            row.tap()
+            // Near its top: in a long library the last rows reach under the floating search field.
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
             XCTAssertTrue(element(app, "recipe-title").waitForExistence(timeout: 10), look)
             capture("\(look): recipe", app)
             app.swipeUp()
