@@ -66,7 +66,8 @@ export type Loaded = {
   known_names?: string[];
 };
 
-export type { SavedBefore } from "../_shared/inbox/same.ts";
+import type { SavedBefore } from "../_shared/inbox/same.ts";
+export type { SavedBefore };
 export type Related = {
   id: string; status: string; content_hash: string; url: string | null; created_at: string; domain: string | null;
   draft: unknown; evidence: unknown; trip_id: string | null;

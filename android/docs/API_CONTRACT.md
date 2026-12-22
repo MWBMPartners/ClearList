@@ -3778,7 +3778,7 @@ On each **import**:
 
 | Key | Rules |
 | --- | --- |
-| `helper` | null, or `booking`, `receipt`, `recipe`, `shopping_list`, `invoice`, `link`: which specialist reader fits. Read an unknown one as null |
+| `helper` | null, or `booking`, `receipt`, `recipe`, `shopping_list`, `invoice`, `link`: which specialist reader fits. Read an unknown one as null. Still null when the server ran the booking reader because the capture prints the reference of a booking the person saved from an earlier capture: that is then a `trip.update_plans` or `trip.add_plans` like any other |
 | `subjects` | At most 5. Empty means nothing was recognised: say "Not sure what this is" |
 | `title` | null or at most 200 characters |
 | `facts` | 19.1 without `source`, `status` or a `taken` place. `basis` is only `printed`, `seen` or `guessed` here |

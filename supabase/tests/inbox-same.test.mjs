@@ -166,3 +166,99 @@ test("the function is the worker's alone and tells of nobody else's captures", (
   }
   await assert.rejects(w.db.query("SELECT public.inbox_worker_saved(gen_random_uuid(), gen_random_uuid())"), "a job that isn't leased");
 }));
+
+// ---------------------------------------------------------------- a change to a booking its own reader saved
+
+const end = (over = {}) => ({ date: "", time: "", place: "", time_zone: "", quote: "", ...over });
+const seat = (over) => ({ kind: "event", title: "", reference: "", number: "", start: end(), end: end(), price: { amount: 0, currency: "", quote: "" }, ...over });
+
+const CRUISE = "Seal cruise booked\nSaturday 12 June 2027 at 14:00\nSkerry Point\nRef HSC-4418";
+const LATER = "Seal cruise: we now leave at 16:30 on 12 June 2027\nHSC-4418";
+const readings = {
+  [CRUISE]: { helper: "booking", subjects: [subject({ title: "Seal cruise booked", type: "boat trip", fields: [field("Ref", "HSC-4418")], dates: [date("2027-06-12T14:00", "12 June 2027 at 14:00")] })] },
+  // Read as a message about anything: nothing in it reads like a booking but the reference.
+  [LATER]: { helper: "none", subjects: [subject({ title: "New leaving time", type: "message", fields: [field("Number", "HSC-4418")], dates: [date("2027-06-12T16:30", "16:30 on 12 June 2027")] })] },
+};
+const bookings = {
+  [CRUISE]: [seat({ title: "Seal cruise", reference: "HSC-4418", start: end({ date: "2027-06-12", time: "14:00", quote: "Saturday 12 June 2027 at 14:00", place: "Skerry Point" }) })],
+  [LATER]: [seat({ title: "Seal cruise", reference: "HSC-4418", start: end({ date: "2027-06-12", time: "16:30", quote: "we now leave at 16:30 on 12 June 2027" }) })],
+};
+
+/** The worker with both readers; `asked` is what each model call was for. */
+async function withReaders(fn, more = {}) {
+  const asked = [], said = { ...readings, ...more };
+  const w = await workerFixture({ simulator: (body) => {
+    const task = Object.keys(SCHEMAS).find((t) => SCHEMAS[t] === body.output_config.format.schema);
+    asked.push(task);
+    const sent = JSON.stringify(body.messages), of = (all) => all[Object.keys(all).find((k) => sent.includes(k.split("\n")[0]))];
+    if (task === "understand") return cannedMessage(body, { sensitive: "none", helper: "none", subjects: [], ...of(said) });
+    return cannedMessage(body, task === "booking" ? { bookings: of(bookings) ?? [] } : emptyReply(SCHEMAS[task]));
+  } });
+  try {
+    await w.enable(DESTINATIONS_FLAG);
+    await w.enable(UNIVERSAL_FLAG);
+    const capture = async (text, uid = owner) => {
+      asked.length = 0;
+      const e = await w.submitText(uid, text);
+      await w.run();
+      return { rows: await w.actions(e.import_id), asked: [...asked] };
+    };
+    await fn({ w, capture, asked });
+  } finally { await w.db.close(); }
+}
+
+test("a capture that prints the reference of a booking saved before is read by the booking reader too, and changes that booking", () => withReaders(async ({ w, capture, asked }) => {
+  const first = await capture(CRUISE);
+  assert.deepEqual([first.asked, first.rows.map((a) => a.kind)], [["understand", "booking"], ["trip.add_plans"]]);
+  const later = await capture(LATER);
+  assert.deepEqual(later.asked, ["understand", "booking"], "one more call, and only one");
+  assert.deepEqual(kinds(later.rows), [[0, "trip.update_plans", "review", "proposed"]], "for the person to accept");
+  assert.equal(later.rows[0].match.possible_amendment, true);
+  // Overnight the same, a batch request each.
+  asked.length = 0;
+  const night = await w.submitText(owner, `${LATER}\nSorry!`, { lane: "overnight" });
+  for (let i = 0; i < 2; i++) { await w.submitNight(); await w.poll(); }
+  assert.deepEqual(asked, ["understand", "booking"]);
+  // The booking says so already by now, so the reader's answer makes it a repeat.
+  assert.equal((await w.db.query("SELECT status FROM inbox_imports WHERE id = $1", [night.import_id])).rows[0].status, "duplicate");
+}));
+
+test("a cancellation the rules can't tie to the booking is read once more and still waits for the person", () => withReaders(async ({ capture }) => {
+  await capture(CRUISE);
+  // The booking reader gives no booking for a notice that only cancels one, so what the capture is stays the proposal.
+  const off = await capture("Skerry Point: sailing is cancelled\nHSC-4418");
+  assert.deepEqual([off.asked, kinds(off.rows)], [["understand", "booking"], [[0, "item.save", "review", "proposed"]]]);
+}, { "Skerry Point: sailing is cancelled": { helper: "none", subjects: [subject({ title: "Sailing cancelled", type: "message", fields: [field("Number", "HSC-4418")] })] } }));
+
+test("no booking of theirs with that reference: no second call", () => withReaders(async ({ w, capture }) => {
+  const alone = await capture(LATER);
+  assert.deepEqual([alone.asked, kinds(alone.rows)], [["understand"], [[0, "item.save", "review", "proposed"]]], "nothing saved before");
+  // Another person's booking is nobody else's business.
+  await capture(CRUISE, other);
+  assert.deepEqual((await capture(`${LATER}\nThank you`)).asked, ["understand"]);
+  // One the person turned down isn't theirs any more.
+  const mine = await capture(CRUISE);
+  assert.equal(mine.rows[0].kind, "trip.add_plans");
+  const dismissed = await rpc(w, owner)("inbox_decide", { p_action: mine.rows[0].id, p_decision: "dismiss", p_version: mine.rows[0].version });
+  assert.ok(dismissed.ok, dismissed.message);
+  assert.deepEqual((await capture(`${LATER}\nSee you there`)).asked, ["understand"]);
+}));
+
+test("a reference saved with something that isn't a booking asks for nothing more", () => {
+  const KILN = "Kiln repair logged\nJob KR-70215", READY = "Good news, it is ready to collect\nKR-70215";
+  const job = (title) => ({ helper: "none", subjects: [subject({ title, type: "repair", fields: [field("Job", "KR-70215")] })] });
+  return withReaders(async ({ capture }) => {
+    const first = await capture(KILN), next = await capture(READY);
+    assert.deepEqual([first.asked, next.asked], [["understand"], ["understand"]]);
+    // It is offered for the item it is about, as before.
+    assert.deepEqual(kinds(next.rows), [[0, "item.save", "review", "proposed"], [1, "item.set_details", "review", "proposed"]]);
+  }, { [KILN]: job("Kiln repair"), [READY]: job("Ready to collect") });
+});
+
+test("the reader the reading names is the one that runs, and a lookup that fails only means no booking reader", () => withReaders(async ({ w, capture }) => {
+  await capture(CRUISE);
+  assert.deepEqual((await capture(`Tide table\nHSC-4418`)).asked, ["understand", "receipt"]);
+  await w.db.exec("DROP FUNCTION public.inbox_reconcile_lookup(uuid, uuid, jsonb)");
+  const later = await capture(LATER);
+  assert.deepEqual([later.asked, later.rows[0].kind], [["understand"], "item.save"]);
+}, { "Tide table": { helper: "receipt", subjects: [subject({ title: "Tide table", fields: [field("No", "HSC-4418")] })] } }));
