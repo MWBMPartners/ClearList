@@ -7,10 +7,14 @@
 
 | Package | State |
 | --- | --- |
-| U1 Server and contract | Starting: `v2/uni-server` |
+| U1 Server and contract | Running: `v2/uni-server`. The details format is API_CONTRACT §19 |
 | U7 Open-ended holdout | Next free place |
-| U2 Shared rules | Next free place |
+| U2 Shared rules | Running: `v2/uni-rules` |
 | U3 to U6 iPhone, UA Android, U8 review | After U1 and U2 |
+
+**New estimate, given at 12:00:** ready to test about 3am on 23 December, range midnight to 10am. It was 9pm before the addendum.
+
+Android's G4 and G5 are merged into `v2/integrate` (compiled and unit tested on their branch; no screen was looked at).
 
 **22 Dec, 10:30.** Phase 1 is done on both phones. Servers and storage for phases 2 to 7 are merged, all off. Finished and waiting to merge: Ask (both phones), recipes (both), cooking on Android, inbox destinations on Android. In their last tests: inbox destinations on iPhone, trips (both), the Home gaps (G2).
 
