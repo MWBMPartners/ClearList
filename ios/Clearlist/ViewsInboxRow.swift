@@ -82,6 +82,8 @@ enum InboxDestination {
     }
 }
 
+private struct ReviewedCapture: Identifiable { var id: UUID }
+
 /// The Booking Changes sheet opened for one action.
 private struct ReviewedChange: Identifiable {
     var action: UUID
@@ -101,6 +103,8 @@ struct InboxRowView: View {
 
     @Environment(\.modelContext) private var modelContext
     @State private var original: InboxOriginalFile?
+    /// ClearList V2: the waiting capture being filed by hand.
+    @State private var byHand: ReviewedCapture?
 
     @State private var editingAction: UUID?
     @State private var edits: [String: String] = [:]
@@ -121,6 +125,15 @@ struct InboxRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
+            if row.importID == nil, let id = row.outboxItemID, V2Flags.shell() {
+                Button("File by Hand") { byHand = ReviewedCapture(id: id) }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("inbox-by-hand-\(rowID)")
+                    .sheet(item: $byHand) { capture in
+                        FileByHandSheet(itemID: capture.id) { Task { await store.refresh() } }
+                    }
+            }
             if let hold = InboxSheetModel.holdNote(row) {
                 Text(hold)
                     .appFont(size: 13)

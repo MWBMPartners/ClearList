@@ -47,7 +47,9 @@ nonisolated struct InboxAppCapture: Sendable {
     var scope: @Sendable () -> String?
     var smartFilingEnabled: @Sendable () -> Bool = { InboxSmartFiling.isEnabled }
     /// The device's text for a file. Replaceable so tests need no Vision.
-    var reader: @Sendable (URL, String) async -> InboxOCRResult = { await InboxOCR.read($0, mime: $1) }
+    var reader: @Sendable (URL, String) async -> InboxOCRResult = { await InboxOCR.read($0, mime: $1, codes: V2Flags.shell()) }
+    /// The list the capture was started from (V2).
+    var origin: InboxOrigin?
 
     private static let fileTypes: [(type: UTType, mime: String)] = [
         (.pdf, "application/pdf"), (.png, "image/png"), (.jpeg, "image/jpeg"), (.heic, "image/heic"), (.heif, "image/heif"),
@@ -72,7 +74,7 @@ nonisolated struct InboxAppCapture: Sendable {
             do {
                 let saved = try outbox.enqueueFile(copying: url, name: name ?? url.lastPathComponent, mimeType: match.mime,
                                                    scope: scope, captureID: captureID, channel: Self.channel,
-                                                   sidecar: sidecar.text, pages: sidecar.pages)
+                                                   sidecar: sidecar.text, pages: sidecar.pages, origin: origin)
                 result.saved.append(saved.id)
             } catch {
                 switch error as? InboxOutboxError {
@@ -80,6 +82,29 @@ nonisolated struct InboxAppCapture: Sendable {
                 case .invalidInput: result.unsupported += 1
                 default: result.failed += 1
                 }
+            }
+        }
+        return result
+    }
+
+    /// What was pasted: a web address or some text, on the same terms as a file (V2).
+    func savePasted(_ text: String) -> InboxIntentResult {
+        var result = InboxIntentResult()
+        guard smartFilingEnabled() else { result.smartFilingOff = true; return result }
+        guard let outbox, let scope = scope() else { result.unavailable = true; return result }
+        guard !InboxOutbox.isGuest(scope) else { result.signInRequired = true; return result }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            // One word that is a web address is a link.
+            if !trimmed.contains(where: \.isWhitespace), let url = URL(string: trimmed), ["http", "https"].contains(url.scheme?.lowercased()) {
+                result.saved.append(try outbox.enqueueURL(trimmed, scope: scope, captureID: UUID(), channel: Self.channel, origin: origin).id)
+            } else {
+                result.saved.append(try outbox.enqueueText(trimmed, scope: scope, captureID: UUID(), channel: Self.channel, origin: origin).id)
+            }
+        } catch {
+            switch error as? InboxOutboxError {
+            case .tooLarge: result.tooLarge += 1
+            default: result.failed += 1
             }
         }
         return result

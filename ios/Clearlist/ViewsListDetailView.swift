@@ -45,6 +45,8 @@ struct ListDetailView: View {
     @State private var isOnScreen = false
 
     // ── Add bar (its typing state lives in AddItemPanel) ──────────────
+    /// ClearList V2: "Add from Photo or File" on this list.
+    @State private var capture = InboxCaptureModel()
     @State private var addBarFocused = false
     @State private var addBarHasText = false
     /// A list just made in New List gives its add bar the keyboard, once (F3 §17, as a new trip's agenda does, F2 §1.2).
@@ -628,6 +630,7 @@ struct ListDetailView: View {
         .sheet(isPresented: $showScheduleSheet) {
             ListScheduleSheet(list: list)
         }
+        .smartCapture(capture)
         .task(id: list.isSharedRemotely) {
             // A shared list asks once for alert permission: who gave you what,
             // and who collected what.
@@ -1313,6 +1316,9 @@ struct ListDetailView: View {
                 // A Divider, not a Section: on iOS 27 items inside a Menu's Section lose their accessibility identifiers.
                 Divider()
                 Group {
+                    if V2Flags.shell() && canAddItems {
+                        SmartCaptureButton(model: capture, origin: InboxOrigin(list), titled: true)
+                    }
                     Button {
                         renameText = list.name
                         showRename = true

@@ -93,6 +93,7 @@ struct ItemDetailSheet: View {
     @State private var notesSelection: TextSelection?
     @FocusState private var nameFocused: Bool
     @State private var nameSelection: TextSelection?
+    @State private var capture = InboxCaptureModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: Body
@@ -119,6 +120,11 @@ struct ItemDetailSheet: View {
                             .disabled(isReadOnly)
                         photoSection
                             .disabled(isReadOnly)
+                        if V2Flags.shell() && !isReadOnly, let list = item.list {
+                            SmartCaptureButton(model: capture, origin: InboxOrigin(list), titled: true)
+                                .padding(.horizontal, 14)
+                                .styledCard()
+                        }
                         ItemLinkSection(link: editableBinding(\.link), baseline: editableBinding(\.linkPriceBaseline),
                                         accentColor: accentColor,
                                         ink: Theme.current.listColors(item.list?.accentColorHex ?? "#8E8E93").ink,
@@ -167,6 +173,7 @@ struct ItemDetailSheet: View {
                 }
             }
             .linkPresenter($linkTarget)
+            .smartCapture(capture)
             .sheet(isPresented: $showEmojiPicker) {
                 if ListViewSafety.isAvailable(item, in: modelContext) {
                     EmojiPickerSheet(selectedEmoji: chosenEmojiBinding)

@@ -57,6 +57,7 @@ final class V2StyleTourUITests: XCTestCase {
         tour([
             Page(name: "lists", key: "app", marker: "new-list", arguments: ["-clearlist.v2.startScreen", "lists"]),
             Page(name: "groups-empty", key: "app", marker: "groups-empty-new-project", steps: [.tap("Groups")], arguments: Self.home),
+            Page(name: "capture-menu", key: "app", marker: "capture-library", steps: [.tap("capture-add")], arguments: Self.home),
         ])
     }
 
