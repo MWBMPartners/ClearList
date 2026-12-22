@@ -134,6 +134,8 @@ SYMBOLS = {
     "chart.pie": "pie_chart",
     "chart.pie.fill": "pie_chart:fill",
     "checklist": "checklist",
+    "bubble.left.and.text.bubble.right": "forum",
+    "stop.circle.fill": "stop_circle:fill",
     "checkmark": "check",
     "checkmark.circle": "check_circle",
     "checkmark.circle.badge.xmark": "remove_done",

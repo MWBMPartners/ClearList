@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Review Project" for a dinner party and "Review Meal" (ClearList V2 G5), verbatim from iOS ViewsDinnerReview.swift and ViewsAskReview.swift. OWNER REVIEW. -->
+<resources>
+    <string name="ask_about_this">Ask ClearList…</string>
+    <string name="dinner_review">Review Project</string>
+    <string name="dinner_save">Save</string>
+    <string name="dinner_name">Name, e.g. Dinner on Saturday</string>
+    <string name="dinner_set_date">Set a date</string>
+    <string name="dinner_date">Date</string>
+    <string name="dinner_at">Dinner at</string>
+    <string name="dinner_for">For %1$d</string>
+    <string name="dinner_how_many">How many, if you like</string>
+    <string name="dinner_guests_note">The number is used to scale recipes you add here. It isn\'t saved.</string>
+    <string name="dinner_menu">Menu</string>
+    <string name="dinner_dish">Dish</string>
+    <string name="dinner_cooked_by">Cooked by</string>
+    <string name="dinner_nobody">Nobody yet</string>
+    <string name="dinner_recipe_note">Recipe note: %1$s</string>
+    <string name="dinner_add_dish">Add Dish</string>
+    <string name="dinner_add_recipes">Add From Recipes</string>
+    <string name="dinner_safety">ClearList doesn\'t keep anyone\'s allergies or diet, and can\'t say a dish is safe. Recipes keep their own notes.</string>
+    <string name="dinner_shopping">Shopping</string>
+    <string name="dinner_item">e.g. 500 g mince</string>
+    <string name="dinner_price">Price, if you know it</string>
+    <string name="dinner_add_item">Add Item</string>
+    <string name="dinner_preparation">Preparation</string>
+    <string name="dinner_job">What to do</string>
+    <string name="dinner_set_time">At a set time</string>
+    <string name="dinner_time">Time</string>
+    <string name="dinner_on_day">On the day</string>
+    <string name="dinner_day_before">The day before</string>
+    <string name="dinner_days_before">%1$d days before</string>
+    <string name="dinner_time_needs_date">At %1$s. Set a date to keep the time.</string>
+    <string name="dinner_done_by">Done by</string>
+    <string name="dinner_add_step">Add Step</string>
+    <string name="dinner_budget">Budget</string>
+    <string name="dinner_planned">Prices entered: %1$s</string>
+    <string name="dinner_over">Over budget by %1$s</string>
+    <string name="dinner_left">Left in the budget: %1$s</string>
+    <plurals name="dinner_unpriced">
+        <item quantity="one">%1$d item has no price.</item>
+        <item quantity="other">%1$d items have no price.</item>
+    </plurals>
+    <string name="dinner_amount_label">%1$s, %2$s</string>
+    <string name="dinner_remove_dish">Remove this dish</string>
+    <string name="dinner_remove_item">Remove this item</string>
+    <string name="dinner_remove_step">Remove this step</string>
+    <string name="dinner_bad_amount">Enter amounts above zero, or leave them empty.</string>
+    <string name="dinner_no_title">Give the dinner a name.</string>
+    <string name="dinner_emptied_row">A saved row needs its name. To remove one, do it on its list.</string>
+    <string name="dinner_time_needs_day">Set a date to keep the preparation times.</string>
+    <string name="dinner_too_many">That is more than one dinner can hold. Take some out.</string>
+    <string name="dinner_saved">Saved</string>
+
+    <string name="meal_review">Review Meal</string>
+    <string name="meal_review_plan">Meal plan</string>
+    <string name="meal_review_new_plan">A new meal plan</string>
+    <string name="meal_review_plan_name">Meal plan</string>
+    <string name="meal_review_recipe">Recipe: %1$s</string>
+    <string name="meal_review_not_recipe">Not This Recipe</string>
+    <string name="meal_review_meal">Meal</string>
+    <string name="meal_review_day">Day</string>
+    <string name="meal_review_slot">Meal of the day</string>
+    <string name="meal_review_refused">That couldn\'t be added to this plan.</string>
+</resources>

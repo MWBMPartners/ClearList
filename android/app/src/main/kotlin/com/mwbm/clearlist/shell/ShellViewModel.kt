@@ -179,6 +179,11 @@ class ShellViewModel
         val openGroupId: StateFlow<String> =
             settings.flow(AppSetting.OPEN_GROUP_ID).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_GROUP_ID])
 
+        /** `clearlist://ask`: the words for Ask's field, never sent by being there. */
+        val askLink: StateFlow<String?> get() = router.askRequest
+
+        fun askLinkHandled() = router.askHandled()
+
         /** Forgets a widget link's request once the shell has acted on it (each opens once). */
         fun widgetLinkHandled(setting: AppSetting<*>) {
             viewModelScope.launch {

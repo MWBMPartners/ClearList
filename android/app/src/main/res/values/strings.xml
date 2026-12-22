@@ -40,4 +40,6 @@
     <string name="shortcut_grocery_count_long">Grocery List Count</string>
     <string name="shortcut_grocery_spending_short">Grocery Spending</string>
     <string name="shortcut_grocery_spending_long">Grocery Spending</string>
+    <string name="shortcut_ask">Ask ClearList</string>
+    <string name="shortcut_ask_off">Ask ClearList isn\'t available right now</string>
 </resources>

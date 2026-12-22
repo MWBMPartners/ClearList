@@ -77,7 +77,13 @@ public class AskHome(
         text: String,
         listId: UUID,
     ): Boolean {
-        val input = actions.commandInput(actions.read(), text, listId)
+        val records = actions.read()
+        actions.bookingMove(records, text)?.let { move ->
+            val add = AskCommandCard.Button(AskText(AskWord.ADD_AS_ITEM), AskCommandCard.Press.AddAsItem)
+            cardFlow.value = move.copy(buttons = move.buttons + add)
+            return true
+        }
+        val input = actions.commandInput(records, text, listId)
         val outcome = NativeCommand.read(input)
         when (val route = AskRouting.route(text, outcome, available)) {
             AskRouting.Route.Add -> return addPlain(text, listId)
@@ -105,13 +111,34 @@ public class AskHome(
         return true
     }
 
-    public fun ask(text: String) {
-        val status = statusFlow.value ?: return
-        val client = client() ?: return
-        if (!available) return
+    /** A booking's card under the box, tapped. */
+    public suspend fun move(
+        itemId: String,
+        tripId: String,
+    ) {
+        val card = cardFlow.value ?: return
+        // Taken off first, so a second tap finds no button.
+        cardFlow.value = card.copy(buttons = emptyList())
+        val result = commands.applied(actions.moveBooking(itemId, tripId))
+        if (result is AskCommands.Result.Card) cardFlow.value = result.card.copy(text = card.text)
+    }
+
+    /**
+     * False when Ask can't open: the words stay in the box. [pickedIds] are records already chosen; [composes] opens the
+     * field with the words in it, and nothing is prepared until the person says.
+     */
+    public fun ask(
+        text: String,
+        pickedIds: List<String> = emptyList(),
+        composes: Boolean = false,
+    ): Boolean {
+        val status = statusFlow.value ?: return false
+        val client = client() ?: return false
+        if (!available) return false
         cardFlow.value = null
         sessionFlow.value =
-            AskSession(text, status, client, actions, ledger(actions.accountScope)) { statusFlow.value = it }
+            AskSession(text, status, client, actions, ledger(actions.accountScope), pickedIds, composes) { statusFlow.value = it }
+        return true
     }
 
     public fun closeSession() {

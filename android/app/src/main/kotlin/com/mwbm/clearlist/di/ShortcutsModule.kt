@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.data.ShortcutLinks
 import com.mwbm.clearlist.core.data.ShortcutRunner
 import com.mwbm.clearlist.core.data.StoreClearlistLocalApi
 import com.mwbm.clearlist.core.data.StoreIntentData
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.shortcuts.LauncherShortcuts
@@ -91,5 +92,6 @@ object ShortcutsModule {
         @ApplicationContext context: Context,
         ai: AiSettings,
         @IoDispatcher io: CoroutineDispatcher,
-    ): LauncherShortcuts = LauncherShortcuts(context, ai, io)
+        v2: V2Switch,
+    ): LauncherShortcuts = LauncherShortcuts(context, ai, io, v2.on)
 }

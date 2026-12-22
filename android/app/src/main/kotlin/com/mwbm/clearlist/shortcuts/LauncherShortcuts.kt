@@ -15,6 +15,9 @@ import com.mwbm.clearlist.core.data.AppIntent
 import com.mwbm.clearlist.core.data.AppShortcuts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -30,22 +33,33 @@ class LauncherShortcuts(
     private val ai: AiSettings,
     /** Where the launcher is told (each call is a binder call to the system). */
     private val io: CoroutineDispatcher,
+    /** Whether ClearList V2 is on: "Ask ClearList" is published only then. */
+    private val v2: Flow<Boolean> = flowOf(false),
 ) {
     /** Follows AI & Automation from now on. */
     fun follow(scope: CoroutineScope) {
-        scope.launch { AppShortcuts.refusals(ai).collect { refusals -> withContext(io) { publish(refusals) } } }
+        scope.launch {
+            combine(AppShortcuts.refusals(ai), v2, ::Pair).collect { (refusals, ask) -> withContext(io) { publish(refusals, ask) } }
+        }
     }
 
     /** Publishes the shortcuts allowed and turns off the others, given each one's refusal (null while it's allowed). */
-    fun publish(refusals: Map<AppIntent, String?>) {
+    fun publish(
+        refusals: Map<AppIntent, String?>,
+        ask: Boolean = false,
+    ) {
         val allowed = AppShortcuts.DYNAMIC.filter { refusals[it] == null }
-        val shortcuts = allowed.mapIndexed { rank, intent -> shortcut(intent, rank) }
+        val shortcuts = allowed.mapIndexed { rank, intent -> shortcut(intent, rank) } + listOfNotNull(askShortcut(allowed.size).takeIf { ask })
         // A pinned copy turned off before comes back first: a disabled shortcut isn't published again.
         if (shortcuts.isNotEmpty()) ShortcutManagerCompat.enableShortcuts(context, shortcuts)
         // Android limits how often an app in the background may set them, and the app starts in the background for an
         // alarm or a push: they're set only when they change.
         val published = ShortcutManagerCompat.getDynamicShortcuts(context).sortedBy { it.rank }.map { it.id }
-        if (published != allowed.map { it.id }) ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+        if (published != shortcuts.map { it.id }) ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+        // A pinned "Ask ClearList" is greyed out while V2 is off.
+        if (!ask && ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).any { it.id == ASK_ID }) {
+            ShortcutManagerCompat.disableShortcuts(context, listOf(ASK_ID), context.getString(R.string.shortcut_ask_off))
+        }
         refusals.entries
             .filter { it.value != null }
             .groupBy({ it.value!! }, { it.key.id })
@@ -72,6 +86,17 @@ class LauncherShortcuts(
             .build()
     }
 
+    /** Opens Ask with an empty field; it never sends. */
+    private fun askShortcut(rank: Int): ShortcutInfoCompat =
+        ShortcutInfoCompat
+            .Builder(context, ASK_ID)
+            .setShortLabel(context.getString(R.string.shortcut_ask))
+            .setLongLabel(context.getString(R.string.shortcut_ask))
+            .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_ask))
+            .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://ask"), context, MainActivity::class.java))
+            .setRank(rank)
+            .build()
+
     /** A shortcut's labels (iOS's short title and the intent's title) and icon (iOS's symbol). */
     class Look(
         @param:StringRes val shortLabel: Int,
@@ -80,6 +105,8 @@ class LauncherShortcuts(
     )
 
     companion object {
+        const val ASK_ID: String = "ask_clearlist"
+
         val LOOKS: Map<AppIntent, Look> =
             mapOf(
                 AppIntent.START_SHOPPING to
