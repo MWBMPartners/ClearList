@@ -220,7 +220,7 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
             .object(["title": .string("Buy"), "day": .string("2027-01-02"), "time": .null])]))
         #expect(AskProposalText.edited(reminder, AskProposalText.fields(reminder)).raw == reminder.raw)
 
-        for action in ["project.create", "recipe.propose", "meal_plan.propose", "filing.propose", "who.knows"] {
+        for action in ["recipe.propose", "meal_plan.propose", "filing.propose", "who.knows"] {
             let other = AskProposal(raw: .object(["action": .string(action)]))
             #expect(AskProposalText.make(other) { _ in nil }.unsupported != nil, "\(action)")
         }
@@ -452,5 +452,148 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
         guard case .send(let plan) = AskContext.pick(fixture.actions.contextInput("What is on my groceries list?"))
         else { Issue.record("not sent"); return }
         #expect(plan.records.map(\.title) == ["Groceries"] && plan.picked.isEmpty)
+    }
+}
+
+// MARK: - Amounts, undo, and what a card shows
+
+@MainActor
+@Suite(.serialized) struct AskUndoSafetyTests {
+    private func proposal(_ action: String, _ params: [String: InboxJSON], target: AskBound? = nil, risk: String = "private") -> AskProposal {
+        var raw: [String: InboxJSON] = ["action": .string(action), "params": .object(params), "risk": .string(risk)]
+        if let target { raw["target"] = target.json }
+        return AskProposal(raw: .object(raw))
+    }
+
+    private func change(_ applied: AskApplied) throws -> AskChange {
+        guard case .done(let change) = applied else { throw CocoaError(.featureUnsupported) }
+        return change
+    }
+
+    private func bound(_ type: String, _ id: UUID) -> AskBound {
+        AskBound(type: type, id: id.uuidString.lowercased(), revision: "1", shared: false)
+    }
+
+    private func created(_ change: AskChange, _ fixture: Fixture) throws -> ClearList {
+        try #require(fixture.actions.lists.first { $0.id == change.listID })
+    }
+
+    private func makeViewer(_ list: ClearList) {
+        list.isSharedRemotely = true
+        list.sharedAccountScope = "uitest-votes"   // visible while signed out (DEBUG, `isVisible`)
+        list.shareRole = "viewer"
+    }
+
+    @Test func aNewListKeepsItsAmounts() throws {
+        let fixture = try Fixture()
+        let made = try change(fixture.actions.apply(proposal("list.create", ["title": .string("Bake"), "items": .array([.string("2 kg flour")])])))
+        let item = try #require(fixture.actions.items(of: created(made, fixture)).first)
+        #expect(item.name == "flour" && item.quantity == 2 && item.unit == "kg")
+    }
+
+    @Test func undoKeepsAnItemGivenANoteSince() throws {
+        let fixture = try Fixture()
+        let made = try change(fixture.actions.add([.init(name: "Eggs")], to: fixture.list, typed: false))
+        fixture.actions.items(of: fixture.list).last?.notes = "Free range"
+        #expect(made.undo?().hasPrefix("Partly") == true)
+        #expect(fixture.names == ["Milk", "Eggs"])
+    }
+
+    @Test func undoKeepsANewListWhoseItemWasGivenADueDate() throws {
+        let fixture = try Fixture()
+        let made = try change(fixture.actions.apply(proposal("list.create", ["title": .string("Bake"), "items": .array([.string("Flour")])])))
+        let list = try created(made, fixture)
+        fixture.actions.items(of: list).first?.dueDate = Date(timeIntervalSince1970: 2_000_000_000)
+        #expect(made.undo?() != "Undone.")
+        #expect(fixture.actions.lists.contains { $0.id == made.listID })
+    }
+
+    @Test func undoOfTripDatesLeavesANewerEndDate() throws {
+        let fixture = try Fixture()
+        let trip = ClearList(name: "Spain", listType: .general)
+        trip.layout = "trip"
+        trip.eventDate = TripTime.noon(day: "2027-03-01", zone: .current)
+        trip.eventEndDate = TripTime.noon(day: "2027-03-05", zone: .current)
+        fixture.context.insert(trip)
+        #expect(trip.isTripNode)
+        let made = try change(fixture.actions.apply(proposal("trip.change", ["field": .string("start_day"), "value": .string("2027-03-02")],
+                                                             target: bound("list", trip.id))))
+        let newer = TripTime.noon(day: "2027-03-09", zone: .current)
+        trip.eventEndDate = newer
+        #expect(made.undo?() != "Undone.")
+        #expect(trip.eventEndDate == newer)
+    }
+
+    @Test func nothingIsUndoneByAViewer() throws {
+        let fixture = try Fixture()
+        let day = proposal("reminder.propose", ["day": .string("2099-01-02")], target: bound("item", fixture.milk.id))
+        let reminder = try change(fixture.actions.apply(day))
+        let trip = ClearList(name: "Spain", listType: .general)
+        trip.layout = "trip"
+        fixture.context.insert(trip)
+        let rename = try change(fixture.actions.apply(proposal("trip.change", ["field": .string("title"), "value": .string("Portugal")],
+                                                               target: bound("list", trip.id))))
+        makeViewer(fixture.list)
+        makeViewer(trip)
+        #expect(reminder.undo?().hasPrefix("You can only view") == true && fixture.milk.dueDate != nil)
+        #expect(rename.undo?().hasPrefix("You can only view") == true && trip.name == "Portugal")
+    }
+
+    @Test func anAssignmentIsNotUndoneByAViewer() throws {
+        let fixture = try Fixture()
+        let list = fixture.list
+        list.isSharedRemotely = true
+        list.sharedAccountScope = "uitest-votes"
+        list.shareRole = "editor"
+        let member = "22222222-2222-2222-2222-222222222222"
+        SharedListSyncEngine.shared.seedMembershipForUITests(
+            MembersState(listId: list.id.uuidString.lowercased(), ownerId: member, isTrip: false, myRole: "editor",
+                         members: [.init(userId: member, role: "owner", displayName: "Sam")]), of: list.id)
+        let made = try change(fixture.actions.apply(proposal("assignment.propose", ["assignee": bound("person", UUID(uuidString: member)!).json],
+                                                             target: bound("item", fixture.milk.id))))
+        list.shareRole = "viewer"
+        #expect(made.undo?().hasPrefix("You can only view") == true && fixture.milk.assignedTo == "Sam")
+    }
+
+    @Test func aProjectIsMadeAndOnlyAnUntouchedOneIsRemoved() throws {
+        let fixture = try Fixture()
+        let create = proposal("project.create", ["title": .string("Kitchen")])
+        let first = try change(fixture.actions.apply(create))
+        #expect(try created(first, fixture).isProject)
+        #expect(first.undo?() == "Undone." && !fixture.actions.lists.contains { $0.id == first.listID })
+
+        let second = try change(fixture.actions.apply(create))
+        let project = try created(second, fixture)
+        _ = fixture.actions.add([.init(name: "Paint")], to: project, typed: false)
+        #expect(second.undo?() != "Undone." && fixture.actions.lists.contains { $0.id == second.listID })
+    }
+
+    @Test func aChangeToASharedRecordSaysOthersWillSeeIt() {
+        let shared = AskBound(type: "list", id: "l", revision: "1", shared: true)
+        for card in [proposal("item.add", ["items": .array([.string("Eggs")])], target: shared),
+                     proposal("item.add", ["items": .array([.string("Eggs")])], risk: "shared")] {
+            #expect(AskProposalText.make(card) { _ in nil }.sharedNotice != nil)
+        }
+        #expect(AskProposalText.make(proposal("item.add", [:])) { _ in nil }.sharedNotice == nil)
+    }
+
+    @Test func daysAndTimesAreShownAsThePersonWritesThemAndSentAsTheWireDoes() {
+        let locale = Locale(identifier: "en_GB")
+        let card = AskProposalText.make(proposal("reminder.propose", ["day": .string("2026-12-24"), "time": .string("18:00")]),
+                                        locale: locale) { _ in nil }
+        #expect(card.lines == ["On 24 Dec 2026 at 18:00"])
+        #expect(AskDays.date(day: "2026-12-24").map(AskDays.wireDay) == "2026-12-24")
+        #expect(AskDays.date(time: "07:05").map(AskDays.wireTime) == "07:05")
+    }
+
+    @Test func deletingAnAccountForgetsItsAppliedApprovalsOnly() {
+        let name = "AskUndoSafetyTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        AskAppliedLedger(defaults: defaults, scope: "a").record("k")
+        AskAppliedLedger(defaults: defaults, scope: "b").record("k")
+        AccountDataMigration.removeDeletedAccountConsent(scope: "a", defaults: defaults)
+        #expect(defaults.object(forKey: "clearlist.ask.applied.a") == nil)
+        #expect(AskAppliedLedger(defaults: defaults, scope: "b").contains("k"))
+        defaults.removePersistentDomain(forName: name)
     }
 }

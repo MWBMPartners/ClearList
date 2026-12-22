@@ -119,7 +119,7 @@ struct AskCommands {
         case .setDate(let itemID, let kind, let day, let time):
             guard let (item, list) = actions.item(itemID) else { return gone }
             if chosen { return applied(actions.remind(itemID: itemID, day: day, time: time)) }
-            let when = Self.dayText(day) + (time.map { " at \($0)" } ?? "")
+            let when = Self.dayText(day) + (time.map { " at \(AskDays.time($0, locale: .current))" } ?? "")
             let rows = item.dueDate.map { [AskCommandCard.Row(text: "Now due \($0.formatted(date: .abbreviated, time: .shortened))")] } ?? []
             let title = kind == .due ? "Make \(item.name) due \(when)?" : "Remind you about \(item.name) on \(when)?"
             return Self.note(title, rows + [.init(text: "On \(list.name)", listID: list.id)],

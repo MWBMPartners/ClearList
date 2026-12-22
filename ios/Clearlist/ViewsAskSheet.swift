@@ -214,6 +214,7 @@ struct AskSheet: View {
         return card {
             heading(words.title)
             ForEach(Array(words.lines.enumerated()), id: \.offset) { _, line in body(line) }
+            if let notice = words.sharedNotice { note(notice) }
             if let note = item.note { self.note(note) }
             switch item.state {
             case .ready:
@@ -305,8 +306,24 @@ private struct AskEditSheet: View {
                             }
                             .pickerStyle(.inline)
                             .labelsHidden()
-                        case .text, .day, .time:
+                        case .text:
                             TextField(field.label, text: $field.value)
+                        case .day:
+                            DatePicker(field.label, selection: Binding(
+                                get: { AskDays.date(day: field.value) ?? Date() },
+                                set: { field.value = AskDays.wireDay($0) }), displayedComponents: .date)
+                                .environment(\.calendar, AskDays.calendar)
+                                .environment(\.timeZone, AskDays.zone)
+                        case .time:
+                            Toggle("At a set time", isOn: Binding(
+                                get: { !field.value.isEmpty }, set: { field.value = $0 ? "18:00" : "" })) // OWNER REVIEW
+                            if !field.value.isEmpty {
+                                DatePicker(field.label, selection: Binding(
+                                    get: { AskDays.date(time: field.value) ?? Date() },
+                                    set: { field.value = AskDays.wireTime($0) }), displayedComponents: .hourAndMinute)
+                                    .environment(\.calendar, AskDays.calendar)
+                                    .environment(\.timeZone, AskDays.zone)
+                            }
                         }
                     }
                     .styledRow()

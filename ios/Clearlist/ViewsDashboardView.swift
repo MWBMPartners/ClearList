@@ -174,7 +174,7 @@ struct DashboardView: View {
         return VStack(alignment: .leading, spacing: 8) {
             // OWNER REVIEW.
             CompactQuickAdd(lists: writable, targetID: $quickAddListID, fallback: fallback, prompt: "Add or ask anything…",
-                            fieldLabel: "Add or ask anything", stacksWhenLarge: true,
+                            fieldLabel: "Add or ask anything",
                             onAsk: ask.available ? { ask.ask($0, actions: actions) } : nil) { text, list in
                 let taken = ask.submit(text, to: list, actions: actions)
                 if let id = ask.takeOpenRequest() { open(id) }

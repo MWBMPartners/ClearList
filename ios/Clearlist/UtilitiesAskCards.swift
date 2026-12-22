@@ -155,6 +155,50 @@ nonisolated enum AskStep: Equatable, Sendable {
     }
 }
 
+// MARK: - Days and times
+
+/// The wire's `YYYY-MM-DD` and `HH:MM`, as the person writes them. Both are wall-clock values, so they are read and
+/// shown in UTC: no zone can move them.
+nonisolated enum AskDays {
+    static let zone = TimeZone(identifier: "UTC")!
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    static func date(day: String) -> Date? {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    static func date(time: String) -> Date? {
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return nil }
+        return calendar.date(from: DateComponents(year: 2000, month: 1, day: 1, hour: parts[0], minute: parts[1]))
+    }
+
+    static func wireDay(_ date: Date) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    static func wireTime(_ date: Date) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    /// The text as it came when it isn't one.
+    static func day(_ text: String, locale: Locale) -> String {
+        date(day: text).map { $0.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, calendar: calendar, timeZone: zone)) } ?? text
+    }
+
+    static func time(_ text: String, locale: Locale) -> String {
+        date(time: text).map { $0.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: zone)) } ?? text
+    }
+}
+
 // MARK: - What a proposal would change
 
 nonisolated struct AskEditField: Equatable, Sendable, Identifiable {
@@ -173,6 +217,8 @@ nonisolated struct AskProposalText: Equatable, Sendable {
     var approve = "Approve"
     /// Set when this app has nowhere to put it: it can't be approved here.
     var unsupported: String?
+    /// Set when other people will see the change.
+    var sharedNotice: String?
 
     /// What the app knows about a record a proposal names.
     nonisolated struct Subject: Equatable, Sendable {
@@ -182,7 +228,16 @@ nonisolated struct AskProposalText: Equatable, Sendable {
     }
 
     // OWNER REVIEW: every word below.
-    static func make(_ proposal: AskProposal, subject: (AskBound) -> Subject?) -> AskProposalText {
+    static func make(_ proposal: AskProposal, locale: Locale = .current, subject: (AskBound) -> Subject?) -> AskProposalText {
+        var words = describe(proposal, locale: locale, subject: subject)
+        if proposal.needsApproval, words.unsupported == nil,
+           proposal.raw["risk"]?.string == "shared" || proposal.target?.shared == true {
+            words.sharedNotice = "Others on this list will see the change."
+        }
+        return words
+    }
+
+    private static func describe(_ proposal: AskProposal, locale: Locale, subject: (AskBound) -> Subject?) -> AskProposalText {
         let target = proposal.target.flatMap(subject)
         let name = target?.name ?? "something that isn't here"
         func quoted(_ text: String) -> String { "\u{201C}\(text)\u{201D}" }
@@ -194,8 +249,9 @@ nonisolated struct AskProposalText: Equatable, Sendable {
         case "list.create":
             return AskProposalText(title: "New list \(quoted(proposal.text("title") ?? ""))", lines: bullets(proposal.lines("items")), approve: "Create List")
         case "project.create":
-            return AskProposalText(title: "New project \(quoted(proposal.text("title") ?? ""))", lines: proposal.text("note").map { [$0] } ?? [],
-                                   unsupported: "Projects can't be created here yet.")
+            return AskProposalText(title: "New project \(quoted(proposal.text("title") ?? ""))",
+                                   lines: proposal.text("note").map { [$0, "A project has no note, so this isn't saved."] } ?? [],
+                                   approve: "Create Project")
         case "item.add":
             let items = proposal.lines("items")
             return AskProposalText(title: "Add \(items.count) \(items.count == 1 ? "item" : "items") to \(name)", lines: bullets(items), approve: "Add")
@@ -203,15 +259,18 @@ nonisolated struct AskProposalText: Equatable, Sendable {
             let done = proposal.text("state") == "done"
             return AskProposalText(title: "\(done ? "Tick off" : "Untick") \(quoted(name))", lines: now("state"), approve: done ? "Tick Off" : "Untick")
         case "reminder.propose":
-            let time = proposal.text("time").map { " at \($0)" } ?? ""
+            let time = proposal.text("time").map { " at \(AskDays.time($0, locale: locale))" } ?? ""
             return AskProposalText(title: "Set a reminder for \(quoted(name))",
-                                   lines: [proposal.text("title") ?? "", "On \(proposal.text("day") ?? "")\(time)"].filter { !$0.isEmpty } + now("reminder"),
+                                   lines: [proposal.text("title") ?? "", "On \(AskDays.day(proposal.text("day") ?? "", locale: locale))\(time)"].filter { !$0.isEmpty } + now("reminder"),
                                    approve: "Set Reminder")
         case "trip.change":
             let field = proposal.text("field") ?? ""
             let words = ["title": "name", "destination": "place", "start_day": "first day", "end_day": "last day", "note": "note"]
+            let isDay = field == "start_day" || field == "end_day"
+            func shown(_ value: String) -> String { isDay ? AskDays.day(value, locale: locale) : value }
             return AskProposalText(title: "Change the \(words[field] ?? field) of \(name)",
-                                   lines: now(field) + ["New: \(proposal.text("value") ?? "")"], approve: "Change",
+                                   lines: (target?.current[field].map { ["Now: \(shown($0))"] } ?? []) + ["New: \(shown(proposal.text("value") ?? ""))"],
+                                   approve: "Change",
                                    unsupported: field == "note" ? "A trip has no note here." : nil)
         case "recipe.propose":
             return AskProposalText(title: "Recipe: \(proposal.text("title") ?? "")",
@@ -220,7 +279,7 @@ nonisolated struct AskProposalText: Equatable, Sendable {
         case "meal_plan.propose":
             let recipe = proposal.ref("recipe").flatMap(subject).map { ["Recipe: \($0.name)"] } ?? []
             return AskProposalText(title: "Meal: \(proposal.text("title") ?? "")",
-                                   lines: ["\((proposal.text("meal") ?? "").capitalized) on \(proposal.text("day") ?? "")"] + recipe,
+                                   lines: ["\((proposal.text("meal") ?? "").capitalized) on \(AskDays.day(proposal.text("day") ?? "", locale: locale))"] + recipe,
                                    unsupported: "Meal plans can't be saved here yet.")
         case "assignment.propose":
             let person = proposal.ref("assignee").flatMap(subject)?.name ?? "someone"
@@ -240,13 +299,13 @@ nonisolated struct AskProposalText: Equatable, Sendable {
         // OWNER REVIEW: labels.
         switch proposal.action {
         case "list.create": return [text("title", "Name"), text("items", "Items, one a line", .lines)]
-        case "project.create": return []
+        case "project.create": return [text("title", "Name")]
         case "item.add": return [text("items", "Items, one a line", .lines)]
         case "item.mark": return [text("state", "Set it to", .choice(["done", "not_done"]))]
-        case "reminder.propose": return [text("title", "Title"), text("day", "Day (YYYY-MM-DD)", .day), text("time", "Time (HH:MM)", .time)]
+        case "reminder.propose": return [text("title", "Title"), text("day", "Day", .day), text("time", "Time", .time)]
         case "trip.change":
             let day = proposal.text("field") == "start_day" || proposal.text("field") == "end_day"
-            return [day ? text("value", "Day (YYYY-MM-DD)", .day) : text("value", "New value")]
+            return [day ? text("value", "Day", .day) : text("value", "New value")]
         default: return []
         }
     }
@@ -285,8 +344,11 @@ nonisolated struct AskAppliedLedger {
     let scope: String
 
     static let limit = 200
-    private var key: String { "clearlist.ask.applied.\(scope)" }
+    var key: String { "clearlist.ask.applied.\(scope)" }
     private var keys: [String] { defaults.stringArray(forKey: key) ?? [] }
+
+    /// Account deletion: this account's keys go; another account's stay.
+    func forget() { defaults.removeObject(forKey: key) }
 
     func contains(_ approval: String) -> Bool { keys.contains(approval) }
 

@@ -101,9 +101,11 @@ enum AccountDataMigration {
         }
     }
 
-    /// Account deletion: drop this account's AI scan consent. Another account's record stays.
+    /// Account deletion: drop this account's AI scan consent and the approvals Ask ClearList applied. Another account's
+    /// records stay.
     static func removeDeletedAccountConsent(scope: String, defaults: UserDefaults = .standard) {
         AIScanNotice.forget(accountID: scope, defaults: defaults)
+        AskAppliedLedger(defaults: defaults, scope: scope).forget()
     }
 
     static func adoptUnassignedPersonalLists(in context: ModelContext, scope: String) throws {

@@ -76,8 +76,7 @@ struct AskActions {
     static func kind(of list: ClearList) -> NativeCommand.Kind {
         if list.isGroup { return .group }
         if list.isTripNode { return .trip }
-        // The project layout, as the engines name it; its screens come with the Projects work.
-        if list.layout == "project" { return .project }
+        if list.isProject { return .project }
         return .list
     }
 
@@ -246,19 +245,25 @@ struct AskActions {
         guard CompanionInboxApplier.mayFile(into: list), ListViewSafety.isAvailable(list, in: context) else {
             return .closed(AskStep.from(state: "read_only").closedMessage)
         }
-        let added = names.compactMap { new in
-            ListDetailView.insertItem(named: new.name, into: list,
-                                      quantity: new.quantity == 1 && new.unit == "each" ? nil : (ServerBounds.quantity(new.quantity), new.unit),
-                                      smartSuggestions: smartSuggestions, learnsCustomItem: typed, in: context)
-        }
+        let added = names.compactMap { insert($0, into: list, typed: typed) }
         guard !added.isEmpty else { return .closed("Nothing was added.") }
         return .done(self.added(added, to: list))
     }
 
+    private func insert(_ new: NativeCommand.NewItem, into list: ClearList, typed: Bool) -> ListItem? {
+        ListDetailView.insertItem(named: new.name, into: list,
+                                  quantity: new.quantity == 1 && new.unit == "each" ? nil : (ServerBounds.quantity(new.quantity), new.unit),
+                                  smartSuggestions: smartSuggestions, learnsCustomItem: typed, in: context)
+    }
+
+    // OWNER REVIEW.
+    private static let changedSince = "It has changed since, so it was left as it is."
+    private static let viewOnlyNow = "You can only view this now, so it was left as it is."
+
     /// What adding `items` changed: the words and the undo, which takes back only what nobody has touched since.
     func added(_ items: [ListItem], to list: ClearList) -> AskChange {
         save()
-        let kept = items.map { (id: $0.id, name: $0.name) }
+        let kept = items.map { (id: $0.id, revision: revision(of: $0)) }
         let listID = list.id
         let label = items.count == 1 ? items[0].name : "\(items.count) items"
         // OWNER REVIEW: every message below.
@@ -267,7 +272,7 @@ struct AskActions {
             var left = 0
             for entry in kept {
                 guard let item = self.items(of: list).first(where: { $0.id == entry.id }) else { continue }
-                guard item.name == entry.name, !item.isChecked, self.canEdit(list), self.syncEngine.canRemove(item, from: list) else { left += 1; continue }
+                guard self.revision(of: item) == entry.revision, self.canEdit(list), self.syncEngine.canRemove(item, from: list) else { left += 1; continue }
                 self.syncEngine.itemWillBeDeleted(item, from: list)
                 list.removeItem(item)
                 self.context.delete(item)
@@ -288,23 +293,28 @@ struct AskActions {
     func mark(itemID: String, done: Bool) -> AskApplied {
         guard let (item, list) = item(itemID) else { return .closed(AskStep.from(state: "not_found").closedMessage) }
         guard item.isChecked != done else { return .closed(AskStep.from(state: "already").closedMessage) }
-        switch ListDetailView.toggleCheck(item, in: list, context: context, syncEngine: syncEngine) {
-        case .refused: return .closed(AskStep.from(state: "refused").closedMessage)
-        case .none: return .closed(AskStep.from(state: "read_only").closedMessage)
-        case .waiting:
-            return .done(AskChange(message: "Waiting for an admin to approve \(item.name).", listID: list.id))
-        case .changed:
+        guard canEdit(list) else { return .closed(AskStep.from(state: "read_only").closedMessage) }
+        let waiting = item.isTickPending
+        // A waiting tick is only an admin's to act on.
+        if waiting, !syncEngine.itemActor(for: list).isAdmin { return .closed(AskStep.from(state: "read_only").closedMessage) }
+        guard tick(item, list) else { return .closed(AskStep.from(state: "refused").closedMessage) }
+        if !waiting, item.isTickPending {
             save()
-            let name = item.name
-            return .done(AskChange(message: "\(done ? "Ticked off" : "Unticked") \(name)", listID: list.id) {
-                guard let (item, list) = self.item(itemID), item.isChecked == done else { return "It has changed since, so it was left as it is." }
-                guard ListDetailView.toggleCheck(item, in: list, context: self.context, syncEngine: self.syncEngine) == .changed else {
-                    return AskStep.undone(state: "refused", kept: 0)
-                }
-                self.save()
-                return "Undone."
-            })
+            return .done(AskChange(message: "Waiting for an admin to approve \(item.name).", listID: list.id))
         }
+        save()
+        let name = item.name
+        return .done(AskChange(message: "\(done ? "Ticked off" : "Unticked") \(name)", listID: list.id) {
+            guard let (item, list) = self.item(itemID), item.isChecked == done else { return Self.changedSince }
+            guard self.canEdit(list) else { return Self.viewOnlyNow }
+            guard self.tick(item, list) else { return AskStep.undone(state: "refused", kept: 0) }
+            self.save()
+            return "Undone."
+        })
+    }
+
+    private func tick(_ item: ListItem, _ list: ClearList) -> Bool {
+        ListDetailView.toggleTick(item, in: list, actor: syncEngine.itemActor(for: list), engine: syncEngine, context: context)
     }
 
     /// A reminder is the item's due date, which this app reminds at; 6 pm when no time was said.
@@ -315,7 +325,8 @@ struct AskActions {
         let old = item.dueDate
         setDue(date, item, list)
         return .done(AskChange(message: "Reminder set for \(item.name), \(Self.day(date))", listID: list.id, undo: {
-            guard let (item, list) = self.item(itemID), item.dueDate == date else { return "It has changed since, so it was left as it is." }
+            guard let (item, list) = self.item(itemID), item.dueDate == date else { return Self.changedSince }
+            guard self.canEdit(list) else { return Self.viewOnlyNow }
             self.setDue(old, item, list)
             return "Undone."
         }, needsNotifications: true))
@@ -336,6 +347,7 @@ struct AskActions {
 
     /// A list's one-off reminder. A repeating list keeps its schedule.
     private func remind(list: ClearList, day: String, time: String?) -> AskApplied {
+        guard canEdit(list) else { return .closed(AskStep.from(state: "read_only").closedMessage) }
         guard Self.kind(of: list) == .list, !list.isRecurring, list.uncheckedCount > 0 else {
             return .closed("Set this reminder on the list itself: it repeats, or has nothing left to tick.")
         }
@@ -345,7 +357,8 @@ struct AskActions {
         setReminder((true, date, parts.hour ?? 18, parts.minute ?? 0), list)
         let id = Self.id(list.id)
         return .done(AskChange(message: "Reminder set for \(list.name), \(Self.day(date))", listID: list.id, undo: {
-            guard let list = self.list(id), list.reminderDate == date else { return "It has changed since, so it was left as it is." }
+            guard let list = self.list(id), list.reminderDate == date else { return Self.changedSince }
+            guard self.canEdit(list) else { return Self.viewOnlyNow }
             self.setReminder(old, list)
             return "Undone."
         }, needsNotifications: true))
@@ -365,17 +378,16 @@ struct AskActions {
         let list = ClearList(name: ServerBounds.text(title, limit: ServerBounds.nameLength))
         AccountDataMigration.bindNewPersonalList(list)
         context.insert(list)
-        for new in newItems(lines, for: list.listType) {
-            _ = ListDetailView.insertItem(named: new.name, into: list, quantity: nil, smartSuggestions: smartSuggestions,
-                                          learnsCustomItem: false, in: context)
-        }
+        for new in newItems(lines, for: list.listType) { _ = insert(new, into: list, typed: false) }
         save()
-        let id = list.id, name = list.name, made = Set(list.items.map { "\($0.id)|\($0.name)" })
-        return .done(AskChange(message: "Created \(name)", listID: id) {
+        let id = list.id, made = revision(of: list)
+        let madeItems = Dictionary(items(of: list).map { ($0.id, revision(of: $0)) }, uniquingKeysWith: { first, _ in first })
+        return .done(AskChange(message: "Created \(list.name)", listID: id) {
             guard let list = self.list(Self.id(id)) else { return AskStep.undone(state: "not_found", kept: 0) }
+            guard self.canEdit(list) else { return Self.viewOnlyNow }
             let items = self.items(of: list)
-            guard list.name == name, !list.isSharedRemotely, !items.contains(where: \.isChecked),
-                  Set(items.map { "\($0.id)|\($0.name)" }) == made else { return "It has changed since, so it was left as it is." }
+            guard self.revision(of: list) == made, !list.isSharedRemotely, items.count == madeItems.count,
+                  items.allSatisfy({ madeItems[$0.id] == self.revision(of: $0) }) else { return Self.changedSince }
             for item in items { self.context.delete(item) }
             self.context.delete(list)
             self.save()
@@ -383,8 +395,34 @@ struct AskActions {
         })
     }
 
+    /// A project's own fields a person can change, beyond a list's.
+    private func projectStamp(_ project: ClearList) -> String {
+        AskRevision.make([revision(of: project), project.emoji, project.projectType ?? "", "\(project.projectBudgetMinor ?? -1)",
+                          project.projectBudgetCurrency ?? "", project.parentListID?.uuidString ?? "",
+                          "\(project.localProjectLinks.count)"])
+    }
+
+    /// A general project, made as the New Project sheet makes one. A project has no note.
+    private func createProject(title: String) -> AskApplied {
+        let name = ServerBounds.text(title, limit: ServerBounds.nameLength)
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .closed("A project needs a name.") }
+        let project = ProjectEdits.create(name: name, type: .general, date: nil, budget: nil, in: context)
+        save()
+        let id = project.id, made = projectStamp(project)
+        return .done(AskChange(message: "Created the project \(project.name)", listID: id) {
+            guard let project = self.list(Self.id(id)) else { return AskStep.undone(state: "not_found", kept: 0) }
+            guard self.canEdit(project) else { return Self.viewOnlyNow }
+            // Only one nobody has touched: no tasks, no links, nothing filed in it, not shared.
+            guard self.projectStamp(project) == made, !project.isSharedRemotely, self.items(of: project).isEmpty,
+                  !self.lists.contains(where: { $0.parentListID == id }) else { return Self.changedSince }
+            self.context.delete(project)
+            self.save()
+            return "Undone."
+        })
+    }
+
     private func changeTrip(_ trip: ClearList, field: String, value: String) -> AskApplied {
-        let changed = "It has changed since, so it was left as it is."
+        let changed = Self.changedSince
         guard trip.isTripNode, !trip.isStop else { return .closed(AskStep.from(state: "not_found").closedMessage) }
         guard canEdit(trip) else { return .closed(AskStep.from(state: "read_only").closedMessage) }
         let id = Self.id(trip.id)
@@ -395,6 +433,7 @@ struct AskActions {
             saveList(trip)
             return .done(AskChange(message: "Renamed to \(new)", listID: trip.id) {
                 guard let trip = self.list(id), trip.name == new else { return changed }
+                guard self.canEdit(trip) else { return Self.viewOnlyNow }
                 trip.name = old
                 self.saveList(trip)
                 return "Undone."
@@ -407,6 +446,7 @@ struct AskActions {
             saveList(trip)
             return .done(AskChange(message: "Changed the place of \(trip.name)", listID: trip.id) {
                 guard let trip = self.list(id), trip.eventPlace == new else { return changed }
+                guard self.canEdit(trip) else { return Self.viewOnlyNow }
                 trip.place = old.1
                 trip.eventPlace = old.0
                 self.saveList(trip)
@@ -428,9 +468,11 @@ struct AskActions {
             let old = (trip.eventDate, trip.eventEndDate)
             trip.eventDate = start
             trip.eventEndDate = last > first ? end : nil
+            let set = (trip.eventDate, trip.eventEndDate)
             saveList(trip)
             return .done(AskChange(message: "Changed the dates of \(trip.name)", listID: trip.id) {
-                guard let trip = self.list(id), trip.eventDate == start else { return changed }
+                guard let trip = self.list(id), trip.eventDate == set.0, trip.eventEndDate == set.1 else { return changed }
+                guard self.canEdit(trip) else { return Self.viewOnlyNow }
                 trip.eventDate = old.0
                 trip.eventEndDate = old.1
                 self.saveList(trip)
@@ -457,7 +499,8 @@ struct AskActions {
         set(person, item, list)
         let key = item.assigneeKey
         return .done(AskChange(message: "Gave \(item.name) to \(person.name)", listID: list.id) {
-            guard let (item, list) = self.item(itemID), item.assigneeKey == key else { return "It has changed since, so it was left as it is." }
+            guard let (item, list) = self.item(itemID), item.assigneeKey == key else { return Self.changedSince }
+            guard self.canEdit(list) else { return Self.viewOnlyNow }
             self.set(old, item, list)
             return "Undone."
         })
@@ -489,6 +532,8 @@ struct AskActions {
             return remind(list: list, day: day, time: proposal.text("time"))
         case "list.create":
             return createList(title: proposal.text("title") ?? "", lines: proposal.lines("items"))
+        case "project.create":
+            return createProject(title: proposal.text("title") ?? "")
         case "trip.change":
             guard let trip = list(target?.id), let field = proposal.text("field"), let value = proposal.text("value") else { return gone }
             return changeTrip(trip, field: field, value: value)
