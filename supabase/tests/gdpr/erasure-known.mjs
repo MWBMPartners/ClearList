@@ -90,6 +90,7 @@ export const KNOWN = {
 export const NO_USER_DATA = [
   "public.clearlist_account_deletions", // request_hash is a SHA-256 of the proof; user_id is nulled when deletion finishes (the test checks)
   "public.clearlist_ai_feature_limits", // operator limits per AI feature (20261224100000)
+  "public.clearlist_ai_measures", // days, codes, counts and times, no person (20261230100000)
   "public.clearlist_apple_budget", // calls per product per day
   "public.clearlist_inbox_flags", // operator switches
   "public.clearlist_watch_settings", // one row: the standalone-watch switch (20261220100100), off

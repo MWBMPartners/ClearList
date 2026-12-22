@@ -113,7 +113,7 @@ V2 uses V1's Supabase project, functions, secrets and Anthropic key (the owner, 
 | Did cooking sessions get cleaned up? | `cron.job_run_details` for `purge-cooking` | Weekly |
 | Do the apps crash? | App Store Connect and Play Console | After each release |
 
-Not measured yet: speed at the 50th and 95th percentile, how often a suggestion is corrected or undone, and cost for each success (PROGRESS, G11).
+Speed, success, cost and corrections: `clearlist_ai_report`, under "AI measures" below. There are no live figures yet.
 
 ## Backup and recovery
 - Supabase makes a daily backup; those on record finished at 03:22 UTC. How long they are kept, and whether files are included, is not written down: check the dashboard.
@@ -148,3 +148,51 @@ Not measured yet: speed at the 50th and 95th percentile, how often a suggestion 
 - "My item is stuck": Settings, Smart Inbox shows its state; see "An item stuck on being filed" above.
 - "ClearList stopped reading my items": they or everyone has reached a limit. The item is saved and can be filled in by hand.
 - "I want my data" or "delete everything": Settings, Account, Download My Data or Delete Account. Both cover V2's records.
+
+## AI measures
+
+One row for each day (UTC), feature, purpose and model. Run it in the SQL editor or with the service role; it only reads,
+and returns totals, never a person:
+
+```sql
+select * from clearlist_ai_report(30) order by day desc, feature, model;
+```
+
+Needs `20261230100000_ai_measures` (`supabase/ROLLOUT.md`, "AI measures"). Costs are micro-USD (1,000,000 = 1 US dollar).
+
+| Figure | What it means |
+| --- | --- |
+| `requests` | Ask: questions that reserved a unit. Inbox: items a model was called for. Receipts: scans (receipt, bill and booking alike). Trips: generations |
+| `succeeded`, `success_share` | Ask: an answer, draft, question back or proposals. Inbox: the item was charged. Receipts and trips: the function recorded success. `open` ones are left out of the share |
+| `failures` | Reason codes with counts. Ask: `abstain` (no answer in the records), `invalid_output`, `model_refused`, the provider's code (`timeout`, `unavailable`, `rate_limited`…), `ledger_failed`, or a cap (`paused`, `limit_reached`). Inbox: the item's last error, else why the unit was given back (`not_charged` includes duplicates and items with nothing usable). Trips and receipts: their error codes; `unfinished` is one that never reported |
+| `p50_ms`, `p95_ms` | Half, and 95 in 100, took no longer than this. Ask: the whole request on the server, without the network to the phone. Inbox: its model calls added up, not the wait in the queue; batch items have none. Receipts and trips: what the function recorded |
+| `cost_micro_usd`, `p50_cost_micro_usd`, `p95_cost_micro_usd`, `cost_per_success_micro_usd` | All calls of a request added up, a running or unreadable one at its worst case. The last is all the money over the successes, failures' money included |
+| `tokens_in`, `tokens_out`, `cache_read_tokens`, `cache_write_tokens` | As the provider reported |
+| `second_readings` | Requests where a second model was asked. For the inbox: calls by more than one model, so it also counts if classify and extract are set to different models |
+| `suggested`, `accepted` | Inbox: items that proposed something, and those filed (by the person, or by itself). Ask: proposals needing a yes, and yeses. Trips: drafts, and those accepted |
+| `edited`, `undone`, `dismissed`, `elsewhere` | What people did to correct it. `elsewhere` (inbox): a trip was suggested and they chose something else |
+| `corrected` | Inbox and trips: items with at least one correction, counted once |
+
+An empty figure can't be measured. In particular:
+
+- **Ask: dismissing a proposal** never reaches the server, so it isn't counted. `suggested` less `accepted` includes
+  proposals ignored. Counting it needs a new request from both apps. Undo is seen only for changes the server made to a
+  shared list; one the app made itself is undone on the phone. A repeated approve or undo can count twice.
+- **Receipts:** no cost, no second reading and no corrections (the person edits on the phone). **Trips:** no cost.
+- **Inbox:** an item with no model call isn't in the report. An old app that files elsewhere shows only as `edited`, if at
+  all. Deleting Smart Inbox data or an account takes its corrections with it.
+- **Refused before a unit was reserved** (switched off, no consent, a limit): only in the function's logs.
+- Receipts and trips are kept 90 days, trip drafts sometimes only 30, so older days shrink.
+- Inbox and trip corrections count on the day of the request, so recent days still change. Ask's count on the day of the act.
+
+**Levels worth a look.** These are suggestions, not measurements: there is no live traffic yet. Set them again after a few
+weeks of real figures, and ignore a row with fewer than 20 requests.
+
+| Figure | Worth a look |
+| --- | --- |
+| `success_share` | Below 0.9 |
+| `p95_ms` | Ask over 15,000; receipts over 30,000; inbox over 60,000; trips over 120,000 |
+| `corrected` / `suggested` | Over 0.2; `elsewhere` / `suggested` over 0.05 |
+| `p95_cost_micro_usd` | Over five times `p50_cost_micro_usd`, or `cost_per_success_micro_usd` doubling week on week |
+| `second_readings` / `requests` | Over 0.1 once the second reading is on |
+
