@@ -1,0 +1,284 @@
+//
+//  ViewsHomeAsk.swift
+//  Clearlist
+//
+//  "Add or ask anything…" on V2's Home (ClearList V2 P5-1; BRIEF §2.5): plain words are added as quick add adds them; a
+//  command `NativeCommand` understands is carried out here, with no network; anything else opens Ask ClearList, only
+//  while `status` says it is there. Also the Settings row that withdraws the agreement.
+//
+//  Identifiers: `ask-card`, `ask-card-<button title>`, `ask-button`, `ask-withdraw`. Words are OWNER REVIEW.
+//
+
+import Observation
+import SwiftData
+import SwiftUI
+
+@MainActor
+@Observable
+final class AskHome {
+    private(set) var status: AskStatus?
+    var card: AskCommandCard?
+    var session: AskSession?
+    private var openRequest: UUID?
+
+    var available: Bool { AskConsentText.offersAsk(status) }
+
+    /// Signed out, offline, no function or any error: no Ask.
+    static func client() -> AskClient? {
+        #if DEBUG
+        if UITestAskService.isActive { return AskClient(transport: UITestAskService.shared) }
+        #endif
+        guard SupabaseManager.shared.isAuthenticated else { return nil }
+        return AskClient(transport: SupabaseAskTransport(supabase: .shared))
+    }
+
+    func refresh() async {
+        guard let client = Self.client() else { status = nil; return }
+        status = try? await client.status()
+    }
+
+    // MARK: The box
+
+    /// Return in the box. True clears the field.
+    func submit(_ text: String, to list: ClearList, actions: AskActions) -> Bool {
+        let input = actions.commandInput(text, defaultListID: list.id)
+        let outcome = NativeCommand.read(input)
+        switch AskRouting.route(text, outcome, askAvailable: available) {
+        case .add:
+            return addPlain(text, to: list, actions: actions)
+        case .ask:
+            ask(text, actions: actions)
+        case .command(let outcome):
+            run(outcome, boxListID: list.id, actions: actions, chosen: false)
+            offerAsItem(text, outcome)
+        }
+        return true
+    }
+
+    /// Quick add, as it has always worked (F3 §1: a typed amount), with an Undo.
+    func addPlain(_ text: String, to list: ClearList, actions: AskActions) -> Bool {
+        guard let item = ListDetailView.addItem(named: text, to: list, smartSuggestions: actions.smartSuggestions, in: actions.context)
+        else { return false }
+        let change = actions.added([item], to: list)
+        show(AskCommandCard(title: change.message, buttons: [.init(title: "Open", press: .open(list.id)), .init(title: "Undo", press: .undo)],
+                            undo: change.undo))
+        return true
+    }
+
+    func ask(_ text: String, actions: AskActions) {
+        guard let status, available, let client = Self.client() else { return }
+        card = nil
+        session = AskSession(question: text, status: status, client: client, actions: actions,
+                             ledger: AskAppliedLedger(scope: SupabaseManager.shared.accountScope)) { [weak self] in self?.status = $0 }
+    }
+
+    /// Words that were read as something else can still be an item. Adding commands already are.
+    private func offerAsItem(_ text: String, _ outcome: NativeCommand.Outcome) {
+        switch outcome {
+        case .add: return
+        case .choose(let reason, _) where reason == .list || reason == .split: return
+        default: break
+        }
+        // Opening happens at once; the card waits on Home for when the person comes back.
+        if card == nil { card = AskCommandCard(title: "Opened") }
+        card?.text = text
+        card?.buttons.append(.init(title: "Add as Item", press: .addAsItem))
+    }
+
+    func run(_ outcome: NativeCommand.Outcome, boxListID: UUID?, actions: AskActions, chosen: Bool = true) {
+        let text = card?.text ?? ""
+        switch AskCommands(actions: actions).result(for: outcome, boxListID: boxListID, chosen: chosen) {
+        case .open(let id):
+            card = nil
+            openRequest = id
+        case .card(var next):
+            next.text = text
+            show(next)
+        }
+    }
+
+    /// The list a command opens, once.
+    func takeOpenRequest() -> UUID? {
+        defer { openRequest = nil }
+        return openRequest
+    }
+
+    func undo() {
+        guard let undo = card?.undo else { return }
+        show(AskCommandCard(title: undo()))
+    }
+
+    func instead(_ items: [NativeCommand.NewItem], listID: UUID, actions: AskActions) {
+        guard let list = actions.list(AskActions.id(listID)) else { return }
+        _ = card?.undo?()
+        if case .done(let change) = actions.add(items, to: list, typed: true) {
+            show(AskCommandCard(title: change.message, buttons: [.init(title: "Open", press: .open(listID)), .init(title: "Undo", press: .undo)],
+                                undo: change.undo))
+        }
+    }
+
+    private func show(_ next: AskCommandCard) {
+        card = next
+        AccessibilityNotification.Announcement(next.title).post()
+        if next.needsNotifications {
+            Task {
+                if await !NotificationService.shared.requestAuthorizationIfNeeded() {
+                    card?.rows.append(.init(text: "Notifications are off for ClearList, so it won't ring."))
+                }
+            }
+        }
+    }
+}
+
+// MARK: - A command's card
+
+struct AskCommandCardView: View {
+    let card: AskCommandCard
+    let onPress: (AskCommandCard.Press) -> Void
+
+    var body: some View {
+        let theme = Theme.current
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 4) {
+                Text(card.title)
+                    .appFont(size: 15, weight: .semibold)
+                    .foregroundStyle(theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button { onPress(.dismiss) } label: {
+                    Image(systemName: "xmark")
+                        .appFont(size: 13, weight: .semibold)
+                        .foregroundStyle(theme.textTertiary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+            ForEach(Array(card.rows.enumerated()), id: \.offset) { _, row in
+                if let listID = row.listID {
+                    Button { onPress(.open(listID)) } label: {
+                        rowText(row.text, theme).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    rowText(row.text, theme)
+                }
+            }
+            AskFlow {
+                ForEach(Array(card.buttons.enumerated()), id: \.offset) { _, button in
+                    AskButton(button.title, prominent: button.prominent) { onPress(button.press) }
+                        .accessibilityIdentifier("ask-card-\(button.title)")
+                }
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .styledCard()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("ask-card")
+    }
+
+    private func rowText(_ text: String, _ theme: Theme) -> some View {
+        Text(text)
+            .appFont(size: 14)
+            .foregroundStyle(theme.textSecondary)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Shared pieces
+
+/// Buttons side by side while they fit, else one under another (the largest text sizes).
+struct AskFlow<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { content }
+            VStack(alignment: .leading, spacing: 8) { content }
+        }
+    }
+}
+
+struct AskButton: View {
+    let title: String
+    var prominent = false
+    let action: () -> Void
+
+    init(_ title: String, prominent: Bool = false, action: @escaping () -> Void) {
+        self.title = title
+        self.prominent = prominent
+        self.action = action
+    }
+
+    var body: some View {
+        let theme = Theme.current
+        let shape = RoundedRectangle(cornerRadius: theme.fieldRadius, style: .continuous)
+        Button(action: action) {
+            Text(title)
+                .appFont(size: 15, weight: .semibold)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(prominent ? theme.onAccentFill : theme.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .frame(minWidth: 44, minHeight: 44)
+                .background(prominent ? theme.accentFill : theme.field, in: shape)
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Settings: the agreement
+
+@MainActor
+@Observable
+final class AskConsentModel {
+    private(set) var status: AskStatus?
+    private(set) var message: String?
+    private(set) var isWithdrawing = false
+
+    func load() async {
+        status = try? await AskHome.client()?.status()
+    }
+
+    func withdraw() async {
+        guard let client = AskHome.client(), !isWithdrawing else { return }
+        isWithdrawing = true
+        defer { isWithdrawing = false }
+        do {
+            status = try await client.consent(version: nil)
+            message = "Withdrawn. Ask ClearList will ask you again before anything is sent."
+        } catch {
+            message = "ClearList couldn't withdraw it. Check your connection and try again."
+        }
+    }
+}
+
+/// Shown once there is an agreement to withdraw. Withdrawing works while Ask is off.
+struct AskSettingsSection: View {
+    let model: AskConsentModel
+
+    var body: some View {
+        if model.status?.consent == true || model.message != nil {
+            Section {
+                if model.status?.consent == true {
+                    Button("Withdraw Agreement", role: .destructive) { Task { await model.withdraw() } }
+                        .disabled(model.isWithdrawing)
+                        .accessibilityIdentifier("ask-withdraw")
+                }
+            } header: {
+                Text("Ask ClearList")
+            } footer: {
+                Text(model.message ?? "You agreed that questions, and what is shown before you send them, may be shared with Anthropic.")
+            }
+        }
+    }
+}

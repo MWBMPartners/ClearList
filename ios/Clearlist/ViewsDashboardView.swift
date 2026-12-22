@@ -5,6 +5,8 @@
 //  V2's Home (docs/clearlist-v2/ARCHITECTURE.md A2, A3; BRIEF §2.2): quick add, then what `HomeFeed` works out from this
 //  device's lists. It never calls a model. Lists open here, so Back returns to Home.
 //
+//  The quick add box also takes a command or a question (Ask ClearList, P5-1): `ViewsHomeAsk.swift`.
+//
 //  Identifiers: `dashboard`, `home-card-<card id>`, `home-menu-<card id>`, `home-more-<section>`, `home-add-<card id>`,
 //  `home-customise`, `home-settings`, `inbox-button`. Words are OWNER REVIEW.
 //
@@ -37,7 +39,10 @@ struct DashboardView: View {
     @State private var isOnScreen = false
     @State private var refreshTask: Task<Void, Never>?
     @State private var quickAddListID: UUID?
-    @State private var added: AddedNote?
+    @State private var ask = AskHome()
+    /// The list a refused command opens Share or Balances for.
+    @State private var shareList: ClearList?
+    @State private var balancesList: ClearList?
     @State private var explained: HomeCard?
     @State private var showSettings = false
     @State private var showCustomise = false
@@ -45,10 +50,6 @@ struct DashboardView: View {
     @State private var launchInboxScanner = false
     /// The list the inbox sheet asked for, opened once the sheet has gone.
     @State private var listAfterInbox: UUID?
-
-    private struct AddedNote: Equatable {
-        var item: String, list: String, listID: UUID
-    }
 
     private var accountScope: String { SupabaseManager.shared.accountLease.scope }
     private var feed: HomeFeed { HomeFeed.make(facts, prefs: HomeFeedStore.shared.prefs, now: now) }
@@ -86,6 +87,13 @@ struct DashboardView: View {
         } message: {
             Text(explained?.kind.why ?? "")
         }
+        .sheet(item: $ask.session) { session in
+            AskSheet(session: session, onOpen: { open($0) }, onAddAsItem: { addTyped($0) })
+        }
+        .sheet(item: $shareList) { ShareListSheet(list: $0) }
+        .sheet(item: $balancesList) { BalancesView(scope: .list($0)) }
+        .task { await ask.refresh() }
+        .onChange(of: scenePhase) { if scenePhase == .active { Task { await ask.refresh() } } }
         .onAppear { isOnScreen = true; refresh() }
         .onDisappear { isOnScreen = false }
         .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
@@ -162,26 +170,48 @@ struct DashboardView: View {
     }
 
     private func quickAdd(_ theme: Theme, _ writable: [ClearList]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            CompactQuickAdd(lists: writable, targetID: $quickAddListID,
-                            fallback: CompanionInboxApplier.primaryWritableList(in: writable, preferredID: nativeGroceryListID),
-                            prompt: "Add an item…") { name, list in
-                add(name, to: list)
+        let fallback = CompanionInboxApplier.primaryWritableList(in: writable, preferredID: nativeGroceryListID)
+        return VStack(alignment: .leading, spacing: 8) {
+            // OWNER REVIEW.
+            CompactQuickAdd(lists: writable, targetID: $quickAddListID, fallback: fallback, prompt: "Add or ask anything…",
+                            fieldLabel: "Add or ask anything", stacksWhenLarge: true,
+                            onAsk: ask.available ? { ask.ask($0, actions: actions) } : nil) { text, list in
+                let taken = ask.submit(text, to: list, actions: actions)
+                if let id = ask.takeOpenRequest() { open(id) }
+                return taken
             }
-            if let added {
-                HStack(spacing: 4) {
-                    Text("Added \(added.item) to \(added.list)")
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(2)
-                    Spacer(minLength: 8)
-                    Button("Open") { open(added.listID) }
-                        .foregroundStyle(theme.accent)
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .appFont(size: 13)
-                .padding(.horizontal, 14)
+            if let card = ask.card {
+                AskCommandCardView(card: card) { press($0, writable: writable, fallback: fallback) }
             }
         }
+    }
+
+    private var actions: AskActions { AskActions(context: modelContext, smartSuggestions: smartSuggestions) }
+
+    /// The words from the box, or from the Ask sheet, as an item on the box's list.
+    private func addTyped(_ text: String) {
+        let writable = writableLists
+        guard let list = writable.first(where: { $0.id == quickAddListID })
+            ?? CompanionInboxApplier.primaryWritableList(in: writable, preferredID: nativeGroceryListID) else { return }
+        _ = ask.addPlain(text, to: list, actions: actions)
+    }
+
+    private func press(_ press: AskCommandCard.Press, writable: [ClearList], fallback: ClearList?) {
+        switch press {
+        case .undo: ask.undo()
+        case .open(let id): open(id)
+        case .run(let outcome):
+            ask.run(outcome, boxListID: writable.first { $0.id == quickAddListID }?.id ?? fallback?.id, actions: actions)
+            if let id = ask.takeOpenRequest() { open(id) }
+        case .addAsItem: addTyped(ask.card?.text ?? "")
+        case .instead(let items, let listID): ask.instead(items, listID: listID, actions: actions)
+        case .share(let id): shareList = list(id)
+        case .balances(let id): balancesList = list(id)
+        case .lists: selectedTab = .lists
+        case .groups: selectedTab = .groups
+        case .dismiss: ask.card = nil
+        }
+        refresh()
     }
 
     private func section(_ block: HomeFeed.Block, _ theme: Theme) -> some View {
@@ -305,15 +335,8 @@ struct DashboardView: View {
         open(id)
     }
 
-    private func add(_ name: String, to list: ClearList) -> Bool {
-        guard let item = ListDetailView.addItem(named: name, to: list, smartSuggestions: smartSuggestions, in: modelContext) else { return false }
-        added = AddedNote(item: item.name, list: list.name, listID: list.id)
-        AccessibilityNotification.Announcement("Added \(item.name) to \(list.name)").post()
-        return true
-    }
-
     private func accept(_ card: HomeCard) {
-        guard let list = list(card.listID), add(HomeCardText.capitalised(card.name), to: list) else { return }
+        guard let list = list(card.listID), ask.addPlain(HomeCardText.capitalised(card.name), to: list, actions: actions) else { return }
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif

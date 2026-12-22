@@ -2109,21 +2109,45 @@ struct ListDetailView: View {
     /// Toggles an item's checked state; on grocery lists (not templates)
     /// checking off records a purchase and unchecking takes it back.
     private func toggleCheck(_ item: ListItem) {
-        guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+        if Self.toggleCheck(item, in: list, context: modelContext, syncEngine: syncEngine) == .refused {
+            showTemplateToast(ItemRules.tickRefusal)
+        }
+    }
+
+    enum CheckResult: Equatable {
+        /// Ticked or unticked.
+        case changed
+        /// The tick waits for an admin.
+        case waiting
+        /// The List Rules don't allow it.
+        case refused
+        /// Nothing to do here: view only, gone, or a waiting tick that only an admin can act on.
+        case none
+    }
+
+    /// The one tick command, for this screen and for Ask ClearList: the permission checks, the List Rules, sync,
+    /// the reminder and the purchase history.
+    @discardableResult
+    static func toggleCheck(_ item: ListItem, in list: ClearList, context: ModelContext,
+                            syncEngine: SharedListSyncEngine = .shared) -> CheckResult {
+        guard ListViewSafety.isAvailable(list, in: context), !list.isSharedViewer,
+              ListViewSafety.isAvailable(item, in: context) else { return .none }
         let wasChecked = item.isChecked
         if list.isSharedRemotely {
             // The rules (docs/groups/DESIGN.md D32): a tick the server would drop isn't sent.
+            let actor = syncEngine.itemActor(for: list)
             let allowed = wasChecked
-                ? ItemRules.canUntick(ruleActor, list.rules, item.ruleFacts)
-                : ItemRules.tick(ruleActor, list.rules, item.ruleFacts) != .refused
-            guard allowed else { showTemplateToast(ItemRules.tickRefusal); return }
+                ? ItemRules.canUntick(actor, list.rules, item.ruleFacts)
+                : ItemRules.tick(actor, list.rules, item.ruleFacts) != .refused
+            guard allowed else { return .refused }
             if item.isTickPending {
                 // Waiting for an admin: an admin's tap approves it; the ticker withdraws from the row's menu.
-                if ruleActor.isAdmin { Task { try? await syncEngine.reviewTicks([item], in: list, action: .confirm) } }
-                return
+                guard actor.isAdmin else { return .none }
+                Task { try? await syncEngine.reviewTicks([item], in: list, action: .confirm) }
+                return .changed
             }
             // Under approval the tick waits at once, offline too: it goes up as a tick, and the server's reply settles it.
-            if !wasChecked, ItemRules.tick(ruleActor, list.rules, item.ruleFacts) == .pending,
+            if !wasChecked, ItemRules.tick(actor, list.rules, item.ruleFacts) == .pending,
                let me = syncEngine.myUserIDForRules {
                 #if canImport(UIKit)
                 HapticFeedback.impact(.light)
@@ -2133,7 +2157,7 @@ struct ListDetailView: View {
                     list.markAsUpdated()
                 }
                 syncEngine.itemTickAsked(item, in: list)
-                return
+                return .waiting
             }
         }
         #if canImport(UIKit)
@@ -2151,11 +2175,12 @@ struct ListDetailView: View {
         }
         if Self.recordsPurchases(on: list) {
             if wasChecked {
-                PurchaseHistoryService.unrecord(item, in: modelContext)
+                PurchaseHistoryService.unrecord(item, in: context)
             } else {
-                PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
+                PurchaseHistoryService.record(item, listName: list.name, in: context)
             }
         }
+        return .changed
     }
 
     // MARK: Alerts
