@@ -164,9 +164,11 @@ nonisolated struct InboxStateReply: Decodable, Equatable, Sendable {
     var serverTime: String?
     /// `inbox_state_v2` only: whether choosing a destination is available to this person now.
     var destinations = false
+    /// This person's captures get the general reading (§19.4): only then is a capture's `origin` sent.
+    var universal = false
 
     enum CodingKeys: String, CodingKey {
-        case cursor, more, unresolved, counts, imports, actions, destinations
+        case cursor, more, unresolved, counts, imports, actions, destinations, universal
         case serverTime = "server_time"
     }
 
@@ -180,6 +182,7 @@ nonisolated struct InboxStateReply: Decodable, Equatable, Sendable {
         actions = try c.decodeIfPresent([InboxActionRow].self, forKey: .actions) ?? []
         serverTime = try c.decodeIfPresent(String.self, forKey: .serverTime)
         destinations = (try? c.decodeIfPresent(Bool.self, forKey: .destinations)) ?? false
+        universal = (try? c.decodeIfPresent(Bool.self, forKey: .universal)) ?? false
     }
 
     init(cursor: String?, more: Bool = false, unresolved: Int = 0, counts: [String: Int] = [:],

@@ -59,6 +59,9 @@ final class InboxCaptureModel {
     /// Where the next capture is started from (V2); the sheet's own Add has none.
     var origin: InboxOrigin?
 
+    /// Only a server that says `universal` takes an origin; any other refuses the whole envelope.
+    private var sentOrigin: InboxOrigin? { origin.flatMap { InboxStore.shared.universal ? $0 : nil } }
+
     var capture: () -> InboxAppCapture = {
         let account = try? AppGroupService.activeAccountScope()
         return InboxAppCapture(outbox: InboxOutbox.appGroup(), scope: { account })
@@ -90,7 +93,7 @@ final class InboxCaptureModel {
     func savePasted(_ text: String) {
         guard !isSaving else { return }
         var capture = capture()
-        capture.origin = origin
+        capture.origin = sentOrigin
         let result = capture.savePasted(text)
         state = .done(result.message)
         if result.savedCount > 0, let scope = capture.scope() { Task { await InboxUploader.app?.drain(scope: scope) } }
@@ -110,7 +113,7 @@ final class InboxCaptureModel {
         loading = false
         state = .saving
         var capture = capture()
-        capture.origin = origin
+        capture.origin = sentOrigin
         task = Task { [weak self] in
             var result = await capture.save(items)
             result.tooLarge += tooLarge

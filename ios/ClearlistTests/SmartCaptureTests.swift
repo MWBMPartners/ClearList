@@ -44,6 +44,20 @@ private func outbox() -> InboxOutbox {
         #expect(InboxOrigin(stop) == InboxOrigin(kind: "trip", id: trip.id.uuidString.lowercased()))
     }
 
+    @Test func anItemIsItsOwnOrigin() {
+        let item = ListItem(name: "Tile")
+        #expect(InboxOrigin(item) == InboxOrigin(kind: "item", id: item.id.uuidString.lowercased()))
+    }
+
+    @Test func universalIsReadFromTheStateAndIsFalseWithoutIt() throws {
+        func reply(_ extra: String) throws -> Bool {
+            let json = "{\"cursor\":null,\"more\":false,\"unresolved\":0,\"imports\":[],\"actions\":[]\(extra)}"
+            return try JSONDecoder().decode(InboxStateReply.self, from: Data(json.utf8)).universal
+        }
+        #expect(try reply(",\"universal\":true") == true)
+        #expect(try reply("") == false)
+    }
+
     @Test func pastingWithSmartFilingOffOrAsAGuestSavesNothing() throws {
         let box = outbox()
         #expect(InboxAppCapture(outbox: box, scope: { "alice" }, smartFilingEnabled: { false }).savePasted("x").smartFilingOff)

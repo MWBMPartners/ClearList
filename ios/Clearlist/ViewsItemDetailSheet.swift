@@ -120,8 +120,8 @@ struct ItemDetailSheet: View {
                             .disabled(isReadOnly)
                         photoSection
                             .disabled(isReadOnly)
-                        if V2Flags.shell() && !isReadOnly, let list = item.list {
-                            SmartCaptureButton(model: capture, origin: InboxOrigin(list), titled: true)
+                        if V2Flags.shell() && !isReadOnly {
+                            SmartCaptureButton(model: capture, origin: InboxOrigin(item), titled: true)
                                 .padding(.horizontal, 14)
                                 .styledCard()
                         }

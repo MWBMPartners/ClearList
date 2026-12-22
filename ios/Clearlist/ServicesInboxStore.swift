@@ -108,6 +108,8 @@ final class InboxStore {
     private(set) var suggestionsByAction: [UUID: [InboxSuggestedItem]] = [:]
     /// Whether this person can choose where items are saved now: ClearList V2 is on here and the server says so (§15).
     private(set) var canChoose = false
+    /// §19.4 `universal`, as last heard: kept with the cache, so a capture made offline still says where it was started.
+    private(set) var universal = false
     /// The level set for each item type (§15.5); empty until read, or where choosing is off.
     private(set) var levels: [String: String] = [:]
     /// ClearList V2: what was just filed, for "Added to … · Undo" on whichever screen the person is on.
@@ -281,6 +283,7 @@ final class InboxStore {
         suggestionsByAction = [:]
         lastError = nil
         canChoose = false
+        universal = false
         levels = [:]
         filed = nil
         v2Missing = false
@@ -353,7 +356,7 @@ final class InboxStore {
         }
         if wantsChoosing {
             if let reply = try await api.stateV2(since: cursor, limit: pageSize) {
-                if scopeProvider() == account { canChoose = reply.destinations }
+                if scopeProvider() == account { canChoose = reply.destinations; universal = reply.universal }
                 return reply
             }
             guard scopeProvider() == account else { throw InboxAPIError.cancelled }
@@ -362,6 +365,7 @@ final class InboxStore {
             cursor = nil
         }
         canChoose = false
+        universal = false
         return try await api.state(since: cursor, limit: pageSize)
     }
 
@@ -917,6 +921,7 @@ final class InboxStore {
         var version = 1
         var cursor: String?
         var contract: Int?
+        var universal: Bool?
         var unresolved: Int
         var imports: [InboxImportRow]
         var actions: [InboxActionRow]
@@ -932,6 +937,7 @@ final class InboxStore {
               cache.version == 1 else { return }
         cursor = cache.cursor
         contract = cache.contract ?? 1
+        universal = cache.universal ?? false
         serverUnresolved = cache.unresolved
         imports = Dictionary(cache.imports.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         for var row in cache.actions {
@@ -942,7 +948,7 @@ final class InboxStore {
 
     private func saveCache() {
         guard scope != "guest" else { return }
-        let cache = Cache(cursor: cursor, contract: contract, unresolved: serverUnresolved, imports: Array(imports.values), actions: Array(actions.values))
+        let cache = Cache(cursor: cursor, contract: contract, universal: universal, unresolved: serverUnresolved, imports: Array(imports.values), actions: Array(actions.values))
         guard let data = try? JSONEncoder().encode(cache) else { return }
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         try? data.write(to: cacheURL(scope), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

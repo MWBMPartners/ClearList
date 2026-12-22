@@ -27,6 +27,9 @@ extension InboxOrigin {
         let kind = list.isItinerary || list.isStop ? "trip" : list.isGroup ? "group" : list.isProject ? "project" : "list"
         self.init(kind: kind, id: list.treeRootID.uuidString.lowercased())
     }
+
+    /// "Add from Photo or File" on an item: what is read is details for it (§19.6).
+    init(_ item: ListItem) { self.init(kind: "item", id: item.id.uuidString.lowercased()) }
 }
 
 /// The capture button and what it opens. It stands alone: attach `smartCapture` to the screen it is on.
@@ -300,7 +303,10 @@ struct FileByHandSheet: View {
         name = FileByHand.suggestedName(found, words: words)
         lists = CompanionInboxApplier.activeLists(in: modelContext, accountScope: scope).filter { CompanionInboxApplier.mayFile(into: $0) }
         let preferred = UserDefaults.standard.string(forKey: "clearlist.nativeGroceryListID") ?? ""
-        listID = lists.first { $0.id.uuidString.lowercased() == found.origin?.id }?.id
+        listID = lists.first { list in
+            list.id.uuidString.lowercased() == found.origin?.id
+                || found.origin?.kind == "item" && list.items.contains { $0.id.uuidString.lowercased() == found.origin?.id }
+        }?.id
             ?? CompanionInboxApplier.primaryWritableList(in: lists, preferredID: preferred)?.id
     }
 
