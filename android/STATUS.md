@@ -4,6 +4,10 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 
 **Next up:** only owner steps are left; the build loop has nothing more it can do without the owner. **M14h**: the owner's choice of how only the launcher and Assistant run the shortcut intents (an activity alias, or a per-install token in the dynamic shortcuts). **M14e–g** need D7 (the Play account and Play App Signing; M13d's notes say how the Wear OS APK ships). **M8h**'s cross-platform checklist (`docs/CROSS_PLATFORM_CHECKLIST.md`) needs D4 and two test accounts. **D3** (Firebase, `docs/PUSH_SETUP.md`) and **ClearList PR #3**'s backend are needed before M9g's pushes can be checked end to end. **Play policy steps** in docs/PLAY_DATA_SAFETY.md §9 (the privacy policy's Android gaps, a web deletion page, the background-location declaration (its in-app disclosure is built, M12i)). The owner decisions recorded in their tasks (M12i, M12j, M12n, M14a's colours, M14c's Keystore wait) and the checks that need a real phone (M12q, M14c) stay as they are written there.
 
+## ClearList V2
+- [x] **Projects, rules and storage (P2-1, P2-2):** `ProjectSummary` runs iOS's `ProjectVectors.json`; Room 11 (`MIGRATION_10_11`); the `project_*` columns, the link RPCs (`ProjectLinkStore`), and the old-server fallbacks. The server migration (`20261223100000`) isn't applied.
+- [ ] **Projects, screens (P2-3, P2-4):** wait for the V2 shell (`v2/android-shell`).
+
 ## Environment
 | Check | State |
 |---|---|

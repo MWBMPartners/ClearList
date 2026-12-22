@@ -90,3 +90,9 @@ val askVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests
 tasks.withType<Test>().configureEach {
     inputs.file(askVectors).withPropertyName("askContextVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// ProjectVectorsTest runs iOS's vectors for what a project says about itself: an edit there reruns it.
+val projectVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/ProjectVectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(projectVectors).withPropertyName("projectVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

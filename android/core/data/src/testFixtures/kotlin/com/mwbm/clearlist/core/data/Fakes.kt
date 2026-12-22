@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.DisplayNames
+import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.LeaveReply
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
@@ -463,6 +464,20 @@ public class FakeBackend : SharedListBackend {
 
     /** [upsertListRows] also stores its rows in [remoteLists], over what's there (merge-duplicates), as PostgREST does. */
     public var listRowsLand: Boolean = false
+
+    /** Every project link RPC, path and body; [projectReply] answers it. */
+    public val projectCalls: MutableList<Pair<String, JsonObject>> = mutableListOf()
+    public var projectReply: (String) -> HttpResponse = { HttpResponse(200, """{"canEdit":true,"links":[]}""") }
+
+    override suspend fun projectCall(
+        path: String,
+        body: JsonObject,
+    ): HttpResponse {
+        reachable()
+        calls += "project"
+        projectCalls += path to body
+        return projectReply(path)
+    }
 
     override suspend fun upsertListRows(rows: List<JsonObject>) {
         step("listRow")

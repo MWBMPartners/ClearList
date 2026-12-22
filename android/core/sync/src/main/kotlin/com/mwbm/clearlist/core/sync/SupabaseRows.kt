@@ -66,6 +66,8 @@ public object SupabaseRows {
                     )
                 }
                 putAll(if (soleWriter) metadata.soleWriterEventFields() else metadata.eventFields())
+                // Only a list that is or was a project: every other row is as it always was. A backup never nulls them.
+                putAll(if (soleWriter && !backup) metadata.soleWriterProjectFields() else metadata.projectFields())
                 if (userId != null) put("user_id", JsonPrimitive(userId))
             },
         )

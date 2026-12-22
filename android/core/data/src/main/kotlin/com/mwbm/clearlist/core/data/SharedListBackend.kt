@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.GroupMoveReply
 import com.mwbm.clearlist.core.network.GroupsClient
 import com.mwbm.clearlist.core.network.HistoryPage
+import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.ItemRemoval
 import com.mwbm.clearlist.core.network.LeaveReply
 import com.mwbm.clearlist.core.network.ListActivityRow
@@ -173,6 +174,12 @@ public interface SharedListBackend {
     public suspend fun fetchActivity(listId: UUID): List<ListActivityRow>
 
     public suspend fun upsertListRows(rows: List<JsonObject>)
+
+    /** One of the three project link RPCs ([com.mwbm.clearlist.core.network.ProjectWire]), whatever its status. */
+    public suspend fun projectCall(
+        path: String,
+        body: JsonObject,
+    ): HttpResponse = throw UnsupportedOperationException("project RPCs")
 
     public suspend fun bootstrapOwnerMembership(
         listId: UUID,
@@ -367,6 +374,11 @@ public class SupabaseSharedListBackend(
     override suspend fun fetchActivity(listId: UUID): List<ListActivityRow> = rest.fetchActivity(listId)
 
     override suspend fun upsertListRows(rows: List<JsonObject>): Unit = rest.upsertListRows(rows)
+
+    override suspend fun projectCall(
+        path: String,
+        body: JsonObject,
+    ): HttpResponse = rest.projectCall(path, body)
 
     override suspend fun bootstrapOwnerMembership(
         listId: UUID,

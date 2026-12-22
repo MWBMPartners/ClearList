@@ -42,7 +42,22 @@ public data class RemoteList(
     @SerialName("rule_members_delete_own") val ruleMembersDeleteOwn: Boolean? = null,
     @SerialName("rules_follow_group") val rulesFollowGroup: Boolean? = null,
     @SerialName("rules_rev") val rulesRev: Int? = null,
-)
+    // A project's type and budget (servers before 20261223100000 send none of them). Null and "no such column" must
+    // decode differently, so an absent `project_type` keeps [NO_COLUMN] (iOS `ColumnPresence`).
+    @SerialName("project_type") val projectTypeColumn: String? = NO_COLUMN,
+    @SerialName("project_budget_minor") val projectBudgetMinor: Long? = null,
+    @SerialName("project_budget_currency") val projectBudgetCurrency: String? = null,
+) {
+    /** The row carries the project columns at all, null or not. */
+    val sendsProjectColumns: Boolean get() = projectTypeColumn != NO_COLUMN
+
+    val projectType: String? get() = projectTypeColumn.takeIf { it != NO_COLUMN }
+
+    public companion object {
+        /** No `project_type` the server can hold: its CHECK allows four words. */
+        public const val NO_COLUMN: String = ""
+    }
+}
 
 /**
  * A `grocery_lists` row's tree columns, as `patchListMetadataRow` asks for them back ([SELECT]): the shape the server

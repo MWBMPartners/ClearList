@@ -146,6 +146,9 @@ public class SharedListSyncEngine(
      */
     private val tripAi: TripAiStore? = null,
 ) {
+    /** Shared projects' links (ProjectLinkStore.kt). */
+    public val projectLinks: ProjectLinkStore = ProjectLinkStore(auth, backend, store, clock)
+
     private var configuredLease: AccountLease? = null
 
     /** Completes once [configure] has loaded the configured account's queues and lists. */
@@ -391,6 +394,7 @@ public class SharedListSyncEngine(
             realtime?.refreshAccessToken()
             reconcileAllShared()
             flushQueues()
+            projectLinks.refreshAll()
             bills?.flush()
             // The recurring bills that came due while the app was away, for the lists on screen (M8 §7).
             bills?.materializeDue(subscribedLists.toList().flatMap { liveTreeIds(it) })
@@ -427,6 +431,7 @@ public class SharedListSyncEngine(
         sharedRootIds.clear()
         pendingTreeUploads.clear()
         treeEvents.clear()
+        projectLinks.reset()
         // Shared bills are the server's (it anonymises the account's places); personal bills stay (M7 §1.8).
         bills?.removeDeletedAccountData(scope)
         paymentLinks?.resetForAccountTransition()
@@ -521,6 +526,7 @@ public class SharedListSyncEngine(
         votes?.resetForAccountTransition()
         // AI trip suggestions are the account's: the state cache and the applied ledger go with it (AI trips A1).
         tripAi?.resetForAccountTransition()
+        projectLinks.reset()
     }
 
     public suspend fun loadMyDisplayName(): String? =
@@ -867,7 +873,7 @@ public class SharedListSyncEngine(
         if (!isCurrentOperation() || !auth.isAuthenticated || !metadataPushesInFlight.add(listId)) return
         try {
             while (true) {
-                val entry = listMetadataJournal.pending[listId.toString()] ?: return
+                var entry = listMetadataJournal.pending[listId.toString()] ?: return
                 val list = store.list(listId, accountScope)
                 if (list == null || !syncs(list)) return
                 // A viewer's edit can never be sent; retrying it forever would also keep merging it over the server's copy.
@@ -881,7 +887,18 @@ public class SharedListSyncEngine(
                 val stored: RemoteListShape?
                 try {
                     prefs.flush()
-                    stored = if (patch.isNotEmpty()) backend.patchListMetadataRow(listId, patch) else null
+                    stored =
+                        try {
+                            if (patch.isNotEmpty()) backend.patchListMetadataRow(listId, patch) else null
+                        } catch (e: SupabaseError.Http) {
+                            if (!e.isMissingProjectColumns) throw e
+                            // A server without projects: the rest goes now, and the project stays on the device (the
+                            // baseline keeps it unsent, so it is offered again after a pull).
+                            val rest = JsonObject(patch.filterKeys { !it.startsWith("project_") })
+                            val reply = if (rest.isNotEmpty()) backend.patchListMetadataRow(listId, rest) else null
+                            entry = entry.copy(fields = entry.fields.copy(project = entry.baseline?.project))
+                            reply
+                        }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1338,6 +1355,7 @@ public class SharedListSyncEngine(
                 }
                 persistQueues()
                 markShared(listId, uid)
+                projectLinks.uploadPending(listId)
                 backend.createShareInvite(listId, inviteRole)
             } catch (e: Exception) {
                 // Only repair a copy still live for this account; a cancelled or switched one stays as it is.
@@ -1548,6 +1566,7 @@ public class SharedListSyncEngine(
                 }
                 persistQueues()
                 markGroupShared(lists, uid)
+                for (list in lists) if (list.isProject) projectLinks.uploadPending(list.id)
                 backend.createShareInvite(groupId, inviteRole)
             } catch (e: Exception) {
                 if (e !is CancellationException && isCurrentOperation()) runCatching { markGroupShared(lists, uid) }
@@ -1594,6 +1613,7 @@ public class SharedListSyncEngine(
             val reply = backend.groupAddList(groupId, listId)
             // The list is the group's now: its owner, its rules and its group come from the server's row.
             backend.fetchRemoteList(listId)?.let { remote -> applyRemoteList(remote, requireList(listId)) }
+            projectLinks.uploadPending(listId)
             reply
         }
 
@@ -1812,6 +1832,8 @@ public class SharedListSyncEngine(
     private suspend fun stopSharingTree(listId: UUID): TripTreeEdits.Reidentified {
         val root = channelRoot(requireList(listId))
         val tree = unitLists(root)
+        // The server forgets a shared project's links with its sharing, so they are read now.
+        for (member in tree) if (member.isProject) projectLinks.refresh(member.id)
         try {
             backend.unshareList(root.id)
         } catch (e: CancellationException) {
@@ -1820,6 +1842,7 @@ public class SharedListSyncEngine(
             throw SharedListError.StopSharingFailed()
         }
         requireList(root.id)
+        for (member in tree) projectLinks.keepOnDevice(member.id)
         val detached = tree.mapNotNull { store.list(it.id, accountScope) }
         for (member in detached) {
             forgetList(member.id)
@@ -1837,10 +1860,20 @@ public class SharedListSyncEngine(
                 for ((old, new) in detached.zip(renamed.lists)) rekeyedLists[old.id] = new.id
                 // Items keep their photos and the lists their recipes.
                 store.rekeyTree(root.copyScope, detached.map { it.id }.zip(renamed.lists), renamed.ids)
+                relinkProjects(detached.map { it.id }.zip(renamed.lists.map { it.id }).toMap())
                 renamed
             }
         queueWriter.request()
         return result
+    }
+
+    /** Links kept on this device follow a list that took a new id. */
+    private suspend fun relinkProjects(renamed: Map<UUID, UUID>) {
+        val changed =
+            store.allLists().filter { list -> list.projectLinks.any { it.target in renamed } }.map { list ->
+                list.copy(projectLinks = list.projectLinks.map { it.copy(target = renamed[it.target] ?: it.target) })
+            }
+        if (changed.isNotEmpty()) store.saveLists(changed)
     }
 
     /**
@@ -2414,6 +2447,13 @@ public class SharedListSyncEngine(
         if (!isGroupChannel && change.table == VoteRows.TABLE) {
             votes?.apply(change) // keyed by the row's own list_id; a DELETE by its id alone (M9c §A4.4)
             return
+        }
+        // A link added or removed only touches the project's row (API_CONTRACT §14.6): read them again, our own echo included.
+        if (change.table == "grocery_lists" && change.kind != RealtimePostgresChange.Kind.DELETE) {
+            val id = (change.record["id"] as? JsonPrimitive)?.contentOrNull?.let(Ids::parse)
+            if (id != null && (id in projectLinks.links.value || store.list(id, accountScope)?.isProject == true)) {
+                launch { projectLinks.refresh(id) }
+            }
         }
         val routed =
             if (isGroupChannel) {
@@ -3194,7 +3234,10 @@ public class SharedListSyncEngine(
             // Their bills go with them ([forgetList]): other people's financial details (M7 review N8;
             // ServicesSharedListSyncEngine.swift:1705-1717).
             for (list in tree) forgetList(list.id)
-            store.saveLists(TripTreeSync.revoke(tree.mapNotNull { store.list(it.id, accountScope) }))
+            // Access is gone: so are any links this device kept for it.
+            store.saveLists(
+                TripTreeSync.revoke(tree.mapNotNull { store.list(it.id, accountScope) }).map { it.copy(projectLinks = emptyList()) },
+            )
         }
 
     /**
@@ -3213,6 +3256,7 @@ public class SharedListSyncEngine(
         resetSyncState(listId)
         pullCursor.forget(listId)
         pendingTreeUploads -= Ids.wire(listId)
+        projectLinks.forget(listId)
         bills?.forget(listOf(listId))
         paymentLinks?.forget(listOf(listId))
         votes?.forget(listOf(listId))

@@ -17,7 +17,10 @@ import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.SettlementPlan
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListRules
+import com.mwbm.clearlist.core.model.LocalProjectLink
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.ProjectLayout
+import com.mwbm.clearlist.core.model.ProjectRole
 import com.mwbm.clearlist.core.model.TripLayout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -642,6 +645,52 @@ class ClearlistMigrationsTest {
                     )
                 db.listItemDao().upsert(pending.toEntity(id(1), PERSONAL_SCOPE))
                 assertEquals(pending, db.listItemDao().item(PERSONAL_SCOPE, id(10))!!.toDomain())
+            } finally {
+                db.close()
+            }
+        }
+
+    /**
+     * ClearList V2 projects (iOS `ProjectStorageTests`): version 11 adds a project's type, budget and on-device links to
+     * `lists`. A list that was there is no project; the new columns then hold one, read back whole.
+     */
+    @Test
+    fun `a version 10 database migrates to version 11 with no project`() =
+        runTest {
+            helper.createDatabase(10).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
+                        "reminderEnabled, reminderHour, reminderMinute, ruleMembersAdd, ruleMembersTick, ruleTickApproval, " +
+                        "ruleMembersClear, ruleMembersDeleteOwn, rulesFollowGroup, rulesRev) VALUES ('${id(1)}', '', 'Groceries', '🛒', " +
+                        "'grocery', '#34C759', 0, 0, 0, 0, '2026-12-22T09:15:30.000000000Z', '2026-12-22T09:15:30.000000000Z', 0, 0, " +
+                        "20, 0, 0, 17, 0, 1, 1, 0, 1, 1, 1, 0)",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(11, listOf(ClearlistMigrations.MIGRATION_10_11)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val list = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain()
+                assertEquals("Groceries", list.name)
+                assertNull(list.projectType)
+                assertNull(list.projectBudgetMinor)
+                assertNull(list.projectBudgetCurrency)
+                assertTrue(list.projectLinks.isEmpty())
+                assertFalse(list.isProject)
+                val project =
+                    list.copy(
+                        layout = ProjectLayout.PROJECT,
+                        projectType = "dinner_party",
+                        projectBudgetMinor = 500,
+                        projectBudgetCurrency = "GBP",
+                        projectLinks =
+                            listOf(LocalProjectLink(role = ProjectRole.SHOPPING, kind = LocalProjectLink.Kind.LIST, target = id(2))),
+                    )
+                db.clearListDao().upsert(project.toEntity())
+                assertEquals(project, db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain())
             } finally {
                 db.close()
             }
