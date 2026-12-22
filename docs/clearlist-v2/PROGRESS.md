@@ -73,7 +73,12 @@ Phases 2 to 8: servers and rules under way (the table above). Screens: see the t
 **22 Dec, 04:35 (iPhone 18 Pro simulator).** `testDark`, `testLargestText`, `testRightToLeft` and the quick add test pass in all five styles, and the screenshots were read. Fixed since the last run: Native's bar icons were black on black in dark mode (V1 has this too, so `main` needs the fix), Tint's list rows sat in a second card, and at the largest text size the quick add's list picker had no room. Still open for Phase 8, in V1's shared list row: long words split at the largest text sizes, and the chevron isn't mirrored right to left. The folding iPhone simulator passes all 10 `V2ShellUITests`, with the tabs in the side rail.
 
 ## Time
-Started 22 Dec 01:45. Phase 1 finished on iOS at 04:57. Estimate then: 14 to 22 more hours to staging-ready, so between the evening of 22 Dec and the early hours of 23 Dec, not counting anything in BLOCKERS.md. Only one iOS build or test runs at a time on this Mac, and that decides the pace.
+Started 22 Dec 01:45. Phase 1 finished on iOS at 04:57. Estimate then: 14 to 22 more hours to staging-ready, so between the evening of 22 Dec and the early hours of 23 Dec, not counting anything in BLOCKERS.md. Only one iOS build or test runs at a time on this Mac, and that decides the pace. 08:18: the iPhone build folders were on the USB drive (500 small files took 8.9 s to write, 200 MB took 6.7 s against 0.5 s on the internal drive); they are now links to `~/Library/Caches/ClearList-v2-builds`, to be deleted at the end with the `*.old` folders beside them.
+
+## To do in Phase 4 (P4-5), after both inbox branches merge
+V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the server's rules, and `DestinationLearning.rules` / `reset` already list and forget the places learned on the device. Left, on both phones:
+- List the learned places on that screen, each with its reason and its own Forget.
+- The "What I learned" card in the inbox: at most weekly, only when there is a new rule, dismissable, worked out on the device with no request.
 
 ## To do in Phase 7
 - "Pack for …" cards now have their count on both platforms (`v2/trip-hub`), from packing lists inside the trip. Trips have no button yet to add one: the trip hub's screen calls `TripPacking.addList` / `addPackingList`.
