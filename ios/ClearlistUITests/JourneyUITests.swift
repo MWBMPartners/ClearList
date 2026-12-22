@@ -17,7 +17,7 @@ final class JourneyUITests: XCTestCase {
 
     // MARK: A. Lists first
 
-    /// Not shown: an upgrade over V1's data (`V2UpgradeTests`), a scan (camera and server), and sharing with another person.
+    /// Not shown: an upgrade over V1's data (`UpgradeSafetyTests`), a scan (camera and server), and sharing with another person.
     @MainActor
     func testJourneyAListsFirst() {
         // No start screen in the launch arguments: they would win over what the person picks. Home first, so that opening
@@ -68,7 +68,9 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Show collected items"].waitForExistence(timeout: 10), "The collected item was kept")
         XCTAssertTrue(app.buttons["Bread, details"].exists)
         XCTAssertTrue(app.buttons["Eggs, details"].exists)
-        app.backToLists()
+        // Finding the row may have left a search open over the bar, so Settings is opened from a fresh start.
+        app.terminate()
+        app = launch(start: nil)
         tap(app, "Settings")
         let export = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Export All Lists")).firstMatch
         app.reveal(export)
@@ -185,6 +187,8 @@ final class JourneyUITests: XCTestCase {
         type(app, "recipe-form-servings", "2")
         type(app, "recipe-form-ingredient-1", "200 g spaghetti")
         type(app, "recipe-form-step-1", "Boil the pasta for 10 minutes")
+        // A step is timed by its Minutes box; a time in the words is only offered as a suggestion.
+        type(app, "recipe-form-step-minutes-1", "10")
         tap(app, "recipe-form-save")
         XCTAssertTrue(element(app, "recipe-title").waitForExistence(timeout: 10))
         app.terminate()
@@ -257,7 +261,7 @@ final class JourneyUITests: XCTestCase {
     // MARK: D. Learn without bothering
 
     /// Three concerts saved to the same list teach the fourth; Forget takes it back. Not shown: the rule not firing for a
-    /// revoked group or a hostile document (`DestinationTests`, `FilingTests`).
+    /// revoked group or a hostile document (server: `inbox-rules-policy`, `inbox-destinations`).
     @MainActor
     func testJourneyDLearning() {
         let app = launch(start: "home", ["-clearlist.uiTestSeedInbox", "YES", "-clearlist.uiTestSeedDestinations", "YES",
@@ -277,6 +281,9 @@ final class JourneyUITests: XCTestCase {
         search(app, other)
         XCTAssertFalse(other.label.contains("Days Out"), "An unrelated thing is not caught: \(other.label)")
 
+        // The card is worked out when the inbox is opened or its rows change: it is opened again, as for the next capture.
+        tap(app, "inbox-done")
+        tap(app, "inbox-button")
         let open = element(app, "inbox-learned-card-open")
         search(app, open)
         capture("D what I learned", app)
@@ -289,6 +296,8 @@ final class JourneyUITests: XCTestCase {
         }
         XCTAssertTrue(forget.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        tap(app, "inbox-done")
+        tap(app, "inbox-button")
         search(app, fourth)
         XCTAssertFalse(fourth.label.contains("You saved"), "Forgotten: \(fourth.label)")
         XCTAssertFalse(element(app, "inbox-learned-card").exists, "No card without something new")
@@ -349,7 +358,7 @@ final class JourneyUITests: XCTestCase {
     // MARK: F. Abuse and privacy
 
     /// The part a phone can show. Not shown: a model reading the hostile text, a revoked member, retries against the limits
-    /// and account deletion (server tests: `inbox-*`, `projects-rls`, `ai-ledger`, `delete-account`).
+    /// and account deletion (server tests: `inbox-*`, `projects-links`, `ai-ledger`, `account-deletion`).
     @MainActor
     func testJourneyFAbuse() {
         let app = launch(start: "home", ["-clearlist.uiTestAsk", "YES", "-clearlist.uiTestSeedTrip", "YES",
