@@ -40,6 +40,15 @@ const joined = (s, readers) => ({
   dates: [...s.dates, ...readers.flatMap((r) => r.dates).filter((d) => !s.dates.some((x) => x.start === d.start || x.end === d.start))],
 });
 
+/** Which of the subjects a reader's proposal is about isn't said: it is the one that says most of the same things, else the
+ *  first, the one the capture is mainly about. */
+function aboutWhich(reader, subjects) {
+  const plain = (v) => JSON.stringify(v).normalize("NFKC").toLowerCase(), said = subjects.map(plain);
+  const values = [...new Set(reader.fields.map((f) => f.text).concat(reader.dates.map((d) => d.start)))].map((v) => plain(v).slice(1, -1)).filter((v) => v.length > 2);
+  const shared = said.map((s) => values.filter((v) => s.includes(v)).length);
+  return shared.indexOf(Math.max(...shared));
+}
+
 /**
  * { raw, saved, status, held } for an import and its actions. `caseOf` turns an import's or an item's id into the id the
  * expected results use, or null.
@@ -50,8 +59,7 @@ export function answerOf(imported, actions, caseOf) {
   const readers = specialist.map(subjectOf);
   const subjects = described.length
     ? described.map(({ title, facts = {} }) => ({ title, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: facts.fields ?? [], dates: facts.dates ?? [], places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
-      // Which of several subjects a reader's proposal is about isn't said: it is the first, the one the capture is mainly about.
-      .map((s, i) => i === 0 ? joined(s, readers) : s)
+      .map((s, i, all) => joined(s, readers.filter((r) => aboutWhich(r, all) === i)))
     : readers;
   const suggested = described.flatMap((s) => s.actions ?? []).map((kind) => ({ kind: SUGGESTED[kind] ?? kind }));
   const raw = JSON.stringify({ outcome: subjects.length ? "understood" : "unknown", subjects, actions: [...actions.map((a) => ({ kind: ACTIONS[a.kind] ?? a.kind })), ...suggested] });

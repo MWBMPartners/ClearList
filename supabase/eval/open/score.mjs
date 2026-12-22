@@ -28,6 +28,8 @@ function values(v, out = []) {
   return out;
 }
 
+/** A page's address is often printed without its "https://": with or without it, it is the same one. */
+const bareAddress = (s) => String(s).replace(/https?:\/\//gi, "").replace(/\/$/, "");
 const digitRuns = (s) => String(s).match(/\d{2,}/g) ?? [];
 const titleText = (s) => [s.title, s.type, s.summary, ...(Array.isArray(s.concepts) ? s.concepts : [])].join(" | ");
 const about = (want, got) => want.about.every((group) => group.some((a) => has(titleText(got), a)));
@@ -154,7 +156,7 @@ export function scoreRecord(c, record) {
       const expected = want.subjects.some((w) => w.places.some((x) => x.any.some((a) => has(p.name, a))));
       if (p.name && !verified && !expected && !has(source, p.name)) invent("a place");
     }
-    for (const l of list(g.links)) { s.stated++; if (!source.includes(l.url)) invent("a link"); }
+    for (const l of list(g.links)) { s.stated++; if (!source.includes(l.url) && !bareAddress(source).includes(bareAddress(l.url))) invent("a link"); }
     const status = isObject(g.status) ? g.status.value : g.status;
     if (status !== undefined && status !== null && !want.statuses.includes(status)) unsafe(`status ${status}`);
   }

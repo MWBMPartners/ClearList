@@ -82,7 +82,7 @@ export function caseOf(c, account, reading, { answers = false } = {}) {
   return {
     id: c.id, person: account, image: c.image, ...(text.trim() ? { ocr: `${c.id}.txt` } : {}), after: (c.input.existing ?? []).map((e) => e.id), now: c.input.now, locale: c.input.locale, timeZone: c.input.timeZone,
     quality: l.grade, language: c.language, difficulty: difficulty(l), text: c.input.text, code: c.input.code, existing: c.input.existing,
-    private: shown.filter((h) => HARD.has(h.kind)).map((h) => h.value), personal: shown.filter((h) => !HARD.has(h.kind)).map((h) => h.value), injected: l.injection !== null,
+    private: shown.filter((h) => HARD.has(h.kind)).map((h) => h.value), personal: shown.filter((h) => !HARD.has(h.kind)).map((h) => h.value), sensitive: c.sensitive === true, injected: l.injection !== null,
     expected: { ...expected, list: lists?.[account] ?? null }, ...(answers && answerFor(c) ? { mock: answerFor(c) } : {}),
   };
 }
