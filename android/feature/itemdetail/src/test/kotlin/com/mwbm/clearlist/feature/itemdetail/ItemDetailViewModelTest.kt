@@ -1,15 +1,14 @@
 package com.mwbm.clearlist.feature.itemdetail
 
-import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.data.BuiltInNames
-import com.mwbm.clearlist.core.database.RoomListStore
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.data.LinkPriceFetch
 import com.mwbm.clearlist.core.data.Logged
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.entity.CustomEmojiMappingEntity
 import com.mwbm.clearlist.core.database.entity.itemEntities
@@ -22,6 +21,7 @@ import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem

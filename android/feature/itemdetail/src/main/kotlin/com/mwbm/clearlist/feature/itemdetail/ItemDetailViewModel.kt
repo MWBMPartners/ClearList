@@ -593,7 +593,11 @@ public class ItemDetailViewModel
             val (list, stored) = editable() ?: return
             val trip = state.value.trip ?: return
             val item = priced.value?.let { stored.withPricesOf(it.second) } ?: stored
-            val stopItems = trip.items[list.id].orEmpty().ifEmpty { listOf(item) }.map { if (it.id == item.id) item else it }
+            val stopItems =
+                trip.items[list.id]
+                    .orEmpty()
+                    .ifEmpty { listOf(item) }
+                    .map { if (it.id == item.id) item else it }
             val zone = planZone(list, trip)
             val editing =
                 PlanEditing(

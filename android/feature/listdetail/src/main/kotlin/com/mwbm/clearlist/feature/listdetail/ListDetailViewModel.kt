@@ -57,12 +57,12 @@ import com.mwbm.clearlist.core.featureslogic.LinkPriceRules
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
-import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.PackingWeather
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.PurchaseHistory
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
 import com.mwbm.clearlist.core.featureslogic.TemperaturePreference
@@ -700,7 +700,12 @@ public class ListDetailViewModel
          * stay as they are.
          */
         private val shown: StateFlow<Shown?> =
-            combine(combine(list, items, itemsKey, undo.pending, linkedAmounts, ::Read), choices, learned, people) { read, chosen, route, everyone ->
+            combine(
+                combine(list, items, itemsKey, undo.pending, linkedAmounts, ::Read),
+                choices,
+                learned,
+                people,
+            ) { read, chosen, route, everyone ->
                 ContentInputs(read, chosen.sortOrder, chosen.filter, route, everyone)
             }.distinctUntilChanged()
                 .map { inputs -> engine.myDisplayNameIfLoaded.let { name -> Shown(inputs, name, content(inputs, name)) } }
