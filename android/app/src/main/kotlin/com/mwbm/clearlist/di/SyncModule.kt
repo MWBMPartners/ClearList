@@ -75,6 +75,7 @@ object SyncModule {
         inbox: Provider<InboxAccountLifecycle>,
         pushKeys: Provider<PushKeyRing>,
         aiScanNotice: Provider<AiScanNoticeStore>,
+        prefs: Provider<PreferenceStore>,
     ): SharedListAccountTransitions =
         SharedListAccountTransitions(
             scope,
@@ -84,6 +85,7 @@ object SyncModule {
             inbox = { inbox.get() },
             pushKeys = { pushKeys.get() },
             aiScanNotice = { aiScanNotice.get() },
+            askPrefs = { prefs.get() },
         ) {
             engine.get()
         }

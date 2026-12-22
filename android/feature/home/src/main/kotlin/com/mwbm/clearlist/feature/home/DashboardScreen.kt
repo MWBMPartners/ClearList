@@ -1,6 +1,18 @@
 package com.mwbm.clearlist.feature.home
 
 import androidx.activity.compose.BackHandler
+import com.mwbm.clearlist.core.featureslogic.AskConsent
+import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.data.ask.AskStage
+import com.mwbm.clearlist.core.data.ask.AskSession
+import com.mwbm.clearlist.core.data.ask.AskCommandCard
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.os.Build
+import android.content.pm.PackageManager
+import android.app.NotificationManager
+import android.Manifest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,13 +99,6 @@ import java.time.Duration
 import java.time.ZoneId
 import java.util.UUID
 
-/** The quick add's last item, said under the field with a way to its list. */
-internal data class AddedNote(
-    val item: String,
-    val list: String,
-    val listId: UUID,
-)
-
 /**
  * V2's Home (iOS `DashboardView`, ViewsDashboardView.swift): quick add, then what [HomeFeed] works out from this
  * device's lists. It never calls a model. [onOpenList] opens a list over Home, so Back returns here. [home] gives the
@@ -103,17 +108,23 @@ internal data class AddedNote(
 public fun DashboardScreen(
     viewModel: DashboardViewModel,
     home: HomeViewModel,
+    ask: AskViewModel,
     onOpenList: (UUID) -> Unit,
     onOpenSettings: () -> Unit,
     onGoToLists: () -> Unit,
     tabBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     inbox: HomeInbox = HomeInbox.Hidden,
+    onGoToGroups: () -> Unit = {},
+    onShare: (UUID) -> Unit = {},
+    /** The Balances sheet of a list, shared or not. */
+    balancesSheet: @Composable (UUID, Boolean, () -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lists by home.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
+        ask.refresh()
         onPauseOrDispose {}
     }
     // The next plan and midnight change Home without a save.
@@ -125,19 +136,22 @@ public fun DashboardScreen(
             viewModel.refresh()
         }
     }
-    var added by remember { mutableStateOf<AddedNote?>(null) }
     var customising by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val haptics = rememberClearlistHaptics()
 
-    suspend fun add(
-        name: String,
-        list: ClearList,
-    ): Boolean {
-        val item = home.quickAddItem(name, list) ?: return false
-        added = AddedNote(item.name, list.name, list.id)
-        return true
+    val askStatus by ask.home.status.collectAsStateWithLifecycle()
+    val command by ask.home.card.collectAsStateWithLifecycle()
+    val session by ask.home.session.collectAsStateWithLifecycle()
+    val openRequest by ask.home.openRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(openRequest) {
+        openRequest?.let {
+            ask.home.opened()
+            onOpenList(it)
+        }
     }
+    val askAvailable = AskConsent.offersAsk(askStatus)
+    var balancesFor by remember { mutableStateOf<UUID?>(null) }
     val actions =
         DashboardActions(
             open = { card ->
@@ -153,7 +167,7 @@ public fun DashboardScreen(
                 val list = lists.content.lists.firstOrNull { it.id.toString().equals(card.listID, ignoreCase = true) }
                 if (list != null) {
                     scope.launch {
-                        if (add(capitalised(card.name), list)) {
+                        if (ask.home.addPlain(capitalised(card.name), list.id)) {
                             haptics(ClearlistHaptic.SUCCESS)
                             viewModel.refresh()
                         }
@@ -166,17 +180,46 @@ public fun DashboardScreen(
             customise = { customising = true },
             inbox = inbox,
         )
+    val press = { pressed: AskCommandCard.Press ->
+        val box = lists.quickAddTarget?.id
+        when (pressed) {
+            is AskCommandCard.Press.Open -> onOpenList(pressed.listId)
+            is AskCommandCard.Press.Share -> onShare(pressed.listId)
+            is AskCommandCard.Press.Balances -> balancesFor = pressed.listId
+            AskCommandCard.Press.Lists -> onGoToLists()
+            AskCommandCard.Press.Groups -> onGoToGroups()
+            else -> if (box != null) ask.press(pressed, box)
+        }
+        viewModel.refresh()
+    }
     DashboardFrame(
         state,
         lists,
         actions,
         quickAdd = {
-            QuickAddState(lists.quickAddLists, lists.quickAddTarget, home::chooseQuickAddList) { name, list -> add(name, list) }
+            QuickAddState(lists.quickAddLists, lists.quickAddTarget, home::chooseQuickAddList) { text, list ->
+                ask.submit(text, list.id).also { viewModel.refresh() }
+            }
         },
-        added = added,
+        onAsk = { text: String -> ask.home.ask(text) }.takeIf { askAvailable },
+        command = command,
+        onPress = press,
         tabBar = tabBar,
         modifier = modifier,
     )
+    AskNotifications(command?.needsNotifications == true, ask.home::notificationsAllowed, ask.home::notificationsRefused)
+    session?.let { open ->
+        AskSheetHost(
+            open,
+            ask,
+            onOpenList = onOpenList,
+            onAddAsItem = { text -> lists.quickAddTarget?.id?.let { ask.addAsItem(text, it) } },
+        )
+    }
+    balancesFor?.let { id ->
+        val list = lists.content.lists.firstOrNull { it.id == id }
+        balancesSheet(id, list?.isSharedRemotely == true) { balancesFor = null }
+    }
     if (customising) {
         CustomiseHomeSheet(state.prefs, viewModel::change, viewModel::reset, onDismiss = { customising = false })
     }
@@ -220,7 +263,9 @@ internal fun DashboardFrame(
     quickAdd: (@Composable () -> QuickAddState)?,
     tabBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    added: AddedNote? = null,
+    onAsk: ((String) -> Unit)? = null,
+    command: AskCommandCard? = null,
+    onPress: (AskCommandCard.Press) -> Unit = {},
     initialSection: HomeSection? = null,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
@@ -268,7 +313,7 @@ internal fun DashboardFrame(
                             .orEmpty()
                     CardList(section, cards, 0, state, lists, actions, { explained = it }, {})
                 } else {
-                    if (quickAdd != null && lists.quickAddLists.isNotEmpty()) QuickAdd(quickAdd(), added, actions)
+                    if (quickAdd != null && lists.quickAddLists.isNotEmpty()) QuickAdd(quickAdd(), onAsk, command, onPress)
                     for (block in feed.blocks) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val recent = block.section == HomeSection.PINNED && block.cards.firstOrNull()?.kind == HomeCardKind.RECENT
@@ -319,34 +364,93 @@ private fun DashboardHeader(actions: DashboardActions) {
 @Composable
 private fun QuickAdd(
     state: QuickAddState,
-    added: AddedNote?,
-    actions: DashboardActions,
+    onAsk: ((String) -> Unit)?,
+    command: AskCommandCard?,
+    onPress: (AskCommandCard.Press) -> Unit,
 ) {
-    val colors = ClearlistTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        CompactQuickAdd(state, placeholder = stringResource(R.string.dashboard_add_prompt), pickerBelow = largeText())
-        if (added != null) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    stringResource(R.string.dashboard_added, added.item, added.list),
-                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = appText(13f, colors.textSecondary),
-                    maxLines = cardLines(),
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Box(
-                    Modifier
-                        .clickable(role = Role.Button) { actions.openList(added.listId) }
-                        .heightIn(min = 48.dp)
-                        .widthIn(min = 48.dp),
-                    contentAlignment = Alignment.Center,
-                ) { BasicText(stringResource(R.string.dashboard_open), style = appText(13f, colors.accent)) }
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CompactQuickAdd(
+            state,
+            placeholder = stringResource(R.string.ask_add_prompt),
+            pickerBelow = largeText(),
+            fieldLabel = stringResource(R.string.ask_field_label),
+            onAsk = onAsk,
+        )
+        command?.let { AskCommandCardView(it, onPress) }
+    }
+}
+
+/**
+ * A reminder was just set: asks for notifications where Android still can, and says so when they stay off (iOS
+ * `requestAuthorizationIfNeeded`).
+ */
+@Composable
+private fun AskNotifications(
+    wanted: Boolean,
+    onAllowed: () -> Unit,
+    onRefused: () -> Unit,
+) {
+    val context = LocalContext.current
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) onAllowed() else onRefused()
         }
+    LaunchedEffect(wanted) {
+        if (!wanted) return@LaunchedEffect
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        val asks =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        when {
+            asks -> launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            notifications?.areNotificationsEnabled() == false -> onRefused()
+            else -> onAllowed()
+        }
+    }
+}
+
+/** The Ask ClearList sheet for [session]. Closing it stops the request and forgets the question. */
+@Composable
+private fun AskSheetHost(
+    session: AskSession,
+    ask: AskViewModel,
+    onOpenList: (UUID) -> Unit,
+    onAddAsItem: (String) -> Unit,
+) {
+    val state by session.state.collectAsStateWithLifecycle()
+    LaunchedEffect(session) { ask.start() }
+    val reminder = (state.stage as? AskStage.Answered)?.cards?.firstOrNull { it.asksNotifications }?.card?.index
+    AskNotifications(
+        reminder != null,
+        { reminder?.let { session.notificationsAnswered(it, true) } },
+        { reminder?.let { session.notificationsAnswered(it, false) } },
+    )
+    val sheet = rememberClearlistSheetState()
+    ClearlistBottomSheet(onDismissRequest = ask::closeSession, state = sheet) {
+        AskSheetContent(
+            session.question,
+            state,
+            AskSheetActions(
+                agree = ask::agree,
+                choose = ask::choose,
+                send = ask::send,
+                cancel = ask::cancel,
+                retry = ask::retry,
+                approve = ask::approve,
+                revise = ask::revise,
+                dismissProposal = ask::dismissProposal,
+                undo = ask::undo,
+                open = {
+                    ask.closeSession()
+                    onOpenList(it)
+                },
+                addAsItem = {
+                    onAddAsItem(session.question)
+                    ask.closeSession()
+                },
+                close = ask::closeSession,
+            ),
+        )
     }
 }
 

@@ -35,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -230,6 +232,10 @@ internal fun CompactQuickAdd(
     placeholder: String = stringResource(R.string.home_quick_add),
     /** The list picker on a line of its own, under the field: at large text the two don't share one. */
     pickerBelow: Boolean = false,
+    /** What TalkBack calls the field, when it does more than add. */
+    fieldLabel: String? = null,
+    /** Ask ClearList with what is typed; null hides the button. */
+    onAsk: ((String) -> Unit)? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
@@ -243,7 +249,10 @@ internal fun CompactQuickAdd(
     val pickerStyle = ClearlistTheme.style != ClearlistStyle.COMPACT
     val shape = RoundedCornerShape(tokens.metrics.fieldRadius)
     val fieldStyle = appText(15f, colors.text)
-    val label = target?.let { stringResource(R.string.home_quick_add_to, it.name) } ?: stringResource(R.string.home_quick_add_label)
+    val label =
+        fieldLabel
+            ?: target?.let { stringResource(R.string.home_quick_add_to, it.name) }
+            ?: stringResource(R.string.home_quick_add_label)
 
     fun add() {
         val list = target ?: return
@@ -293,6 +302,26 @@ internal fun CompactQuickAdd(
                 }
             },
         )
+        if (onAsk != null && text.isNotBlank()) {
+            val spoken = stringResource(R.string.ask_button_label)
+            Box(
+                Modifier
+                    .clickable(role = Role.Button) {
+                        onAsk(text)
+                        text = ""
+                    }.semantics(mergeDescendants = true) { contentDescription = spoken }
+                    .testTag("ask-button")
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    stringResource(R.string.ask_button),
+                    Modifier.semantics { hideFromAccessibility() },
+                    style = appText(14f, colors.accent, FontWeight.SemiBold),
+                )
+            }
+        }
     }
     val picker: @Composable () -> Unit = {
         if (target != null) {

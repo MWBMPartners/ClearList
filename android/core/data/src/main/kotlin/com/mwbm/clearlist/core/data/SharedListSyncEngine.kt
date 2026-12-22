@@ -2045,6 +2045,17 @@ public class SharedListSyncEngine(
     public fun memberListId(listId: UUID): UUID = treeOf[listId] ?: listId
 
     /**
+     * After the server changed a shared list for this person (Ask ClearList, API_CONTRACT §17.4): Realtime drops their own
+     * echo and this device never wrote the row, so the list, or its trip, is fetched again (iOS `refetch(listID:)`).
+     */
+    public suspend fun refetch(listId: UUID): Unit =
+        withLease {
+            val list = store.list(listId, accountScope)?.takeIf { it.isSharedRemotely } ?: return@withLease
+            pullCursor.restart(listId)
+            reconcileUnit(list.treeRootId)
+        }
+
+    /**
      * [listId]'s members, now and after every change: a stop's are its trip's, so a stop's bill names and offers its trip's
      * people (seams review S1; iOS `members(of:)`).
      */

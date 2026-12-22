@@ -1,5 +1,8 @@
 package com.mwbm.clearlist.feature.home
 
+import com.mwbm.clearlist.core.featureslogic.AskWord
+import com.mwbm.clearlist.core.featureslogic.AskText
+import com.mwbm.clearlist.core.data.ask.AskCommandCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -152,13 +155,11 @@ class DashboardFitTest(
                 DashboardActions(),
                 quickAdd = { QuickAddState(lists.quickAddLists, lists.quickAddTarget, {}) { _, _ -> true } },
                 tabBar = {},
-                added =
-                    AddedNote(
-                        "Semi-skimmed milk",
-                        "Groceries",
-                        lists.content.lists
-                            .first()
-                            .id,
+                onAsk = {},
+                command =
+                    AskCommandCard(
+                        AskText.of(AskWord.ADDED, "Semi-skimmed milk", "Groceries"),
+                        undo = null,
                     ),
                 initialSection = section,
                 zone = ZoneId.of("Europe/London"),

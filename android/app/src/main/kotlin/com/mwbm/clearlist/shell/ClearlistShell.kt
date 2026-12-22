@@ -107,6 +107,7 @@ import com.mwbm.clearlist.feature.bills.QuickExpenseSheet
 import com.mwbm.clearlist.feature.bills.SettlementAlertEffect
 import com.mwbm.clearlist.feature.bills.TripBalancesSheet
 import com.mwbm.clearlist.feature.groups.GroupScreen
+import com.mwbm.clearlist.feature.home.AskViewModel
 import com.mwbm.clearlist.feature.groups.GroupsHomeScreen
 import com.mwbm.clearlist.feature.groups.GroupsHomeViewModel
 import com.mwbm.clearlist.feature.home.DashboardScreen
@@ -298,11 +299,17 @@ fun ClearlistAppShell(
                                 DashboardScreen(
                                     hiltViewModel<DashboardViewModel>(),
                                     hiltViewModel<HomeViewModel>(),
+                                    hiltViewModel<AskViewModel>(),
                                     onOpenList = openList,
                                     onOpenSettings = { settingsShown = true },
                                     onGoToLists = goToLists,
                                     tabBar = tabBar,
                                     inbox = homeInbox,
+                                    onGoToGroups = { ShellTab.GROUPS.select(navController) },
+                                    onShare = { shareGroupId = it },
+                                    balancesSheet = { id, shared, onDismiss ->
+                                        BalancesSheet(BalanceScope.list(id, shared), onDismiss)
+                                    },
                                 )
                             },
                             groups = { tabBar ->
