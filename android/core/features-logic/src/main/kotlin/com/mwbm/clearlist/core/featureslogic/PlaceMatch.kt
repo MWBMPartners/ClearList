@@ -99,7 +99,13 @@ public object PlaceMatch {
         sign: Sign,
         results: List<Found>,
     ): Answer {
-        val lines = sign.lines.asSequence().map(::name).filter { it.isNotEmpty() }.take(MAX_LINES).toList()
+        val lines =
+            sign.lines
+                .asSequence()
+                .map(::name)
+                .filter { it.isNotEmpty() }
+                .take(MAX_LINES)
+                .toList()
         if (lines.none(::isTelling)) return Answer("unknown", "noWords", emptyList())
         // A name may run over two or three lines.
         val spans =
@@ -129,7 +135,8 @@ public object PlaceMatch {
 
         fun branches(): Boolean =
             candidates.any { other ->
-                other.id != best.id && (other.meters ?: 0) <= BRANCH_REACH &&
+                other.id != best.id &&
+                    (other.meters ?: 0) <= BRANCH_REACH &&
                     other.names.any { theirs -> best.names.any { it in whole && theirs.containsAll(it) } }
             }
         val fix = sign.fix
@@ -175,7 +182,12 @@ public object PlaceMatch {
 
     /** More than a letter or a number: a house number or a year on a wall names nothing. */
     private fun isTelling(words: List<String>): Boolean {
-        val letters = words.joinToString("").codePoints().filter(Character::isAlphabetic).toArray()
+        val letters =
+            words
+                .joinToString("")
+                .codePoints()
+                .filter(Character::isAlphabetic)
+                .toArray()
         return letters.size >= (if (letters.all { it < 0x80 }) 3 else 2)
     }
 

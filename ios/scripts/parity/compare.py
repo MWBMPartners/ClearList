@@ -279,7 +279,9 @@ def item_facts(i, o):
         mine = {}
         for f in i["facts"].get("fields") or []:
             mine.setdefault(f.get("id"), f)
-        after = {f.get("id"): f for f in (o.get("facts") or {}).get("fields", [])}
+        after = {}
+        for f in (o.get("facts") or {}).get("fields", []):
+            after.setdefault(f.get("id"), f)
         yield "a value the person set was replaced", any(f.get("basis") == "you" and k in after and after[k].get("minor") != f.get("minor") for k, f in mine.items() if k and k != "é" and f["kind"] == "money")
 
 
@@ -295,7 +297,8 @@ def item_dates(i, o):
 def list_purpose(i, o):
     lists = {}
     for x in i["lists"]:
-        lists.setdefault(x["id"], x)
+        if x["kind"] != "odd":
+            lists.setdefault(x["id"], x)
     shut = {x["id"] for x in i["lists"] if x["archived"] or not x["editable"]}
     s = o["suggestions"]
     yield "more than four", len(s) > 4

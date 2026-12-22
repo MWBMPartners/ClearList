@@ -141,7 +141,9 @@ public object ListPurpose {
         val terms =
             counts
                 .map { (word, count) -> ListProfile.Term(word, count[0], count[1]) }
-                .sortedWith(compareByDescending<ListProfile.Term> { it.chosen }.thenByDescending { it.items }.thenBy(codePointOrder) { it.word })
+                .sortedWith(
+                    compareByDescending<ListProfile.Term> { it.chosen }.thenByDescending { it.items }.thenBy(codePointOrder) { it.word },
+                )
         return ListProfile(id, words(name), words(purpose), terms.take(MAX_TERMS))
     }
 
@@ -283,8 +285,13 @@ public object ListPurpose {
 
     /** Kana, Han, Thai, Lao, Burmese and Khmer. */
     private fun isUnspaced(point: Int): Boolean =
-        point in 0x3040..0x30FF || point in 0x3400..0x4DBF || point in 0x4E00..0x9FFF || point in 0x20000..0x3FFFF ||
-            point in 0x0E00..0x0EFF || point in 0x1000..0x109F || point in 0x1780..0x17FF
+        point in 0x3040..0x30FF ||
+            point in 0x3400..0x4DBF ||
+            point in 0x4E00..0x9FFF ||
+            point in 0x20000..0x3FFFF ||
+            point in 0x0E00..0x0EFF ||
+            point in 0x1000..0x109F ||
+            point in 0x1780..0x17FF
 }
 
 // What the person usually does with things of a kind nobody listed
@@ -305,7 +312,11 @@ public object MeaningLearning {
 
     internal fun keys(meaning: CaptureMeaning): List<String> {
         fun plain(text: String?) = ListPurpose.words(text).joinToString(" ")
-        val concepts = meaning.concepts.map(::plain).filter { it.isNotEmpty() }.distinct()
+        val concepts =
+            meaning.concepts
+                .map(::plain)
+                .filter { it.isNotEmpty() }
+                .distinct()
         val type = plain(meaning.type)
         return (if (type.isEmpty()) emptyList() else listOf("what:$type")) + concepts.take(MAX_CONCEPTS).map { "concept:$it" }
     }

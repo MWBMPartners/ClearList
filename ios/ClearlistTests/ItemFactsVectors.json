@@ -3901,6 +3901,27 @@
    }
   },
   {
+   "name": "a letter that joins the next one is found by itself",
+   "input": {
+    "facts": {
+     "v": 1,
+     "type": "ൎ trip"
+    },
+    "queries": [
+     "ൎ",
+     "ൎ t",
+     "rip"
+    ]
+   },
+   "expected": {
+    "found": [
+     true,
+     true,
+     true
+    ]
+   }
+  },
+  {
    "name": "search finds any part, in any script, by every word",
    "input": {
     "facts": {

@@ -126,7 +126,8 @@ public object ItemDates {
         if (last.minute != null) {
             // How long something lasts isn't known from its start alone.
             val known =
-                date.role != ItemFacts.DateRole.STARTS || date.date.end != null ||
+                date.role != ItemFacts.DateRole.STARTS ||
+                    date.date.end != null ||
                     among.any { it.role == ItemFacts.DateRole.ENDS && (it.date.days?.last ?: Int.MIN_VALUE) >= day }
             if (known) return instant(day, last.minute, own)
         }
