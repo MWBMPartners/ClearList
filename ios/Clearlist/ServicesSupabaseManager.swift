@@ -38,7 +38,11 @@ import WidgetKit
 
 extension SupabaseManager {
     enum Config {
+        #if DEBUG
+        static let supabaseURL     = LiveInboxTest.launched?.server ?? "https://awflqeelefizohkgcopn.supabase.co"
+        #else
         static let supabaseURL     = "https://awflqeelefizohkgcopn.supabase.co"
+        #endif
         static let anonKey         = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3ZmxxZWVsZWZpem9oa2djb3BuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1NTYxMTAsImV4cCI6MjA5MDEzMjExMH0.HcuCph7ASp6ct330gjTTiL5qgTDcHUNJLToOzJfJQ5M" // gitleaks:allow -- public Supabase anon key; authorization enforced by RLS
         static let edgeFunctionURL = "\(supabaseURL)/functions/v1"
     }
@@ -998,6 +1002,13 @@ final class SupabaseManager: ObservableObject {
     private(set) var appleProvidedName: String?
 
     private convenience init() {
+        #if DEBUG
+        if let test = LiveInboxTest.launched {
+            self.init(transport: { try await URLSession.shared.data(for: $0) },
+                      session: SupabaseSession(accessToken: test.token, refreshToken: test.token, expiresAt: .distantFuture, userId: test.person))
+            return
+        }
+        #endif
         self.init(launchingWith: { try await URLSession.shared.data(for: $0) })
     }
 
