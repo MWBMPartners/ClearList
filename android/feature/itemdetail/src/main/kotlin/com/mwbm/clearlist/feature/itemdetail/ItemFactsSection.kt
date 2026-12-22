@@ -58,6 +58,7 @@ internal object DetailTags {
     const val SECTION = "details-section"
     const val ADD = "details-add"
     const val SHOW_ALL = "details-show-all"
+    const val UNDO = "details-undo"
 
     fun part(part: String): String = "details-$part"
 }
@@ -94,7 +95,9 @@ internal fun ItemFactsSection(
     change: (String, DetailChange) -> Unit,
     today: LocalDate = LocalDate.now(),
     builtIn: List<ItemDetailsLayout.BuiltIn> = emptyList(),
+    undo: () -> Unit = {},
 ) {
+    var changed by remember(item.id) { mutableStateOf(false) }
     val reading = remember(item.factsJson) { ItemFacts.read(item.factsJson) }
     val newer = reading == ItemFacts.Reading.Newer
     val facts = (reading as? ItemFacts.Reading.Facts)?.facts ?: ItemFacts()
@@ -150,6 +153,13 @@ internal fun ItemFactsSection(
                     DetailTags.SHOW_ALL,
                 ) { showAll = !showAll }
             }
+            if (changed && !readOnly) {
+                Divider()
+                Action(stringResource(R.string.details_undo), "arrow.uturn.backward", accent, DetailTags.UNDO) {
+                    undo()
+                    changed = false
+                }
+            }
             if (!readOnly && !newer) {
                 if (rows.isNotEmpty()) Divider()
                 Action(stringResource(R.string.details_add), "plus", accent, DetailTags.ADD) {
@@ -165,8 +175,11 @@ internal fun ItemFactsSection(
             basis = draft.part?.let { basisOf(facts, it) },
             accent = accent,
             locale = locale,
-            save = save,
-            change = change,
+            save = { save(it).also { kept -> if (kept) changed = true } },
+            change = { part, what ->
+                change(part, what)
+                changed = true
+            },
             onDismiss = { editing = null },
         )
     }

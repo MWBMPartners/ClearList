@@ -148,13 +148,26 @@ private suspend fun InboxApplier.writeChoice(
                 val items = allItems(account)
                 writeItems(payload, target(), items, existingIds(payload.itemIds, items))
             }
-            ITEM_SAVE_KIND, ITEM_SET_DETAILS_KIND -> writeItemAction(row.kind, row.applyPayload, ::target, account)
+            ITEM_SAVE_KIND, ITEM_SET_DETAILS_KIND -> {
+                val kept = if (destination.kind == "keep") keptList(account, InboxHomesStore(prefs, account).of(row.uuid)?.keptName) else null
+                writeItemAction(row.kind, row.applyPayload, { kept ?: target() }, account, row.uuid)
+            }
             else -> throw InboxChoiceRefusal("failed")
         }
     val ledger = InboxAppliedLedger(prefs, account)
     ledger.set(written.fingerprints.ifEmpty { ledger.recorded(row.uuid) ?: emptyMap() }, row.uuid)
     addMarker(row.uuid, account)
     return written
+}
+
+/** "Kept for later" (§19.7), made the first time it is needed; a renamed one keeps its name. */
+private suspend fun InboxApplier.keptList(
+    account: String,
+    name: String?,
+): ClearList {
+    val id = keptListId(account)
+    return allLists(account).firstOrNull { it.id == id }
+        ?: repository.createList(ClearList(id = id, name = name ?: "Kept for later", emoji = "\uD83D\uDCCC"))
 }
 
 /** The places read now. */

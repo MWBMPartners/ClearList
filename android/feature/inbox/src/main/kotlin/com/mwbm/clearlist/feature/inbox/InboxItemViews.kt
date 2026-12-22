@@ -1,10 +1,27 @@
 package com.mwbm.clearlist.feature.inbox
 
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
+import com.mwbm.clearlist.core.data.BuiltInNames
+import com.mwbm.clearlist.core.data.detailBuiltIns
+import com.mwbm.clearlist.core.data.inbox.InboxHome
+import com.mwbm.clearlist.core.data.inbox.InboxHomes
+import com.mwbm.clearlist.core.data.inbox.InboxItemSave
+import com.mwbm.clearlist.core.data.inbox.InboxSaveModel
+import com.mwbm.clearlist.core.designsystem.component.detailValue
+import com.mwbm.clearlist.core.designsystem.component.detailWriting
+import com.mwbm.clearlist.core.featureslogic.DestinationLearning
+import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
+import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
+import com.mwbm.clearlist.core.model.ListItem
+import java.util.Locale
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -40,6 +57,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxDetailPart
 import com.mwbm.clearlist.core.data.inbox.InboxDetailRules
 import com.mwbm.clearlist.core.data.inbox.InboxDetailTarget
 import com.mwbm.clearlist.core.data.inbox.InboxItemPayloads
+import com.mwbm.clearlist.core.data.inbox.InboxReason
 import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.handedBack
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -52,7 +70,6 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.detailWords
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.Destination
-import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import kotlinx.coroutines.launch
@@ -65,6 +82,9 @@ import com.mwbm.clearlist.core.designsystem.R as DesignR
 /** Test tags of the two item proposals. */
 internal object InboxItemTags {
     const val NAME = "inbox-item-name"
+    const val NOTE = "inbox-item-note"
+    const val VALUE = "inbox-item-value"
+    const val KEEP = "inbox-item-keep"
     const val ACCEPT = "inbox-item-accept"
     const val DISMISS = "inbox-item-dismiss"
 
@@ -173,7 +193,6 @@ private fun DismissButton(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SaveProposal(
     action: InboxActionRow,
@@ -185,6 +204,7 @@ private fun SaveProposal(
     onDismiss: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val locale = LocalConfiguration.current.locales[0]
     val save = remember(action.payload) { InboxItemPayloads.save(action.payload) }
@@ -194,70 +214,243 @@ private fun SaveProposal(
         return
     }
     var name by rememberSaveable(action.id) { mutableStateOf(save.title.orEmpty()) }
+    var note by rememberSaveable(action.id) { mutableStateOf(save.note.orEmpty()) }
     var showAll by rememberSaveable(action.id) { mutableStateOf(false) }
-    var places by remember(action.id) { mutableStateOf<List<DestinationContainer>>(emptyList()) }
-    LaunchedEffect(host, action.id) {
-        val open = host.learnedPlaces().filter { it.editable && !it.archived && it.kind in PLACE_KINDS }
-        // Where the capture was started comes first, only if it can still be added to (§19.4).
-        places = open.sortedBy { if (it.id.lowercase() == row.originId) 0 else 1 }
-    }
+    var model by remember(action.id) { mutableStateOf<InboxSaveModel?>(null) }
+    LaunchedEffect(host, action.id) { model = host.saveModel(action) }
+    val read = remember(action.payload) { ItemFacts.read(save.facts.toString()) }
+    val proposed = (read as? ItemFacts.Reading.Facts)?.facts
+    // What the person changed; a part taken out is absent, a value retyped is theirs.
+    var edited by remember(action.id) { mutableStateOf(proposed) }
+    var editing by remember(action.id) { mutableStateOf<String?>(null) }
+
     if (save.title == null) Heading(stringResource(R.string.item_action_not_sure))
-    val label = stringResource(R.string.item_action_name)
+    TextBox(stringResource(R.string.item_action_name), name, InboxItemTags.NAME) { name = it }
+    TextBox(stringResource(R.string.item_action_note), note, InboxItemTags.NOTE) { note = it }
+    if (read == ItemFacts.Reading.Newer) Note(stringResource(DesignR.string.details_newer_version))
+    val yes = stringResource(DesignR.string.details_yes)
+    val no = stringResource(DesignR.string.details_no)
+    val currency = host.currency()
+    edited?.let { facts ->
+        for (words in detailWords(facts, locale)) {
+            EditableDetail(
+                words,
+                open = editing == words.part,
+                canRetype = words.part.startsWith("fields:"),
+                onOpen = { editing = if (editing == words.part) null else words.part },
+                onRemove = {
+                    edited = facts.remove(words.part)
+                    editing = null
+                },
+                onRetype = { text ->
+                    retyped(facts, words.part, text, detailWriting(locale, currency, yes, no), locale)?.let { edited = it }
+                    editing = null
+                },
+            )
+        }
+    }
+
+    val places = model?.places.orEmpty().sortedBy { if (it.id.lowercase() == row.originId) 0 else 1 }
+    val keptName = stringResource(R.string.item_action_kept)
+
+    fun choose(
+        destination: Destination,
+        isPlan: Boolean,
+    ) {
+        val title = name.trim()
+        if (!canChoose || ui.working || title.isEmpty()) return
+        scope.launch {
+            ui.working = true
+            host.setHomes(action, InboxHomes(currency, homesForNew(edited, currency, context, isPlan), keptName))
+            val changed = edited.takeIf { it != proposed }
+            finish(host.choose(action, destination, null, corrected(action.payload, save, title, note.trim(), changed)))
+            ui.working = false
+        }
+    }
+
+    Heading(stringResource(R.string.item_action_save_to))
+    if (name.isBlank()) BasicText(stringResource(R.string.item_action_name_first), style = appText(13f, colors.textSecondary))
+    val suggested = model?.suggestions.orEmpty()
+    for (suggestion in suggested) {
+        val place = places.firstOrNull { it.id == suggestion.id } ?: continue
+        PlaceRow(place.name, why(context, suggestion), InboxItemTags.place(place.id)) {
+            choose(suggestion.destination, place.kind == "trip")
+        }
+    }
+    val others = places.filter { place -> suggested.none { it.id == place.id } }
+    if (showAll || suggested.isEmpty()) {
+        for (place in if (showAll) others else others.take(PLACES_SHOWN)) {
+            PlaceRow(place.name, null, InboxItemTags.place(place.id)) { choose(Destination(false, place.kind, place.id), place.kind == "trip") }
+        }
+    }
+    if (!showAll && (others.size > PLACES_SHOWN || (suggested.isNotEmpty() && others.isNotEmpty()))) {
+        PillChip(stringResource(R.string.item_action_more), { showAll = true }, Modifier.heightIn(min = MinTouch))
+    }
+    PlaceRow(keptName, stringResource(R.string.item_action_kept_why), InboxItemTags.KEEP) { choose(Destination(false, "keep", null), false) }
+    DismissButton(action, ui, onDismiss)
+}
+
+@Composable
+private fun TextBox(
+    label: String,
+    value: String,
+    tag: String,
+    onChange: (String) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         BasicText(label, style = appText(13f, colors.textSecondary))
         BasicTextField(
-            name,
-            { name = it },
+            value,
+            onChange,
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = MinTouch)
                 .background(colors.field, RoundedCornerShape(ClearlistTheme.tokens.metrics.fieldRadius))
-                .testTag(InboxItemTags.NAME)
+                .testTag(tag)
                 .semantics { contentDescription = label }
                 .padding(12.dp),
             textStyle = appText(17f, colors.text),
             cursorBrush = SolidColor(colors.accent),
         )
     }
-    save.note?.let { BasicText(it, style = appText(15f, colors.text)) }
-    when (val facts = ItemFacts.read(JsonObject(save.facts - "source").toString())) {
-        is ItemFacts.Reading.Facts -> for (words in detailWords(facts.facts, locale)) Words(words)
-        ItemFacts.Reading.Newer -> Note(stringResource(DesignR.string.details_newer_version))
-        else -> Unit
-    }
-    Heading(stringResource(R.string.item_action_save_to))
-    if (name.isBlank()) BasicText(stringResource(R.string.item_action_name_first), style = appText(13f, colors.textSecondary))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (place in if (showAll) places else places.take(PLACES_SHOWN)) {
-            PillChip(place.name, {
-                val title = name.trim()
-                if (canChoose && !ui.working && title.isNotEmpty()) {
-                    scope.launch {
-                        ui.working = true
-                        finish(host.choose(action, Destination(false, place.kind, place.id), null, renamed(action.payload, save.title, title)))
-                        ui.working = false
-                    }
-                }
-            }, Modifier.heightIn(min = MinTouch).testTag(InboxItemTags.place(place.id)))
-        }
-        if (!showAll && places.size > PLACES_SHOWN) {
-            PillChip(stringResource(R.string.item_action_more), { showAll = true }, Modifier.heightIn(min = MinTouch))
-        }
-    }
-    DismissButton(action, ui, onDismiss)
 }
 
-private val PLACE_KINDS = setOf("list", "project", "trip")
-
-/** The correction to send: null when the name is the one proposed. */
-internal fun renamed(
-    payload: JsonElement,
-    proposed: String?,
+/** A place to save to, with why it is offered. */
+@Composable
+private fun PlaceRow(
     name: String,
+    why: String?,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = MinTouch)
+            .testTag(tag)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol("plus", 15f, colors.accent)
+        Column(Modifier.weight(1f)) {
+            BasicText(name, style = appText(16f, colors.text))
+            why?.let { BasicText(it, style = appText(12f, colors.textSecondary)) }
+        }
+    }
+}
+
+private fun why(
+    context: Context,
+    suggestion: DestinationSuggestion,
+): String =
+    when (suggestion.reason) {
+        "startedHere" -> context.getString(R.string.item_reason_started)
+        "rule" -> context.getString(R.string.item_reason_rule)
+        "related" -> context.getString(R.string.item_reason_related)
+        "purpose" -> context.getString(R.string.item_reason_purpose, suggestion.words.orEmpty().joinToString(", "))
+        "learned" ->
+            if (suggestion.by == "what" || suggestion.by == "concept") {
+                context.getString(R.string.item_reason_learned, (suggestion.count ?: DestinationLearning.THRESHOLD).toString())
+            } else {
+                InboxDestinationText.reason(context, InboxReason.Suggestion(suggestion, null))
+            }
+        else -> InboxDestinationText.reason(context, InboxReason.Suggestion(suggestion, null))
+    }
+
+@Composable
+private fun EditableDetail(
+    words: DetailWords,
+    open: Boolean,
+    canRetype: Boolean,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
+    onRetype: (String) -> Unit,
+) {
+    val edit = stringResource(R.string.item_action_edit)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = edit, onClick = onOpen)) { Words(words) }
+        if (open) {
+            var text by remember(words.part) { mutableStateOf(words.value) }
+            if (canRetype) TextBox(words.label, text, InboxItemTags.VALUE) { text = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canRetype) PillChip(stringResource(R.string.item_action_keep_value), { onRetype(text) }, Modifier.heightIn(min = MinTouch))
+                PillChip(stringResource(R.string.item_action_remove), onRemove, Modifier.heightIn(min = MinTouch))
+            }
+        }
+    }
+}
+
+/** [facts] with the field [part] holding what was typed, as the person's own; null when it can't be kept. */
+internal fun retyped(
+    facts: ItemFacts,
+    part: String,
+    text: String,
+    writing: ItemDetailsLayout.Writing,
+    locale: Locale,
+): ItemFacts? {
+    val field = facts.fields.firstOrNull { "fields:${it.id}" == part } ?: return null
+    val old = field.value
+    val money = (old as? ItemFacts.Value.Money)?.let { MinorUnitsText.parseExact(text.trim(), it.currency, locale) }
+    val value =
+        when {
+            money != null -> ItemFacts.Value.Money(money, old.currency, old.per)
+            old is ItemFacts.Value.Text -> ItemFacts.Value.Text(text.trim())
+            else -> ItemDetailsLayout.guessKind(text, writing)
+        } ?: return null
+    return facts.setField(field.label, value, field.id)
+}
+
+/** A new item's price and first link go in its own fields. */
+private fun homesForNew(
+    facts: ItemFacts?,
+    currency: String,
+    context: Context,
+    isPlan: Boolean,
+): List<InboxHome> {
+    if (facts == null) return emptyList()
+    val builtIns = ListItem().detailBuiltIns(builtInNames(context), currency, isPlan)
+    val fields =
+        facts.fields.mapNotNull { field ->
+            val placed = ItemDetailsLayout.place(field, builtIns)
+            val slot = placed.slot?.takeIf { placed.has == "nothing" && it != ItemDetailsLayout.Slot.NOTES } ?: return@mapNotNull null
+            InboxHome(field.id, "fields", slot.raw)
+        }
+    val link = facts.links.firstOrNull()?.let { InboxHome(it.id, "links", ItemDetailsLayout.Slot.LINK.raw) }
+    return (fields + listOfNotNull(link)).distinctBy { it.slot }
+}
+
+private fun builtInNames(context: Context) =
+    BuiltInNames(
+        price = context.getString(R.string.item_action_price),
+        link = context.getString(DesignR.string.details_link),
+        notes = context.getString(R.string.item_action_note),
+        place = context.getString(DesignR.string.details_place),
+    )
+
+/** The correction to send: null when nothing was changed. */
+internal fun corrected(
+    payload: JsonElement,
+    save: InboxItemSave,
+    name: String,
+    note: String,
+    facts: ItemFacts?,
 ): JsonElement? {
-    if (name == proposed) return null
+    if (name == save.title && note == save.note.orEmpty() && facts == null) return null
     val body = payload as? JsonObject ?: return null
-    return JsonObject(body + ("title" to JsonPrimitive(name)))
+    val out = body.toMutableMap()
+    out["title"] = JsonPrimitive(name)
+    if (note.isEmpty()) out.remove("note") else out["note"] = JsonPrimitive(note)
+    if (facts != null) {
+        val stored = facts.stored?.let { Json.parseToJsonElement(it) } as? JsonObject
+        val source = save.facts["source"]
+        if (stored != null) out["facts"] = JsonObject(if (source == null) stored else stored + ("source" to source))
+    }
+    return JsonObject(out)
 }
 
 /** `item.set_details` with only the accepted parts, every one with `old` (§19.6). */
@@ -270,7 +463,7 @@ internal fun acceptedDetails(
         body +
             (
                 "parts" to
-                    kotlinx.serialization.json.JsonArray(
+                    JsonArray(
                         accepted.map {
                             JsonObject(mapOf("part" to JsonPrimitive(it.part), "new" to it.new, "old" to (it.old ?: JsonNull)))
                         },
@@ -289,7 +482,7 @@ private fun partWords(
         JsonObject(
             mapOf(
                 "v" to JsonPrimitive(ItemFacts.VERSION),
-                part.part to if (part.isEntry) kotlinx.serialization.json.JsonArray(listOf(value)) else value,
+                part.part to if (part.isEntry) JsonArray(listOf(value)) else value,
             ),
         )
     val read = ItemFacts.read(facts.toString()) as? ItemFacts.Reading.Facts ?: return null
@@ -345,13 +538,26 @@ private fun DetailsProposal(
         DismissButton(action, ui, onDismiss)
         return
     }
+    val context = LocalContext.current
+    val currency = host.currency()
+    val builtIns = found.item?.detailBuiltIns(builtInNames(context), currency, found.isPlan).orEmpty()
+    val locale = LocalConfiguration.current.locales[0]
     val chosen = mutableListOf<InboxDetailPart>()
+    val homes = mutableListOf<InboxHome>()
     for (offer in offers) {
         val key = offer.part + ((offer.new as? JsonObject)?.get("id")?.toString() ?: "")
         // What would replace something is never chosen beforehand.
-        val on = picked[key] ?: (offer.old == null)
+        val own = ownPlaceOf(offer, builtIns)
+        // The item already says this in a place of its own.
+        if (own?.second == "same") continue
+        val current = own?.let { (slot, has) -> builtIns.firstOrNull { it.slot == slot && has == "differs" }?.value }
+        val on = picked[key] ?: (offer.old == null && current == null)
         val new = partWords(offer, offer.new) ?: continue
-        if (on) chosen += offer
+        if (on) {
+            chosen += offer
+            val entry = ((offer.new as? JsonObject)?.get("id") as? JsonPrimitive)?.content
+            if (own != null && entry != null) homes += InboxHome(entry, offer.part, own.first.raw, current?.toString())
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -366,6 +572,12 @@ private fun DetailsProposal(
                 BasicText(new.label, style = appText(13f, colors.textSecondary))
                 BasicText(stringResource(R.string.item_action_new, new.value), style = appText(15f, colors.text))
                 new.mark?.let { Mark(stringResource(it)) }
+                current?.let {
+                    val label = builtIns.first { place -> place.slot == own.first }.label
+                    val words = ItemFacts().setField(label, it)?.fields?.firstOrNull()?.let { field -> detailValue(field, locale) }.orEmpty()
+                    BasicText(stringResource(R.string.item_action_now, words), style = appText(15f, colors.text))
+                    BasicText(stringResource(R.string.item_action_yours), style = appText(12f, colors.textSecondary))
+                }
                 offer.old?.let { old ->
                     partWords(offer, old)?.let {
                         BasicText(stringResource(R.string.item_action_now, it.value), style = appText(15f, colors.text))
@@ -388,10 +600,34 @@ private fun DetailsProposal(
             scope.launch {
                 ui.working = true
                 val destination = Destination(false, "item", details.item.toString())
+                host.setHomes(action, InboxHomes(currency, homes.toList()))
                 finish(host.choose(action, destination, null, acceptedDetails(action.payload, chosen)))
                 ui.working = false
             }
         },
     )
     DismissButton(action, ui, onDismiss)
+}
+
+/** The item's own place for a proposed field or link, and what is in it (nothing, same or differs). */
+private fun ownPlaceOf(
+    offer: InboxDetailPart,
+    builtIns: List<ItemDetailsLayout.BuiltIn>,
+): Pair<ItemDetailsLayout.Slot, String>? {
+    val facts =
+        JsonObject(mapOf("v" to JsonPrimitive(ItemFacts.VERSION), offer.part to JsonArray(listOf(offer.new))))
+    val read = (ItemFacts.read(facts.toString()) as? ItemFacts.Reading.Facts)?.facts ?: return null
+    val field =
+        when (offer.part) {
+            "fields" -> read.fields.firstOrNull()
+            "links" ->
+                read.links.firstOrNull()?.let { link ->
+                    val label = builtIns.firstOrNull { it.slot == ItemDetailsLayout.Slot.LINK }?.label ?: return null
+                    ItemFacts().setField(label, ItemFacts.Value.Link(link.url))?.fields?.firstOrNull()
+                }
+            else -> null
+        } ?: return null
+    val placed = ItemDetailsLayout.place(field, builtIns)
+    val slot = placed.slot?.takeIf { it != ItemDetailsLayout.Slot.NOTES } ?: return null
+    return slot to placed.has
 }

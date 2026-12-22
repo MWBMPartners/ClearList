@@ -225,6 +225,7 @@ abstract class ItemDetailTestBase {
                 LinkImageFetcher(),
                 Clock.fixed(now, ZoneOffset.UTC),
                 DeviceZone { ZoneId.systemDefault() },
+                InMemoryPreferenceStore(),
             )
         }
         val viewModels = ViewModelStore()

@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.data.inbox.InboxHomes
+import com.mwbm.clearlist.core.data.inbox.InboxSaveModel
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationRule
@@ -215,6 +217,18 @@ public interface InboxHost {
 
     /** The web addresses this device read from codes (§19). */
     public fun codeLinks(): List<String> = emptyList()
+
+    /** Where an `item.save` might go, ranked with why. */
+    public suspend fun saveModel(action: InboxActionRow): InboxSaveModel? = null
+
+    /** What accepting will put in places the item has of its own. */
+    public fun setHomes(
+        action: InboxActionRow,
+        homes: InboxHomes,
+    ) {}
+
+    /** The currency set in Settings. */
+    public fun currency(): String = "GBP"
 
     public suspend fun giveUp(action: InboxActionRow): InboxChoiceOutcome = InboxChoiceOutcome.Done()
 

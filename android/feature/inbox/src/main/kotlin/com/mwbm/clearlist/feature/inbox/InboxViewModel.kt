@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptStore
+import com.mwbm.clearlist.core.data.inbox.InboxHomes
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxAppCapture
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
@@ -196,6 +197,15 @@ public class InboxViewModel
                 override suspend fun detailTarget(item: UUID) = store.detailTarget(item)
 
                 override fun codeLinks() = store.codeLinks()
+
+                override suspend fun saveModel(action: InboxActionRow) = store.saveModel(action)
+
+                override fun setHomes(
+                    action: InboxActionRow,
+                    homes: InboxHomes,
+                ) = store.setHomes(action, homes)
+
+                override fun currency() = settings[AppSetting.CURRENCY_CODE]
 
                 override fun dismissLearned() = store.dismissLearned()
 

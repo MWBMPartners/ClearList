@@ -1,6 +1,9 @@
 package com.mwbm.clearlist.core.data.inbox
 
 import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.featureslogic.MeaningLearning
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.CaptureMeaning
 import com.mwbm.clearlist.core.featureslogic.CalendarDraft
 import com.mwbm.clearlist.core.featureslogic.CivilDate
 import com.mwbm.clearlist.core.featureslogic.Destination
@@ -703,7 +706,7 @@ public class InboxStore(
             val kind = destination.kind
             var picked = inGroup
             // The device's own targets are checked first, so nothing is claimed for one that can't take the item.
-            if (kind != null && kind != "newTrip" && kind != "item") {
+            if (kind != null && kind != "newTrip" && kind != "item" && kind != "keep") {
                 val places = applier.places(account)
                 val target = places.target(destination, inGroup)
                 if (target is InboxPlaces.Target.Unavailable) return refused(InboxChoiceProblem.AskedAgain(target.reason))
@@ -760,7 +763,11 @@ public class InboxStore(
                 is InboxApplyOutcome.Applied -> if (outcome.created > 0) noteFiled(id)
                 else -> Unit
             }
-            if (!destination.calendar && !row.kind.startsWith("item.")) learn(row, destination, account)
+            if (row.kind.startsWith("item.")) {
+                noteItemChoice(row, destination, account)
+            } else if (!destination.calendar) {
+                learn(row, destination, account)
+            }
         }
         val drafts = if (destination.calendar) calendarDrafts(actions[id] ?: row) else emptyList()
         return finishChoice(account, InboxChoiceOutcome.Done(drafts))
@@ -1015,6 +1022,12 @@ public class InboxStore(
         account: String,
     ) {
         val choice = action.chosen ?: return
+        if (action.kind.startsWith("item.")) {
+            val meaning = meaningOf(action) ?: return
+            val meanings = InboxMeaningStore(applier.prefs, account)
+            meanings.state = MeaningLearning.undo(meanings.state, account, meaning, choice)
+            return
+        }
         val store = InboxLearningStore(applier.prefs, account)
         var state = DestinationLearning.undo(store.state, itemType(action), sender(action), choice)
         if (choice.calendar) {
@@ -1177,7 +1190,62 @@ public class InboxStore(
 
     /** The item `item.set_details` is for, as it is here now; null when it has gone. */
     public suspend fun detailTarget(item: UUID): InboxDetailTarget? =
-        applier.locate(item, scopeProvider())?.let { (list, found) -> InboxDetailTarget(found.name, found.factsJson, applier.canAdd(list)) }
+        applier.locate(item, scopeProvider())?.let { (list, found) ->
+            InboxDetailTarget(found.name, found.factsJson, applier.canAdd(list), found, list.isTripNode)
+        }
+
+    /** Where an `item.save` might go, ranked, each with why (§19.5). Nothing is chosen for the person. */
+    public suspend fun saveModel(action: InboxActionRow): InboxSaveModel? {
+        val account = action.accountScope.ifEmpty { scopeProvider() }
+        val save = InboxItemPayloads.save(action.payload) ?: return null
+        val places = applier.places(account)
+        val items = applier.allItems(account)
+        return saveModel(
+            save,
+            imports[action.importId]?.origin,
+            places.containers,
+            places.lists,
+            { items[it.key].orEmpty() },
+            account,
+            TripTime.localDate(clock(), zone()),
+            InboxLearningStore(applier.prefs, account).state,
+            InboxMeaningStore(applier.prefs, account).state,
+        )
+    }
+
+    /** What accepting will do beside `facts`; kept until the action is undone. */
+    public fun setHomes(
+        action: InboxActionRow,
+        homes: InboxHomes,
+    ) {
+        val id = Ids.parse(action.id) ?: return
+        InboxHomesStore(applier.prefs, scopeProvider()).set(id, homes)
+    }
+
+    private fun meaningOf(action: InboxActionRow): CaptureMeaning? {
+        val save = InboxItemPayloads.save(action.applyPayload) ?: InboxItemPayloads.save(action.payload) ?: return null
+        return CaptureMeaning.of(factsOf(JsonObject(save.facts - "source").toString()) ?: ItemFacts(), save.title)
+    }
+
+    /** What an accepted proposal leaves on this device: the capture's missing labels, and where things like it go. */
+    private fun noteItemChoice(
+        action: InboxActionRow,
+        choice: Destination,
+        account: String,
+    ) {
+        val save = InboxItemPayloads.save(action.payload)
+        val item = save?.itemId ?: InboxItemPayloads.details(action.payload)?.item ?: return
+        InboxMissing(applier.prefs, account).set(item, missingLabels(imports[action.importId]?.understanding, save?.facts))
+        val id = Ids.parse(action.id) ?: return
+        val journal = InboxChoiceJournal(applier.prefs, account)
+        // "Kept for later" says nothing about where things go.
+        if (save == null || choice.kind == "keep" || journal.entry(id)?.learned == true) return
+        val meaning = meaningOf(action) ?: return
+        val store = InboxMeaningStore(applier.prefs, account)
+        val today = CivilDate.day(TripTime.localDate(clock(), zone())) ?: return
+        store.state = MeaningLearning.record(store.state, account, meaning, choice, today)
+        journal.update(id) { it.copy(learned = true) }
+    }
 
     public fun codeLinks(): List<String> = outbox()?.codeLinks(scopeProvider()).orEmpty()
 

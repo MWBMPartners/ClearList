@@ -281,6 +281,8 @@ public data class InboxDetailTarget(
     val name: String,
     val facts: String?,
     val editable: Boolean,
+    val item: ListItem? = null,
+    val isPlan: Boolean = false,
 )
 
 internal suspend fun InboxApplier.locate(
@@ -298,7 +300,8 @@ internal suspend fun InboxApplier.locate(
 /** What Undo compares: an item changed since it was saved is kept. */
 private fun savedFingerprint(item: ListItem): String {
     val facts = (ItemFacts.read(item.factsJson) as? ItemFacts.Reading.Facts)?.facts?.stored ?: item.factsJson
-    return InboxFingerprint.make(listOf("saved", item.name, item.notes ?: "-", facts ?: "-"))
+    val own = listOf(item.estimatedPrice, item.costMinor, item.link).joinToString("|")
+    return InboxFingerprint.make(listOf("saved", item.name, item.notes ?: "-", facts ?: "-", own))
 }
 
 /** Writes a chosen `item.save` or `item.set_details`. */
@@ -307,8 +310,11 @@ internal suspend fun InboxApplier.writeItemAction(
     payload: JsonElement,
     into: () -> ClearList,
     account: String,
+    actionId: UUID,
 ): InboxApplier.Written {
     val written = InboxApplier.Written()
+    val records = InboxHomesStore(prefs, account)
+    val homes = records.of(actionId)
     if (kind == ITEM_SAVE_KIND) {
         val save = InboxItemPayloads.save(payload) ?: throw InboxChoiceRefusal("failed")
         val name = save.title ?: throw InboxChoiceRefusal("failed")
@@ -319,8 +325,8 @@ internal suspend fun InboxApplier.writeItemAction(
         }
         val codes = codeLinks()
         val added =
-            repository.addItems(into()) { _, existing ->
-                listOf(
+            repository.addItems(into()) { list, existing ->
+                val item =
                     ListItem(
                         id = save.itemId,
                         name = ServerBounds.text(name, ServerBounds.NAME_LENGTH),
@@ -328,8 +334,8 @@ internal suspend fun InboxApplier.writeItemAction(
                         factsJson = InboxDetailRules.savedFacts(save.facts, codes),
                         sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1,
                         createdAt = now(),
-                    ),
-                )
+                    )
+                listOf(homes?.let { item.movingHome(it, list.isTripNode) } ?: item)
             }
         for (item in added) {
             written.fingerprints[item.id.toString()] = savedFingerprint(item)
@@ -342,7 +348,12 @@ internal suspend fun InboxApplier.writeItemAction(
     if (!canAdd(list)) throw InboxChoiceRefusal("view_only")
     InboxDetailRules.apply(details.parts, item.factsJson) ?: throw InboxChoiceRefusal("failed")
     repository.editItem(list, item.id) { latest ->
-        InboxDetailRules.apply(details.parts, latest.factsJson)?.let { latest.copy(factsJson = it.text) } ?: latest
+        val stored = InboxDetailRules.apply(details.parts, latest.factsJson) ?: return@editItem latest
+        val added = latest.copy(factsJson = stored.text)
+        if (homes == null || homes.homes.isEmpty()) return@editItem added
+        val moved = added.movingHome(homes, list.isTripNode)
+        records.set(actionId, homes.copy(before = latest.values, after = moved.values))
+        moved
     }
     return written
 }
@@ -368,9 +379,16 @@ internal suspend fun InboxApplier.undoItemAction(
         val details = InboxItemPayloads.details(payload)
         val found = details?.let { locate(it.item, account) }
         if (details != null && found != null && canAdd(found.first)) {
+            val records = InboxHomesStore(prefs, account)
+            val record = records.of(actionId)
+            val before = record?.before
+            val after = record?.after
             repository.editItem(found.first, found.second.id) { latest ->
-                InboxDetailRules.undo(details.parts, latest.factsJson)?.let { latest.copy(factsJson = it.text) } ?: latest
+                // What went into the item's own places comes out again, then whatever is still in `facts`.
+                val restored = if (before != null && after != null) latest.restored(before, after) else latest
+                InboxDetailRules.undo(details.parts, restored.factsJson)?.let { restored.copy(factsJson = it.text) } ?: restored
             }
+            records.set(actionId, null)
         }
     }
     return InboxUndoReport(removed, kept)

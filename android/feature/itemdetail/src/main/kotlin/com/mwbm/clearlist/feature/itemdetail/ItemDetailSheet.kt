@@ -113,6 +113,8 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.mwbm.clearlist.core.data.detailBuiltIns
+import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -186,6 +188,7 @@ internal class ItemDetailActions(
     /** The detail editor's Save (V2 A12), with the app's names for the places it already has. */
     val saveDetail: (DetailDraft, Locale, BuiltInNames) -> Boolean = { _, _, _ -> false },
     val changeDetail: (String, DetailChange) -> Unit = { _, _ -> },
+    val undoDetail: () -> Unit = {},
 )
 
 /**
@@ -244,6 +247,7 @@ public fun ItemDetailSheet(
                 dismissed = viewModel::dismissed,
                 saveDetail = viewModel::saveDetail,
                 changeDetail = viewModel::changeDetail,
+                undoDetail = viewModel::undoDetail,
                 plan =
                     PlanActions(
                         setDay = viewModel::setPlanDay,
@@ -445,6 +449,7 @@ private fun ItemDetailContent(
                 save = { actions.saveDetail(it, locale, names) },
                 change = actions.changeDetail,
                 builtIn = item.detailBuiltIns(names, state.currencyCode, state.isPlan),
+                undo = actions.undoDetail,
             )
             if (!readOnly) SmartCapture(CaptureOrigin.of(item), Modifier.fillMaxWidth(), titled = true)
         }

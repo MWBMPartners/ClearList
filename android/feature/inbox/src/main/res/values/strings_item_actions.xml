@@ -35,4 +35,28 @@
     <string name="item_action_add">Add to Item</string>
     <!-- ViewsInboxItemRows.swift -->
     <string name="item_action_stale">The item has changed. Check the values again.</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_note">Note</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_price">Price</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_kept">Kept for later</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_kept_why">A private list for things with no other home</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_edit">Change</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_keep_value">Keep</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_action_remove">Remove</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_reason_started">You started here</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_reason_rule">Your rule</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_reason_related">It belongs with something here</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_reason_purpose">Fits: %1$s</string>
+    <!-- ViewsInboxItemRows.swift -->
+    <string name="item_reason_learned">Chosen for things like it, in a row: %1$s</string>
 </resources>

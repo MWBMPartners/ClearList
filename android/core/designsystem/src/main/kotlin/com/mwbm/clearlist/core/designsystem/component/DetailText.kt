@@ -16,6 +16,12 @@ import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import java.util.Currency
 import java.util.Locale
+import java.time.format.TextStyle
+import java.time.format.DateTimeFormatterBuilder
+import java.time.chrono.IsoChronology
+import java.time.Month
+import java.text.DecimalFormatSymbols
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 
 // The words and formats an item's details are shown with (ARCHITECTURE A12): money as money, a date with how far off it is.
 
@@ -204,3 +210,50 @@ public fun detailWords(
     for (link in facts.links) words += DetailWords("links:${link.id}", stringResource(R.string.details_link), link.url)
     return words
 }
+
+/** How this person writes: what [ItemDetailsLayout.guessKind] reads a typed value with (iOS `ItemDetailText.writing`). */
+public fun detailWriting(
+    locale: Locale,
+    currency: String,
+    yes: String,
+    no: String,
+): ItemDetailsLayout.Writing {
+    val currencies =
+        (CODES + currency).distinct().mapNotNull { code ->
+            val symbol = runCatching { Currency.getInstance(code).getSymbol(locale) }.getOrNull() ?: return@mapNotNull null
+            ItemDetailsLayout.Writing.Currency(code, listOfNotNull(symbol, BARE_SYMBOLS[code]).distinct(), MinorUnits.exponent(code))
+        }
+    val order =
+        DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.SHORT, null, IsoChronology.INSTANCE, locale)
+    val months =
+        Month.entries.map { month ->
+            listOf(TextStyle.FULL, TextStyle.SHORT, TextStyle.FULL_STANDALONE, TextStyle.SHORT_STANDALONE)
+                .map { month.getDisplayName(it, locale).replace(".", "") }
+                .distinct()
+        }
+    val separators = DecimalFormatSymbols.getInstance(locale)
+    return ItemDetailsLayout.Writing(
+        decimal = separators.decimalSeparator.toString(),
+        group = separators.groupingSeparator.toString(),
+        currency = currency,
+        currencies = currencies,
+        dateOrder = if (order.startsWith("y")) "ymd" else if (order.indexOf('d') < order.indexOf('M')) "dmy" else "mdy",
+        months = months,
+        joins = listOf("de", "of", "the"),
+        yes = listOf("yes", yes),
+        no = listOf("no", no),
+        notUnits = listOf("st", "nd", "rd", "th", "am", "pm"),
+    )
+}
+
+private val CODES =
+    listOf(
+        "GBP", "USD", "EUR", "JPY", "CHF", "CAD", "AUD", "NZD", "CNY", "INR", "SEK", "NOK", "DKK", "PLN", "ZAR", "BRL",
+        "MXN", "HKD", "SGD", "KRW", "AED", "THB", "TRY",
+    )
+
+private val BARE_SYMBOLS =
+    mapOf(
+        "GBP" to "£", "USD" to "$", "EUR" to "€", "JPY" to "¥", "CNY" to "¥", "INR" to "₹", "KRW" to "₩", "CAD" to "$",
+        "AUD" to "$", "NZD" to "$", "HKD" to "$", "SGD" to "$", "MXN" to "$",
+    )

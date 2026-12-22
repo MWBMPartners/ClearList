@@ -55,4 +55,10 @@
     <string name="details_notes_name">Notes</string>
     <!-- ViewsItemDetailsSection.swift -->
     <string name="details_due_name">Due</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_undo">Undo change</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_add_time">Add time</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_no_time">No time</string>
 </resources>
