@@ -22,7 +22,13 @@ nonisolated enum CivilDate {
         let bytes = Array(text.utf8)
         guard bytes.count == 10, bytes[4] == 45, bytes[7] == 45,
               let year = number(bytes[0..<4]), let month = number(bytes[5..<7]), let date = number(bytes[8..<10]),
-              (1900...2100).contains(year), (1...12).contains(month), date >= 1, date <= length(month, of: year)
+              (1900...2100).contains(year) else { return nil }
+        return day(year, month, date)
+    }
+
+    /// A real date in the years 1 to 9999; else nil.
+    static func day(_ year: Int, _ month: Int, _ date: Int) -> Int? {
+        guard (1...9999).contains(year), (1...12).contains(month), date >= 1, date <= length(month, of: year)
         else { return nil }
         let y = month <= 2 ? year - 1 : year
         let era = y / 400, yoe = y - era * 400
@@ -59,7 +65,7 @@ nonisolated enum CivilDate {
         return value
     }
 
-    private static func length(_ month: Int, of year: Int) -> Int {
+    static func length(_ month: Int, of year: Int) -> Int {
         if month == 2 { return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28 }
         return [4, 6, 9, 11].contains(month) ? 30 : 31
     }
@@ -333,7 +339,7 @@ nonisolated enum BookingShape {
             }
             // Each trip once, the first as given.
             if !seen.insert(trip.id).inserted { continue }
-            let places = (trip.places ?? []).map(words).filter { !$0.isEmpty }
+            let places = (trip.places ?? []).map { words($0) }.filter { !$0.isEmpty }
             let matches = places.contains { place in itemPlaces.contains { samePlace($0, place) } }
             read.append(Trip(id: trip.id, start: start, end: end, matches: matches, hasPlaces: !places.isEmpty))
         }
@@ -351,14 +357,14 @@ nonisolated enum BookingShape {
     }
 
     private static func placeWords(_ places: [ShapePlace?]) -> [String] {
-        places.flatMap { [$0?.name, $0?.city] }.compactMap { $0 }.map(words).filter { !$0.isEmpty }
+        places.flatMap { [$0?.name, $0?.city] }.compactMap { $0 }.map { words($0) }.filter { !$0.isEmpty }
     }
 
     /// Lower case with no accents, runs of anything but letters and digits as one space.
-    static func words(_ text: String) -> String {
+    static func words(_ text: String, limit: Int = maxTitle) -> String {
         var out = ""
         var gap = false
-        let head = String(String.UnicodeScalarView(text.unicodeScalars.prefix(maxTitle)))
+        let head = String(String.UnicodeScalarView(text.unicodeScalars.prefix(limit)))
         for scalar in head.decomposedStringWithCanonicalMapping.lowercased().unicodeScalars {
             switch scalar.properties.generalCategory {
             case .nonspacingMark, .spacingMark, .enclosingMark:
@@ -406,8 +412,8 @@ nonisolated enum BookingShape {
         )
     }
 
-    /// Text for a calendar field: no control or direction-override characters, single spaces, at most `maxTitle`.
-    static func clean(_ text: String?) -> String? {
+    /// Text for a calendar field: no control or direction-override characters, single spaces, at most `limit`.
+    static func clean(_ text: String?, limit: Int = maxTitle) -> String? {
         guard let text else { return nil }
         var out = String.UnicodeScalarView()
         var gap = false
@@ -419,14 +425,14 @@ nonisolated enum BookingShape {
                 continue
             }
             if gap && !out.isEmpty {
-                if count + 1 >= maxTitle { break }
+                if count + 1 >= limit { break }
                 out.append(" ")
                 count += 1
             }
             gap = false
             out.append(scalar)
             count += 1
-            if count >= maxTitle { break }
+            if count >= limit { break }
         }
         return out.isEmpty ? nil : String(out)
     }
