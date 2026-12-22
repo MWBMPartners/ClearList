@@ -64,7 +64,10 @@ export function savedBefore(title: string | null, facts: ItemFacts, saved: Saved
     // A name of one word is a heading as often as a name ("Rota"): then only where or when it is says it is the same one.
     const firm = meet(where, theirs) || meet(on, days(s.facts));
     const more = firm || (new Set(name).size > 1 && (meet(kind, theirKind) || meet(said, values(s.facts))));
-    const named = name.some((w) => !kind.includes(w)) && name.some((w) => !theirKind.includes(w)) && printed(facts) && printed(s.facts);
+    // Against both kinds together: "Gym membership renewal", a gym membership to one reading and a renewal notice to the
+    // other, says what kind of thing they are and no more. Then only where or when it is, or a detail of it, joins them.
+    const generic = name.every((w) => kind.includes(w) || theirKind.includes(w));
+    const named = (firm || !generic || meet(said, values(s.facts))) && name.some((w) => !kind.includes(w)) && name.some((w) => !theirKind.includes(w)) && printed(facts) && printed(s.facts);
     if (named && sameSet(name, words(s.title)) && more && !differs(facts, s.facts)) fits.push({ item: s.item, import: s.import, by: "name" });
   }
   const numbered = fits.filter((f) => f.by === "reference");

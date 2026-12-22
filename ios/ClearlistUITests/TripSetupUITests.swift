@@ -304,11 +304,11 @@ final class TripSetupUITests: XCTestCase {
 
     /// F8 §4 (docs/plans/designs/F8-suggestions-you-can-trust.md): a confirmed suggestion can be taken back for 5 s:
     /// "Paris confirmed." with Undo, which brings the greyed suggestion back, and Add waits again. The steps between the
-    /// confirmation and the Undo tap (a wait, a scroll, a screenshot) can outlast 5 s on a slow runner, so the window is 12 s
+    /// confirmation and the Undo tap (a wait, a scroll, a screenshot) can outlast 5 s on a slow runner, and outlasted 12, so the window is 30 s
     /// here (`StopDetailsSheet.undoSeconds`).
     @MainActor
     func testAConfirmedStopCanBeUndone() {
-        let app = launch(seedTrip: true, extra: ["-clearlist.uiTestUndoWindow", "12"])
+        let app = launch(seedTrip: true, extra: ["-clearlist.uiTestUndoWindow", "30"])
         openTrip(in: app)
         element(app, "trip-more").tap()
         let item = app.menuButton("trip-add-stay", title: "Add Stay…")
@@ -339,7 +339,7 @@ final class TripSetupUITests: XCTestCase {
         let again = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: add)
         XCTAssertEqual(XCTWaiter().wait(for: [again], timeout: 5), .completed)
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element(app, "stay-stop-undo"))
-        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 18), .completed, "Undo goes by itself")
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 45), .completed, "Undo goes by itself")
         XCTAssertTrue(add.isEnabled, "The confirmation stays")
     }
 

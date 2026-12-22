@@ -51,6 +51,12 @@ test("a title that only says what kind of thing it is names nothing, and a detai
   for (const [title, kind, theirs] of [["Shopping list", "shopping list", "handwritten shopping list"], ["Receipt", "till receipt", "receipt"], ["Voice memo", "voice memo", "memo"]]) {
     assert.deepEqual(fits(title, { type: kind }, saved(title, { type: theirs })), [], title);
   }
+  // Neither kind covers the name alone; the two together do, so it still names nothing. The same day or firm joins them.
+  const service = saved("Boiler service reminder", { type: "boiler service", fields: [text("From", "Copperkettle Heating")], dates: [on("2027-02-08")] });
+  const due = (more) => fits("Boiler service reminder", { type: "service reminder letter", ...more }, service).length;
+  assert.equal(due({ fields: [text("Business", "Larch & Flue")], dates: [on("2027-05-17")] }), 0, "another firm's, another day");
+  assert.equal(due({ fields: [text("Business", "Larch & Flue")], dates: [on("2027-02-08")] }), 1, "the same day");
+  assert.equal(due({ fields: [text("Business", "Copperkettle Heating")], dates: [on("2027-05-17")] }), 1, "the same firm, moved");
   // With a name of its own it is one thing, whatever kind each reading called it.
   assert.deepEqual(fits("Otter Lane shopping list", { type: "shopping list", ...A }, saved("Otter Lane shopping list", { type: "handwritten shopping list", ...B })).length, 1);
   // One word is a heading as often as a name: the same kind and a line in common aren't enough, the same day is.

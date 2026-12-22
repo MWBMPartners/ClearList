@@ -221,3 +221,15 @@ Worked out on 22 December 2026 from `cost.ts`'s prices and size estimates. **Not
 - **Not known until B1:** how well Haiku describes things, how long its answers are, and how often it names the right reader. The tests use made-up replies.
 
 Not counted: receipts and V1's trip AI (B19), maps, storage and tax outside the UK.
+
+## Prompt v8, a small trial (22 December 2026)
+
+Real Haiku through the test relay, 79 pictures, 7p, all marked with the same code.
+
+| Pictures | v7 | v8 |
+| --- | ---: | ---: |
+| 25 new, never looked at | 17 right | 19 right, none lost |
+| 27 tuning pictures v7 misread | 0 right | 11 right |
+| 27 tuning pictures v7 read right | 27 right | 26 right |
+
+The middle row flatters v8: those pictures were chosen because they had failed, and some would come right on any second reading. The first row is the fair one, and it is too small to prove a gain. v8 is kept because it fixes more than it loses. The answer sheet marks a year worked out from a printed weekday as wrong; the two such dates checked here were right by the calendar.

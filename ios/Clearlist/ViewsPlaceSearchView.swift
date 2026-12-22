@@ -16,6 +16,7 @@ struct PlaceSearchView: View {
 
     @State private var search: PlaceSearch
     @State private var started = false
+    @State private var searching = false
     /// F2 §4.2: an empty search opens with the keyboard up; one with a query shows its results with the keyboard down.
     @FocusState private var searchFocused: Bool
 
@@ -85,9 +86,9 @@ struct PlaceSearchView: View {
         .navigationTitle("Find a Place")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search for a place")
+        .searchable(text: $search.query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search for a place")
         #else
-        .searchable(text: $search.query, placement: .automatic, prompt: "Search for a place")
+        .searchable(text: $search.query, isPresented: $searching, placement: .automatic, prompt: "Search for a place")
         #endif
         .searchFocused($searchFocused)
         .accessibilityIdentifier("place-search-field")
@@ -113,7 +114,13 @@ struct PlaceSearchView: View {
 
     private func pick(_ suggestion: PlaceSearch.Suggestion) {
         Task {
-            if let place = await search.resolve(suggestion) { onPick(place) }
+            guard let place = await search.resolve(suggestion) else { return }
+            // End the search before the page goes: closed with it active, iOS can leave the search bar over the page
+            // underneath, in place of its Cancel and Add.
+            searchFocused = false
+            searching = false
+            await Task.yield()
+            onPick(place)
         }
     }
 }
