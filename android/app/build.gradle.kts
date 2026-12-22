@@ -262,6 +262,8 @@ dependencies {
     // The Lists tab's first screen, a list pushed over it, and the New List sheet.
     implementation(project(":feature:home"))
     implementation(project(":feature:listdetail"))
+    // Cooking and Cooking together (ClearList V2), drawn over the shell.
+    implementation(project(":feature:cooking"))
     implementation(project(":feature:trip"))
     // The barcode scanner's camera binding, which the app's tests replace.
     implementation(project(":feature:barcode"))

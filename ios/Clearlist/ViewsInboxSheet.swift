@@ -21,12 +21,12 @@ extension View {
     /// leaves dead to taps (iOS 27), so the bar's own badge is used there.
     @ViewBuilder
     func inboxCount(_ unresolved: Int, native: Bool) -> some View {
-        // The value goes last: the bar's own badge would otherwise read as "2 items".
-        let value = InboxSheetModel.buttonValue(unresolved: unresolved) ?? ""
         if native {
-            badge(unresolved).accessibilityValue(value).accessibilityIdentifier("inbox-button")
+            // The bar reads its badge itself ("2 items") and lets nothing replace that.
+            badge(unresolved).accessibilityIdentifier("inbox-button")
         } else {
-            accessibilityValue(value).accessibilityIdentifier("inbox-button")
+            accessibilityValue(InboxSheetModel.buttonValue(unresolved: unresolved) ?? "")
+                .accessibilityIdentifier("inbox-button")
                 .overlay(alignment: .topTrailing) { InboxBadge(count: unresolved) }
         }
     }

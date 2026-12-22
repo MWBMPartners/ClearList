@@ -1,0 +1,913 @@
+package com.mwbm.clearlist.core.database.inbox
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.inbox.InboxApplier
+import com.mwbm.clearlist.core.data.inbox.InboxChoiceJournal
+import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
+import com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem
+import com.mwbm.clearlist.core.data.inbox.InboxDetails
+import com.mwbm.clearlist.core.data.inbox.InboxLearningStore
+import com.mwbm.clearlist.core.data.inbox.InboxPayloads
+import com.mwbm.clearlist.core.data.inbox.InboxPlaces
+import com.mwbm.clearlist.core.data.inbox.InboxReason
+import com.mwbm.clearlist.core.data.inbox.InboxReasons
+import com.mwbm.clearlist.core.data.inbox.InboxStore
+import com.mwbm.clearlist.core.data.inbox.applyKind
+import com.mwbm.clearlist.core.data.inbox.handedBack
+import com.mwbm.clearlist.core.data.inbox.inApplyShape
+import com.mwbm.clearlist.core.data.inbox.places
+import com.mwbm.clearlist.core.data.inbox.plansPayload
+import com.mwbm.clearlist.core.data.inbox.takesDestination
+import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.GroupLayout
+import com.mwbm.clearlist.core.model.ProjectLayout
+import com.mwbm.clearlist.core.network.HttpResponse
+import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import com.mwbm.clearlist.core.network.inbox.InboxApi
+import com.mwbm.clearlist.core.network.inbox.InboxAutonomy
+import com.mwbm.clearlist.core.network.inbox.InboxStateReply
+import com.mwbm.clearlist.core.network.inbox.InboxTransport
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlin.io.path.createTempDirectory
+
+/**
+ * Choosing where a Smart Inbox item is saved (ClearList V2; API_CONTRACT §15): iOS `InboxDestinationTests`
+ * (ClearlistTests/InboxDestinationTests.swift), under the same names, against a fake of the choice RPCs, over an in-memory
+ * Room database. Nothing touches the network.
+ */
+@RunWith(AndroidJUnit4::class)
+class InboxDestinationTest {
+    private val phones = mutableListOf<InboxPhone>()
+    private val roots = mutableListOf<File>()
+
+    @After
+    fun close() {
+        phones.forEach { it.db.close() }
+        roots.forEach { it.deleteRecursively() }
+    }
+
+    /** The choice RPCs in memory: one item per action, with the states, claims and answers of §15. */
+    private class ChoiceServer : InboxTransport {
+        class Row(
+            val kind: String,
+            val payload: JsonObject,
+            val apply: JsonObject? = null,
+            val details: JsonObject? = null,
+        ) {
+            val id: UUID = UUID.randomUUID()
+            val importId: UUID = UUID.randomUUID()
+            var state = "proposed"
+            var version = 1
+            var claimDevice: UUID? = null
+            var destination: JsonObject? = null
+            var askedAgain: JsonObject? = null
+            var applied: JsonObject? = null
+            var outcome: String? = null
+            var undoId: UUID? = null
+        }
+
+        val rows = LinkedHashMap<String, Row>()
+        var destinationsOn = true
+        var missing = false
+        val calls = mutableListOf<Pair<String, JsonObject>>()
+        val failures = HashMap<String, Throwable>()
+        var onCall: (suspend (String) -> Unit)? = null
+        var levels = """[{"type":"travel","level":null,"can_file":true}]"""
+
+        fun count(name: String) = calls.count { it.first == name }
+
+        fun body(name: String): JsonObject? = calls.lastOrNull { it.first == name }?.second
+
+        fun add(
+            kind: String,
+            payload: JsonObject,
+            apply: JsonObject? = null,
+            details: JsonObject? = null,
+        ): Row = Row(kind, payload, apply, details).also { rows[it.id.toString()] = it }
+
+        private fun choseTrip(r: Row) = (r.destination?.get("kind") as? JsonPrimitive)?.contentOrNull in listOf("trip", "newTrip")
+
+        private fun action(r: Row): JsonObject =
+            obj(
+                "id" to text(r.id.toString()),
+                "import_id" to text(r.importId.toString()),
+                "kind" to text(r.kind),
+                "payload" to r.payload,
+                "state" to text(r.state),
+                "version" to number(r.version),
+                "claim_device" to (r.claimDevice?.let { text(it.toString()) } ?: JsonNull),
+                "applied_ids" to (r.applied ?: JsonNull),
+                // As the server: once a trip is chosen, what to file is the action's own kind (with the trip's id).
+                "apply" to (r.apply?.takeUnless { choseTrip(r) } ?: obj("kind" to text(r.kind), "payload" to r.payload)),
+                "undo_id" to (r.undoId?.let { text(it.toString()) } ?: JsonNull),
+                "destination" to
+                    (r.destination?.let { JsonObject(it + ("calendar_outcome" to (r.outcome?.let(::text) ?: JsonNull))) } ?: JsonNull),
+                "asked_again" to (r.askedAgain ?: JsonNull),
+                "new_field" to obj("x" to number(1)),
+            )
+
+        private fun item(r: Row): JsonObject =
+            obj(
+                "id" to text(r.importId.toString()),
+                "status" to text(mapOf("proposed" to "needs_review", "applying" to "ready", "applied" to "filed")[r.state] ?: r.state),
+                "kind" to text("text"),
+                "channel" to text("ios_share"),
+                "captured_at" to text("2026-12-18T09:30:00Z"),
+                "details" to (r.details ?: JsonNull),
+                "booking" to JsonNull,
+            )
+
+        private fun answer(r: Row) =
+            HttpResponse(200, obj("action" to action(r), "import" to item(r), "unresolved" to number(0)).toString())
+
+        private fun refuse(hint: String) = HttpResponse(400, obj("code" to text("P0001"), "hint" to text(hint)).toString())
+
+        private fun page(vararg extra: Pair<String, JsonElement>) =
+            HttpResponse(
+                200,
+                JsonObject(
+                    obj(
+                        "cursor" to text("1"),
+                        "more" to JsonPrimitive(false),
+                        "unresolved" to number(0),
+                        "counts" to obj(),
+                        "imports" to JsonArray(rows.values.map(::item)),
+                        "actions" to JsonArray(rows.values.map(::action)),
+                    ) + extra.toMap(),
+                ).toString(),
+            )
+
+        fun askAgain(
+            r: Row,
+            reason: String,
+        ) {
+            r.askedAgain = JsonObject(r.destination.orEmpty() + ("reason" to text(reason)))
+            r.destination = null
+            r.state = "proposed"
+            r.claimDevice = null
+            r.version += 1
+        }
+
+        override suspend fun rpc(
+            name: String,
+            body: JsonObject,
+        ): HttpResponse {
+            calls += name to body
+            onCall?.invoke(name)
+            failures.remove(name)?.let { throw it }
+
+            fun string(key: String) = (body[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+
+            val row = string("p_action")?.let { rows[it.lowercase()] }
+            val device = string("p_device")?.let(UUID::fromString)
+            val missingReply = HttpResponse(404, """{"code":"PGRST202"}""")
+            return when (name) {
+                "inbox_state_v2" ->
+                    if (missing) missingReply else page("v" to number(2), "destinations" to JsonPrimitive(destinationsOn))
+                "inbox_state" -> page()
+                "inbox_autonomy" -> HttpResponse(200, levels)
+                "inbox_choose" -> {
+                    if (row == null) return refuse("not_found")
+                    if (row.claimDevice == device && row.state in listOf("applying", "applied")) return answer(row)
+                    if (row.version != (body["p_version"] as JsonPrimitive).intOrNull) return refuse("stale_version")
+                    row.destination =
+                        JsonObject(
+                            body.getValue("p_destination").jsonObject +
+                                mapOf("shared" to JsonPrimitive(false), "checked" to JsonPrimitive(false)),
+                        )
+                    row.askedAgain = null
+                    row.state = "applying"
+                    row.claimDevice = device
+                    row.version += 1
+                    answer(row)
+                }
+                "inbox_resume" -> {
+                    if (row?.state != "applying") return refuse("not_chosen")
+                    row.claimDevice = device
+                    answer(row)
+                }
+                "inbox_release" -> {
+                    if (row == null) return refuse("not_found")
+                    askAgain(row, string("p_reason")!!)
+                    answer(row)
+                }
+                "inbox_ack_choice" -> {
+                    val destination = row?.destination ?: return refuse("not_chosen")
+                    val calendar = string("p_calendar")
+                    if (calendar == "cancelled" && destination["kind"].let { it == null || it is JsonNull }) {
+                        askAgain(row, "cancelled")
+                        return answer(row)
+                    }
+                    row.state = "applied"
+                    (body["p_applied"] as? JsonObject)?.let { row.applied = it }
+                    if (calendar != null) row.outcome = calendar
+                    row.claimDevice = null
+                    row.version += 1
+                    answer(row)
+                }
+                "inbox_undo" -> {
+                    if (row?.state != "applied") return refuse("invalid_state")
+                    row.state = "undone"
+                    row.undoId = UUID.randomUUID()
+                    row.version += 1
+                    answer(row)
+                }
+                else -> missingReply
+            }
+        }
+    }
+
+    private inner class Rig(
+        val scope: TestScope,
+    ) {
+        val phone = InboxPhone(scope).also { phones += it }
+        val server = ChoiceServer()
+        var v2 = true
+        private val cache = createTempDirectory("inbox-cache").toFile().also { roots += it }
+        lateinit var store: InboxStore
+        lateinit var applier: InboxApplier
+
+        init {
+            relaunch()
+        }
+
+        /** A new applier and store over the same data, as after the app is killed. */
+        fun relaunch() {
+            applier =
+                InboxApplier(
+                    InboxApi(server),
+                    { phone.account },
+                    { phone.device },
+                    phone.lists,
+                    phone.repository,
+                    phone.receipts,
+                    phone.recipes,
+                    phone.markers,
+                    phone.prefs,
+                    phone.bills,
+                    zone = { phone.zone },
+                    clock = { phone.now },
+                )
+            store =
+                InboxStore(
+                    InboxApi(server),
+                    { phone.account },
+                    applier,
+                    { null },
+                    cache,
+                    phone.prefs,
+                    destinations = { v2 },
+                    clock = { phone.now },
+                    zone = { phone.zone },
+                )
+        }
+
+        fun action(id: UUID): InboxActionRow =
+            store.state.value.rows
+                .flatMap { it.actions }
+                .first { it.id == id.toString() }
+
+        suspend fun list(
+            name: String,
+            shape: (ClearList) -> ClearList = { it },
+        ): ClearList {
+            val list = shape(ClearList(name = name, backupAccountScope = ALICE, createdAt = phone.now, updatedAt = phone.now))
+            phone.lists.insertList(list, emptyList())
+            return list
+        }
+
+        val learned get() = InboxLearningStore(phone.prefs, ALICE).state
+
+        suspend fun itemsOf(list: ClearList) = phone.itemsOf(list)
+
+        suspend fun items() = phone.allItems()
+    }
+
+    private class Concert {
+        val plan: UUID = UUID.randomUUID()
+        val trip: UUID = UUID.randomUUID()
+        private val booking =
+            obj(
+                "kind" to text("event"),
+                "title" to text("The Lanterns"),
+                "starts_at" to text("2027-03-12T19:30:00+00:00"),
+                "place" to text("Town Hall"),
+                "reference" to text("LN-204"),
+            )
+        val payload =
+            obj(
+                "new_ids" to obj("plans" to array(text(plan.toString())), "trip" to text(trip.toString())),
+                "new_trip" to obj("title" to text("Leeds")),
+                "plans" to array(booking),
+            )
+        val apply =
+            obj(
+                "kind" to text("event.create"),
+                "payload" to obj("new_ids" to obj("events" to array(text(plan.toString()))), "events" to array(booking)),
+            )
+        private val details =
+            Json
+                .parseToJsonElement(
+                    """
+                    {"type":"event","subtype":"concert","provider":"ticketmaster","provider_claimed":false,"colour":"new",
+                     "shape":{"input":{"type":"concert","title":"The Lanterns","start":{"date":"2027-03-12","time":"19:30","zone":"Europe/London"}},
+                              "result":{"decision":"event","reason":"shortItem","problems":[]}},
+                     "facts":[{"plan":"$plan","type":"concert","title":"The Lanterns","startDate":"2027-03-12","startTime":"19:30","startZone":"Europe/London"}]}
+                    """,
+                ).jsonObject
+
+        fun add(server: ChoiceServer): UUID = server.add("trip.add_plans", payload, apply, details).id
+    }
+
+    private fun place(
+        list: ClearList,
+        kind: String,
+        calendar: Boolean = false,
+    ) = Destination(calendar, kind, list.id.toString())
+
+    private fun key(id: UUID) = id.toString()
+
+    private fun done(outcome: InboxChoiceOutcome): InboxChoiceOutcome.Done = assertIs(outcome)
+
+    private fun askedAgain(reason: String) = InboxChoiceOutcome.Refused(InboxChoiceProblem.AskedAgain(reason))
+
+    // MARK: Reading
+
+    @Test
+    fun unknownTypesKindsAndFieldsDoNotBreakAPage() {
+        val json =
+            """
+            {"cursor":"9","more":false,"unresolved":1,"destinations":true,"v":2,"extra":[1],
+             "imports":[{"id":"11111111-0000-4000-8000-000000000001","status":"needs_review","details":{"type":"hologram","subtype":"zeppelin","shape":"oops","facts":[5,{"plan":"a","type":"x"}]}},
+                        {"id":"11111111-0000-4000-8000-000000000002","status":"filed","details":null}],
+             "actions":[{"id":"11111111-0000-4000-8000-0000000000a1","import_id":"11111111-0000-4000-8000-000000000001","kind":"trip.teleport",
+                         "payload":{},"state":"proposed","version":1,"destination":{"calendar":false,"kind":"hangar","id":null},"apply":"?"}]}
+            """
+        val reply = Json { ignoreUnknownKeys = true }.decodeFromString(InboxStateReply.serializer(), json)
+        assertTrue(reply.destinations)
+        assertEquals(2, reply.imports.size)
+        val details = assertNotNull(InboxDetails.of(reply.imports[0].details))
+        assertEquals("hologram", details.type)
+        assertNull(details.shapeInput)
+        assertEquals(1, details.facts.size)
+        assertNull(InboxDetails.of(reply.imports[1].details))
+        assertEquals("trip.teleport", reply.actions[0].applyKind)
+        assertFalse(reply.actions[0].takesDestination)
+    }
+
+    @Test
+    fun eventCreateReadsAsPlansAndACorrectionGoesBackAsEvents() {
+        val concert = Concert()
+        val row =
+            InboxActionRow(
+                id = UUID.randomUUID().toString(),
+                importId = UUID.randomUUID().toString(),
+                kind = "trip.add_plans",
+                state = "proposed",
+                version = 1,
+                apply = concert.apply,
+            )
+        val parsed = InboxPayloads.trip(row.plansPayload)
+        assertEquals(listOf(concert.plan), parsed.planIds)
+        assertNull(parsed.tripId)
+        assertEquals("The Lanterns", parsed.plans[0].title)
+        val corrected = row.inApplyShape(concert.payload).jsonObject
+        assertEquals(1, corrected.getValue("events").jsonArray.size)
+        assertNull(corrected["plans"])
+        assertNull(corrected["new_trip"])
+        assertTrue("events" in corrected.getValue("new_ids").jsonObject)
+        assertFalse("trip" in corrected.getValue("new_ids").jsonObject)
+    }
+
+    @Test
+    fun aServerWithoutTheCallFallsBackAndTheSwitchOffNeverAsks() =
+        runTest {
+            val rig = Rig(this)
+            rig.server.missing = true
+            Concert().add(rig.server)
+            rig.store.refresh()
+            rig.store.refresh()
+            assertEquals(1, rig.server.count("inbox_state_v2"))
+            assertEquals(2, rig.server.count("inbox_state"))
+            assertFalse(rig.store.state.value.canChoose)
+            assertEquals(1, rig.store.state.value.rows.size)
+
+            val off = Rig(this)
+            off.v2 = false
+            Concert().add(off.server)
+            off.store.refresh()
+            assertEquals(0, off.server.count("inbox_state_v2"))
+            assertEquals(0, off.server.count("inbox_autonomy"))
+            assertFalse(off.store.state.value.canChoose)
+        }
+
+    @Test
+    fun theServersFlagOffOffersNoChoosing() =
+        runTest {
+            val rig = Rig(this)
+            rig.server.destinationsOn = false
+            Concert().add(rig.server)
+            rig.store.refresh()
+            assertFalse(rig.store.state.value.canChoose)
+            assertEquals(0, rig.server.count("inbox_autonomy"))
+        }
+
+    // MARK: Suggestion
+
+    @Test
+    fun aShortEventSuggestsTheCalendarAndAnEarlierBookingsTripComesFirst() =
+        runTest {
+            val rig = Rig(this)
+            val concert = Concert()
+            val id = concert.add(rig.server)
+            rig.store.refresh()
+            var model = rig.store.choiceModel(rig.action(id))
+            assertEquals("dated", model.suggestion?.reason)
+            assertNull(model.suggestion?.kind)
+            assertTrue(model.suggestion!!.calendar && model.preselect)
+
+            rig.phone.makeTrip("Leeds", "Leeds", "2027-03-11", "2027-03-14") { it.copy(id = concert.trip) }
+            model = rig.store.choiceModel(rig.action(id))
+            assertEquals(key(concert.trip), model.suggestion?.id)
+            assertTrue(model.suggestion!!.calendar)
+        }
+
+    @Test
+    fun alwaysAskPreselectsNothing() =
+        runTest {
+            val rig = Rig(this)
+            rig.server.levels = """[{"type":"event","level":"ask","can_file":false}]"""
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            val model = rig.store.choiceModel(rig.action(id))
+            assertEquals("ask", rig.store.state.value.levels["event"])
+            assertNull(model.suggestion)
+            assertFalse(model.preselect)
+            assertTrue(model.suggestions.isNotEmpty())
+        }
+
+    @Test
+    fun theReasonShownIsTheFirstThatApplies() {
+        val learned = DestinationSuggestion(calendar = true, reason = "learned", count = 3, by = "sender")
+        val dated = DestinationSuggestion(calendar = true, reason = "dated")
+
+        fun match(origin: String) = obj("rule" to obj("origin" to text(origin)))
+
+        fun said(
+            match: JsonObject?,
+            suggestion: DestinationSuggestion,
+        ) = InboxReasons.one(match, "Rule", suggestion, null)
+
+        val rule = InboxReason.Rule("Rule")
+        assertEquals(rule, said(match("explicit"), learned))
+        assertEquals(InboxReason.Suggestion(learned, null), said(match("learned"), learned))
+        assertEquals(rule, said(match("learned"), dated))
+        assertEquals(InboxReason.Suggestion(dated, null), said(null, dated))
+    }
+
+    // MARK: Filing
+
+    @Test
+    fun aListGetsTheBookingWithItsDayAndTimeInTheNotes() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Days Out")
+            val concert = Concert()
+            val id = concert.add(rig.server)
+            rig.store.refresh()
+            val outcome = rig.store.choose(rig.action(id), place(list, "list"))
+            assertEquals(InboxChoiceOutcome.Done(), outcome)
+            val item = rig.itemsOf(list).single()
+            assertEquals(concert.plan, item.id)
+            assertEquals("The Lanterns", item.name)
+            assertTrue(item.notes, item.notes.orEmpty().contains("12 Mar 2027 at"))
+            assertEquals("LN-204", item.bookingRef)
+            val row = rig.server.rows.getValue(key(id))
+            assertEquals("applied", row.state)
+            assertEquals(setOf(key(concert.plan)), row.applied?.keys)
+            assertEquals("no trip was made on the side", 1, rig.phone.allLists().size)
+        }
+
+    @Test
+    fun aGroupTakesItsMostRecentListOrTheOnePicked() =
+        runTest {
+            val rig = Rig(this)
+            val group = rig.list("Home") { it.copy(layout = GroupLayout.GROUP) }
+            val old = rig.list("Old") { it.copy(groupId = group.id, updatedAt = it.updatedAt.minusSeconds(86_400)) }
+            val new = rig.list("New") { it.copy(groupId = group.id) }
+            val first = Concert()
+            val second = Concert()
+            val a = first.add(rig.server)
+            rig.store.refresh()
+            rig.store.choose(rig.action(a), place(group, "group"))
+            assertEquals(listOf(first.plan), rig.itemsOf(new).map { it.id })
+            val b = second.add(rig.server)
+            rig.store.refresh()
+            rig.store.choose(rig.action(b), place(group, "group"), inGroup = old.id)
+            assertEquals(listOf(second.plan), rig.itemsOf(old).map { it.id })
+        }
+
+    @Test
+    fun aProjectATripAndANewTripEachTakeThePlan() =
+        runTest {
+            val rig = Rig(this)
+            val project = rig.list("Party") { it.copy(layout = ProjectLayout.PROJECT) }
+            val trip = rig.phone.makeTrip("Leeds", "Leeds", "2027-03-11", "2027-03-14")
+            val concerts = listOf(Concert(), Concert(), Concert())
+            val ids = concerts.map { it.add(rig.server) }
+            rig.store.refresh()
+            rig.store.choose(rig.action(ids[0]), place(project, "project"))
+            assertEquals(listOf(concerts[0].plan), rig.itemsOf(project).map { it.id })
+            rig.store.choose(rig.action(ids[1]), place(trip, "trip"))
+            assertTrue(rig.itemsOf(trip).any { it.id == concerts[1].plan })
+            assertEquals(
+                "no trip id for an existing trip",
+                setOf(key(concerts[1].plan)),
+                rig.server.rows
+                    .getValue(key(ids[1]))
+                    .applied
+                    ?.keys,
+            )
+            rig.store.choose(rig.action(ids[2]), Destination(false, "newTrip"))
+            val made = rig.phone.allLists().single { it.id == concerts[2].trip }
+            assertEquals("Leeds", made.name)
+            assertTrue(rig.itemsOf(made).any { it.id == concerts[2].plan })
+            assertEquals(
+                setOf(key(concerts[2].trip), key(concerts[2].plan)),
+                rig.server.rows
+                    .getValue(key(ids[2]))
+                    .applied
+                    ?.keys,
+            )
+        }
+
+    @Test
+    fun theCalendarAloneFilesNothingUntilTheCalendarOpens() =
+        runTest {
+            val rig = Rig(this)
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            val draft = done(rig.store.choose(rig.action(id), Destination(true))).calendar.single()
+            assertEquals("The Lanterns", draft.title)
+            assertFalse(draft.allDay)
+            assertEquals("Europe/London", draft.startZone)
+            assertEquals("Town Hall", draft.location)
+            assertTrue(rig.items().isEmpty())
+            assertEquals(0, rig.server.count("inbox_ack_choice"))
+            assertTrue(rig.learned.entries.isEmpty())
+            rig.store.calendarFinished(key(id), opened = true)
+            val ack = rig.server.body("inbox_ack_choice")!!
+            // Android only ever knows that the calendar was opened.
+            assertEquals(JsonPrimitive("opened"), ack["p_calendar"])
+            assertTrue(ack["p_applied"].let { it == null || it is JsonNull })
+            assertTrue(rig.learned.entries.isNotEmpty())
+        }
+
+    @Test
+    fun cancellingTheCalendarAloneAsksAgain() =
+        runTest {
+            val rig = Rig(this)
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            rig.store.choose(rig.action(id), Destination(true))
+            rig.store.calendarFinished(key(id), opened = false)
+            assertEquals("proposed", rig.action(id).state)
+            assertEquals("cancelled", rig.action(id).handedBack?.reason)
+            assertTrue(rig.items().isEmpty())
+            assertTrue(rig.learned.entries.isEmpty())
+        }
+
+    @Test
+    fun theCalendarAndAListFileTheListFirstThenTellTheCalendar() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Days Out")
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            val drafts = done(rig.store.choose(rig.action(id), place(list, "list", calendar = true))).calendar
+            assertEquals(1, drafts.size)
+            assertEquals(1, rig.itemsOf(list).size)
+            assertTrue(
+                rig.server
+                    .body("inbox_ack_choice")
+                    ?.get("p_calendar")
+                    .let { it == null || it is JsonNull },
+            )
+            rig.store.calendarFinished(key(id), opened = false)
+            val row = rig.server.rows.getValue(key(id))
+            assertEquals("applied", row.state)
+            assertEquals("cancelled", row.outcome)
+            assertEquals(1, rig.itemsOf(list).size)
+        }
+
+    @Test
+    fun aBookingWithNoPrintedTimeIsAllDay() =
+        runTest {
+            val rig = Rig(this)
+            val plan = UUID.randomUUID()
+            val row =
+                rig.server.add(
+                    "trip.add_plans",
+                    obj(
+                        "new_ids" to obj("plans" to array(text(plan.toString()))),
+                        "plans" to array(obj("kind" to text("event"), "title" to text("Fete"), "start_date" to text("2027-06-05"))),
+                    ),
+                )
+            rig.store.refresh()
+            val draft = rig.store.calendarDrafts(rig.action(row.id)).single()
+            assertTrue(draft.allDay)
+            assertEquals("2027-06-05", draft.startDate)
+            assertEquals("2027-06-05", draft.lastDate)
+        }
+
+    @Test
+    fun linksAndShoppingGoWhereChosen() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Reading")
+            val item = UUID.randomUUID()
+            val milk = UUID.randomUUID()
+            val link =
+                rig.server.add(
+                    "list.add_link",
+                    obj(
+                        "new_ids" to obj("item" to text(item.toString())),
+                        "url" to text("https://example.com/a"),
+                        "title" to text("A page"),
+                    ),
+                )
+            val shop =
+                rig.server.add(
+                    "list.add_items",
+                    obj("new_ids" to obj("items" to array(text(milk.toString()))), "items" to array(obj("name" to text("Milk")))),
+                )
+            rig.store.refresh()
+            rig.store.choose(rig.action(link.id), place(list, "list"))
+            rig.store.choose(rig.action(shop.id), place(list, "list"))
+            assertEquals(setOf(item, milk), rig.itemsOf(list).map { it.id }.toSet())
+        }
+
+    // MARK: Refusals
+
+    @Test
+    fun aPlaceThatCannotTakeItSaysWhy() =
+        runTest {
+            val rig = Rig(this)
+            val archived = rig.list("Old") { it.copy(isArchived = true) }
+            val locked = rig.list("Locked")
+            val trip = rig.phone.makeTrip("Rome", null, "2027-03-01", "2027-03-02")
+            val theirs = rig.list("Theirs") { it.copy(backupAccountScope = BOB) }
+            val places =
+                InboxPlaces(rig.phone.allLists(), ALICE, { it.id != locked.id }, rig.phone.zone)
+
+            fun why(destination: Destination) = (places.target(destination) as? InboxPlaces.Target.Unavailable)?.reason
+
+            assertEquals("gone", why(Destination(false, "list", UUID.randomUUID().toString())))
+            assertEquals("gone", why(place(theirs, "list")))
+            assertEquals("archived", why(place(archived, "list")))
+            assertEquals("view_only", why(place(locked, "list")))
+            assertEquals("wrong_kind", why(place(trip, "list")))
+        }
+
+    @Test
+    fun aTargetThatWentAfterChoosingIsReleasedWithItsReason() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Days Out")
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            rig.server.onCall = { name ->
+                if (name == "inbox_choose") rig.phone.lists.edit(list.key) { saveList(it.copy(isArchived = true)) }
+            }
+            val outcome = rig.store.choose(rig.action(id), place(list, "list"))
+            assertEquals(JsonPrimitive("archived"), rig.server.body("inbox_release")?.get("p_reason"))
+            assertEquals(askedAgain("archived"), outcome)
+            assertTrue(rig.items().isEmpty())
+            assertEquals("archived", rig.action(id).handedBack?.reason)
+        }
+
+    @Test
+    fun aTargetAlreadyBadIsNeverClaimed() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Old") { it.copy(isArchived = true) }
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            val outcome = rig.store.choose(rig.action(id), place(list, "list"))
+            assertEquals(askedAgain("archived"), outcome)
+            assertEquals(0, rig.server.count("inbox_choose"))
+        }
+
+    // MARK: Exactly once
+
+    @Test
+    fun aDoubleTapChoosesOnce() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Days Out")
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            val action = rig.action(id)
+            rig.server.onCall = { yield() }
+            val first = async { rig.store.choose(action, place(list, "list")) }
+            val second = async { rig.store.choose(action, place(list, "list")) }
+            first.await()
+            second.await()
+            assertEquals(1, rig.server.count("inbox_choose"))
+            assertEquals(1, rig.itemsOf(list).size)
+        }
+
+    @Test
+    fun aKillBetweenFilingAndAcknowledgingFilesOnce() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Days Out")
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            rig.server.failures["inbox_ack_choice"] = IOException("offline")
+            rig.store.choose(rig.action(id), place(list, "list"))
+            assertEquals(1, rig.itemsOf(list).size)
+            assertEquals(
+                "applying",
+                rig.server.rows
+                    .getValue(key(id))
+                    .state,
+            )
+            rig.relaunch()
+            rig.store.refresh()
+            rig.store.refresh()
+            assertEquals(1, rig.itemsOf(list).size)
+            assertEquals(
+                "applied",
+                rig.server.rows
+                    .getValue(key(id))
+                    .state,
+            )
+            assertEquals(
+                1,
+                rig.server.rows
+                    .getValue(key(id))
+                    .applied
+                    ?.size,
+            )
+        }
+
+    @Test
+    fun aKillBetweenChoosingAndFilingFinishesOnTheNextRefresh() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Days Out")
+            val id = Concert().add(rig.server)
+            val row = rig.server.rows.getValue(key(id))
+            row.state = "applying"
+            row.claimDevice = rig.phone.device
+            row.destination = obj("calendar" to JsonPrimitive(false), "kind" to text("list"), "id" to text(list.id.toString()))
+            rig.store.refresh()
+            assertEquals(1, rig.server.count("inbox_resume"))
+            assertEquals(1, rig.itemsOf(list).size)
+            assertEquals("applied", row.state)
+            assertEquals(0, rig.server.count("inbox_claim_apply"))
+        }
+
+    @Test
+    fun aChosenActionNeverGoesDownTheOlderPath() =
+        runTest {
+            val rig = Rig(this)
+            rig.v2 = false
+            val id = Concert().add(rig.server)
+            val row = rig.server.rows.getValue(key(id))
+            row.state = "applying"
+            row.claimDevice = rig.phone.device
+            row.destination = obj("calendar" to JsonPrimitive(true), "kind" to JsonNull, "id" to JsonNull)
+            rig.store.refresh()
+            assertTrue(rig.items().isEmpty())
+            assertTrue(rig.phone.allLists().isEmpty())
+            assertEquals(0, rig.server.count("inbox_claim_apply"))
+            assertEquals(0, rig.server.count("inbox_ack_applied"))
+        }
+
+    /** The choice never reached the server, and the item was approved some other way: it is not left waiting for ever. */
+    @Test
+    fun aChoiceThatNeverLandedDoesNotHoldBackAnApprovedItem() =
+        runTest {
+            val rig = Rig(this)
+            val id = Concert().add(rig.server)
+            val journal = InboxChoiceJournal(rig.phone.prefs, ALICE)
+            journal.update(id) { it.copy(list = UUID.randomUUID().toString()) }
+            rig.server.rows
+                .getValue(key(id))
+                .state = "approved"
+            rig.store.refresh()
+            assertNull(journal.entry(id))
+            assertEquals(1, rig.server.count("inbox_claim_apply"))
+        }
+
+    @Test
+    fun aChoiceStillOwedToTheServerIsLeftToIt() =
+        runTest {
+            val rig = Rig(this)
+            val id = Concert().add(rig.server)
+            rig.server.failures["inbox_ack_choice"] = IOException("offline")
+            InboxChoiceJournal(rig.phone.prefs, ALICE).update(id) { it.copy(applied = emptyMap(), unsent = true) }
+            rig.server.rows
+                .getValue(key(id))
+                .state = "approved"
+            rig.store.refresh()
+            assertTrue(rig.items().isEmpty())
+            assertEquals(0, rig.server.count("inbox_claim_apply"))
+        }
+
+    @Test
+    fun anotherDevicesClaimIsRespected() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Days Out")
+            val id = Concert().add(rig.server)
+            val row = rig.server.rows.getValue(key(id))
+            row.state = "applying"
+            row.claimDevice = UUID.randomUUID()
+            row.destination = obj("calendar" to JsonPrimitive(false), "kind" to text("list"), "id" to text(list.id.toString()))
+            rig.store.refresh()
+            assertTrue(rig.items().isEmpty())
+            assertEquals(0, rig.server.count("inbox_resume"))
+            assertEquals(0, rig.server.count("inbox_ack_choice"))
+        }
+
+    @Test
+    fun anAccountThatChangesDuringTheChoiceFilesNothing() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Days Out")
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            val action = rig.action(id)
+            rig.server.onCall = { name -> if (name == "inbox_choose") rig.phone.account = BOB }
+            rig.store.choose(action, place(list, "list"))
+            assertTrue(rig.items().isEmpty())
+            assertEquals(0, rig.server.count("inbox_ack_choice"))
+            assertTrue(rig.learned.entries.isEmpty())
+        }
+
+    // MARK: Learning
+
+    @Test
+    fun threeChoicesAreSuggestedFirstAndUndoOrSignOutForgetThem() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Days Out")
+            var last = UUID.randomUUID()
+            repeat(3) {
+                last = Concert().add(rig.server)
+                rig.store.refresh()
+                rig.store.choose(rig.action(last), place(list, "list"))
+            }
+            val next = Concert().add(rig.server)
+            rig.store.refresh()
+
+            suspend fun suggested() = rig.store.choiceModel(rig.action(next)).suggestion
+            assertEquals("learned", suggested()?.reason)
+            assertEquals(list.id.toString(), suggested()?.id)
+            rig.store.undo(rig.action(last))
+            assertTrue(suggested()?.reason != "learned")
+            assertEquals("the undone item went", 2, rig.itemsOf(list).size)
+            rig.store.forget(ALICE)
+            assertTrue(rig.learned.entries.isEmpty())
+            assertTrue(InboxChoiceJournal(rig.phone.prefs, ALICE).actionIds.isEmpty())
+        }
+
+    @Test
+    fun levelsAreReadLeniently() =
+        runTest {
+            val server = ChoiceServer()
+            server.levels = """[{"type":"travel","level":"auto","can_file":true},{"level":"ask"},{"type":"new","level":null}]"""
+            assertEquals(
+                listOf(InboxAutonomy("travel", "auto", true), InboxAutonomy("new", null, false)),
+                InboxApi(server).autonomy(),
+            )
+        }
+}

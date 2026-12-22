@@ -65,6 +65,7 @@ import com.mwbm.clearlist.core.model.ProjectType
 import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.RecipeWire
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -454,8 +455,10 @@ private fun FieldRow(
 /** What Add Link offers. */
 public data class ProjectLinkChoices(
     val lists: List<ClearList> = emptyList(),
-    /** Recipes saved on this device, on a personal project only: a saved recipe has no row on the server to share. */
+    /** Recipes saved on this device. On a shared project one goes to the server first, and stays private until asked. */
     val recipes: List<Recipe> = emptyList(),
+    /** A shared project on a server that can't share recipes: it says so instead of offering them. */
+    val recipesUnavailable: Boolean = false,
 )
 
 /** Add Link (iOS `ProjectLinkSheet`, ViewsProjectLinkSheet.swift): a role, then a list, a trip or a recipe. */
@@ -464,7 +467,7 @@ public class ProjectLinkViewModel
     @AssistedInject
     constructor(
         @Assisted private val projectId: UUID,
-        store: ListStore,
+        private val store: ListStore,
         engine: SharedListSyncEngine,
         auth: AuthClient,
     ) : ViewModel() {
@@ -484,12 +487,23 @@ public class ProjectLinkViewModel
             failure.value = null
         }
 
+        /** The link of a recipe just added to a shared project, waiting for its author to say what members may read. */
+        private val asked = MutableStateFlow<UUID?>(null)
+        public val asking: StateFlow<UUID?> = asked.asStateFlow()
+
         public val choices: StateFlow<ProjectLinkChoices> =
-            combine(store.activeLists(scope), store.recipes(scope)) { all, recipes ->
+            combine(
+                store.activeLists(scope),
+                store.recipes(scope),
+                links.isUnavailable,
+                links.recipes.isUnavailable,
+            ) { all, recipes, noLinks, noRecipes ->
                 val project = all.firstOrNull { it.id == projectId }
+                val unavailable = project != null && links.isShared(project) && (noLinks || noRecipes)
                 ProjectLinkChoices(
                     all.filter { it.id != projectId && it.canBeProjectTarget && it.shareRole != ShareRole.REVOKED },
-                    if (project == null || links.isShared(project)) emptyList() else recipes,
+                    if (project == null || unavailable) emptyList() else recipes,
+                    unavailable && recipes.isNotEmpty(),
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ProjectLinkChoices())
 
@@ -503,7 +517,35 @@ public class ProjectLinkViewModel
             recipeId: UUID,
             role: ProjectRole,
             onDone: () -> Unit,
-        ): Unit = add(onDone) { links.addRecipe(recipeId, role, projectId) }
+        ): Unit =
+            add(onDone = { if (asked.value == null) onDone() }) {
+                val project = store.activeLists(scope).first().firstOrNull { it.id == projectId }
+                if (project != null && links.isShared(project)) {
+                    asked.value = links.linkRecipe(recipeId, projectId, role, serverOnly = true)
+                } else {
+                    links.addRecipe(recipeId, role, projectId)
+                }
+            }
+
+        /** What members may read. A failure leaves it private, which a meal or the project can change later. */
+        public fun answer(
+            share: RecipeWire.Share,
+            onDone: () -> Unit,
+        ) {
+            val link = asked.value ?: return
+            viewModelScope.launch {
+                if (share != RecipeWire.Share.NONE) {
+                    try {
+                        links.recipes.share(share, projectId, link)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                }
+                asked.value = null
+                onDone()
+            }
+        }
 
         private fun add(
             onDone: () -> Unit,
@@ -601,6 +643,13 @@ public fun ProjectLinkSheet(
                         "project-link-list-${list.name}",
                     ) { viewModel.addList(list.id, role, onDismiss) }
                 }
+                if (choices.recipesUnavailable) {
+                    BasicText(
+                        RecipeWire.message(RecipeWire.Refusal.Unavailable),
+                        Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                        style = appText(13f, formSecondaryText()),
+                    )
+                }
                 if (choices.recipes.isNotEmpty()) {
                     StyleSectionTitle(
                         stringResource(R.string.project_link_recipes),
@@ -619,6 +668,8 @@ public fun ProjectLinkSheet(
             }
         }
     }
+    val asking by viewModel.asking.collectAsStateWithLifecycle()
+    if (asking != null) ShareRecipeQuestion { viewModel.answer(it, onDismiss) }
 }
 
 @Composable

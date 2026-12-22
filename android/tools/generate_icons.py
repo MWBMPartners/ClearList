@@ -31,6 +31,7 @@ MATERIAL_SYMBOLS_VERSION = "0.48.2"
 # library_books, call_split; checklist's mirror image is Material's checklist_rtl). Carts, clocks, charts and
 # up-and-down arrows stay as drawn. RightToLeftComponentsTest checks this list.
 MIRRORED = {
+    "chevron.backward",
     "chevron.forward",
     "chevron.right",
     "chevron.left",
@@ -62,6 +63,7 @@ MIRROR_AFTER = '    android:height="24dp"\n'
 SYMBOLS = {
     "airplane": "flight",
     "alarm": "alarm",
+    "applewatch": "watch",
     "archivebox": "archive",
     "arrow.down": "arrow_downward",
     "arrow.down.app": "mobile_arrow_down",
@@ -103,7 +105,7 @@ SYMBOLS = {
     "birthday.cake": "cake",
     "bolt.fill": "bolt:fill",
     "book": "menu_book",
-    "book.closed": "book",
+    "book.closed": "book_2",
     "books.vertical": "library_books",
     "briefcase": "work",
     "bus.fill": "directions_bus:fill",
@@ -139,6 +141,7 @@ SYMBOLS = {
     "checkmark.icloud.fill": "cloud_done:fill",
     "checkmark.seal.fill": "verified:fill",
     "checkmark.square": "check_box",
+    "chevron.backward": "chevron_left",
     "chevron.down": "keyboard_arrow_down",
     "chevron.forward": "chevron_right",
     "chevron.left": "chevron_left",
@@ -319,6 +322,7 @@ SYMBOLS = {
     "tray": "inbox",
     "clock.badge.exclamationmark": "pending_actions",
     "checkmark.seal": "verified",
+    "checkmark.square.fill": "check_box:fill",
     "moon.zzz": "bedtime",
     "questionmark.circle": "help",
     "slider.horizontal.below.rectangle": "display_settings",
@@ -352,9 +356,12 @@ SYMBOLS = {
     "cloud.sun.fill": "partly_cloudy_day:fill",
     "cloud.sun.rain.fill": "weather_mix:fill",
     "drop.fill": "water_drop:fill",
+    "heart.fill": "favorite:fill",
     "hurricane": "cyclone",
+    "minus": "remove",
     "moon.stars.fill": "bedtime:fill",
     "smoke.fill": "blur_on:fill",
+    "square": "check_box_outline_blank",
     "sun.dust.fill": "grain:fill",
     "sun.haze.fill": "mist:fill",
     "sun.max.fill": "sunny:fill",
@@ -369,9 +376,6 @@ SYMBOLS = {
 
 # Drawn by something other than this design system, with the reason (kept in the Kotlin table too).
 NOT_DRAWN = {
-    "applewatch": "Share ▸ Code for a Watch (ViewsShareListSheet.swift): Android's row is its text (OWNER REVIEW)",
-    "checkmark.square.fill": "Multi-select box in the Trip AI sheet and the Live Activity rows; Android draws its own marks",
-    "square": "The unticked box beside checkmark.square.fill (see there)",
     "apple.logo": "Sign in with Apple, its only use on iOS, is iPhone-only: Android signs in with Google only (2026-11-06)",
     # The iPhone Duo's half-folded layouts and the outer display's vertical bars (FoldArrangement, BarButton), which
     # Android doesn't have.

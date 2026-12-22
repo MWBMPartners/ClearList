@@ -11,10 +11,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
@@ -54,6 +56,8 @@ public data class InboxImportRow(
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
     val original: JsonElement? = null,
+    /** From `inbox_state_v2` only (API_CONTRACT §15.1), kept as sent so an unknown field or word can't break a page. */
+    val details: JsonElement? = null,
 )
 
 /** An action as `inbox_state` and the writers shape it. */
@@ -77,6 +81,11 @@ public data class InboxActionRow(
     @SerialName("undone_at") val undoneAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
+    /** From `inbox_state_v2` and the choice writers only (API_CONTRACT §15.1), kept as sent. */
+    val apply: JsonElement? = null,
+    val destination: JsonElement? = null,
+    @SerialName("asked_again") val askedAgain: JsonElement? = null,
+    val undo: JsonElement? = null,
     /**
      * The account whose session fetched this row (iOS `InboxActionRow.accountScope`): stamped by the store, never on the wire. The
      * applier acts only on rows of the signed-in account.
@@ -96,6 +105,8 @@ public data class InboxStateReply(
     val imports: List<InboxImportRow> = emptyList(),
     val actions: List<InboxActionRow> = emptyList(),
     @SerialName("server_time") val serverTime: String? = null,
+    /** `inbox_state_v2` only: whether choosing a destination is available to this person now. */
+    val destinations: Boolean = false,
 )
 
 /** What decide, claim, ack and undo answer. */
@@ -104,6 +115,14 @@ public data class InboxActionReply(
     val action: InboxActionRow,
     @SerialName("import") val import: InboxImportRow? = null,
     val unresolved: Int? = null,
+)
+
+/** How much ClearList does with one type of item (API_CONTRACT §15.5). A level is a limit, not a switch. */
+public data class InboxAutonomy(
+    val type: String,
+    /** null (not set), `ask`, `suggest` or `auto`. */
+    val level: String?,
+    val canFile: Boolean,
 )
 
 /** What `inbox_register_capture_key` answers; [token] is the `X-ClearList-Capture` header value. */
@@ -132,6 +151,11 @@ public sealed class InboxApiError(
         INVALID_STATE("invalid_state"),
         INVALID_PAYLOAD("invalid_payload"),
         INVALID_REQUEST("invalid_request"),
+
+        /** Choosing a destination (API_CONTRACT §15.6). */
+        UNAVAILABLE("unavailable"),
+        DESTINATION_UNAVAILABLE("destination_unavailable"),
+        NOT_CHOSEN("not_chosen"),
         ACCOUNT_UNAVAILABLE("account_unavailable"),
         RATE_LIMITED("rate_limited"),
         UNKNOWN("unknown"),
@@ -249,14 +273,20 @@ public class InboxApi(
                 throw InboxApiError.from(e)
             }
         if (answer.status !in 200..299) throw InboxApiError.from(answer.status, answer.body)
-        return try {
-            WIRE.decodeFromString(reply, answer.body)
+        return decoded(reply, answer.body)
+    }
+
+    private fun <T> decoded(
+        reply: kotlinx.serialization.DeserializationStrategy<T>,
+        body: String,
+    ): T =
+        try {
+            WIRE.decodeFromString(reply, body)
         } catch (_: kotlinx.serialization.SerializationException) {
             throw InboxApiError.Malformed
         } catch (_: IllegalArgumentException) {
             throw InboxApiError.Malformed
         }
-    }
 
     /** `inbox_state`: the changes after [cursor] (null for all), at most [limit] (1 to 200) imports and actions together. */
     public suspend fun state(
@@ -271,6 +301,140 @@ public class InboxApi(
             },
             InboxStateReply.serializer(),
         )
+
+    // Choosing where an item is saved (API_CONTRACT §15; iOS ServicesInboxDestinationAPI.swift).
+
+    /** `inbox_state_v2`; null from a server without it (`404 PGRST202`), which means use [state]. */
+    public suspend fun stateV2(
+        since: String?,
+        limit: Int = 100,
+    ): InboxStateReply? {
+        val body =
+            buildJsonObject {
+                put("p_limit", limit.coerceIn(1, 200))
+                put("p_contract", CHOICE_CONTRACT)
+                if (since != null) put("p_since", since)
+            }
+        val answer =
+            try {
+                transport.rpc("inbox_state_v2", body)
+            } catch (e: Throwable) {
+                throw InboxApiError.from(e)
+            }
+        if (answer.status == 404 && isMissingFunction(answer.body)) return null
+        if (answer.status !in 200..299) throw InboxApiError.from(answer.status, answer.body)
+        return decoded(InboxStateReply.serializer(), answer.body)
+    }
+
+    /** `inbox_choose`: the calendar, one place in ClearList, or both. Never queued. */
+    public suspend fun choose(
+        action: UUID,
+        version: Int,
+        device: UUID,
+        calendar: Boolean,
+        kind: String?,
+        id: String?,
+        payload: JsonElement? = null,
+    ): InboxActionReply =
+        call(
+            "inbox_choose",
+            buildJsonObject {
+                put("p_action", Ids.wire(action))
+                put("p_version", version)
+                put("p_device", Ids.wire(device))
+                put(
+                    "p_destination",
+                    buildJsonObject {
+                        put("calendar", calendar)
+                        put("kind", kind)
+                        put("id", id)
+                    },
+                )
+                if (payload != null) put("p_payload", payload)
+            },
+            InboxActionReply.serializer(),
+        )
+
+    public suspend fun resume(
+        action: UUID,
+        device: UUID,
+    ): InboxActionReply =
+        call(
+            "inbox_resume",
+            buildJsonObject {
+                put("p_action", Ids.wire(action))
+                put("p_device", Ids.wire(device))
+            },
+            InboxActionReply.serializer(),
+        )
+
+    public suspend fun release(
+        action: UUID,
+        device: UUID,
+        reason: String,
+    ): InboxActionReply =
+        call(
+            "inbox_release",
+            buildJsonObject {
+                put("p_action", Ids.wire(action))
+                put("p_device", Ids.wire(device))
+                put("p_reason", reason)
+            },
+            InboxActionReply.serializer(),
+        )
+
+    /** `inbox_ack_choice`: the records filed, and what is known of the calendar (`opened` or `cancelled` on Android). */
+    public suspend fun ackChoice(
+        action: UUID,
+        device: UUID,
+        applied: Map<String, String>?,
+        calendar: String?,
+    ): InboxActionReply =
+        call(
+            "inbox_ack_choice",
+            buildJsonObject {
+                put("p_action", Ids.wire(action))
+                put("p_device", Ids.wire(device))
+                if (applied != null) put("p_applied", JsonObject(applied.mapValues { JsonPrimitive(it.value) }))
+                if (calendar != null) put("p_calendar", calendar)
+            },
+            InboxActionReply.serializer(),
+        )
+
+    /** `inbox_autonomy`: the level of each item type. */
+    public suspend fun autonomy(): List<InboxAutonomy> = levels(call("inbox_autonomy", JsonObject(emptyMap()), JsonElement.serializer()))
+
+    /** `inbox_set_autonomy`; a null [level] resets the type. */
+    public suspend fun setAutonomy(
+        type: String,
+        level: String?,
+    ): List<InboxAutonomy> =
+        levels(
+            call(
+                "inbox_set_autonomy",
+                buildJsonObject {
+                    put("p_type", type)
+                    put("p_level", level)
+                },
+                JsonElement.serializer(),
+            ),
+        )
+
+    private fun levels(json: JsonElement): List<InboxAutonomy> =
+        (json as? JsonArray).orEmpty().mapNotNull { element ->
+            val row = element as? JsonObject ?: return@mapNotNull null
+            val type = (row["type"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@mapNotNull null
+            InboxAutonomy(
+                type,
+                (row["level"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+                (row["can_file"] as? JsonPrimitive)?.booleanOrNull == true,
+            )
+        }
+
+    private fun isMissingFunction(body: String): Boolean =
+        runCatching { (WIRE.parseToJsonElement(body) as? JsonObject)?.get("code") as? JsonPrimitive }
+            .getOrNull()
+            ?.contentOrNull == "PGRST202"
 
     public suspend fun decide(
         action: UUID,
@@ -353,6 +517,9 @@ public class InboxApi(
     public companion object {
         /** The `p_platform` of Android's keys (CONTRACT section 7). */
         public const val PLATFORM: String = "android"
+
+        /** The highest `inbox_state_v2` contract the app reads. */
+        public const val CHOICE_CONTRACT: Int = 2
 
         private val WIRE = Json { ignoreUnknownKeys = true }
     }

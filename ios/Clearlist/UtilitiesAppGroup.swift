@@ -362,6 +362,47 @@ enum ShareSeed {
 // MARK: - Now and next (holiday plan M9a)
 
 /// One upcoming plan for the Now and Next widget, pre-formatted by the app (the extension has no trip code).
+/// The cooking step in hand, for the Watch and the Live Activity (ClearList V2 G9): the step's text and its timer, and
+/// nothing else of the recipe. Words are OWNER REVIEW.
+nonisolated struct CookingGlance: Codable, Hashable, Sendable {
+    nonisolated enum Status: String, Codable, Sendable { case waiting, ready, running, paused }
+
+    var stepID: String
+    var text: String
+    /// "Step 3 of 8".
+    var number: Int
+    var total: Int
+    var status: Status
+    /// Seconds left when last worked out; nil for a step with no timer.
+    var remaining: Int?
+    /// While running.
+    var endsAt: Date?
+    /// The session is over by itself after this.
+    var expiresAt: Date
+    var canTap: Bool
+
+    var position: String { "Step \(number) of \(total)" }
+
+    func isTimeUp(at date: Date) -> Bool { status == .running && endsAt.map { $0 <= date } == true }
+
+    func statusText(at date: Date) -> String {
+        if isTimeUp(at: date) { return "Time's up. Check the food." }
+        switch status {
+        case .waiting: return "Waits for an earlier step"
+        case .ready: return "Can start"
+        case .running: return "Timer running"
+        case .paused: return "Paused"
+        }
+    }
+
+    /// "4:05", "1:02:00".
+    static func clock(_ seconds: Int) -> String {
+        let s = max(0, seconds)
+        let tail = String(format: "%02d", s % 60)
+        return s >= 3600 ? "\(s / 3600):\(String(format: "%02d", s / 60 % 60)):\(tail)" : "\(s / 60):\(tail)"
+    }
+}
+
 nonisolated struct NowNextEntry: Codable, Equatable {
     let tripID: String, tripName: String, tripEmoji: String, accentColorHex: String
     let stopID: String, day: String, planID: String, planName: String
@@ -1061,6 +1102,7 @@ nonisolated enum AppGroupService {
     /// The chosen app style's raw value. A device setting, so it is not scoped to an account and account
     /// removal leaves it alone (docs/widgets/DESIGN.md W2).
     private static let widgetStyleKey    = "clearlist.widgetStyle"
+    private static let cookingGlanceKey  = "clearlist.cookingGlance"
     private static let widgetGroupsKey   = "clearlist.widgetGroups"
     private static let widgetInboxKey    = "clearlist.widgetInbox"
     private static let widgetNoticesKey  = "clearlist.widgetNotices"
@@ -1072,7 +1114,8 @@ nonisolated enum AppGroupService {
     /// The scoped keys `removeAccountData` and `deactivateAccountScope` clear. `widgetStyle` is a device setting and
     /// stays (W2).
     private static let scopedSnapshotKeys = [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey,
-                                             tripNowNextKey, widgetGroupsKey, widgetInboxKey, widgetNoticesKey]
+                                             tripNowNextKey, widgetGroupsKey, widgetInboxKey, widgetNoticesKey,
+                                             cookingGlanceKey]
 
     // MARK: List sync (main app → shared store)
 
@@ -1230,6 +1273,23 @@ nonisolated enum AppGroupService {
 
     static func readNowNext() -> [NowNextEntry] {
         readSnapshot([NowNextEntry].self, key: tripNowNextKey) ?? []
+    }
+
+    // MARK: Cooking glance (main app → Watch)
+
+    /// nil removes it. Returns whether it changed.
+    @discardableResult
+    static func writeCookingGlance(_ glance: CookingGlance?, accountScope: String? = nil) -> Bool {
+        guard let glance else {
+            guard let defaults = sharedDefaults, defaults.data(forKey: cookingGlanceKey) != nil else { return false }
+            defaults.removeObject(forKey: cookingGlanceKey)
+            return true
+        }
+        return writeSnapshot(glance, key: cookingGlanceKey, accountScope: accountScope)
+    }
+
+    static func readCookingGlance() -> CookingGlance? {
+        readSnapshot(CookingGlance.self, key: cookingGlanceKey)
     }
 
     // MARK: Widget style mirror (main app → widgets, Live Activities, Watch)

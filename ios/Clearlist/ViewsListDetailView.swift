@@ -31,6 +31,8 @@ struct ListDetailView: View {
     @Environment(\.listsBesideList) private var isBesideLists
     @AppStorage(V2Flags.shellKey) private var v2Shell = false
     @State private var showInsights = false
+    /// V2: Ask ClearList with this list chosen.
+    @State private var ask = AskHome()
     /// The edge the system's bars stand on (iPhone Duo), nil across the top.
     @Environment(\.verticalBarEdge) private var verticalBarEdge
     /// The Lists/Analytics switch, for the rail while this list is beside Lists.
@@ -708,6 +710,9 @@ struct ListDetailView: View {
             ReceiptScannerView(targetList: list)
         }
         .sheet(isPresented: $showInsights) { InsightsSheet(section: .spending) }
+        .modifier(AskPresenter(home: ask, isOn: V2Flags.shell(),
+                               onOpen: { if $0 != list.id { UserDefaults.standard.set($0.uuidString, forKey: "clearlist.openListID") } },
+                               onAddAsItem: { _ = ask.addPlain($0, to: list, actions: AskActions(context: modelContext)) }))
         .sheet(isPresented: $showRecipeImport) {
             RecipeImportSheet(list: list)
         }
@@ -1271,6 +1276,13 @@ struct ListDetailView: View {
                         Label("Reorder Items", systemImage: "arrow.up.arrow.down.circle")
                     }
                 }
+            }
+
+            if V2Flags.shell() && ask.available {
+                Button { ask.ask("", actions: AskActions(context: modelContext), pickedIDs: [AskActions.id(list.id)], composes: true) } label: {
+                    Label("Ask ClearList…", systemImage: "bubble.left.and.text.bubble.right")
+                }
+                .accessibilityIdentifier("list-ask")
             }
 
             if !isReadOnlyShare {

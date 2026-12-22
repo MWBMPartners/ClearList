@@ -427,18 +427,20 @@ public object InboxTripMatcher {
 // MARK: - The applier
 
 public class InboxApplier(
-    private val api: InboxApi,
-    private val scope: () -> String,
-    private val deviceId: () -> UUID,
+    internal val api: InboxApi,
+    internal val scope: () -> String,
+    internal val deviceId: () -> UUID,
     private val lists: ListStore,
-    private val repository: ListRepository,
+    internal val repository: ListRepository,
     private val receipts: ReceiptStore,
     private val recipes: RecipeStore,
     private val markers: InboxMarkers,
-    private val prefs: PreferenceStore,
+    internal val prefs: PreferenceStore,
     private val bills: PersonalBillStore,
-    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    internal val zone: () -> ZoneId = ZoneId::systemDefault,
     private val clock: () -> Instant = Instant::now,
+    /** Whether the List Rules let this account add to a list (a chosen destination may be a shared one). */
+    internal val canAdd: (ClearList) -> Boolean = { !it.isSharedViewer },
 ) {
     private val undone = LinkedHashMap<UUID, InboxUndoReport>()
     private val reconcile = InboxReconcileWriter(lists, repository, receipts, { zone() }, { clock() })
@@ -453,12 +455,26 @@ public class InboxApplier(
         scope: String,
     ): Boolean = markers.has(markerScope(scope), id)
 
-    private suspend fun addMarker(
+    internal suspend fun addMarker(
         id: UUID,
         scope: String,
     ) = markers.add(markerScope(scope), id)
 
     // MARK: Process
+
+    /**
+     * Whether a choice made here still stands for [row]. The server never holds a choice as `approved`: one with nothing filed
+     * and nothing to send didn't land, and the item was approved some other way meanwhile, so it is dropped.
+     */
+    private fun heldByChoice(
+        row: InboxActionRow,
+        choices: InboxChoiceJournal,
+    ): Boolean {
+        val choice = choices.entry(row.uuid) ?: return false
+        if (row.state != "approved" || choice.applied != null || choice.calendar != null || choice.unsent) return true
+        choices.clear(row.uuid)
+        return false
+    }
 
     /**
      * Handles every action the store holds for the current account: applies approved ones, compensates undone ones, and sends
@@ -469,7 +485,10 @@ public class InboxApplier(
         val results = ArrayList<InboxApplyResult>()
         val dismissedHere = HashSet<UUID>()
         val ordered = actions.sortedWith(compareBy({ it.ordinal ?: 0 }, { it.createdAt.orEmpty() }))
+        val choices = InboxChoiceJournal(prefs, current)
         for (row in ordered) {
+            // A chosen destination is filed by `fileChoice` only (API_CONTRACT §15.1), never as its kind says.
+            if ((row.state == "approved" || row.state == "applying") && (row.destination is JsonObject || heldByChoice(row, choices))) continue
             if (row.accountScope != current || current == ClearList.GUEST_SCOPE) {
                 if (row.state == "approved" || row.state == "applying") {
                     results += InboxApplyResult(row.uuid, InboxApplyOutcome.Ignored(InboxIgnoreReason.OTHER_ACCOUNT))
@@ -510,6 +529,7 @@ public class InboxApplier(
         ) {
             return done(InboxApplyOutcome.Ignored(InboxIgnoreReason.OTHER_ACCOUNT))
         }
+        if (row.destination is JsonObject) return done(InboxApplyOutcome.Ignored(InboxIgnoreReason.NOT_APPROVED))
         val kind = InboxActionKind.fromRaw(row.kind) ?: return done(InboxApplyOutcome.Ignored(InboxIgnoreReason.NOT_APPLICABLE))
         val device = deviceId()
         val mine = row.claimDevice?.let(Ids::parse) == device
@@ -697,12 +717,12 @@ public class InboxApplier(
 
     // MARK: Reading what is here
 
-    private suspend fun allLists(account: String): List<ClearList> =
+    internal suspend fun allLists(account: String): List<ClearList> =
         (lists.activeLists(account).first() + lists.templates(account).first() + lists.archivedLists(account).first()).distinctBy { it.key }
 
-    private suspend fun allItems(account: String): Map<ListKey, List<ListItem>> = lists.visibleItems(account).first()
+    internal suspend fun allItems(account: String): Map<ListKey, List<ListItem>> = lists.visibleItems(account).first()
 
-    private fun existingIds(
+    internal fun existingIds(
         ids: List<UUID>,
         items: Map<ListKey, List<ListItem>>,
     ): Set<UUID> {
@@ -712,7 +732,7 @@ public class InboxApplier(
 
     // MARK: Writing
 
-    private class Written {
+    internal class Written {
         val fingerprints = LinkedHashMap<String, String>()
         var created = 0
         var duplicates = 0
@@ -815,7 +835,7 @@ public class InboxApplier(
     }
 
     /** The plans of [payload] not in [skip], on [root] in one repository write; each day's order is normalised, nothing re-flowed. */
-    private suspend fun addPlans(
+    internal suspend fun addPlans(
         root: ClearList,
         payload: InboxTripPayload,
         skip: Set<Int>,
@@ -851,7 +871,7 @@ public class InboxApplier(
         return added
     }
 
-    private fun newTrip(
+    internal fun newTrip(
         payload: InboxTripPayload,
         idTaken: Boolean,
     ): ClearList {
@@ -880,7 +900,7 @@ public class InboxApplier(
     }
 
     /** One plan. A time prints a time; a date alone makes an untimed plan on that day: no midnight is invented. */
-    private fun makePlan(
+    internal fun makePlan(
         plan: InboxTripPlan,
         id: UUID,
         existing: List<ListItem>,
@@ -1057,13 +1077,9 @@ public class InboxApplier(
         payload: InboxLinkPayload,
         account: String,
     ): Written {
-        val written = Written()
         val all = allLists(account)
         val items = allItems(account)
-        if (existingIds(listOf(payload.itemId), items).isNotEmpty()) {
-            written.duplicates = 1
-            return written
-        }
+        if (existingIds(listOf(payload.itemId), items).isNotEmpty()) return Written().also { it.duplicates = 1 }
         val target =
             when (val choice = chooseList(payload, all)) {
                 is ListChoice.Chosen -> choice.list
@@ -1072,8 +1088,20 @@ public class InboxApplier(
                     all.firstOrNull { it.isEverydayList && !it.isSharedRemotely && !it.isItinerary && it.name == SAVED_LINKS_NAME }
                         ?: repository.createList(newSavedLinks())
             }
+        return writeLink(payload, target, items)
+    }
+
+    /** The link as an item on [target]. */
+    internal suspend fun writeLink(
+        payload: InboxLinkPayload,
+        target: ClearList,
+        items: Map<ListKey, List<ListItem>>,
+    ): Written {
+        val written = Written()
         val link = ServerBounds.link(payload.url)
-        if (link != null && items[target.key].orEmpty().any { it.link?.let(::normalizedUrl) == normalizedUrl(link) }) {
+        if (existingIds(listOf(payload.itemId), items).isNotEmpty() ||
+            (link != null && items[target.key].orEmpty().any { it.link?.let(::normalizedUrl) == normalizedUrl(link) })
+        ) {
             written.duplicates = 1
             return written
         }
@@ -1233,14 +1261,10 @@ public class InboxApplier(
         actionId: UUID,
         account: String,
     ): Written {
-        val written = Written()
         val all = allLists(account)
         val items = allItems(account)
         val here = existingIds(payload.itemIds, items)
-        if (here.size == payload.itemIds.size) {
-            written.duplicates = here.size
-            return written
-        }
+        if (here.size == payload.itemIds.size) return Written().also { it.duplicates = here.size }
         val target =
             (
                 InboxListMatcher.resolve(
@@ -1250,6 +1274,17 @@ public class InboxApplier(
                     InboxListChoices(prefs).choice(actionId),
                 ) as? InboxListMatcher.Resolution.Chosen
             )?.list ?: throw Ambiguous()
+        return writeItems(payload, target, items, here)
+    }
+
+    /** The items on [target], skipping those already there. */
+    internal suspend fun writeItems(
+        payload: InboxItemsPayload,
+        target: ClearList,
+        items: Map<ListKey, List<ListItem>>,
+        here: Set<UUID>,
+    ): Written {
+        val written = Written()
         val seen = items[target.key].orEmpty().mapTo(HashSet()) { InboxListMatcher.folded(it.name) }
         val inserted = ArrayList<ListItem>()
         repository.addItems(target) { _, existing ->
@@ -1310,6 +1345,11 @@ public class InboxApplier(
         public data class ReceiptDetail(
             val id: UUID,
         ) : Destination
+
+        /** A filed recipe: only V2 has a page to open for it. */
+        public data class RecipePage(
+            val id: UUID,
+        ) : Destination
     }
 
     /**
@@ -1346,7 +1386,8 @@ public class InboxApplier(
             when (kind) {
                 InboxActionKind.TRIP_ADD_PLANS -> {
                     val payload = InboxPayloads.trip(row.payload)
-                    payload.tripId?.let { id -> all.firstOrNull { it.id == id }?.let { return Destination.ListOrTrip(it.treeRootId) } }
+                    val proposed = payload.tripId.takeIf { row.chosen == null || row.chosen?.kind == "newTrip" }
+                    proposed?.let { id -> all.firstOrNull { it.id == id }?.let { return Destination.ListOrTrip(it.treeRootId) } }
                     payload.planIds.firstNotNullOfOrNull { listOf(it) }?.let { Destination.ListOrTrip(it.treeRootId) }
                 }
                 InboxActionKind.RECEIPT_CREATE ->
@@ -1356,8 +1397,13 @@ public class InboxApplier(
                         .takeIf {
                             receipts.contains(it)
                         }?.let { Destination.ReceiptDetail(it) }
-                // A recipe the inbox makes belongs to no list, so there is nowhere to open.
-                InboxActionKind.RECIPE_CREATE -> null
+                InboxActionKind.RECIPE_CREATE ->
+                    InboxPayloads
+                        .recipe(row.payload)
+                        .recipeId
+                        .takeIf {
+                            recipes.recipe(it) != null
+                        }?.let { Destination.RecipePage(it) }
                 InboxActionKind.LIST_ADD_LINK -> listOf(InboxPayloads.link(row.payload).itemId)?.let { Destination.ListOrTrip(it.id) }
                 InboxActionKind.LIST_ADD_ITEMS ->
                     InboxPayloads
@@ -1597,4 +1643,4 @@ public class InboxApplier(
 }
 
 /** The action's id as a UUID (the server's are). */
-private val InboxActionRow.uuid: UUID get() = UUID.fromString(id)
+internal val InboxActionRow.uuid: UUID get() = UUID.fromString(id)

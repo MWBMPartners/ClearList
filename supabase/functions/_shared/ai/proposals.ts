@@ -51,6 +51,10 @@ export const KINDS = {
   "recipe.propose": { target: null, fields: { title: TITLE, ingredients: { is: "lines", count: 60, max: LINE }, steps: { is: "lines", count: 40, max: 600 } } },
   "meal_plan.propose": { target: null, fields: { title: TITLE, day: { is: "day" }, meal: { is: "choice", of: ["breakfast", "lunch", "dinner", "snack"] }, recipe: { is: "ref", to: ["recipe"], optional: true } } },
   "assignment.propose": { target: ["item"], fields: { assignee: { is: "ref", to: ["person"] } } },
+  /** A dinner for guests, to fill in Review Project on the device. `budget` and `guests` are as the person said them. */
+  "dinner.propose": { target: null, fields: { title: TITLE, day: { is: "day", optional: true }, time: { is: "time", optional: true }, guests: { is: "text", max: 10, optional: true },
+    budget: { is: "text", max: 20, optional: true }, menu: { is: "lines", count: 12, max: 120 }, shopping: { is: "lines", count: 50, max: LINE, optional: true },
+    preparation: { is: "lines", count: 30, max: LINE, optional: true } } },
   "filing.propose": { target: ["capture"], fields: { destination: { is: "ref", to: ["list", "project", "trip"] } } },
 } as const satisfies Readonly<Record<string, Kind>>;
 export type Action = keyof typeof KINDS;

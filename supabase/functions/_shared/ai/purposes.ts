@@ -12,7 +12,7 @@ import { ASSISTANT_INSTRUCTION, ASSISTANT_SCHEMA, ASSISTANT_SYSTEM } from "./ass
 import type { ProviderName } from "./provider.ts";
 
 /** Changes with any row below; it goes in the logs beside a call's outcome. */
-export const POLICY_VERSION = "ai-policy-v2";
+export const POLICY_VERSION = "ai-policy-v3";
 
 // ---------------------------------------------------------------- content classes
 

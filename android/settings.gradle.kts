@@ -66,6 +66,8 @@ if (androidSdkAvailable) {
         ":feature:trip",
         // Bills: scan and split (holiday plan M7, iOS ViewsBill*.swift).
         ":feature:bills",
+        // ClearList V2's cooking: Start Cooking and Cooking together (iOS ViewsCooking*.swift).
+        ":feature:cooking",
         ":feature:newlist",
         ":feature:sharing",
         // List groups, List Rules, pending ticks and the history of removed items (docs/groups/DESIGN.md §5.3).

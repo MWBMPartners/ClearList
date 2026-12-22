@@ -488,6 +488,16 @@ public class FakeBackend : SharedListBackend {
         return projectReply(path)
     }
 
+    /** Every recipe deleted on the server, by path. */
+    public val deletedRecipes: MutableList<String> = mutableListOf()
+
+    override suspend fun deleteRecipe(path: String): HttpResponse {
+        reachable()
+        calls += "recipeDelete"
+        deletedRecipes += path
+        return HttpResponse(204, "")
+    }
+
     override suspend fun upsertListRows(rows: List<JsonObject>) {
         step("listRow")
         listRows += rows

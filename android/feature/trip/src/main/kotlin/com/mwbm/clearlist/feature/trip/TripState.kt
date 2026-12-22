@@ -40,12 +40,18 @@ public sealed interface TripRoute {
         val day: String,
     ) : TripRoute
 
+    /** A packing or other checklist of the trip, opened from the hub (V2; iOS pushes `ListDetailView`). */
+    public data class Checklist(
+        val id: UUID,
+    ) : TripRoute
+
     public companion object {
         /** A route as saved across a recreation. */
         public fun encode(route: TripRoute): String =
             when (route) {
                 is Node -> "n:${route.id}"
                 is Day -> "d:${route.stop}|${route.day}"
+                is Checklist -> "l:${route.id}"
             }
 
         public fun decode(text: String): TripRoute? =
@@ -53,6 +59,7 @@ public sealed interface TripRoute {
                 when {
                     text.startsWith("n:") -> Node(UUID.fromString(text.substring(2)))
                     text.startsWith("d:") -> text.substring(2).split("|").let { Day(UUID.fromString(it[0]), it[1]) }
+                    text.startsWith("l:") -> Checklist(UUID.fromString(text.substring(2)))
                     else -> null
                 }
             } catch (_: IllegalArgumentException) {

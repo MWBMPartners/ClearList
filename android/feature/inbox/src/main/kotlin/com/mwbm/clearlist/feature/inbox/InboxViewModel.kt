@@ -30,6 +30,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoices
 import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
+import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -154,6 +156,32 @@ public class InboxViewModel
                 }
 
                 override suspend fun undo(action: InboxActionRow): InboxDecisionOutcome = store.undo(action)
+
+                override suspend fun choiceModel(action: InboxActionRow) = store.choiceModel(action)
+
+                override suspend fun choose(
+                    action: InboxActionRow,
+                    destination: Destination,
+                    inGroup: UUID?,
+                    payload: JsonElement?,
+                ) = store.choose(action, destination, inGroup, payload)
+
+                override suspend fun resume(action: InboxActionRow) = store.resume(action)
+
+                override suspend fun giveUp(action: InboxActionRow) = store.giveUp(action)
+
+                override fun calendarDrafts(action: InboxActionRow) = store.calendarDrafts(action)
+
+                override suspend fun calendarFinished(
+                    actionId: String,
+                    opened: Boolean,
+                ) = store.calendarFinished(actionId, opened)
+
+                override suspend fun placeName(id: String) = store.placeName(id)
+
+                override fun isClaimedHere(action: InboxActionRow) = store.isClaimedHere(action)
+
+                override fun claimRanOut(action: InboxActionRow) = store.claimRanOut(action)
 
                 override suspend fun tripCandidates(action: InboxActionRow) = applier.tripCandidates(action)
 

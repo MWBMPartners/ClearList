@@ -3239,7 +3239,7 @@ Those of the older device RPCs (`docs/universal-inbox/CONTRACT.md`), and:
 
 ## 16. Recipes, planned meals and cooking together (ClearList V2; migrations `20261226100000` and `20261226110000`, NOT applied to any database)
 
-Design: `docs/clearlist-v2/ARCHITECTURE.md` A6. Tests: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`. Release order: `supabase/ROLLOUT.md`. No released app calls or sends any of this. Both apps store and sync §16.1; neither calls the RPCs yet.
+Design: `docs/clearlist-v2/ARCHITECTURE.md` A6. Tests: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`. Release order: `supabase/ROLLOUT.md`. No released app calls or sends any of this. Both apps store and sync §16.1 and call §16.3-§16.5; neither calls the cooking functions (§16.6) from Android yet.
 
 A week's plan is a project (§14) with `project_type = 'meal_plan'`. Its planned meals are its items; its shopping list is a linked list (role `shopping`); its recipes are linked recipes (role `menu`).
 
@@ -3448,6 +3448,10 @@ No message holds any of the content. Anon answers `42501` without a hint. A serv
 
 A proposal: `{ action, target, params, risk, needsApproval, sources }`. `target` and any reference in `params` are `{ type, id, revision, shared }`. `risk` is `read`, `private` or `shared`, set by the server. The actions are in `proposals.ts` `KINDS`. None deletes, shares, invites, pays or sends a message.
 
+**`dinner.propose`** (no target, risk `private`, always `device` when approved). `params`: `title`; `day` and `time` or `null`; `guests` and `budget`, the person's own digits as text or `null`; `menu` (1 to 12 dishes), `shopping` (up to 50, the amount first) and `preparation` (up to 30, each optionally starting `HH:MM `). The app opens Review Project with it and saves nothing until the person taps Save there. An app that doesn't know it shows it as an action to update for. `recipe.propose` and `meal_plan.propose` likewise open the recipe editor and a meal to check, and are saved only there; the app records `key` when the person saves.
+
+A follow-up is an ordinary `ask` with a new `commandId`: its `command` holds the question before it and the new one, both shown before sending. No answer is sent back.
+
 ### 17.4 Approve
 
 Show the proposal; send it back unchanged with its token, its `requestId` and its `index` (its place in `proposals`). A token lasts 10 minutes and covers that person, request, place, target, revision and every field. After an edit, call `revise` first and show what it returns: it carries the target's revision as it is now.
@@ -3567,6 +3571,14 @@ Sorted keys, no spaces, empty lists left out. Codec: iOS and Android `StayDraft`
  "bases":[{"address":"…","currency":"EUR","id":"b1","lat6":41900000,"lng6":12500000,"name":"Hotel Roma","price":9000,"zone":"Europe/Rome"}],
  "dayMinutes":480,"id":"<uuid>","legs":[{"from":"<id>","minutes":25,"to":"<id>"}],"stays":[{"base":"b1","from":"2027-05-01","nights":3}],"v":1}
 ```
+
+Added before any release, so still version 1; all optional, keys in the same sorted order:
+
+- on an activity: `opens`, `closes` ("HH:MM", the same every day);
+- on a base: `checkIn`, `checkOut` ("HH:MM"), `minNights` (1 to 30);
+- on the draft: `mode` (`walk`, `drive` or `transit`), `longest` (1 to 1440 minutes, the longest comfortable walk or journey).
+
+A typed leg holds both ways unless the other way was typed too. Anything not typed is reported as not checked, never assumed.
 
 - `lat6` and `lng6` are millionths of a degree. `price` is what the person typed for a night, in minor units. `legs` are travel times the person typed: **never store an estimate, and show a missing one as unknown.**
 - A higher `v`: show nothing of it and don't write. Anything else that can't be read may be replaced.

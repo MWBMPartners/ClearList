@@ -808,4 +808,33 @@ class ClearlistMigrationsTest {
                 db.close()
             }
         }
+
+    /** ClearList V2's recipe library: version 14 adds a favourite, tags and notes to `recipes`; every recipe keeps its values. */
+    @Test
+    fun `a version 13 database migrates to version 14 with its recipes as they were`() =
+        runTest {
+            helper.createDatabase(13).apply {
+                execSQL(
+                    "INSERT INTO recipes (id, name, ingredientsJSON, instructionsJSON, createdAt, updatedAt, sharedRevision) " +
+                        "VALUES ('${id(20)}', 'Leek pie', '[\"2 leeks\"]', '[]', '2026-12-18T09:15:30.000000000Z', " +
+                        "'2026-12-18T09:15:30.000000000Z', 3)",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(14, listOf(ClearlistMigrations.MIGRATION_13_14)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val pie = db.recipeDao().recipe(id(20))!!
+                assertEquals("Leek pie", pie.name)
+                assertEquals(3, pie.sharedRevision)
+                assertEquals(listOf(false, null, null), listOf(pie.isFavourite, pie.tagsJSON, pie.notes))
+                val kept = pie.copy(isFavourite = true, tagsJSON = "[\"pie\"]", notes = "Good cold")
+                db.recipeDao().upsert(kept)
+                assertEquals(kept, db.recipeDao().recipe(id(20)))
+            } finally {
+                db.close()
+            }
+        }
 }

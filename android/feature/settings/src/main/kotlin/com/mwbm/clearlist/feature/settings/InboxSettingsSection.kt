@@ -24,6 +24,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -33,6 +34,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.network.inbox.InboxAutonomy
 import com.mwbm.clearlist.core.network.inbox.InboxDataModel
 import com.mwbm.clearlist.core.network.inbox.InboxExportApi
 import com.mwbm.clearlist.core.network.inbox.InboxExportFiles
@@ -78,6 +80,12 @@ internal data class InboxSettingsState(
     val dataBusy: Boolean = false,
     val dataMessage: String? = null,
     val dataFailure: Boolean = false,
+    /** ClearList V2 is on: the rows about choosing where things go. */
+    val choices: Boolean = false,
+    /** The level of each type (API_CONTRACT §15.5); empty where the server doesn't offer choosing. */
+    val levels: List<InboxAutonomy> = emptyList(),
+    val forgotten: Boolean = false,
+    val levelsFailed: Boolean = false,
 )
 
 /** What the section asks for. */
@@ -93,6 +101,8 @@ internal class InboxSettingsActions(
     val setRetention: (Int) -> Unit = {},
     val deleteAll: () -> Unit = {},
     val withdrawConsent: () -> Unit = {},
+    val openLevels: () -> Unit = {},
+    val forgetLearned: () -> Unit = {},
 )
 
 /** The section's view model over the three models (iOS `InboxSettingsModel`, `InboxNotifyModel`, `InboxDataModel`). */
@@ -105,6 +115,7 @@ internal class InboxSettingsViewModel
         exportApi: InboxExportApi,
         private val store: InboxStore,
         private val appSettings: AppSettings,
+        private val v2: V2Switch,
         @ApplicationContext private val context: Context,
     ) : ViewModel() {
         private val settings = InboxSettingsModel(settingsApi) { on -> InboxSmartFiling.setEnabled(appSettings, on) }
@@ -117,6 +128,9 @@ internal class InboxSettingsViewModel
         val state: StateFlow<InboxSettingsState> = mutable.asStateFlow()
         private val gate = Mutex()
         private var working = false
+        private var levels: List<InboxAutonomy> = emptyList()
+        private var forgotten = false
+        private var levelsFailed = false
 
         private fun publish() {
             mutable.value =
@@ -131,6 +145,10 @@ internal class InboxSettingsViewModel
                     dataBusy = working || data.isBusy,
                     dataMessage = data.message,
                     dataFailure = data.isFailure,
+                    choices = v2.isOn,
+                    levels = levels,
+                    forgotten = forgotten,
+                    levelsFailed = levelsFailed,
                 )
         }
 
@@ -155,6 +173,23 @@ internal class InboxSettingsViewModel
                 settings.load()
                 publish()
                 notify.load()
+                // Asked only where the server offers choosing (`destinations`).
+                levels = if (v2.isOn && store.state.value.canChoose) store.autonomy().orEmpty() else emptyList()
+            }
+
+        fun setLevel(
+            type: String,
+            level: String?,
+        ) = op {
+            val saved = store.setAutonomy(type, level)
+            levelsFailed = saved == null
+            if (saved != null) levels = saved
+        }
+
+        fun forgetLearned() =
+            op {
+                store.forgetLearning()
+                forgotten = true
             }
 
         fun setSmartFiling(on: Boolean) = op { settings.setSmartFiling(on) }
@@ -213,6 +248,8 @@ internal fun rememberInboxSettingsSection(
     var confirmWithdraw by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var pickingTime by rememberSaveable { mutableStateOf(false) }
+    var confirmForget by rememberSaveable { mutableStateOf(false) }
+    var showLevels by rememberSaveable { mutableStateOf(false) }
     val actions =
         InboxSettingsActions(
             setSmartFiling = { on ->
@@ -233,7 +270,24 @@ internal fun rememberInboxSettingsSection(
             setRetention = viewModel::setRetention,
             deleteAll = { confirmDelete = true },
             withdrawConsent = { confirmWithdraw = true },
+            openLevels = { showLevels = true },
+            forgetLearned = { confirmForget = true },
         )
+    if (confirmForget) {
+        AlertDialog(
+            onDismissRequest = { confirmForget = false },
+            title = { Text(stringResource(R.string.inbox_forget_title)) },
+            text = { Text(stringResource(R.string.inbox_forget_message)) },
+            confirmButton = {
+                TextButton({
+                    confirmForget = false
+                    viewModel.forgetLearned()
+                }) { Text(stringResource(R.string.inbox_forget), color = ClearlistTheme.tokens.system.red) }
+            },
+            dismissButton = { TextButton({ confirmForget = false }) { Text(stringResource(R.string.inbox_settings_cancel)) } },
+        )
+    }
+    if (showLevels) InboxLevelsSheet(state.levels, state.levelsFailed, viewModel::setLevel) { showLevels = false }
     if (askConsent) {
         AlertDialog(
             onDismissRequest = { askConsent = false },
@@ -390,6 +444,34 @@ internal fun inboxSettingsSection(
             { position ->
                 ActionRow(position, rulesTitle, onRules, Modifier.tagged("inbox-rules-link"), symbol = "wand.and.stars", chevron = true)
             }
+        if (state.choices) {
+            if (state.levels.isNotEmpty()) {
+                val levelsTitle = stringResource(R.string.inbox_levels_link)
+                rows +=
+                    { position ->
+                        ActionRow(
+                            position,
+                            levelsTitle,
+                            actions.openLevels,
+                            Modifier.tagged("inbox-levels-link"),
+                            symbol = "slider.horizontal.3",
+                            chevron = true,
+                        )
+                    }
+            }
+            val forgetTitle = stringResource(if (state.forgotten) R.string.inbox_forgotten else R.string.inbox_forget_learned)
+            rows +=
+                { position ->
+                    ActionRow(
+                        position,
+                        forgetTitle,
+                        actions.forgetLearned,
+                        Modifier.tagged("inbox-forget-learned"),
+                        symbol = "arrow.counterclockwise",
+                        enabled = !state.forgotten,
+                    )
+                }
+        }
         val digestTitle = stringResource(R.string.inbox_settings_digest)
         rows +=
             { position ->

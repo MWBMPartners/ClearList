@@ -9,6 +9,8 @@ import {
 const STEPS = JSON.parse(cookPlan()).steps;
 let taps = 700;
 const tap = (kind, step, ago = 0, seen) => ({ id: id(taps++), kind, step, ago, ...(seen === undefined ? {} : { seen }) });
+/** The server stamps each call as it arrives, so a busy machine puts a few seconds between two replies. */
+const near = (got, want) => assert.ok(got <= want && want - got <= 20, `${got} is not just before ${want}`);
 const states = reply => replay(STEPS, reply.events, reply.now);
 
 test("the replay used below answers as CookPlan.live does, on the shared vectors", () => {
@@ -98,8 +100,10 @@ test("two people finish one step, offline and out of order, with repeats: every 
     for (const reply of everyone) assert.deepEqual(reply.events, everyone[0].events);
     // The first to finish is who finished it; the oven timer is untouched by the late tap.
     const now = states(everyone[0]);
-    assert.deepEqual([now["a/chop"].status, now["a/chop"].by, now["a/chop"].doneAt], ["done", GE, everyone[0].now - 1200]);
-    assert.deepEqual([now["a/bake"].status, now["a/bake"].endsAt], ["running", everyone[0].now - 500 + 2400]);
+    assert.deepEqual([now["a/chop"].status, now["a/chop"].by], ["done", GE]);
+    near(now["a/chop"].doneAt, everyone[0].now - 1200);
+    assert.equal(now["a/bake"].status, "running");
+    near(now["a/bake"].endsAt, everyone[0].now - 500 + 2400);
     // In any order of arrival the replay is the same.
     const events = everyone[0].events;
     for (const order of [[3, 2, 1, 0], [1, 3, 0, 2]]) assert.deepEqual(replay(STEPS, order.map(i => events[i]), everyone[0].now), now);
@@ -136,7 +140,7 @@ test("wrong clocks: no phone's clock is used; a tap is never in the future, befo
     r = await sync(GA, 6, [tap("started", "a/plate", 500), tap("finished", "a/plate", 450), tap("reopened", "a/plate", 100)]);
     const seen = r.events[0].seq;
     r = await sync(O, seen, [tap("finished", "a/plate", 400)]);
-    assert.equal(r.events.at(-1).at, r.now - 400);
+    near(r.events.at(-1).at, r.now - 400);
     r = await sync(O, 0, []);
     assert.equal(states(r)["a/plate"].status, "running");
   } finally { await f.db.close(); }

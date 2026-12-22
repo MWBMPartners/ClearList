@@ -35,6 +35,10 @@ enum CookingDemo {
         let engine = CookingEngine.shared
         let dishes = [CookingDish(document: document)]
         switch arguments[index + 1] {
+        case "none":
+            // Ends a session an earlier test left, so its bar isn't over this one's screens.
+            engine.leave()
+            return nil
         case "fresh":
             engine.leave()
         case "shared":

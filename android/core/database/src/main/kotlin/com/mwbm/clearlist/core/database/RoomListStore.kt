@@ -60,6 +60,9 @@ public class RoomListStore(
 
     override fun recipes(scope: String): Flow<List<Recipe>> = recipeDao.observeAll(scope).map { rows -> rows.map { it.toDomain() } }
 
+    override fun recipeListIds(scope: String): Flow<Map<UUID, UUID>> =
+        recipeDao.observeAll(scope).map { rows -> rows.mapNotNull { row -> row.listId?.let { row.id to it } }.toMap() }
+
     override fun observeTree(
         rootId: UUID,
         scope: String,

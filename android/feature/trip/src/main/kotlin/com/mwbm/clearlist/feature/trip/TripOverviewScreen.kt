@@ -84,6 +84,7 @@ internal fun TripOverview(
     val accent = ClearlistTheme.tokens.listBaseColor(node.accentColorHex)
     val stops = state.children(node.id)
     val plans = TripPlanEdits.plans(state.items(node.id)).sortedWith(compareBy({ it.sortOrder }, { it.id.toString() }))
+    val hubCards = LocalTripHubCards.current
     LazyColumn(
         modifier.fillMaxSize().testTag("trip-overview"),
         contentPadding =
@@ -91,6 +92,7 @@ internal fun TripOverview(
                 .PaddingValues(horizontal = 16.dp, vertical = 0.dp),
     ) {
         item(key = "header") { TripHeader(node, state, actions, accent, onOpenStop) }
+        if (hubCards != null) item(key = "trip-hub") { hubCards(Modifier.padding(bottom = 12.dp)) }
         stops.forEach { stop ->
             item(key = "stop-${stop.id}") {
                 TimelineRow(

@@ -275,12 +275,23 @@ nonisolated struct AskProposalText: Equatable, Sendable {
         case "recipe.propose":
             return AskProposalText(title: "Recipe: \(proposal.text("title") ?? "")",
                                    lines: bullets(proposal.lines("ingredients")) + proposal.lines("steps").enumerated().map { "\($0.offset + 1). \($0.element)" },
-                                   unsupported: "Recipes from Ask ClearList can't be saved here yet.")
+                                   approve: "Review Recipe")
         case "meal_plan.propose":
             let recipe = proposal.ref("recipe").flatMap(subject).map { ["Recipe: \($0.name)"] } ?? []
             return AskProposalText(title: "Meal: \(proposal.text("title") ?? "")",
                                    lines: ["\((proposal.text("meal") ?? "").capitalized) on \(AskDays.day(proposal.text("day") ?? "", locale: locale))"] + recipe,
-                                   unsupported: "Meal plans can't be saved here yet.")
+                                   approve: "Review Meal")
+        case "dinner.propose":
+            var lines: [String] = []
+            if let day = proposal.text("day") {
+                lines.append("On \(AskDays.day(day, locale: locale))\(proposal.text("time").map { " at \(AskDays.time($0, locale: locale))" } ?? "")")
+            }
+            if let guests = proposal.text("guests") { lines.append("For \(guests)") }
+            if let budget = proposal.text("budget") { lines.append("Budget \(budget)") }
+            for (label, key) in [("Menu", "menu"), ("Shopping", "shopping"), ("Preparation", "preparation")] where !proposal.lines(key).isEmpty {
+                lines += ["\(label):"] + bullets(proposal.lines(key))
+            }
+            return AskProposalText(title: "Dinner party: \(proposal.text("title") ?? "")", lines: lines, approve: "Review Project")
         case "assignment.propose":
             let person = proposal.ref("assignee").flatMap(subject)?.name ?? "someone"
             return AskProposalText(title: "Give \(quoted(name)) to \(person)", lines: now("assignee"), approve: "Assign")

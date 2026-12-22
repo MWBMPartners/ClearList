@@ -87,10 +87,17 @@ struct TripHubTextTests {
         #expect(TripCopyText.counts(TripCopyCounts(lists: 3, plans: 2, places: 1)) == ["2 plans", "1 idea"])
     }
 
+    @Test func typedTimesAreReadAs24HourTimes() {
+        #expect(StayText.clock("9:00") == "09:00")
+        #expect(StayText.clock(" 15.30 ") == "15:30")
+        #expect(StayText.clock("3pm") == nil)
+        #expect(StayText.clock("24:00") == nil)
+    }
+
     @Test func estimatesTakeTheQuickerOfWalkingAndARide() {
-        #expect(StayText.estimatedMinutes(meters: 0) == 0)
-        #expect(StayText.estimatedMinutes(meters: 400) == 7)     // 520 m on foot
-        #expect(StayText.estimatedMinutes(meters: 10_000) == 45) // 13 km: 40 min and 5
+        #expect(StayPlanner.estimatedMinutes(meters: 0, mode: nil) == 0)
+        #expect(StayPlanner.estimatedMinutes(meters: 400, mode: nil) == 7)     // 520 m on foot
+        #expect(StayPlanner.estimatedMinutes(meters: 10_000, mode: nil) == 45) // 13 km: 40 min and 5
         #expect(StayText.duration(45) == "45 min")
         #expect(StayText.duration(120) == "2 h")
         #expect(StayText.duration(135) == "2 h 15 min")

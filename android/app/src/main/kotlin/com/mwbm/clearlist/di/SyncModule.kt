@@ -28,6 +28,7 @@ import com.mwbm.clearlist.core.data.VoteCache
 import com.mwbm.clearlist.core.data.VoteOutbox
 import com.mwbm.clearlist.core.data.WatchCodes
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
+import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.InviteTokenStore
 import com.mwbm.clearlist.core.network.OpenFoodFactsClient
@@ -75,6 +76,7 @@ object SyncModule {
         inbox: Provider<InboxAccountLifecycle>,
         pushKeys: Provider<PushKeyRing>,
         aiScanNotice: Provider<AiScanNoticeStore>,
+        prefs: Provider<PreferenceStore>,
     ): SharedListAccountTransitions =
         SharedListAccountTransitions(
             scope,
@@ -84,6 +86,7 @@ object SyncModule {
             inbox = { inbox.get() },
             pushKeys = { pushKeys.get() },
             aiScanNotice = { aiScanNotice.get() },
+            askPrefs = { prefs.get() },
         ) {
             engine.get()
         }
@@ -132,6 +135,7 @@ object SyncModule {
         fxRates: FxRates,
         votes: SharedVotes,
         tripAi: TripAiStore,
+        recipes: RecipeStore,
     ): SharedListSyncEngine =
         SharedListSyncEngine(
             auth,
@@ -146,6 +150,7 @@ object SyncModule {
             fxRates = fxRates,
             votes = votes,
             tripAi = tripAi,
+            recipes = recipes,
         )
 
     /**

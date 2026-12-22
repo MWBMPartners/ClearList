@@ -78,6 +78,22 @@ final class RecipeUITests: XCTestCase {
         XCTAssertTrue(element(app, "plan-week").waitForExistence(timeout: 10))
     }
 
+    /// G3: a recipe planned this week has no price without a receipt, and the week's shopping list still ticks every line.
+    @MainActor
+    func testNoReceiptMeansNoEstimateAndNoLineIsUnticked() {
+        let app = launch([])
+        openLibrary(app)
+        makeRecipe(app, "Estimate \(UUID().uuidString.prefix(4))")
+        XCTAssertFalse(element(app, "kitchen-estimate").exists, "No price is made up")
+        addToPlan(app)
+        openPlan(app)
+        tap(app, "plan-shopping")
+        let apply = app.buttons["shopping-apply"].firstMatch
+        XCTAssertTrue(apply.waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "shopping-row-spaghetti").isSelected, "A hint never unticks a line")
+        capture("g3-shopping", app)
+    }
+
     @MainActor
     private func createScalePlanAndShop(style: String) {
         let app = launch(["-ClearlistStyle", style])

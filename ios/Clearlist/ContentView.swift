@@ -37,6 +37,10 @@ struct ContentView: View {
     /// V2's cooking, opened from the bar above the tabs, a timer's alert or Start Cooking.
     @State private var cooking: CookingRequest?
     @AppStorage(CookingEngine.openKey) private var openCooking = false
+    /// V2's Ask, opened by its shortcut with the words filled in.
+    @AppStorage(AskShortcut.openKey) private var openAsk = false
+    @State private var ask = AskHome()
+    @State private var askUnavailable: String?
 
     /// Written here, observed by HomeView to trigger list navigation from widgets.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
@@ -73,6 +77,24 @@ struct ContentView: View {
     @State private var keptBookings: Set<UUID> = []
     @State private var bookingToast: String?
     #endif
+
+    private func openShortcut(_ words: String) async {
+        ask.accountChanged(to: supabase.accountScope)
+        // At a cold start the session may still be coming back.
+        for _ in 0..<3 {
+            await ask.refresh()
+            if ask.available { break }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        if !ask.ask(words, actions: AskActions(context: modelContext), composes: true) { askUnavailable = words }
+    }
+
+    private func addAsked(_ words: String) {
+        let writable = CompanionInboxApplier.activeLists(in: modelContext, accountScope: accountScope)
+            .filter { CompanionInboxApplier.mayFile(into: $0) }
+        guard let list = CompanionInboxApplier.primaryWritableList(in: writable, preferredID: nativeGroceryListID) else { return }
+        _ = ask.addPlain(words, to: list, actions: AskActions(context: modelContext))
+    }
 
     var body: some View {
         // Native keeps the system tab bar; the other styles draw their own on
@@ -114,6 +136,21 @@ struct ContentView: View {
             if isV2 { InboxFiledNoticeView(store: InboxStore.shared).padding(.bottom, 72) }
         }
         .cookingCover($cooking)
+        .modifier(AskPresenter(home: ask, isOn: false, onOpen: { openListID = $0.uuidString; select(.lists) },
+                               onAddAsItem: { addAsked($0) }))
+        .onChange(of: openAsk, initial: true) {
+            guard openAsk else { return }
+            let words = AskShortcut.take()
+            guard isV2 else { return }
+            Task { await openShortcut(words) }
+        }
+        .alert("Ask ClearList isn't available right now", isPresented: .init(
+            get: { askUnavailable != nil }, set: { if !$0 { askUnavailable = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(askUnavailable.flatMap { $0.isEmpty ? nil : "You asked: \($0)" } ?? "Check you are signed in and online.")
+        }
         .onChange(of: isV2) {
             if isV2 { CookingEngine.shared.restore() } else { CookingEngine.shared.turnedOff() }
         }
@@ -142,6 +179,7 @@ struct ContentView: View {
             if scenePhase == .active { endStaleLiveActivitiesOnce(); AppDelegate.inboxForeground() }
             guard !storeIsTemporary else { return }
             if isV2 {
+                CookingSurface.registerAlertActions()
                 CookingEngine.shared.restore()
                 await CookingEngine.shared.sweepAlerts()
                 #if DEBUG
@@ -957,6 +995,8 @@ private struct V2ShellModifier: ViewModifier {
     @AppStorage(InboxNotifyRoute.openKey) private var openInboxRequest = false
     @AppStorage(ListOpenAction.scannerKey) private var openReceiptScanner = false
     @AppStorage(InboxIntentRequest.captureKey) private var captureRequest = ""
+    /// "Show Today" (`ShowTodayIntent`).
+    @AppStorage(ShowTodayIntent.openKey) private var openToday = false
     @State private var hasStarted = false
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -970,7 +1010,13 @@ private struct V2ShellModifier: ViewModifier {
             .onAppear {
                 guard !hasStarted else { return }
                 hasStarted = true
-                if isV2 { selectedTab = ShellRouting.initial(v2: true, start: .stored(), hasOpenRequest: hasOpenRequest) }
+                if isV2 { selectedTab = openToday ? .home : ShellRouting.initial(v2: true, start: .stored(), hasOpenRequest: hasOpenRequest) }
+                openToday = false
+            }
+            .onChange(of: openToday) {
+                guard openToday else { return }
+                openToday = false
+                if isV2 { selectedTab = .home }
             }
             .onChange(of: hasOpenRequest) { if isV2 && hasOpenRequest { selectedTab = .lists } }
             // The switch was turned on or off: a tab that is gone gives way to one that is there.

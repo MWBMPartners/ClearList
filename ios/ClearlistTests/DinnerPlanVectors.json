@@ -1,0 +1,586 @@
+{
+ "note": "Review project's rules (UtilitiesDinnerPlan.swift). iOS and Android run these. Money in minor units.",
+ "jobLines": [
+  {
+   "line": "18:30 Put the lamb in",
+   "name": "Put the lamb in",
+   "time": "18:30"
+  },
+  {
+   "line": "7:05 - Serve",
+   "name": "Serve",
+   "time": "07:05"
+  },
+  {
+   "line": "Buy flowers",
+   "name": "Buy flowers",
+   "time": null
+  },
+  {
+   "line": "25:00 Nap",
+   "name": "25:00 Nap",
+   "time": null
+  },
+  {
+   "line": "19:00",
+   "name": "19:00",
+   "time": null
+  },
+  {
+   "line": "2 eggs to room temperature",
+   "name": "2 eggs to room temperature",
+   "time": null
+  }
+ ],
+ "merge": [
+  {
+   "name": "fills what is empty, adds what isn't there, changes nothing set",
+   "into": {
+    "title": "Sam's birthday",
+    "day": "2027-01-09",
+    "time": null,
+    "guests": null,
+    "budget": null,
+    "currency": "GBP",
+    "dishes": [
+     {
+      "id": "d1",
+      "saved": true,
+      "name": "Soup"
+     }
+    ],
+    "shopping": [],
+    "jobs": []
+   },
+   "add": {
+    "title": "Dinner",
+    "day": "2027-02-01",
+    "time": "19:00",
+    "guests": 8,
+    "budget": 10000,
+    "currency": "GBP",
+    "dishes": [
+     {
+      "id": "ask-d0",
+      "name": "soup"
+     },
+     {
+      "id": "ask-d1",
+      "name": "Pie"
+     },
+     {
+      "id": "ask-d2",
+      "name": "pie "
+     }
+    ],
+    "shopping": [
+     {
+      "id": "ask-s0",
+      "name": "2 leeks"
+     }
+    ],
+    "jobs": []
+   },
+   "title": "Sam's birthday",
+   "day": "2027-01-09",
+   "time": "19:00",
+   "guests": 8,
+   "budget": 10000,
+   "dishes": [
+    "Soup",
+    "Pie"
+   ],
+   "shopping": [
+    "2 leeks"
+   ],
+   "jobs": []
+  }
+ ],
+ "money": [
+  {
+   "draft": {
+    "title": "Dinner",
+    "day": null,
+    "time": null,
+    "guests": null,
+    "budget": 1000,
+    "currency": "GBP",
+    "dishes": [],
+    "shopping": [
+     {
+      "id": "a",
+      "name": "Leeks",
+      "price": 600
+     },
+     {
+      "id": "b",
+      "name": "Cream",
+      "price": 700
+     },
+     {
+      "id": "c",
+      "name": "Salt"
+     },
+     {
+      "id": "e",
+      "name": " ",
+      "price": 5
+     }
+    ],
+    "jobs": []
+   },
+   "planned": 1300,
+   "unpriced": 1,
+   "left": -300
+  },
+  {
+   "draft": {
+    "title": "Dinner",
+    "day": null,
+    "time": null,
+    "guests": null,
+    "budget": null,
+    "currency": "GBP",
+    "dishes": [],
+    "shopping": [],
+    "jobs": []
+   },
+   "planned": 0,
+   "unpriced": 0,
+   "left": null
+  }
+ ],
+ "problems": [
+  {
+   "draft": {
+    "title": "Dinner",
+    "day": null,
+    "time": null,
+    "guests": null,
+    "budget": null,
+    "currency": "GBP",
+    "dishes": [],
+    "shopping": [],
+    "jobs": []
+   },
+   "problems": []
+  },
+  {
+   "draft": {
+    "title": " ",
+    "day": null,
+    "time": null,
+    "guests": null,
+    "budget": null,
+    "currency": "GBP",
+    "dishes": [],
+    "shopping": [],
+    "jobs": []
+   },
+   "problems": [
+    "no_title"
+   ]
+  },
+  {
+   "draft": {
+    "title": "Dinner",
+    "day": null,
+    "time": null,
+    "guests": null,
+    "budget": null,
+    "currency": "GBP",
+    "dishes": [
+     {
+      "id": "d1",
+      "saved": true,
+      "name": ""
+     }
+    ],
+    "shopping": [],
+    "jobs": []
+   },
+   "problems": [
+    "emptied_row"
+   ]
+  },
+  {
+   "draft": {
+    "title": "Dinner",
+    "day": null,
+    "time": null,
+    "guests": null,
+    "budget": null,
+    "currency": "GBP",
+    "dishes": [],
+    "shopping": [],
+    "jobs": [
+     {
+      "id": "n1",
+      "name": "Cook",
+      "time": "17:00"
+     }
+    ]
+   },
+   "problems": [
+    "time_needs_day"
+   ]
+  },
+  {
+   "draft": {
+    "title": "Dinner",
+    "day": "2027-01-09",
+    "time": null,
+    "guests": null,
+    "budget": null,
+    "currency": "GBP",
+    "dishes": [
+     {
+      "id": "n0",
+      "name": "x"
+     },
+     {
+      "id": "n1",
+      "name": "x"
+     },
+     {
+      "id": "n2",
+      "name": "x"
+     },
+     {
+      "id": "n3",
+      "name": "x"
+     },
+     {
+      "id": "n4",
+      "name": "x"
+     },
+     {
+      "id": "n5",
+      "name": "x"
+     },
+     {
+      "id": "n6",
+      "name": "x"
+     },
+     {
+      "id": "n7",
+      "name": "x"
+     },
+     {
+      "id": "n8",
+      "name": "x"
+     },
+     {
+      "id": "n9",
+      "name": "x"
+     },
+     {
+      "id": "n10",
+      "name": "x"
+     },
+     {
+      "id": "n11",
+      "name": "x"
+     },
+     {
+      "id": "n12",
+      "name": "x"
+     },
+     {
+      "id": "n13",
+      "name": "x"
+     },
+     {
+      "id": "n14",
+      "name": "x"
+     },
+     {
+      "id": "n15",
+      "name": "x"
+     },
+     {
+      "id": "n16",
+      "name": "x"
+     },
+     {
+      "id": "n17",
+      "name": "x"
+     },
+     {
+      "id": "n18",
+      "name": "x"
+     },
+     {
+      "id": "n19",
+      "name": "x"
+     },
+     {
+      "id": "n20",
+      "name": "x"
+     },
+     {
+      "id": "n21",
+      "name": "x"
+     },
+     {
+      "id": "n22",
+      "name": "x"
+     },
+     {
+      "id": "n23",
+      "name": "x"
+     },
+     {
+      "id": "n24",
+      "name": "x"
+     },
+     {
+      "id": "n25",
+      "name": "x"
+     },
+     {
+      "id": "n26",
+      "name": "x"
+     },
+     {
+      "id": "n27",
+      "name": "x"
+     },
+     {
+      "id": "n28",
+      "name": "x"
+     },
+     {
+      "id": "n29",
+      "name": "x"
+     },
+     {
+      "id": "n30",
+      "name": "x"
+     }
+    ],
+    "shopping": [],
+    "jobs": []
+   },
+   "problems": [
+    "too_many"
+   ]
+  }
+ ],
+ "changes": [
+  {
+   "name": "nothing",
+   "from": {
+    "title": "Dinner",
+    "day": "2027-01-09",
+    "time": "19:00",
+    "guests": null,
+    "budget": 10000,
+    "currency": "GBP",
+    "dishes": [
+     {
+      "id": "d1",
+      "saved": true,
+      "name": "Soup",
+      "who": null
+     }
+    ],
+    "shopping": [
+     {
+      "id": "s1",
+      "saved": true,
+      "name": "Leeks",
+      "price": 150
+     }
+    ],
+    "jobs": [
+     {
+      "id": "j1",
+      "saved": true,
+      "name": "Lay the table",
+      "daysBefore": 0,
+      "time": null,
+      "who": null
+     },
+     {
+      "id": "j2",
+      "saved": true,
+      "name": "Make stock",
+      "daysBefore": 1,
+      "time": "18:00",
+      "who": "n:sam"
+     }
+    ]
+   },
+   "to": {
+    "title": "Dinner",
+    "day": "2027-01-09",
+    "time": "19:00",
+    "guests": null,
+    "budget": 10000,
+    "currency": "GBP",
+    "dishes": [
+     {
+      "id": "d1",
+      "saved": true,
+      "name": "Soup",
+      "who": null
+     }
+    ],
+    "shopping": [
+     {
+      "id": "s1",
+      "saved": true,
+      "name": "Leeks",
+      "price": 150
+     }
+    ],
+    "jobs": [
+     {
+      "id": "j1",
+      "saved": true,
+      "name": "Lay the table",
+      "daysBefore": 0,
+      "time": null,
+      "who": null
+     },
+     {
+      "id": "j2",
+      "saved": true,
+      "name": "Make stock",
+      "daysBefore": 1,
+      "time": "18:00",
+      "who": "n:sam"
+     }
+    ]
+   },
+   "empty": true
+  },
+  {
+   "name": "a new day moves timed jobs, and only what changed is written",
+   "from": {
+    "title": "Dinner",
+    "day": "2027-01-09",
+    "time": "19:00",
+    "guests": null,
+    "budget": 10000,
+    "currency": "GBP",
+    "dishes": [
+     {
+      "id": "d1",
+      "saved": true,
+      "name": "Soup",
+      "who": null
+     }
+    ],
+    "shopping": [
+     {
+      "id": "s1",
+      "saved": true,
+      "name": "Leeks",
+      "price": 150
+     }
+    ],
+    "jobs": [
+     {
+      "id": "j1",
+      "saved": true,
+      "name": "Lay the table",
+      "daysBefore": 0,
+      "time": null,
+      "who": null
+     },
+     {
+      "id": "j2",
+      "saved": true,
+      "name": "Make stock",
+      "daysBefore": 1,
+      "time": "18:00",
+      "who": "n:sam"
+     }
+    ]
+   },
+   "to": {
+    "title": "Dinner",
+    "day": "2027-01-10",
+    "time": "19:00",
+    "guests": null,
+    "budget": 10000,
+    "currency": "GBP",
+    "dishes": [
+     {
+      "id": "d1",
+      "saved": true,
+      "name": "Soup",
+      "who": "n:sam"
+     },
+     {
+      "id": "n1",
+      "saved": false,
+      "name": "Pie",
+      "who": null
+     },
+     {
+      "id": "n2",
+      "saved": false,
+      "name": "  ",
+      "who": null
+     }
+    ],
+    "shopping": [
+     {
+      "id": "s1",
+      "saved": true,
+      "name": "Leeks",
+      "price": null
+     }
+    ],
+    "jobs": [
+     {
+      "id": "j1",
+      "saved": true,
+      "name": "Lay the table",
+      "daysBefore": 0,
+      "time": null,
+      "who": null
+     },
+     {
+      "id": "j2",
+      "saved": true,
+      "name": "Make stock",
+      "daysBefore": 1,
+      "time": "18:00",
+      "who": null
+     }
+    ]
+   },
+   "empty": false,
+   "title": false,
+   "date": true,
+   "budget": false,
+   "newDishes": [
+    "Pie"
+   ],
+   "newShopping": [],
+   "newJobs": [],
+   "edits": [
+    {
+     "id": "d1",
+     "who": "n:sam"
+    },
+    {
+     "id": "s1",
+     "price": null
+    },
+    {
+     "id": "j2",
+     "who": null,
+     "due": {
+      "daysBefore": 1,
+      "time": "18:00"
+     }
+    }
+   ]
+  }
+ ]
+}

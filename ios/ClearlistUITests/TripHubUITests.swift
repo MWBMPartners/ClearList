@@ -8,6 +8,10 @@ final class TripHubUITests: XCTestCase {
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
     }
 
+    override func tearDownWithError() throws {
+        MainActor.assumeIsolated { XCUIDevice.shared.appearance = .light }
+    }
+
     @MainActor
     private func capture(_ name: String, _ app: XCUIApplication) {
         let shot = XCTAttachment(screenshot: app.screenshot())
@@ -17,15 +21,25 @@ final class TripHubUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(v2: Bool = true, _ extra: [String] = []) -> XCUIApplication {
+    private func launch(v2: Bool = true, _ extra: [String] = [], tallRow: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9",
                                "-clearlist.v2.shell", v2 ? "YES" : "NO", "-clearlist.v2.startScreen", "lists",
                                "-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedTripHub", "YES",
                                "-clearlist.uiTestSeedPlaces", "YES", "-clearlist.uiTestSeedWeather", "stub",
-                               "-clearlist.uiTestSeedTravel", "stub"] + extra
+                               "-clearlist.uiTestSeedTravel", "stub", "-ClearlistCooking", "none",
+                               "-clearlist.uiTestMapStub", "YES"] + extra
         app.launch()
-        app.listRow("Spring tour").tap()
+        if tallRow {
+            // At the largest text the row is taller than the band `listRow` asks for: search and tap it.
+            let search = app.searchFields["Search lists and items"]
+            XCTAssertTrue(search.waitForExistence(timeout: 60))
+            search.tap()
+            search.typeText("Spring tour\n")
+            app.buttons["list-Spring tour"].firstMatch.tap()
+        } else {
+            app.listRow("Spring tour").tap()
+        }
         return app
     }
 
@@ -101,21 +115,32 @@ final class TripHubUITests: XCTestCase {
         capture("Trip hub with a packing list", packing)
     }
 
-    /// The hub in each style, in dark mode, at the largest text size and right to left; the captures are for review.
     @MainActor
-    func testHubInEveryStyleAndSetting() {
-        var variants = ["native", "ledger", "tint", "soft", "compact"].map { ($0, ["-ClearlistStyle", $0]) }
-        variants.append(("dark", ["-AppleInterfaceStyle", "Dark"]))
-        variants.append(("largest text", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]))
-        variants.append(("right to left", ["-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"]))
-        for (name, extra) in variants {
-            let app = launch(extra)
-            XCTAssertTrue(element(app, "trip-hub").waitForExistence(timeout: 20), name)
-            capture("Trip hub, \(name)", app)
-            app.reveal(element(app, "trip-hub-booking-British Museum"))
-            capture("Trip hub bookings, \(name)", app)
-            app.terminate()
+    func testHubInEveryStyle() {
+        for style in ["native", "ledger", "tint", "soft", "compact"] {
+            captureHub(style, launch(["-ClearlistStyle", style]))
         }
+    }
+
+    @MainActor
+    func testHubInDarkAtTheLargestTextAndRightToLeft() {
+        XCUIDevice.shared.appearance = .dark
+        captureHub("dark", launch())
+        XCUIDevice.shared.appearance = .light
+        captureHub("largest text", launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"],
+                                          tallRow: true))
+        captureHub("right to left", launch(["-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"]))
+    }
+
+    /// The top of the hub, then its end; then the app is closed.
+    @MainActor
+    private func captureHub(_ name: String, _ app: XCUIApplication) {
+        XCTAssertTrue(element(app, "trip-hub").waitForExistence(timeout: 20), name)
+        capture("Trip hub, \(name)", app)
+        app.swipeUp()
+        app.reveal(element(app, "trip-hub-stay"))
+        capture("Trip hub end, \(name)", app)
+        app.terminate()
     }
 
     @MainActor
@@ -162,6 +187,13 @@ final class TripHubUITests: XCTestCase {
         XCTAssertTrue(element(app, "stay-remove-Hôtel Plaza Athénée").waitForExistence(timeout: 5))
         capture("Where to stay", app)
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait, .elementDetection])
+        let checkIn = reveal(app, "stay-checkin-Hôtel Plaza Athénée")
+        checkIn.tap()
+        checkIn.typeText("15:00\n")
+        _ = reveal(app, "stay-map")
+        capture("Where to stay map", app)
+        _ = reveal(app, "stay-longest")
+        capture("Where to stay getting around", app)
 
         reveal(app, "stay-compare").tap()
         let option = reveal(app, "stay-option-1")

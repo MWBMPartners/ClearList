@@ -24,6 +24,7 @@ Fields:
 2. text: at most 1,500 characters.
 3. fields: facts the answer rests on. name says what the fact is, value gives it, source is the label it comes from, and quote is the exact, contiguous text there that shows it.
 4. proposals: only when kind is action_proposals, at most eight; otherwise empty. target is the label of what the action changes. sources lists the labels it rests on. Dates are YYYY-MM-DD and times are 24-hour HH:MM. Leave a value the request doesn't give empty.
+A dinner or party for guests is one dinner.propose: menu is the dishes, shopping what to buy with the amount first, preparation the steps, each starting with a 24-hour time when one follows from the time the person gave. guests and budget are digits only, and only what the person said. Never give a price, a person who does a step, or a claim that food is safe for someone.
 5. missing and contradictions: empty lists when there are none.`;
 
 const STR = { type: "string" };

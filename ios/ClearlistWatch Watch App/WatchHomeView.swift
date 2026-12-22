@@ -28,7 +28,7 @@ struct WatchHomeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if connectivity.lists.isEmpty {
+                if connectivity.lists.isEmpty && connectivity.cooking == nil {
                     emptyState
                 } else {
                     listContent
@@ -65,6 +65,11 @@ struct WatchHomeView: View {
         let model = WatchHomeModel.make(lists: connectivity.lists, groceryID: connectivity.groceryListID,
                                         nowNext: connectivity.nowNext, now: .now)
         return List {
+            if let cooking = connectivity.cooking {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    if context.date < cooking.expiresAt { cookingRow(cooking, at: context.date, look: look) }
+                }
+            }
             if model.approvals > 0 {
                 NavigationLink(value: WatchRoute.approvals) {
                     Label(WatchCopy.toApprove(model.approvals), systemImage: "checkmark.circle")
@@ -106,6 +111,23 @@ struct WatchHomeView: View {
                 .watchRow(look)
             }
         }
+    }
+
+    /// The cooking step in hand on the phone and its timer (ClearList V2 G9). Tapped on the phone. Words are OWNER REVIEW.
+    private func cookingRow(_ cooking: CookingGlance, at now: Date, look: WatchLook) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(look.label("Cooking · \(cooking.position)")).font(look.font(11, weight: .semibold)).foregroundStyle(look.secondaryText)
+            Text(cooking.text).font(look.font(look.rowSize, weight: .semibold)).foregroundStyle(look.text)
+            if cooking.status == .running, let end = cooking.endsAt, end > now {
+                Text(timerInterval: now...end, countsDown: true).font(look.countFont(20)).foregroundStyle(look.text)
+            } else if cooking.status == .paused, let remaining = cooking.remaining {
+                Text(CookingGlance.clock(remaining)).font(look.countFont(20)).foregroundStyle(look.text)
+            }
+            Text(cooking.statusText(at: now)).font(look.countFont(12)).foregroundStyle(look.secondaryText)
+        }
+        .watchRow(look)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("watch-cooking")
     }
 
     /// "Next": the next plan, its start and how long until then. Plans open on the phone.

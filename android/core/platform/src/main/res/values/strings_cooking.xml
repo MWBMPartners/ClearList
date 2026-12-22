@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ClearList V2's cooking timers (P6-5). The alert names no recipe and no step. -->
+    <!-- UtilitiesCookSession.swift:417 -->
+    <string name="cooking_alert_title">Cooking timer</string>
+    <!-- UtilitiesCookSession.swift:418 -->
+    <string name="cooking_alert_body">A timer is up. Check the food.</string>
+    <!-- Android's notification channel: iOS has no per-kind notification settings. OWNER REVIEW. -->
+    <string name="channel_cooking_timers">Cooking timers</string>
+    <string name="channel_cooking_timers_description">When a cooking timer is up. It never names a recipe or a step.</string>
+</resources>

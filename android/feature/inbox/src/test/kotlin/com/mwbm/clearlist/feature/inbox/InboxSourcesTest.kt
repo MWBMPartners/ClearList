@@ -46,7 +46,9 @@ class InboxSourcesTest {
     fun `the icons label is the models and the homes`() {
         assertTrue(model.contains("static let buttonLabel = \"${InboxSheetModel.BUTTON_LABEL}\""))
         assertTrue(home.contains("BarIcon(\"${InboxSheetModel.BUTTON_LABEL}\", systemImage: \"tray\")"))
-        assertTrue(home.contains("accessibilityIdentifier(\"inbox-button\")"))
+        // Home sets the button's count and identifier through `inboxCount`, beside the badge (ViewsInboxSheet.swift).
+        assertTrue(home.contains(".inboxCount("))
+        assertTrue(sheet.contains("accessibilityIdentifier(\"inbox-button\")"))
         assertTrue(sheet.contains("accessibilityIdentifier(\"inbox-badge\")"))
         val homeStrings = AndroidStrings.read("../home/src/main/res/values/strings.xml")
         assertTrue(homeStrings.getValue("home_inbox") == InboxSheetModel.BUTTON_LABEL)

@@ -103,6 +103,12 @@ public fun TripRoot(
     expenseSheet: (@Composable (listId: UUID, shared: Boolean, onDismiss: () -> Unit) -> Unit)? = null,
     /** The route a tapped payment alert takes over the trip's lists (iOS `routeListIDs`). */
     settlementRoute: @Composable (listIds: List<UUID>, onOpen: (focus: UUID) -> Unit) -> Unit = { _, _ -> },
+    /** The V2 shell is on: the trip hub and its sheets (V2 P7). */
+    v2: Boolean = false,
+    /** A checklist of the trip, opened from the hub. */
+    checklist: @Composable (listId: UUID, onBack: () -> Unit) -> Unit = { _, _ -> },
+    /** "Open the Copy" after copying a trip. */
+    onOpenCopy: (UUID) -> Unit = {},
 ) {
     val model = hiltViewModel<TripViewModel, TripViewModel.Factory>(key = "trip/$rootId") { it.create(rootId) }
     val state by model.state.collectAsStateWithLifecycle()
@@ -115,6 +121,7 @@ public fun TripRoot(
     val alertsMuted by model.alertsMuted.collectAsStateWithLifecycle()
     val muteResult by model.muteResult.collectAsStateWithLifecycle()
     val openTripDay by model.openTripDay.collectAsStateWithLifecycle()
+    val hub = if (v2) hubState(rootId) else null
     CompositionLocalProvider(LocalLeavePrompt provides { upcoming -> LeavePromptHost(upcoming) }) {
         TripScreen(
             state,
@@ -126,6 +133,9 @@ public fun TripRoot(
             billsUi = TripBillsUi(bills, alertsMuted, muteResult),
             billSlots = TripBillSlots(billScanner, billsSheet, billSheet, balancesSheet, expenseSheet, settlementRoute),
             requestedBills = model.requestedBill,
+            hub = hub,
+            checklist = checklist,
+            onOpenCopy = onOpenCopy,
             itemDetail = { listId, itemId, readOnly, onDismiss ->
                 ItemDetailSheet(
                     itemDetailViewModel(listId, itemId),
@@ -149,6 +159,13 @@ public fun TripRoot(
             bookingImport = { root, onAdded, onDismiss -> BookingImportRoute(BookingImportTarget.Trip(root), onAdded, onDismiss) },
         )
     }
+}
+
+@Composable
+private fun hubState(rootId: UUID): TripHubScreenState {
+    val model = hiltViewModel<TripHubViewModel, TripHubViewModel.Factory>(key = "trip-hub/$rootId") { it.create(rootId) }
+    val ui by model.state.collectAsStateWithLifecycle()
+    return TripHubScreenState(ui, model.actions)
 }
 
 /**

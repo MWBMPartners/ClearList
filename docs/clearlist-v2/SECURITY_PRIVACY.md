@@ -62,6 +62,7 @@ The contracts, transfer terms and the privacy notice are the owner's to check (B
 | A question to Ask, and its answer | Not stored | - |
 | AI consent | Until withdrawn or changed; then the record of it stays | The account |
 | AI usage (model, tokens, cost, time; no content) | **No limit while the account exists.** V1's general usage records go after 90 days; the inbox's and Ask's do not | Tasks go with the account. Spending rows stay, linked to nobody |
+| Ask's operating figures (day, model, outcome code, time taken, counts of edits, approvals and undos; no person) | No limit | Nothing to delete: no row names anyone |
 | Home's hidden cards and use counts, learned places, drafts of where to stay | On the device (a trip's draft syncs with the trip) | An account change, Forget, Reset Home, or the app |
 | Server backups | Supabase's window, which nobody has written down yet | When the backup expires. Deleted data stays in it until then |
 | What Anthropic keeps | Under its commercial terms; the owner should confirm the period | Not in our control |

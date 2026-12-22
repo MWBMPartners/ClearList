@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.database
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.turbine.test
 import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_A
+import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_B
 import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.UNICODE_NAME
 import com.mwbm.clearlist.core.database.Fixtures.bareList
@@ -11,6 +12,7 @@ import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.RecipeEntity
 import com.mwbm.clearlist.core.database.entity.toEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -91,8 +93,8 @@ class RecipeDaoTest : DatabaseTest() {
             assertNull(recipes.recipe(v1.id))
 
             val library = RoomRecipeStore(db)
-            assertEquals(1, library.adopt())
-            assertEquals(0, library.adopt())
+            assertEquals(1, library.adopt(ACCOUNT_A))
+            assertEquals(0, library.adopt(ACCOUNT_A))
             val adopted = structured.copy(listAccountScope = null, listId = null)
             assertEquals(adopted, recipes.recipe(structured.id))
             db.clearListDao().delete(ACCOUNT_A, id(1))
@@ -101,5 +103,18 @@ class RecipeDaoTest : DatabaseTest() {
             // Saved again from the library, it keeps every field and stays on no list.
             library.save(library.recipe(structured.id)!!)
             assertEquals(adopted, recipes.recipe(structured.id))
+        }
+
+    @Test
+    fun `another account's recipe stays on its list and out of the library`() =
+        runTest {
+            db.clearListDao().upsert(fullList(id(1), ACCOUNT_B).toEntity())
+            val theirs = full.copy(listAccountScope = ACCOUNT_B)
+            recipes.upsert(theirs)
+
+            assertEquals(0, RoomRecipeStore(db).adopt(ACCOUNT_A))
+            assertEquals(theirs, recipes.recipe(theirs.id))
+            assertEquals(emptyList<Any>(), recipes.observeAll(ACCOUNT_A).first())
+            assertEquals(1, RoomRecipeStore(db).adopt(ACCOUNT_B))
         }
 }

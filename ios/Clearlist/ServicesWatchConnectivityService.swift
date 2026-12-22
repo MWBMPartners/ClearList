@@ -66,9 +66,12 @@ enum WatchPayload {
     /// The application context for one `lists` candidate: nil when the lists don't fit what `nowNext` leaves of the
     /// budget. A key with nothing to say is left out, so an older Watch sees the same keys it always did.
     static func context(lists: [WidgetListSnapshot], groceryListID: String, accountScope: String, style: String?,
-                        nowNext: [NowNextEntry], timestamp: TimeInterval = Date().timeIntervalSince1970) -> [String: Any]? {
+                        nowNext: [NowNextEntry], timestamp: TimeInterval = Date().timeIntervalSince1970,
+                        cooking: CookingGlance? = nil) -> [String: Any]? {
         let nowNextData = encodedNowNext(nowNext)
-        guard let data = encoded(lists, byteLimit: byteLimit - (nowNextData?.count ?? 0)) else { return nil }
+        let cookingData = cooking.flatMap { try? JSONEncoder().encode($0) }
+        guard let data = encoded(lists, byteLimit: byteLimit - (nowNextData?.count ?? 0) - (cookingData?.count ?? 0))
+        else { return nil }
         var context: [String: Any] = [
             "v": contextVersion,
             "lists": data,
@@ -78,6 +81,7 @@ enum WatchPayload {
         ]
         if let style { context["style"] = style }
         if let nowNextData { context["nowNext"] = nowNextData }
+        if let cookingData { context["cooking"] = cookingData }
         return context
     }
 }
@@ -121,6 +125,7 @@ final class WatchConnectivityService: NSObject {
         let groceryListID: String
         let style: String?
         let nowNext: [NowNextEntry]
+        let cooking: CookingGlance?
     }
     private var lastSent: WatchContent?
 
@@ -150,12 +155,13 @@ final class WatchConnectivityService: NSObject {
                           style: String? = AppGroupService.readWidgetStyleRaw(),
                           nowNext: [NowNextEntry]? = nil, now: Date = .now) {
         let upcoming = WatchPayload.upcoming(nowNext ?? AppGroupService.readNowNext(), now: now)
+        let cooking = AppGroupService.readCookingGlance()
         let content = WatchContent(lists: lists, accountScope: accountScope, groceryListID: groceryListID,
-                                   style: style, nowNext: upcoming)
+                                   style: style, nowNext: upcoming, cooking: cooking)
         guard let session, canReachWatchApp, force || content != lastSent else { return }
         for (level, candidate) in WatchPayload.candidates(lists, groceryListID: groceryListID).enumerated() {
             guard let context = WatchPayload.context(lists: candidate, groceryListID: groceryListID, accountScope: accountScope,
-                                                     style: style, nowNext: upcoming) else { continue }
+                                                     style: style, nowNext: upcoming, cooking: cooking) else { continue }
             do {
                 try session.updateApplicationContext(context)
                 lastSent = content

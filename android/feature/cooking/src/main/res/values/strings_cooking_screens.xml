@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ClearList V2 cooking (iOS P6-4, P6-5). OWNER REVIEW: every string here is new copy. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- UtilitiesCookSession.swift:403. OWNER REVIEW -->
+    <string name="cooking_start">Start Cooking</string>
+    <!-- UtilitiesCookSession.swift:404. OWNER REVIEW -->
+    <string name="cooking_together">Cook Together</string>
+    <!-- UtilitiesCookSession.swift:405. OWNER REVIEW -->
+    <string name="cooking_step_by_step">Cook Step by Step</string>
+    <!-- UtilitiesCookSession.swift:406. OWNER REVIEW -->
+    <string name="cooking_start_timer">Start Timer</string>
+    <!-- UtilitiesCookSession.swift:407. OWNER REVIEW -->
+    <string name="cooking_start_no_timer">Start</string>
+    <!-- UtilitiesCookSession.swift:408. OWNER REVIEW -->
+    <string name="cooking_start_anyway">Start Anyway</string>
+    <!-- UtilitiesCookSession.swift:409. OWNER REVIEW -->
+    <string name="cooking_done">Done</string>
+    <!-- UtilitiesCookSession.swift:410. OWNER REVIEW -->
+    <string name="cooking_pause">Pause</string>
+    <!-- UtilitiesCookSession.swift:411. OWNER REVIEW -->
+    <string name="cooking_resume">Resume</string>
+    <!-- UtilitiesCookSession.swift:412. OWNER REVIEW -->
+    <string name="cooking_not_done">Not Done</string>
+    <!-- UtilitiesCookSession.swift:413. OWNER REVIEW -->
+    <string name="cooking_end">End Cooking</string>
+    <!-- UtilitiesCookSession.swift:414. OWNER REVIEW -->
+    <string name="cooking_end_for_all">End for Everyone</string>
+    <!-- UtilitiesCookSession.swift:415. OWNER REVIEW -->
+    <string name="cooking_you">You</string>
+    <!-- UtilitiesCookSession.swift:416. OWNER REVIEW -->
+    <string name="cooking_someone">Someone</string>
+    <!-- UtilitiesCookSession.swift:419. OWNER REVIEW -->
+    <string name="cooking_time_up">Time\'s up. Check the food.</string>
+    <!-- UtilitiesCookSession.swift:420. OWNER REVIEW -->
+    <string name="cooking_all_done">Every step is marked done.</string>
+    <!-- UtilitiesCookSession.swift:421. OWNER REVIEW -->
+    <string name="cooking_seen_by_all">Everyone on this project sees the steps and ingredients.</string>
+    <!-- UtilitiesCookSession.swift:422. OWNER REVIEW -->
+    <string name="cooking_removed">You\'re no longer on this project, so cooking has stopped here. Taps that hadn\'t been sent were discarded.</string>
+    <!-- UtilitiesCookSession.swift:423. OWNER REVIEW -->
+    <string name="cooking_viewer_now">You can now only watch. Taps that hadn\'t been sent were discarded.</string>
+    <!-- UtilitiesCookSession.swift:424. OWNER REVIEW -->
+    <string name="cooking_watching">You\'re watching. Only people who can edit the project can tap.</string>
+    <!-- UtilitiesCookSession.swift:425. OWNER REVIEW -->
+    <string name="cooking_offline">Not up to date. Your taps are saved here and sent when you\'re back online.</string>
+    <!-- UtilitiesCookSession.swift:426. OWNER REVIEW -->
+    <string name="cooking_offline_watching">Not up to date. Reconnect to see the latest.</string>
+    <!-- UtilitiesCookSession.swift:427. OWNER REVIEW -->
+    <string name="cooking_ended">This cooking session has ended.</string>
+    <!-- UtilitiesCookSession.swift:428. OWNER REVIEW -->
+    <string name="cooking_no_schedule">Some steps have no time, so there is no schedule. You can still cook step by step.</string>
+    <!-- UtilitiesCookSession.swift:429. OWNER REVIEW -->
+    <string name="cooking_bad_plan">These steps can\'t be put into a schedule. You can still cook step by step.</string>
+    <!-- UtilitiesCookSession.swift:433. OWNER REVIEW -->
+    <string name="cooking_status_blocked">Waits for an earlier step</string>
+    <!-- UtilitiesCookSession.swift:434. OWNER REVIEW -->
+    <string name="cooking_status_ready">Can start</string>
+    <!-- UtilitiesCookSession.swift:435. OWNER REVIEW -->
+    <string name="cooking_status_running">Timer running</string>
+    <!-- UtilitiesCookSession.swift:436. OWNER REVIEW -->
+    <string name="cooking_paused">Paused</string>
+    <!-- UtilitiesCookSession.swift:437. OWNER REVIEW -->
+    <string name="cooking_status_done">Done</string>
+    <!-- UtilitiesCookSession.swift:450. OWNER REVIEW -->
+    <string name="cooking_under_a_minute">under a minute left</string>
+    <!-- UtilitiesCookSession.swift:451. OWNER REVIEW -->
+    <string name="cooking_about_left">about %1$s left</string>
+    <!-- UtilitiesCookSession.swift:459. OWNER REVIEW -->
+    <plurals name="cooking_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <!-- UtilitiesCookSession.swift:460. OWNER REVIEW -->
+    <plurals name="cooking_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <!-- UtilitiesCookSession.swift:470. OWNER REVIEW -->
+    <string name="cooking_sharing_one" tools:ignore="PluralsCandidate">%1$d steps need the %2$s and there is 1, so some take turns.</string>
+    <!-- UtilitiesCookSession.swift:470. OWNER REVIEW -->
+    <string name="cooking_sharing_many" tools:ignore="PluralsCandidate">%1$d steps need the %2$s and there are %3$d, so some take turns.</string>
+    <!-- UtilitiesCookSession.swift:476. OWNER REVIEW -->
+    <string name="cooking_problem_equipment">A step needs more of the %1$s than you have.</string>
+    <!-- UtilitiesCookSession.swift:477. OWNER REVIEW -->
+    <string name="cooking_problem_steps" tools:ignore="PluralsCandidate">There are more than %1$d steps.</string>
+    <!-- UtilitiesCookSession.swift:478. OWNER REVIEW -->
+    <string name="cooking_problem_cycle">Some steps wait for each other.</string>
+    <!-- UtilitiesCookSession.swift:479. OWNER REVIEW -->
+    <string name="cooking_problem_other">Some steps don\'t say clearly what they wait for.</string>
+    <!-- UtilitiesCookSession.swift:389. OWNER REVIEW -->
+    <string name="cooking_refused_unavailable">Cooking together isn\'t available yet. You can still cook on this phone.</string>
+    <!-- UtilitiesCookSession.swift:390. OWNER REVIEW -->
+    <string name="cooking_refused_not_a_project">Cooking together needs a shared project.</string>
+    <!-- UtilitiesCookSession.swift:391. OWNER REVIEW -->
+    <string name="cooking_refused_not_a_cook">Someone chosen to cook can no longer edit this project. Try again.</string>
+    <!-- UtilitiesCookSession.swift:392. OWNER REVIEW -->
+    <string name="cooking_refused_too_many">That\'s too many for today. Try again tomorrow, or cook on this phone.</string>
+    <!-- UtilitiesCookSession.swift:393. OWNER REVIEW -->
+    <string name="cooking_refused_invalid">These recipes are too long to cook together. You can still cook on this phone.</string>
+    <!-- UtilitiesCookSession.swift:394. OWNER REVIEW -->
+    <string name="cooking_refused_offline">Couldn\'t reach ClearList. Check your connection and try again.</string>
+    <!-- ServicesCookingEngine.swift:394. OWNER REVIEW -->
+    <string name="cooking_taps_lost">Some taps couldn\'t be saved.</string>
+    <!-- ServicesCookingEngine.swift:415. OWNER REVIEW -->
+    <string name="cooking_cant_end">Couldn\'t end it for everyone. Check your connection and try again.</string>
+    <!-- ViewsCookingEntry.swift:86. OWNER REVIEW -->
+    <string name="cooking_close">Close</string>
+    <!-- ViewsCookingEntry.swift:100. OWNER REVIEW -->
+    <string name="cooking_stopped_title">Cooking Stopped</string>
+    <!-- ViewsCookingEntry.swift:106. OWNER REVIEW -->
+    <string name="cooking_title">Cooking</string>
+    <!-- ViewsCookingEntry.swift:108. OWNER REVIEW -->
+    <string name="cooking_looking">Looking for a session</string>
+    <!-- ViewsCookingEntry.swift:167. OWNER REVIEW -->
+    <string name="cooking_no_recipes">No Recipes</string>
+    <!-- ViewsCookingEntry.swift:168. OWNER REVIEW -->
+    <string name="cooking_no_recipes_body">Save a recipe first, then start cooking it from here.</string>
+    <!-- ViewsCookingEntry.swift:184. OWNER REVIEW -->
+    <string name="cooking_choose">Choose a recipe</string>
+    <!-- ViewsCookingEntry.swift:299. OWNER REVIEW -->
+    <string name="cooking_plan_title">Plan</string>
+    <!-- ViewsCookingEntry.swift:310. OWNER REVIEW -->
+    <plurals name="cooking_servings">
+        <item quantity="one">%1$d serving</item>
+        <item quantity="other">%1$d servings</item>
+    </plurals>
+    <!-- ViewsCookingEntry.swift:316. OWNER REVIEW -->
+    <string name="cooking_serve_at">Serve at</string>
+    <!-- ViewsCookingEntry.swift:322. OWNER REVIEW -->
+    <string name="cooking_suggested">Suggested: the soonest this plan allows.</string>
+    <!-- ViewsCookingEntry.swift:324. OWNER REVIEW -->
+    <string name="cooking_start_at">Start at</string>
+    <!-- ViewsCookingEntry.swift:326. OWNER REVIEW -->
+    <string name="cooking_too_soon">That\'s too soon. The plan ends %1$s after it.</string>
+    <!-- ViewsCookingEntry.swift:340. OWNER REVIEW -->
+    <string name="cooking_cooks">Cooking: %1$s</string>
+    <!-- ViewsCookingEntry.swift:353. OWNER REVIEW -->
+    <string name="cooking_no_steps">%1$s has no steps.</string>
+    <!-- ViewsCookingEntry.swift:362. OWNER REVIEW -->
+    <string name="cooking_for_schedule">For a schedule</string>
+    <!-- ViewsCookingEntry.swift:364. OWNER REVIEW -->
+    <string name="cooking_for_this_time">For this time only. Your recipe isn\'t changed.</string>
+    <!-- ViewsCookingEntry.swift:383. OWNER REVIEW -->
+    <string name="cooking_minutes_label">Minutes</string>
+    <!-- ViewsCookingEntry.swift:395. OWNER REVIEW -->
+    <string name="cooking_use_time">Use %1$s</string>
+    <!-- ViewsCookingEntry.swift:400. OWNER REVIEW -->
+    <string name="cooking_needs_someone">Needs someone there</string>
+    <!-- ViewsCookingEntry.swift:401. OWNER REVIEW -->
+    <string name="cooking_hands_on">Hands on</string>
+    <!-- ViewsCookingEntry.swift:402. OWNER REVIEW -->
+    <string name="cooking_just_waiting">Just waiting</string>
+    <!-- ViewsCookingEntry.swift:424. OWNER REVIEW -->
+    <string name="cooking_what_you_have">What you have</string>
+    <!-- ViewsCookingEntry.swift:415. OWNER REVIEW -->
+    <string name="cooking_equipment_count">%1$s: %2$d</string>
+    <!-- ViewsCookingEntry.swift:450. OWNER REVIEW -->
+    <string name="cooking_in_this_order">In this order</string>
+    <!-- ViewsCookingEntry.swift:442. OWNER REVIEW -->
+    <string name="cooking_waiting">Waiting</string>
+    <!-- ViewsCookingEntry.swift:461. OWNER REVIEW -->
+    <string name="cooking_add_times">Add the times to cook together. Step by step stays on this phone.</string>
+    <!-- ViewsCookingEntry.swift:548. OWNER REVIEW -->
+    <string name="cooking_bar">Cooking %1$s</string>
+    <!-- ViewsCookingEntry.swift:562. OWNER REVIEW -->
+    <string name="cooking_back">Back to cooking</string>
+    <!-- ViewsCookingScreen.swift:120. OWNER REVIEW -->
+    <string name="cooking_title_together">Cooking Together</string>
+    <!-- ViewsCookingScreen.swift:185. OWNER REVIEW -->
+    <string name="cooking_another">You\'re already cooking this. End it to cook something else.</string>
+    <!-- ViewsCookingScreen.swift:192. OWNER REVIEW -->
+    <string name="cooking_serving_at">Serving at %1$s</string>
+    <!-- ViewsCookingScreen.swift:211. OWNER REVIEW -->
+    <string name="cooking_late_plan">The plan ends %1$s after the serving time.</string>
+    <!-- ViewsCookingScreen.swift:214. OWNER REVIEW -->
+    <plurals name="cooking_due_now">
+        <item quantity="one">%1$d step was due to start by now.</item>
+        <item quantity="other">%1$d steps were due to start by now.</item>
+    </plurals>
+    <!-- ViewsCookingScreen.swift:285. OWNER REVIEW -->
+    <string name="cooking_next">Next</string>
+    <!-- ViewsCookingScreen.swift:288. OWNER REVIEW -->
+    <string name="cooking_planned_for">Planned for %1$s</string>
+    <!-- ViewsCookingScreen.swift:273. OWNER REVIEW -->
+    <string name="cooking_by">By %1$s</string>
+    <!-- ViewsCookingScreen.swift:274. OWNER REVIEW -->
+    <string name="cooking_yours">Yours</string>
+    <!-- ViewsCookingScreen.swift:274. OWNER REVIEW -->
+    <string name="cooking_has_it">%1$s has it</string>
+    <!-- ViewsCookingScreen.swift:277. OWNER REVIEW -->
+    <string name="cooking_suggested_you">Suggested for you</string>
+    <!-- ViewsCookingScreen.swift:277. OWNER REVIEW -->
+    <string name="cooking_suggested_other">Suggested for %1$s</string>
+    <!-- ViewsCookingScreen.swift:358. OWNER REVIEW -->
+    <string name="cooking_take_on">This was suggested for %1$s. Take it on?</string>
+    <!-- ViewsCookingScreen.swift:359. OWNER REVIEW -->
+    <string name="cooking_mark_not_done">%1$s marked this done. Mark it not done?</string>
+    <!-- ViewsCookingScreen.swift:360. OWNER REVIEW -->
+    <string name="cooking_change_it">%1$s has this step. Change it?</string>
+    <!-- ViewsCookingScreen.swift:366. OWNER REVIEW -->
+    <string name="cooking_in_use">The %1$s is already in use.</string>
+    <!-- ViewsCookingScreen.swift:366. OWNER REVIEW -->
+    <string name="cooking_and">%1$s and %2$s</string>
+    <!-- ViewsCookingScreen.swift:367. OWNER REVIEW -->
+    <string name="cooking_start_anyway_question">%1$s Start anyway?</string>
+    <!-- ViewsCookingScreen.swift:391. OWNER REVIEW -->
+    <string name="cooking_undo_done">Undo Done: %1$s</string>
+    <!-- ViewsCookingScreen.swift:407. OWNER REVIEW -->
+    <string name="cooking_timers">Timers</string>
+    <!-- ViewsCookingScreen.swift:419. OWNER REVIEW -->
+    <string name="cooking_shows_step">Shows this step</string>
+    <!-- ViewsCookingScreen.swift:428. OWNER REVIEW -->
+    <string name="cooking_everyone">Everyone</string>
+    <!-- ViewsCookingScreen.swift:435. OWNER REVIEW -->
+    <string name="cooking_left_project">Left the project</string>
+    <!-- ViewsCookingScreen.swift:435. OWNER REVIEW -->
+    <string name="cooking_doing">Doing: %1$s</string>
+    <!-- ViewsCookingScreen.swift:436. OWNER REVIEW -->
+    <string name="cooking_next_up">Next: %1$s</string>
+    <!-- ViewsCookingScreen.swift:436. OWNER REVIEW -->
+    <string name="cooking_nothing_in_hand">Nothing in hand</string>
+    <!-- ViewsCookingScreen.swift:437. OWNER REVIEW -->
+    <string name="cooking_done_count" tools:ignore="PluralsCandidate">%1$d done</string>
+    <!-- ViewsCookingScreen.swift:451. OWNER REVIEW -->
+    <string name="cooking_all_steps" tools:ignore="PluralsCandidate">All steps · %1$d of %2$d done</string>
+    <!-- ViewsCookingScreen.swift:498. OWNER REVIEW -->
+    <string name="cooking_actions_for">Actions for step %1$d</string>
+    <!-- ViewsCookingScreen.swift:250. OWNER REVIEW -->
+    <string name="cooking_timer_paused">Timer paused, %1$s</string>
+    <!-- ViewsCookingScreen.swift:251. OWNER REVIEW -->
+    <string name="cooking_timer">Timer, %1$s</string>
+    <!-- ViewsCookingScreen.swift:134. OWNER REVIEW -->
+    <string name="cooking_end_for_all_question">End cooking for everyone?</string>
+    <!-- ViewsCookingScreen.swift:134. OWNER REVIEW -->
+    <string name="cooking_end_question">End cooking?</string>
+    <!-- ViewsCookingScreen.swift:139. OWNER REVIEW -->
+    <string name="cooking_end_message">Timers stop and their alerts are removed.</string>
+    <!-- ViewsCookingScreen.swift:132. OWNER REVIEW -->
+    <string name="cooking_cancel">Cancel</string>
+    <!-- ViewsCookingScreen.swift:143. OWNER REVIEW -->
+    <string name="cooking_ok">OK</string>
+    <!-- ViewsCookingScreen.swift:522. OWNER REVIEW -->
+    <string name="cooking_serving_menu">Serving Time…</string>
+    <!-- ViewsCookingScreen.swift:550. OWNER REVIEW -->
+    <string name="cooking_serving_title">Serving Time</string>
+    <!-- ViewsCookingScreen.swift:554. OWNER REVIEW -->
+    <string name="cooking_set">Set</string>
+    <!-- ViewsCookingScreen.swift:525. OWNER REVIEW -->
+    <string name="cooking_show_current">Show My Current Step</string>
+    <!-- ViewsCookingScreen.swift:534. OWNER REVIEW -->
+    <string name="cooking_leave">Stop on This Phone</string>
+    <!-- ViewsCookingScreen.swift:539. OWNER REVIEW -->
+    <string name="cooking_more">More options</string>
+</resources>

@@ -38,11 +38,12 @@ class IosReceiptSourcesTest {
         assertTrue(
             "request.setValue(\"${AnthropicReceiptClient.ANTHROPIC_VERSION}\",       forHTTPHeaderField: \"anthropic-version\")" in swift,
         )
-        assertTrue("request.setValue(\"${AnthropicReceiptClient.ANTHROPIC_BETA}\", forHTTPHeaderField: \"anthropic-beta\")" in swift)
+        // Haiku has no refusal fallback: neither its beta header nor `fallbacks` is sent.
+        assertTrue("anthropic-beta" !in swift)
         assertTrue("request.timeoutInterval = ${AnthropicReceiptClient.TIMEOUT.inWholeSeconds}" in swift)
         assertTrue("\"max_tokens\": 8000," in swift)
         assertTrue("\"output_config\": [\"effort\": \"low\"]," in swift)
-        assertTrue("\"fallbacks\": \"default\"," in swift)
+        assertTrue("\"fallbacks\":" !in swift)
     }
 
     @Test

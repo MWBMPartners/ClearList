@@ -20,9 +20,11 @@ import com.mwbm.clearlist.core.data.ShortcutReply
 import com.mwbm.clearlist.core.data.ShortcutRunner
 import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.WatchCompanion
+import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRequests
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.featureslogic.CookingRequest
 import com.mwbm.clearlist.core.featureslogic.ShellRouting
 import com.mwbm.clearlist.core.featureslogic.ShellTab
 import com.mwbm.clearlist.core.model.AppColorScheme
@@ -110,6 +112,7 @@ class ShellViewModel
         /** Whether ClearList V2's tabs are on. */
         private val v2Switch: V2Switch,
         private val homeFeed: HomeFeedStore,
+        private val cookingLauncher: CookingLauncher,
     ) : ViewModel() {
         private val leases = FirstLeaseGuard(ClearList.GUEST_SCOPE) { router.accountChanged() }
 
@@ -129,6 +132,15 @@ class ShellViewModel
                 .stateIn(viewModelScope, SharingStarted.Eagerly, Gate.of(auth.account.value, settings[AppSetting.SKIPPED_AUTH]))
 
         val v2: StateFlow<Boolean> = v2Switch.on.stateIn(viewModelScope, SharingStarted.Eagerly, v2Switch.isOn)
+
+        /** What cooking is open with, over everything; null when closed. */
+        val cooking: StateFlow<CookingRequest?> get() = cookingLauncher.request
+
+        fun openCooking() {
+            if (v2Switch.isOn) cookingLauncher.open()
+        }
+
+        fun closeCooking() = cookingLauncher.close()
 
         /**
          * The tab the shell starts on (iOS `ShellRouting.initial`): V2's chosen start screen, unless a widget, link or

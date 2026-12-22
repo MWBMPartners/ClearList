@@ -54,7 +54,7 @@ final class InboxUITests: XCTestCase {
         XCTAssertTrue(target.exists && target.isHittable, "\(target) can be reached")
     }
 
-    /// The icon's VoiceOver value ("2 need you"), empty when nothing waits.
+    /// The icon's VoiceOver value, empty when nothing waits. Native's bar reads its own badge: "2 items".
     private func badge(_ app: XCUIApplication) -> String {
         (element(app, "inbox-button").value as? String) ?? ""
     }
@@ -80,7 +80,7 @@ final class InboxUITests: XCTestCase {
         let app = launch(seeded: true)
         let button = element(app, "inbox-button")
         XCTAssertTrue(button.waitForExistence(timeout: 30))
-        XCTAssertTrue(waitUntil { self.badge(app) == "2 need you" }, "The count is the unresolved items, got \(badge(app))")
+        XCTAssertTrue(waitUntil { self.badge(app) == "2 items" }, "The count is the unresolved items, got \(badge(app))")
         button.tap()
         XCTAssertTrue(element(app, "inbox-sheet").waitForExistence(timeout: 20))
         XCTAssertTrue(element(app, "inbox-row-\(linkImport)").waitForExistence(timeout: 20))
@@ -100,7 +100,7 @@ final class InboxUITests: XCTestCase {
         XCTAssertFalse(element(app, "inbox-confirm-\(linkAction)").exists)
         XCTAssertEqual(status(app, linkImport).label, "Organised")
         element(app, "inbox-done").tap()
-        XCTAssertTrue(waitUntil { self.badge(app) == "1 needs you" })
+        XCTAssertTrue(waitUntil { self.badge(app) == "1 item" }, "got \(badge(app))")
     }
 
     @MainActor
