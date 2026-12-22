@@ -13,9 +13,6 @@ import { fileItem, flightLd, pageWith, recordedSimulator, workerFixture } from "
 import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
 import "./inbox-test-ref-key.mjs";
 
-/** The later file that replaces the same function (the last test here): left out where the earlier one is tested alone. */
-const DISMISS_UNSEEN_VERSION = "20270103100000";
-
 async function withQueue(fn, options) {
   const f = await queueFixture(options);
   try { await fn(f); } finally { await f.db.close(); }
