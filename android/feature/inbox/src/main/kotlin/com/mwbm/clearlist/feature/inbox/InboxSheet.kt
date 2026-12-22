@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.inbox
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -890,7 +893,14 @@ private fun ActionCard(
         }
         // With the place being chosen, the trip the server proposed isn't the answer.
         val elsewhere = choosing.offered || (chosen != null && chosen.kind != "newTrip")
-        FieldList(action, id, ui, extras.names, hideProposedPlace = elsewhere)
+        FieldList(
+            action,
+            id,
+            ui,
+            extras.names,
+            hideProposedPlace = elsewhere,
+            readable = if (choosing.offered || chosen != null) readableStamps() else null,
+        )
         FlagNotes(action, id)
         // "Filed by your rule: ..." where a rule filed it, the rule's explanation where it only held it back (S2-02).
         val ruleNote = InboxRulesText.ruleNote(action)
@@ -959,12 +969,13 @@ private fun FieldList(
     ui: RowUi,
     names: Map<String, String> = emptyMap(),
     hideProposedPlace: Boolean = false,
+    readable: ((String) -> String)? = null,
 ) {
     val colors = ClearlistTheme.colors
     val editing = ui.editing == action.id
     val fields =
         InboxSheetModel
-            .fields(action, names = names)
+            .fields(action, names = names, readable = readable)
             .filterNot { hideProposedPlace && (it.id.startsWith("new_trip.") || it.id == "list_hint") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (field in fields) {
@@ -1068,6 +1079,16 @@ private fun ProposalControls(
             onClick = onDismiss,
         )
     }
+}
+
+/** Dates and times as this phone's locale and 12 or 24-hour setting write them. */
+@Composable
+private fun readableStamps(): (String) -> String {
+    val locale = LocalConfiguration.current.locales[0]
+    val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    val date = DateFormat.getBestDateTimePattern(locale, "EEEdMMMyyyy")
+    val time = DateFormat.getBestDateTimePattern(locale, if (use24Hour) "Hm" else "hm")
+    return { InboxDestinationText.readableStamp(it, date, time, locale) }
 }
 
 /** The person's corrections in the shape `inbox_choose` takes, or null; fails when a field isn't valid. */

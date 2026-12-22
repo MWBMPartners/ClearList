@@ -555,6 +555,8 @@ class StringResourcesTest {
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
                 // Choosing where a Smart Inbox item is saved (V2 phase 4; OWNER REVIEW).
+                "inbox_dest_calendar" to "the owner's wording is Phone calendar (UtilitiesInboxDestination.swift:220)",
+                "inbox_phone_calendar" to "the owner's wording is Phone calendar (ViewsInboxDestination.swift:274)",
                 "inbox_dest_place_missing" to "iOS says iPhone (UtilitiesInboxDestination.swift:224)",
                 "inbox_dest_and" to "iOS joins the parts with \" and \" (UtilitiesInboxDestination.swift:226)",
                 "inbox_save_to" to "iOS builds it from the verb and the place (ViewsInboxDestination.swift:151)",

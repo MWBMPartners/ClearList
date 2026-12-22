@@ -69,8 +69,9 @@
     <string name="inbox_again_cancelled">Nothing was added to your calendar. Choose again when you like.</string>
     <!-- UtilitiesInboxDestination.swift:213 -->
     <string name="inbox_again_failed">That didn\'t save. Try again.</string>
+    <!-- OWNER REVIEW: "Phone calendar", not iOS's "Phone's calendar". -->
     <!-- UtilitiesInboxDestination.swift:220 -->
-    <string name="inbox_dest_calendar">Phone\'s calendar</string>
+    <string name="inbox_dest_calendar">Phone calendar</string>
     <!-- UtilitiesInboxDestination.swift:222 -->
     <string name="inbox_dest_new_trip_named">New trip “%1$s”</string>
     <!-- UtilitiesInboxDestination.swift:222 -->
@@ -143,8 +144,9 @@
     <string name="inbox_make_trip">Make Trip</string>
     <!-- ViewsInboxDestination.swift:266 -->
     <string name="inbox_search">Search</string>
+    <!-- OWNER REVIEW: "Phone calendar", not iOS's "Phone's calendar". -->
     <!-- ViewsInboxDestination.swift:274 -->
-    <string name="inbox_phone_calendar">Phone\'s Calendar</string>
+    <string name="inbox_phone_calendar">Phone Calendar</string>
     <!-- ViewsInboxDestination.swift:277 -->
     <string name="inbox_calendar_check">You check the entry before it\'s added.</string>
     <!-- ViewsInboxDestination.swift:283 -->

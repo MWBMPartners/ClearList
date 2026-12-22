@@ -357,6 +357,8 @@ public object InboxSheetModel {
         action: InboxActionRow,
         locale: Locale = Locale.getDefault(),
         names: Map<String, String> = emptyMap(),
+        /** How a plan's date and time read; null shows V1's text. */
+        readable: ((String) -> String)? = null,
     ): List<InboxField> {
         val payload = action.payload as? JsonObject ?: return emptyList()
         val out = ArrayList<InboxField>()
@@ -371,7 +373,7 @@ public object InboxSheetModel {
             out += InboxField(id, label, value, editable)
         }
 
-        fun stamp(value: String?): String? = value?.take(16)?.replace("T", " ")
+        fun stamp(value: String?): String? = value?.let { readable?.invoke(it) ?: it.take(16).replace("T", " ") }
         when (action.kind) {
             "trip.add_plans" -> {
                 val newTrip = payload["new_trip"].obj()

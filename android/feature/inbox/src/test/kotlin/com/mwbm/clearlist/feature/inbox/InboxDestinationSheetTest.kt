@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.feature.inbox
 
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem
@@ -25,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.util.Locale
 
 /** Each state of choosing where an item is saved (iOS ViewsInboxDestination.swift), over a host that stands in for the store. */
 @RunWith(AndroidJUnit4::class)
@@ -53,15 +57,37 @@ class InboxDestinationSheetTest {
         show(proposed(), host)
         compose.onNodeWithTag(inboxTypeTag(id)).assertTextEquals("Concert")
         compose.onNodeWithTag(inboxProviderTag(id)).assertTextEquals("Says it is from Ticketmaster. ClearList can't check that.")
-        compose.onNodeWithTag(inboxSuggestionTag(id)).assertTextContains("Suggested").assertTextContains("Phone's calendar")
+        compose.onNodeWithTag(inboxSuggestionTag(id)).assertTextContains("Suggested").assertTextContains("Phone calendar")
         compose.onNodeWithTag(inboxSuggestionTag(id)).assertTextContains("It has a date.")
-        compose.onNodeWithTag(inboxSaveToTag(id)).assertContentDescriptionEquals("Save to Phone's calendar")
+        compose.onNodeWithTag(inboxSaveToTag(id)).assertContentDescriptionEquals("Save to Phone calendar")
         for (tag in listOf(inboxSaveToTag(id), inboxChangeTag(id), inboxEditTag(id), inboxDismissTag(id))) {
             compose.onNodeWithTag(tag).assertHeightIsAtLeast(48.dp)
         }
         compose.onNodeWithTag(inboxSaveToTag(id)).performClick()
         compose.waitForIdle()
         assertEquals(listOf(Destination(true) to null), host.chosen)
+    }
+
+    @Test
+    fun `where the place is chosen, the date reads as a person writes it`() {
+        val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
+        Settings.System.putString(resolver, Settings.System.TIME_12_24, "24")
+        show(proposed(), ChoosingHost())
+        compose.onNodeWithText("12 Mar 2027, 19:30", substring = true, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a date reads in the phone's way, never moved, and V1 keeps its text`() {
+        fun read(value: String) = InboxDestinationText.readableStamp(value, "EEE d MMM yyyy", "HH:mm", Locale.UK)
+        assertEquals("Fri 12 Mar 2027, 19:30", read("2027-03-12T19:30:00+09:00"))
+        assertEquals("Fri 12 Mar 2027, 19:30", read("2027-03-12T19:30"))
+        assertEquals("Fri 12 Mar 2027", read("2027-03-12"))
+        val twelve = InboxDestinationText.readableStamp("2027-03-12T19:30", "EEE d MMM yyyy", "h:mm a", Locale.UK)
+        assertEquals("Fri 12 Mar 2027, 7:30 pm", twelve)
+        for (other in listOf("next Friday", "2027-02-30", "2027-03-12T25:00", "")) assertEquals(other, read(other))
+
+        val v1 = InboxSheetModel.fields(DestinationSamples.booking()).first { it.id == "plans.0.when" }
+        assertEquals("2027-03-12 19:30", v1.value)
     }
 
     @Test
@@ -99,7 +125,7 @@ class InboxDestinationSheetTest {
         val host = ChoosingHost()
         val action = DestinationSamples.booking("applying", DestinationSamples.chosen(true, null, null))
         show(DestinationSamples.state(action), host)
-        compose.onNodeWithTag(inboxSavedToTag(id)).assertTextEquals("Saving to: Phone's calendar")
+        compose.onNodeWithTag(inboxSavedToTag(id)).assertTextEquals("Saving to: Phone calendar")
         compose.onNodeWithTag(inboxCalendarStatusTag(id)).assertTextEquals("Not in your calendar yet.")
         compose.onNodeWithTag(inboxAddCalendarTag(id)).assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithTag(inboxNotNowTag(id)).performClick()
@@ -117,7 +143,7 @@ class InboxDestinationSheetTest {
                 undo = obj("calendar_stays" to flag(true)),
             )
         show(DestinationSamples.state(action), ChoosingHost())
-        compose.onNodeWithTag(inboxSavedToTag(id)).assertTextEquals("Saved to: Phone's calendar and Days Out")
+        compose.onNodeWithTag(inboxSavedToTag(id)).assertTextEquals("Saved to: Phone calendar and Days Out")
         compose.onNodeWithTag(inboxCalendarStatusTag(id)).assertTextEquals("Your calendar was opened.")
         compose
             .onNodeWithTag(inboxCalendarStaysTag(id))

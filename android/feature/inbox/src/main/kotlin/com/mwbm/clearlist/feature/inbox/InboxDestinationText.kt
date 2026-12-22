@@ -11,7 +11,9 @@ import com.mwbm.clearlist.core.featureslogic.CancelBy
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationLearning
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
+import java.time.DateTimeException
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -178,4 +180,30 @@ internal object InboxDestinationText {
         }
 
     private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)
+
+    /**
+     * A plan's date, and time when it has one, as a person reads it (V2, where the destination is chosen), in the patterns the
+     * phone's locale and 12 or 24-hour setting give. The date and time are the ones printed, never moved into the phone's
+     * zone. A text that isn't one is shown as it is.
+     */
+    fun readableStamp(
+        value: String,
+        datePattern: String,
+        timePattern: String,
+        locale: Locale,
+    ): String {
+        val (day, time) = STAMP.matchEntire(value)?.destructured ?: return value
+        return try {
+            val date = LocalDate.parse(day).format(DateTimeFormatter.ofPattern(datePattern, locale))
+            if (time.isEmpty()) {
+                date
+            } else {
+                "$date, ${LocalTime.parse(time).format(DateTimeFormatter.ofPattern(timePattern, locale))}"
+            }
+        } catch (_: DateTimeException) {
+            value
+        }
+    }
+
+    private val STAMP = Regex("""(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?""")
 }
