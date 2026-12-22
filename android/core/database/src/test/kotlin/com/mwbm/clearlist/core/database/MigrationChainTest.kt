@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import java.util.UUID
 
 /**
- * The whole chain, from every version a user can still hold. Each version n from 1 to 12 is built from its exported schema
+ * The whole chain, from every version a user can still hold. Each version n from 1 to 13 is built from its exported schema
  * with two rows in every table it has (one with every column set to an awkward value, one with every nullable column null),
  * then taken to the current version both ways the app can meet it: [MigrationTestHelper.runMigrationsAndValidate] with every
  * migration, and the app's own opener, [ClearlistDatabase.open]. Every row must come out with every value it went in with,
@@ -56,11 +56,11 @@ class MigrationChainTest {
     )
 
     @Test
-    fun `every version from 1 to 12 opens at 13 with everything it held`() =
+    fun `every version from 1 to 13 opens at 14 with everything it held`() =
         runTest {
             val current = ClearlistDatabase.VERSION
-            assertEquals(13, current)
-            for (version in 1..12) {
+            assertEquals(14, current)
+            for (version in 1..13) {
                 // Through the migration test helper.
                 val seeded = seed(version)
                 val migrated = helper.runMigrationsAndValidate(current, ClearlistMigrations.all)
@@ -131,7 +131,7 @@ class MigrationChainTest {
         currentTables: Map<String, Table>,
         query: suspend (String) -> List<Map<String, Any?>>,
     ) {
-        assertTrue("$label: version 13 has every table version ${seeded.version} had", currentTables.keys.containsAll(seeded.tables.keys))
+        assertTrue("$label: version 14 has every table version ${seeded.version} had", currentTables.keys.containsAll(seeded.tables.keys))
         for ((name, table) in currentTables) {
             val actual = query("SELECT * FROM `$name`").map { canonical(it) }.sorted()
             val before = seeded.rows[name].orEmpty()

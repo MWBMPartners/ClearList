@@ -18,16 +18,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneOffset
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** The shopping list from a week's plan (iOS `ShoppingSheet`): a preview that writes nothing until it is confirmed. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -99,7 +98,7 @@ class RecipeViewModelsTest : ViewModelTestBase() {
                     .sorted(),
             )
             assertEquals(2, sheet.vm.state.value.chosen)
-            assertEquals(emptyList(), sheet.onList())
+            assertEquals(emptyList<ListItem>(), sheet.onList())
         }
 
     @Test
@@ -111,7 +110,7 @@ class RecipeViewModelsTest : ViewModelTestBase() {
             advanceUntilIdle()
             assertTrue(sheet.vm.state.value.done)
             assertEquals(2, sheet.onList().size)
-            assertEquals(400.0, sheet.onList().first { it.name == "beans" }.quantity)
+            assertEquals(400.0, sheet.onList().first { it.name == "beans" }.quantity, 0.0)
             assertEquals(0, sheet.vm.state.value.chosen)
             sheet.vm.apply("Shopping")
             advanceUntilIdle()
@@ -136,6 +135,7 @@ class RecipeViewModelsTest : ViewModelTestBase() {
                     .onList()
                     .first { it.id == own.id }
                     .quantity,
+                0.0,
             )
             assertEquals(2, sheet.onList().size)
         }
@@ -150,12 +150,12 @@ class RecipeViewModelsTest : ViewModelTestBase() {
                 sheet.vm.state.value.target
                     ?.id,
             )
-            assertTrue(assertNotNull(sheet.vm.state.value.target).isSharedRemotely)
+            assertTrue(checkNotNull(sheet.vm.state.value.target).isSharedRemotely)
             val shown = sheet.vm.state.value
             sheet.screen.store.edit(party.key) { saveList(it.copy(shareRole = ShareRole.VIEWER)) }
             sheet.vm.apply("Shopping")
             advanceUntilIdle()
             assertTrue(shown.chosen > 0)
-            assertEquals(emptyList(), sheet.onList(party))
+            assertEquals(emptyList<ListItem>(), sheet.onList(party))
         }
 }

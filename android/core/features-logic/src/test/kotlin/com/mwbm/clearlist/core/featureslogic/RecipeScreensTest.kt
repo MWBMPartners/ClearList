@@ -71,7 +71,7 @@ class RecipeScreensTest {
         val carbonara = carbonara()
         val base =
             carbonara.copy(
-                source = RecipeDocument.Source("https://example.com/c", "example.com", false),
+                source = RecipeDocument.Source("https://example.com/c", "example.com", typed = false),
                 ingredients = listOf(carbonara.ingredients[0].copy(section = "Pasta")) + carbonara.ingredients.drop(1),
             )
         val form = RecipeForm.of(base, listOf("Italian"), "Good")
