@@ -9,13 +9,19 @@
 | --- | --- |
 | U1 Server and contract | Merged; security review's faults fixed. The details format is API_CONTRACT §19 |
 | U7 Open-ended holdout | Merged 22 Dec, 12:25: 120 development and 310 held-out captures, scorer and guard; 45 of 45 evaluation tests. No adapter to the real reading yet (U8), so nothing is measured |
-| U2 Shared rules | Merged; list ranking being reworked after the first real run: `v2/uni-rules` |
-| U3 iPhone details and capture | Written, in its last tests: `v2/uni-ios` |
-| U9 Image test with the real AI | **First real run, 22 Dec, 13:55** (327 tuning pictures, Haiku, 19p, no errors): read correctly 74%, right list first 50%, dates 56%, nothing filed by itself, no hidden instruction obeyed, 1 personal number sent (must be 0). Causes and general fixes: reading in `v2/reading-gaps`, list choosing in `v2/uni-rules`. Then a second run, fresh pictures, 25 through the app, and the 328 hidden pictures once. Spent 21p of £2. Results: `~/ExternalDev/ClearList-builds/v2/live/` |
+| U2 Shared rules | Merged. List choice reworked twice (`v2/uni-rules`, `v2/list-choice`). On eight made-up people set aside before tuning: right list first 27% on day one, 71% after learning from what they file (a simulation, not the app) |
+| U3 iPhone details and capture | Merged |
+| U9 Image test with the real AI | See "Reading, 22 Dec, 16:35" below. Next: the full tuning set, fresh pictures, the hidden set once, 25 through the app |
 | UA Android | Merged 22 Dec, 14:30: details, purposes, learning, several lists, Kept for later, photo place, date reminders, Passed. Not on a device or emulator yet; 22 style pictures differ, expected and not yet looked at. Parity left: a taken place on things added directly |
-| U4 iPhone lists | Written, building: `v2/uni-ios-lists` |
-| U5, U6 iPhone place and dates | Written, building: `v2/uni-ios-when` |
-| U8 Review, measures, guards | After the iPhone branches merge |
+| U4 iPhone lists | Merged; last pieces (handover when a stop or shared list goes, place export, learning from filing) in `v2/ios-lists-parity` |
+| U5, U6 iPhone place and dates | Written, in its last tests: `v2/uni-ios-when` |
+| U8 Review, measures, guards | Guard for things nobody listed written (`v2/readings-shown`); review and measures after the branches merge |
+
+**Reading, 22 Dec, 16:35.** First run: 74% of 327 tuning pictures read correctly. Then, all general: the words of one thing are kept together (`UtilitiesTextBlocks.swift`, `TextBlocks.kt`; before, things were mixed on 52 of 74 pictures that hold several); prompts v3 to v5 (backgrounds, what can't be made out, who a published thing is by, what a list holds); a shared sign (`kr`, `$`) takes the currency printed beside it or the country's. On the 61 pictures with several things or lots of words, the hardest group: 31 right with the old order, 36 with the new, 42 with the currency rule (replayed free). A full run with everything together is still to come.
+
+**Decided, 22 Dec: one item in several of a person's own lists is one item.** It counts once wherever lists are added up, ticking it in one ticks it in all (Undo puts all back), and it reminds once. On a shared list its row is separate. Shared cases: `ios/ClearlistTests/SameItemVectors.json`. The owner was told and may change it.
+
+**Waiting for the owner's yes or no:** an optional setting, off at first, where Haiku reads each list's name and up to 12 item names once and notes what it is for. It sends list names off the phone, so it is not built.
 
 **The owner, 22 Dec, 12:15:** an item's page must adapt and make room for whatever a screenshot holds, clearly laid out; details exist only where they are needed and can be added by hand or by the Smart Inbox. Decided in A12 ("The item's page makes room"), built in U1 to U3 and UA.
 
@@ -169,7 +175,7 @@ V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the se
 ## To do after the addendum branches merge
 - Done 22 Dec (`7f2ba7c23`): times on dates without a year, ambiguous dates, unsettled currencies, a booking's price.
 - Settle `IosSettingsSourcesTest` and `ClearlistIconsTest` once, for all the new keys and symbols together.
-- Bring the V1 dead-end fixes (`fix/v1-bugs`: kept lines, dismissing with nothing proposed, a Dismiss button in both apps) into V2. The server half is live.
+- Bring the V1 dead-end fixes (`fix/v1-bugs`: kept lines, dismissing with nothing proposed, a Dismiss button in both apps) into V2: being merged in `v2/no-dead-ends`. The server half is live (`inbox-worker` v8, migration `20270102100000`).
 
 ## To do in Phase 7
 - "Pack for …" cards now have their count on both platforms (`v2/trip-hub`), from packing lists inside the trip. Trips have no button yet to add one: the trip hub's screen calls `TripPacking.addList` / `addPackingList`.
