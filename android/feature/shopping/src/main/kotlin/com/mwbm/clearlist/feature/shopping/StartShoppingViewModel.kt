@@ -9,6 +9,8 @@ import com.mwbm.clearlist.core.featureslogic.CombineShopping
 import com.mwbm.clearlist.core.featureslogic.ShoppingChoice
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -40,6 +42,8 @@ public data class StartShoppingState(
     val combinable: List<ShoppingChoice> = emptyList(),
     /** The lists ticked (iOS `selectedIDs`): the current list always, and any chosen under Combine With. */
     val selectedIds: Set<UUID> = emptySet(),
+    /** Every list's items, so an item in two chosen lists is counted once ([SameItem]). */
+    val everyItem: Map<ListKey, List<ListItem>> = emptyMap(),
 ) {
     // Worked out once for each state (the sheet reads them on every redraw), from the values above, which a state never
     // changes.
@@ -58,7 +62,12 @@ public data class StartShoppingState(
     val isCombining: Boolean = selectedLists.size > 1
 
     /** "Start Combined (n items)": what's still to get across the chosen lists (iOS `totalUnchecked`). */
-    val totalUnchecked: Int = selectedLists.sumOf { it.uncheckedCount }
+    val totalUnchecked: Int =
+        if (everyItem.isEmpty()) {
+            selectedLists.sumOf { it.uncheckedCount }
+        } else {
+            SameItem.across(everyItem, selectedLists.map { it.list }) { it.isOpen }.left
+        }
 
     /** Start Combined works with something to get (iOS `.disabled(totalUnchecked == 0)`). */
     val canStartCombined: Boolean = isCombining && totalUnchecked > 0
@@ -106,7 +115,7 @@ public class StartShoppingViewModel
         public val state: StateFlow<StartShoppingState> =
             combine(primary, store.activeLists(scope), store.visibleItems(scope), selected) { current, lists, items, chosen ->
                 val others = current.list?.let { CombineShopping.combinable(it.id, lists, items) }.orEmpty()
-                current.copy(combinable = others, selectedIds = chosen + listOfNotNull(current.list?.id))
+                current.copy(combinable = others, selectedIds = chosen + listOfNotNull(current.list?.id), everyItem = items)
             }.stateIn(viewModelScope, SharingStarted.Eagerly, StartShoppingState.LOADING)
 
         /** A tap on a list under Combine With: chosen, or not any more. The current list stays chosen (iOS `locked`). */

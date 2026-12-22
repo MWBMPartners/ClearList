@@ -173,6 +173,8 @@ public data class ListDetailContent(
             myUserId: String? = null,
             myName: String? = null,
             shoppers: List<String> = emptyList(),
+            /** [SameItem.linkedAmounts]: what a linked row adds to the budget. */
+            amounts: Map<UUID, Double?> = emptyMap(),
         ): ListDetailContent {
             val unique = ListDetail.uniqueById(items)
             val active = PersonFilter.active(filter, unique)
@@ -191,7 +193,7 @@ public data class ListDetailContent(
             return ListDetailContent(
                 list = list,
                 items = unique,
-                stats = ListStats(unique, list.budget),
+                stats = ListStats(unique.map { if (it.id in amounts) it.copy(estimatedPrice = amounts[it.id]) else it }, list.budget),
                 sortOrder = sortOrder,
                 filter = active,
                 sections = ListDetail.uncheckedSections(unique, active, aisleOrder, sortOrder),

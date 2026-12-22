@@ -152,4 +152,28 @@ class ItemPlacesTest {
             assertTrue(!phone.itemsOf(party).single().isChecked)
             assertTrue(history.all().isEmpty())
         }
+
+    @Test
+    fun `a scheduled reset unticks the item's other own rows and keeps what was bought`() =
+        runTest {
+            val phone = phone()
+            val shop = phone.list("Shop").copy(listType = ListType.GROCERY).also { phone.lists.edit(it.key) { _ -> saveList(it) } }
+            val weekly = phone.list("Weekly").copy(listType = ListType.GROCERY).also { phone.lists.edit(it.key) { _ -> saveList(it) } }
+            val original = ListItem(name = "Lemons")
+            phone.repository.addItems(shop) { _, _ -> listOf(original) }
+            val history = RoomPurchaseHistoryStore(phone.db)
+            val recorder = PurchaseHistoryRecorder(history, { phone.lists.isLinked(it, phone.account) }, { phone.now })
+            var now = phone.now
+            val repository = ListRepository(phone.lists, phone.engine, phone.auth, clock = { now }, purchased = recorder::record)
+            val row = ListExtras(phone.lists, repository, phone.prefs) { phone.account }.showIn(original, weekly)!!
+            repository.toggle(weekly, row.id)
+            val bought = history.all()
+
+            now = now.plusSeconds(3_600)
+            repository.resetForNewCycle(weekly, now.minusSeconds(60))
+
+            assertTrue(!phone.itemsOf(weekly).single().isChecked)
+            assertTrue(!phone.itemsOf(shop).single().isChecked)
+            assertEquals(bought, history.all())
+        }
 }

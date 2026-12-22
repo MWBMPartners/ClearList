@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ProjectLayout
 import com.mwbm.clearlist.core.model.ProjectType
@@ -116,19 +117,30 @@ public object ProjectFacts {
         }
     }
 
-    /** Bills are spent; a task's or a plan's price is planned. [lists]: the project and every linked list and trip stop. */
+    /**
+     * Bills are spent; a task's or a plan's price is planned. [lists]: the project and every linked list and trip stop.
+     * An item shown in several of them is planned once, at its item's price ([SameItem]); [all] is every list's rows,
+     * where the item itself may be.
+     */
     public fun costs(
         lists: List<Pair<ClearList, List<ListItem>>>,
+        all: Map<ListKey, List<ListItem>> = emptyMap(),
         bills: (ClearList) -> List<BillSnapshot>,
-    ): List<ProjectCost> =
-        lists.flatMap { (list, items) ->
+    ): List<ProjectCost> {
+        val every = all + lists.associate { (list, items) -> list.key to items }
+        val once = SameItem.across(every, lists.map { it.first }) { !it.isCrossedOut }.shown.toSet()
+        val byId = every.values.flatten().associateBy { it.id }
+        return lists.flatMap { (list, items) ->
             val spent =
                 bills(list).map { ProjectCost(it.id.toString(), ProjectCost.Kind.SPENT, it.result?.total, it.currency) }
             val planned =
-                items.mapNotNull { item ->
-                    if (item.isCrossedOut || (item.costMinor == null && item.estimatedPrice == null)) return@mapNotNull null
+                items.mapNotNull { row ->
+                    if (row.id.toString() !in once) return@mapNotNull null
+                    // A linked row on one's own list holds no price of its own.
+                    val item = row.sameItemId?.takeUnless { list.isSharedRemotely }?.let(byId::get) ?: row
+                    if (item.costMinor == null && item.estimatedPrice == null) return@mapNotNull null
                     ProjectCost(
-                        item.id.toString(),
+                        row.id.toString(),
                         ProjectCost.Kind.PLANNED,
                         item.costMinor,
                         if (item.costMinor == null) null else item.currency,
@@ -136,4 +148,5 @@ public object ProjectFacts {
                 }
             spent + planned
         }
+    }
 }

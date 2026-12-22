@@ -61,6 +61,19 @@ class ProjectsTest {
     }
 
     @Test
+    fun `an item in the project and a linked list is planned once, at its item's price`() {
+        val main = ListItem(name = "Wine", costMinor = 900, currency = "GBP")
+        val row = ListItem(name = "Wine", sameItemId = main.id)
+        val other = ClearList(name = "Drinks")
+        val both = ProjectFacts.costs(listOf(project to listOf(row), other to listOf(main))) { emptyList() }
+        assertEquals(listOf(900L), both.map { it.minor })
+        // The item itself on a list the project doesn't hold: the linked row still brings its price.
+        val alone = ProjectFacts.costs(listOf(project to listOf(row)), mapOf(other.key to listOf(main))) { emptyList() }
+        assertEquals(listOf(900L), alone.map { it.minor })
+        assertEquals(mapOf(row.id to null), SameItem.linkedAmounts(mapOf(project.key to listOf(row), other.key to listOf(main)), project.key))
+    }
+
+    @Test
     fun `nothing picks a project by itself`() {
         val party = project.copy(listType = ListType.GROCERY)
         val other = ClearList(name = "Ideas")

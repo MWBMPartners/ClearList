@@ -27,6 +27,7 @@ import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.LocalProjectLink
 import com.mwbm.clearlist.core.model.ProjectRole
 import com.mwbm.clearlist.core.model.Recipe
@@ -221,10 +222,11 @@ public class ProjectViewModel
         private data class Read(
             val lists: List<ClearList>,
             val items: List<ListItem>,
+            val every: Map<ListKey, List<ListItem>>,
         )
 
         private val read: Flow<Read> =
-            combine(lists, store.visibleItems(scope)) { all, items -> Read(all, project(all)?.let { items[it.key] }.orEmpty()) }
+            combine(lists, store.visibleItems(scope)) { all, items -> Read(all, project(all)?.let { items[it.key] }.orEmpty(), items) }
 
         internal val state: StateFlow<ProjectState> =
             combine(read, linked, people, linkState, stored) { read, linked, people, linkState, stored ->
@@ -274,7 +276,8 @@ public class ProjectViewModel
                     now = now.epochSecond,
                     startOfTomorrow = tomorrow.epochSecond,
                     tasks = ProjectFacts.tasks(tasks, assignable, me),
-                    costs = ProjectFacts.costs(costed.distinctBy { it.first.id }) { linked.bills[it.id].orEmpty() },
+                    costs =
+                        ProjectFacts.costs(costed.distinctBy { it.first.id }, read.every) { linked.bills[it.id].orEmpty() },
                     budget = ProjectEdits.budget(list),
                     linkStates = server?.links.orEmpty().map { it.state.raw },
                 )

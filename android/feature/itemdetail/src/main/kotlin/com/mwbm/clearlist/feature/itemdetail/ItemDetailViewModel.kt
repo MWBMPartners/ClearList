@@ -759,10 +759,22 @@ public class ItemDetailViewModel
             val (_, item) = editable() ?: return false
             val currency = state.value.currencyCode
             val isPlan = state.value.isPlan
-            val next = item.saving(draft, locale, names, currency, isPlan) ?: return false
-            detailUndo = item to next
+            // A linked row's price is its item's: the draft is read against that, and a price it sets goes there.
+            val main = priced.value
+            val shown = main?.let { item.priced(it.second) } ?: item
+            val next = shown.saving(draft, locale, names, currency, isPlan) ?: return false
+            detailUndo = item to if (main == null) next else next.priced(item)
+            mainPriceUndo =
+                main?.takeIf { next.priced(it.second) != next }?.let { (list, held) -> Triple(list, held, held.priced(next)) }
             // Made again from what is stored when it is written, so a change that arrived meanwhile is kept.
-            edit { latest -> latest.saving(draft, locale, names, currency, isPlan) ?: latest }
+            edit { latest ->
+                if (main == null) {
+                    latest.saving(draft, locale, names, currency, isPlan) ?: latest
+                } else {
+                    latest.priced(main.second).saving(draft, locale, names, currency, isPlan)?.priced(latest) ?: latest
+                }
+            }
+            mainPriceUndo?.let { (list, _, after) -> write { repository.editItem(list, after.id) { it.priced(after) } } }
             return true
         }
 
@@ -774,6 +786,7 @@ public class ItemDetailViewModel
             val (_, item) = editable() ?: return
             val next = changedFacts(item.factsJson) { it.changed(part, change) } ?: return
             detailUndo = item to item.copy(factsJson = next.text)
+            mainPriceUndo = null
             changeFacts(item) { it.changed(part, change) }
         }
 
@@ -782,15 +795,27 @@ public class ItemDetailViewModel
             val (_, item) = editable() ?: return false
             val next = changedFacts(item.factsJson, change) ?: return false
             detailUndo = item to item.copy(factsJson = next.text)
+            mainPriceUndo = null
             return changeFacts(item, change)
         }
 
         private var detailUndo: Pair<ListItem, ListItem>? = null
 
+        /** The item's own row before and after a detail priced it from a linked row. */
+        private var mainPriceUndo: Triple<ClearList, ListItem, ListItem>? = null
+
+        /** This row holding [other]'s price and budget amount. */
+        private fun ListItem.priced(other: ListItem): ListItem =
+            copy(estimatedPrice = other.estimatedPrice, costMinor = other.costMinor, currency = other.currency)
+
         /** Takes back the last change to the details: only what still holds what that change wrote. */
         internal fun undoDetail() {
             val (before, after) = detailUndo ?: return
             detailUndo = null
+            mainPriceUndo?.let { (list, held, written) ->
+                write { repository.editItem(list, held.id) { if (it.priced(written) == it) it.priced(held) else it } }
+            }
+            mainPriceUndo = null
             edit { latest ->
                 latest.copy(
                     // "" says the details were taken away, so sync removes them everywhere.
