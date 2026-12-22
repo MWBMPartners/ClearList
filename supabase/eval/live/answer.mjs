@@ -27,7 +27,9 @@ function subjectOf(action) {
   };
   walk(p);
   return {
-    title: texts.find(([k]) => ["title", "name", "merchant", "payee"].includes(k))?.[1] ?? null, type: action.kind.split(".")[0], concepts: [],
+    title: texts.find(([k]) => ["title", "name", "merchant", "payee"].includes(k))?.[1] ?? null, type: action.kind.split(".")[0],
+    // The app shows each plan as what it is: a train, a hotel.
+    concepts: [...new Set(texts.filter(([k]) => k === "kind").map(([, v]) => v))],
     fields: texts.filter(([, v]) => !isDate(v)).map(([k, v]) => ({ label: k, kind: "text", text: v })),
     dates: texts.filter(([, v]) => isDate(v)).map(([k, v]) => ({ start: isDate(v), basis: "seen", ...(/end/.test(k) ? { role: "ends" } : /start/.test(k) ? { role: "starts" } : {}) })),
     places: [], links: [],
