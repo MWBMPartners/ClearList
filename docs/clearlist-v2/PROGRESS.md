@@ -176,6 +176,7 @@ V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the se
 
 ## To do after the addendum branches merge
 - Done 22 Dec (`7f2ba7c23`): times on dates without a year, ambiguous dates, unsettled currencies, a booking's price.
+- Style pass, Android (seen 22 Dec, 16:55): the inbox's new Dismiss on a held capture has a fill the colour of the page, so in Native it reads as loose, indented text; and the same second-choice button is outlined in Ask but filled in the inbox. Pick one per style. Merged Android at `b56e055b5`: 2,795 tests in inbox, shopping, settings, trip and home; the only 89 failures are changed screenshots (inbox 65, Ask 24), still to be looked at and recorded again.
 - Settle `IosSettingsSourcesTest` and `ClearlistIconsTest` once, for all the new keys and symbols together.
 - Bring the V1 dead-end fixes (`fix/v1-bugs`: kept lines, dismissing with nothing proposed, a Dismiss button in both apps) into V2: being merged in `v2/no-dead-ends`. The server half is live (`inbox-worker` v8, migration `20270102100000`).
 
