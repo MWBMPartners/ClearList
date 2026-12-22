@@ -1,5 +1,18 @@
 package com.mwbm.clearlist.shell
 
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.view.MotionEvent
@@ -736,6 +749,10 @@ fun MainShell(
     val groupsScreen by rememberUpdatedState(groups)
     val insightsScreen by rememberUpdatedState(insights)
     val isV2 by rememberUpdatedState(v2)
+    // A wide window has V2's tabs in a rail, beside the open list too, and holds its screens to a readable width.
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val wide = v2 && windowWidth >= RAIL_MIN_WIDTH
+    val rail by rememberUpdatedState(wide)
     val opened by rememberUpdatedState(onOpened)
     val select = remember(navController) { { tab: ShellTab -> tab.select(navController) } }
     val openList =
@@ -754,97 +771,131 @@ fun MainShell(
         entry?.let { sheets(it, openList) }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = ClearlistTheme.colors.canvas,
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            if (usesSystemTabBar && !isList(destination) && (!v2 || onTab != null)) {
-                SystemTabBar(selected, onSelect = select, onReselect = { it.popToRoot(navController) }, tabs = tabs)
-            }
-        },
-    ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = if (v2 && startHome) DashboardTab else ListsTab,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            // iOS switches tabs at once; pushes get their slide with the screens they show (M7).
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-        ) {
-            navigation<ListsTab>(startDestination = HomeRoute) {
-                composable<HomeRoute> {
-                    homeScreen(openList) { hasAnyLists ->
-                        // ViewsHomeView.swift:513-514: New list once there are lists, except in Compact (it's in the list).
-                        val offersNewList = hasAnyLists && ClearlistTheme.style != ClearlistStyle.COMPACT
-                        StyleTabBarIfDrawn(ShellTab.LISTS, select, isV2, onNewList = { newList() }.takeIf { offersNewList })
+    val railShown = wide && onTab != null
+    val reselect = { tab: ShellTab -> tab.popToRoot(navController) }
+
+    Row(modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
+    if (railShown) ShellRail(selected, onSelect = select, onReselect = reselect, tabs = tabs)
+        Scaffold(
+            modifier =
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                // The rail stands where the system's side insets are.
+                .then(
+                    if (railShown) {
+                        Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                    } else {
+                        Modifier
+                    },
+                ),
+            containerColor = ClearlistTheme.colors.canvas,
+            contentWindowInsets = WindowInsets(0),
+            bottomBar = {
+                if (railShown) {
+                    // No bar pads the screens clear of the system's: this does.
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                } else if (usesSystemTabBar && !isList(destination) && (!v2 || onTab != null)) {
+                    SystemTabBar(selected, onSelect = select, onReselect = reselect, tabs = tabs)
+                }
+            },
+        ) { padding ->
+            NavHost(
+                navController = navController,
+                startDestination = if (v2 && startHome) DashboardTab else ListsTab,
+                modifier =
+                    Modifier
+                        .padding(padding)
+                        .consumeWindowInsets(padding)
+                        .then(
+                            if (wide) {
+                                Modifier
+                                    .fillMaxSize()
+                                    .wrapContentWidth()
+                                    .widthIn(max = RAIL_CONTENT_WIDTH)
+                                    .fillMaxWidth()
+                            } else {
+                                Modifier
+                            },
+                        ),
+                // iOS switches tabs at once; pushes get their slide with the screens they show (M7).
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+            ) {
+                navigation<ListsTab>(startDestination = HomeRoute) {
+                    composable<HomeRoute> {
+                        homeScreen(openList) { hasAnyLists ->
+                            // ViewsHomeView.swift:513-514: New list once there are lists, except in Compact (it's in the list).
+                            val offersNewList = hasAnyLists && ClearlistTheme.style != ClearlistStyle.COMPACT
+                            StyleTabBarIfDrawn(ShellTab.LISTS, select, isV2, rail, onNewList = { newList() }.takeIf { offersNewList })
+                        }
+                    }
+                    composable<ListRoute> { entry ->
+                        listScreen(entry.toRoute<ListRoute>().listId, navController.closer(entry))
+                    }
+                    composable<GroupRoute> { entry ->
+                        groupScreen(entry.toRoute<GroupRoute>().groupId, navController.closer(entry))
                     }
                 }
-                composable<ListRoute> { entry ->
-                    listScreen(entry.toRoute<ListRoute>().listId, navController.closer(entry))
-                }
-                composable<GroupRoute> { entry ->
-                    groupScreen(entry.toRoute<GroupRoute>().groupId, navController.closer(entry))
-                }
-            }
-            navigation<DashboardTab>(startDestination = DashboardRoute) {
-                composable<DashboardRoute> {
-                    dashboardScreen(openList, { ShellTab.LISTS.select(navController) }) {
-                        StyleTabBarIfDrawn(ShellTab.HOME, select, isV2, onNewList = null)
+                navigation<DashboardTab>(startDestination = DashboardRoute) {
+                    composable<DashboardRoute> {
+                        dashboardScreen(openList, { ShellTab.LISTS.select(navController) }) {
+                            StyleTabBarIfDrawn(ShellTab.HOME, select, isV2, rail, onNewList = null)
+                        }
+                    }
+                    composable<DashboardListRoute> { entry ->
+                        listScreen(entry.toRoute<DashboardListRoute>().listId, navController.closer(entry))
+                    }
+                    composable<DashboardGroupRoute> { entry ->
+                        groupScreen(entry.toRoute<DashboardGroupRoute>().groupId, navController.closer(entry))
                     }
                 }
-                composable<DashboardListRoute> { entry ->
-                    listScreen(entry.toRoute<DashboardListRoute>().listId, navController.closer(entry))
+                navigation<GroupsTab>(startDestination = GroupsRoute) {
+                    composable<GroupsRoute> {
+                        groupsScreen { StyleTabBarIfDrawn(ShellTab.GROUPS, select, isV2, rail, onNewList = null) }
+                    }
+                    composable<GroupsListRoute> { entry ->
+                        listScreen(entry.toRoute<GroupsListRoute>().listId, navController.closer(entry))
+                    }
+                    composable<GroupsGroupRoute> { entry ->
+                        groupScreen(entry.toRoute<GroupsGroupRoute>().groupId, navController.closer(entry))
+                    }
                 }
-                composable<DashboardGroupRoute> { entry ->
-                    groupScreen(entry.toRoute<DashboardGroupRoute>().groupId, navController.closer(entry))
-                }
-            }
-            navigation<GroupsTab>(startDestination = GroupsRoute) {
-                composable<GroupsRoute> {
-                    groupsScreen { StyleTabBarIfDrawn(ShellTab.GROUPS, select, isV2, onNewList = null) }
-                }
-                composable<GroupsListRoute> { entry ->
-                    listScreen(entry.toRoute<GroupsListRoute>().listId, navController.closer(entry))
-                }
-                composable<GroupsGroupRoute> { entry ->
-                    groupScreen(entry.toRoute<GroupsGroupRoute>().groupId, navController.closer(entry))
-                }
-            }
-            composable<InsightsRoute> { entry ->
-                insightsScreen(
-                    entry.toRoute<InsightsRoute>().section,
-                    { navController.navigate(ReceiptsRoute) { launchSingleTop = true } },
-                    { navController.navigate(BasketTrackerRoute) { launchSingleTop = true } },
-                    navController.closer(entry),
-                )
-            }
-            navigation<AnalyticsTab>(startDestination = AnalyticsRoute) {
-                composable<AnalyticsRoute> {
-                    analyticsScreen(
+                composable<InsightsRoute> { entry ->
+                    insightsScreen(
+                        entry.toRoute<InsightsRoute>().section,
                         { navController.navigate(ReceiptsRoute) { launchSingleTop = true } },
                         { navController.navigate(BasketTrackerRoute) { launchSingleTop = true } },
-                    ) {
-                        StyleTabBarIfDrawn(ShellTab.ANALYTICS, select, isV2, onNewList = null)
+                        navController.closer(entry),
+                    )
+                }
+                navigation<AnalyticsTab>(startDestination = AnalyticsRoute) {
+                    composable<AnalyticsRoute> {
+                        analyticsScreen(
+                            { navController.navigate(ReceiptsRoute) { launchSingleTop = true } },
+                            { navController.navigate(BasketTrackerRoute) { launchSingleTop = true } },
+                        ) {
+                            StyleTabBarIfDrawn(ShellTab.ANALYTICS, select, isV2, rail, onNewList = null)
+                        }
                     }
-                }
-                composable<ReceiptsRoute> { entry ->
-                    receiptsScreen(
-                        { id -> navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true } },
-                        navController.closer(entry),
-                    )
-                }
-                composable<ReceiptRoute> { entry ->
-                    receiptScreen(entry.toRoute<ReceiptRoute>().receiptId, navController.closer(entry))
-                }
-                composable<BasketTrackerRoute> { entry ->
-                    basketTrackerScreen(
-                        { id -> navController.navigate(BasketRoute(id.toString())) { launchSingleTop = true } },
-                        navController.closer(entry),
-                    )
-                }
-                composable<BasketRoute> { entry ->
-                    basketScreen(entry.toRoute<BasketRoute>().basketId, navController.closer(entry))
+                    composable<ReceiptsRoute> { entry ->
+                        receiptsScreen(
+                            { id -> navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true } },
+                            navController.closer(entry),
+                        )
+                    }
+                    composable<ReceiptRoute> { entry ->
+                        receiptScreen(entry.toRoute<ReceiptRoute>().receiptId, navController.closer(entry))
+                    }
+                    composable<BasketTrackerRoute> { entry ->
+                        basketTrackerScreen(
+                            { id -> navController.navigate(BasketRoute(id.toString())) { launchSingleTop = true } },
+                            navController.closer(entry),
+                        )
+                    }
+                    composable<BasketRoute> { entry ->
+                        basketScreen(entry.toRoute<BasketRoute>().basketId, navController.closer(entry))
+                    }
                 }
             }
         }
@@ -860,15 +911,22 @@ private fun StyleTabBarIfDrawn(
     tab: ShellTab,
     onSelect: (ShellTab) -> Unit,
     v2: Boolean,
+    /** The rail has the tabs: only New list is left for the foot. */
+    rail: Boolean,
     onNewList: (() -> Unit)?,
 ) {
-    if (!ClearlistTheme.metrics.usesSystemTabBar) {
+    if (!ClearlistTheme.metrics.usesSystemTabBar && (!rail || onNewList != null)) {
         StyleTabBar(
             tab.styleTab,
             onSelect = { onSelect(shellTab(it)) },
             modifier = Modifier.fillMaxWidth(),
             onNewList = onNewList,
-            tabs = if (v2) ClearlistTab.V2 else ClearlistTab.V1,
+            tabs =
+                when {
+                    rail -> emptyList()
+                    v2 -> ClearlistTab.V2
+                    else -> ClearlistTab.V1
+                },
         )
     }
 }
