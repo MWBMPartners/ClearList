@@ -47,7 +47,12 @@ public fun AskActions.bookingMove(
             val press = AskCommandCard.Press.MoveBooking(itemId, tripId)
             if (single) {
                 rows += AskCommandCard.Row(AskText.of(AskWord.BOOKING_NOW_ON, item.name, list.name), list.id)
-                moveNotice(item, list, trip, people(trip, records).any { it.id == item.assigneeKey })?.let { rows += AskCommandCard.Row(it) }
+                moveNotice(
+                    item,
+                    list,
+                    trip,
+                    people(trip, records).any { it.id == item.assigneeKey },
+                )?.let { rows += AskCommandCard.Row(it) }
                 buttons += AskCommandCard.Button(AskText(AskWord.BOOKING_MOVE), press, prominent = true)
             } else {
                 var label = AskText.of(AskWord.BOOKING_FROM, item.name, list.name)

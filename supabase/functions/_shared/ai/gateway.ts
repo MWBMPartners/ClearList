@@ -113,7 +113,8 @@ const LIMITS = { reply: 32_000, text: 1_500, fields: 30, name: 80, value: 300, q
 type Reply = { kind: ResultKind; text: string; fields: SourcedField[]; proposals: unknown[]; missing: string[]; contradictions: string[] };
 
 /** The model's JSON as a result, or null when any of it can't be trusted. A fact whose quote isn't in the text it names is
- *  left out and listed as missing; anything else out of place rejects the whole reply. */
+ *  left out and listed as missing, and so is every sentence of the answer that states it, unless the text it names does
+ *  hold that value; an answer with no sentence left is no answer. Anything else out of place rejects the whole reply. */
 export function readReply(raw: string | null, requestId: string, sent: Sent, context: readonly ContextItem[]): IntelligenceResult | null {
   return readAnswer(raw, requestId, sent, context)?.result ?? null;
 }
@@ -129,6 +130,22 @@ function better(first: Answer | null, second: Answer | null): Answer | null {
   if (!first || !second) return second ?? first;
   if ((first.result.kind === "abstain") !== (second.result.kind === "abstain")) return first.result.kind === "abstain" ? second : first;
   return second.unsupported <= first.unsupported ? second : first;
+}
+
+/** Whether `text` says `value` as words of its own: not as part of a longer word or number ("6" isn't in "16"). */
+function states(text: string, value: string): boolean {
+  const t = norm(text), v = norm(value);
+  if (v === "") return false;
+  for (let at = t.indexOf(v); at >= 0; at = t.indexOf(v, at + 1)) {
+    const before = t[at - 1] ?? " ", after = t[at + v.length] ?? " ";
+    if (!/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) return true;
+  }
+  return false;
+}
+/** `text` without the sentences that state one of `values`, line by line; null when none is left. */
+function without(text: string, values: string[]): string | null {
+  const lines = text.split("\n").map((line) => line.split(/(?<=[.!?…。！？])\s+/u).filter((s) => !values.some((v) => states(s, v))).join(" ")).filter((l) => l.trim() !== "");
+  return lines.length ? lines.join("\n") : null;
 }
 
 function readAnswer(raw: string | null, requestId: string, sent: Sent, context: readonly ContextItem[]): Answer | null {
@@ -150,19 +167,27 @@ function readAnswer(raw: string | null, requestId: string, sent: Sent, context: 
   if (text === null || missing.includes(null) || contradictions.includes(null)) return null;
 
   const said = new Map([...sent.records, ...sent.documents].map((s) => [s.ref, norm(s.text)]));
-  const fields: SourcedField[] = [];
+  const fields: SourcedField[] = [], unfounded: string[] = [];
   let unsupported = 0;
   for (const f of r.fields) {
     const name = shown(f.name, LIMITS.name), source = said.get(f.source);
     if (name === null || source === undefined) return null;
     const value = shown(f.value, LIMITS.value), quote = norm(f.quote);
-    if (value === null || quote === "" || f.quote.length > LIMITS.quote || !source.includes(quote)) { missing.push(name); unsupported++; continue; }
+    if (value === null || quote === "" || f.quote.length > LIMITS.quote || !source.includes(quote)) {
+      missing.push(name); unsupported++;
+      // The value as the model wrote it, against the text as it was sent: both still carry the placeholders.
+      if (!states(source, f.value)) unfounded.push(...[f.value, value ?? ""].filter((v) => cleanText(v) !== ""));
+      continue;
+    }
     fields.push({ name, value, source: f.source, quote: cleanText(restore(f.quote, sent.map)) });
   }
   const proposals = readProposals(r.proposals, { targets: context, sources: sent.documents.map((d) => d.ref), map: sent.map });
   if (!proposals.ok) return null;
+  // The answer may not go on saying what its own fact was dropped for.
+  const sound = unfounded.length ? without(text, unfounded) : text;
+  if (sound === null) return null;
   const result: IntelligenceResult = {
-    schemaVersion: SCHEMA_VERSION, requestId, kind: r.kind, text, fields, proposals: proposals.value,
+    schemaVersion: SCHEMA_VERSION, requestId, kind: r.kind, text: sound, fields, proposals: proposals.value,
     missing: missing as string[], contradictions: contradictions as string[],
     sources: [...new Set([...fields.map((f) => f.source), ...proposals.value.flatMap((p) => p.sources)])],
   };

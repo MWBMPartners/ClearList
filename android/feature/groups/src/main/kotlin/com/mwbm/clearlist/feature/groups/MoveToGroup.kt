@@ -19,8 +19,8 @@ import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.formBody
-import com.mwbm.clearlist.core.designsystem.component.listMarkerWidth
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
+import com.mwbm.clearlist.core.designsystem.component.listMarkerWidth
 import com.mwbm.clearlist.core.model.ListType
 import java.util.UUID
 

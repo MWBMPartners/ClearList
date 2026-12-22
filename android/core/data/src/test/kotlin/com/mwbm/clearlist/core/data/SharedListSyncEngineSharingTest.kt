@@ -143,7 +143,10 @@ class SharedListSyncEngineSharingTest {
             backend.failAt = null
             backend.calls.clear()
             engine.shareList(personal.id)
-            assertEquals(listOf("upsert", "listRow", "owner"), backend.requests().filter { it in setOf("upsert", "listRow", "owner") }.take(3))
+            assertEquals(
+                listOf("upsert", "listRow", "owner"),
+                backend.requests().filter { it in setOf("upsert", "listRow", "owner") }.take(3),
+            )
         }
 
     @Test

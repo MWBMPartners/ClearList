@@ -102,6 +102,10 @@ export async function runCases({ images, accountsFile, out, way = "mock", only =
     const known = new Map();
     for (const l of person.lists ?? []) (l.items ?? []).forEach((i, n) => known.set(idOf("item", person.key, l.key, i.key ?? String(n)), i.key ?? `${l.key}:${n}`));
     for (const r of await world.query("SELECT id, item_id FROM public.inbox_imports WHERE owner_id = $1", [person.id])) known.set(r.id, byItem.get(r.item_id)?.id ?? null);
+    // A change may name the earlier capture by its proposal, or by the item that proposal makes.
+    for (const r of await world.query("SELECT a.id, a.payload #>> '{new_ids,item}' AS item, i.item_id FROM public.inbox_actions a JOIN public.inbox_imports i ON i.id = a.import_id WHERE a.owner_id = $1", [person.id])) {
+      for (const id of [r.id, r.item]) if (id && !known.has(id)) known.set(id, byItem.get(r.item_id)?.id ?? null);
+    }
     return (id) => known.get(id) ?? null;
   }
 

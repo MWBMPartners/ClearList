@@ -789,6 +789,10 @@ export const BREAKER_PROBE_VERSION = "20270104100000";
 /** The worker's (EXECUTE to service_role only). */
 export const BREAKER_PROBE_SERVICE_RPCS = ["inbox_breaker_probe_claim()", "inbox_breaker_probe_bind(uuid)", "inbox_breaker_probe_end(uuid,boolean)"];
 SERVICE_RPCS.push(...BREAKER_PROBE_SERVICE_RPCS);
+/** 20270106100000_inbox_worker_saved: what the person's other captures were saved as (EXECUTE to service_role only). */
+export const SAVED_BEFORE_VERSION = "20270106100000";
+export const SAVED_BEFORE_SERVICE_RPCS = ["inbox_worker_saved(uuid,uuid)"];
+SERVICE_RPCS.push(...SAVED_BEFORE_SERVICE_RPCS);
 /** 20270105100000_inbox_paused_reason: edits inbox_defer_job, so a database without the queue's files leaves it out too. */
 export const PAUSED_REASON_VERSION = "20270105100000";
 TRIGGER_FUNCTIONS.push(...UNIVERSAL_TRIGGER_FUNCTIONS);

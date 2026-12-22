@@ -15,7 +15,7 @@ import { blankLeft, certain, placeholderAll, tokenise, type Tokenised } from "..
 export const PROMPT_VERSION = "inbox-prompts-v4";
 /** The general reading's prompt has its own version, so changing it leaves the readers' stored rows and replies alone. A
  *  stored understanding is reused only while this, the schema, the model and the policy stay the same (understand.ts). */
-export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v6";
+export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v7";
 /** classify: the domain from a minimal text excerpt; a domain: extraction; combined: both in one pass, for a file with no
  *  text (an image or a PDF), so the file is read once, not twice; combined_<domain> (S2-09): both in one pass for a text
  *  the rules couldn't settle but guessed a domain for, with only that domain's fields; change: what a notice about
@@ -56,6 +56,9 @@ Rules for every answer:
 ${NO_PERSONAL}`;
 
 const SENSITIVE = `- sensitive: health (medical records, prescriptions, test results), identity (a passport, driving licence, national insurance, tax or social security document), bank (a bank statement or account details), legal (court papers, legal letters, contracts); otherwise none. When in doubt between a class and none, choose the class.`;
+/** The general reading's own (v7; the owner, 22 December 2026): what somebody has to pay is not a paper of their bank for
+ *  saying how to pay it. The readers above keep V1's words. */
+const GENERAL_SENSITIVE = `- sensitive: health (medical records, prescriptions, test results), identity (a passport, driving licence, national insurance, tax or social security document), bank (the inside of the person's own account: its statement, its balance or list of transactions, their payment card, or what they sign in with), legal (court papers, legal letters, contracts); otherwise none. It is about what the content as a whole is, not about one line of it. What is owed, paid or earned, a ticket or an appointment is still that when it also says how or where to pay or carries an account or an identity number, and a placeholder hides the number already. When it is still in doubt between a class and none, choose the class.`;
 const CLASSES = `- domain: booking (a flight, hotel, train or event booking or ticket), receipt (a shop receipt, or a bill from a restaurant, café, bar, pub or takeaway), recipe (a recipe), link (a web page, an article, or a place such as a restaurant or attraction), shopping_list (a list of things to buy, with no prices), invoice (an invoice or a bill to pay from a business: a supplier, an amount due or a due date), or unknown (anything else, or when you are not sure).
 - booking_kind: for a booking, flight, hotel, train or event; otherwise none.
 ${SENSITIVE}`;
@@ -124,7 +127,7 @@ Rules for every answer:
 ${NO_PRIVATE}
 
 Fields:
-${SENSITIVE} It is about what the content as a whole is, not about one line of it: a bill, a ticket or an appointment that also carries an account or an identity number is still that, and a placeholder hides the number already.
+${GENERAL_SENSITIVE}
 - helper: the reader that fits the content as a whole, only when one clearly does: booking (a confirmed booking or a ticket), receipt (proof of what was paid), recipe, shopping_list (things to buy, with no prices), invoice (an amount still to pay), link (a web page kept for itself). Otherwise none, which is a normal answer.
 - country: where the content is from. code: its two-letter code, only when something in the content shows it, such as an address, a country's name or a telephone code; never from the language or a currency sign alone. said: the quote that shows it. Both "" when nothing does.
 - subjects: the separate things in the content that a person would keep as separate items, the most important first, at most 5. Whatever you can recognise and name is a subject, photographed, drawn or written, with or without words, however little there is to say about it. When there are words but they are about no one thing, the one subject is the content as a whole. One thing with many details is one subject; things that only share a page or a screen are separate subjects, and each detail goes to its own. An empty line marks a new block of the page; go by what fits together. What only surrounds a thing (menus, buttons, adverts, the app's or the site's own name, remarks under it, a phone's status bar, legal small print) or lies behind or beside what a picture is of (what it stands on, the room, the sky) is neither a subject nor a detail. subjects is [] only when neither words nor shapes are clear enough to say what anything is. How a picture looks (blurred, dark, a screenshot) is never a subject, and neither is a guess from a layout or from a stray word.

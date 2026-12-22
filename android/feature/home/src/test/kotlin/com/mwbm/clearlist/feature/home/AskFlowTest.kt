@@ -644,12 +644,24 @@ class AskFlowTest {
             h.home.move(press.itemId, press.tripId)
             val moved = h.store.items(shared.key).single()
             assertEquals(facts, moved.factsJson)
-            assertEquals(moved.id, h.store.items(kept.key).single().sameItemId)
+            assertEquals(
+                moved.id,
+                h.store
+                    .items(kept.key)
+                    .single()
+                    .sameItemId,
+            )
 
             h.home.undo()
             val back = h.store.items(party.key).single()
             assertEquals(tickets.copy(id = back.id), back)
-            assertEquals(back.id, h.store.items(kept.key).single().sameItemId)
+            assertEquals(
+                back.id,
+                h.store
+                    .items(kept.key)
+                    .single()
+                    .sameItemId,
+            )
             UniversalColumns.live = false
         }
 

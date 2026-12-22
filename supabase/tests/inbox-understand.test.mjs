@@ -153,6 +153,12 @@ test("a shop beside a label like a person's is still a shop, and a thing's own s
   assert.deepEqual(s.facts.fields.map((f) => [f.label, f.text]), [["Seller", "Larch Harbour"], ["Serial number", "LD-4471902"]]);
 });
 
+test("a subject the reader calls unclear, with nothing to remind of, has its dates marked for the person to say", () => {
+  const dates = (...actions) => only("Open evening on 14 June 2031 if the roof is finished", { dates: [date("2031-06-14", "14 June 2031", { role: "starts" })], actions }).facts.dates;
+  assert.deepEqual(dates("calendar", "ask").map((d) => [d.start, d.ask]), [["2031-06-14", true]]);
+  for (const sure of [["calendar"], ["ask", "remind"], []]) assert.deepEqual(dates(...sure).map((d) => "ask" in d), [false], sure.join());
+});
+
 test("a reminder is only offered for something with a day", () => {
   const offered = (...dates) => only("Good until the end of 2031, or 14 June", { dates, actions: ["remind", "calendar"] }).actions;
   assert.deepEqual(offered(), []);
@@ -367,7 +373,7 @@ test("a kind of thing nobody listed: one call, one proposal to save it, charged 
       assert.deepEqual(await imp(e.import_id), { status: "needs_review", last_error: "unknown_domain", domain: "unknown" });
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
       const [u] = await understood();
-      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v6", "understand-schema-v2", "ai-policy-v4"]);
+      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v7", "understand-schema-v2", "ai-policy-v4"]);
       const state = await v2();
       assert.equal(state.universal, true);
       assert.deepEqual(state.imports[0].understanding.subjects[0].missing, ["Return date"]);
@@ -407,6 +413,17 @@ test("a reply that is too long, broken, refused or calls a tool is never read, a
       assert.notEqual((await w.taskOf(e.import_id)).state, "settled", name);
     });
   }
+});
+
+test("a bill that says how to pay it is read; the papers of the person's own account are held before any call", async () => {
+  await withWorld({ understand: reply([thing()]) }, async ({ w, asked, imp, understood }) => {
+    const bill = await w.submitText(owner, "Fenwater Services\nYour bill for January to March\nAccount number 40913377\nTo pay: £88.10 by 14 April\n"
+      + "Pay by Direct Debit or standing order\nSort code 20-00-00 Account number 55779911");
+    const statement = await w.submitText(owner, "Example Bank\nBank statement 1 to 31 March\nAccount number 55779911\nDirect Debit Fenwater £88.10");
+    await w.run();
+    assert.deepEqual([asked, (await understood()).map((u) => u.import_id)], [["understand"], [bill.import_id]]);
+    assert.equal((await imp(statement.import_id)).last_error, "sensitive");
+  });
 });
 
 test("sensitive content is held: by the rules before any call, or by the reading, which then keeps nothing", async () => {
