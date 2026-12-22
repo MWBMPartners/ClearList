@@ -22,6 +22,18 @@ nonisolated enum HomeFeedVectorRunner {
             var dismissed: [String: HomeFeedPrefs.Dismissal], snoozed: [String: Date], opens: [String: [Date]]
         }
         var name: String, now: Date, tz: String, limited: Bool, facts: HomeFeedFacts, prefs: Prefs, expect: [Block]
+        /// By card id, only the fields a case is about.
+        var cards: [String: Fields]?
+    }
+    private struct Fields: Decodable, Equatable {
+        var fingerprint: String?, count: Int?, slot: Int?, done: Int?, total: Int?, step: String?, stepName: String?
+
+        /// `card`'s values for the fields `self` names.
+        func of(_ card: HomeCard) -> Fields {
+            Fields(fingerprint: fingerprint.map { _ in card.fingerprint }, count: count == nil ? nil : card.count,
+                   slot: slot == nil ? nil : card.slot, done: done == nil ? nil : card.done, total: total == nil ? nil : card.total,
+                   step: step == nil ? nil : card.step, stepName: stepName == nil ? nil : card.stepName)
+        }
     }
     private struct Stock: Decodable {
         struct Expect: Decodable, Equatable { var typicalDays: Int, elapsedDays: Int, lastDay: String, isSteady: Bool, isLikelyLow: Bool }
@@ -48,6 +60,10 @@ nonisolated enum HomeFeedVectorRunner {
             (prefs.dismissed, prefs.snoozed, prefs.opens) = (feed.prefs.dismissed, feed.prefs.snoozed, feed.prefs.opens)
             let made = HomeFeed.make(feed.facts, prefs: prefs, now: feed.now, calendar: calendar(feed.tz), limited: feed.limited)
             check("feed: \(feed.name)", made.blocks.map { Feed.Block(section: $0.section.rawValue, ids: $0.cards.map(\.id), more: $0.more) }, feed.expect)
+            for (id, fields) in (feed.cards ?? [:]).sorted(by: { $0.key < $1.key }) {
+                let card = made.blocks.flatMap(\.cards).first { $0.id == id }
+                check("card: \(feed.name): \(id)", card.map(fields.of), fields)
+            }
         }
         for stock in vectors.stock {
             let made = StockEstimate.make(purchases: stock.purchases, now: stock.now, calendar: calendar(stock.tz)).map {

@@ -365,10 +365,87 @@
     <string name="dashboard_reset_footer">Shows every section again, and anything you dismissed or stopped.</string>
     <!-- ViewsDashboardView.swift:507 -->
     <string name="dashboard_done">Done</string>
-    <!-- UtilitiesHomeCardText.swift:109 -->
-    <string name="dashboard_event" tools:ignore="PluralsCandidate">%1$s · %2$d left</string>
     <!-- UtilitiesHomeCardText.swift:110 -->
     <string name="dashboard_packing" tools:ignore="PluralsCandidate">%1$d left to pack · %2$s</string>
     <!-- ViewsHomeView.swift:677. OWNER REVIEW -->
     <string name="home_clear_collected_message_project">Items you still need stay on the list. This is a project: ticked tasks also leave its progress.</string>
+    <!-- UtilitiesHomeCardText.swift:27 -->
+    <string name="dashboard_kind_cancel_by">Cancel-by Dates</string>
+    <!-- UtilitiesHomeCardText.swift:53 -->
+    <string name="dashboard_why_cancel_by">This booking\'s cancel-by date is within 3 days.</string>
+    <!-- UtilitiesHomeCardText.swift:28 -->
+    <string name="dashboard_kind_unassigned">Unassigned Items</string>
+    <!-- UtilitiesHomeCardText.swift:54 -->
+    <string name="dashboard_why_unassigned">This shared list has unticked items due within 3 days that nobody is assigned to.</string>
+    <!-- UtilitiesHomeCardText.swift:29 -->
+    <string name="dashboard_kind_meal_today">Today\'s Meals</string>
+    <!-- UtilitiesHomeCardText.swift:55 -->
+    <string name="dashboard_why_meal_today">This meal is planned for today.</string>
+    <!-- UtilitiesHomeCardText.swift:30 -->
+    <string name="dashboard_kind_project">Projects</string>
+    <!-- UtilitiesHomeCardText.swift:56 -->
+    <string name="dashboard_why_project">This project has tasks left to do.</string>
+    <!-- UtilitiesHomeCardText.swift:31 -->
+    <string name="dashboard_kind_meal_plan">Meal Plans</string>
+    <!-- UtilitiesHomeCardText.swift:57 -->
+    <string name="dashboard_why_meal_plan">This meal plan has meals planned today or later.</string>
+    <!-- UtilitiesHomeCardText.swift:32 -->
+    <string name="dashboard_kind_meal_prep">Meal Shopping</string>
+    <!-- UtilitiesHomeCardText.swift:58 -->
+    <string name="dashboard_why_meal_prep">A meal is planned for tomorrow, and this plan\'s shopping isn\'t all ticked.</string>
+    <!-- UtilitiesHomeCardText.swift:105 -->
+    <string name="dashboard_decide_about">Decide about %1$s</string>
+    <!-- UtilitiesHomeCardText.swift:107 -->
+    <string name="dashboard_shop_tomorrow">Shop for tomorrow\'s meals</string>
+    <!-- UtilitiesHomeCardText.swift:169 -->
+    <string name="dashboard_cancel_zone">%1$s (%2$s time)</string>
+    <!-- UtilitiesHomeCardText.swift:169 -->
+    <string name="dashboard_cancel_zone_assumed">%1$s (%2$s time, assumed)</string>
+    <!-- UtilitiesHomeCardText.swift:172 -->
+    <string name="dashboard_cancel_today">Cancel by today: %1$s</string>
+    <!-- UtilitiesHomeCardText.swift:173 -->
+    <string name="dashboard_cancel_one_day">Cancel by %1$s: 1 day left</string>
+    <!-- UtilitiesHomeCardText.swift:173 -->
+    <string name="dashboard_cancel_days" tools:ignore="PluralsCandidate">Cancel by %1$s: %2$d days left</string>
+    <!-- UtilitiesHomeCardText.swift:174 -->
+    <string name="dashboard_cancel">Cancel by %1$s</string>
+    <!-- UtilitiesHomeCardText.swift:121 -->
+    <string name="dashboard_due_soon">%1$s · Due within 3 days</string>
+    <!-- UtilitiesHomeCardText.swift:123 -->
+    <string name="dashboard_still_to_tick" tools:ignore="PluralsCandidate">%1$d still to tick · %2$s</string>
+    <!-- UtilitiesHomeCardText.swift:144 -->
+    <string name="dashboard_progress" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
+    <!-- UtilitiesHomeCardText.swift:152 -->
+    <string name="dashboard_next">Next: %1$s</string>
+    <!-- UtilitiesHomeCardText.swift:153 -->
+    <string name="dashboard_next_decide">Next: decide about %1$s</string>
+    <!-- UtilitiesHomeCardText.swift:154 -->
+    <string name="dashboard_next_finish">Next: finish %1$s</string>
+    <!-- UtilitiesHomeCardText.swift:155 -->
+    <string name="dashboard_next_overlap">Next: check overlapping plans</string>
+    <!-- UtilitiesHomeCardText.swift:156 -->
+    <string name="dashboard_next_add_plan">Next: add a first plan</string>
+    <!-- UtilitiesHomeCardText.swift:157 -->
+    <string name="dashboard_next_pack">Next: finish packing</string>
+    <!-- UtilitiesHomeCardText.swift:158 -->
+    <string name="dashboard_next_add_dates">Next: add the trip\'s dates</string>
+    <!-- UtilitiesHomeCardText.swift:153 -->
+    <string name="dashboard_this_booking">this booking</string>
+    <!-- UtilitiesHomeCardText.swift:180 -->
+    <string name="dashboard_breakfast">Breakfast</string>
+    <!-- UtilitiesHomeCardText.swift:181 -->
+    <string name="dashboard_lunch">Lunch</string>
+    <!-- UtilitiesHomeCardText.swift:182 -->
+    <string name="dashboard_dinner">Dinner</string>
+    <!-- UtilitiesHomeCardText.swift:183 -->
+    <string name="dashboard_snack">Snack</string>
+    <!-- UtilitiesHomeCardText.swift:184 -->
+    <string name="dashboard_meal">Meal</string>
+    <!-- ViewsDashboardView.swift:121 -->
+    <string name="dashboard_new_attention">Needs attention: %1$s</string>
+    <!-- UtilitiesHomeCardText.swift:106 -->
+    <plurals name="dashboard_unassigned">
+        <item quantity="one">%1$d item has nobody assigned</item>
+        <item quantity="other">%1$d items have nobody assigned</item>
+    </plurals>
 </resources>

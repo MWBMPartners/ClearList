@@ -501,6 +501,11 @@ struct ListDetailView: View {
                     .accessibilityIdentifier("rules-footnote")
             }
 
+            // V2: what may be running low, above the items.
+            if V2Flags.isShellOn(stored: v2Shell) && list.listType == .grocery && !list.isTemplate && !isReadOnlyShare && canAddItems {
+                RunningLowHints(list: list, smartSuggestions: smartSuggestions)
+            }
+
             if let request = WeatherRequest.forList(list) {
                 WeatherStrip(request: request, placeName: list.effectivePlace?.name ?? "", accentColor: accentColor) { weatherDay = $0 }
             }

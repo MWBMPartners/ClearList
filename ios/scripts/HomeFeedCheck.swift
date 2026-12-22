@@ -1,6 +1,11 @@
 // Runs HomeFeedVectors.json on macOS (scripts/check-homefeed.sh).
 import Foundation
 
+/// `TripTime.days` reads it; nothing here calls that, and the real one needs the list model.
+enum EventRange {
+    nonisolated static func days(start: Date, end: Date?, in zone: TimeZone, limit: Int) -> [String] { fatalError("not used") }
+}
+
 @main
 struct HomeFeedCheck {
     static func main() throws {

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- UtilitiesHomeCardText.swift:112 -->
+    <string name="running_low_title">%1$s may be running low</string>
+    <!-- UtilitiesHomeCardText.swift:138 -->
+    <string name="running_low_reason">Based on your usual shopping pattern</string>
+    <!-- ViewsRunningLowHints.swift:38 -->
+    <string name="running_low_add">Add</string>
+    <!-- ViewsRunningLowHints.swift:44 -->
+    <string name="running_low_add_to">Add %1$s to %2$s</string>
+    <!-- ViewsRunningLowHints.swift:54 -->
+    <string name="running_low_dismiss">Dismiss %1$s suggestion</string>
+    <!-- ViewsRunningLowHints.swift:79 -->
+    <string name="running_low_added">Added %1$s to %2$s</string>
+</resources>
