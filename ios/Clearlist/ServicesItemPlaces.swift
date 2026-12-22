@@ -128,6 +128,50 @@ enum ItemPlaces {
         }
     }
 
+    /// A row as it was before a tick.
+    struct Ticked {
+        var item: ListItem
+        var done: Bool
+        var at: Date?
+        var by: String?
+    }
+
+    /// Every row of `item`'s, as they are now: taken before a tick that can be undone. Empty for an ordinary item.
+    static func states(of item: ListItem, in context: ModelContext) -> [Ticked] {
+        let identity = identity(item)
+        let linked = rows(in: context).filter { $0.sameItemID == identity }
+        guard !linked.isEmpty || item.sameItemID != nil else { return [] }
+        var family: [UUID: ListItem] = [:]
+        for member in (self.item(identity, in: context).map { [$0] } ?? []) + linked + [item] { family[member.id] = member }
+        return family.values.map { Ticked(item: $0, done: $0.isChecked, at: $0.checkedAt, by: $0.checkedBy) }
+    }
+
+    /// Undoes a tick of `item` that made rows `done`: `toggle` puts that row back without following, then every other row
+    /// the tick changed goes back to what it was, and the purchase with them. False when `toggle` is refused.
+    static func undoTick(of item: ListItem, was: [Ticked], done: Bool, in context: ModelContext, toggle: () -> Bool) -> Bool {
+        let live = was.filter { !$0.item.isDeleted && $0.item.list != nil }.sorted { $0.item.createdAt < $1.item.createdAt }
+        let changed = live.filter { $0.done != done }.map { $0.item.id.uuidString.lowercased() }
+        let plan = SameItem.undo(live.map { row($0.item) }, changed: changed, done: done)
+        let back = live.filter { $0.item.id != item.id && plan.changed.contains($0.item.id.uuidString.lowercased()) }
+        guard toggle() else { return false }
+        for state in back {
+            state.item.clearCrossOut()
+            (state.item.isChecked, state.item.checkedAt, state.item.checkedBy) = (state.done, state.at, state.by)
+            guard let list = state.item.list else { continue }
+            list.markAsUpdated()
+            SharedListSyncEngine.shared.itemToggled(state.item, in: list)
+        }
+        if let id = plan.purchaseRow, let bought = live.first(where: { $0.item.id.uuidString.lowercased() == id })?.item,
+           let list = bought.list {
+            if plan.purchase == "record" {
+                PurchaseHistoryService.write(bought, listName: list.name, in: context)
+            } else {
+                PurchaseHistoryService.remove(bought, in: context)
+            }
+        }
+        return true
+    }
+
     /// Whether this person may add an item to `list`.
     static func canAdd(to list: ClearList) -> Bool {
         !list.isSharedViewer && list.shareRole != "revoked"

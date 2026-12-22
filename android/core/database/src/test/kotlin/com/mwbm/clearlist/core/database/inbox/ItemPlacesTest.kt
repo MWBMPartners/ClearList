@@ -157,6 +157,25 @@ class ItemPlacesTest {
         }
 
     @Test
+    fun `Undo puts every row back, the one that already disagreed too`() =
+        runTest {
+            val phone = phone()
+            val shop = phone.list("Shop")
+            val party = phone.list("Party")
+            val original = ListItem(name = "Lemons")
+            phone.repository.addItems(shop) { _, _ -> listOf(original) }
+            val row = phone.extras().showIn(original, party)!!
+            phone.lists.edit(shop.key) { _ -> saveItem(item(original.id)!!.copy(isChecked = true)) }
+
+            val was = phone.repository.rowsOf(row)
+            phone.repository.toggle(party, row.id)
+            phone.repository.undoTick(party, row.id, was, done = true)
+
+            assertTrue(phone.itemsOf(shop).single().isChecked)
+            assertTrue(!phone.itemsOf(party).single().isChecked)
+        }
+
+    @Test
     fun `a scheduled reset unticks the item's other own rows and keeps what was bought`() =
         runTest {
             val phone = phone()

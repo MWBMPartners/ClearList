@@ -297,6 +297,7 @@ struct AskActions {
         let waiting = item.isTickPending
         // A waiting tick is only an admin's to act on.
         if waiting, !syncEngine.itemActor(for: list).isAdmin { return .closed(AskStep.from(state: "read_only").closedMessage) }
+        let was = ItemPlaces.states(of: item, in: context)
         guard tick(item, list) else { return .closed(AskStep.from(state: "refused").closedMessage) }
         if !waiting, item.isTickPending {
             save()
@@ -307,14 +308,16 @@ struct AskActions {
         return .done(AskChange(message: "\(done ? "Ticked off" : "Unticked") \(name)", listID: list.id) {
             guard let (item, list) = self.item(itemID), item.isChecked == done else { return Self.changedSince }
             guard self.canEdit(list) else { return Self.viewOnlyNow }
-            guard self.tick(item, list) else { return AskStep.undone(state: "refused", kept: 0) }
+            guard ItemPlaces.undoTick(of: item, was: was, done: done, in: self.context, toggle: { self.tick(item, list, follow: false) })
+            else { return AskStep.undone(state: "refused", kept: 0) }
             self.save()
             return "Undone."
         })
     }
 
-    private func tick(_ item: ListItem, _ list: ClearList) -> Bool {
-        ListDetailView.toggleTick(item, in: list, actor: syncEngine.itemActor(for: list), engine: syncEngine, context: context)
+    private func tick(_ item: ListItem, _ list: ClearList, follow: Bool = true) -> Bool {
+        ListDetailView.toggleTick(item, in: list, actor: syncEngine.itemActor(for: list), engine: syncEngine, context: context,
+                                  follow: follow)
     }
 
     /// A reminder is the item's due date, which this app reminds at; 6 pm when no time was said.
