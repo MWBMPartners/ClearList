@@ -212,10 +212,10 @@ struct AskActions {
     func subject(_ bound: AskBound) -> AskProposalText.Subject? {
         switch bound.type {
         case "item":
-            guard let (item, _) = item(bound.id) else { return nil }
+            guard let (item, list) = item(bound.id) else { return nil }
             var current = ["state": item.isChecked ? "done" : "not done", "assignee": item.assignedTo ?? "nobody"]
             current["reminder"] = item.dueDate.map { "due \(Self.day($0))" }
-            return .init(name: item.name, current: current)
+            return .init(name: item.name, list: list.name, current: current)
         case "recipe":
             return recipes.first { Self.id($0.id) == bound.id }.map { .init(name: $0.name) }
         case "person":

@@ -577,6 +577,16 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
         #expect(AskProposalText.make(proposal("item.add", [:])) { _ in nil }.sharedNotice == nil)
     }
 
+    /// Security review 2, F4: two lists can hold "Milk".
+    @Test func aCardAboutOneItemNamesItsList() {
+        let target = AskBound(type: "item", id: "i", revision: "1", shared: false)
+        for action in ["item.mark", "reminder.propose", "assignment.propose"] {
+            let card = AskProposal(raw: .object(["action": .string(action), "target": target.json, "params": .object([:])]))
+            let words = AskProposalText.make(card) { _ in .init(name: "Milk", list: "Flat shop") }
+            #expect(words.lines.first == "On Flat shop", "\(action)")
+        }
+    }
+
     @Test func daysAndTimesAreShownAsThePersonWritesThemAndSentAsTheWireDoes() {
         let locale = Locale(identifier: "en_GB")
         let card = AskProposalText.make(proposal("reminder.propose", ["day": .string("2026-12-24"), "time": .string("18:00")]),
