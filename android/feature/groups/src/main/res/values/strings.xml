@@ -38,6 +38,9 @@
 
     <!-- The group page (§5.3 3). OWNER REVIEW. -->
     <string name="groups_page_lists">Lists</string>
+    <!-- ViewsGroupPage.swift:55 -->
+    <string name="groups_page_open" tools:ignore="PluralsCandidate">%1$d open</string>
+    <!-- OWNER REVIEW. -->
     <string name="groups_page_new_list">New list in this group</string>
     <string name="groups_page_add_lists">Add Lists…</string>
     <string name="groups_page_people">People</string>

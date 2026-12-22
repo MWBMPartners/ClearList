@@ -438,7 +438,7 @@ public class InboxExportFiles(
                 text.append(
                     "\n\nclearlist-device-export.json is plain JSON from this device: your recipes with their " +
                         "favourites, tags and notes, your projects with their tasks and links, planned meals, what meal plans " +
-                        "added to shopping lists, and where-to-stay drafts.",
+                        "added to shopping lists, where-to-stay drafts, and what you noted at home.",
                 )
             }
             text.append(

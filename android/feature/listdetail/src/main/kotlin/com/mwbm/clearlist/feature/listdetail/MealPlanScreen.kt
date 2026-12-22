@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +31,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
@@ -82,6 +84,11 @@ internal fun MealPlanDestination(
     var replacing by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     var shopping by rememberSaveable { mutableStateOf(false) }
+    val gone by viewModel.gone.collectAsStateWithLifecycle()
+    if (gone) {
+        PlanGone(onBack, modifier)
+        return
+    }
     val ui = state ?: return
     LaunchedEffect(ui.meals.map { listOf(it.id, it.meal.meal.link, it.meal.item.isChecked) }) { kitchen.week(ui.meals) }
     MealPlanContent(
@@ -124,8 +131,14 @@ internal fun MealPlanDestination(
             },
             onReplace = { replacing = meal.id.toString() },
             onRepeat = { viewModel.repeat(meal.id, it) },
-            onRemove = { viewModel.remove(meal.id) },
+            onRemove = {
+                opened = null
+                viewModel.remove(meal.id)
+            },
         )
+    }
+    if (meal == null && opened?.let { UUID.fromString(it) !in ui.mealIds } == true) {
+        MealGoneSheet { opened = null }
     }
     replacing?.let { id ->
         AddMealSheet(adder, planId = planId, replacing = UUID.fromString(id), onDismiss = { replacing = null })
@@ -137,6 +150,32 @@ internal fun MealPlanDestination(
         }
     }
     if (shopping) PlanShoppingSheet(planId, ui.days, onDismiss = { shopping = false })
+}
+
+/** The open plan has been deleted or unshared (iOS `ContentUnavailableView`, ViewsRecipeLibrary.swift). */
+@Composable
+internal fun PlanGone(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    RecipeScaffold("", "meal-plan-gone", onBack, modifier) {
+        item { RecipeNotice(stringResource(R.string.plan_gone_title), stringResource(R.string.plan_gone_body)) }
+    }
+}
+
+/** The open meal has been removed (iOS `MealSheet`'s "Meal Not Available"). */
+@Composable
+internal fun MealGoneSheet(onDismiss: () -> Unit) {
+    ClearlistBottomSheet(onDismissRequest = onDismiss) { MealGoneContent(onDismiss) }
+}
+
+@Composable
+internal fun MealGoneContent(onDismiss: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(16.dp).testTag("meal-gone"), horizontalAlignment = Alignment.CenterHorizontally) {
+        RecipeNotice(stringResource(R.string.meal_gone_title), stringResource(R.string.meal_gone))
+        val close = stringResource(R.string.meal_close)
+        StyleIconButton("xmark", close, onDismiss, Modifier.testTag("meal-gone-close"))
+    }
 }
 
 @Composable

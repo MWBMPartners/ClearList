@@ -83,7 +83,7 @@ public data class SyncedItemFields(
     val mealShopping: String? = null,
     /** A booking's cancel-by date (20261228100000), one text that merges whole. Null in journals written before it. */
     val cancelBy: String? = null,
-    /** An item's details (20270101100000), one JSON value that merges whole ([ItemFactsWire.shared]). */
+    /** An item's details (20270101100000), one JSON value that merges whole ([ItemFactsWire.forList]). */
     val facts: String? = null,
 ) {
     /**
@@ -383,9 +383,9 @@ public data class SyncedItemFields(
                     mealShopping
                 },
             cancelByText = if (ServerBounds.cancelBy(item.cancelByText) == cancelBy) item.cancelByText else cancelBy,
-            // Likewise; this device's photo position and capture stay with the server's value.
+            // Likewise; what this device keeps to itself stays with the server's value.
             factsJson =
-                if (ItemFactsWire.shared(item.factsJson) == facts) {
+                if (ItemFactsWire.forList(item.factsJson) == facts) {
                     item.factsJson
                 } else {
                     facts?.let { ItemFactsWire.keepingLocal(it, item.factsJson) }
@@ -469,7 +469,7 @@ public data class SyncedItemFields(
                     meal = ServerBounds.stored(item.mealJson, ServerBounds.MEAL_LENGTH),
                     mealShopping = ServerBounds.stored(item.mealShoppingJson, ServerBounds.MEAL_SHOPPING_LENGTH),
                     cancelBy = ServerBounds.cancelBy(item.cancelByText),
-                    facts = ItemFactsWire.shared(item.factsJson),
+                    facts = ItemFactsWire.forList(item.factsJson),
                 )
             }.withLinkPrice(item.linkPrice?.let { ServerBounds.linkPrice(it.amountMinor, it.currency, it.at, it.key) })
 
@@ -518,7 +518,7 @@ public data class SyncedItemFields(
                     mealShopping = ServerBounds.stored(remote.mealShopping, ServerBounds.MEAL_SHOPPING_LENGTH),
                     cancelBy = ServerBounds.cancelBy(remote.cancelBy),
                     // A realtime row can leave out a long value that didn't change: not sent is never "taken away".
-                    facts = if (remote.sendsFacts) ItemFactsWire.text(remote.facts) else ItemFactsWire.shared(fallback.factsJson),
+                    facts = if (remote.sendsFacts) ItemFactsWire.text(remote.facts) else ItemFactsWire.forList(fallback.factsJson),
                 )
             }.withLinkPrice(
                 // Re-bounded, so another writer's value can't look like a local edit (M9e §3.1).

@@ -250,6 +250,57 @@ private struct SmartCaptureScreen: ViewModifier {
 /// What a waiting capture can become without being sent: a name, the list, its photo and the words read from it.
 @MainActor
 enum FileByHand {
+    enum Outcome: Equatable {
+        case saved
+        /// Nothing was changed: no name, or a list that can't be added to.
+        case refused
+        /// It isn't waiting on this device any more (filed, dismissed, or ClearList has it now). Nothing was changed.
+        case gone
+        /// It is a picture that couldn't be read. Nothing was changed, so the picture is still there.
+        case photoUnreadable
+
+        /// What the sheet says. The same words as Android's.
+        var message: String? {
+            switch self {
+            case .saved, .refused: nil
+            case .gone: "This isn't waiting on this phone any more. Check your Inbox."   // OWNER REVIEW
+            case .photoUnreadable: "That photo couldn't be read, so nothing was saved."   // OWNER REVIEW
+            }
+        }
+    }
+
+    static func isPicture(_ item: InboxOutboxItem) -> Bool { item.kind == .file && item.mimeType?.hasPrefix("image/") == true }
+
+    /// What the sheet says about a file that isn't a picture: only its words can be kept.
+    static func fileNote(_ item: InboxOutboxItem, words: String) -> String? {
+        guard item.kind == .file, !isPicture(item) else { return nil }
+        return words.isEmpty ? "Only the name is kept. The file itself is not."   // OWNER REVIEW
+            : "The words read from the file are kept. The file itself is not."
+    }
+
+    /// The capture, while it is still only on this device.
+    static func waiting(_ id: UUID, scope: String, in outbox: InboxOutbox) -> InboxOutboxItem? {
+        guard let item = try? outbox.item(id: id, scope: scope), item.importID == nil else { return nil }
+        return item
+    }
+
+    /// The person's Save. The capture is looked up again after `photo` has been made from its picture, and nothing waits
+    /// between that and letting it go, so it is never made into two items; a picture that can't be read keeps the capture.
+    static func file(_ id: UUID, scope: String, name: String, to list: ClearList, outbox: InboxOutbox, in context: ModelContext,
+                     photo: (URL) async -> Data?) async -> Outcome {
+        guard let found = waiting(id, scope: scope, in: outbox) else { return .gone }
+        var picture: Data?
+        if isPicture(found) {
+            guard let url = outbox.payloadURL(for: found), let made = await photo(url) else {
+                return waiting(id, scope: scope, in: outbox) == nil ? .gone : .photoUnreadable
+            }
+            picture = made
+        }
+        guard let item = waiting(id, scope: scope, in: outbox) else { return .gone }
+        let saved = save(item, name: name, to: list, photo: picture, words: words(item, in: outbox), outbox: outbox, in: context)
+        return saved == nil ? .refused : .saved
+    }
+
     static func words(_ item: InboxOutboxItem, in outbox: InboxOutbox) -> String {
         if item.kind == .text {
             return outbox.payloadURL(for: item).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
@@ -276,7 +327,11 @@ enum FileByHand {
         if let record = CaptureLocationStore(scope: item.accountScope).record(capture: item.captureID) {
             added.setDetails(CapturePlace.adding(record.fix, to: added.details))
         }
-        do { try context.save() } catch { return nil }
+        do { try context.save() } catch {
+            context.delete(added)
+            return nil
+        }
+        // The item is made: a capture that can't be removed now stays in the inbox rather than undoing it.
         _ = try? outbox.remove(id: item.id, scope: item.accountScope)
         return added
     }
@@ -293,6 +348,8 @@ struct FileByHandSheet: View {
     @State private var name = ""
     @State private var lists: [ClearList] = []
     @State private var listID: UUID?
+    @State private var saving = false
+    @State private var problem: String?
 
     var body: some View {
         NavigationStack {
@@ -304,10 +361,17 @@ struct FileByHandSheet: View {
                         ForEach(lists, id: \.id) { Text($0.name).tag(UUID?.some($0.id)) }
                     }
                     .accessibilityIdentifier("file-by-hand-list")
-                    if let item, item.kind == .file, item.mimeType?.hasPrefix("image/") != true {
-                        Text("The words read from the file are kept. The file itself is not.")
+                    if let item, let note = FileByHand.fileNote(item, words: words) {
+                        Text(note)
                             .appFont(size: 13)
                             .foregroundStyle(Theme.current.textSecondary)
+                    }
+                    if let problem {
+                        Text(problem)
+                            .appFont(size: 13)
+                            .foregroundStyle(Color.warningText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("file-by-hand-note")
                     }
                 }
                 .styledRow()
@@ -320,8 +384,13 @@ struct FileByHandSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Save", systemImage: "checkmark") { Task { await save() } }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || listID == nil || item == nil)
+                    BarButton("Save", systemImage: "checkmark") {
+                        // Set here, not in the task: a second tap finds it.
+                        guard !saving else { return }
+                        saving = true
+                        Task { await save(); saving = false }
+                    }
+                        .disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty || listID == nil || item == nil)
                         .accessibilityIdentifier("file-by-hand-save")
                 }
             }
@@ -332,7 +401,10 @@ struct FileByHandSheet: View {
 
     private func load() {
         let scope = SupabaseManager.shared.accountScope
-        guard let outbox = InboxOutbox.appGroup(), let found = try? outbox.item(id: itemID, scope: scope) else { return }
+        guard let outbox = InboxOutbox.appGroup(), let found = FileByHand.waiting(itemID, scope: scope, in: outbox) else {
+            problem = FileByHand.Outcome.gone.message
+            return
+        }
         item = found
         words = FileByHand.words(found, in: outbox)
         name = FileByHand.suggestedName(found, words: words)
@@ -347,15 +419,19 @@ struct FileByHandSheet: View {
 
     private func save() async {
         guard let item, let outbox = InboxOutbox.appGroup(), let list = lists.first(where: { $0.id == listID }) else { return }
-        var photo: Data?
-        #if canImport(UIKit)
-        if item.mimeType?.hasPrefix("image/") == true, let url = outbox.payloadURL(for: item),
-           let image = UIImage(contentsOfFile: url.path) {
-            photo = await image.receiptUploadJPEG(maxDimension: 1600, maxBytes: 1_048_576)
+        problem = nil
+        let outcome = await FileByHand.file(item.id, scope: item.accountScope, name: name, to: list, outbox: outbox,
+                                            in: modelContext) { url in
+            #if canImport(UIKit)
+            return await UIImage(contentsOfFile: url.path)?.receiptUploadJPEG(maxDimension: 1600, maxBytes: 1_048_576)
+            #else
+            return nil
+            #endif
         }
-        #endif
-        guard FileByHand.save(item, name: name, to: list, photo: photo, words: words, outbox: outbox, in: modelContext) != nil
-        else { return }
+        guard outcome == .saved else {
+            problem = outcome.message
+            return
+        }
         onSaved()
         dismiss()
     }

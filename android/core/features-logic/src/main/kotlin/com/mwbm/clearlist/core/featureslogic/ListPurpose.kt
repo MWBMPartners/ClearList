@@ -396,7 +396,13 @@ public object ListPurpose {
     private fun learned(
         profile: ListProfile,
         kept: Set<String>,
-    ): Set<String> = profile.terms.mapNotNullTo(mutableSetOf()) { term -> form(term.word).takeIf { (term.chosen > 0 || (term.kept ?: 0) > 0) && it in kept } }
+    ): Set<String> =
+        profile.terms.mapNotNullTo(mutableSetOf()) { term ->
+            form(term.word).takeIf {
+                (term.chosen > 0 || (term.kept ?: 0) > 0) &&
+                    it in kept
+            }
+        }
 
     private const val NAME = 5
     private const val PURPOSE = 6

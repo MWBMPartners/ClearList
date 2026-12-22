@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.platform
 
-import com.mwbm.clearlist.core.featureslogic.ReminderAct
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -10,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import com.mwbm.clearlist.core.data.DueReminderAlarms
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
+import com.mwbm.clearlist.core.featureslogic.ReminderAct
 import java.util.UUID
 
 /**

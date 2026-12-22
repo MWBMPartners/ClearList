@@ -7,6 +7,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
@@ -29,6 +30,7 @@ import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.core.platform.InboxUploadRuntime
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.di.ApplicationScope
 import com.mwbm.clearlist.feature.inbox.InboxOriginals
 import com.mwbm.clearlist.feature.settings.removeStaleInboxExports
@@ -69,6 +71,8 @@ class ClearlistApp : Application() {
     @Inject lateinit var widgetLists: WidgetLists
 
     @Inject lateinit var settings: AppSettings
+
+    @Inject lateinit var preferences: PreferenceStore
 
     @Inject lateinit var nowNextFeed: NowNextFeed
 
@@ -116,6 +120,8 @@ class ClearlistApp : Application() {
             inboxOriginals.get().removeAll()
             // S2-22: at launch no capture is running, so every copy the in-app capture left (a crash, a kill) goes, and nothing else.
             InboxCaptureTemp.sweep(cacheDir)
+            // A month-old photo position goes whether or not another photo is ever taken.
+            CaptureLocationStore.prune(preferences)
         }
         // The app in front reads the inbox's state (iOS ContentView, scenePhase .active): register a key, send the outbox, poll.
         ProcessLifecycleOwner.get().lifecycle.addObserver(

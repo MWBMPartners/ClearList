@@ -103,15 +103,11 @@ private fun moneyText(
         }.format(amount)
 }
 
+// The iPhone only swaps the decimal mark, so a year reads "1999" (UtilitiesItemDetailText.swift:182).
 private fun numberText(
     number: String,
     locale: Locale,
-): String =
-    number.toBigDecimalOrNull()?.let {
-        NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = MAX_DECIMALS }.format(it)
-    } ?: number
-
-private const val MAX_DECIMALS = 6
+): String = number.replace('.', DecimalFormatSymbols.getInstance(locale).decimalSeparator)
 
 /** As exact as it was written: a time, a day, a day with no year, a month or a year. */
 private fun momentText(
@@ -152,14 +148,28 @@ public fun detailDate(
     val shown = ItemFacts.shown(date) ?: return date.start
     val start = momentText(shown.start, locale)
     val range = shown.end?.let { stringResource(R.string.details_range, start, momentText(it, locale)) } ?: start
-    return listOfNotNull(range, shown.zone).joinToString(" · ")
+    return listOfNotNull(range, shown.repeats?.let { repeatingText(it) }, shown.zone).joinToString(" · ")
 }
 
-/** "In 3 days", for a date whose day is known. */
+/** "Every week", "Every 3 months" (iOS `ItemDetailText.repeating`). */
+@Composable
+private fun repeatingText(repeats: ItemFacts.Repeats): String {
+    val (one, many) =
+        when (repeats.unit) {
+            "day" -> R.string.details_every_day to R.string.details_every_days
+            "week" -> R.string.details_every_week to R.string.details_every_weeks
+            "month" -> R.string.details_every_month to R.string.details_every_months
+            else -> R.string.details_every_year to R.string.details_every_years
+        }
+    return if (repeats.every == 1) stringResource(one) else stringResource(many, repeats.every)
+}
+
+/** "In 3 days", for a date whose day is known; one that [expires] says so once it has passed. */
 @Composable
 public fun detailHowFar(
     date: ItemFacts.When,
     today: LocalDate,
+    expires: Boolean = false,
 ): String? {
     val first = date.first ?: return null
     val year = first.year ?: return null
@@ -169,8 +179,9 @@ public fun detailHowFar(
     return when {
         days == 0 -> stringResource(R.string.details_today)
         days == 1 -> stringResource(R.string.details_tomorrow)
-        days == -1 -> stringResource(R.string.details_yesterday)
+        days == -1 -> stringResource(if (expires) R.string.details_expired_yesterday else R.string.details_yesterday)
         days > 0 -> pluralStringResource(R.plurals.details_in_days, days, days)
+        expires -> pluralStringResource(R.plurals.details_expired_days_ago, -days, -days)
         else -> pluralStringResource(R.plurals.details_days_ago, -days, -days)
     }
 }

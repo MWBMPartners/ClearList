@@ -2,6 +2,9 @@ package com.mwbm.clearlist.core.sync
 
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.testing.iossources.IosSources
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -42,6 +45,39 @@ class ItemFactsStorageTest {
         for (bad in listOf("", "[1]", "{}", """{"v":"1"}""", """{"v":1,"summary":"${"a".repeat(16_400)}"}""")) {
             assertNull(ItemFactsWire.shared(bad))
         }
+    }
+
+    /** ios/ClearlistTests/ItemFactsWireVectors.json, which iOS's `ItemFactsStorageTests` runs too. */
+    @Test
+    fun `a shared list gets only what a preview shows`() {
+        val cases = (Json.parseToJsonElement(IosSources.read("ClearlistTests/ItemFactsWireVectors.json")) as JsonObject)["cases"]
+        for (case in cases as JsonArray) {
+            case as JsonObject
+            val name = case["name"].toString()
+
+            fun value(text: String?) = text?.let(Json::parseToJsonElement)
+            val local = case["local"].toString()
+            val sent = ItemFactsWire.forList(local)
+            assertEquals(case["sent"], value(sent), name)
+            assertEquals(sent, ItemFactsWire.forList(sent), name)
+            val received = case["received"] ?: continue
+            val after = ItemFactsWire.keepingLocal(ItemFactsWire.forList(received.toString())!!, local)
+            assertEquals(case["after"], value(after), name)
+        }
+    }
+
+    /** The two routes to a shared list: an item's first push, and a first share's sole-writer row. The backup keeps the rest. */
+    @Test
+    fun `only the owner's backup keeps quotes`() {
+        var item = ListItem(name = "Tile")
+        item = item.copy(factsJson = """{"v":1,"fields":[{"id":"f1","label":"Size","kind":"text","text":"S","said":"Ms Ode, size S"}]}""")
+        for (sole in listOf(false, true)) {
+            assertFalse("Ode" in SupabaseRows.item(item, UUID.randomUUID(), "u", sole)["facts"].toString())
+        }
+        assertTrue("Ode" in SupabaseRows.item(item, UUID.randomUUID(), "u", soleWriter = true, backup = true)["facts"].toString())
+        assertFalse("Ode" in SyncedItemFields.from(item).facts!!)
+        val huge = item.copy(factsJson = """{"v":1,"summary":"${"a".repeat(16_400)}"}""")
+        assertEquals(JsonNull, SupabaseRows.item(huge, UUID.randomUUID(), "u", soleWriter = true)["facts"])
     }
 
     @Test

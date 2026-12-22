@@ -77,7 +77,7 @@ public object PersonalBackup {
                     items
                         .map { it.fitServerBounds() }
                         .sortedBy { it.id.toString() }
-                        .map { SupabaseRows.item(it, bounded.id, userId, soleWriter = true) }
+                        .map { SupabaseRows.item(it, bounded.id, userId, soleWriter = true, backup = true) }
                 // The hash leaves the nulls out: once they've landed, the next backup's row (without them) is unchanged.
                 val canonical = canonical(JsonArray(listOf(listRow, JsonArray(itemRows)))).toString()
                 val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray())

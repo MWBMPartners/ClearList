@@ -52,6 +52,46 @@ private let mine = """
         #expect(ItemFactsWire.shared("{\"v\":1,\"summary\":\"\(String(repeating: "a", count: 16_400))\"}") == nil)
     }
 
+    /// ItemFactsWireVectors.json, which Android's `ItemFactsStorageTest` runs too.
+    @Test func aSharedListGetsOnlyWhatAPreviewShows() throws {
+        struct Cases: Decodable {
+            struct Case: Decodable {
+                let name: String
+                let local: InboxJSON, sent: InboxJSON
+                let received: InboxJSON?, after: InboxJSON?
+            }
+            let cases: [Case]
+        }
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("ItemFactsWireVectors.json")
+        func text(_ value: InboxJSON) throws -> String { String(decoding: try JSONEncoder().encode(value), as: UTF8.self) }
+        func value(_ text: String?) throws -> InboxJSON? { try text.map { try JSONDecoder().decode(InboxJSON.self, from: Data($0.utf8)) } }
+        for test in try JSONDecoder().decode(Cases.self, from: Data(contentsOf: url)).cases {
+            let local = try text(test.local)
+            let sent = ItemFactsWire.forList(local)
+            #expect(try value(sent) == test.sent, "\(test.name)")
+            #expect(ItemFactsWire.forList(sent) == sent, "\(test.name)")
+            if let received = test.received {
+                let after = ItemFactsWire.keepingLocal(try #require(ItemFactsWire.forList(try text(received))), from: local)
+                #expect(try value(after) == test.after, "\(test.name)")
+            }
+        }
+    }
+
+    /// The two routes to a shared list: an item's first push, and a first share's sole-writer row. The backup keeps the rest.
+    @Test func onlyTheOwnersBackupKeepsQuotes() throws {
+        let item = ListItem(name: "Tile")
+        item.factsJSON = #"{"v":1,"fields":[{"id":"f1","label":"Size","kind":"text","text":"S","said":"Ms Ode, size S"}]}"#
+        for sole in [false, true] {
+            let row = SupabaseRows.item(item, listID: UUID(), userID: "u", soleWriter: sole)
+            #expect(!String(describing: row["facts"]).contains("Ode"))
+        }
+        let backup = SupabaseRows.item(item, listID: UUID(), userID: "u", soleWriter: true, backup: true)
+        #expect(String(describing: backup["facts"]).contains("Ode"))
+        #expect(SyncedItemFields(item).facts?.contains("Ode") == false)
+        item.factsJSON = "{\"v\":1,\"summary\":\"\(String(repeating: "a", count: 16_400))\"}"
+        #expect(SupabaseRows.item(item, listID: UUID(), userID: "u", soleWriter: true)["facts"] is NSNull)
+    }
+
     @Test func rowsNameDetailsOnlyForAnItemThatHadThem() {
         let item = ListItem(name: "Tile")
         for sole in [false, true] {

@@ -7,7 +7,8 @@
 //
 //  Identifiers: `recipe-form-title`, `recipe-form-servings`, `recipe-form-prep`, `recipe-form-cook`,
 //  `recipe-form-ingredient-<n>`, `recipe-form-add-ingredient`, `recipe-form-step-<n>`, `recipe-form-add-step`,
-//  `recipe-form-tags`, `recipe-form-dietary`, `recipe-form-notes`, `recipe-form-save`, `recipe-form-cancel`.
+//  `recipe-form-step-same-<n>`, `recipe-form-step-after-<n>`, `recipe-form-step-after-<n>-<m>`,
+//  `recipe-form-step-suggestion-<n>`, `recipe-form-step-move-notice`, `recipe-form-tags`, `recipe-form-dietary`, `recipe-form-notes`, `recipe-form-save`, `recipe-form-cancel`.
 //
 
 import SwiftData
@@ -24,6 +25,10 @@ struct RecipeEditorSheet: View {
 
     @State private var form: RecipeForm
     @State private var errorText: String?
+    /// The step whose "Can start after…" is open.
+    @State private var choosing: UUID?
+    /// Why a step couldn't be moved, and which.
+    @State private var moveNotice: (step: UUID, text: String)?
 
     init(recipe: Recipe? = nil, base: RecipeDocument = RecipeDocument(), form: RecipeForm? = nil,
          onSave: @escaping (Recipe) -> Void = { _ in }) {
@@ -150,9 +155,14 @@ struct RecipeEditorSheet: View {
                         TextField("Step \(index + 1)", text: $step.text, axis: .vertical)
                             .accessibilityIdentifier("recipe-form-step-\(index + 1)")
                         rowMenu("Step \(index + 1)", index: index, count: form.steps.count,
-                                move: { form.steps.swapAt(index, $0) }, remove: { form.steps.remove(at: index) })
+                                move: { moveStep(from: index, to: $0) },
+                                remove: { form.setSteps(StepOrder.removing(form.stepRows, index)); moveNotice = nil })
                     }
                     .frame(minHeight: 44)
+                    if let moveNotice, moveNotice.step == step.id {
+                        Text(moveNotice.text).appFont(size: 13).foregroundStyle(Color.warningText)
+                            .accessibilityIdentifier("recipe-form-step-move-notice")
+                    }
                     number("Minutes", $step.minutes, "recipe-form-step-minutes-\(index + 1)")
                     Picker("Someone needed", selection: $step.handsOn) {
                         Text("Not said").tag(Bool?.none)
@@ -163,8 +173,13 @@ struct RecipeEditorSheet: View {
                     TextField("Equipment, e.g. oven", text: $step.equipment)
                         .frame(minHeight: 44)
                         .accessibilityLabel("Equipment for step \(index + 1)")
+                    if index > 0 { order(step.id, index, theme) }
                 }
                 .appFont(size: 16)
+            }
+            .onMove { from, to in
+                guard let first = from.first else { return }
+                moveStep(from: first, to: to > first ? to - 1 : to)
             }
             Button { form.steps.append(.init()) } label: { Label("Add Step", systemImage: "plus") }
                 .frame(minHeight: 44)
@@ -173,6 +188,102 @@ struct RecipeEditorSheet: View {
             StyleSectionTitle(title: "Method")
         }
         .styledRow()
+    }
+
+    /// Refused when it would put a step above one it starts after: what was chosen is never changed to make room.
+    private func moveStep(from: Int, to: Int) {
+        let rows = form.stepRows
+        if let blocked = StepOrder.blocked(rows, from: from, to: to) {
+            let text = StepOrderText.blocked(later: blocked.later + 1, earlier: blocked.earlier + 1)
+            moveNotice = (rows[from].id, text)
+            AccessibilityNotification.Announcement(text).post()
+        } else if let moved = StepOrder.moved(rows, from: from, to: to) {
+            form.setSteps(moved)
+            moveNotice = nil
+        }
+    }
+
+    private func order(_ id: UUID, _ index: Int, _ theme: Theme) -> some View {
+        let rows = form.stepRows
+        let waits = Set(StepOrder.waits(rows, index))
+        let numbers = rows.indices.filter { waits.contains(rows[$0].id) }.map { $0 + 1 }
+        let extra = Set(StepOrder.suggestion(rows, index))
+        let done = StepOrder.before(rows, index)
+        let open = choosing == id
+        return VStack(alignment: .leading, spacing: 4) {
+            Toggle(StepOrderText.sideBySide(with: index), isOn: Binding(
+                get: { StepOrder.isSideBySide(form.stepRows, index) },
+                set: { form.setSteps(StepOrder.settingSideBySide(form.stepRows, index, $0)); moveNotice = nil }))
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("recipe-form-step-same-\(index + 1)")
+            Button { choosing = open ? nil : id } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Can start after…").foregroundStyle(theme.accent)
+                        Text(StepOrderText.starts(after: numbers)).appFont(size: 13).foregroundStyle(theme.textSecondary)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").foregroundStyle(theme.textTertiary).accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityValue(open ? "Open" : "Closed")
+            .accessibilityIdentifier("recipe-form-step-after-\(index + 1)")
+            if open {
+                ForEach(0..<index, id: \.self) { other in
+                    let ticked = waits.contains(rows[other].id)
+                    let through = !ticked && done.contains(rows[other].id)
+                    Button { form.setSteps(StepOrder.toggled(form.stepRows, index, rows[other].id)); moveNotice = nil } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(ticked ? theme.accent : theme.textTertiary)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(stepName(other)).foregroundStyle(theme.text).lineLimit(3)
+                                if through {
+                                    Text("Already done first, through another step").appFont(size: 12).foregroundStyle(theme.textSecondary)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityAddTraits(ticked ? .isSelected : [])
+                    .accessibilityIdentifier("recipe-form-step-after-\(index + 1)-\(other + 1)")
+                }
+                if form.steps[index].after != nil {
+                    Button(StepOrderText.usual(after: index)) {
+                        form.setSteps(StepOrder.settingSideBySide(form.stepRows, index, false))
+                        moveNotice = nil
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(theme.accent)
+                    .frame(minHeight: 44)
+                }
+            }
+            if !extra.isEmpty {
+                // A suggestion, said as one: nothing changes unless it is tapped.
+                Button { form.setSteps(StepOrder.accepting(form.stepRows, index)); moveNotice = nil } label: {
+                    Label("Suggested: \(StepOrderText.suggest(rows.indices.filter { extra.contains(rows[$0].id) }.map { $0 + 1 }))",
+                          systemImage: "lightbulb")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(theme.accent)
+                .accessibilityIdentifier("recipe-form-step-suggestion-\(index + 1)")
+            }
+        }
+    }
+
+    /// "2. Boil the water".
+    private func stepName(_ index: Int) -> String {
+        let text = form.steps[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? "Step \(index + 1)" : "\(index + 1). \(text)"
     }
 
     private func rowMenu(_ label: String, index: Int, count: Int, move: @escaping (Int) -> Void, remove: @escaping () -> Void) -> some View {

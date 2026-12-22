@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- The words an item's details are shown with (A12), on its page and in the inbox. The iPhone's words where it has them. OWNER REVIEW. -->
     <!-- Android only: the iPhone shows no mark for a value read by AI. OWNER REVIEW. -->
     <string name="details_mark_read">Read by AI</string>
@@ -104,4 +104,27 @@
     <!-- ViewsItemDetails.swift:196 --><string name="details_which_currency">Which currency?</string>
     <!-- UtilitiesItemDetailText.swift:52 --><string name="details_date_or">%1$s or %2$s</string>
     <!-- UtilitiesItemDetailText.swift:55 --><string name="details_check_weekday">Check the date: its weekday doesn\'t match.</string>
+    <!-- UtilitiesItemDetailText.swift:77 -->
+    <string name="details_every_day">Every day</string>
+    <!-- UtilitiesItemDetailText.swift:78 -->
+    <string name="details_every_week">Every week</string>
+    <!-- UtilitiesItemDetailText.swift:79 -->
+    <string name="details_every_month">Every month</string>
+    <!-- UtilitiesItemDetailText.swift:80 -->
+    <string name="details_every_year">Every year</string>
+    <!-- UtilitiesItemDetailText.swift:81 -->
+    <string name="details_every_days" tools:ignore="PluralsCandidate">Every %1$d days</string>
+    <!-- UtilitiesItemDetailText.swift:82 -->
+    <string name="details_every_weeks" tools:ignore="PluralsCandidate">Every %1$d weeks</string>
+    <!-- UtilitiesItemDetailText.swift:83 -->
+    <string name="details_every_months" tools:ignore="PluralsCandidate">Every %1$d months</string>
+    <!-- UtilitiesItemDetailText.swift:84 -->
+    <string name="details_every_years" tools:ignore="PluralsCandidate">Every %1$d years</string>
+    <!-- UtilitiesItemDetailText.swift:95 -->
+    <string name="details_expired_yesterday">Expired yesterday</string>
+    <!-- UtilitiesItemDetailText.swift:99 -->
+    <plurals name="details_expired_days_ago">
+        <item quantity="one">Expired %1$d day ago</item>
+        <item quantity="other">Expired %1$d days ago</item>
+    </plurals>
 </resources>

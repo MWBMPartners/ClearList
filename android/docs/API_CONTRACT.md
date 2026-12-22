@@ -3708,7 +3708,7 @@ A JSON object of at most 16,384 bytes, counted as `octet_length(facts::text)`: P
 
 ### 19.2 What a shared list never gets
 
-`places` with role `taken`, `source`, and any part the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two. The apps also remove what a preview doesn't show: every `said`, a place's `accuracy` and `at` (they describe the camera), and keys they don't know.
+`places` with role `taken`, `source`, and any part the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two. The apps also remove what a preview doesn't show: every `said`, a place's `accuracy` and `at` (they describe the camera), and keys they don't know. `ItemFactsWire.forList` does this to every row of a shared list, whatever route it takes, and to what arrives from one; the device keeps its own quotes and unsent keys beside a row the list left as it was. The personal backup, which only its owner reads, keeps them. A value with a newer `v` can't be told apart and travels as it is. Both phones run `ios/ClearlistTests/ItemFactsWireVectors.json`.
 
 ### 19.3 The two columns (migration `20270101100000_universal_items`, NOT applied to any database)
 

@@ -1,0 +1,25 @@
+{
+ "about": "ClearList V2's pantry: what a person noted they have at home. Read by ClearlistTests/PantryTests.swift and Android's twins: a failing case is fixed in both apps in one change. Days are yyyy-MM-dd. Made-up data.",
+ "made": [
+  {"name": "trimmed", "in": {"id": "1", "name": "  Rice ", "quantity": "  500 g ", "day": "2026-12-22"}, "expect": {"id": "1", "name": "Rice", "quantity": "500 g", "day": "2026-12-22"}},
+  {"name": "no name, no entry", "in": {"id": "1", "name": "   ", "quantity": "2", "day": "2026-12-22"}, "expect": null},
+  {"name": "a long quantity is cut", "in": {"id": "1", "name": "Oil", "quantity": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "day": "2026-12-22"}, "expect": {"id": "1", "name": "Oil", "quantity": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "day": "2026-12-22"}}
+ ],
+ "saving": [
+  {"name": "a new one is added", "entries": [{"id": "1", "name": "Rice", "quantity": "", "day": "2026-12-22"}], "save": {"id": "2", "name": "Eggs", "quantity": "6", "day": "2026-12-22"}, "expect": [{"id": "2", "name": "Eggs", "quantity": "6", "day": "2026-12-22"}, {"id": "1", "name": "Rice", "quantity": "", "day": "2026-12-22"}]},
+  {"name": "the same id is changed", "entries": [{"id": "1", "name": "Rice", "quantity": "", "day": "2026-12-22"}, {"id": "2", "name": "Eggs", "quantity": "6", "day": "2026-12-22"}], "save": {"id": "2", "name": "Eggs", "quantity": "2", "day": "2026-12-22"}, "expect": [{"id": "2", "name": "Eggs", "quantity": "2", "day": "2026-12-22"}, {"id": "1", "name": "Rice", "quantity": "", "day": "2026-12-22"}]}
+ ],
+ "have": [
+  {"name": "plurals join and only what's asked for", "today": "2026-12-22", "names": ["Onions", "flour"], "entries": [{"id": "1", "name": "onion", "quantity": "3", "day": "2026-12-22"}, {"id": "2", "name": "Rice", "quantity": "", "day": "2026-12-22"}], "expect": {"onion": "1"}},
+  {"name": "the most recently noted wins", "today": "2026-12-22", "names": ["milk"], "entries": [{"id": "1", "name": "Milk", "quantity": "1 L", "day": "2026-11-01"}, {"id": "2", "name": "milk", "quantity": "half", "day": "2026-12-20"}], "expect": {"milk": "2"}},
+  {"name": "nothing noted", "today": "2026-12-22", "names": ["milk", ""], "entries": [], "expect": {}}
+ ],
+ "words": [
+  {"name": "today with a quantity", "today": "2026-12-22", "entry": {"id": "1", "name": "Rice", "quantity": "500 g", "day": "2026-12-22"}, "days": 0, "old": false, "detail": "500 g · noted today", "mayHave": "You may have this: 500 g, noted today"},
+  {"name": "yesterday without", "today": "2026-12-22", "entry": {"id": "1", "name": "Rice", "quantity": "", "day": "2026-12-21"}, "days": 1, "old": false, "detail": "Noted yesterday", "mayHave": "You may have this: noted yesterday"},
+  {"name": "a week is still recent", "today": "2026-12-22", "entry": {"id": "1", "name": "Rice", "quantity": "", "day": "2026-12-15"}, "days": 7, "old": false, "detail": "Noted 7 days ago", "mayHave": "You may have this: noted 7 days ago"},
+  {"name": "older may be gone", "today": "2026-12-22", "entry": {"id": "1", "name": "Rice", "quantity": "1 bag", "day": "2026-12-01"}, "days": 21, "old": true, "detail": "1 bag · noted 3 weeks ago, so it may be gone", "mayHave": "You may have this: 1 bag, noted 3 weeks ago, so it may be gone"},
+  {"name": "months", "today": "2026-12-22", "entry": {"id": "1", "name": "Rice", "quantity": "", "day": "2026-09-22"}, "days": 91, "old": true, "detail": "Noted 3 months ago, so it may be gone", "mayHave": "You may have this: noted 3 months ago, so it may be gone"},
+  {"name": "a day ahead counts as today", "today": "2026-12-22", "entry": {"id": "1", "name": "Rice", "quantity": "", "day": "2026-12-25"}, "days": 0, "old": false, "detail": "Noted today", "mayHave": "You may have this: noted today"}
+ ]
+}

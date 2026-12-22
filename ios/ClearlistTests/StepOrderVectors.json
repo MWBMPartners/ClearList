@@ -1,0 +1,43 @@
+{
+ "about": "ClearList V2's step order in the recipe editor. Read by ClearlistTests/StepOrderTests.swift and Android's twins: a failing case is fixed in both apps in one change. A row without `after` follows the row above. Positions count from 0, numbers in words from 1. Made-up data.",
+ "looks": [
+  {"name": "the usual order follows the step above", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "index": 2, "waits": ["b"], "before": ["a", "b"], "sideBySide": false, "suggestion": []},
+  {"name": "the first waits for nothing", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "index": 0, "waits": [], "before": [], "sideBySide": false, "suggestion": []},
+  {"name": "side by side with the one above", "rows": [{"id": "a"}, {"id": "b", "after": []}, {"id": "c"}], "index": 1, "waits": [], "before": [], "sideBySide": true, "suggestion": []},
+  {"name": "after a side-by-side step the usual order misses the first", "rows": [{"id": "a"}, {"id": "b", "after": []}, {"id": "c"}], "index": 2, "waits": ["b"], "before": ["b"], "sideBySide": false, "suggestion": ["a"]},
+  {"name": "two ends meeting: the other end is offered", "rows": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["a"]}, {"id": "d"}], "index": 3, "waits": ["c"], "before": ["a", "c"], "sideBySide": false, "suggestion": ["b"]},
+  {"name": "a fork is side by side", "rows": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["a"]}, {"id": "d"}], "index": 2, "waits": ["a"], "before": ["a"], "sideBySide": true, "suggestion": []},
+  {"name": "only the end of a missed chain is offered", "rows": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": []}, {"id": "d"}], "index": 3, "waits": ["c"], "before": ["c"], "sideBySide": false, "suggestion": ["b"]},
+  {"name": "nothing offered once someone has said", "rows": [{"id": "a"}, {"id": "b", "after": []}, {"id": "c", "after": ["b"]}], "index": 2, "waits": ["b"], "before": ["b"], "sideBySide": false, "suggestion": []}
+ ],
+ "changes": [
+  {"name": "move in the usual order", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "op": "move", "index": 2, "to": 0, "expect": [{"id": "c"}, {"id": "a"}, {"id": "b"}]},
+  {"name": "move keeps what was chosen", "rows": [{"id": "a"}, {"id": "b", "after": []}, {"id": "c"}], "op": "move", "index": 1, "to": 0, "expect": [{"id": "b", "after": []}, {"id": "a"}, {"id": "c"}]},
+  {"name": "a step can't go above one it starts after", "rows": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["b"]}], "op": "move", "index": 1, "to": 0, "blocked": [1, 0], "expect": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["b"]}]},
+  {"name": "nor can that one go below it", "rows": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["b"]}], "op": "move", "index": 0, "to": 2, "blocked": [1, 0], "expect": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["b"]}]},
+  {"name": "a move past steps that don't wait for it", "rows": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["a"]}], "op": "move", "index": 2, "to": 1, "expect": [{"id": "a"}, {"id": "c", "after": ["a"]}, {"id": "b", "after": ["a"]}]},
+  {"name": "nowhere to go", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "op": "move", "index": 0, "to": 3, "expect": [{"id": "a"}, {"id": "b"}, {"id": "c"}]},
+  {"name": "removing hands on what it waited for", "rows": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["b"]}], "op": "remove", "index": 1, "expect": [{"id": "a"}, {"id": "c", "after": ["a"]}]},
+  {"name": "removing one in the usual order hands on the one above", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c", "after": ["b"]}], "op": "remove", "index": 1, "expect": [{"id": "a"}, {"id": "c", "after": ["a"]}]},
+  {"name": "removing the first leaves nothing to wait for", "rows": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["b"]}], "op": "remove", "index": 0, "expect": [{"id": "b", "after": []}, {"id": "c", "after": ["b"]}]},
+  {"name": "ticking another step keeps the order of the steps", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "op": "toggle", "index": 2, "id": "a", "expect": [{"id": "a"}, {"id": "b"}, {"id": "c", "after": ["a", "b"]}]},
+  {"name": "unticking the last leaves it free to start", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "op": "toggle", "index": 1, "id": "a", "expect": [{"id": "a"}, {"id": "b", "after": []}, {"id": "c"}]},
+  {"name": "a step below can't be chosen", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "op": "toggle", "index": 1, "id": "c", "expect": [{"id": "a"}, {"id": "b"}, {"id": "c"}]},
+  {"name": "nor itself", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "op": "toggle", "index": 1, "id": "b", "expect": [{"id": "a"}, {"id": "b"}, {"id": "c"}]},
+  {"name": "at the same time takes what the step above waits for", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "op": "sideBySide", "index": 2, "on": true, "expect": [{"id": "a"}, {"id": "b"}, {"id": "c", "after": ["a"]}]},
+  {"name": "off is the usual order again", "rows": [{"id": "a"}, {"id": "b", "after": []}, {"id": "c"}], "op": "sideBySide", "index": 1, "on": false, "expect": [{"id": "a"}, {"id": "b"}, {"id": "c"}]},
+  {"name": "the first has nothing beside it", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "op": "sideBySide", "index": 0, "on": true, "expect": [{"id": "a"}, {"id": "b"}, {"id": "c"}]},
+  {"name": "taking the suggestion adds to the usual order", "rows": [{"id": "a"}, {"id": "b", "after": []}, {"id": "c"}], "op": "accept", "index": 2, "expect": [{"id": "a"}, {"id": "b", "after": []}, {"id": "c", "after": ["a", "b"]}]},
+  {"name": "no suggestion, no change", "rows": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "op": "accept", "index": 2, "expect": [{"id": "a"}, {"id": "b"}, {"id": "c"}]}
+ ],
+ "words": [
+  {"kind": "starts", "numbers": [], "text": "Can start right away"},
+  {"kind": "starts", "numbers": [2], "text": "Starts after step 2"},
+  {"kind": "starts", "numbers": [1, 2, 4], "text": "Starts after steps 1, 2 and 4"},
+  {"kind": "sideBySide", "numbers": [2], "text": "Can be done at the same time as step 2"},
+  {"kind": "usual", "numbers": [2], "text": "Usual order: after step 2"},
+  {"kind": "suggest", "numbers": [1], "text": "Also wait for step 1"},
+  {"kind": "suggest", "numbers": [1, 3], "text": "Also wait for steps 1 and 3"},
+  {"kind": "blocked", "numbers": [3, 2], "text": "Step 3 starts after step 2, so it has to stay below it. Change “Can start after…” to move it."}
+ ]
+}

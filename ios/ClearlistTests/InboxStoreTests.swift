@@ -63,6 +63,34 @@ private final class StoreRig {
         #expect(keychain.load(scope: "bob") != nil)
     }
 
+    // Sign-out, "Delete Smart Inbox Data" and account deletion leave no capture place and no record of an item's old values.
+    @Test(arguments: ["signOut", "deleteData", "deleteAccount"])
+    func forgettingAnAccountForgetsItsCapturePlacesAndDetailJournal(_ how: String) throws {
+        let rig = try StoreRig()
+        let defaults = rig.phone.applier.defaults
+        let action = UUID(), capture = UUID()
+        for scope in ["alice", "bob"] {
+            let journal = InboxDetailJournal(defaults: defaults, scope: scope)
+            journal.set(.init(before: .init(ListItem(name: "Tile")), after: .init(ListItem(name: "Tile"))), for: action)
+            journal.setSeen(["price": "£1"], for: action)
+            CaptureLocationStore(defaults: defaults, scope: scope)
+                .add(.init(captureID: capture, fix: .init(lat: 54.5, lon: -3.2, accuracy: 8, at: 0),
+                           takenAt: Int(Date.now.timeIntervalSince1970), lines: ["Ms Ode"]))
+        }
+        switch how {
+        case "signOut": rig.store.forget(scope: "alice")
+        case "deleteData": rig.store.forgetCurrentAccount()
+        default: AccountDataMigration.removeDeletedAccountConsent(scope: "alice", defaults: defaults)
+        }
+        for scope in ["alice", "bob"] {
+            let gone = scope == "alice"
+            let journal = InboxDetailJournal(defaults: defaults, scope: scope)
+            #expect((journal.entry(for: action) == nil) == gone, "\(how)")
+            #expect(journal.seen(for: action).isEmpty == gone, "\(how)")
+            #expect((CaptureLocationStore(defaults: defaults, scope: scope).record(capture: capture) == nil) == gone, "\(how)")
+        }
+    }
+
     // S2-22 (P1-L3): forgetting an account, and deleting its inbox data, stop the sends of that account still in flight.
     @Test func forgettingAnAccountStopsItsUploadsInFlight() async throws {
         let phone = try InboxPhone()

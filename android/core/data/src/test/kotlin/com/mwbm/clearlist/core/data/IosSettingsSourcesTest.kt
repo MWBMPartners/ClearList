@@ -89,9 +89,12 @@ class IosSettingsSourcesTest {
             "clearlist.inbox.detailSeen." to "InboxHomesStore `InboxHome.held`, per account",
             "clearlist.inbox.detailUndo." to "InboxHomesStore `before`/`after`, per account",
             // UtilitiesListDetails.swift, ViewsListPurpose.swift: one list's view choice, and whether its purpose was a suggestion.
-            // On this phone only, keyed by the list's id. Neither phone removes them at sign-out or deletion.
-            "clearlist.listDetails." to "ListExtras.detailRows (the rows only: Android doesn't keep the sort)",
+            // On this phone only, keyed by the list's id: they stay at sign-out, as the list does, and go with it
+            // (ServicesListLocalData.swift, ListLocalData.kt).
+            "clearlist.listDetails." to "ListExtras.detailRows (the order is kept beside it, under .sort)",
             "clearlist.purpose.suggested." to "ListExtras.purposeWasSuggested",
+            // ServicesPantryStore.swift: what was noted at home. On this phone only, per account: hidden at sign-out, gone at deletion.
+            "clearlist.pantry." to "PantryStore, per account",
             // UtilitiesItemFactsWire.swift: that the server has the universal columns. About the server, not the person.
             "clearlist.universal.columns" to "SharedListSyncEngine `universal.columns`, device-wide",
             // ServicesInboxOCR.swift: whether captures are read in blocks. An AppSetting outside AppSetting.ALL, off at sign-out.

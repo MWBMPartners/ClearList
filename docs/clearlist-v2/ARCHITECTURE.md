@@ -118,6 +118,8 @@ A personal plan cooks on the device with the same rules and no server.
 - **The shopping list** is a proposal: additions and changes start ticked, removals and anything taken off before start unticked, a person's own items are never changed. A new list is made only on the tap. A range is bought at its upper end.
 - **Adding one recipe to a list** writes no `meal_shopping`: those items are the person's own.
 
+**Step order and the pantry (22 December).** The recipe editor sets `after`. A step only waits for steps above it, and a move that would break that is refused, never repaired by changing what was chosen (`StepOrder`, `StepOrderVectors.json`). The pantry is what a person typed: name, quantity as written, the day noted. It is one value per account on the device (UserDefaults, preferences): no table, no iCloud record, so it doesn't sync between devices. An entry older than 7 days says it may be gone. A shopping suggestion says "You may have this" and leaves the line ticked (`Pantry`, `PantryVectors.json`).
+
 ## A7. One AI boundary
 V1 has three functions that build their own Anthropic requests, and only the inbox has a money ledger. V2 adds one boundary, `supabase/functions/_shared/ai/`. The inbox is behind it. New purposes can only be added there.
 

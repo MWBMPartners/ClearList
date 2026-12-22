@@ -89,6 +89,7 @@ class DeviceExportTest {
                     "item_details",
                     "list_purposes",
                     "item_places",
+                    "pantry",
                 ),
                 document.keys,
             )

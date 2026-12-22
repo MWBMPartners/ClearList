@@ -1,10 +1,8 @@
 package com.mwbm.clearlist.core.data
 
-import kotlin.test.assertNull
-import kotlin.test.assertNotNull
-import com.mwbm.clearlist.core.featureslogic.SnoozeChoice
 import com.mwbm.clearlist.core.featureslogic.ReminderOverride
 import com.mwbm.clearlist.core.featureslogic.ReminderSettings
+import com.mwbm.clearlist.core.featureslogic.SnoozeChoice
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
@@ -13,6 +11,8 @@ import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Reminders for items' dates (V2 A12, UNI-06): off until chosen, replaced with the date, never set twice. */

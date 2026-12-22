@@ -173,6 +173,8 @@ nonisolated struct RecipeForm: Equatable, Sendable {
         var handsOn: Bool?
         /// Comma separated.
         var equipment = ""
+        /// The rows above that this one starts after (`StepOrder`). nil: it follows the one above.
+        var after: [UUID]?
     }
 
     var title = ""
@@ -199,6 +201,10 @@ nonisolated struct RecipeForm: Equatable, Sendable {
             Step(documentID: $0.id, text: $0.text, minutes: $0.minutes.map(String.init) ?? "", handsOn: $0.handsOn,
                  equipment: $0.equipment.joined(separator: ", "))
         }
+        let rows = Dictionary(steps.compactMap { step in step.documentID.map { ($0, step.id) } }, uniquingKeysWith: { a, _ in a })
+        for (i, step) in document.steps.enumerated() {
+            steps[i].after = step.after.map { $0.compactMap { rows[$0] } }
+        }
         dietary = document.dietary.filter { !$0.fromSource }.map(\.text).joined(separator: "\n")
         self.tags = tags.joined(separator: ", ")
         self.notes = notes
@@ -209,6 +215,19 @@ nonisolated struct RecipeForm: Equatable, Sendable {
         servings = draft.servings.map(String.init) ?? ""
         ingredients = draft.ingredients.map { Line(text: $0) }
         steps = draft.steps.map { Step(text: $0) }
+    }
+
+    /// The steps as `StepOrder` sees them.
+    var stepRows: [StepOrder.Row<UUID>] { steps.map { StepOrder.Row(id: $0.id, after: $0.after) } }
+
+    /// Puts the steps in the order of `rows`, with what each starts after. A row not there is removed.
+    mutating func setSteps(_ rows: [StepOrder.Row<UUID>]) {
+        let held = Dictionary(steps.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        steps = rows.compactMap { row in
+            guard var step = held[row.id] else { return nil }
+            step.after = row.after
+            return step
+        }
     }
 
     static func words(_ text: String) -> [String] {
@@ -260,7 +279,13 @@ nonisolated struct RecipeForm: Equatable, Sendable {
         }
         var oldSteps = Dictionary(base.steps.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         doc.steps = []
-        for step in steps where !Self.trimmed(step.text).isEmpty {
+        // A step left empty is dropped as a removed one is.
+        var filled = self
+        while let empty = filled.steps.firstIndex(where: { Self.trimmed($0.text).isEmpty }) {
+            filled.setSteps(StepOrder.removing(filled.stepRows, empty))
+        }
+        var ids: [UUID: String] = [:]
+        for step in filled.steps {
             var new: RecipeDocument.Step
             if let id = step.documentID, let was = oldSteps.removeValue(forKey: id) {
                 new = was
@@ -271,9 +296,11 @@ nonisolated struct RecipeForm: Equatable, Sendable {
             new.minutes = Self.number(step.minutes)
             new.handsOn = step.handsOn
             new.equipment = Self.words(step.equipment)
+            ids[step.id] = new.id
+            new.after = step.after.map { $0.compactMap { ids[$0] } }
             doc.steps.append(new)
         }
-        // A step can only wait for one written before it: after a move or a removal, drop what no longer is.
+        // A step can only wait for one written before it. The editor keeps that so; nothing else is let through.
         var earlier = Set<String>()
         for i in doc.steps.indices {
             doc.steps[i].after = doc.steps[i].after.map { $0.filter(earlier.contains) }

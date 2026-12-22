@@ -109,6 +109,10 @@ public interface ListItemDao {
         toId: UUID,
     ): Int
 
+    /** The rows, on any list, that are one of [ids] or show one of them. */
+    @Query("SELECT * FROM list_items WHERE id IN (:ids) OR sameItemID IN (:ids)")
+    public suspend fun holding(ids: List<UUID>): List<ListItemEntity>
+
     /** Deletes an item and its photo. */
     @Query("DELETE FROM list_items WHERE accountScope = :accountScope AND id = :id")
     public suspend fun delete(

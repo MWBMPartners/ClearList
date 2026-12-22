@@ -359,7 +359,7 @@ internal suspend fun InboxApplier.writeItemAction(
                     )
                 item = item.keepingFor(list, homes)
                 // Where the photo was taken, noted on this phone; a sync never sends it.
-                CaptureLocationStore(prefs, account).forItem(save.itemId)?.let { item = item.taken(it.fix) }
+                CaptureLocationStore(prefs, account).forItem(save.itemId, now())?.let { item = item.taken(it.fix) }
                 listOf(item)
             }
         for (item in added) {
@@ -414,7 +414,7 @@ private fun ListItem.keepingFor(
     return item.copy(factsJson = if (facts.isEmpty) null else facts.stored)
 }
 
-private fun ListItem.taken(fix: PlaceMatch.Fix): ListItem {
+internal fun ListItem.taken(fix: PlaceMatch.Fix): ListItem {
     val facts =
         when (val reading = ItemFacts.read(factsJson)) {
             is ItemFacts.Reading.Facts -> reading.facts

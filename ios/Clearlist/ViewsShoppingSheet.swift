@@ -41,6 +41,8 @@ struct ShoppingSheet: View {
     @State private var loaded = false
     /// What is probably at home, by ingredient key: said beside a line, which stays ticked.
     @State private var atHome: [String: Kitchen.Hint] = [:]
+    /// What the person has noted at home, by ingredient key: said beside a line, which stays ticked.
+    @State private var pantry: [String: Pantry.Entry] = [:]
     /// Rows ticked differently from how they start.
     @State private var flipped: Set<String> = []
     @State private var errorText: String?
@@ -150,6 +152,8 @@ struct ShoppingSheet: View {
             targetID = planner.shoppingLists(among: lists).first?.id
         }
         atHome = KitchenFacts(context: modelContext).atHome(meals.flatMap { $0.document.ingredients.map(\.name) })
+        pantry = Pantry.have(meals.flatMap { $0.document.ingredients.map(\.name) }, entries: PantryStore().entries(),
+                             today: MealWeek.day(.now))
         loaded = true
     }
 
@@ -189,7 +193,12 @@ struct ShoppingSheet: View {
         if entry.optional { parts.append("optional") }
         if entry.approximate { parts.append("cups and spoons assumed") }
         if entry.removedBefore { parts.append("you took it off before") }
-        if entry.kind == .add, let hint = atHome[Kitchen.key(entry.name)] { parts.append(hint.text) }
+        // What they noted themselves says more than what was once bought.
+        if entry.kind == .add || entry.kind == .change, let noted = pantry[Kitchen.key(entry.name)] {
+            parts.append(Pantry.mayHave(noted, today: MealWeek.day(.now)))
+        } else if entry.kind == .add, let hint = atHome[Kitchen.key(entry.name)] {
+            parts.append(hint.text)
+        }
         if plan != nil {
             let meals = entry.meals.compactMap { names[$0] }
             if !meals.isEmpty { parts.append("for \(Array(Set(meals)).sorted().joined(separator: ", "))") }

@@ -46,7 +46,7 @@ enum SupabaseSyncService {
                 ? SupabaseRows.list(list, userID: userID, soleWriter: true, backup: true, structureBackedUp: true) : row
             // Relationship order isn't stable across launches; the fingerprint must be.
             items = list.items.sorted { $0.id.uuidString < $1.id.uuidString }
-                .map { SupabaseRows.item($0, listID: list.id, userID: userID, soleWriter: true) }
+                .map { SupabaseRows.item($0, listID: list.id, userID: userID, soleWriter: true, backup: true) }
             // `try?` can't catch JSONSerialization's exception for an invalid
             // object, so check first (rows are bounded; this is a backstop, and
             // jsonBody refuses such rows at upload time). The hash leaves the
