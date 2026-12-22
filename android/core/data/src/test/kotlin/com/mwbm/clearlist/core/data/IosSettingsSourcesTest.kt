@@ -103,6 +103,11 @@ class IosSettingsSourcesTest {
             "clearlist.dateReminders.item." to "DateReminderStore, per item",
             "clearlist.dateReminders.since" to "DateReminderStore",
             "clearlist.dateReminders.ledger" to "DateReminderStore",
+            "clearlist.dateReminders.hold." to "DateReminderStore, per item (snoozed until, dismissed)",
+            // Its notification's category and buttons, not settings: Android's are ReminderAnswerReceiver's intents.
+            "clearlist.dateReminder" to "ReminderAnswerReceiver, not a setting",
+            "clearlist.reminder.dismiss" to "ReminderAnswerReceiver, not a setting",
+            "clearlist.reminder.snooze." to "ReminderAnswerReceiver, not a setting",
             "clearlist.due.date." to "ItemDateReminders.PREFIX (notification id), not a setting",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
@@ -282,20 +287,7 @@ class IosSettingsSourcesTest {
      * Android's group page is its own route (docs/widgets/DESIGN.md W21), so `clearlist://group` leaves its request here; the inbox's push-tap request is ShellViewModel's, so `clearlist://inbox` leaves its own flag.
      */
     private val androidOnly: Set<String> =
-        setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + inboxChoiceKeys + whenWhereKeys
-
-    /** Date reminders and capture places (ServicesWhenWhere.swift), in `ios/` once v2/uni-ios-when is merged. */
-    private val whenWhereKeys: Set<String>
-        get() =
-            setOf(
-                "clearlist.v2.captureLocation",
-                "clearlist.capturePlaces.",
-                "clearlist.dateReminders.list.",
-                "clearlist.dateReminders.item.",
-                "clearlist.dateReminders.since",
-                "clearlist.dateReminders.ledger",
-                "clearlist.due.date.",
-            )
+        setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + inboxChoiceKeys
 
     /** iOS's choice journal and learner (ServicesInboxDestinationAPI.swift), in `ios/` once v2/inbox-ios is merged. */
     private val inboxChoiceKeys: Set<String>

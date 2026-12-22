@@ -53,7 +53,7 @@
     <string name="reminder_offer_one">Remind Me 1 Day Before</string>
     <!-- ViewsWhenWhere.swift:111 -->
     <string name="reminder_offer_days" tools:ignore="PluralsCandidate">Remind Me %1$d Days Before</string>
-    <!-- ViewsWhenWhere.swift, snooze and dismiss. OWNER REVIEW. -->
+    <!-- ViewsWhenWhere.swift:136-165, snooze and dismiss. OWNER REVIEW. -->
     <string name="reminder_snooze">Snooze…</string>
     <string name="reminder_dismiss_next">Dismiss Next Reminder</string>
     <string name="reminder_restore">Undo Snooze and Dismiss</string>
