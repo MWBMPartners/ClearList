@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import com.mwbm.clearlist.core.data.WhenWhere
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -175,6 +176,8 @@ internal fun ClusterCard(
 /** Given by the screen that has a view model, only while V2 is on. */
 internal class ListSmartEntry(
     val extras: ListExtras,
+    val whenWhere: WhenWhere,
+    val editReminders: () -> Unit,
     val editPurpose: () -> Unit,
 )
 

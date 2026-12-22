@@ -69,12 +69,13 @@ public data class DateState(
 )
 
 public object ItemDates {
-    internal val ROLES = ItemFacts.DateRole.entries.take(8)
+    /** The roles that can cause a reminder. */
+    public val ROLES: List<ItemFacts.DateRole> = ItemFacts.DateRole.entries.take(8)
 
     /** The last moment counts for these, the first for the others. */
     private val DEADLINES =
         setOf(ItemFacts.DateRole.ENDS, ItemFacts.DateRole.BOOK_BY, ItemFacts.DateRole.CANCEL_BY, ItemFacts.DateRole.EXPIRES)
-    private const val MAX_DAYS_BEFORE = 5
+    public const val MAX_DAYS_BEFORE: Int = 5
 
     /** How many turns of a repeating date, the one under way among them, have reminders at once. */
     private const val TURNS = 3

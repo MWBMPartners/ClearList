@@ -1,5 +1,9 @@
 package com.mwbm.clearlist.di
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.platform.AndroidPhotoPlaces
 import com.mwbm.clearlist.core.data.WhenWhere
 import com.mwbm.clearlist.core.data.PhotoPlaces
@@ -75,7 +79,13 @@ object LocationModule {
         prefs: PreferenceStore,
         auth: Provider<AuthClient>,
         places: PhotoPlaces,
-    ): WhenWhere = WhenWhere(prefs, { auth.get().accountScope }, places)
+        reminders: Provider<DueReminders>,
+        @ApplicationScope scope: CoroutineScope,
+    ): WhenWhere =
+        WhenWhere(prefs, { auth.get().accountScope }, places) {
+            // [DueReminders] is used from the main thread.
+            scope.launch(Dispatchers.Main) { reminders.get().refresh() }
+        }
 }
 
 /**

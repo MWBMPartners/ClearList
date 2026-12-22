@@ -39,6 +39,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.detailDate
 import com.mwbm.clearlist.core.designsystem.component.detailHowFar
 import com.mwbm.clearlist.core.designsystem.component.detailMark
+import com.mwbm.clearlist.core.designsystem.component.detailMeaning
 import com.mwbm.clearlist.core.designsystem.component.detailRole
 import com.mwbm.clearlist.core.designsystem.component.detailStatus
 import com.mwbm.clearlist.core.designsystem.component.detailValue
@@ -234,7 +235,10 @@ private fun line(
                     part,
                     stringResource(detailRole(it.role)),
                     detailDate(it.date, locale),
-                    note = detailHowFar(it.date, today),
+                    note =
+                        listOfNotNull(detailHowFar(it.date, today), detailMeaning(it.role)?.let { words -> stringResource(words) })
+                            .joinToString(" · ")
+                            .ifEmpty { null },
                     mark = detailMark(it.basis),
                 )
             }

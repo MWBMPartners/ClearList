@@ -11,7 +11,11 @@ public class WhenWhere(
     public val prefs: PreferenceStore,
     private val account: () -> String,
     public val places: PhotoPlaces,
+    /** Arms the reminders again after a choice about them: nothing in the store changes, so nothing else would. */
+    public val reschedule: () -> Unit = {},
 ) {
+    public val reminders: DateReminderStore = DateReminderStore(prefs)
+
     /** A place near where the photo was taken; [matched] when its name and position agree with the photo. */
     public data class Option(
         val place: NearbyPlace,

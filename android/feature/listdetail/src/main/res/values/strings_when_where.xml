@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The iPhone's words for dates and reminders (V2 A12, UNI-06). OWNER REVIEW. -->
+    <!-- ViewsListDetailView.swift:1470 -->
+    <string name="menu_date_reminders">Date Reminders…</string>
+    <!-- ViewsListDetailView.swift:1053 -->
+    <string name="passed_title">Passed or Expired (%1$d)</string>
+    <!-- Android only: TalkBack's state of the folded section; the iPhone's words are its own. OWNER REVIEW. -->
+    <string name="passed_expanded">Expanded</string>
+    <!-- Android only: TalkBack's state of the folded section; the iPhone's words are its own. OWNER REVIEW. -->
+    <string name="passed_collapsed">Collapsed</string>
+</resources>

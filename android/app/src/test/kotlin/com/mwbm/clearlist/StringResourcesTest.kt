@@ -634,6 +634,7 @@ class StringResourcesTest {
          */
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
+                "reminders_list_footer" to "the iPhone's sentence names the iPhone",
                 "place_search" to "the button that searches the typed name; the iPhone pushes its search page",
                 "details_mark_read" to "the iPhone shows no mark for a value read by AI",
                 "details_mark_code" to "the iPhone names only a code's link (ViewsItemDetails.swift:154)",

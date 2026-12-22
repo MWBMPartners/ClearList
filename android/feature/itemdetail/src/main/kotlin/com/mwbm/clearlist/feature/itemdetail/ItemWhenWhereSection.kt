@@ -34,6 +34,7 @@ internal fun ItemWhenWhereSection(
 ) {
     val facts = remember(item.factsJson) { (ItemFacts.read(item.factsJson) as? ItemFacts.Reading.Facts)?.facts } ?: return
     var finding by rememberSaveable(item.id) { mutableStateOf(false) }
+    ItemReminderRows(page.whenWhere, item, facts, list, accent)
     if (!readOnly && CapturePlace.taken(facts) != null && !CapturePlace.isPlaced(facts)) {
         PlaceFindAction(accent) { finding = true }
     }

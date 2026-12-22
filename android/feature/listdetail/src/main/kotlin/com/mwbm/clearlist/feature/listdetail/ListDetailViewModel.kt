@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import com.mwbm.clearlist.core.data.WhenWhere
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.ListExtras
@@ -461,6 +462,8 @@ public class ListDetailViewModel
         speech: SpeechRecognition,
         private val billsSource: ListBillsSource,
         prefs: PreferenceStore,
+        /** Items' dates and their reminders (V2 A12). */
+        internal val whenWhere: WhenWhere,
     ) : ViewModel() {
         /** What the list is for and, on "Kept for later", the list it might suggest (V2 A12). */
         internal val extras: ListExtras = ListExtras(store, repository, prefs) { auth.accountScope }

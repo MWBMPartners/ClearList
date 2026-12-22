@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.designsystem.component
 
+import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
@@ -57,6 +58,32 @@ public fun detailRole(role: ItemFacts.DateRole?): Int =
         ItemFacts.DateRole.MADE -> R.string.details_role_made
         ItemFacts.DateRole.PAST -> R.string.details_role_past
         ItemFacts.DateRole.UNKNOWN, null -> R.string.details_role_date
+    }
+
+/** A date's role and day as a reminder says them: "Expires 3 Mar 2027". */
+public fun dateReminderWords(
+    context: Context,
+    role: String,
+    day: String,
+): String {
+    val kind = ItemFacts.DateRole.entries.firstOrNull { it.raw == role }
+    val locale = context.resources.configuration.locales[0]
+    val date = ItemFacts.When(day).first?.let { momentText(it, locale) } ?: day
+    return "${context.getString(detailRole(kind))} $date"
+}
+
+/** What a date is for, in plain words; null when its name says it all. */
+public fun detailMeaning(role: ItemFacts.DateRole?): Int? =
+    when (role) {
+        ItemFacts.DateRole.BOOK_BY -> R.string.details_means_book_by
+        ItemFacts.DateRole.CANCEL_BY -> R.string.details_means_cancel_by
+        ItemFacts.DateRole.EXPIRES -> R.string.details_means_expires
+        ItemFacts.DateRole.DELIVERY -> R.string.details_means_delivery
+        ItemFacts.DateRole.RENEWS -> R.string.details_means_renews
+        ItemFacts.DateRole.SERVICE_DUE -> R.string.details_means_service_due
+        ItemFacts.DateRole.ISSUED -> R.string.details_means_issued
+        ItemFacts.DateRole.MADE -> R.string.details_means_made
+        ItemFacts.DateRole.STARTS, ItemFacts.DateRole.ENDS, ItemFacts.DateRole.PAST, ItemFacts.DateRole.UNKNOWN, null -> null
     }
 
 private fun moneyText(

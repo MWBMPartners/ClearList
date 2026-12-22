@@ -577,8 +577,9 @@ public fun ListDetailScreen(
             addingToTripId != null ||
             callerPresenting
     var editingPurpose by rememberSaveable { mutableStateOf(false) }
+    var editingReminders by rememberSaveable { mutableStateOf(false) }
     val smart =
-        remember(viewModel) { ListSmartEntry(viewModel.extras) { editingPurpose = true } }
+        remember(viewModel) { ListSmartEntry(viewModel.extras, viewModel.whenWhere, { editingReminders = true }) { editingPurpose = true } }
             .takeIf { LocalSmartCapture.current != null }
     CompositionLocalProvider(LocalListSmart provides smart) {
         ListDetailScreen(
@@ -601,6 +602,9 @@ public fun ListDetailScreen(
     val purposeContent = state.content
     if (editingPurpose && smart != null && purposeContent != null) {
         PurposeSheet(purposeContent.list, purposeContent.items, smart.extras) { editingPurpose = false }
+    }
+    if (editingReminders && smart != null && purposeContent != null) {
+        ListRemindersSheet(smart.whenWhere, purposeContent.list.treeRootId) { editingReminders = false }
     }
     val listId = state.content?.list?.id
     val itemId = detailItemId?.let(UUID::fromString)
@@ -775,9 +779,13 @@ internal fun ListDetailScreen(
     var focused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     if (initialFocus) LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    // V2: what has passed or expired is folded away below. Only what is shown changes.
+    val dated = LocalListSmart.current != null && !content.list.isTemplate
+    var passedExpanded by rememberSaveable { mutableStateOf(false) }
+    val passed = remember(content, dated) { if (dated) passedItems(content) else emptySet() }
     val entries =
-        remember(content, state.isCollectedExpanded, state.isReordering) {
-            ListEntry.of(content, state.isCollectedExpanded, state.isReordering)
+        remember(content, state.isCollectedExpanded, state.isReordering, passed, passedExpanded) {
+            ListEntry.of(content, state.isCollectedExpanded, state.isReordering, passed, passedExpanded)
         }
     ScrollToAdded(addedItems, entries, listState)
     ShowFromTopOnFilterChange(content.filter, listState)
@@ -939,6 +947,8 @@ internal fun ListDetailScreen(
                         onRequestClear = { askingClear = true },
                         modifier = bodyModifier,
                         onSomeoneElse = { someoneElseFor = it.id },
+                        passedExpanded = passedExpanded,
+                        onTogglePassed = { passedExpanded = !passedExpanded },
                     )
                 }
             }
@@ -1281,6 +1291,9 @@ private fun MoreMenu(
     var sorting by remember { mutableStateOf(initialSortMenuOpen) }
     val currency = CurrencyFormat.symbolName(currencyCode)
     val sortTitle = stringResource(R.string.menu_sort_by)
+    val reminders =
+        LocalListSmart.current?.editReminders.takeIf { !content.list.isTemplate && content.items.any { !it.factsJson.isNullOrEmpty() } }
+    val remindersLabel = stringResource(R.string.menu_date_reminders)
     val purpose = LocalListSmart.current?.editPurpose
     val purposeLabel = stringResource(R.string.purpose_menu)
     val entries =
@@ -1441,6 +1454,8 @@ private fun MoreMenu(
                         ),
                     )
                 }
+                // Each person's own, so someone who can only view may set them.
+                reminders?.let { add(MenuEntry(remindersLabel, "calendar.badge.clock", divided = true, onClick = it)) }
                 if (purpose != null && !content.isReadOnly && !content.list.isTemplate) {
                     add(MenuEntry(purposeLabel, "tag", divided = true, onClick = purpose))
                 }
