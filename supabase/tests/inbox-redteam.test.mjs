@@ -247,6 +247,7 @@ const CLIENT_SURFACE = [
   // V2 P4 (20261225100000): choosing a destination.
   "inbox_ack_choice(uuid,uuid,jsonb,text)", "inbox_autonomy()", "inbox_choose(uuid,integer,uuid,jsonb,jsonb)", "inbox_release(uuid,uuid,text)",
   "inbox_resume(uuid,uuid)", "inbox_set_autonomy(text,text)", "inbox_state_v2(text,integer,integer)",
+  "inbox_learned_filing()", "inbox_mark_reviewed(uuid,integer)", "inbox_set_learned_filing(boolean)",
 ];
 const INBOX_NAMES = "(p.proname LIKE 'inbox%' OR p.proname LIKE 'clearlist_inbox%' OR p.proname LIKE 'clearlist_ai%' OR p.proname LIKE 'clearlist_plan%')";
 const INBOX_TABLE_NAMES = "(c.relname LIKE 'inbox%' OR c.relname LIKE 'clearlist_inbox%' OR c.relname LIKE 'clearlist_ai%' OR c.relname LIKE 'clearlist_plan%')";
