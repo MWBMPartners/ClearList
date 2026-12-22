@@ -178,6 +178,7 @@ export const EXPORT_KNOWN = {
   "public.list_rsvps": "yes",
   "public.list_shares": "yes",
   "public.plan_votes": "yes",
+  "public.project_links": "yes",
   "public.recipe_ingredients": "yes",
   "public.recipes": "yes",
   "public.share_invites": "yes",

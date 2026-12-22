@@ -72,6 +72,8 @@ run_check stay-logic bash "$ios_root/scripts/check-stay.sh"
 run_check destination-logic bash "$ios_root/scripts/check-destinations.sh"
 # V2's trip copy, trip hub and booking changes: TripCopyVectors.json, TripHubVectors.json and BookingChangeVectors.json.
 run_check trips-v2-logic bash "$ios_root/scripts/check-trips-v2.sh"
+# The project summary on macOS, with no simulator: every case in ClearlistTests/ProjectVectors.json.
+run_check project-logic bash "$ios_root/scripts/check-projects.sh"
 
 # Every widget and Live Activity #Preview, and the in-app gallery, compile; no simulator is booted.
 run_check widget-debug-build xcodebuild \

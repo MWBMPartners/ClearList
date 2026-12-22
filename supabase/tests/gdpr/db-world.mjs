@@ -115,7 +115,8 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
   await put("trip_admins", { trip_id: ids.trip, user_id: k, granted_by: a });
 
   // List G: Kai owns it, Ava edits and has typed on it.
-  await put("grocery_lists", { id: ids.shared, user_id: k, name: "Flat shop", list_type: "general", last_modified_by: k });
+  await put("grocery_lists", { id: ids.shared, user_id: k, name: "Flat shop", list_type: "general", last_modified_by: k,
+    layout: "project", project_type: "general", project_budget_minor: 20000, project_budget_currency: "GBP" }); // a project (20261223100000)
   await q("INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES ($1,$2,'owner',$3),($1,$4,'editor',$5)", [ids.shared, k, KAI.displayName, a, name]);
   await put("list_items", { list_id: ids.shared, user_id: a, name: `Milk for ${name}, ${cv("address")}`, notes: cv("special"), added_by: name, last_modified_by: a });
   await put("list_items", { list_id: ids.shared, user_id: k, name: `kai typed: cake for ${name}`, added_by: KAI.displayName, last_modified_by: k });
@@ -135,6 +136,9 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
     .catch(e => w.skipped.push(e.message));
   // Ava's own list, shared with nobody.
   await put("grocery_lists", { id: ids.mine, user_id: a, name: `${name}'s list`, list_type: "general", last_modified_by: a });
+  // Links Ava made from Kai's project (20261223100000): to her own list, which goes with her, and to the trip, which stays.
+  await put("project_links", { project_id: ids.shared, target_list_id: ids.mine, role: "shopping", created_by: a });
+  await put("project_links", { project_id: ids.shared, target_list_id: ids.trip, role: "itinerary", created_by: a });
   await q("INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES ($1,$2,'owner',$3)", [ids.mine, a, name]);
   await put("list_items", { list_id: ids.mine, user_id: a, name: cv("loyalty"), notes: cv("dob"), last_modified_by: a });
 
