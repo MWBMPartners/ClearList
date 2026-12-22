@@ -37,10 +37,14 @@ import SwiftUI
     }
 }
 
-private struct RecipePictureView: View {
+struct RecipePictureView: View {
     @State private var picture: RecipePicture
+    private let height: CGFloat
 
-    init(url: String, ownRecipe: Bool) { _picture = State(initialValue: RecipePicture(url: url, ownRecipe: ownRecipe)) }
+    init(url: String, ownRecipe: Bool, height: CGFloat = 180) {
+        _picture = State(initialValue: RecipePicture(url: url, ownRecipe: ownRecipe))
+        self.height = height
+    }
 
     var body: some View {
         let theme = Theme.current
@@ -49,7 +53,7 @@ private struct RecipePictureView: View {
             case .shown(let image):
                 theme.field
                     .overlay { Image(decorative: image, scale: 1).resizable().scaledToFill() }
-                    .frame(height: 180)
+                    .frame(height: height)
                     .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
                     .accessibilityHidden(true)
             case .waiting where !picture.ownRecipe:
@@ -71,7 +75,7 @@ private struct RecipePictureView: View {
                 Text("The picture couldn't be loaded.").appFont(size: 13).foregroundStyle(theme.textSecondary)
             default:
                 theme.field
-                    .frame(height: 180)
+                    .frame(height: height)
                     .clipShape(RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
                     .accessibilityHidden(true)
             }

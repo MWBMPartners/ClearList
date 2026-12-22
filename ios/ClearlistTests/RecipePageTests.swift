@@ -48,3 +48,15 @@ private actor Fetches {
         #expect(await fetches.urls == [url])
     }
 }
+
+/// Security review 2, F3.
+struct RecipeFetchLimitTests {
+    /// A page's picture address is the page's word: no recipe screen may hand it to the system's loader, which has no cap.
+    @Test func recipeScreensLoadPicturesThroughTheCappedLoader() throws {
+        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Clearlist")
+        for file in ["ViewsRecipeImportSheet.swift", "ViewsRecipePage.swift"] {
+            let source = try String(contentsOf: app.appending(path: file), encoding: .utf8)
+            #expect(!source.contains("AsyncImage("), "\(file)")
+        }
+    }
+}
