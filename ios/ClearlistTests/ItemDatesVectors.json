@@ -1,0 +1,3183 @@
+{
+ "about": "Whether an item has passed or expired, and which reminders should exist (UtilitiesItemDates.swift; ItemDates.kt). Times are UTC; the person is in Europe/London and the item is \"i\" unless the case says so; `since` is `now` when absent. A case's expected names what must hold: an object lists only the keys it checks (null: the key is absent), an array gives every element in order. Expected values are worked out from the rules, not from output.",
+ "cases": [
+  {
+   "name": "no dates: open",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": []
+    },
+    "now": "2027-05-01T09:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "a day-only end lasts until the end of that local day",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2027-06-20",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-06-20T22:59Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "and is passed at local midnight, in summer time",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2027-06-20",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-06-20T23:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "where the date is, not where the person is",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2027-06-20",
+       "basis": "printed",
+       "zone": "Pacific/Auckland"
+      }
+     ]
+    },
+    "now": "2027-06-20T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "and further west it lasts longer",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2027-06-20",
+       "basis": "printed",
+       "zone": "Pacific/Honolulu"
+      }
+     ]
+    },
+    "now": "2027-06-21T09:59Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "no zone: where the person is",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2027-06-20",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-06-20T15:00Z",
+    "zone": "Asia/Tokyo"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "a printed minute is exact",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2027-06-20T18:00",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-06-20T17:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "one minute before it",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2027-06-20T18:00",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-06-20T16:59Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "a start with no end known lasts the day",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-06-20T18:00",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-06-20T20:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "then it has passed",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-06-20T18:00",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-06-20T23:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "a start and its end: the end counts",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-06-20T18:00",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "ends",
+       "start": "2027-06-20T19:30",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-06-20T18:30Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d2"
+    }
+   }
+  },
+  {
+   "name": "a range with times ends when it says",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-06-20T18:00",
+       "basis": "printed",
+       "end": "2027-06-20T19:30"
+      }
+     ]
+    },
+    "now": "2027-06-20T18:30Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "a run: its last day",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-06-17",
+       "basis": "printed",
+       "end": "2027-06-20"
+      }
+     ]
+    },
+    "now": "2027-06-20T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "the last of several sessions counts",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-06-01",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "starts",
+       "start": "2027-06-08",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-06-05T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "all sessions over",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d2",
+       "role": "starts",
+       "start": "2027-06-08",
+       "basis": "printed"
+      },
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-06-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-06-09T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d2"
+    }
+   }
+  },
+  {
+   "name": "the evening the person has a ticket for, not the whole run",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-06-01",
+       "basis": "printed",
+       "end": "2027-06-30"
+      },
+      {
+       "id": "d2",
+       "role": "starts",
+       "start": "2027-06-08T19:00",
+       "basis": "you"
+      }
+     ]
+    },
+    "now": "2027-06-09T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d2"
+    }
+   }
+  },
+  {
+   "name": "an expiry says expired",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "start": "2027-03",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-04-01T00:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "expired",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "a month lasts to its end, winter to summer time",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "start": "2027-03",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-03-31T22:59Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "a year lasts to its end",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "start": "2026",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2026-12-31T23:59Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "and then has expired",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "start": "2026",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-01T00:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "expired",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "deadline gone but the event isn't",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-01",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "starts",
+       "start": "2027-06-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "a delivery day that is over has passed",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "delivery",
+       "start": "2027-05-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "no printed year: never",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "--05-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2031-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "no printed year beside a full start: still can't be said",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-04-28",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "ends",
+       "start": "--05-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2031-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "unknown never makes it pass",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "unknown",
+       "start": "2020-01-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "issued never makes it pass",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "issued",
+       "start": "2020-01-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "made never makes it pass",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "made",
+       "start": "2020-01-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "past never makes it pass",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "past",
+       "start": "2020-01-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "renews never makes it pass",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "renews",
+       "start": "2020-01-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "serviceDue never makes it pass",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "serviceDue",
+       "start": "2020-01-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "an unknown role doesn't hold it open either",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "unknown",
+       "start": "2040-01-01",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "ends",
+       "start": "2027-05-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d2"
+    }
+   }
+  },
+  {
+   "name": "a date that is only guessed doesn't",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2020-01-01",
+       "basis": "guessed"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "a date that is only seen doesn't",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2020-01-01",
+       "basis": "seen"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "a date that is only rumoured doesn't",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2020-01-01",
+       "basis": "rumoured"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "a date that is checked does",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2020-01-01",
+       "basis": "checked"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "a date that is you does",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2020-01-01",
+       "basis": "you"
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "a repeating date never passes",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2020-01-01",
+       "basis": "printed",
+       "repeats": {
+        "every": 1,
+        "unit": "week"
+       }
+      }
+     ]
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "open",
+     "dateID": null
+    }
+   }
+  },
+  {
+   "name": "passed whatever its status says",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2020-01-01",
+       "basis": "printed"
+      }
+     ],
+     "status": {
+      "value": "done",
+      "basis": "you"
+     }
+    },
+    "now": "2027-05-10T12:00Z"
+   },
+   "expected": {
+    "state": {
+     "state": "passed",
+     "dateID": "d1"
+    }
+   }
+  },
+  {
+   "name": "off until accepted",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T09:00Z"
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "the day before, at 09:00 summer time",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.1"
+    ],
+    "times": [
+     "2027-05-09T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "what a reminder says about itself",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "reminders": [
+     {
+      "id": "i.d1.20270510.1",
+      "at": 1809849600,
+      "dateID": "d1",
+      "role": "bookBy",
+      "day": "2027-05-10",
+      "kind": "before",
+      "days": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "the same again later the same week",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-06T03:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    },
+    "since": "2027-05-01T12:00Z"
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.1"
+    ],
+    "times": [
+     "2027-05-09T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a reminder whose time has come is not made again",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-09T08:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    },
+    "since": "2027-05-01T12:00Z"
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "several days before, soonest first, each once",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "start": "2027-07-30",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      0,
+      14,
+      30,
+      14,
+      -3,
+      400
+     ],
+     "time": "18:30"
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270730.30",
+     "i.d1.20270730.14",
+     "i.d1.20270730.0"
+    ],
+    "times": [
+     "2027-06-30T17:30Z",
+     "2027-07-16T17:30Z",
+     "2027-07-30T17:30Z"
+    ]
+   }
+  },
+  {
+   "name": "at most five",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "start": "2027-07-30",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270730.7",
+     "i.d1.20270730.6",
+     "i.d1.20270730.5",
+     "i.d1.20270730.4",
+     "i.d1.20270730.3"
+    ],
+    "times": [
+     "2027-07-23T08:00Z",
+     "2027-07-24T08:00Z",
+     "2027-07-25T08:00Z",
+     "2027-07-26T08:00Z",
+     "2027-07-27T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a time that isn't one is 09:00",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-01-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-01T12:00Z",
+    "settings": {
+     "on": true,
+     "time": "25:00"
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270110.1"
+    ],
+    "times": [
+     "2027-01-09T09:00Z"
+    ]
+   }
+  },
+  {
+   "name": "no days asked for, no reminder and no late one",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-01-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-09T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": []
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "only the roles asked for",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-01-10",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "starts",
+       "start": "2027-02-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-01T12:00Z",
+    "settings": {
+     "on": true,
+     "roles": [
+      "starts",
+      "issued"
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d2.20270210.1"
+    ],
+    "times": [
+     "2027-02-09T09:00Z"
+    ]
+   }
+  },
+  {
+   "name": "never from a date that is issued",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "issued",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "roles": [
+      "issued"
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "never from a date that is made",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "made",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "roles": [
+      "made"
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "never from a date that is past",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "past",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "roles": [
+      "past"
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "never from a date that is unknown",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "unknown",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "roles": [
+      "unknown"
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "never from a date that is only guessed",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "guessed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "never from a date that is only seen",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "seen"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "nor from one with no year",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "--05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "nor from one that is over",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-04-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "nothing for what is done",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ],
+     "status": {
+      "value": "done",
+      "basis": "printed"
+     }
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "nothing for what is cancelled",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ],
+     "status": {
+      "value": "cancelled",
+      "basis": "printed"
+     }
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "a guess that it is cancelled doesn't silence it",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ],
+     "status": {
+      "value": "cancelled",
+      "basis": "guessed"
+     }
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.1"
+    ],
+    "times": [
+     "2027-05-09T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "nothing for a ticked item",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    },
+    "closed": true
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "booked: no more reminding to book, but the cancel-by stays",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "cancelBy",
+       "start": "2027-05-20",
+       "basis": "printed"
+      }
+     ],
+     "status": {
+      "value": "confirmed",
+      "basis": "printed"
+     }
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d2.20270520.1"
+    ],
+    "times": [
+     "2027-05-19T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "the item's own choice wins: off",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    },
+    "override": {
+     "on": false
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "the item's own choice wins: on, two days, noon",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": false
+    },
+    "override": {
+     "on": true,
+     "daysBefore": [
+      2
+     ],
+     "time": "12:00"
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.2"
+    ],
+    "times": [
+     "2027-05-08T11:00Z"
+    ]
+   }
+  },
+  {
+   "name": "follow-ups come at half the time left, twice at most",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-20",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      7
+     ],
+     "followUps": 9
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270520.7",
+     "i.d1.20270520.3",
+     "i.d1.20270520.1"
+    ],
+    "times": [
+     "2027-05-13T08:00Z",
+     "2027-05-17T08:00Z",
+     "2027-05-19T08:00Z"
+    ],
+    "kinds": [
+     "before",
+     "followUp",
+     "followUp"
+    ]
+   }
+  },
+  {
+   "name": "a follow-up on the day itself, then no more",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-20",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ],
+     "followUps": 2
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270520.1",
+     "i.d1.20270520.0"
+    ],
+    "times": [
+     "2027-05-19T08:00Z",
+     "2027-05-20T08:00Z"
+    ],
+    "kinds": [
+     "before",
+     "followUp"
+    ]
+   }
+  },
+  {
+   "name": "on the day, but it is over by nine: the day before",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-05-20T08:15",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      0
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270520.1"
+    ],
+    "times": [
+     "2027-05-19T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "saved too late for the chosen time: one, at the next chosen time",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-06T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      7
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.soon"
+    ],
+    "times": [
+     "2027-05-07T08:00Z"
+    ],
+    "kinds": [
+     "soon"
+    ]
+   }
+  },
+  {
+   "name": "the same one next time, not a day later each time",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-07T03:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      7
+     ]
+    },
+    "since": "2027-05-06T12:00Z"
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.soon"
+    ],
+    "times": [
+     "2027-05-07T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "and never a second",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-07T08:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      7
+     ]
+    },
+    "since": "2027-05-06T12:00Z"
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "not when a later one is still to come",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-06T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      7,
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.1"
+    ],
+    "times": [
+     "2027-05-09T08:00Z"
+    ],
+    "kinds": [
+     "before"
+    ]
+   }
+  },
+  {
+   "name": "the last evening: half way to the end",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T15:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.soon"
+    ],
+    "times": [
+     "2027-05-10T19:00Z"
+    ]
+   }
+  },
+  {
+   "name": "under an hour left: nothing",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10T17:00",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T15:30Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "half way falls in the quiet hours: nothing",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-10T20:30Z",
+    "settings": {
+     "on": true,
+     "quietFrom": "21:30",
+     "quietTo": "08:00"
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "two dates that are late: one, for the one that ends first",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-05-12",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-08T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      30
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d2.20270510.soon"
+    ],
+    "times": [
+     "2027-05-09T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a run that has begun: there is still time until it ends",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-05-01",
+       "basis": "printed",
+       "end": "2027-05-20"
+      }
+     ]
+    },
+    "now": "2027-05-08T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270501.soon"
+    ],
+    "times": [
+     "2027-05-09T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a clock put back doesn't move it into the past",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-06T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      7
+     ]
+    },
+    "since": "2027-06-01T12:00Z"
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.soon"
+    ],
+    "times": [
+     "2027-05-07T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "the night the clocks go forward",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-03-29",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-03-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270329.1"
+    ],
+    "times": [
+     "2027-03-28T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a time the clocks skip comes an hour later on the clock",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-03-29",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-03-01T12:00Z",
+    "settings": {
+     "on": true,
+     "time": "01:30"
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270329.1"
+    ],
+    "times": [
+     "2027-03-28T01:30Z"
+    ]
+   }
+  },
+  {
+   "name": "a time the clocks repeat comes once, the first time",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-11-01",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-10-01T12:00Z",
+    "settings": {
+     "on": true,
+     "time": "01:30"
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20271101.1"
+    ],
+    "times": [
+     "2027-10-31T00:30Z"
+    ]
+   }
+  },
+  {
+   "name": "in another zone: the same id, at nine there",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    },
+    "zone": "Asia/Tokyo"
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.1"
+    ],
+    "times": [
+     "2027-05-09T00:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a start far away: a whole day before where the person is",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-05-10T06:00",
+       "basis": "printed",
+       "zone": "Asia/Tokyo"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.1"
+    ],
+    "times": [
+     "2027-05-08T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "and when they are there",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-05-10T06:00",
+       "basis": "printed",
+       "zone": "Asia/Tokyo"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    },
+    "zone": "Asia/Tokyo"
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.1"
+    ],
+    "times": [
+     "2027-05-09T00:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a deadline that is over there before nine here: the day before",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed",
+       "zone": "Pacific/Kiritimati"
+      }
+     ]
+    },
+    "now": "2027-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      0
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.0"
+    ],
+    "times": [
+     "2027-05-10T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "early in the quiet hours: when they end",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-01-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-01T12:00Z",
+    "settings": {
+     "on": true,
+     "time": "06:00",
+     "quietFrom": "22:00",
+     "quietTo": "07:30"
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270110.1"
+    ],
+    "times": [
+     "2027-01-09T07:30Z"
+    ]
+   }
+  },
+  {
+   "name": "late in the quiet hours: the next morning",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-01-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-01T12:00Z",
+    "settings": {
+     "on": true,
+     "time": "23:00",
+     "quietFrom": "22:00",
+     "quietTo": "07:30"
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270110.1"
+    ],
+    "times": [
+     "2027-01-10T07:30Z"
+    ]
+   }
+  },
+  {
+   "name": "the next morning is too late: just before they begin",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-01-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-01T12:00Z",
+    "settings": {
+     "on": true,
+     "time": "23:00",
+     "daysBefore": [
+      0
+     ],
+     "quietFrom": "22:00",
+     "quietTo": "07:30"
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270110.0"
+    ],
+    "times": [
+     "2027-01-10T21:59Z"
+    ]
+   }
+  },
+  {
+   "name": "quiet hours within one day",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-01-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-01T12:00Z",
+    "settings": {
+     "on": true,
+     "time": "14:00",
+     "quietFrom": "13:00",
+     "quietTo": "15:00"
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270110.1"
+    ],
+    "times": [
+     "2027-01-09T15:00Z"
+    ]
+   }
+  },
+  {
+   "name": "quiet hours of no length are none",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-01-10",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-01T12:00Z",
+    "settings": {
+     "on": true,
+     "quietFrom": "09:00",
+     "quietTo": "09:00"
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270110.1"
+    ],
+    "times": [
+     "2027-01-09T09:00Z"
+    ]
+   }
+  },
+  {
+   "name": "each session has its own",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-05-10",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "starts",
+       "start": "2027-05-17",
+       "basis": "printed"
+      },
+      {
+       "id": "d3",
+       "role": "starts",
+       "start": "2027-05-03",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-05T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.1",
+     "i.d2.20270517.1"
+    ],
+    "times": [
+     "2027-05-09T08:00Z",
+     "2027-05-16T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "two at the same minute: the one that ends first speaks",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "start": "2027-05-10T17:00",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "starts",
+       "start": "2027-05-10T11:00",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-05T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d2.20270510.1"
+    ],
+    "times": [
+     "2027-05-09T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a range: before it starts",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-05-10",
+       "basis": "printed",
+       "end": "2027-05-14"
+      }
+     ]
+    },
+    "now": "2027-05-05T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270510.1"
+    ],
+    "times": [
+     "2027-05-09T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a range of last days: before the last",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "bookBy",
+       "start": "2027-05-10",
+       "basis": "printed",
+       "end": "2027-05-14"
+      }
+     ]
+    },
+    "now": "2027-05-05T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270514.1"
+    ],
+    "times": [
+     "2027-05-13T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a ticket for one evening of a run: that evening",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-05-10",
+       "basis": "printed",
+       "end": "2027-05-30"
+      },
+      {
+       "id": "d2",
+       "role": "starts",
+       "start": "2027-05-21T19:30",
+       "basis": "you"
+      }
+     ]
+    },
+    "now": "2027-05-05T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d2.20270521.1"
+    ],
+    "times": [
+     "2027-05-20T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "an expiry month: before its last day",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "start": "2027-02",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-05T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270228.1"
+    ],
+    "times": [
+     "2027-02-27T09:00Z"
+    ]
+   }
+  },
+  {
+   "name": "another date known only by month: too vague",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "serviceDue",
+       "start": "2027-02",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "starts",
+       "start": "2028",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-01-05T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "a weekly turn: the one under way and the next two",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2020-01-07T18:00",
+       "basis": "printed",
+       "repeats": {
+        "every": 1,
+        "unit": "week"
+       }
+      }
+     ]
+    },
+    "now": "2027-05-04T18:30Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270511.1",
+     "i.d1.20270518.1"
+    ],
+    "times": [
+     "2027-05-10T08:00Z",
+     "2027-05-17T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "the 31st each month, in short months",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "renews",
+       "start": "2026-08-31",
+       "basis": "printed",
+       "repeats": {
+        "every": 1,
+        "unit": "month"
+       }
+      }
+     ]
+    },
+    "now": "2027-02-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270228.1",
+     "i.d1.20270331.1",
+     "i.d1.20270430.1"
+    ],
+    "times": [
+     "2027-02-27T09:00Z",
+     "2027-03-30T08:00Z",
+     "2027-04-29T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "every three months",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "renews",
+       "start": "2026-11-15",
+       "basis": "printed",
+       "repeats": {
+        "every": 3,
+        "unit": "month"
+       }
+      }
+     ]
+    },
+    "now": "2027-02-16T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270515.1",
+     "i.d1.20270815.1",
+     "i.d1.20271115.1"
+    ],
+    "times": [
+     "2027-05-14T08:00Z",
+     "2027-08-14T08:00Z",
+     "2027-11-14T09:00Z"
+    ]
+   }
+  },
+  {
+   "name": "29 February each year",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "renews",
+       "start": "2024-02-29",
+       "basis": "printed",
+       "repeats": {
+        "every": 1,
+        "unit": "year"
+       }
+      }
+     ]
+    },
+    "now": "2027-01-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270228.1",
+     "i.d1.20280229.1",
+     "i.d1.20290228.1"
+    ],
+    "times": [
+     "2027-02-27T09:00Z",
+     "2028-02-28T09:00Z",
+     "2029-02-27T09:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a yearly day with no year",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "--02-29",
+       "basis": "you",
+       "repeats": {
+        "every": 1,
+        "unit": "year"
+       }
+      }
+     ]
+    },
+    "now": "2027-03-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20280229.1",
+     "i.d1.20290228.1",
+     "i.d1.20300228.1"
+    ],
+    "times": [
+     "2028-02-28T09:00Z",
+     "2029-02-27T09:00Z",
+     "2030-02-27T09:00Z"
+    ]
+   }
+  },
+  {
+   "name": "every second year with no year known: which years can't be said",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "--02-28",
+       "basis": "you",
+       "repeats": {
+        "every": 2,
+        "unit": "year"
+       }
+      }
+     ]
+    },
+    "now": "2027-01-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [],
+    "times": []
+   }
+  },
+  {
+   "name": "a daily turn, reminded a week before: on its own day",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-05-01",
+       "basis": "printed",
+       "repeats": {
+        "every": 1,
+        "unit": "day"
+       }
+      }
+     ]
+    },
+    "now": "2027-05-04T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      7
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270505.0",
+     "i.d1.20270506.0"
+    ],
+    "times": [
+     "2027-05-05T08:00Z",
+     "2027-05-06T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a repeat that hasn't begun",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-06-01",
+       "basis": "printed",
+       "repeats": {
+        "every": 2,
+        "unit": "week"
+       }
+      }
+     ]
+    },
+    "now": "2027-05-04T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270601.1",
+     "i.d1.20270615.1",
+     "i.d1.20270629.1"
+    ],
+    "times": [
+     "2027-05-31T08:00Z",
+     "2027-06-14T08:00Z",
+     "2027-06-28T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a moved booking has a new id, so the old one goes",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2027-05-18T19:30",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-05T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20270518.1"
+    ],
+    "times": [
+     "2027-05-17T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "the item's name is in the id",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "start": "2027-05-18",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-05T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    },
+    "item": "7f"
+   },
+   "expected": {
+    "ids": [
+     "7f.d1.20270518.1"
+    ],
+    "times": [
+     "2027-05-17T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "the last year there is",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "renews",
+       "start": "2100-12-31",
+       "basis": "printed",
+       "repeats": {
+        "every": 1,
+        "unit": "year"
+       }
+      }
+     ]
+    },
+    "now": "2100-12-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.21001231.1"
+    ],
+    "times": [
+     "2100-12-30T09:00Z"
+    ]
+   }
+  },
+  {
+   "name": "long past dates do no harm",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "0001-01-01",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "ends",
+       "start": "9999-12-31",
+       "basis": "printed"
+      }
+     ]
+    },
+    "now": "2027-05-05T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d2.99991231.1"
+    ],
+    "times": [
+     "9999-12-30T09:00Z"
+    ]
+   }
+  }
+ ]
+}
