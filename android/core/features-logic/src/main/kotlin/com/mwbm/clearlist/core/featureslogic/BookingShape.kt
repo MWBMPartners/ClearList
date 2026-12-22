@@ -292,7 +292,7 @@ public object BookingShape {
     }
 
     /** The instant of a local time (both in seconds): the earlier one when the clocks repeat it, and one hour later on the clock when they skip it. */
-    private fun instant(
+    internal fun instant(
         local: Long,
         zone: ZoneId,
     ): Long {
@@ -305,7 +305,7 @@ public object BookingShape {
     private val ZONE_NAME = Regex("[A-Z][A-Za-z0-9_+-]*(/[A-Z][A-Za-z0-9_+-]*)+")
 
     /** An IANA name the system knows ("Area/Place", or "UTC"): no offsets or abbreviations. */
-    private fun zone(text: String): ZoneId? {
+    internal fun zone(text: String): ZoneId? {
         if (text != "UTC" && (text.length > 64 || !ZONE_NAME.matches(text))) return null
         return try {
             ZoneId.of(text)
@@ -374,7 +374,7 @@ public object BookingShape {
     private val NOT_WORDS = Regex("[^\\p{L}\\p{N}]+")
 
     /** Lower case with no accents, runs of anything but letters and digits as one space. */
-    private fun words(text: String): String =
+    internal fun words(text: String): String =
         Normalizer
             .normalize(text.take(MAX_TITLE), Normalizer.Form.NFD)
             .lowercase()
@@ -419,7 +419,7 @@ public object BookingShape {
     }
 
     /** Text for a calendar field: no control or direction-override characters, single spaces, at most [MAX_TITLE]. */
-    private fun clean(text: String?): String? {
+    internal fun clean(text: String?): String? {
         if (text == null) return null
         val out = StringBuilder()
         var gap = false
