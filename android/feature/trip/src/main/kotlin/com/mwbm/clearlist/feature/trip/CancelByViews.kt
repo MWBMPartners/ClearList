@@ -113,6 +113,9 @@ internal fun CancelByControl(
 
 private enum class CancelByPicking { DATE, TIME, ZONE }
 
+/** "18:30" as minutes into the day. */
+private fun minuteOfDay(time: String): Int = time.substringBefore(':').toInt() * 60 + time.substringAfter(':').toInt()
+
 @Composable
 internal fun CancelByEditor(
     stored: StoredCancelBy?,
@@ -125,7 +128,7 @@ internal fun CancelByEditor(
 ) {
     var date by rememberSaveable { mutableStateOf(stored?.by?.date ?: day ?: TripTime.localDate(now, zone)) }
     var hasTime by rememberSaveable { mutableStateOf(stored?.by?.time != null) }
-    var minute by rememberSaveable { mutableStateOf(stored?.by?.time?.let(CancelBy::minute) ?: (18 * 60)) }
+    var minute by rememberSaveable { mutableStateOf(stored?.by?.time?.let(::minuteOfDay) ?: (18 * 60)) }
     var zoneName by rememberSaveable { mutableStateOf(stored?.by?.zone ?: zone.id) }
     var picking by rememberSaveable { mutableStateOf<CancelByPicking?>(null) }
     val words = rememberHubText()

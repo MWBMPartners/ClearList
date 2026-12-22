@@ -546,7 +546,7 @@
     <string name="stay_refusal_overlap">The chosen nights overlap a stay already on the trip.</string>
     <!-- UtilitiesTripHubText.swift:349. OWNER REVIEW -->
     <string name="stay_refusal_other">These places couldn\'t be compared.</string>
-    <!-- V2 G1: getting there, and a booking's cancel-by date (ViewsTripHubSection.swift, ViewsCancelByRow.swift). OWNER REVIEW. -->
+    <!-- V2 G1: getting there, and a booking's cancel-by date (ViewsTripHubSection.swift:233, ViewsCancelByRow.swift:35). OWNER REVIEW. -->
     <string name="trip_hub_travel">Getting there</string>
     <string name="trip_hub_leg">No travel planned from %1$s to %2$s on %3$s.</string>
     <string name="trip_hub_early">%1$s arrives at %2$s, before check-in at %3$s (%4$s).</string>

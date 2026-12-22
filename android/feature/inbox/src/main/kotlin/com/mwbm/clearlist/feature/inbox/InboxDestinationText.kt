@@ -179,6 +179,9 @@ internal object InboxDestinationText {
             is InboxChoiceProblem.Failed -> InboxSheetModel.message(InboxDecisionOutcome.Failed(problem.error)).orEmpty()
         }
 
+    /** "2027-05-03" as "3 May 2027"; null for a text that isn't a day. */
+    fun day(value: String): String? = runCatching { LocalDate.parse(value) }.getOrNull()?.format(DAY)
+
     private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)
 
     /**

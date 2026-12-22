@@ -59,6 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
+import com.mwbm.clearlist.core.featureslogic.DestinationContainer
+import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
@@ -257,6 +260,24 @@ public interface InboxHost {
     /** False for a suggestion with nowhere to go (a recipe that isn't in a list). */
     public fun canOpenHeadsUp(finding: InboxFinding): Boolean = true
 
+    // ClearList V2 G1 and G8.
+
+    /** The Booking Changes a proposed confirmation has to ask about; null when there is nothing to ask. */
+    public suspend fun bookingRequest(action: InboxActionRow): InboxBookingRequest? = null
+
+    public suspend fun undoFiled() {}
+
+    public fun dismissFiled() {}
+
+    public fun setSheetOpen(open: Boolean) {}
+
+    /** The places learned since the "What I learned" card was last dismissed. */
+    public fun learnedNews(): List<DestinationRule> = emptyList()
+
+    public suspend fun learnedPlaces(): List<DestinationContainer> = emptyList()
+
+    public fun dismissLearned() {}
+
     /** The in-app capture (the Add menu: Files, Photos, Scan Document); null shows no Add button, as a screenshot's stand-in has none. */
     public val capture: InboxCaptureModel? get() = null
 
@@ -291,6 +312,10 @@ public class InboxOpeners(
     public val openReceipt: (UUID) -> Unit = {},
     /** A filed recipe's page; null without ClearList V2, where there is nowhere to open. */
     public val openRecipe: ((UUID) -> Unit)? = null,
+    /** The Booking Changes sheet (:feature:trip), and whether anything was accepted in it (V2 G1). */
+    public val bookingSheet: (@Composable (InboxBookingRequest, closed: (acted: Boolean) -> Unit) -> Unit)? = null,
+    /** The Learned Rules page (:feature:settings), for the "What I learned" card (V2 G8). */
+    public val learnedRules: (@Composable (onBack: () -> Unit) -> Unit)? = null,
 )
 
 /**
@@ -333,6 +358,8 @@ public fun InboxSheet(
                             open(id)
                         }
                     },
+                bookingSheet = openers.bookingSheet,
+                learnedRules = openers.learnedRules,
             ),
             onDone = close,
         )
@@ -360,6 +387,19 @@ public fun InboxSheetContent(
     val captureState = capture?.state?.collectAsStateWithLifecycle()?.value ?: InboxCaptureState.Idle
     val calendar = rememberInboxCalendar(host)
     val filed = if (state.canChoose) InboxSheetModel.filedByItself(state.rows, Instant.now()) else emptyList()
+    // V2 G8: what was learned since the card was last dismissed, and the sheet's own copy of "Added to … · Undo".
+    var learned by remember { mutableStateOf<List<DestinationRule>>(emptyList()) }
+    var places by remember { mutableStateOf<List<DestinationContainer>>(emptyList()) }
+    var showRules by remember { mutableStateOf(false) }
+    LaunchedEffect(host, state.rows, showRules) {
+        learned = host.learnedNews()
+        places = if (learned.isEmpty()) emptyList() else host.learnedPlaces()
+    }
+    DisposableEffect(host) {
+        host.setSheetOpen(true)
+        onDispose { host.setSheetOpen(false) }
+    }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().testTag(INBOX_SHEET_TAG).semantics { paneTitle = title }) {
         SheetBar(
             title = title,
@@ -382,7 +422,7 @@ public fun InboxSheetContent(
                 style = appText(13f, WarningText.color()),
             )
         }
-        if (groups.isEmpty() && headsUp.isEmpty()) {
+        if (groups.isEmpty() && headsUp.isEmpty() && learned.isEmpty()) {
             InboxEmptyState(Modifier.weight(1f))
         } else {
             PullToRefreshBox(
@@ -418,6 +458,19 @@ public fun InboxSheetContent(
                             scope.launch { headsUp = host.headsUp() }
                         },
                     )
+                    if (learned.isNotEmpty()) {
+                        item(key = "learned-card") {
+                            InboxLearnedCardView(
+                                learned,
+                                places,
+                                open = openers.learnedRules?.let { { showRules = true } },
+                                dismiss = {
+                                    host.dismissLearned()
+                                    learned = emptyList()
+                                },
+                            )
+                        }
+                    }
                     if (filed.isNotEmpty()) {
                         item(key = "filed-by-itself") { FiledByItself(filed) }
                     }
@@ -439,6 +492,18 @@ public fun InboxSheetContent(
                 }
             }
         }
+    }
+    state.filed?.let { notice ->
+        InboxFiledNoticeBar(notice, host::undoFiled, host::dismissFiled, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
+    }
+    }
+    val rulesPage = openers.learnedRules
+    if (showRules && rulesPage != null) {
+        ClearlistBottomSheet(
+            onDismissRequest = { showRules = false },
+            state = rememberClearlistSheetState(listOf(SheetDetent.Large)),
+            containerColor = ClearlistTheme.colors.canvas,
+        ) { rulesPage { showRules = false } }
     }
 }
 
@@ -596,10 +661,16 @@ internal fun InboxRowView(
     val candidates = remember(row.id) { mutableStateMapOf<String, List<InboxApplier.TripCandidate>>() }
     val destinations = remember(row.id) { mutableStateMapOf<String, InboxApplier.Destination>() }
     val extras = remember(row.id) { mutableStateMapOf<String, ActionExtras>() }
+    // V2 G1: confirmations about a booking already on a trip, with something to ask, by action.
+    val changes = remember(row.id) { mutableStateMapOf<String, InboxBookingRequest>() }
+    var reviewing by remember(row.id) { mutableStateOf<Pair<InboxActionRow, InboxBookingRequest>?>(null) }
+    var reviewed by remember(row.id) { mutableStateOf(0) }
     // The trips an ambiguous booking could belong to, worked out the way the applier will; where an applied one went.
     val versions = row.actions.map { "${it.id}${it.version}" }
-    LaunchedEffect(versions) {
+    LaunchedEffect(versions, reviewed) {
         for (action in row.actions) {
+            val change = if (openers.bookingSheet != null) host.bookingRequest(action) else null
+            if (change == null) changes.remove(action.id) else changes[action.id] = change
             val found = host.tripCandidates(action)
             if (found.isEmpty()) candidates.remove(action.id) else candidates[action.id] = found
             val destination = host.destination(action)
@@ -686,6 +757,8 @@ internal fun InboxRowView(
                         ui.working = false
                     }
                 },
+                booking = changes[action.id],
+                onReviewBooking = { request -> reviewing = action to request },
                 trips = candidates[action.id].orEmpty(),
                 destination = destinations[action.id],
                 kept = keptByUndo[action.id]?.size ?: 0,
@@ -796,6 +869,20 @@ internal fun InboxRowView(
             )
         }
     }
+    reviewing?.let { (action, request) ->
+        openers.bookingSheet?.invoke(request) { acted ->
+            reviewing = null
+            reviewed += 1
+            // Accepted or not, field by field: the rest must not be applied later by confirming the whole message.
+            if (acted) {
+                scope.launch {
+                    ui.working = true
+                    finish(host.decide(action, InboxDecision.Dismiss), R.string.inbox_announce_confirmed)
+                    ui.working = false
+                }
+            }
+        }
+    }
     // P1-L4: a preview that is left any other way than its close button (the sheet dismissed) still leaves no file behind.
     DisposableEffect(ui) {
         onDispose {
@@ -866,6 +953,8 @@ private fun ActionCard(
     extras: ActionExtras,
     choosing: ActionChoosing,
     onChooseList: (UUID) -> Unit,
+    booking: InboxBookingRequest?,
+    onReviewBooking: (InboxBookingRequest) -> Unit,
     trips: List<InboxApplier.TripCandidate>,
     destination: InboxApplier.Destination?,
     kept: Int,
@@ -911,6 +1000,17 @@ private fun ActionCard(
             readable = if (choosing.offered || chosen != null) readableStamps() else null,
         )
         FlagNotes(action, id)
+        if (booking != null && action.state == "proposed") {
+            BasicText(stringResource(R.string.inbox_booking_about), style = appText(13f, colors.text))
+            PillButton(
+                stringResource(R.string.inbox_booking_review),
+                prominent = true,
+                enabled = !ui.working,
+                tag = "inbox-review-booking-$id",
+                minHeight = 48.dp,
+                onClick = { onReviewBooking(booking) },
+            )
+        }
         // "Filed by your rule: ..." where a rule filed it, the rule's explanation where it only held it back (S2-02).
         val ruleNote = InboxRulesText.ruleNote(action)
         // The chooser shows one reason, which may be this note.
@@ -956,7 +1056,8 @@ private fun ActionCard(
                         ui,
                         trips,
                         extras.lists,
-                        holdsForReview = extras.report?.review != null,
+                        // A changed booking is accepted field by field, never all at once.
+                        holdsForReview = extras.report?.review != null || (booking != null && action.kind != "trip.add_plans"),
                         onConfirm,
                         onDismiss,
                         onSave,

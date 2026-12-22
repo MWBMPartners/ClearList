@@ -136,7 +136,7 @@ class TripHubScreenTest {
     fun `a plan shows its cancel-by date and offers the comparison`() {
         val fixture = HubFixture()
         var compared = false
-        show { BookingPlanRows(fixture.museumId, fixture.ui) { compared = true } }
+        show { BookingPlanRows(fixture.museumId, fixture.ui, fixture, true) { compared = true } }
         compose.onNodeWithTag("plan-cancel-by").assertExists()
         compose.onNodeWithTag("plan-compare-booking").performClick()
         assertTrue(compared)

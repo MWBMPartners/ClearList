@@ -44,6 +44,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.inbox.InboxProviders
+import com.mwbm.clearlist.core.data.inbox.plansPayload
+import com.mwbm.clearlist.core.featureslogic.InboxBasisInput
+import com.mwbm.clearlist.core.featureslogic.InboxBasisText
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceModel
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
@@ -67,6 +71,9 @@ import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.text.Collator
 import java.util.UUID
 
@@ -193,7 +200,8 @@ internal fun InboxChooser(
             } else {
                 null
             }
-        SuggestionCard(id, picked == null, loaded.title(context, shown), reason)
+        val basis = if (picked == null) basisWords(action, loaded, shown, ruleNote) else null
+        SuggestionCard(id, picked == null, loaded.title(context, shown), reason, basis)
     }
     Buttons {
         if (shown != null) {
@@ -244,6 +252,37 @@ internal fun InboxChooser(
     }
 }
 
+/** What the shown reason rests on, in the item's own words (iOS `basisWords`). */
+private fun basisWords(
+    action: InboxActionRow,
+    model: InboxChoiceModel,
+    shown: Destination,
+    ruleNote: String?,
+): String? {
+    val suggestion = model.suggestion?.takeIf { it.destination == shown } ?: return null
+    val rule = (action.match as? JsonObject)?.get("rule") as? JsonObject
+    val origin = rule.text("origin")
+    // The same order as the one reason shown (`InboxReasons.one`).
+    val ruled = (origin == "explicit" || (origin == "learned" && suggestion.reason != "learned")) && ruleNote != null
+    val plan = ((action.plansPayload as? JsonObject)?.get("plans") as? JsonArray)?.firstOrNull() as? JsonObject
+    val start = model.details?.shapeInput?.start
+    return InboxBasisText.words(
+        InboxBasisInput(
+            reason = if (ruled) "rule" else suggestion.reason,
+            by = suggestion.by,
+            field = suggestion.field,
+            title = plan.text("title") ?: (action.payload as? JsonObject).text("title"),
+            place = plan.text("place"),
+            sender = model.details?.provider?.let(InboxProviders::name) ?: model.sender,
+            date = start?.date?.let(InboxDestinationText::day),
+            time = start?.time,
+            ruleLabel = rule.text("label"),
+        ),
+    )
+}
+
+private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
 private fun fallbackType(kind: String): String =
     when (kind) {
         "list.add_link" -> "link"
@@ -271,6 +310,8 @@ private fun SuggestionCard(
     suggested: Boolean,
     title: String,
     reason: String?,
+    /** The item's own words the reason rests on. */
+    basis: String?,
 ) {
     val colors = ClearlistTheme.colors
     val outline = colors.textSecondary
@@ -295,6 +336,13 @@ private fun SuggestionCard(
         }
         BasicText(title, style = appText(17f, colors.text, FontWeight.SemiBold))
         if (reason != null) BasicText(reason, Modifier.testTag(inboxReasonTag(id)), style = appText(13f, colors.textSecondary))
+        if (basis != null) {
+            BasicText(
+                stringResource(R.string.inbox_basis, basis),
+                Modifier.testTag("inbox-basis-$id"),
+                style = appText(13f, colors.textSecondary),
+            )
+        }
     }
 }
 

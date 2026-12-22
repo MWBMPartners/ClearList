@@ -18,6 +18,10 @@ import com.mwbm.clearlist.core.data.inbox.inApplyShape
 import com.mwbm.clearlist.core.data.inbox.places
 import com.mwbm.clearlist.core.data.inbox.plansPayload
 import com.mwbm.clearlist.core.data.inbox.takesDestination
+import com.mwbm.clearlist.core.data.inbox.InboxFiledNote
+import com.mwbm.clearlist.core.data.inbox.InboxFiledPlace
+import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
+import com.mwbm.clearlist.core.featureslogic.bookingSaid
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
 import com.mwbm.clearlist.core.model.ClearList
@@ -355,6 +359,62 @@ class InboxDestinationTest {
     private fun done(outcome: InboxChoiceOutcome): InboxChoiceOutcome.Done = assertIs(outcome)
 
     private fun askedAgain(reason: String) = InboxChoiceOutcome.Refused(InboxChoiceProblem.AskedAgain(reason))
+
+    // MARK: Bookings and the filed notice (V2 G8, G1)
+
+    private fun hotelDetails(
+        plan: UUID,
+        start: String,
+    ) = Json
+        .parseToJsonElement(
+            """
+            {"type":"travel","cancel_by":"2027-03-01 18:00 Europe/Lisbon",
+             "facts":[{"plan":"$plan","type":"hotel","title":"Hotel Avenida","startDate":"$start","reference":"HTL-99"}]}
+            """,
+        ).jsonObject
+
+    @Test
+    fun aPlanFiledFromTheInboxKeepsItsCancelByAndWhatWasSaidAndIsAnnounced() =
+        runTest {
+            val rig = Rig(this)
+            val fixture = tripAction(listOf(hotelPlan))
+            val details = hotelDetails(fixture.planIds[0], "2026-12-20")
+            val id = rig.server.add("trip.add_plans", fixture.payload, details = details).id
+            rig.store.refresh()
+            done(rig.store.choose(rig.action(id), Destination(false, "newTrip")))
+
+            val plan = rig.items().first { it.id == fixture.planIds[0] }
+            assertEquals("2027-03-01", StoredCancelBy.parse(plan.cancelByText)?.by?.date)
+            assertEquals("HTL-99", plan.bookingSaid?.facts?.reference)
+            val notice = assertNotNull(rig.store.state.value.filed)
+            assertEquals(InboxFiledPlace.Named("Lisbon"), notice.place)
+            assertTrue(notice.canUndo)
+
+            rig.store.undoFiled()
+            assertEquals(InboxFiledNote.Undone, rig.store.state.value.filed?.note)
+            rig.store.dismissFiled()
+            assertNull(rig.store.state.value.filed)
+        }
+
+    @Test
+    fun aChangedBookingIsOfferedAndNothingIsReplaced() =
+        runTest {
+            val rig = Rig(this)
+            val trip = rig.phone.makeTrip("Lisbon", "Lisbon", "2026-12-20", "2026-12-23", plan = "Hotel Avenida" to "HTL-99")
+            val fixture = tripAction(listOf(hotelPlan))
+            val details = hotelDetails(fixture.planIds[0], "2026-12-21")
+            val id = rig.server.add("trip.add_plans", fixture.payload, details = details).id
+            rig.store.refresh()
+
+            val request = assertNotNull(rig.store.bookingRequest(rig.action(id)))
+            assertEquals(trip.id, request.rootId)
+            assertEquals("2026-12-21", request.captured.startDate)
+            assertFalse(request.cancels)
+            assertNull(rig.phone.itemsOf(trip).single().cancelByText)
+
+            rig.v2 = false
+            assertNull(rig.store.bookingRequest(rig.action(id)))
+        }
 
     // MARK: Reading
 

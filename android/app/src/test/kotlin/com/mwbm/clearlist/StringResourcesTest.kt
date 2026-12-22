@@ -419,6 +419,8 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // Joined to what the notice says (ViewsInboxFiledNotice.swift:62).
+                "inbox_filed_undo_available" to ". Undo is available.",
                 // Cooking writes these around a count, a list of names or two pieces of equipment (UtilitiesCookSession.swift:470,
                 // ViewsCookingEntry.swift:340, ViewsCookingScreen.swift:366).
                 "cooking_sharing_one" to "steps need the \\(name) and there",
@@ -641,6 +643,7 @@ class StringResourcesTest {
                 "inbox_make_new_trip_to" to "iOS builds it from the verb and the place (ViewsInboxDestination.swift:151)",
                 "inbox_finish_here" to "iOS says iPhone (ViewsInboxDestination.swift:382)",
                 "inbox_forget_message" to "iOS says iPhone (ViewsInboxAutonomy.swift:44)",
+                "inbox_learned_kept" to "iOS says iPhone (ViewsInboxLearned.swift:71)",
                 "inbox_no_calendar_app" to "iOS shows its own calendar editor, so it has no such case",
                 "plan_copy_to_action" to "iOS builds it from the verb and the stop's name (ViewsPlanCard.swift:404, `ItemMove.verb`)",
                 "shop_others_see" to "iOS's shopping sheet says nothing about a shared list (ViewsShoppingSheet.swift); the brief asks",
