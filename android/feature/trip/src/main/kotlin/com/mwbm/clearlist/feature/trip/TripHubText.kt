@@ -4,7 +4,6 @@ import android.content.res.Resources
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.featureslogic.BookingEdit
 import com.mwbm.clearlist.core.featureslogic.BookingFieldChange
-import com.mwbm.clearlist.core.featureslogic.CancelBy
 import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.featureslogic.StayCost
 import com.mwbm.clearlist.core.featureslogic.StayPlanNames

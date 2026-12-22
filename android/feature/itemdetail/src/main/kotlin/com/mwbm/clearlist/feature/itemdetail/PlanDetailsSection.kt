@@ -16,12 +16,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,8 +59,8 @@ import com.mwbm.clearlist.core.featureslogic.TripZoneText
 import com.mwbm.clearlist.core.model.ListItem
 import java.time.Instant
 import java.time.ZoneId
-import java.util.UUID
 import java.util.Locale
+import java.util.UUID
 
 /** Rows the trip's screens add at the end of a plan's card (V2); null draws nothing. */
 public val LocalPlanExtraRows: ProvidableCompositionLocal<(@Composable (itemId: UUID) -> Unit)?> = staticCompositionLocalOf { null }

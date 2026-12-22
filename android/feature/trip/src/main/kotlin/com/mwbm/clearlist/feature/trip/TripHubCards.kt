@@ -187,7 +187,10 @@ private fun NextStep(
             next,
             planName(next.planID),
             hub.overlaps.firstOrNull(),
-            hub.bookings.firstOrNull { it.planID == next.planID }?.missing.orEmpty(),
+            hub.bookings
+                .firstOrNull { it.planID == next.planID }
+                ?.missing
+                .orEmpty(),
         )
     HubCard(stringResource(R.string.trip_hub_next)) {
         HubRow("trip-hub-next", take(next, facts, access, taps)) {
@@ -304,7 +307,13 @@ private fun Bookings(
     HubCard(stringResource(R.string.trip_hub_bookings)) {
         val cancelled = stringResource(R.string.trip_hub_cancelled)
         bookings.forEach { booking ->
-            val missing = words.missing(hub.bookings.firstOrNull { it.planID == booking.id }?.missing.orEmpty())
+            val missing =
+                words.missing(
+                    hub.bookings
+                        .firstOrNull { it.planID == booking.id }
+                        ?.missing
+                        .orEmpty(),
+                )
             val cancelBy = if (booking.cancelled) null else words.cancelBy(booking.cancelBy, now)
             val notes = listOfNotNull(cancelled.takeIf { booking.cancelled }, booking.day?.let(words::day), cancelBy, missing)
             val found = facts.find(booking.id)

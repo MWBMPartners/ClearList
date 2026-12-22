@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
@@ -69,10 +68,10 @@ import com.mwbm.clearlist.core.featureslogic.tripTravellers
 import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.EventDateDialog
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
-import kotlinx.coroutines.launch
 
 /**
  * A sheet of the trip hub: a bar with [leading] (closes) and, when given, [trailing], over a scrolling form. Back, the dim
@@ -222,7 +221,14 @@ internal fun TripFactsSheet(
 ) {
     val root = ui.facts?.root ?: return
     val locale = LocalLocale.current.platformLocale
-    val systemCurrency = remember(locale) { runCatching { java.util.Currency.getInstance(locale).currencyCode }.getOrNull() }
+    val systemCurrency =
+        remember(locale) {
+            runCatching {
+                java.util.Currency
+                    .getInstance(locale)
+                    .currencyCode
+            }.getOrNull()
+        }
     var travellers by rememberSaveable { mutableStateOf(root.tripTravellers?.toString().orEmpty()) }
     var currency by rememberSaveable { mutableStateOf(root.tripBudget?.currency ?: systemCurrency ?: "USD") }
     var budget by rememberSaveable {
@@ -686,7 +692,11 @@ internal fun TripCopySheet(
                                 if (id == null) {
                                     error = R.string.trip_copy_failed
                                 } else {
-                                    copiedName = result.lists.firstOrNull()?.name.orEmpty()
+                                    copiedName =
+                                        result.lists
+                                            .firstOrNull()
+                                            ?.name
+                                            .orEmpty()
                                     copied = id.toString()
                                 }
                                 busy = false
@@ -720,7 +730,12 @@ internal fun BookingPlanRows(
         remember(facts, itemId) {
             val plan = bookingPlan(facts, itemId)
             val said = plan?.bookingSaid
-            plan != null && said != null && BookingPlan.compare(input(facts, plan, said)).result.changes.isNotEmpty()
+            plan != null &&
+                said != null &&
+                BookingPlan
+                    .compare(input(facts, plan, said))
+                    .result.changes
+                    .isNotEmpty()
         }
     if (cancelBy == null && !offered) return
     Column(Modifier.fillMaxWidth()) {
@@ -737,4 +752,3 @@ internal fun BookingPlanRows(
         }
     }
 }
-

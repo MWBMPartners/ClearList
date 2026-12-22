@@ -18,7 +18,6 @@ import com.mwbm.clearlist.core.featureslogic.BookingFacts
 import com.mwbm.clearlist.core.featureslogic.BookingSaid
 import com.mwbm.clearlist.core.featureslogic.StayDraft
 import com.mwbm.clearlist.core.featureslogic.TripHubMoney
-import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.tripBudget
 import com.mwbm.clearlist.core.featureslogic.tripTravellers
 import com.mwbm.clearlist.core.model.ClearList
@@ -33,9 +32,6 @@ import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.feature.listdetail.ListBillsSource
-import java.time.Clock
-import java.time.ZoneOffset
-import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +50,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.ZoneOffset
+import java.util.UUID
 
 /** The trip hub's view model over Room: each write, and what refuses it (view only, record gone, changed since, another account). */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -230,7 +229,9 @@ class TripHubViewModelRoomTest {
         runTest {
             hub {
                 val review = checkNotNull(vm.actions.review(museum.id))
-                val cost = review.first.result.changes.first { it.field == "cost" }
+                val cost =
+                    review.first.result.changes
+                        .first { it.field == "cost" }
                 val told = input(facts, plan(museum.id), review.said)
                 val edit = checkNotNull(vm.actions.acceptBooking(museum.id, cost, told))
                 assertEquals(listOf("cost"), edit.applied)
@@ -302,7 +303,14 @@ class TripHubViewModelRoomTest {
                 assertFalse(vm.actions.cancelBooking(museum.id))
                 val review = checkNotNull(vm.actions.review(museum.id))
                 val told = input(facts, plan(museum.id), review.said)
-                assertNull(vm.actions.acceptBooking(museum.id, review.first.result.changes.first(), told))
+                assertNull(
+                    vm.actions.acceptBooking(
+                        museum.id,
+                        review.first.result.changes
+                            .first(),
+                        told,
+                    ),
+                )
                 assertFalse(vm.actions.saveStay(StayDraft("a")))
                 assertNull(vm.actions.acceptStay(StayDraft("a"), emptyMap()))
                 settle()

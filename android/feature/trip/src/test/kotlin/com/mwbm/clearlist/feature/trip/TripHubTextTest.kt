@@ -12,14 +12,14 @@ import com.mwbm.clearlist.core.featureslogic.TripCopyLeftOut
 import com.mwbm.clearlist.core.featureslogic.TripHubMoney
 import com.mwbm.clearlist.core.featureslogic.TripHubPlan
 import com.mwbm.clearlist.core.featureslogic.TripHubSpending
-import java.time.Instant
-import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.Instant
+import java.util.Locale
 
 /** Ports of iOS `TripHubTextTests`: what V2's trip screens say and decide (P7-1 to P7-4). */
 @RunWith(AndroidJUnit4::class)
@@ -61,7 +61,14 @@ class TripHubTextTest {
     @Test
     fun `spending never adds bills to costs and says when over`() {
         val over =
-            TripHubSpending(currency = "GBP", budgetMinor = 1000, bookedMinor = 1200, billedMinor = 300, leftAtMostMinor = -200, over = true)
+            TripHubSpending(
+                currency = "GBP",
+                budgetMinor = 1000,
+                bookedMinor = 1200,
+                billedMinor = 300,
+                leftAtMostMinor = -200,
+                over = true,
+            )
         assertEquals(
             listOf("Budget £10.00", "Costs on plans £12.00", "Bills £3.00", "Over budget by at least £2.00"),
             text.spending(over),

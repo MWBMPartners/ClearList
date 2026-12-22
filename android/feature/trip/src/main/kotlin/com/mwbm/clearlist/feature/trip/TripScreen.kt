@@ -578,14 +578,14 @@ private fun TripNodeScreen(
                 }
             Box(Modifier.weight(1f)) {
                 CompositionLocalProvider(LocalTripHubCards provides hubCards) {
-                if (children.isEmpty() || onlyChecklists) {
-                    // Kept under a pushed Day screen, dropped when the stop is closed ([TripScreen]'s `stopStates`).
-                    stopStates.SaveableStateProvider(node.id.toString()) {
-                        StopAgenda(node, state, actions, nodeActions, { day -> onOpenDay(node.id, day) }, onOpenDetail)
+                    if (children.isEmpty() || onlyChecklists) {
+                        // Kept under a pushed Day screen, dropped when the stop is closed ([TripScreen]'s `stopStates`).
+                        stopStates.SaveableStateProvider(node.id.toString()) {
+                            StopAgenda(node, state, actions, nodeActions, { day -> onOpenDay(node.id, day) }, onOpenDetail)
+                        }
+                    } else {
+                        TripOverview(node, state, actions, nodeActions, reordering, onOpenStop, onOpenDetail)
                     }
-                } else {
-                    TripOverview(node, state, actions, nodeActions, reordering, onOpenStop, onOpenDetail)
-                }
                 }
                 bookingToast?.let { message ->
                     BookingAddedToast(message, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp)) {

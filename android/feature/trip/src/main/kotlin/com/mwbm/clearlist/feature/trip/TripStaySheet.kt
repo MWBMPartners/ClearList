@@ -2,7 +2,6 @@ package com.mwbm.clearlist.feature.trip
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
@@ -28,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
-import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
@@ -382,10 +380,12 @@ internal fun StaySheet(
             if (found.status != "ok") {
                 SheetError(words.refusal(found.refusal))
             } else {
-                Box(Modifier.size(1.dp).semantics {
-                    liveRegion = LiveRegionMode.Polite
-                    stateDescription = compareDone
-                })
+                Box(
+                    Modifier.size(1.dp).semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        stateDescription = compareDone
+                    },
+                )
                 FormSections(
                     found.options.orEmpty().map { option ->
                         val plan = option.plan

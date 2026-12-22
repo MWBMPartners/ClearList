@@ -122,7 +122,13 @@ internal class HubFixture(
             if (viewer) {
                 seeded = seeded.copy(isSharedRemotely = true, sharedAccountScope = ME, shareRole = ShareRole.VIEWER)
             }
-            store.put(seeded, *harness.items.getValue(list.id).map { if (it.id == museum.id) museum else it }.toTypedArray())
+            store.put(
+                seeded,
+                *harness.items
+                    .getValue(list.id)
+                    .map { if (it.id == museum.id) museum else it }
+                    .toTypedArray(),
+            )
         }
         harness.readOnly = viewer
         refresh()
@@ -138,7 +144,13 @@ internal class HubFixture(
         ui = TripHubUi(facts, TripGallery.NOW, account = account)
         if (facts != null) {
             harness.lists = facts.lists
-            harness.items = facts.lists.associate { list -> list.id to store.items.values.filter { it.first == list.id }.map { it.second } }
+            harness.items =
+                facts.lists.associate { list ->
+                    list.id to
+                        store.items.values
+                            .filter { it.first == list.id }
+                            .map { it.second }
+                }
         }
     }
 
@@ -176,9 +188,10 @@ internal class HubFixture(
 
     override fun review(itemId: UUID): BookingReview? =
         reviews[itemId]
-            ?: bookingPlan(facts, itemId)?.let { item ->
-                item.bookingSaid?.let { said -> BookingReview(BookingPlan.compare(input(facts, item, said)), said) }
-            }?.also { reviews[itemId] = it }
+            ?: bookingPlan(facts, itemId)
+                ?.let { item ->
+                    item.bookingSaid?.let { said -> BookingReview(BookingPlan.compare(input(facts, item, said)), said) }
+                }?.also { reviews[itemId] = it }
 
     override fun closeReview(itemId: UUID) {
         reviews.remove(itemId)

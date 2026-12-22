@@ -7,7 +7,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -15,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.featureslogic.tripTravellers
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -98,7 +96,12 @@ class TripHubScreenTest {
         absent("trip-overview")
         compose.onNodeWithTag("trip-hub-packing-Packing").performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals(fixture.facts.lists.first { it.name == "Packing" }.id, opened)
+        assertEquals(
+            fixture.facts.lists
+                .first { it.name == "Packing" }
+                .id,
+            opened,
+        )
     }
 
     @Test
@@ -165,7 +168,10 @@ class TripHubScreenTest {
         assertTrue("nothing is added before the tap", "acceptStay" !in fixture.calls)
         tap("stay-add-to-trip")
         compose.onNodeWithTag("stay-added").assertExists()
-        val names = fixture.facts.lists.flatMap(fixture.facts::plans).map { it.name }
+        val names =
+            fixture.facts.lists
+                .flatMap(fixture.facts::plans)
+                .map { it.name }
         assertTrue("$names", "Check in: Hotel Roma" in names)
     }
 
@@ -205,7 +211,9 @@ class TripHubScreenTest {
     @Test
     fun `the facts sheet keeps what was typed across a restart`() {
         val fixture = HubFixture()
-        val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        val restoration =
+            androidx.compose.ui.test.junit4
+                .StateRestorationTester(compose)
         restoration.setContent { TripFrame { TripFactsSheet(fixture.ui, fixture) {} } }
         compose.onNodeWithTag("trip-travellers").performTextReplacement("7")
         restoration.emulateSavedInstanceStateRestore()
