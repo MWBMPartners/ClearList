@@ -87,7 +87,7 @@ class SharedListSyncEngineSharingTest {
             val invite = engine.shareList(personal.id, InviteRole.VIEWER)
             assertEquals("viewer", invite.role)
             // The server holds the list (its backup), so its items go before its row, then again with the share.
-            assertEquals(listOf("listRows", "upsert", "listRow", "owner", "upsert", "invite"), backend.requests().take(6))
+            assertEquals(listOf("listRows", "items", "upsert", "listRow", "owner", "upsert", "invite"), backend.requests().take(7))
             val listRow = backend.listRows.single()
             assertEquals(JsonPrimitive("user-a"), listRow["user_id"])
             assertEquals(JsonPrimitive(true), listRow["is_pinned"])
@@ -143,7 +143,10 @@ class SharedListSyncEngineSharingTest {
             backend.failAt = null
             backend.calls.clear()
             engine.shareList(personal.id)
-            assertEquals(listOf("upsert", "listRow", "owner"), backend.requests().filter { it in setOf("upsert", "listRow", "owner") }.take(3))
+            assertEquals(
+                listOf("upsert", "listRow", "owner"),
+                backend.requests().filter { it in setOf("upsert", "listRow", "owner") }.take(3),
+            )
         }
 
     @Test
