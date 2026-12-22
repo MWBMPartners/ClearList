@@ -5,7 +5,7 @@
 //  The part of "Download My Data" that only this device (and its iCloud) holds (ClearList V2 G12): the server's export
 //  has the rows it stores, but not the recipe library with its favourites, tags and notes, a personal project's links, or
 //  anything on a list that was never uploaded. So V2 adds `clearlist-device-export.json`: recipes, projects with their
-//  tasks and links, planned meals, what meal plans put on shopping lists, stay drafts, item details and what lists are for. No other person's name is in it.
+//  tasks and links, planned meals, what meal plans put on shopping lists, stay drafts, item details and what lists are for. It takes in the shared lists this account sees, so it can hold names that other people wrote there.
 //
 
 import Foundation

@@ -48,7 +48,8 @@ This is a working record. It is not a compliance certificate, and no independent
 | --- | --- |
 | A sign, poster, email or code tells the reader what to do | Read as data only. The answer has no field that can act; actions come from the fixed list and need a tap |
 | Where someone was, leaving the phone | Capture location stays on the device. It isn't in the upload, the request, the logs or a shared copy. A test reads every outgoing body for it |
-| A private capture shown to a group | A shared list gets only the parts previewed and approved. Never the original, the capture place or private notes |
+| A private capture shown to a group | A shared list gets only the parts previewed and approved. Never the original, the capture place or private notes. Every row sent to a shared list is cut to what a preview shows: no quoted words, no camera accuracy or time, no unknown keys. Details written by a newer app version can't be told apart and travel as they are |
+| A recipe's author learning who opened it, or a link posing as another site | Someone else's picture loads only when tapped (iPhone, through the capped loader). A recipe's link is named by the address's real host; an address that hides where it goes gets no link |
 | Guessing at people | No one is identified from a face. No health, belief or other sensitive trait is described or learned |
 | A code or link that does harm | Codes are read on the phone and shown. Nothing is opened, paid or booked without a tap |
 | Many subjects to get round a limit | Five subjects at most, in one counted import |
@@ -77,6 +78,9 @@ The contracts, transfer terms and the privacy notice are the owner's to check (B
 | AI usage (model, tokens, cost, time; no content) | **No limit while the account exists.** V1's general usage records go after 90 days; the inbox's and Ask's do not | Tasks go with the account. Spending rows stay, linked to nobody |
 | Ask's operating figures (day, model, outcome code, time taken, counts of edits, approvals and undos; no person) | No limit | Nothing to delete: no row names anyone |
 | Home's hidden cards and use counts, learned places, drafts of where to stay | On the device (a trip's draft syncs with the trip) | An account change, Forget, Reset Home, or the app |
+| Where a photo was taken, waiting for its item | On the device, 30 days at most (checked on reading and at launch) | Sign-out, Delete Smart Inbox Data, account deletion |
+| A list's detail rows, its suggested purpose, its date-reminder choices | On the device, with the list; kept at sign-out, as the list is | The list, or its account's deletion |
+| What an accepted detail replaced, for Undo (iPhone) | On the device | Sign-out, Delete Smart Inbox Data, account deletion |
 | Server backups | Supabase's window, which nobody has written down yet | When the backup expires. Deleted data stays in it until then |
 | What Anthropic keeps | Under its commercial terms; the owner should confirm the period | Not in our control |
 
@@ -85,6 +89,7 @@ The contracts, transfer terms and the privacy notice are the owner's to check (B
 | --- | --- | --- |
 | 22 Dec | Projects and the AI boundary (separate agent) | Nothing critical or high; one medium, five low. All fixed |
 | 22 Dec | Every V2 branch, before its merge (coordinator) | Two account-switch faults in Ask on iPhone and a missing account check in cooking's chooser: fixed. One inbox item that can stay stuck: to fix (PROGRESS) |
+| 22 Dec | Both apps, by reading (separate agent) | Seven findings, then two left-over kinds of local data. Fixed, with tests |
 | Open | The later servers together, and both apps | Phase 8 |
 
 Reviews were done by AI agents. No outside person has reviewed V2, and the brief's reviews by other companies' models are blocked by B3.
