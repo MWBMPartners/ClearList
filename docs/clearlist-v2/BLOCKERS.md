@@ -4,7 +4,7 @@ None of these stops Phases 1 to 3. Unblocked work continues around them.
 
 | ID | Needed from the owner | What it affects | What happens meanwhile |
 | --- | --- | --- | --- |
-| B1 | **Approved 22 Dec, 12:25:** live AI tests with made-up material. No amount was named, so the £2 first suggested is the hard limit. Still needed: a way to reach the AI from this Mac (a sign-in or a key; the live key in Supabase can't be read back) | Any figure for accuracy or cost, silent filing | The test images, the made-up account and the runner are built first |
+| B1 | **Approved 22 Dec, 12:25:** live AI tests with made-up material. No amount was named, so the £2 first suggested is the hard limit. The owner's idea: test in the simulator, with the AI call going through Supabase, where the key is. That needs one small temporary function there, used only for this test, and the owner's yes to deploy it. Or a key on this Mac | Any figure for accuracy or cost, silent filing | The test images, the made-up account and the runner are built first |
 | B2 | Approval for each production deployment | Every backend change. The move to Haiku is approved and live (22 December) | Migrations and functions are tested locally only |
 | B3 | A yes or no on OpenAI, even for made-up test data | The Luna and Terra comparison | The adapter interface allows it; no OpenAI code is called |
 | B4 | Keep or retire "use your own Anthropic key" | The brief wants no direct calls from the app; V1 has this feature | V1 unchanged. V2 features don't use it |
