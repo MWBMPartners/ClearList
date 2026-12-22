@@ -23,8 +23,9 @@ final class TripHubUITests: XCTestCase {
                                "-clearlist.v2.shell", v2 ? "YES" : "NO", "-clearlist.v2.startScreen", "lists",
                                "-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedTripHub", "YES",
                                "-clearlist.uiTestSeedPlaces", "YES", "-clearlist.uiTestSeedWeather", "stub",
-                               "-clearlist.uiTestSeedTravel", "stub", "-ClearlistGallery", "trip"] + extra
+                               "-clearlist.uiTestSeedTravel", "stub"] + extra
         app.launch()
+        app.listRow("Spring tour").tap()
         return app
     }
 

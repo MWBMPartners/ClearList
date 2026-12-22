@@ -400,12 +400,13 @@ private struct TripFactsSheet: View {
     private func save() {
         guard let people = TripHubText.typedTravellers(travellers) else { errorText = "Enter a number from 1 to 99."; return }
         guard let money = TripHubText.typedBudget(budget, currency: currency) else { errorText = "Enter an amount above zero."; return }
-        if people != root.tripTravellers { root.tripTravellers = people }
+        // The budget first: nothing may be changed when it is refused.
         if money != root.tripBudget {
             root.tripBudget = money
             // Out of bounds is refused: say so rather than keep quiet.
             guard root.tripBudget == money else { errorText = "That amount is too large."; return }
         }
+        if people != root.tripTravellers { root.tripTravellers = people }
         root.markAsUpdated()
         do {
             try modelContext.save()

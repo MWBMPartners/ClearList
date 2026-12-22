@@ -412,8 +412,11 @@ private struct StayContent: View {
     private func compare() async {
         comparing = true
         errorText = nil
+        let started = draft
         let found = await planned()
         comparing = false
+        // Changed while it was worked out: the outcome is about another draft.
+        guard draft == started else { return }
         result = found
         if let found, found.status == "ok" { AccessibilityNotification.Announcement("Options compared").post() }
     }
@@ -438,6 +441,7 @@ private struct StayContent: View {
         guard let draft else { return }
         var found = result
         if found == nil { found = await planned() }
+        guard self.draft == draft else { return }
         let trip = self.trip
         let option = found?.options?.compactMap(\.plan).first { draft.choosing($0, trip).stays == draft.stays }
         var days: [String: String] = [:]
