@@ -28,14 +28,28 @@ export const BOUNDS = {
   factsBytes: 12_000,
 } as const;
 
-/** A place's coordinates in shared text or a link: a decimal pair, a labelled one, degrees and minutes, or a geo: address. */
+/** A number of a coordinate with at least `places` decimals, in any script's digits, and what may stand between the two of a pair. */
+const degrees = (places: number) => String.raw`\p{Nd}{1,3}[.,٫]\p{Nd}{${places},}`;
+const GAP = String.raw`(?:[^\p{L}\p{Nd}]|%2C|%20|[NSEWO](?!\p{L})|!4d){1,12}`;
+const LABEL = String.raw`(?<!\p{L})m?(?:lat(?:itud\p{L}*)?|lng|lon(?:gitud\p{L}*)?)(?!\p{L})`;
+/** Two months are written like a pair with four decimals each. */
+const MONTHS = String.raw`(?:0?[1-9]|1[0-2])\.(?:19|20)\d{2}(?!\p{Nd})`;
+/** A place's coordinates in shared text or a link: a geo: address, a labelled number, a pair (exact, or signed, or after an @),
+ *  degrees with a compass letter or with minutes, a plus code, and a three-word address. */
 const COORDINATES = [
   /\bgeo:[^\s"'<>]+/giu,
-  /\b(?:lat(?:itude)?|lng|lon(?:gitude)?|ll|sll|daddr|saddr)\b["']?\s*[:=]\s*["']?-?\d{1,3}\.\d{2,}(?:\s*(?:,|%2C)\s*-?\d{1,3}\.\d{2,})?/giu,
-  /(?<![\d.])[-+]?\d{1,3}\.\d{4,}°?\s?[NS]?\s*(?:[,;/ ]|%2C)\s*[-+]?\d{1,3}\.\d{4,}°?\s?[EW]?(?!\d)/giu,
-  /\d{1,3}\s?°\s?\d{1,2}(?:\.\d+)?\s?['′’]\s?(?:\d{1,2}(?:\.\d+)?\s?(?:["″”]|''))?\s?[NSEW]\b/giu,
+  /\b(?:ll|sll|daddr|saddr)\b["']?\s*(?:[:=]|%3D)\s*["']?-?\d{1,3}\.\d{2,}(?:\s*(?:,|%2C)\s*-?\d{1,3}\.\d{2,})?/giu,
+  new RegExp(String.raw`${LABEL}(?:[^\p{L}\p{Nd}]|%3D){1,8}${degrees(2)}`, "giu"),
+  new RegExp(String.raw`(?<![\p{Nd}.,])(?!${MONTHS}${GAP}${MONTHS})[-+−]?${degrees(4)}${GAP}${degrees(4)}`, "giu"),
+  new RegExp(String.raw`(?<![\p{Nd}.,])(?:[-−]${degrees(3)}\s*[,;]\s*[-−]?|${degrees(3)}\s*[,;]\s*[-−])${degrees(3)}`, "gu"),
+  /@-?\d{1,3}\.\d+,\s*-?\d{1,3}\.\d+/gu,
+  /\d{1,3}[.,]\d{2,}\s?[°º]\s?(?:[NSEWO]|north|south|east|west)(?!\p{L})/giu,
+  /\d{1,3}\s?[°º]\s?\d{1,2}(?:[.,]\d+)?\s?['′’](?:\s?\d{1,2}(?:[.,]\d+)?\s?(?:["″”]|''))?/gu,
+  /(?<![\p{L}\p{Nd}])(?=[2-9]*[CFGHJMPQRVWX])[2-9CFGHJMPQRVWX]{4,8}\+[2-9CFGHJMPQRVWX]{2,3}(?![\p{L}\p{Nd}+])/gu,
+  /\b(?:plus\.codes|what3words\.com|w3w\.co)\/[^\s"'<>]+/giu,
+  /(?<![:/])\/\/\/\p{L}+\.\p{L}+\.\p{L}+/gu,
 ];
-/** `text` with every coordinate pair blanked out: on this path a request never says where somebody is (A12, "Location"). */
+/** `text` with every coordinate blanked out: on this path a request never says where somebody is (A12, "Location"). */
 export const withoutCoordinates = (text: string): string => COORDINATES.reduce((t, re) => t.replace(re, "…"), text);
 
 /** Personal kinds that are never kept in a detail. An address, a postcode, a reference or a number is what a detail is for. */

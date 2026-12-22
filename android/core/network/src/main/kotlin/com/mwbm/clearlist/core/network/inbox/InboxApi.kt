@@ -60,6 +60,8 @@ public data class InboxImportRow(
     val details: JsonElement? = null,
     /** From `inbox_state_v2` only: what the last confirmation the person filed for this booking said (§15.1). */
     val booking: JsonElement? = null,
+    /** From `inbox_state_v2` only: where the capture was started (§19.4). Not checked by the server. */
+    val origin: JsonElement? = null,
 )
 
 /** An action as `inbox_state` and the writers shape it. */
@@ -109,6 +111,8 @@ public data class InboxStateReply(
     @SerialName("server_time") val serverTime: String? = null,
     /** `inbox_state_v2` only: whether choosing a destination is available to this person now. */
     val destinations: Boolean = false,
+    /** `inbox_state_v2` only: this person's captures get the general reading (§19.4). */
+    val universal: Boolean = false,
 )
 
 /** What decide, claim, ack and undo answer. */
@@ -158,6 +162,7 @@ public sealed class InboxApiError(
         UNAVAILABLE("unavailable"),
         DESTINATION_UNAVAILABLE("destination_unavailable"),
         NOT_CHOSEN("not_chosen"),
+        STALE_DETAILS("stale_details"),
         ACCOUNT_UNAVAILABLE("account_unavailable"),
         RATE_LIMITED("rate_limited"),
         UNKNOWN("unknown"),

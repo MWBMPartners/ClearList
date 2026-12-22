@@ -21,6 +21,7 @@ import type { ServiceClient } from "../auth.ts";
 import {
   checkFileBytes, INBOX_ERROR_CODES, type InboxEnvelope, type InboxErrorCode, type InboxFailure, type InboxFileItem, inboxFailure,
 } from "./contract.ts";
+import { blankImageMetadata } from "./image-metadata.ts";
 import type { InboxStorage } from "./storage.ts";
 
 /** A refusal with the wire status and body, optionally with the seconds for Retry-After. */
@@ -133,6 +134,8 @@ export class FileVerifier {
     if (sha256 !== this.item.sha256) throw new InboxAbort(refusal("invalid_envelope", "A file's SHA-256 does not match sha256."));
     let bytes: Uint8Array | null = this.bytes.subarray(0, this.size);
     this.bytes = new Uint8Array(0);
+    // After the checks: `sha256` is of the file as it was sent, so sending it again is still the same capture.
+    blankImageMetadata(bytes, this.sniffed as string);
     return {
       item_id: this.item.item_id, part: this.item.part, sniffed_mime: this.sniffed as string, byte_size: this.size, sha256,
       take() {

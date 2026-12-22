@@ -620,7 +620,7 @@ enum InboxTripMatcher {
     }
 
     static func resolve(_ payload: InboxTripPayload, lists: [ClearList], scope: String, existingItemIDs: Set<UUID>,
-                        choice: InboxTripChoice? = nil) -> Resolution {
+                        choice: InboxTripChoice? = nil, skipsSameReference: Bool = true) -> Resolution {
         let trips = personalTrips(in: lists, scope: scope)
         let rootIDs = Set(trips.map(\.id))
         // References already on a personal trip's plans, by root.
@@ -636,7 +636,7 @@ enum InboxTripMatcher {
         for (index, plan) in payload.plans.enumerated() {
             if existingItemIDs.contains(payload.planIDs[index]) { skip.insert(index); continue }
             guard let ref = plan.reference.map(normalizedReference), !ref.isEmpty, let roots = referenceRoots[ref] else { continue }
-            skip.insert(index)
+            if skipsSameReference { skip.insert(index) }
             referenceTrips.formUnion(roots)
         }
         if skip.count == payload.plans.count { return .nothingToAdd }
@@ -707,6 +707,9 @@ final class InboxApplier {
     var canAdd: (ClearList) -> Bool = { SharedListSyncEngine.shared.canAdd(to: $0) }
     /// ClearList V2: the cancel-by date and what the message said, for the plan about to be made under this id.
     var bookingStamp: (UUID) -> InboxBooking.Stamp? = { _ in nil }
+    /// True when the action adds only the plans left once those already on a trip were reviewed (V2 G1): sharing their
+    /// booking reference doesn't make them repeats.
+    var keepsSameReference: (UUID) -> Bool = { _ in false }
     /// What each compensation removed and kept, by action id (this process).
     private(set) var undoReports: [UUID: InboxUndoReport] = [:]
 
@@ -992,7 +995,8 @@ final class InboxApplier {
         let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
         let resolution = InboxTripMatcher.resolve(payload, lists: lists, scope: scope,
                                                   existingItemIDs: existingItemIDs(payload.planIDs, in: context),
-                                                  choice: InboxTripChoices(defaults: defaults).choice(for: actionID))
+                                                  choice: InboxTripChoices(defaults: defaults).choice(for: actionID),
+                                                  skipsSameReference: !keepsSameReference(actionID))
         let root: ClearList
         let skip: Set<Int>
         switch resolution {

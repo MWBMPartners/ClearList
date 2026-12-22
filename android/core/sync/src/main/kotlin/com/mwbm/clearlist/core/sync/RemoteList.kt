@@ -51,7 +51,15 @@ public data class RemoteList(
     // columns changed. "Not sent" is never "taken away".
     @SerialName("travellers") val travellersColumn: Int? = NO_TRAVELLERS,
     @SerialName("stay_draft") val stayDraftColumn: String? = NO_COLUMN,
+    /** What the list is for (servers before 20270101100000 don't send it). Never empty on the server. */
+    @SerialName("purpose") val purposeColumn: String? = NO_COLUMN,
 ) {
+    val sendsPurpose: Boolean get() = purposeColumn != NO_COLUMN
+
+    init {
+        if (purposeColumn != NO_COLUMN) UniversalColumns.seen()
+    }
+
     /** The row carries the project columns at all, null or not. */
     val sendsProjectColumns: Boolean get() = projectTypeColumn != NO_COLUMN
 

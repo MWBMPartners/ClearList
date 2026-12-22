@@ -59,11 +59,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
+import com.mwbm.clearlist.core.data.inbox.InboxBookingReview
 import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
+import com.mwbm.clearlist.core.data.inbox.InboxDetailTarget
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceModel
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
@@ -209,6 +212,12 @@ public interface InboxHost {
 
     public suspend fun resume(action: InboxActionRow): InboxChoiceOutcome = InboxChoiceOutcome.Done()
 
+    /** The item `item.set_details` is for, as it is here now (§19.6). */
+    public suspend fun detailTarget(item: UUID): InboxDetailTarget? = null
+
+    /** The web addresses this device read from codes (§19). */
+    public fun codeLinks(): List<String> = emptyList()
+
     public suspend fun giveUp(action: InboxActionRow): InboxChoiceOutcome = InboxChoiceOutcome.Done()
 
     public fun calendarDrafts(action: InboxActionRow): List<CalendarDraft> = emptyList()
@@ -262,8 +271,11 @@ public interface InboxHost {
 
     // ClearList V2 G1 and G8.
 
-    /** The Booking Changes a proposed confirmation has to ask about; null when there is nothing to ask. */
-    public suspend fun bookingRequest(action: InboxActionRow): InboxBookingRequest? = null
+    /** Where a proposed confirmation about a booking already on a trip stands; null for any other. */
+    public suspend fun bookingReview(action: InboxActionRow): InboxBookingReview? = null
+
+    /** The answers to that action's parts, for its sheet. */
+    public fun bookingAnswering(action: InboxActionRow): InboxBookingAnswering = InboxBookingAnswering({ emptyMap() }) { _, _ -> }
 
     public suspend fun undoFiled() {}
 
@@ -313,7 +325,9 @@ public class InboxOpeners(
     /** A filed recipe's page; null without ClearList V2, where there is nowhere to open. */
     public val openRecipe: ((UUID) -> Unit)? = null,
     /** The Booking Changes sheet (:feature:trip), and whether anything was accepted in it (V2 G1). */
-    public val bookingSheet: (@Composable (InboxBookingRequest, closed: (acted: Boolean) -> Unit) -> Unit)? = null,
+    public val bookingSheet: (
+        @Composable (InboxBookingRequest, InboxBookingAnswering, closed: (acted: Boolean) -> Unit) -> Unit
+    )? = null,
     /** The Learned Rules page (:feature:settings), for the "What I learned" card (V2 G8). */
     public val learnedRules: (@Composable (onBack: () -> Unit) -> Unit)? = null,
 )
@@ -662,14 +676,14 @@ internal fun InboxRowView(
     val destinations = remember(row.id) { mutableStateMapOf<String, InboxApplier.Destination>() }
     val extras = remember(row.id) { mutableStateMapOf<String, ActionExtras>() }
     // V2 G1: confirmations about a booking already on a trip, with something to ask, by action.
-    val changes = remember(row.id) { mutableStateMapOf<String, InboxBookingRequest>() }
+    val changes = remember(row.id) { mutableStateMapOf<String, InboxBookingReview>() }
     var reviewing by remember(row.id) { mutableStateOf<Pair<InboxActionRow, InboxBookingRequest>?>(null) }
     var reviewed by remember(row.id) { mutableStateOf(0) }
     // The trips an ambiguous booking could belong to, worked out the way the applier will; where an applied one went.
     val versions = row.actions.map { "${it.id}${it.version}" }
     LaunchedEffect(versions, reviewed) {
         for (action in row.actions) {
-            val change = if (openers.bookingSheet != null) host.bookingRequest(action) else null
+            val change = if (openers.bookingSheet != null) host.bookingReview(action) else null
             if (change == null) changes.remove(action.id) else changes[action.id] = change
             val found = host.tripCandidates(action)
             if (found.isEmpty()) candidates.remove(action.id) else candidates[action.id] = found
@@ -732,13 +746,30 @@ internal fun InboxRowView(
             )
         }
         for (action in row.actions.filter { it.id !in paired && !InboxSheetModel.isHiddenAlternative(it) }) {
+            if (action.isItemAction) {
+                InboxItemCard(
+                    action,
+                    row,
+                    host,
+                    ui,
+                    choosing.canChoose,
+                    finishChoice,
+                    onDismiss = { scope.launch { finish(host.decide(action, InboxDecision.Dismiss), R.string.inbox_announce_dismissed) } },
+                    onUndo = { scope.launch { finish(host.undo(action), R.string.inbox_announce_undone) } },
+                )
+                continue
+            }
             ActionCard(
                 action,
                 ui,
                 extras[action.id] ?: ActionExtras(),
                 ActionChoosing(
                     host,
-                    offered = choosing.canChoose && action.takesDestination && action.state == "proposed",
+                    offered =
+                        choosing.canChoose &&
+                            action.takesDestination &&
+                            action.state == "proposed" &&
+                            changes[action.id]?.review?.holdsConfirm != true,
                     refreshKey = listOf(choosing.levels, row.details),
                     finish = { outcome ->
                         if (outcome is InboxChoiceOutcome.Done) {
@@ -870,16 +901,18 @@ internal fun InboxRowView(
         }
     }
     reviewing?.let { (action, request) ->
-        openers.bookingSheet?.invoke(request) { acted ->
+        openers.bookingSheet?.invoke(request, host.bookingAnswering(action)) {
             reviewing = null
-            reviewed += 1
-            // Accepted or not, field by field: the rest must not be applied later by confirming the whole message.
-            if (acted) {
-                scope.launch {
+            scope.launch {
+                // Closed only once every part is answered; otherwise the next one is offered.
+                val closes = host.bookingReview(action)?.review?.closes
+                if (closes != null) {
                     ui.working = true
-                    finish(host.decide(action, InboxDecision.Reviewed), R.string.inbox_done)
+                    val decision = if (closes == "reviewed") InboxDecision.Reviewed else InboxDecision.Dismiss
+                    finish(host.decide(action, decision), R.string.inbox_done)
                     ui.working = false
                 }
+                reviewed += 1
             }
         }
     }
@@ -953,7 +986,7 @@ private fun ActionCard(
     extras: ActionExtras,
     choosing: ActionChoosing,
     onChooseList: (UUID) -> Unit,
-    booking: InboxBookingRequest?,
+    booking: InboxBookingReview?,
     onReviewBooking: (InboxBookingRequest) -> Unit,
     trips: List<InboxApplier.TripCandidate>,
     destination: InboxApplier.Destination?,
@@ -1000,16 +1033,25 @@ private fun ActionCard(
             readable = if (choosing.offered || chosen != null) readableStamps() else null,
         )
         FlagNotes(action, id)
-        if (booking != null && action.state == "proposed") {
+        if (booking != null && action.state == "proposed" && (booking.request != null || booking.review.add.isNotEmpty())) {
             BasicText(stringResource(R.string.inbox_booking_about), style = appText(13f, colors.text))
-            PillButton(
-                stringResource(R.string.inbox_booking_review),
-                prominent = true,
-                enabled = !ui.working,
-                tag = "inbox-review-booking-$id",
-                minHeight = 48.dp,
-                onClick = { onReviewBooking(booking) },
-            )
+            val request = booking.request
+            if (request != null) {
+                PillButton(
+                    stringResource(R.string.inbox_booking_review),
+                    prominent = true,
+                    enabled = !ui.working,
+                    tag = "inbox-review-booking-$id",
+                    minHeight = 48.dp,
+                    onClick = { onReviewBooking(request) },
+                )
+            } else {
+                BasicText(
+                    stringResource(R.string.inbox_booking_only_new),
+                    Modifier.testTag("inbox-only-new-$id"),
+                    style = appText(13f, colors.textSecondary),
+                )
+            }
         }
         // "Filed by your rule: ..." where a rule filed it, the rule's explanation where it only held it back (S2-02).
         val ruleNote = InboxRulesText.ruleNote(action)
@@ -1056,8 +1098,9 @@ private fun ActionCard(
                         ui,
                         trips,
                         extras.lists,
-                        // A changed booking is accepted field by field, never all at once.
-                        holdsForReview = extras.report?.review != null || (booking != null && action.kind != "trip.add_plans"),
+                        holdsForReview = extras.report?.review != null,
+                        // While a change to a booking is unanswered, nothing here may file the whole message.
+                        held = booking?.review?.holdsConfirm == true,
                         onConfirm,
                         onDismiss,
                         onSave,
@@ -1126,6 +1169,7 @@ private fun ProposalControls(
     trips: List<InboxApplier.TripCandidate>,
     lists: List<InboxListOption>?,
     holdsForReview: Boolean,
+    held: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
@@ -1155,12 +1199,12 @@ private fun ProposalControls(
         }
         return
     }
-    if (question != null || trips.isNotEmpty()) {
+    if (!held && (question != null || trips.isNotEmpty())) {
         QuestionControls(id, question, trips, ui, onAnswer)
     }
     if (lists != null) ListQuestionControls(id, lists, ui, onChooseList)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
-        if (trips.isEmpty() && lists == null && !holdsForReview) {
+        if (trips.isEmpty() && lists == null && !holdsForReview && !held) {
             PillButton(
                 stringResource(R.string.inbox_confirm),
                 prominent = true,
@@ -1169,7 +1213,7 @@ private fun ProposalControls(
                 onClick = onConfirm,
             )
         }
-        if (InboxSheetModel.fields(action).any { it.isEditable }) {
+        if (!held && InboxSheetModel.fields(action).any { it.isEditable }) {
             PillButton(
                 stringResource(R.string.inbox_edit),
                 prominent = false,

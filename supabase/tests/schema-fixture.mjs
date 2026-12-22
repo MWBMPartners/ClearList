@@ -1,5 +1,6 @@
 // The recovered live schema plus the pending migrations in an embedded
 // PGlite, as every SQL test builds it. Not a test file itself.
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
@@ -107,6 +108,14 @@ const dumpOf = skip => {
   if (!dumps.has(key)) dumps.set(key, buildDb({ skip }).then(async db => { const dump = await db.dumpDataDir("none"); await db.close(); return dump; }));
   return dumps.get(key);
 };
+
+/** The migrated database kept on disk in [dataDir], made there the first time (the live inbox bench, supabase/eval/live). */
+export async function diskDb(dataDir) {
+  const made = existsSync(`${dataDir}/PG_VERSION`);
+  const db = new PGlite({ dataDir, extensions, ...(made ? {} : { loadDataDir: await dumpOf([]) }) });
+  await db.exec(SESSION);
+  return db;
+}
 
 /** A fresh database (a clone of the migrated one): platform stand-ins, the snapshot, then every pending patch not in [skip]. */
 export async function baseDb({ skip = [] } = {}) {

@@ -687,6 +687,61 @@ private struct Concert {
         #expect(rig.items.count == 1, "asking writes nothing")
     }
 
+    /// A trip with "Hotel Avenida" on it, then a confirmation with that stay on another night and a flight not on the trip.
+    private func stayAndFlight(_ rig: Rig) async throws -> (action: UUID, flight: InboxJSON) {
+        let trip = rig.phone.makeTrip("Lisbon", place: "Lisbon", from: "2027-03-11", to: "2027-03-14")
+        let plan = ListItem(name: "Hotel Avenida", sortOrder: 0)
+        plan.bookingRef = "HTL-99"
+        plan.dayDate = "2027-03-11"
+        rig.phone.context.insert(plan)
+        trip.items.append(plan)
+        try rig.phone.context.save()
+        let stay = UUID(), flight = UUID()
+        let flightPlan: InboxJSON = ["kind": "flight", "title": "BA 501 to Lisbon", "start_date": "2027-03-11", "reference": "QX7RTZ"]
+        let payload: InboxJSON = ["new_ids": ["plans": [text(stay), text(flight)]],
+                                  "plans": [["kind": "hotel", "title": "Hotel Avenida", "start_date": "2027-03-12", "reference": "HTL-99"], flightPlan]]
+        let details: InboxJSON = ["type": "travel", "facts": [
+            ["plan": text(stay), "type": "hotel", "title": "Hotel Avenida", "startDate": "2027-03-12", "reference": "HTL-99"],
+            ["plan": text(flight), "type": "flight", "title": "BA 501", "number": "BA501", "startDate": "2027-03-11", "reference": "QX7RTZ"],
+        ]]
+        let action = rig.server.add("trip.add_plans", payload, details: details)
+        await rig.store.refresh()
+        return (action, flightPlan)
+    }
+
+    @Test func anUnansweredChangeHoldsConfirmAndThenOnlyTheNewPlanIsAdded() async throws {
+        let rig = try Rig()
+        let (id, flight) = try await stayAndFlight(rig)
+        let asked = try #require(rig.store.bookingReview(for: rig.action(id)))
+        #expect(asked.request != nil && asked.review.holdsConfirm && asked.review.closes == nil)
+
+        for part in asked.review.open { rig.store.bookingAnswers().record(part, accepted: false, for: id) }
+        let left = try #require(rig.store.bookingReview(for: rig.action(id)))
+        #expect(left.request == nil && !left.review.holdsConfirm && left.review.closes == nil && left.review.add.count == 1)
+
+        _ = await rig.store.decide(rig.action(id), .confirm)
+        let body = try #require(rig.server.body("inbox_decide"))
+        #expect(body["p_decision"] as? String == "correct")
+        let sent = try #require(body["p_payload"] as? [String: Any])
+        let plans = try #require(sent["plans"] as? [[String: Any]])
+        #expect(plans.count == 1 && plans.first?["title"] as? String == flight["title"]?.string)
+    }
+
+    @Test func dismissingAfterAnAcceptedPartClosesAsReviewed() async throws {
+        let rig = try Rig()
+        let (id, _) = try await stayAndFlight(rig)
+        let part = try #require(rig.store.bookingReview(for: rig.action(id))?.review.open.first)
+        rig.store.bookingAnswers().record(part, accepted: true, for: id)
+        // Answered once: answering the other way changes nothing, and it isn't asked again.
+        rig.store.bookingAnswers().record(part, accepted: false, for: id)
+        #expect(rig.store.bookingAnswers().answers(for: id)[part] == true)
+        #expect(rig.store.bookingReview(for: rig.action(id))?.review.open.contains(part) == false)
+
+        _ = await rig.store.decide(rig.action(id), .dismiss)
+        #expect(rig.server.count("inbox_mark_reviewed") == 1 && rig.server.count("inbox_decide") == 0)
+        #expect(rig.store.bookingAnswers().answers(for: id).isEmpty)
+    }
+
     // MARK: Learning
 
     @Test func threeChoicesAreSuggestedFirstAndUndoOrSignOutForgetThem() async throws {

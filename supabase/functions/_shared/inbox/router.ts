@@ -82,11 +82,22 @@ export type RouteResult = {
   understanding?: Understanding;
 };
 
+/** What a capture was read as. `read`: this capture paid for the reading; false when it reuses another one's. */
+type Read = { u: Understanding; read: boolean };
+
+/** V2 UNI: what a capture's calls have settled so far. It is kept on the job, so neither a later attempt nor a change of model
+ *  pays for any of it again. `nothing`: a reader already ran and found nothing, for this reason. */
+export type GeneralSoFar = { u: Understanding | null; read: boolean; nothing: RouteReason | null };
+
 /** V2 UNI: what the general reading needs from the worker. */
 export type GeneralReading = {
+  /** What an earlier attempt left on the job. */
+  before: GeneralSoFar | null;
+  /** Leaves it there for the next one. */
+  keep: (s: GeneralSoFar) => Promise<void>;
   /** The same person's answer about the same content from the same model, prompt, schema and policy, or null. Asked only
    *  when the reading is due. */
-  stored: () => Promise<Understanding | null>;
+  stored: () => Promise<Read | null>;
   /** Keeps a new answer before anything is built on it, so a second attempt never pays for it again. */
   save: (u: Understanding) => Promise<void>;
   /** The capture is about an item that exists: only its details matter, so no reader is run (A12, "Add from Photo or File"). */
@@ -139,9 +150,14 @@ function digest(text: string): string {
 function open(input: ExtractionInput, deps: RouterDeps, lane: Lane, carried?: { spent: number; flags: Flag[] }, general = deps.understand !== undefined): Run | RouteResult {
   const source = prepareSource(input);
   const spent = carried?.spent ?? Math.max(0, deps.spentMicroUsd ?? 0);
-  const pii = placeholdered(source, input.knownNames);
+  // Before the placeholders, which can take one half of a pair and leave the other. A link's query is left to its own placeholder,
+  // so a kept link comes back whole; the second pass is for one that got none.
+  const queries = /(\bhttps?:\/\/[^\s?#]{0,500})([?#]\S*)/iu;
+  const blanked = general ? source.text.split(queries).map((t, i) => i % 3 === 2 ? t : withoutCoordinates(t)).join("") : source.text;
+  const tokens = placeholdered({ ...source, text: blanked }, input.knownNames);
+  const pii = general ? { ...tokens, text: withoutCoordinates(tokens.text) } : tokens;
   const run: Run = {
-    input, deps, models: deps.models, lane, source, pii: general ? { ...pii, text: withoutCoordinates(pii.text) } : pii, flags: new Set(carried?.flags ?? []), spent, calls: [],
+    input, deps, models: deps.models, lane, source, pii, flags: new Set(carried?.flags ?? []), spent, calls: [],
     domain: "unknown", bookingKind: null, sensitive: null,
   };
   const models = modelConfigFrom(deps.models);
@@ -509,9 +525,8 @@ export type OvernightState = {
    *  it from the stored item, and this check refuses to restore with a map that would differ (a detector changed by a
    *  deploy in between). Absent on states written before G-D1. */
   pii?: string;
-  /** V2 UNI: on the general reading's path. `read`: this task paid for the reading; `nothing`: a reader already ran and
-   *  found nothing, for this reason. */
-  general?: { read: boolean; nothing: RouteReason | null };
+  /** V2 UNI: on the general reading's path. */
+  general?: GeneralSoFar;
 };
 
 /** `calls` on a batch step are the calls this invocation made before it (a model classification), for the ledger. */
@@ -592,7 +607,7 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
   }
   const attempt = interpret(run, state.task, p, result);
   run.pii = now;
-  if (state.general && deps.understand) return generalAfterReader(run, deps.understand, settle(run, attempt), state.general.read, content);
+  if (state.general && deps.understand) return generalAfterReader(run, deps.understand, settle(run, attempt), state.general, content);
   if (attempt.kind === "routed") {
     // A shopping list or an invoice, named in one pass: the next batch request reads it with its own prompt.
     if (hasExtractor(run, attempt.domain)) return batchStep(run, attempt.domain, content, state.role, model, state.previous && { kind: "reply", ...state.previous });
@@ -607,7 +622,10 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
 
 /** The most model calls one capture gets on this path, however many models are configured. */
 const GENERAL_CALLS = 2;
-type Read = { u: Understanding; read: boolean };
+const NOTHING_YET: GeneralSoFar = { u: null, read: false, nothing: null };
+
+/** The reading to use without a call: the one in hand, else the one stored for this content. */
+const inHand = async (g: GeneralReading, soFar: GeneralSoFar | null): Promise<Read | null> => soFar?.u ? { u: soFar.u, read: soFar.read } : await g.stored();
 
 /** `result` with what the capture is. A reading that recognised something is a task even when no reader found a draft in it;
  *  one reused, or one that recognised nothing, isn't. */
@@ -647,11 +665,14 @@ async function interpretGeneral(run: Run, g: GeneralReading, p: Planned, r: Mode
   return { u: understanding, read: true };
 }
 
-async function readGeneral(run: Run, g: GeneralReading, content: PromptContent): Promise<Read | RouteResult> {
-  const stored = await g.stored();
-  if (stored) return { u: stored, read: false };
+/** `nothing`: why the reader before it found nothing, kept before the call so that a retry of the call is only that. */
+async function readGeneral(run: Run, g: GeneralReading, content: PromptContent, nothing: RouteReason | null): Promise<Read | RouteResult> {
+  const held = await inHand(g, g.before);
+  if (held) return held;
   const p = await plan(run, "understand", "extract", run.models.extract, "standard", content);
-  return p ? interpretGeneral(run, g, p, await run.deps.client.send(p.body)) : done(run, "review", "over_ceiling");
+  if (!p) return done(run, "review", "over_ceiling");
+  if (nothing && !g.before?.nothing) await g.keep({ ...NOTHING_YET, nothing });
+  return interpretGeneral(run, g, p, await run.deps.client.send(p.body));
 }
 
 /** The operator paused this reader (the worker's DomainPaused). */
@@ -662,22 +683,26 @@ async function generalImport(run: Run, g: GeneralReading): Promise<RouteResult> 
   const start = generalStart(run, g);
   if ("result" in start) return start.result;
   const { content } = start;
+  // What a reader that found nothing leaves: its reason, and the money for one more call.
+  let nothing: RouteResult | null = g.before?.nothing ? done(run, "review", g.before.nothing) : null;
+  // Calls whose answers an earlier attempt left count too.
+  let earlier = nothing ? 1 : 0;
   const reader = async (domain: ExtractDomain): Promise<RouteResult> => {
     run.domain = domain;
     const first = await attemptExtraction(run, domain, content, "extract", run.models.extract);
     if (first === null) return done(run, "review", "over_ceiling");
-    return settle(run, run.calls.length < GENERAL_CALLS ? await checked(run, domain, content, first) : first);
+    return settle(run, earlier + run.calls.length < GENERAL_CALLS ? await checked(run, domain, content, first) : first);
   };
-  // What a reader that found nothing leaves: its reason, and the money for one more call.
-  let nothing: RouteResult | null = null;
-  if (start.reader) {
+  if (start.reader && !nothing) {
     nothing = await reader(start.reader);
     if (nothing.status !== "review" || nothing.sensitive || run.calls.length >= GENERAL_CALLS) return nothing;
   }
   let read: Read | RouteResult;
-  try { read = await readGeneral(run, g, content); } catch (e) { if (!nothing || !heldBack(e)) throw e; return again(run, nothing); }
+  const made = run.calls.length;
+  try { read = await readGeneral(run, g, content, nothing?.reason ?? null); } catch (e) { if (!nothing || !heldBack(e)) throw e; return again(run, nothing); }
   if ("status" in read) return nothing && read.status === "review" && !read.sensitive ? again(run, nothing) : read;
   if (nothing) return described(again(run, nothing), read);
+  if (read.read && run.calls.length === made) earlier++;
   const domain = readerOf(run, g, read.u);
   if (!domain) { run.domain = "unknown"; run.bookingKind = null; return described(done(run, "review", "unknown_domain"), read); }
   try { return described(await reader(domain), read); } catch (e) {
@@ -694,14 +719,16 @@ const again = (run: Run, result: RouteResult): RouteResult => ({ ...result, call
 async function generalOvernight(run: Run, g: GeneralReading): Promise<OvernightStep> {
   const start = generalStart(run, g);
   if ("result" in start) return { kind: "done", result: start.result };
-  if (start.reader) return generalBatch(run, start.reader, start.content, { read: false, nothing: null }, null);
-  const stored = await g.stored();
-  return stored ? generalNext(run, g, { u: stored, read: false, nothing: null }, start.content) : generalBatch(run, "understand", start.content, { read: false, nothing: null }, null);
+  const nothing = g.before?.nothing ?? null;
+  if (start.reader && !nothing) return generalBatch(run, start.reader, start.content, NOTHING_YET, null);
+  const held = await inHand(g, g.before);
+  return held ? generalNext(run, g, { ...held, nothing }, start.content)
+    : generalBatch(run, "understand", start.content, { ...NOTHING_YET, nothing }, nothing ? done(run, "review", nothing) : null);
 }
 
 /** One batch request on the general path. `otherwise`: what is known already, which stands when this request doesn't fit, can't
  *  be paid for, or asks a paused reader; null for the first one, which then waits or goes to review like any other. */
-async function generalBatch(run: Run, task: ExtractDomain | "understand", content: PromptContent, general: NonNullable<OvernightState["general"]>, otherwise: RouteResult | null): Promise<OvernightStep> {
+async function generalBatch(run: Run, task: ExtractDomain | "understand", content: PromptContent, general: GeneralSoFar, otherwise: RouteResult | null): Promise<OvernightStep> {
   if (task !== "understand") run.domain = task;
   let p: Planned | null;
   try { p = await plan(run, task, "extract", run.models.extract, "batch", content); } catch (e) { if (!otherwise || (!heldBack(e) && !paused(e))) throw e; p = null; }
@@ -713,17 +740,17 @@ async function generalBatch(run: Run, task: ExtractDomain | "understand", conten
 /** After the general reading: the reader it names, unless one has run, else what it says. */
 async function generalNext(run: Run, g: GeneralReading, { nothing, ...read }: Read & { nothing: RouteReason | null }, content: PromptContent): Promise<OvernightStep> {
   const domain = nothing ? null : readerOf(run, g, read.u);
-  if (domain) { run.domain = domain; return generalBatch(run, domain, content, { read: read.read, nothing: null }, described(done(run, "review", "over_ceiling"), read)); }
+  if (domain) { run.domain = domain; return generalBatch(run, domain, content, { ...read, nothing: null }, described(done(run, "review", "over_ceiling"), read)); }
   if (!nothing) { run.domain = "unknown"; run.bookingKind = null; }
   return { kind: "done", result: described(done(run, "review", nothing ?? "unknown_domain"), read) };
 }
 
 /** After a reader: its draft, or the general reading when there has been none. */
-async function generalAfterReader(run: Run, g: GeneralReading, result: RouteResult, read: boolean, content: PromptContent): Promise<OvernightStep> {
+async function generalAfterReader(run: Run, g: GeneralReading, result: RouteResult, soFar: GeneralSoFar, content: PromptContent): Promise<OvernightStep> {
   if (result.status === "failed" || result.sensitive) return { kind: "done", result };
-  const stored = await g.stored();
-  if (stored) return { kind: "done", result: described(result, { u: stored, read }) };
-  return result.status === "extracted" ? { kind: "done", result } : generalBatch(run, "understand", content, { read: false, nothing: result.reason }, result);
+  const held = await inHand(g, soFar);
+  if (held) return { kind: "done", result: described(result, held) };
+  return result.status === "extracted" ? { kind: "done", result } : generalBatch(run, "understand", content, { ...NOTHING_YET, nothing: result.reason }, result);
 }
 
 // ---------------------------------------------------------------- change notices (S2-03)

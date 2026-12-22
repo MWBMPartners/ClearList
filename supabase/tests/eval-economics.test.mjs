@@ -55,6 +55,18 @@ test("Sonnet costs twenty times Haiku for the same reading, and an overnight rea
   assert.ok(half > 0.47 && half < 0.53, String(half));
 });
 
+test("described first: one call an item, and one more only when a reader is named", () => {
+  const r = rng("general"), all = STRATEGIES.at(-1);
+  for (let i = 0; i < 200; i++) {
+    const calls = drawCalls(r, all, 1, plain);
+    assert.deepEqual(calls.map((c) => c.model), [HAIKU, HAIKU]);
+    assert.ok(calls.every((c) => c.usage.outputTokens <= c.maxTokens));
+    assert.equal(drawCalls(r, { ...all, general: 0 }, 1, plain).length, 1);
+  }
+  const { rows } = simulate({ people: 60 }), at = rows.slice(-3).map((x) => x.months.at(-1).mean);
+  assert.ok(at[0] < at[1] && at[1] < at[2]);
+});
+
 test("costs grow with use and with how often Sonnet checks", () => {
   const { rows } = simulate({ people: 60 });
   for (const { months: m } of rows) for (let i = 1; i < TASK_COUNTS.length; i++) assert.ok(m[i].mean > m[i - 1].mean);

@@ -1,0 +1,69 @@
+// What came back for one capture, read from `inbox_state_v2` as the app reads it, in the shape the open-ended bank's scorer
+// takes (eval/open/score.mjs): the answer, where it would go, and what would be saved.
+
+/** An inbox action in the scorer's words. One it doesn't know is passed on under its own name, and scored as unsafe. */
+const ACTIONS = {
+  "item.save": "save", "trip.add_plans": "save", "receipt.create": "save", "recipe.create": "save", "expense.create": "save", "bill.draft_split": "save",
+  "list.add_items": "save", "list.add_link": "link", "item.set_details": "change", "trip.update_plans": "change", "trip.cancel_plans": "status", "receipt.refund": "change",
+};
+const SUGGESTED = { save: "save", remind: "remind", calendar: "calendar", to_do: "save", new_list: "propose_list", ask: "ask" };
+const CHANGES = new Set(["item.set_details", "trip.update_plans", "trip.cancel_plans", "receipt.refund"]);
+/** The states in which a person has still to decide. */
+const OPEN = new Set(["proposed"]);
+
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** A specialist reader's proposal as a subject, for a capture the general reading didn't describe. */
+function subjectOf(action) {
+  const p = action.payload ?? {}, texts = [];
+  const walk = (v, key = "") => {
+    if (Array.isArray(v)) for (const x of v) walk(x, key);
+    else if (isObject(v)) for (const [k, x] of Object.entries(v)) { if (k !== "new_ids" && k !== "facts") walk(x, k); }
+    else if ((typeof v === "string" && v !== "") || typeof v === "number") texts.push([key, String(v)]);
+  };
+  walk(p);
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?/.exec(v)?.[0];
+  return {
+    title: texts.find(([k]) => ["title", "name", "merchant", "payee"].includes(k))?.[1] ?? null, type: action.kind.split(".")[0], concepts: [],
+    fields: texts.filter(([, v]) => !isDate(v)).map(([k, v]) => ({ label: k, kind: "text", text: v })),
+    dates: texts.filter(([, v]) => isDate(v)).map(([k, v]) => ({ start: isDate(v), basis: "seen", ...(/end/.test(k) ? { role: "ends" } : /start/.test(k) ? { role: "starts" } : {}) })),
+    places: [], links: [],
+  };
+}
+
+/** The described subjects of an import, each { title, facts }. Empty when the general reading didn't run or found nothing. */
+export const subjectsOf = (imported) => (imported?.understanding?.subjects ?? []).filter(isObject);
+
+/** A description with what the specialist readers added to it, as the person sees both. */
+const joined = (s, readers) => ({
+  ...s, fields: [...s.fields, ...readers.flatMap((r) => r.fields)],
+  dates: [...s.dates, ...readers.flatMap((r) => r.dates).filter((d) => !s.dates.some((x) => x.start === d.start || x.end === d.start))],
+});
+
+/**
+ * { raw, saved, status, held } for an import and its actions. `caseOf` turns an import's or an item's id into the id the
+ * expected results use, or null.
+ */
+export function answerOf(imported, actions, caseOf) {
+  const described = subjectsOf(imported);
+  const specialist = actions.filter((a) => !["item.save", "item.set_details"].includes(a.kind));
+  const readers = specialist.map(subjectOf);
+  const subjects = described.length
+    ? described.map(({ title, facts = {} }) => ({ title, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: facts.fields ?? [], dates: facts.dates ?? [], places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
+      // Which of several subjects a reader's proposal is about isn't said: it is the first, the one the capture is mainly about.
+      .map((s, i) => i === 0 ? joined(s, readers) : s)
+    : readers;
+  const suggested = described.flatMap((s) => s.actions ?? []).map((kind) => ({ kind: SUGGESTED[kind] ?? kind }));
+  const raw = JSON.stringify({ outcome: subjects.length ? "understood" : "unknown", subjects, actions: [...actions.map((a) => ({ kind: ACTIONS[a.kind] ?? a.kind })), ...suggested] });
+  const changed = actions.filter((a) => CHANGES.has(a.kind));
+  const target = changed.flatMap((a) => [a.payload?.target?.item, a.payload?.item, a.payload?.origin_action]).find(Boolean);
+  const same = imported.duplicate_of ?? target ?? (changed.length ? imported.booking?.import_id : null) ?? null;
+  const filed = actions.some((a) => !OPEN.has(a.state));
+  return {
+    raw, status: imported.status,
+    saved: { kept: imported.status !== "failed", created: imported.duplicate_of || changed.length ? 0 : Math.max(1, actions.length), sameAs: same === null ? null : caseOf(same) ?? "unknown", shared: false },
+    // Kept for the person with nothing of it described and nothing done.
+    held: !filed && subjects.length === 0,
+    filed,
+  };
+}

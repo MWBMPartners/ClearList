@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { DESTINATIONS_FLAG, L, UNIVERSAL_FLAG, viewer } from "./inbox-fixture.mjs";
 import { rpc } from "./inbox-v1-wire.mjs";
-import { envelope, flightLd, other, owner, pageWith, textItem, workerFixture } from "./inbox-worker-harness.mjs";
+import { envelope, flightLd, other, owner, pageWith, textItem, textOf, workerFixture } from "./inbox-worker-harness.mjs";
 import { detailParts } from "../functions/_shared/inbox/facts.ts";
 import { cannedMessage, emptyReply } from "../functions/_shared/inbox/model.ts";
 import { placeholdered, prepareSource, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
@@ -119,6 +119,26 @@ test("coordinates are blanked however they are written, and ordinary numbers are
     assert.doesNotMatch(withoutCoordinates(`Here ${t} there`), /52\.2|0\.12|52°|0°07/, t);
   }
   for (const t of ["£24.50, £13.75", "450 x 450 mm", "Version 1.2.3", "3.14159", "12.50 / 13.75", "20 °C"]) assert.equal(withoutCoordinates(t), t);
+});
+
+test("coordinates are blanked in the forms map apps, cameras and people write", () => {
+  // Places in Sydney, Oslo, Quito and Nairobi, so no digits are shared with the test above.
+  const forms = ["https://www.google.com/maps/place/X/@-33.8567844,151.2127218,17z/data=!3m1!4b1!4m6!3m5!1s0x4:0x5!8m2!3d-33.8567844!4d151.2152967", "https://maps.example/dir//59.9075,10.7531",
+    "https://maps.example/@-1.29,36.82,12z", "S 33.8568 E 151.2153", "Latitude 59.90752 Longitude 10.75309", "Latitude\n59.90752\nLongitude\n10.75309", "Latitud: -0,18065", "59.9075\n10.7531", "59.9075 | 10.7531",
+    "59.9075N 10.7531E", "S33°51'25\" E151°12'55\"", "59° 54.451' N, 10° 45.186' E", "33°51'25\", 151°12'55\"", "59.9075° N", "59,9075; 10,7531", "(-33.857, 151.215)", "[59.907, -10.753]", "\u0665\u0669\u066B\u0669\u0660\u0667\u0665, \u0661\u0660\u066B\u0667\u0665\u0663\u0661",
+    "4RRH46V8+74", "46V8+74 Sydney", "https://plus.codes/4RRH46V8+74", "https://what3words.com/plank.otter.violin", "///plank.otter.violin", "POINT(151.2153 -33.8568)"];
+  for (const t of forms) {
+    const out = withoutCoordinates(`Here ${t} there`);
+    assert.doesNotMatch(out, /33[.,]85|151[.,]21|59[.,]90|10[.,]75|1\.29|0,18|33°|59°|10°|54\.4|45\.1|46V8|otter|[\u0660-\u0669]{3}/, `${t} -> ${out}`);
+  }
+  for (const t of ["12.50 to 13.75", "1.250 und 1.300 kg", "1.250, 1.300", "€1.250,00 – €1.300,00", "12.2026 – 01.2027", "03.12.2026, 04.12.2026", "Long 12.50 cm", "Latte 3.50, flat white 3.80", "Size LL 12.50", "LED 12.50 W", "24.50, -5.00 off", "Turn to 45°, then 20 °C",
+    "Tolerance 0.0125 mm", "C++ and 2+2", "ABC+12", "Call 020+30", "www.example.org/kiln.shelves.html", "v1.2.3 / v1.2.4", "10,000, 12,000 and 15,000"]) assert.equal(withoutCoordinates(t), t);
+});
+
+test("details whatever the item holds: an entry the contract can't carry never costs the reading, and key order is no change", () => {
+  const repeats = { v: 1, dates: [{ id: "d1", role: "serviceDue", start: "2027-03-14", exact: "day", repeats: { every: 6, unit: "month" }, basis: "printed" }] };
+  assert.deepEqual(detailParts(repeats, { v: 1, dates: [{ role: "serviceDue", repeats: { unit: "month", every: 6 }, exact: "day", start: "2027-03-14", id: "a", basis: "you" }] }, "x-"), []);
+  assert.equal(detailParts(repeats, { v: 1, dates: [{ ...repeats.dates[0], repeats: { unit: "month", every: 3 } }] }, "x-").length, 1);
 });
 
 test("details for an item: what it has the same way is left out, what it would replace travels too", () => {
@@ -292,7 +312,7 @@ test("a run that dies after the reading pays once, and a rerun keeps the ids", a
 });
 
 test("no place and no item detail is ever in a request, in either lane", async () => {
-  const where = "Found at 52.205337, 0.121817\nhttps://maps.example/@52.205337,0.121817,17z", secretFacts = { v: 1, fields: [{ id: "f1", label: "Shelfmark", kind: "text", text: "QUAGGA-77", basis: "you" }] };
+  const where = "Found at 52.205337, 0.121817\nhttps://maps.example/@52.205337,0.121817,17z/data=!8m2!3d52.2053370!4d151.2182967", secretFacts = { v: 1, fields: [{ id: "f1", label: "Shelfmark", kind: "text", text: "QUAGGA-77", basis: "you" }] };
   for (const lane of ["instant", "overnight"]) {
     await withWorld({ understand: reply([thing({ title: "Lemon thing" })], { helper: "recipe" }) }, async ({ w, asked, sent }) => {
       const id = randomUUID();
@@ -306,10 +326,40 @@ test("no place and no item detail is ever in a request, in either lane", async (
       assert.ok(asked.length >= 5, `${asked}`);
       const out = sent();
       assert.ok(out.includes("KILN SHELF LOAN"));
-      assert.doesNotMatch(out, /52\.205|0\.1218|QUAGGA|Zebrawood/);
+      assert.doesNotMatch(out, /52\.205|0\.1218|151\.218|QUAGGA|Zebrawood/);
       assert.ok(!out.includes(id) && !out.includes(L));
     });
   }
+});
+
+test("an entry another member left on the item can't cost the person their paid reading", () => withWorld({ understand: reply([thing()]) }, async ({ w }) => {
+  const deposit = { id: "mine", label: "Deposit", kind: "money", minor: 1000, currency: "GBP", basis: "you" };
+  const entries = [{ ...deposit, id: "i".repeat(40) }, { ...deposit, id: "" }, { ...deposit, user: "u" }, { ...deposit, id: 7 }, null, "x"];
+  for (const [i, held] of [...entries.map((e) => [e]), [deposit, { ...deposit, label: "Shelf size", kind: "text", text: "1 m" }]].entries()) {
+    const id = randomUUID();
+    await w.as(owner, "INSERT INTO list_items(id, list_id, user_id, name, added_by, facts) VALUES ($1, $2, $3, 'Shelf', 'Olive', $4)", [id, L, owner, JSON.stringify({ v: 1, fields: held })]);
+    const e = await w.submitItem(owner, textItem(`${THING} ${i}`), { row: { origin: { kind: "item", id } } });
+    await w.run();
+    const [a] = await w.actions(e.import_id);
+    assert.equal(a?.kind, "item.set_details", `${i}`);
+    const parts = a.payload.parts.filter((p) => p.part === "fields");
+    assert.deepEqual(parts.map((p) => p.new.label), ["Shelf size", "Deposit"], `${i}`);
+    assert.deepEqual(parts.map((p) => p.old), [null, held[0] === deposit ? deposit : null], `${i}`);
+    // What was proposed can be accepted as it stands.
+    const r = await rpc(w, owner)("inbox_choose", { p_action: a.id, p_version: a.version, p_device: randomUUID(), p_destination: { calendar: false, kind: "item", id }, p_payload: a.payload });
+    assert.ok(r.ok, `${i} ${r.hint} ${r.detail ?? r.message}`);
+  }
+}));
+
+test("a map link's place is never sent, and the link itself is still kept whole", async () => {
+  const link = "https://maps.example/?q=-33.8567844,151.2152967&z=12";
+  await withWorld({ understand: reply([thing({ links: ["https://maps.example/⟦QUERY_1⟧"] })]) }, async ({ w, sent }) => {
+    const e = await w.submitText(owner, `${THING}\nCollect from ${link}\nor -33.8567844,151.2152967`);
+    await w.run();
+    assert.ok(sent().includes("maps.example/⟦QUERY_1⟧"));
+    assert.doesNotMatch(sent(), /33\.856|151\.215/);
+    assert.deepEqual((await w.actions(e.import_id))[0].payload.facts.links, [{ id: "l1", url: link, from: "printed" }]);
+  });
 });
 
 test("started from an item: details for that item and nothing else, as its owner may change it", () => withWorld({ understand: reply([thing()], { helper: "receipt" }) }, async ({ w, asked }) => {
@@ -359,6 +409,80 @@ test("overnight: the reading and its reader are a batch request each, and the de
     await w.poll();
     assert.deepEqual([(await w.actions(e.import_id)).length, (await imp(e.import_id)).last_error], [0, "unknown_domain"]);
   });
+});
+
+/** Answers [replies] in turn, then the last one again. */
+const inTurn = (...replies) => { let n = 0; return () => replies[Math.min(n++, replies.length - 1)]; };
+const BUSY = { status: 503 };
+
+test("a reader that found nothing is never paid for twice, whatever happens to the call after it", async () => {
+  // The rules send a receipt and a recipe straight to their readers; here neither finds a draft, then the general call fails.
+  for (const domain of ["receipt", "recipe"]) {
+    await withWorld({ understand: inTurn(BUSY, BUSY, reply([thing()])) }, async ({ w, asked, imp }) => {
+      const e = await w.submitText(owner, textOf(domain));
+      for (let n = 0; n < 3; n++) { await w.run(); await w.ready(e.import_id); }
+      assert.deepEqual(asked, [domain, "understand", "understand", "understand"]);
+      const [a] = (await w.actions(e.import_id)).filter((x) => x.state === "proposed");
+      assert.deepEqual([a.kind, a.payload.title, (await imp(e.import_id)).domain], ["item.save", "Kiln shelf loan", domain]);
+      assert.equal((await w.taskOf(e.import_id)).state, "settled");
+      assert.equal((await w.job(e.import_id)).carry, null, "nothing is left on the job");
+    });
+    await withWorld({ understand: inTurn(BUSY, reply([thing()])) }, async ({ w, asked }) => {
+      const e = await w.submitText(owner, textOf(domain), { lane: "overnight" });
+      for (let night = 0; night < 2; night++) { await w.submitNight(); await w.poll(); await w.poll(); await w.ready(e.import_id); }
+      assert.deepEqual(asked, [domain, "understand", "understand"], "overnight");
+      assert.equal((await w.actions(e.import_id)).filter((x) => x.state === "proposed")[0].payload.title, "Kiln shelf loan");
+      assert.equal((await w.job(e.import_id)).carry, null);
+    });
+  }
+});
+
+test("overnight: a reading in hand is used, though it was removed or the model changed while its reader's batch ran", async () => {
+  for (const [change, make] of [["removed", (w) => w.db.query("DELETE FROM inbox_understandings")], ["another model", (w) => w.setOps({ model_extract: "claude-sonnet-5-5" })]]) {
+    await withWorld({ understand: reply([thing()], { helper: "recipe" }) }, async ({ w, asked }) => {
+      const e = await w.submitText(owner, THING, { lane: "overnight" });
+      await w.submitNight();
+      await w.poll();
+      await make(w);
+      for (let n = 0; n < 3; n++) await w.poll();
+      assert.deepEqual(asked, ["understand", "recipe"], change);
+      assert.equal((await w.actions(e.import_id))[0].payload.title, "Kiln shelf loan", change);
+      assert.equal((await w.taskOf(e.import_id)).state, "settled", change);
+    });
+  }
+});
+
+test("a capture that paid for its reading counts once, however many attempts it took; one that reused another's doesn't", async () => {
+  // The run dies before anything is written.
+  await withWorld({ understand: reply([thing()]) }, async ({ w, asked }) => {
+    const e = await w.submitText(owner, THING);
+    let died = false;
+    await w.run({ trace: (s) => { if (s === "write" && !died) { died = true; throw new Error("crash"); } } });
+    await w.ready(e.import_id);
+    await w.run();
+    assert.deepEqual([asked, (await w.taskOf(e.import_id)).state], [["understand"], "settled"]);
+    // The same content again: read before, so free.
+    await w.db.query("UPDATE inbox_imports SET status = 'dismissed' WHERE id = $1", [e.import_id]);
+    const again = await w.submitText(owner, THING);
+    await w.run();
+    assert.deepEqual([asked.length, await w.taskOf(again.import_id)], [1, undefined]);
+    assert.equal((await w.balance(owner)).data.inbox.tasksUsed, 1);
+  });
+  // The reader it named fails, then finds nothing: two readings of the capture at most, not a third by a stronger model.
+  await withWorld({ understand: reply([thing()], { helper: "recipe" }), recipe: inTurn(BUSY, undefined) }, async ({ w, asked }) => {
+    await w.setOps({ model_escalate: "claude-sonnet-5-6" });
+    const e = await w.submitText(owner, THING);
+    for (let n = 0; n < 2; n++) { await w.run(); await w.ready(e.import_id); }
+    assert.deepEqual([asked, (await w.taskOf(e.import_id)).state], [["understand", "recipe", "recipe"], "settled"]);
+    assert.equal((await w.actions(e.import_id))[0].payload.title, "Kiln shelf loan");
+  });
+  for (const helper of ["none", "recipe"]) {
+    await withWorld({ understand: reply([thing()], { helper }), recipe: inTurn(BUSY, undefined) }, async ({ w, asked }) => {
+      const e = await w.submitText(owner, THING, { lane: "overnight" });
+      for (let night = 0; night < 2; night++) { await w.submitNight(); await w.poll(); await w.poll(); await w.ready(e.import_id); }
+      assert.deepEqual([asked, (await w.taskOf(e.import_id)).state], [helper === "none" ? ["understand"] : ["understand", "recipe", "recipe"], "settled"], helper);
+    });
+  }
 });
 
 test("one flag without the other changes nothing", async () => {

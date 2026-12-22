@@ -41,8 +41,16 @@ private struct Bookings: Decodable {
         var sentAt: Int?
         var stamp: InboxBooking.Stamp
     }
-    struct Offer: Decodable { var name: String; var inputs: [BookingPlanInput]; var offer: Int? }
-    var stamp: [Stamp], offer: [Offer]
+    struct Review: Decodable {
+        var name: String, adds: Bool, cancels: Bool, messages: [String]
+        var pairs: [InboxBooking.Pair]
+        var answers: [String: Bool]
+        var review: InboxBooking.Review
+    }
+    struct Narrowed: Decodable { var name: String; var payload: InboxJSON; var ids: [String]; var narrowed: InboxJSON }
+    struct IsNarrowed: Decodable { var name: String; var planIDs: [String]; var described: [String]; var isNarrowed: Bool }
+    struct Remembers: Decodable { var name: String; var plan: String; var result: BookingChangeResult; var answers: [String: Bool]; var remembers: Bool }
+    var stamp: [Stamp], review: [Review], narrowed: [Narrowed], isNarrowed: [IsNarrowed], remembers: [Remembers]
 }
 
 struct InboxAndTravelVectorsTests {
@@ -82,6 +90,17 @@ struct InboxAndTravelVectorsTests {
                                            zoneAssumed: test.zoneAssumed, sentAt: test.sentAt)
             #expect(stamp == test.stamp, "\(test.name)")
         }
-        for test in file.offer { #expect(InboxBooking.offer(test.inputs) == test.offer, "\(test.name)") }
+        for test in file.review {
+            let review = InboxBooking.review(adds: test.adds, cancels: test.cancels, messages: test.messages, pairs: test.pairs,
+                                             answers: test.answers)
+            #expect(review == test.review, "\(test.name)")
+        }
+        for test in file.narrowed { #expect(InboxBooking.narrowed(test.payload, to: test.ids) == test.narrowed, "\(test.name)") }
+        for test in file.remembers {
+            #expect(InboxBooking.remembers(plan: test.plan, test.result, answers: test.answers) == test.remembers, "\(test.name)")
+        }
+        for test in file.isNarrowed {
+            #expect(InboxBooking.isNarrowed(planIDs: test.planIDs, described: test.described) == test.isNarrowed, "\(test.name)")
+        }
     }
 }

@@ -130,10 +130,12 @@ test("an adapter never sees the expected answer, and the smoke set stays out of 
 
 test("nothing in the bank can reach the network or a key", async () => {
   const root = new URL("../eval/", import.meta.url);
-  const files = (await readdir(root, { recursive: true })).filter((f) => f.endsWith(".mjs"));
+  // eval/live is the bench that does reach a model, behind its own spending stop (inbox-live.test.mjs). Nothing here imports it.
+  const files = (await readdir(root, { recursive: true })).filter((f) => f.endsWith(".mjs") && !f.startsWith("live/"));
   assert.ok(files.length > 10);
   for (const f of files) {
     const source = await readFile(new URL(f, root), "utf8");
     assert.doesNotMatch(source, /\bfetch\s*\(|node:https?|node:net|API_KEY|process\.env/, f);
+    assert.doesNotMatch(source, /["'/]live\//, f);
   }
 });

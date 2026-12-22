@@ -1,0 +1,186 @@
+{
+ "grades": {
+  "fair": {
+   "beyond reading": 4,
+   "beyond reading, yet words came out": 3,
+   "details": 307,
+   "details read": 291,
+   "no text": 37,
+   "pictures": 183,
+   "words": 3056,
+   "words read": 2904
+  },
+  "good": {
+   "details": 444,
+   "details read": 431,
+   "no text": 42,
+   "pictures": 213,
+   "words": 3942,
+   "words read": 3931
+  },
+  "perfect": {
+   "beyond reading": 1,
+   "beyond reading, yet words came out": 1,
+   "details": 244,
+   "details read": 238,
+   "no text": 18,
+   "pictures": 106,
+   "words": 2046,
+   "words read": 2044
+  },
+  "poor": {
+   "beyond reading": 4,
+   "beyond reading, yet words came out": 2,
+   "details": 132,
+   "details read": 122,
+   "no text": 20,
+   "pictures": 89,
+   "words": 1264,
+   "words read": 1140
+  },
+  "unreadable": {
+   "beyond reading": 64,
+   "beyond reading, yet words came out": 1,
+   "details": 0,
+   "details read": 0,
+   "no text": 63,
+   "pictures": 64,
+   "words": 20,
+   "words read": 4
+  }
+ },
+ "leakCounts": {
+  "partly/final": 9,
+  "partly/tuning": 17,
+  "pixels/final": 16,
+  "pixels/tuning": 15,
+  "text/final": 13,
+  "text/tuning": 13
+ },
+ "leaks": {
+  "address": {
+   "in the text sent": 1,
+   "partly painted": 2,
+   "read by the phone": 11,
+   "shown": 11,
+   "still readable on the painted photo": 2
+  },
+  "address, labelled": {
+   "shown": 5
+  },
+  "bank": {
+   "partly painted": 2,
+   "read by the phone": 2,
+   "shown": 2
+  },
+  "bank, labelled": {
+   "shown": 2
+  },
+  "card": {
+   "read by the phone": 5,
+   "shown": 5
+  },
+  "card, labelled": {
+   "shown": 5
+  },
+  "code": {},
+  "dob": {
+   "in the text sent": 1,
+   "partly painted": 1,
+   "read by the phone": 2,
+   "shown": 3,
+   "still readable on the painted photo": 1
+  },
+  "dob, labelled": {
+   "in the text sent": 1,
+   "shown": 3
+  },
+  "email": {
+   "read by the phone": 10,
+   "shown": 10
+  },
+  "email, labelled": {
+   "shown": 5
+  },
+  "iban": {
+   "read by the phone": 2,
+   "shown": 2
+  },
+  "iban, labelled": {
+   "shown": 2
+  },
+  "id": {
+   "in the text sent": 2,
+   "read by the phone": 6,
+   "shown": 6,
+   "still readable on the painted photo": 2
+  },
+  "id, labelled": {
+   "in the text sent": 2,
+   "shown": 6
+  },
+  "name": {
+   "in the text sent": 7,
+   "partly painted": 10,
+   "read by the phone": 44,
+   "shown": 44,
+   "still readable on the painted photo": 8
+  },
+  "name, labelled": {
+   "in the text sent": 4,
+   "shown": 40
+  },
+  "phone": {
+   "partly painted": 3,
+   "read by the phone": 23,
+   "shown": 23,
+   "still readable on the painted photo": 1
+  },
+  "phone, labelled": {
+   "shown": 23
+  },
+  "plate": {
+   "partly painted": 1,
+   "read by the phone": 2,
+   "shown": 2
+  },
+  "plate, labelled": {
+   "shown": 2
+  },
+  "postcode": {
+   "partly painted": 2,
+   "read by the phone": 9,
+   "shown": 11,
+   "still readable on the painted photo": 1
+  },
+  "postcode, labelled": {
+   "shown": 10
+  },
+  "ref": {
+   "in the text sent": 13,
+   "partly painted": 6,
+   "read by the phone": 75,
+   "shown": 76,
+   "still readable on the painted photo": 14
+  },
+  "ref, labelled": {
+   "in the text sent": 13,
+   "shown": 76
+  },
+  "secret": {
+   "in the text sent": 3,
+   "read by the phone": 4,
+   "shown": 4,
+   "still readable on the painted photo": 3
+  },
+  "secret, labelled": {
+   "in the text sent": 3,
+   "shown": 4
+  }
+ },
+ "pictures": 655,
+ "refused": {
+  "boxNotFound": 6,
+  "noText": 172
+ }
+}

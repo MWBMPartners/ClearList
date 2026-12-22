@@ -117,13 +117,16 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
@@ -136,16 +139,17 @@ import com.mwbm.clearlist.core.featureslogic.ItemDetail
 import com.mwbm.clearlist.core.featureslogic.ItemStats
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.CaptureOrigin
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /** What the sheet's controls do: the view model's writes. */
 @Immutable
@@ -179,6 +183,9 @@ internal class ItemDetailActions(
     val dismissed: () -> Unit = {},
     /** The Plan section's writes (holiday plan M5), for an item in a trip. */
     val plan: PlanActions = PlanActions(),
+    /** The detail editor's Save (V2 A12), with the app's names for the places it already has. */
+    val saveDetail: (DetailDraft, Locale, BuiltInNames) -> Boolean = { _, _, _ -> false },
+    val changeDetail: (String, DetailChange) -> Unit = { _, _ -> },
 )
 
 /**
@@ -235,6 +242,8 @@ public fun ItemDetailSheet(
                 setDueTime = viewModel::setDueTime,
                 delete = viewModel::delete,
                 dismissed = viewModel::dismissed,
+                saveDetail = viewModel::saveDetail,
+                changeDetail = viewModel::changeDetail,
                 plan =
                     PlanActions(
                         setDay = viewModel::setPlanDay,
@@ -415,6 +424,29 @@ private fun ItemDetailContent(
         } else {
             DetailsSection(item, state.people, state.currencyCode, accent, readOnly, locale, actions)
             state.stats?.let { PurchaseIntelligence(it, state.currencyCode, locale) }
+        }
+        // ClearList V2's details, the same for every item (A12); the app fills the capture slot only while V2 is on.
+        if (LocalSmartCapture.current != null) {
+            val names =
+                BuiltInNames(
+                    price = stringResource(R.string.details_price_name),
+                    link = stringResource(DesignR.string.details_link),
+                    notes = stringResource(R.string.details_notes_name),
+                    due = stringResource(R.string.details_due_name),
+                    place = stringResource(DesignR.string.details_place),
+                )
+            ItemFactsSection(
+                item,
+                state.detailNames,
+                state.currencyCode,
+                accent,
+                readOnly,
+                locale,
+                save = { actions.saveDetail(it, locale, names) },
+                change = actions.changeDetail,
+                builtIn = item.detailBuiltIns(names, state.currencyCode, state.isPlan),
+            )
+            if (!readOnly) SmartCapture(CaptureOrigin.of(item), Modifier.fillMaxWidth(), titled = true)
         }
         NotesSection(item.notes, readOnly, actions.setNotes)
         InfoSection(item, locale)

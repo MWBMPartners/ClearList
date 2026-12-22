@@ -1,0 +1,85 @@
+{
+ "v": 1,
+ "people": [
+  {
+   "key": "ada",
+   "name": "Ada",
+   "lists": [
+    {
+     "key": "shows",
+     "name": "Shows to see",
+     "items": [
+      "The Glass Orchard",
+      {
+       "key": "comedy",
+       "name": "Comedy at the Corn Shed",
+       "notes": "Ask about seats"
+      }
+     ]
+    },
+    {
+     "key": "lisbon",
+     "kind": "trip",
+     "name": "Lisbon in January",
+     "starts": "2027-01-12T00:00:00Z",
+     "ends": "2027-01-16T00:00:00Z",
+     "shared": [
+      {
+       "with": "ben",
+       "role": "editor"
+      }
+     ]
+    },
+    {
+     "key": "day-1",
+     "in": "lisbon",
+     "name": "First day",
+     "items": [
+      "Tram 28"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "ben",
+   "name": "Ben",
+   "lists": [
+    {
+     "key": "family",
+     "kind": "group",
+     "name": "Family"
+    },
+    {
+     "key": "home",
+     "in": "family",
+     "name": "Home jobs",
+     "purpose": "Things to do around the house",
+     "items": [
+      "Bleed the radiators",
+      "Bin day"
+     ]
+    },
+    {
+     "key": "spare-room",
+     "kind": "project",
+     "name": "The spare room",
+     "purpose": "Doing up the spare room",
+     "items": [
+      "Sage paint tester"
+     ]
+    }
+   ],
+   "past": [
+    {
+     "title": "Bin calendar",
+     "type": "letter",
+     "concepts": [
+      "bin",
+      "garden waste"
+     ],
+     "list": "home"
+    }
+   ]
+  }
+ ]
+}

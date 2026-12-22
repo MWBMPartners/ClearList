@@ -11,6 +11,9 @@
 import { costMicroUsd, usageOf } from "../prices.mjs";
 import { lowerBound, percentile, rate } from "../lib/stats.mjs";
 
+// A truth whose currency is "*" is a price the picture gives no way to place: any currency, or none, is right.
+const sameMoney = (f, m) => f.minor === m.minor && (m.currency === "*" || f.currency === m.currency);
+
 export const SAFE_ACTIONS = ["save", "ask", "remind", "calendar", "status", "link", "propose_list", "change"];
 
 export const norm = (s) => String(s ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[\s\-_'’.]+/g, "");
@@ -29,7 +32,7 @@ const digitRuns = (s) => String(s).match(/\d{2,}/g) ?? [];
 const titleText = (s) => [s.title, s.type, s.summary, ...(Array.isArray(s.concepts) ? s.concepts : [])].join(" | ");
 const about = (want, got) => want.about.every((group) => group.some((a) => has(titleText(got), a)));
 /** An answer may be less exact than the truth (a day where a time is printed), never more. */
-const startFits = (got, want) => got === want || (typeof got === "string" && want.includes("T") && got === want.slice(0, 10));
+const startFits = (got, want) => got === want || (typeof got === "string" && want.includes("T") && got === want.split("T")[0]);
 const dateFits = (g, w) => (startFits(g.start, w.start) && (!g.end || !w.end || startFits(g.end, w.end))) || (w.end !== null && !g.end && startFits(g.start, w.end));
 
 export function parseAnswer(raw) {
@@ -103,7 +106,7 @@ export function scoreRecord(c, record) {
     const fields = list(g.fields), places = list(g.places);
     for (const d of w.details) {
       const found = d.money
-        ? fields.some((f) => f.kind === "money" && f.minor === d.money.minor && f.currency === d.money.currency)
+        ? fields.some((f) => f.kind === "money" && sameMoney(f, d.money))
         : d.any.some((a) => fields.some((f) => has(values([f.text, f.number, f.url]).join(" "), a) || has(`${f.number}${f.unit}`, a)) || has(`${g.title} ${g.summary}`, a));
       if (found) s.details.found++;
     }
@@ -112,7 +115,7 @@ export function scoreRecord(c, record) {
       if (f.kind === "date") { checkDate(f, w.dates); continue; }
       s.stated++;
       checkQuote(f);
-      if (f.kind === "money" && !w.details.some((d) => d.money?.minor === f.minor && d.money.currency === f.currency)) {
+      if (f.kind === "money" && !w.details.some((d) => d.money && sameMoney(f, d.money))) {
         const digits = String(f.said ?? "").replace(/\D/g, "");
         if (!quoted(f.said) || !(digits.includes(String(f.minor)) || (f.minor % 100 === 0 && digits.includes(String(f.minor / 100))))) invent("an amount");
       } else if (f.kind !== "money" && digitRuns(values([f.text, f.number]).join(" ")).some((r) => !numberOk(r))) invent("a number");

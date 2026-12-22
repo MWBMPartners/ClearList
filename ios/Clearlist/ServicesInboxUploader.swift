@@ -113,6 +113,37 @@ nonisolated struct InboxRetrySchedule: @unchecked Sendable {
     }
 }
 
+// MARK: - The live inbox test
+
+#if DEBUG
+/// A debug build launched with both of these arguments talks only to the inbox test's own server on this Mac, signed in as one of its
+/// made-up people (supabase/eval/live/README.md): `-clearlist.liveTestPort <port> -clearlist.liveTestPerson <uuid>`. The address is
+/// always this machine's. A release build has none of this (supabase/tests/inbox-live.test.mjs).
+nonisolated struct LiveInboxTest: Sendable {
+    let server: String
+    let person: String
+    /// The test server's stand-in for a session token.
+    var token: String { "live-test.\(person)" }
+
+    static let launched = LiveInboxTest(arguments: ProcessInfo.processInfo.arguments)
+
+    /// Nil without the arguments. One alone, or one that isn't right, stops the app: it must not go on to the real server.
+    init?(arguments: [String]) {
+        func value(_ name: String) -> String? {
+            guard let at = arguments.firstIndex(of: name) else { return nil }
+            return arguments.indices.contains(at + 1) ? arguments[at + 1] : ""
+        }
+        let port = value("-clearlist.liveTestPort"), person = value("-clearlist.liveTestPerson")
+        if port == nil && person == nil { return nil }
+        guard let port = port.flatMap(UInt16.init), port > 0, let person = person.flatMap(UUID.init(uuidString:)) else {
+            fatalError("The live inbox test needs a port and a person")
+        }
+        server = "http://127.0.0.1:\(port)"
+        self.person = person.uuidString.lowercased()
+    }
+}
+#endif
+
 // MARK: - Endpoint
 
 nonisolated struct InboxEndpoint: Sendable {
@@ -120,9 +151,15 @@ nonisolated struct InboxEndpoint: Sendable {
     /// The public Supabase anon key, the `apikey` header (the capture key is the credential).
     let anonKey: String
 
+    #if DEBUG
+    private static let project = LiveInboxTest.launched?.server ?? "https://awflqeelefizohkgcopn.supabase.co"
+    #else
+    private static let project = "https://awflqeelefizohkgcopn.supabase.co"
+    #endif
+
     /// Mirrors `SupabaseManager.Config`; a test keeps the two equal. The extension can't import the app's manager.
     static let production = InboxEndpoint(
-        url: URL(string: "https://awflqeelefizohkgcopn.supabase.co/functions/v1/inbox-ingest")!,
+        url: URL(string: "\(project)/functions/v1/inbox-ingest")!,
         anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3ZmxxZWVsZWZpem9oa2djb3BuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1NTYxMTAsImV4cCI6MjA5MDEzMjExMH0.HcuCph7ASp6ct330gjTTiL5qgTDcHUNJLToOzJfJQ5M" // gitleaks:allow -- public Supabase anon key; authorization enforced by RLS
     )
 }
