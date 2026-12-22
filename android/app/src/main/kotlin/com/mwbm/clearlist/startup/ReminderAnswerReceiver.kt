@@ -50,7 +50,15 @@ class ReminderAnswerReceiver : BroadcastReceiver() {
         finishAsync(scope) {
             // No words are needed to answer one.
             ItemDateReminders(prefs) { _, _ -> "" }
-                .answer(thing, act.reminder, choice, store.rowsOf(thing, auth.accountScope), auth.currentUserId, clock.instant(), ZoneId.systemDefault())
+                .answer(
+                    thing,
+                    act.reminder,
+                    choice,
+                    store.rowsOf(thing, auth.accountScope),
+                    auth.currentUserId,
+                    clock.instant(),
+                    ZoneId.systemDefault(),
+                )
             reminders.refresh()
         }
     }

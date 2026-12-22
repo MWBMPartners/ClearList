@@ -39,13 +39,13 @@ import com.mwbm.clearlist.startup.CookingSurface
 import com.mwbm.clearlist.widget.WidgetUpdates
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
-import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /** The application (iOS `ClearlistApp`). Hilt's component graph starts here. */
 @HiltAndroidApp
