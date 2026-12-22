@@ -201,8 +201,14 @@ public object DestinationSuggest {
         }
         val joined = shape?.tripId?.takeIf { shape.decision == "joinTrip" }
         val trips =
-            (listOf(joined) + shape?.choices.orEmpty().filter { it.kind == "joinTrip" }.map { it.tripId })
-                .filterNotNull()
+            (
+                listOf(joined) +
+                    shape
+                        ?.choices
+                        .orEmpty()
+                        .filter { it.kind == "joinTrip" }
+                        .map { it.tripId }
+            ).filterNotNull()
                 .filter { byId[it]?.kind == "trip" }
 
         /** A trip has its own days: a dated item goes there only when the dates say it could. */
@@ -313,7 +319,14 @@ public object DestinationSuggest {
 
         val top = out.take(MAX_SUGGESTIONS)
         // Saving to something shared shows it to other people: that is always asked.
-        if (top.firstOrNull()?.id?.let { byId[it] }?.shared == true) risk = "shared"
+        if (top
+                .firstOrNull()
+                ?.id
+                ?.let { byId[it] }
+                ?.shared == true
+        ) {
+            risk = "shared"
+        }
         val check = DestinationCheck(if (meaning.isClear) "clear" else "thin", meaning.evidence, match, risk)
         return DestinationResult(top, may && risk == "none", check)
     }
@@ -331,11 +344,17 @@ public object DestinationSuggest {
 
         /** How much the rule asks for; 0 when it doesn't hold. */
         fun asks(rule: FilingRule): Int {
-            val concepts = rule.concepts.orEmpty().map(::plain).toSet()
+            val concepts =
+                rule.concepts
+                    .orEmpty()
+                    .map(::plain)
+                    .toSet()
             val last = rule.until?.let { CivilDate.day(it) ?: Int.MIN_VALUE } ?: Int.MAX_VALUE
             val holds =
-                rule.origin == origin && (rule.until == null || (today != null && today <= last)) &&
-                    known.containsAll(concepts) && "" !in concepts &&
+                rule.origin == origin &&
+                    (rule.until == null || (today != null && today <= last)) &&
+                    known.containsAll(concepts) &&
+                    "" !in concepts &&
                     (rule.type == null || (plain(rule.type).isNotEmpty() && plain(rule.type) == plain(meaning.type))) &&
                     (rule.sender == null || (plain(rule.sender).isNotEmpty() && plain(rule.sender) == plain(input.sender)))
             return if (holds) concepts.size + listOfNotNull(rule.type, rule.sender).size else 0

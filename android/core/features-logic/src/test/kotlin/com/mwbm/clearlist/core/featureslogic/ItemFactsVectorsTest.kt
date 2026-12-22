@@ -57,7 +57,11 @@ class ItemFactsVectorsTest {
             "shown" to facts.fields.mapNotNull { ItemFacts.shown(it) }.map { UniversalVectors.encode(it) },
             "dates" to
                 facts.dates.map { date ->
-                    json("id" to date.id, "role" to date.role?.raw, "when" to ItemFacts.shown(date.date)?.let { UniversalVectors.encode(it) })
+                    json(
+                        "id" to date.id,
+                        "role" to date.role?.raw,
+                        "when" to ItemFacts.shown(date.date)?.let { UniversalVectors.encode(it) },
+                    )
                 },
             "search" to search,
             "parts" to facts.shareableParts,
