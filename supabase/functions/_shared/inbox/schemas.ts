@@ -27,7 +27,7 @@ import { type GuidedTask, norm, type PromptTask, suspectLine } from "./prompts.t
 /** v3 (S2-09): receipts read adjustments and a kind, places a category, and the shopping-list and invoice schemas. */
 export const SCHEMA_VERSION = "inbox-schemas-v3";
 /** The general reading's own (prompts.ts `UNDERSTAND_PROMPT_VERSION` says why). */
-export const UNDERSTAND_SCHEMA_VERSION = "understand-schema-v1";
+export const UNDERSTAND_SCHEMA_VERSION = "understand-schema-v2";
 /** A reply longer than this is refused unread. */
 export const MAX_REPLY_CHARS = 64_000;
 export const LIMITS = { bookings: 20, receiptItems: 200, recipeLines: 200, quoteChars: 300, adjustments: 10, listItems: 100 } as const;
@@ -111,7 +111,7 @@ export const READ_KINDS = ["text", "number", "money", "flag", "date", "link", "p
 const BASIS = enumOf(["printed", "seen", "guessed"]);
 /** Any capture (docs/clearlist-v2/ARCHITECTURE.md A12). Every value is a string, amounts included, so nothing passes through a
  *  floating-point number; "" is none. understand.ts reads it and sets the bounds. */
-export const UNDERSTAND_SCHEMA = obj({
+export const UNDERSTAND_SCHEMA = objWith({
   sensitive: CLASS_FIELDS.sensitive, helper: enumOf(["none", ...EXTRACT_DOMAINS]),
   subjects: { type: "array", items: obj({
     title: STR, type: STR, look: enumOf(LOOKS), concepts: { type: "array", items: STR }, summary: STR,
@@ -122,6 +122,9 @@ export const UNDERSTAND_SCHEMA = obj({
     missing: { type: "array", items: STR }, contradictions: { type: "array", items: STR },
     actions: { type: "array", items: enumOf(SUBJECT_ACTIONS) },
   }) },
+}, {
+  // The country the content shows, and the words that show it: it settles a date's order and a sign several countries share.
+  country: obj({ code: STR, said: STR }),
 });
 const DOMAIN_SCHEMAS: Readonly<Record<ExtractDomain, Schema>> = {
   booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA, recipe: RECIPE_SCHEMA, link: LINK_SCHEMA, shopping_list: SHOPPING_LIST_SCHEMA,
@@ -246,7 +249,7 @@ export function monthNames(month: number, locale: string): string[] {
   }
   return [...names];
 }
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Whether `quote` prints the day `iso` (YYYY-MM-DD): as ISO, as numbers in the locale's order, or as a day and a
  *  month name. A year printed in the quote must be the same year. */
@@ -312,7 +315,7 @@ export function amountInQuote(minor: bigint, e: number, quote: string): boolean 
   return false;
 }
 
-const SYMBOLS: Record<string, string[]> = {
+export const SYMBOLS: Readonly<Record<string, readonly string[]>> = {
   GBP: ["£"], EUR: ["€"], INR: ["₹"], KRW: ["₩"], TRY: ["₺"], ILS: ["₪"], NGN: ["₦"], PHP: ["₱"], UAH: ["₴"], VND: ["₫"],
   THB: ["฿"], PLN: ["zł"], USD: ["us$"], AUD: ["a$", "au$"], CAD: ["c$", "ca$"], NZD: ["nz$"], HKD: ["hk$"], SGD: ["s$"],
   BRL: ["r$"], MXN: ["mx$"],

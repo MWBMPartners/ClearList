@@ -159,7 +159,7 @@ function normalise(text: string): { text: string; start: Int32Array; end: Int32A
 const ESCAPE = /%(?:25){0,3}([2-7][0-9a-f])|&(?:#0{0,5}(\d{2,3})|#x0{0,5}([2-7][0-9a-f])|(commat));/iy;
 const DECIMAL = /\p{Nd}/u, IGNORABLE = /\p{Default_Ignorable_Code_Point}/u, MARK = /\p{M}/u, DASH = /[\p{Pd}\u2212]/u;
 /** The value of a decimal digit of any script: Unicode keeps each script's ten together, in order from 0. */
-function digitOf(code: number): string {
+export function digitOf(code: number): string {
   let n = 0;
   while (DECIMAL.test(String.fromCodePoint(code - n - 1))) n++;
   return String(n % 10);

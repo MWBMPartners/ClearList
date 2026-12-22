@@ -15,7 +15,7 @@ import { blankLeft, certain, placeholderAll, tokenise, type Tokenised } from "..
 export const PROMPT_VERSION = "inbox-prompts-v4";
 /** The general reading's prompt has its own version, so changing it leaves the readers' stored rows and replies alone. A
  *  stored understanding is reused only while this, the schema, the model and the policy stay the same (understand.ts). */
-export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v1";
+export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v2";
 /** classify: the domain from a minimal text excerpt; a domain: extraction; combined: both in one pass, for a file with no
  *  text (an image or a PDF), so the file is read once, not twice; combined_<domain> (S2-09): both in one pass for a text
  *  the rules couldn't settle but guessed a domain for, with only that domain's fields; change: what a notice about
@@ -121,6 +121,7 @@ ${NO_PERSONAL}
 Fields:
 ${SENSITIVE}
 - helper: the reader that fits the content as a whole, only when one clearly does: booking (a confirmed booking or a ticket), receipt (proof of what was paid), recipe, shopping_list (things to buy, with no prices), invoice (an amount still to pay), link (a web page kept for itself). Otherwise none, which is a normal answer.
+- country: where the content is from. code: its two-letter code, only when something in the content shows it, such as an address, a country's name or a telephone code; never from the language or a currency sign alone. said: the quote that shows it. Both "" when nothing does.
 - subjects: the separate things in the content that a person would keep as separate items, the most important first, at most 5. One thing with many details is one subject. What only surrounds a thing (menus, buttons, adverts, a phone's status bar, legal small print) is neither a subject nor a detail. Empty when you can't tell what the content is about.
 
 For each subject:
@@ -131,15 +132,15 @@ For each subject:
 - summary: one line that says what a person would want to remember.
 - fields: every other detail that belongs to this subject and would be useful to find again, one entry each, in the order of the content. Include all of them, not only the main ones. Never repeat what is in dates, places or links.
   - label: the name printed beside the value, else the short natural word for it; at most 40 characters.
-  - kind and value: money (value as a plain decimal such as 12.50, unit the three-letter currency code, per what one price buys, as printed, else ""), number (value as a plain decimal, unit as printed), flag (value yes or no), date (value as in dates), link (value the address), place (a place or an address), text (anything else, as printed).
+  - kind and value: money (value as a plain decimal such as 12.50, unit the three-letter currency code when the content settles whose money it is, else the sign as printed, per what one price buys, as printed, else ""), number (value as a plain decimal, unit as printed), flag (value yes or no), date (value as in dates), link (value the address), place (a place or an address), text (anything else, as printed).
   - basis: printed when the words are in the content, seen when only the picture shows it, guessed when you conclude it from what you see. Money, numbers, dates and links are never guessed.
   - said: the quote for a printed value, else "".
-- dates: each printed date. role: what the date does for this subject; unknown when it isn't clear. start and end: YYYY-MM-DDTHH:MM, YYYY-MM-DD, YYYY-MM or YYYY, only as exact as printed; when no year is printed, --MM-DD, never a year you worked out. end is "" unless a range is printed. zone: an IANA zone only when a time and its place are printed, else "". repeats: "1 week" and the like only when a repeat is printed, else "". A day given only in relation to today is a text field, not a date.
+- dates: each printed date. role: what the date does for this subject; unknown when it isn't clear. start and end: YYYY-MM-DDTHH:MM, YYYY-MM-DD, YYYY-MM or YYYY, only as exact as printed; when no year is printed, --MM-DD or --MM-DDTHH:MM, never a year you worked out. Read the names of months and days in whatever language they are in. When a date in numbers can be read two ways, give the likelier one; it is checked. end is "" unless a range is printed. zone: an IANA zone only when a time and its place are printed, else "". repeats: "1 week" and the like only when a repeat is printed, else "". A day given only in relation to today is a text field, not a date.
 - places: where it happens (event) or what the picture shows (shows): a name, an address as printed, or both. Never a place you only suppose the picture was taken in.
 - links: each printed web address that belongs to it.
 - missing: up to 6 labels of details that are plainly absent and that a person would need; [] when nothing is. Labels only, never a value.
 - contradictions: up to 4 short lines, only where the content disagrees with itself.
-- actions: what could usefully be offered: save, remind (a date to act before), calendar (something to attend), to_do (something to do), new_list (several things that belong together), ask (it isn't clear enough to act on).`,
+- actions: what could usefully be offered: save, remind (there is a date the person has to do something by, or would be sorry to miss; not every date is one), calendar (something to attend), to_do (something to do), new_list (several things that belong together), ask (it isn't clear enough to act on).`,
 
   combined: `You read one image, document or text a person shared to their ClearList inbox. You decide what it is, then extract it, so that they can review it before anything is filed.
 
