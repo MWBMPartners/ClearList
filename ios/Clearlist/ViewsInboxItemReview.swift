@@ -136,12 +136,7 @@ struct InboxItemSaveCard<Extra: View>: View {
     private var id: String { action.id.uuidString.lowercased() }
     private var payload: InboxItemSave? { try? InboxPayloads.itemSave(action.applyPayload) }
 
-    private var understanding: InboxJSON? {
-        guard let payload else { return nil }
-        let subject = payload.facts["source"]?["subject"]?.int ?? 0
-        let subjects = store.importRow(action.importID)?.understanding?["subjects"]?.array ?? []
-        return subjects.indices.contains(subject) ? subjects[subject] : nil
-    }
+    private var understanding: InboxJSON? { store.importRow(action.importID)?.subject(of: action) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -168,19 +163,11 @@ struct InboxItemSaveCard<Extra: View>: View {
                     Text(problem).appFont(size: 13).foregroundStyle(Color.warningText)
                 }
                 if store.canChoose {
-                    InboxChooserView(action: action, store: store, details: store.importRow(action.importID)?.details,
-                                     ruleNote: nil, working: $working,
-                                     correction: { try InboxItemReview.correction(payload, title: title, note: note, draft: draft) },
-                                     finished: finished) {
-                        Button("Keep for Later") { keep(payload, draft) }
-                            .buttonStyle(.bordered)
-                            .frame(minHeight: 44)
-                            .accessibilityIdentifier("inbox-keep-\(id)")
-                        extra
-                    }
-                } else {
-                    extra
+                    InboxItemPlacesView(action: action, store: store, title: title, working: $working,
+                                        correction: { try InboxItemReview.correction(payload, title: title, note: note, draft: draft) },
+                                        keep: { keep(payload, draft) }, finished: finished)
                 }
+                extra
             } else {
                 Text("This can't be shown by this version of ClearList.")
                     .appFont(size: 13)

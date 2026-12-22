@@ -51,9 +51,13 @@ enum SharedListError: LocalizedError {
     /// A stop with bills stays in its trip (the server's `has_bills`, seams review S3): its bills, claims and
     /// settlements belong to the trip's people. Nothing changed.
     case stopHasBills
+    /// "Kept for later" is the person's own private place (V2 A12).
+    case keptIsPrivate
 
     var errorDescription: String? {
         switch self {
+        case .keptIsPrivate:
+            return "This list is private, so it can't be shared. Move the item to another list first."   // OWNER REVIEW
         case .notAuthenticated:
             return "Sign in with Apple to use shared lists. Open a list and tap the share button to sign in."
         case .notConfigured:
@@ -806,6 +810,7 @@ final class SharedListSyncEngine: ObservableObject {
     /// marks the local model shared, subscribes, and returns an invite.
     @discardableResult
     func shareList(_ list: ClearList, inviteRole: String = "editor") async throws -> ShareInvite {
+        guard !InboxKeptList.isKeptPrivate(list) else { throw SharedListError.keptIsPrivate }
         // Sharing a trip shares the whole tree, from its root (M5 §4.2).
         if list.isTripNode { return try await shareTree(of: list, inviteRole: inviteRole) }
         // Sharing a group shares the group and every list in it (docs/groups/DESIGN.md D38).
@@ -2763,6 +2768,8 @@ final class SharedListSyncEngine: ObservableObject {
         return await leased {
             guard isCurrentOperation, supabase.isAuthenticated else { return }
 
+            await queueUnsentUniversal()
+
             for key in Array(listMetadataJournal.pending.keys) {
                 guard isCurrentOperation else { return }
                 if let listID = UUID(uuidString: key) { await sendListMetadata(listID: listID) }
@@ -2804,6 +2811,31 @@ final class SharedListSyncEngine: ObservableObject {
             guard isCurrentOperation else { return }
             await votes?.flush()
         }
+    }
+
+    /// Item details and a list's purpose written before the server was seen to have their columns (20270101100000) went
+    /// nowhere, and nothing else would send them until the next edit: queued here once the server has them.
+    private func queueUnsentUniversal() async {
+        let lists = sharedListIDs.compactMap { fetchList($0) }
+            .filter { $0.isSharedRemotely && !$0.isSharedViewer && $0.isVisible(in: supabase.accountScope) }
+        let waiting = lists.flatMap { list in list.items.compactMap { item -> (UUID, UUID)? in
+            guard item.factsJSON?.isEmpty == false, let sent = serverFields[item.id], sent.facts == nil else { return nil }
+            return (item.id, list.id)
+        } }
+        let purposes = lists.filter {
+            $0.purpose?.isEmpty == false && listMetadataJournal.acknowledged[$0.id.uuidString]?.purpose?.isEmpty != false
+        }
+        guard !waiting.isEmpty || !purposes.isEmpty else { return }
+        // A pull only names the columns when a row has changed, so they are asked for.
+        if !UniversalColumns.live { await supabase.probeUniversalColumns() }
+        guard UniversalColumns.live, isCurrentOperation else { return }
+        for (itemID, listID) in waiting where !queuedUpsertItemIDs.contains(itemID.uuidString) {
+            guard let item = fetchItem(itemID), ItemFactsWire.shared(item.factsJSON) != nil else { continue }
+            itemJournal.record(itemID: itemID, listID: listID, fields: outgoingFields(item), baseline: serverFields[itemID])
+            enqueueUpsert(itemID)
+        }
+        for list in purposes { listMetadataJournal.record(outgoingMetadata(list), listID: list.id) }
+        persistQueues()
     }
 
     /// Writes the queues now: callers are about to start I/O (or reset state)

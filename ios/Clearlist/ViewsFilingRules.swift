@@ -1,0 +1,167 @@
+//
+//  ViewsFilingRules.swift
+//  Clearlist
+//
+//  Settings ▸ Smart Inbox ▸ Learned Rules, for things of any kind (ClearList V2 A12, UNI-03): where things like this
+//  usually go, the rules the person wrote or accepted, each removable, and a reset. Kept on this device only. Words are
+//  OWNER REVIEW.
+//
+//  Identifiers: `filing-learned-<key>`, `filing-accept-<key>`, `filing-forget-<key>`, `filing-rule-<id>`,
+//  `filing-remove-<id>`, `filing-add`, `filing-words`, `filing-list`, `filing-save`, `filing-reset`.
+//
+
+import SwiftUI
+
+struct FilingRuleSections: View {
+    var store: InboxStore = .shared
+
+    @State private var memory = FilingMemory()
+    @State private var places: [DestinationContainer] = []
+    @State private var adding = false
+    @State private var confirmsReset = false
+
+    private func name(_ destination: Destination) -> String {
+        InboxDestinationText.title(destination, name: places.first { $0.id == destination.id }?.name)
+    }
+
+    var body: some View {
+        let learned = memory.learned(today: InboxLearningStore.today())
+        if !learned.isEmpty {
+            Section {
+                ForEach(learned, id: \.key) { rule in
+                    VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: memory.words(rule)).appFont(size: 17, weight: .semibold)
+                            Text(name(rule.choice)).appFont(size: 15)
+                            Text("Chosen for things like it, in a row: \(rule.count)").sectionNote()
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("filing-learned-\(rule.key)")
+                        HStack {
+                            Button("Make It a Rule") { change { $0.accept(rule) } }
+                                .accessibilityIdentifier("filing-accept-\(rule.key)")
+                            Button("Forget", role: .destructive) { change { $0.forgetLearned(rule.key) } }
+                                .accessibilityIdentifier("filing-forget-\(rule.key)")
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                    }
+                    .padding(.vertical, 4)
+                }
+            } header: {
+                StyleSectionTitle(title: "Where Things Usually Go")
+            }
+            .styledRow()
+        }
+        Section {
+            ForEach(memory.rules) { stored in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Things about \(stored.about)").appFont(size: 17, weight: .semibold)
+                        Text(name(stored.rule.target)).appFont(size: 15)
+                        Text(stored.rule.origin == "written" ? "Written by you" : "Accepted by you").sectionNote()
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("filing-rule-\(stored.id)")
+                    Spacer()
+                    Button(role: .destructive) { change { $0.remove(rule: stored.id) } } label: {
+                        Image(systemName: "trash").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Remove the rule for \(stored.about)")
+                    .accessibilityIdentifier("filing-remove-\(stored.id)")
+                }
+            }
+            Button { adding = true } label: { Label("Add a Rule…", systemImage: "plus").frame(minHeight: 44) }
+                .accessibilityIdentifier("filing-add")
+            if !memory.rules.isEmpty || !memory.meaning.entries.isEmpty {
+                Button("Reset Rules and What Was Learned", role: .destructive) { confirmsReset = true }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("filing-reset")
+                    .confirmationDialog("Reset your rules and what was learned?", isPresented: $confirmsReset,
+                                        titleVisibility: .visible) {
+                        Button("Reset", role: .destructive) { change { $0 = FilingMemory() } }
+                    }
+            }
+        } header: {
+            StyleSectionTitle(title: "Your Rules")
+        } footer: {
+            Text("Kept only on this iPhone. A rule suggests a list first; you still save it yourself.").sectionNote()
+        }
+        .styledRow()
+        .onAppear(perform: reload)
+        .sheet(isPresented: $adding) {
+            FilingRuleSheet(places: places.filter { $0.kind != "group" }) { words, target in
+                change { $0.write(words, target: target) }
+            }
+        }
+    }
+
+    private func reload() {
+        memory = store.filingMemory.memory
+        let loaded = store.places()
+        let kept = InboxKeptList.id(for: loaded.scope).uuidString.lowercased()
+        places = DestinationSuggest.eligible(loaded.containers).filter { $0.id != kept }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private func change(_ body: (inout FilingMemory) -> Void) {
+        store.filingMemory.change(body)
+        reload()
+    }
+}
+
+private struct FilingRuleSheet: View {
+    let places: [DestinationContainer]
+    let save: (String, Destination) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var words = ""
+    @State private var target: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    TextField("For example: tiles", text: $words)
+                        .frame(minHeight: 44)
+                        .accessibilityLabel("Things about")
+                        .accessibilityIdentifier("filing-words")
+                } header: {
+                    StyleSectionTitle(title: "Things About")
+                } footer: {
+                    Text("One word or a short phrase.").sectionNote()
+                }
+                .styledRow()
+                Section {
+                    Picker("Suggest This List", selection: $target) {
+                        Text("Choose…").tag(String?.none)
+                        ForEach(places, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("filing-list")
+                }
+                .styledRow()
+            }
+            .styledList()
+            .navigationTitle("Add a Rule")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let place = places.first(where: { $0.id == target }) {
+                            save(words, Destination(calendar: false, kind: place.kind, id: place.id))
+                        }
+                        dismiss()
+                    }
+                    .disabled(target == nil || ListPurpose.words(words).isEmpty)
+                    .accessibilityIdentifier("filing-save")
+                }
+            }
+        }
+        .appStyled()
+    }
+}

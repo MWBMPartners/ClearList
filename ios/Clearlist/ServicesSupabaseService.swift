@@ -110,6 +110,13 @@ enum SupabaseSyncService {
             // would push stale local snapshots over collaborators' newer edits.
             let key = "clearlist.backup.\(lease.scope).fingerprints"
             var uploaded = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+            // A personal list's details or purpose wait until the server is known to take them.
+            if !UniversalColumns.live, backedUp(lists, scope: manager.accountScope).contains(where: {
+                $0.purpose?.isEmpty == false || $0.items.contains { $0.factsJSON?.isEmpty == false }
+            }) {
+                await manager.probeUniversalColumns()
+                guard (try? manager.validate(lease)) != nil else { return }
+            }
             let snapshots = backupSnapshots(of: lists, scope: manager.accountScope, userID: userID, uploaded: uploaded)
             let before = Set(uploaded.keys.map { $0.lowercased() })
             let landed = await upload(snapshots, uploaded: &uploaded,

@@ -108,3 +108,15 @@ Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 i
 | Screen | iOS | Android (Native Ledger Tint Soft Compact) | Android source |
 |---|---|---|---|
 | Where to Stay sheet: inputs, map, options and preview | not checked | ✓ ✓ ✓ ✓ ✓, light and dark; the map is its drawn stand-in | TripStaySheet.kt, TripStayParts.kt (goldens `feature/trip/src/test/screenshots/trip-stay`) |
+
+## ClearList V2: what a list is for, places and Kept for Later (U4, iOS)
+
+Built from the shared style parts. No screenshot or UI test has been run for these, in any style.
+
+| Screen | iOS | Android |
+|---|---|---|
+| What This List Is For sheet | not checked | see Android's own entry |
+| Ranked places in the item review | not checked | see Android's own entry |
+| Kept for Later: move bar, suggested list card | not checked | see Android's own entry |
+| Show in Another List, parts to share | not checked | see Android's own entry |
+| Where Things Usually Go, Your Rules (Settings) | not checked | see Android's own entry |

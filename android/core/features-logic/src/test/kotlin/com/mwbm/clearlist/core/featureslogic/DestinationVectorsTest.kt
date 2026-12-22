@@ -108,6 +108,7 @@ class DestinationVectorsTest {
             archived = o.flag("archived")!!,
             shared = o.flag("shared") ?: false,
             lastUsed = o["lastUsed"]?.jsonPrimitive?.longOrNull,
+            lastDay = o.text("lastDay"),
         )
 
     internal fun calendar(o: JsonObject) =
