@@ -30,7 +30,7 @@ Phase 1 on iOS works on the simulator: 6 of 6 tab tests pass in all five styles,
 | `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Merged `1d05de674`. 238 checks pass on Swift, and a step marked done can now be reopened. The merged Kotlin side is still to be rerun. No screens or storage yet |
 | `v2/meals` | P6-1 to P6-4 storage, sync and server | Running |
 | `v2/parity` | Random comparison of the Swift and Kotlin rules | Running |
-| (read only) | Security review of the projects and AI gateway backend | Running |
+| (read only) | Security review of the projects and AI gateway backend | Done 22 Dec: nothing critical or high; one medium and five low. Being fixed on `v2/ask-server` (work done before the size and consent checks; approvals usable twice) and `v2/gateway` (imports that would newly fail, identifiers the check misses, an outsider shown as last editor, wrong rollback notes). Real concurrency not tested |
 | `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
 
