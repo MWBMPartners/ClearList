@@ -29,7 +29,10 @@ class GroupPageTest {
     private val removed = mutableListOf<UUID>()
     private val openedLists = mutableListOf<UUID>()
     private var activity = 0
-    private val first = GroupsSamples.pageOwner.lists.first().id
+    private val first =
+        GroupsSamples.pageOwner.lists
+            .first()
+            .id
 
     private fun show(state: GroupPageState) {
         compose.setContent {
