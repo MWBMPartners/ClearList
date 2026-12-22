@@ -183,6 +183,12 @@ extension InboxApplier {
         }
         var written: Written
         switch row.kind {
+        case "item.save":
+            let payload = try InboxPayloads.itemSave(row.applyPayload)
+            written = try writeSavedItem(payload, to: destination.kind == "keep"
+                                         ? InboxKeptList.find(or: context, account: scope) : try target(), in: context)
+        case "item.set_details":
+            written = try writeDetails(try InboxPayloads.setDetails(row.applyPayload), actionID: row.id, scope: scope, in: context)
         case "trip.add_plans":
             var plans = row.plansPayload
             // `event.create` carries no trip; a new one still takes the name and id the action has for it.

@@ -76,6 +76,8 @@ final class ListItem {
     /// What is sent is `ItemFactsWire.shared`. CloudKit: deploy `CD_factsJSON` on `CD_ListItem` to Production before
     /// V2 is on.
     var factsJSON: String? = nil
+    /// An item still being reviewed, on no list: its details stay details until it is filed.
+    @Transient var isDraft = false
 
     // MARK: Plan fields (holiday plan M5; ModelsTrip.swift). Optional with nil defaults, never in `init`, so
     // older builds keep decoding. CloudKit: deploy `CD_startAt`, `CD_endAt`, `CD_durationMinutes`, `CD_dayDate`,

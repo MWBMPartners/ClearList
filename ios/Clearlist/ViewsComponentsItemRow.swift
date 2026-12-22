@@ -21,6 +21,8 @@ struct ItemRow<AssignControl: View>: View {
     var isNewFromCollaborator: Bool = false
     /// Who's getting it; the user's own items are highlighted.
     var assignee: AssignablePerson? = nil
+    /// The details the person chose to see on this list's rows (V2 A12).
+    var detailLine: String? = nil
     /// The "who's getting this" button, beside the checkbox.
     @ViewBuilder var assignControl: AssignControl
     /// Opens the item's link; nil hides the link chip.
@@ -79,6 +81,14 @@ struct ItemRow<AssignControl: View>: View {
                 secondLine(theme, colors.ink)
                     // The name carries the fade; "Crossed out by Sam" stays readable (faded, it was 1.7:1).
                     .opacity(crossedOutText == nil ? fade : 1)
+                if let detailLine {
+                    Text(detailLine)
+                        .appFont(size: 12, weight: .medium)
+                        .foregroundStyle(theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .opacity(fade)
+                        .accessibilityIdentifier("item-details-\(item.name)")
+                }
             }
 
             Spacer(minLength: 6)

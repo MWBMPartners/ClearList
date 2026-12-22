@@ -23,6 +23,8 @@ struct InboxChoiceModel {
     var shape: ShapeResult?
     /// The level set for this type (§15.5).
     var level: String?
+    /// A thing kept as an item may go on a trip without a date of its own.
+    var takesTrips = false
 
     /// Where the picker's calendar switch starts for `start`: off when the person asked to be asked (§15.5).
     func calendarStartsOn(_ start: Destination?) -> Bool { start?.calendar ?? (level != "ask" && calendarAvailable) }
@@ -93,7 +95,43 @@ struct InboxChoiceModel {
         return model
     }
 
+    /// For `item.save`: what the thing means and where its capture was started decide, never a list's name alone.
+    static func makeItem(action: InboxActionRow, places: InboxPlaces, origin: InboxJSON?, learning: DestinationLearningState,
+                         now: Date = Date()) -> InboxChoiceModel {
+        var model = InboxChoiceModel(containers: places.containers)
+        model.takesTrips = true
+        let facts = InboxFacts.read(action.applyPayload["facts"])
+        let title = action.applyPayload["title"]?.string
+        let started = origin.flatMap { origin -> Destination? in
+            guard let kind = origin["kind"]?.string, kind != "item", let id = origin["id"]?.string else { return nil }
+            return Destination(calendar: false, kind: kind, id: id.lowercased())
+        }
+        let ids = Set(DestinationSuggest.eligible(model.containers).filter { $0.kind != "group" }.map(\.id))
+        let profiles = places.lists.compactMap { list -> ListProfile? in
+            let id = list.id.uuidString.lowercased()
+            guard ids.contains(id) else { return nil }
+            let items = list.items.filter { !$0.isDeleted }.sorted { $0.createdAt > $1.createdAt }.prefix(ListPurpose.maxItems)
+                .map { item in
+                    let details = item.details
+                    return PurposeItem(title: item.name, type: details.type, concepts: details.concepts)
+                }
+            return ListPurpose.profile(id: id, name: list.name, purpose: list.purpose, items: items)
+        }
+        let result = DestinationSuggest.suggest(DestinationInput(
+            type: DestinationItemType.notSure.rawValue, title: title, containers: model.containers, learning: learning,
+            today: TripTime.localDate(now, zone: .autoupdatingCurrent),
+            capture: CaptureContext(meaning: CaptureMeaning(facts, title: title), startedIn: started, profiles: profiles,
+                                    account: places.scope)))
+        model.suggestions = result.suggestions.filter { $0.kind != nil && $0.kind != "newTrip" && !$0.calendar }
+        model.preselect = result.preselect && model.suggestions.first == result.suggestions.first
+        return model
+    }
+
     static func make(action: InboxActionRow, store: InboxStore, details: InboxJSON?, now: Date = Date()) -> InboxChoiceModel {
+        if action.kind == "item.save" {
+            return makeItem(action: action, places: store.places(), origin: store.importRow(action.importID)?.origin,
+                            learning: store.learning.state, now: now)
+        }
         let type = store.itemType(of: action)
         return make(action: action, details: details, places: store.places(), type: type, sender: store.sender(of: action),
                     learning: store.learning.state, level: store.levels[type],

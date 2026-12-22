@@ -57,6 +57,9 @@ struct ListDetailView: View {
     // ── UI state ──────────────────────────────────────────────────────
     @State private var isCollectedExpanded = false
     @State private var sortOrder: ItemSortOrder = .category
+    /// What the rows show and how they are sorted by their details; read once the screen appears.
+    @State private var detailChoice = ListDetailChoice()
+    @State private var detailFilter: ListDetailFilter?
     @State private var detailItem: ListItem?
     /// The link open in the in-app browser.
     @State private var linkTarget: LinkTarget?
@@ -126,6 +129,11 @@ struct ListDetailView: View {
     private var ruleActor: ItemActor { syncEngine.itemActor(for: list) }
     /// Press and hold ▸ Delete, swipe, clear: what the rules let this person remove.
     private func canDelete(_ item: ListItem) -> Bool { !isReadOnlyShare && ItemRules.canRemove(ruleActor, list.rules, item.ruleFacts) }
+    /// The kept list is private and is never offered for sharing (V2 A12).
+    private var canBeShared: Bool {
+        !list.isTemplate
+            && !(V2Flags.shell() && InboxKeptList.isKept(list, account: SupabaseManager.shared.currentUserId ?? ""))
+    }
     private var canClearTicked: Bool { !isReadOnlyShare && !list.isTemplate && ItemRules.canClearTicked(ruleActor, list.rules) }
     private var canAddItems: Bool { !list.isSharedRemotely || ItemRules.canAdd(ruleActor, list.rules) }
     private var pendingTickCount: Int { list.isSharedRemotely ? list.items.filter(\.isTickPending).count : 0 }
@@ -695,6 +703,8 @@ struct ListDetailView: View {
             // The frequently-bought-together strip gives way once the user types.
             if addBarHasText { fbtSuggestions = [] }
         }
+        .task(id: list.id) { detailChoice = ListDetailChoice.load(list.id) }
+        .onChange(of: detailChoice) { _, choice in choice.save(list.id) }
         .onChange(of: sortOrder) {
             if sortOrder != .category { editMode = .inactive }
         }
@@ -962,8 +972,24 @@ struct ListDetailView: View {
 
     @ViewBuilder
     private func normalListContent(_ roster: AssignmentRoster, _ filter: PersonFilter) -> some View {
-        let sections = uncheckedSections(filter)
-        let collected = checkedItems(filter)
+        let narrowed = V2Flags.shell() ? detailFilter : nil
+        let sorted = V2Flags.shell() ? detailChoice.sort : nil
+        let sections = uncheckedSections(filter).compactMap { group in
+            let items = ListDetails.filtered(group.items, narrowed)
+            return items.isEmpty ? nil : (category: group.category, items: items)
+        }
+        let collected = ListDetails.filtered(checkedItems(filter), narrowed)
+        if narrowed != nil {
+            Button { detailFilter = nil } label: {
+                Label("Some items are hidden. Show All", systemImage: "line.3.horizontal.decrease.circle")
+                    .appFont(size: 14, weight: .medium)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .accessibilityIdentifier("list-details-showing-some")
+        }
         if sections.isEmpty && collected.isEmpty && filter != .everyone {
             Text(filter == .nobody ? "Everything is someone's." : "Nothing here yet. Items added now go to them.")
                 .font(.app(.subheadline))
@@ -976,7 +1002,20 @@ struct ListDetailView: View {
         // ── Active sections, grouped by aisle ────────────────────
         // Each title is the section's first row, not a header: plain-list
         // headers stick and blur over the rows.
-        ForEach(sections, id: \.category) { group in
+        // By a detail, the aisles give way to one order, so similar items line up.
+        if let sorted {
+            ForEach(ListDetails.runs(sections.flatMap(\.items), sort: sorted, descending: detailChoice.descending)) { run in
+                Section {
+                    StyleSectionTitle(title: run.title)
+                        .modifier(DetailTitleChrome())
+                    ForEach(Array(run.items.enumerated()), id: \.element.id) { index, item in
+                        itemRow(item, roster, position: RowPosition(index: index, count: run.items.count))
+                    }
+                }
+                .listSectionSeparator(.hidden)
+            }
+        }
+        ForEach(sorted == nil ? sections : [], id: \.category) { group in
             let renderedIDs = group.items.map(\.id)
             Section {
                 CategorySectionHeader(category: group.category, count: group.items.filter { !$0.isCrossedOut }.count)
@@ -1035,6 +1074,7 @@ struct ListDetailView: View {
                 isShared: list.isSharedRemotely,
                 isNewFromCollaborator: syncEngine.recentlyChangedItemIDs.contains(item.id),
                 assignee: assignee,
+                detailLine: V2Flags.shell() ? ListDetails.rowLine(item, detailChoice.rows) : nil,
                 assignControl: {
                     if roster.showsControls && !item.isChecked && !item.isCrossedOut {
                         Menu {
@@ -1190,7 +1230,7 @@ struct ListDetailView: View {
                 .foregroundStyle(accent)
             }
         } else {
-            if !list.isTemplate {
+            if canBeShared {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showShareListSheet = true } label: {
                         Label(list.isSharedRemotely ? "Sharing" : "Share",
@@ -1221,7 +1261,7 @@ struct ListDetailView: View {
                 .font(.app(size: 15, weight: .semibold))
                 .frame(minWidth: 44, minHeight: 44)
             } else {
-                if !list.isTemplate {
+                if canBeShared {
                     Button { showShareListSheet = true } label: { railIcon(shareIcon(theme)) }
                         .buttonStyle(.plain)
                         .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
@@ -1269,7 +1309,7 @@ struct ListDetailView: View {
                 }
                 .font(.app(size: 17, weight: .semibold))
             } else {
-                if !list.isTemplate {
+                if canBeShared {
                     Button {
                         showShareListSheet = true
                     } label: {
@@ -1295,6 +1335,10 @@ struct ListDetailView: View {
                     Label("Sort By", systemImage: "arrow.up.arrow.down")
                 }
                 .pickerStyle(.menu)
+
+                if V2Flags.shell() && ListDetails.offered(list.items) {
+                    ListDetailsMenu(items: list.items, choice: $detailChoice, filter: $detailFilter)
+                }
 
                 if sortOrder == .category && !isReadOnlyShare {
                     Button {

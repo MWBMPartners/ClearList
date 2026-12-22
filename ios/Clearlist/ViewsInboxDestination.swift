@@ -96,6 +96,12 @@ struct InboxChooserView<Extra: View>: View {
 
     @ViewBuilder
     private func header(_ model: InboxChoiceModel) -> some View {
+        // A thing of any kind says what it is in its own details.
+        if action.kind == "item.save" { EmptyView() } else { typeHeader(model) }
+    }
+
+    @ViewBuilder
+    private func typeHeader(_ model: InboxChoiceModel) -> some View {
         Text(InboxDestinationText.typeLabel(model.details?.type ?? store.itemType(of: action), subtype: model.details?.subtype))
             .appFont(size: 15, weight: .semibold)
             .accessibilityIdentifier("inbox-type-\(id)")
@@ -222,7 +228,7 @@ struct InboxDestinationPicker: View {
     }
 
     private var eligible: [DestinationContainer] {
-        DestinationSuggest.eligible(model.containers).filter { model.dated || $0.kind != "trip" }
+        DestinationSuggest.eligible(model.containers).filter { model.dated || model.takesTrips || $0.kind != "trip" }
     }
 
     private func matching(_ kind: String) -> [DestinationContainer] {

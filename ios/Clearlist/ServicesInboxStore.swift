@@ -425,6 +425,8 @@ final class InboxStore {
         if var row = reply.import {
             if row.details == nil { row.details = imports[row.id]?.details }
             if row.booking == nil { row.booking = imports[row.id]?.booking }
+            if row.understanding == nil { row.understanding = imports[row.id]?.understanding }
+            if row.origin == nil { row.origin = imports[row.id]?.origin }
             imports[row.id] = row
         }
         if let unresolved = reply.unresolved { serverUnresolved = unresolved }
@@ -512,7 +514,7 @@ final class InboxStore {
         guard inFlight.insert(action.id).inserted else { return .done(calendar: []) }
         defer { inFlight.remove(action.id) }
         // The device's own targets are checked first, so nothing is claimed for one that can't take the item.
-        if destination.kind != nil, destination.kind != "newTrip",
+        if destination.kind != nil, !["newTrip", "keep", "item"].contains(destination.kind),
            case .unavailable(let reason) = places(scope: account).target(destination, inGroup: inGroup) {
             return .refused(InboxDestinationText.askedAgain(reason))
         }
@@ -556,7 +558,8 @@ final class InboxStore {
                 break
             }
             if case .applied(let created, _, _, _) = result.outcome, created > 0 { noteFiled(id) }
-            if !destination.calendar { learn(row, destination, scope: account) }
+            // What fits nowhere teaches nothing, and an item's details say nothing about where things go.
+            if !destination.calendar && !row.kind.hasPrefix("item.") { learn(row, destination, scope: account) }
         }
         let drafts = destination.calendar ? calendarDrafts(for: actions[id] ?? row) : []
         return finishChoice(scope: account, .done(calendar: drafts))
@@ -729,9 +732,14 @@ final class InboxStore {
     // MARK: Just filed (V2 G8)
 
     private static let addingKinds: Set<String> = ["trip.add_plans", "receipt.create", "recipe.create", "list.add_link",
-                                                  "list.add_items", "expense.create", "bill.draft_split"]
+                                                  "list.add_items", "expense.create", "bill.draft_split",
+                                                  "item.save", "item.set_details"]
+
+    /// The row an action came with.
+    func importRow(_ id: UUID) -> InboxImportRow? { imports[id] }
 
     /// Says where an item went, once its records are here. Only with ClearList V2 on.
+
     private func noteFiled(_ id: UUID) {
         guard destinationsOn(), var action = actions[id], Self.addingKinds.contains(action.kind) else { return }
         // Filed here even while the server hasn't heard yet.

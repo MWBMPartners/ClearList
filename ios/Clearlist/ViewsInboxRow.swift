@@ -36,6 +36,14 @@ enum InboxDestination {
     static func resolve(_ action: InboxActionRow, in context: ModelContext) -> InboxDestination? {
         guard action.state == "applied" else { return nil }
         let ids = action.payload["new_ids"]
+        // A thing of any kind opens at the list its item is on.
+        if action.kind == "item.save" || action.kind == "item.set_details" {
+            let target = action.kind == "item.save" ? ids?["item"] : action.payload["target"]?["item"]
+            guard let id = target?.string.flatMap({ UUID(uuidString: $0) }),
+                  let list = (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })))?.first?.list
+            else { return nil }
+            return .list(list.treeRootID)
+        }
         func uuid(_ json: InboxJSON?) -> UUID? { json?.string.flatMap { UUID(uuidString: $0) } }
         func item(_ id: UUID) -> ListItem? {
             (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })))?.first
@@ -216,9 +224,28 @@ struct InboxRowView: View {
                 .appFont(size: 13)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("inbox-saved-later-\(action.id.uuidString.lowercased())")
+        } else if action.kind.hasPrefix("item.") && action.state == "dismissed" {
+            // Nothing is shown for what was turned down.
+            EmptyView()
+        } else if action.kind == "item.save" && action.state == "proposed" {
+            InboxItemSaveCard(action: action, store: store, working: $working, finished: { finish($0, of: action.id) }) {
+                dismissButton(action)
+            }
+        } else if action.kind == "item.set_details" && action.state == "proposed" {
+            InboxSetDetailsCard(action: action, store: store, working: $working, finished: { finish($0, of: action.id) }) {
+                dismissButton(action)
+            }
         } else {
             proposalCard(action)
         }
+    }
+
+    private func dismissButton(_ action: InboxActionRow) -> some View {
+        Button("Dismiss") { Task { await decide(action, .dismiss) } }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
+            .disabled(working)
+            .accessibilityIdentifier("inbox-dismiss-\(action.id.uuidString.lowercased())")
     }
 
     /// An expense and a draft split of one receipt, shown as one choice: "Just Me" or "Split It" (CONTRACT section 8).
@@ -383,6 +410,8 @@ struct InboxRowView: View {
         case "expense.create": return "creditcard"
         case "bill.draft_split": return "person.2"
         case "list.add_items": return "cart"
+        case "item.save": return "square.and.arrow.down"
+        case "item.set_details": return "list.bullet.rectangle"
         default: return "tray"
         }
     }
