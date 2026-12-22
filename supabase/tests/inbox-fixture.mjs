@@ -749,3 +749,21 @@ CLIENT_RPCS.push(...DESTINATIONS_CLIENT_RPCS);
 SERVICE_RPCS.push(...DESTINATIONS_SERVICE_RPCS);
 TRIGGER_FUNCTIONS.push(...DESTINATIONS_TRIGGER_FUNCTIONS);
 FLAGS.push(DESTINATIONS_FLAG);
+
+// ── V2 UNI: any kind of capture (20270101100000_universal_items) ───────────────────────────────────────────────────
+
+export const UNIVERSAL_VERSION = "20270101100000";
+/** Service-only, RLS on, the restrictive policy: the owner reads it through inbox_state_v2. */
+export const UNIVERSAL_TABLES = ["inbox_understandings"];
+/** The worker's (EXECUTE to service_role only). */
+export const UNIVERSAL_SERVICE_RPCS = ["inbox_worker_understood(uuid,uuid,jsonb)", "inbox_worker_understand(uuid,uuid,jsonb,jsonb)"];
+/** Empties the reading when an import's body goes (EXECUTE to nobody). */
+export const UNIVERSAL_TRIGGER_FUNCTIONS = ["inbox_understandings_minimise()"];
+/** The whole page, item.save included (EXECUTE to nobody). */
+export const UNIVERSAL_INTERNAL = ["clearlist_inbox_state_all(text,integer)"];
+/** Its switch, seeded 'off'. */
+export const UNIVERSAL_FLAG = "universal";
+INBOX_TABLES.push(...UNIVERSAL_TABLES);
+SERVICE_RPCS.push(...UNIVERSAL_SERVICE_RPCS);
+TRIGGER_FUNCTIONS.push(...UNIVERSAL_TRIGGER_FUNCTIONS);
+FLAGS.push(UNIVERSAL_FLAG);
