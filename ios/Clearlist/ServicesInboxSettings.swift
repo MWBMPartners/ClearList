@@ -79,6 +79,22 @@ struct InboxSettingsAPI {
 
     func revokeConsent() async throws -> InboxSettings { try await settings("inbox_revoke_consent", [:]) }
 
+    /// Whether learned rules may file by themselves (API_CONTRACT §15.8); nil from a server that can't stop just those.
+    func learnedFiling() async throws -> Bool? { try await learned("inbox_learned_filing", [:]) }
+
+    func setLearnedFiling(_ on: Bool) async throws -> Bool? { try await learned("inbox_set_learned_filing", ["p_on": on]) }
+
+    private func learned(_ name: String, _ body: [String: Any]) async throws -> Bool? {
+        let reply: (status: Int, data: Data)
+        do { reply = try await send("/rest/v1/rpc/\(name)", body) }
+        catch { throw InboxAPIError.from(thrown: error) }
+        if reply.status == 404, BillWire.errorCode(reply.data) == "PGRST202" { return nil }
+        guard (200..<300).contains(reply.status) else { throw InboxAPIError.from(status: reply.status, data: reply.data) }
+        guard let on = ((try? JSONSerialization.jsonObject(with: reply.data)) as? [String: Any])?["learned_filing"] as? Bool
+        else { throw InboxAPIError.malformed }
+        return on
+    }
+
     /// A signed link to the import's retained original, good for about a minute.
     func originalLink(importID: UUID) async throws -> URL {
         let reply: (status: Int, data: Data)
@@ -96,6 +112,8 @@ struct InboxSettingsAPI {
 @MainActor @Observable
 final class InboxSettingsModel {
     private(set) var settings = InboxSettings()
+    /// Whether learned rules may file; nil until read, and where the server can't stop just those.
+    private(set) var learnedFiling: Bool?
     private(set) var isLoaded = false
     private(set) var isSaving = false
     /// A plain sentence for the last failure, or nil.
@@ -114,6 +132,17 @@ final class InboxSettingsModel {
         do { adopt(try await api.get()) }
         catch { fail("ClearList couldn't read your Smart Inbox settings.") }
     }
+
+    /// `load`, with the learned rules' own switch. Read first, so that a failure never shows the wrong switch.
+    func loadWithLearned() async {
+        do {
+            let learned = try await api.learnedFiling()
+            adopt(try await api.get())
+            learnedFiling = learned
+        } catch { fail("ClearList couldn't read your Smart Inbox settings.") }
+    }
+
+    func setLearnedFiling(_ on: Bool) async { await run { self.learnedFiling = try await self.api.setLearnedFiling(on) } }
 
     /// The first switch-on: records consent to the current policy, then turns smart filing on.
     func agreeAndEnable() async {

@@ -471,8 +471,13 @@ struct ListDetailView: View {
 
             // Budget banner — tappable, inline edit via alert
             if list.budget != nil || list.estimatedTotal != nil {
-                budgetBanner
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                VStack(spacing: 0) {
+                    budgetBanner
+                    if V2Flags.isShellOn(stored: v2Shell) && list.budget != nil && list.listType == .grocery && !list.isTemplate {
+                        budgetInsightsButton
+                    }
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             if let shoppers = syncEngine.shoppersByList[list.id], !shoppers.isEmpty {
@@ -832,6 +837,25 @@ struct ListDetailView: View {
         }
         .buttonStyle(.plain)
         .disabled(isReadOnlyShare)
+    }
+
+    /// V2: the budget card leads to Insights' spending view, as the More menu does (receipts carry no list, so it is all
+    /// grocery spending).
+    private var budgetInsightsButton: some View {
+        Button { showInsights = true } label: {
+            HStack(spacing: 4) {
+                Text("View insights")   // OWNER REVIEW
+                Image(systemName: "chevron.right").appFont(size: 11)
+            }
+            .appFont(size: 13, weight: .semibold)
+            .foregroundStyle(Theme.current.accent)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+            .padding(.horizontal, 16)
+            .background(Color(hex: list.budgetStatusColor).opacity(0.05))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("budget-view-insights")
     }
 
     // MARK: Template Banner

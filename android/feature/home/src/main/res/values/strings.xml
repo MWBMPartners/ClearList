@@ -267,6 +267,15 @@
     <string name="dashboard_kind_low_stock">Running Low</string>
     <!-- UtilitiesHomeCardText.swift:61 -->
     <string name="dashboard_why_low_stock">You usually tick this off at a steady interval, and it\'s been at least that long. ClearList can\'t see what you have at home.</string>
+    <!-- Cook it again (ClearList V2 G3; iOS UtilitiesHomeCardText.swift). -->
+    <!-- UtilitiesHomeCardText.swift:48 -->
+    <string name="dashboard_kind_cook_again">Cook It Again</string>
+    <!-- UtilitiesHomeCardText.swift:75 -->
+    <string name="dashboard_why_cook_again">You cooked this a while ago and haven\'t planned it since.</string>
+    <!-- UtilitiesHomeCardText.swift:116 -->
+    <string name="dashboard_cook_again">Cook %1$s again?</string>
+    <!-- UtilitiesHomeCardText.swift:143 -->
+    <string name="dashboard_last_cooked">Last cooked %1$s</string>
     <!-- UtilitiesHomeCardText.swift:87 -->
     <string name="dashboard_overlaps">%1$s overlaps %2$s</string>
     <!-- UtilitiesHomeCardText.swift:88 -->

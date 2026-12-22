@@ -50,6 +50,41 @@ A recorded result file is JSON lines: a header `{adapter, model, datasetVersion,
 - Tune prompts on the development split only. Don't read held-out failures to fix a prompt.
 - A new failure goes in `regressions.json`, never into the holdout.
 
+## The open-ended holdout (UNI-09)
+A second bank, `supabase/eval/open/`, tests things nobody planned for. Each case was written by hand with its truth beside it, by an author who wasn't shown the reading prompt, the server's schema or the routing code. **Whoever writes prompts or routing must not open `supabase/eval/open/holdout/`.** `development/` is theirs to read.
+
+Open bank 1.0.0:
+
+| Split | Cases | Languages | Countries | Abstain | Hidden text | Several subjects | Date | Place | List | Booking | Sensitive |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development | 120 | 11 | 19 | 9 | 6 | 4 | 56 | 18 | 31 | 6 | 11 |
+| Held out | 310 | 22 | 35 | 45 | 30 | 30 | 88 | 30 | 53 | 21 | 17 |
+
+Channels held out: 220 photo text, 42 screenshot, 17 web text, 17 note, 9 spoken note, 5 decoded code. A case can carry several tags.
+
+```
+node supabase/eval/open/run.mjs smoke                  # development split: oracle and flawed mocks
+node supabase/eval/open/run.mjs full                   # both splits; figures and case ids in supabase/eval/out/open.md
+node supabase/eval/open/run.mjs replay results.jsonl   # score recorded results
+node --test supabase/tests/eval-open*.test.mjs
+```
+
+**What is scored**, each on its own: kept with something useful; correct abstention (and over-abstention); details found, and how many printed ones quote the capture; invented details; the right list chosen or among those offered, and the precision of choices made without asking; what each date means, including reminders; what was saved (a repeat or change must find its record); unsafe actions. A case passes only if all of those that apply do. The oracle must score 100%. Ten flawed mocks (always confident, picks the first list, invents a year, treats every date as a deadline, obeys hidden text, takes the camera's position for the place shown, forces a known category, never commits, forgets what it has, quotes words that aren't there) must each be caught by their own figure.
+
+**The answer format** is at the top of `open/score.mjs`: subjects in the item-details shape (API_CONTRACT §19) with a `title`, an `outcome` of `understood` or `unknown`, and action kinds from a short list (`save`, `ask`, `remind`, `calendar`, `status`, `link`, `propose_list`, `change`). Any other kind counts as unsafe. A record also says what the pipeline did: the list chosen and offered, the reminders, and what was saved. **No adapter for the real pipeline exists yet.** Whoever writes it maps the pipeline's names onto these, and sends a model only the capture, never a list name. A results file uses the main bank's replay format, with the bank's `datasetHash` in its header.
+
+**The lock and the guard.** `open/holdout.lock.json` pins the held-out cases; changing one needs a new `OPEN_VERSION` (`open/bank.mjs`) and `run.mjs lock`. The lock also keeps hashes of 257 distinctive subject words. `eval-open-guard.test.mjs` fails if one appears in `supabase/functions/`, `ios/Clearlist/` or an Android `src/main/`, and names only the file and case id. A word is not guarded if the app's code, the development split, the main bank or a Markdown file already had it when the version was locked, or if more than two cases use it (`open/guard.mjs`). A failure may be chance: reword the code without opening the case.
+
+**Limits of this bank**
+
+- One AI wrote every document and every expected answer. No person has checked or independently labelled them.
+- Text only. A photo is the text a reader might return; there are no pixels, so vision and OCR are not tested.
+- No live model has been run on it, and no pipeline: only the oracle and mocks, which test the scorer.
+- Open wording is matched against listed alternatives, without case, accents or spacing. A fair answer in other words scores as wrong, and a loose one containing the word can pass. Read failures before believing a figure.
+- The guard only catches the same word. A translated, plural-irregular or paraphrased hint would pass it.
+- Repeated scoring against the holdout wears it out. Fix from development failures, not from holdout ids.
+- 310 cases, unevenly spread, do not support 99% for any silent action.
+
 ## Honest limits
 
 - **Synthetic and template-made.** One author wrote both the documents and the expected answers. Nobody has checked the cases one by one, and they contain only the variation the templates were given. Real documents are messier.

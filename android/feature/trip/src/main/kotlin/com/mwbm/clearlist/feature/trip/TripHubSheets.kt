@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -182,20 +183,30 @@ internal fun HubField(
     label: String,
     tag: String,
     keyboard: KeyboardType,
+    /** What is wrong with what was typed, under the field. */
+    warning: String? = null,
+    /** What the field is, above it once it holds something and its prompt has gone. */
+    caption: String? = null,
 ) {
     val colors = ClearlistTheme.colors
     FormRow(position) {
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) BasicText(prompt, style = formBody(formSecondaryText()))
-            BasicTextField(
-                value = value,
-                onValueChange = onChange,
-                singleLine = true,
-                textStyle = formBody(colors.text),
-                cursorBrush = SolidColor(colors.accent),
-                keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-                modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = label },
-            )
+        Column(Modifier.weight(1f)) {
+            caption?.takeIf { value.isNotEmpty() }?.let {
+                BasicText(it, Modifier.clearAndSetSemantics {}, style = appText(13f, formSecondaryText()))
+            }
+            Box {
+                if (value.isEmpty()) BasicText(prompt, style = formBody(formSecondaryText()))
+                BasicTextField(
+                    value = value,
+                    onValueChange = onChange,
+                    singleLine = true,
+                    textStyle = formBody(colors.text),
+                    cursorBrush = SolidColor(colors.accent),
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+                    modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = label },
+                )
+            }
+            warning?.let { BasicText(it, style = appText(13f, WarningText.color())) }
         }
     }
 }

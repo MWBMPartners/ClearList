@@ -28,8 +28,12 @@ final class StyleStore {
     var style: AppStyle {
         didSet {
             guard style != oldValue else { return }
-            UserDefaults.standard.set(style.rawValue, forKey: Self.defaultsKey)
             Theme.applyChrome()
+            #if DEBUG && canImport(UIKit)
+            // The screenshot tour changes looks in place and saves none of them.
+            if StyleTour.isOn { return }
+            #endif
+            UserDefaults.standard.set(style.rawValue, forKey: Self.defaultsKey)
             Self.mirrorToWidgets()
         }
     }

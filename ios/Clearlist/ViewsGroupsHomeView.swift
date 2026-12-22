@@ -5,7 +5,9 @@
 //  V2's Groups tab (BRIEF §2.4): the account's groups, each with its people, lists and what is left. A group opens its
 //  existing page (docs/groups/DESIGN.md §5.3 3). Projects that are in no group are listed below them (ClearList V2 A5).
 //
-//  Identifiers: `groups-home`, `groups-row-<name>`, `groups-new`, `groups-new-project`,
+//  A row's "more" button and long press change the group (`ViewsGroupActions.swift`).
+//
+//  Identifiers: `groups-home`, `groups-row-<name>`, `groups-menu-<name>`, `groups-new`, `groups-new-project`,
 //  `groups-project-<name>`. Words are OWNER REVIEW.
 //
 
@@ -23,6 +25,7 @@ struct GroupsHomeView: View {
     @State private var path: [ShellRoute] = []
     @State private var showNewGroup = false
     @State private var showNewProject = false
+    @State private var groupAction: GroupActionRequest?
 
     /// Projects on their own: one in a group shows on that group's page.
     private func projects(besides groups: [ClearList]) -> [ClearList] {
@@ -87,6 +90,7 @@ struct GroupsHomeView: View {
                 }
             }
         }
+        .modifier(GroupActionPrompts(request: $groupAction))
         .sheet(isPresented: $showNewGroup) { NewGroupSheet { open($0) } }
         .sheet(isPresented: $showNewProject) { ProjectSheet { project, _ in open(project) } }
     }
@@ -135,34 +139,51 @@ struct GroupsHomeView: View {
         let left = lists.reduce(0) { $0 + max(0, $1.countedCount - $1.checkedCount) }
         let people = engine.members(of: group.id).compactMap(\.displayName)
         let summary = "\(GroupTree.countText(lists.count)) · \(left) left"
-        return Button { open(group) } label: {
-            HStack(spacing: 12) {
-                Text(group.emoji).appFont(size: 26).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(group.name).appFont(size: 17, weight: .semibold).foregroundStyle(theme.text).lineLimit(2)
-                    Text(summary).appFont(size: 13).foregroundStyle(theme.textSecondary)
-                    if !lists.isEmpty {
-                        Text(lists.prefix(3).map(\.name).joined(separator: ", "))
-                            .appFont(size: 13).foregroundStyle(theme.textTertiary).lineLimit(1)
+        let perform: (GroupActionRules.Action) -> Void = { groupAction = GroupActionRequest(group: group, action: $0) }
+        return HStack(spacing: 0) {
+            Button { open(group) } label: {
+                HStack(spacing: 12) {
+                    Text(group.emoji).appFont(size: 26).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Circle().fill(theme.listBaseColor(group.accentColorHex)).frame(width: 10, height: 10)
+                                .accessibilityHidden(true)
+                            Text(group.name).appFont(size: 17, weight: .semibold).foregroundStyle(theme.text).lineLimit(2)
+                        }
+                        Text(summary).appFont(size: 13).foregroundStyle(theme.textSecondary)
+                        if !lists.isEmpty {
+                            Text(lists.prefix(3).map(\.name).joined(separator: ", "))
+                                .appFont(size: 13).foregroundStyle(theme.textTertiary).lineLimit(1)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 6)
+                    if group.isSharedRemotely {
+                        Label("\(max(people.count, 1))", systemImage: "person.2")
+                            .appFont(size: 13)
+                            .foregroundStyle(theme.textSecondary)
+                            .accessibilityLabel(people.count == 1 ? "1 person" : "\(max(people.count, 1)) people")
                     }
                 }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 6)
-                if group.isSharedRemotely {
-                    Label("\(max(people.count, 1))", systemImage: "person.2")
-                        .appFont(size: 13)
-                        .foregroundStyle(theme.textSecondary)
-                        .accessibilityLabel(people.count == 1 ? "1 person" : "\(max(people.count, 1)) people")
-                }
-                Image(systemName: "chevron.right").appFont(size: 12).foregroundStyle(theme.textTertiary).accessibilityHidden(true)
+                .padding(.vertical, 14)
+                .padding(.leading, 14)
+                .contentShape(Rectangle())
             }
-            .padding(14)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("groups-row-\(group.name)")
+            Menu { GroupActionButtons(group: group, perform: perform) } label: {
+                Image(systemName: "ellipsis")
+                    .appFont(size: 15, weight: .semibold)
+                    .foregroundStyle(theme.textTertiary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("More for \(group.name)")
+            .accessibilityIdentifier("groups-menu-\(group.name)")
         }
-        .buttonStyle(.plain)
         .styledCard()
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("groups-row-\(group.name)")
+        .contextMenu { GroupActionButtons(group: group, perform: perform) }
     }
 
     private func projectRow(_ project: ClearList, _ theme: Theme) -> some View {

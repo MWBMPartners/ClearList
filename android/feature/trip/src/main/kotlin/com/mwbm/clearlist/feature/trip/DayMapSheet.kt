@@ -107,6 +107,8 @@ internal fun interface DayMapRenderer {
         focus: DayMapFocus?,
         onSelect: (String) -> Unit,
         modifier: Modifier,
+        /** Whether the pins are joined in order. Where to stay's map draws no lines. */
+        route: Boolean,
     )
 }
 
@@ -317,19 +319,21 @@ private fun DayMapContent(
 
 /** The map (`day-map-view`): the renderer's, with the attribution always over its bottom start (`day-map-attribution`). */
 @Composable
-private fun DayMapSurface(
+internal fun DayMapSurface(
     pins: List<DayMapPin>,
     selected: String?,
     accent: Color,
     focus: DayMapFocus?,
     onSelect: (String) -> Unit,
     modifier: Modifier,
+    route: Boolean = true,
+    description: String = pluralStringResource(R.plurals.day_map_description, pins.size, pins.size),
+    tag: String = "day-map-view",
 ) {
     val colors = ClearlistTheme.colors
     val opener = LocalDayMapOpener.current ?: rememberDayMapOpener()
-    val description = pluralStringResource(R.plurals.day_map_description, pins.size, pins.size)
-    Box(modifier.testTag("day-map-view").semantics { contentDescription = description }) {
-        LocalDayMapRenderer.current.Render(pins, selected, accent, focus, onSelect, Modifier.fillMaxSize())
+    Box(modifier.testTag(tag).semantics { contentDescription = description }) {
+        LocalDayMapRenderer.current.Render(pins, selected, accent, focus, onSelect, Modifier.fillMaxSize(), route)
         BasicText(
             stringResource(R.string.day_map_attribution),
             Modifier

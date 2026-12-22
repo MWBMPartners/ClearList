@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Ask ClearList": iOS's "bubble.left.and.text.bubble.right" as the design system's ic_sym_forum, placed as the other shortcut glyphs are. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.05625"
+        android:scaleY="0.05625"
+        android:translateX="27"
+        android:translateY="27">
+        <path
+            android:fillColor="#FF007AFF"
+            android:pathData="M 850.33 837 q -5.33 0 -10.83 -2 t -10.5 -7 L 721 720 H 300 q -24.75 0 -42.37 -17.63 Q 240 684.75 240 660 v -80 h 440 q 24.75 0 42.38 -17.63 Q 740 544.75 740 520 v -280 h 80 q 24.75 0 42.38 17.62 Q 880 275.25 880 300 v 507 q 0 14 -9.5 22 t -20.17 8 Z M 140 535 l 75 -75 h 405 v -320 H 140 v 395 Z m -30.33 103 Q 99 638 89.5 630 q -9.5 -8 -9.5 -22 v -468 q 0 -24.75 17.63 -42.38 Q 115.25 80 140 80 h 480 q 24.75 0 42.38 17.62 Q 680 115.25 680 140 v 320 q 0 24.75 -17.62 42.37 Q 644.75 520 620 520 H 240 L 131 629 q -5 5 -10.5 7 t -10.83 2 Z M 140 460 v -320 320 Z" />
+    </group>
+</vector>

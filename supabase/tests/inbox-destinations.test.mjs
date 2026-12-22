@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { catalog, DESTINATIONS_CLIENT_RPCS, DESTINATIONS_FLAG, DESTINATIONS_GATE, DESTINATIONS_INTERNAL, DESTINATIONS_SERVICE_RPCS, DESTINATIONS_TABLES,
-  DESTINATIONS_TRIGGER_FUNCTIONS, DESTINATIONS_VERSION, editor, L, P, pending, R, S1, tripAiFixture } from "./inbox-fixture.mjs";
+  DESTINATIONS_TRIGGER_FUNCTIONS, DESTINATIONS_VERSION, editor, L, P, pending, R, REVIEWED_VERSION, S1, tripAiFixture } from "./inbox-fixture.mjs";
 import { hotelLd, ITEMS, propose, rpc, transcript } from "./inbox-v1-wire.mjs";
 import { flightLd, other, owner, pageWith, workerFixture } from "./inbox-worker-harness.mjs";
 import { patch } from "./schema-fixture.mjs";
@@ -50,7 +50,7 @@ const sharedList = async (w, owned, member, layout = null) => {
 // ---------------------------------------------------------------- the migration
 
 test("the migration only adds and replaces three functions in place; its tables are service-only and its helpers run for nobody", async () => {
-  const before = await tripAiFixture({ skip: [DESTINATIONS_VERSION] });
+  const before = await tripAiFixture({ skip: [DESTINATIONS_VERSION, REVIEWED_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];

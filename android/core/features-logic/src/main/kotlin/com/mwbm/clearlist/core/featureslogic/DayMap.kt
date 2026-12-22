@@ -34,6 +34,8 @@ public data class DayMapPin(
     val start: Long?,
     val checked: Boolean,
     val modeIn: TravelMode,
+    /** A place to stay, drawn as a bed (Where to stay's map). */
+    val stay: Boolean = false,
 )
 
 /** What the selected pin's card says first: "Next plan" or "Plan n of total" (resolved to words in the screen). */
@@ -183,7 +185,7 @@ public object DayMapGeoJson {
 
     private fun number(value: Double): String = String.format(Locale.ROOT, "%.6f", value)
 
-    /** A FeatureCollection of Points, one per pin, with properties `id`, `number`, `selected` and `checked`. */
+    /** A FeatureCollection of Points, one per pin, with properties `id`, `number`, `selected`, `checked` and, for a bed, `stay`. */
     public fun pins(
         pins: List<DayMapPin>,
         selected: String?,
@@ -191,7 +193,7 @@ public object DayMapGeoJson {
         val features =
             pins.joinToString(",") { pin ->
                 """{"type":"Feature","properties":{"id":${JsonPrimitive(pin.id)},"number":${pin.number},""" +
-                    """"selected":${pin.id == selected},"checked":${pin.checked}},""" +
+                    """"selected":${pin.id == selected},"checked":${pin.checked}${if (pin.stay) ",\"stay\":true" else ""}},""" +
                     """"geometry":{"type":"Point","coordinates":[${number(pin.point.lng)},${number(pin.point.lat)}]}}"""
             }
         return """{"type":"FeatureCollection","features":[$features]}"""

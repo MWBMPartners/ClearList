@@ -50,7 +50,9 @@ class StayVectorsTest {
                 is StayDraft.Reading.Draft -> reading.draft
             }
         val trip = o.obj("trip")?.let(::trip) ?: return json("reading" to "draft", "text" to read.text)
-        val setup = read.setup(trip, o.objects("estimates").map(::leg))
+        // `ownEstimates`: the draft's own guesses, not ones the case gives.
+        val own = o["ownEstimates"]?.jsonPrimitive?.booleanOrNull == true
+        val setup = read.setup(trip, if (own) read.estimates(trip) else o.objects("estimates").map(::leg))
         val choice = o["choose"]?.jsonPrimitive?.intOrNull
         val option =
             StayPlanner
@@ -123,15 +125,29 @@ class StayVectorsTest {
                         "visitMinutes" to it.visitMinutes,
                         "priority" to it.priority,
                         "fixedDay" to it.fixedDay,
+                        "opens" to it.opens,
+                        "closes" to it.closes,
                     )
                 },
-            "bases" to i.bases.map { json("id" to it.id, "lat" to it.lat, "lng" to it.lng, "price" to it.price?.let(::encode)) },
+            "bases" to
+                i.bases.map {
+                    json(
+                        "id" to it.id,
+                        "lat" to it.lat,
+                        "lng" to it.lng,
+                        "price" to it.price?.let(::encode),
+                        "checkIn" to it.checkIn,
+                        "checkOut" to it.checkOut,
+                        "minNights" to it.minNights,
+                    )
+                },
             "travel" to i.travel.map { json("from" to it.from, "to" to it.to, "minutes" to it.minutes, "kind" to it.kind) },
             "bookings" to
                 i.bookings.map {
                     json("id" to it.id, "lat" to it.lat, "lng" to it.lng, "checkIn" to it.checkIn, "checkOut" to it.checkOut)
                 },
             "dayVisitMinutes" to i.dayVisitMinutes,
+            "maxLegMinutes" to i.maxLegMinutes,
         )
 
     private fun encode(p: StayPrice) = json("minor" to p.minor, "currency" to p.currency)
@@ -173,11 +189,21 @@ class StayVectorsTest {
                         it.number("visitMinutes").int,
                         it.number("priority").int,
                         it.text("fixedDay"),
+                        it.text("opens"),
+                        it.text("closes"),
                     )
                 },
             bases =
                 o.objects("bases").map {
-                    StayBase(it.text("id")!!, it.number("lat").double, it.number("lng").double, price(it.obj("price")))
+                    StayBase(
+                        it.text("id")!!,
+                        it.number("lat").double,
+                        it.number("lng").double,
+                        price(it.obj("price")),
+                        it.text("checkIn"),
+                        it.text("checkOut"),
+                        it["minNights"]?.jsonPrimitive?.intOrNull,
+                    )
                 },
             travel = o.objects("travel").map(::leg),
             bookings =
@@ -201,6 +227,7 @@ class StayVectorsTest {
                     )
                 } ?: StayWeights(),
             dayVisitMinutes = o["dayVisitMinutes"]?.jsonPrimitive?.intOrNull,
+            maxLegMinutes = o["maxLegMinutes"]?.jsonPrimitive?.intOrNull,
         )
 
     internal fun encode(r: StayResult): JsonObject =
@@ -232,7 +259,11 @@ class StayVectorsTest {
             "priceScored" to r.priceScored,
             "priceNote" to r.priceNote,
             "derivedBases" to r.derivedBases,
-            "options" to r.options?.map { json("stays" to it.stays, "plan" to it.plan?.let(::encode), "unavailable" to it.unavailable) },
+            "options" to
+                r.options?.map {
+                    json("stays" to it.stays, "plan" to it.plan?.let(::encode), "unavailable" to it.unavailable, "behind" to it.behind)
+                },
+            "ruledOut" to r.ruledOut?.map { json("base" to it.base, "reason" to it.reason, "nights" to it.nights) },
             "suggested" to r.suggested?.let { json("stays" to it.stays, "reasons" to it.reasons) },
         )
 
@@ -246,6 +277,8 @@ class StayVectorsTest {
                     "transfers" to p.score.transfers,
                     "leftOut" to p.score.leftOut,
                     "price" to p.score.price,
+                    "longLegs" to p.score.longLegs,
+                    "waiting" to p.score.waiting,
                 ),
             "travel" to
                 json(
@@ -272,5 +305,8 @@ class StayVectorsTest {
                 },
             "leftOut" to p.leftOut.map { json("id" to it.id, "reason" to it.reason) },
             "flags" to p.flags,
+            "longJourneys" to p.longJourneys,
+            "waitingMinutes" to p.waitingMinutes,
+            "notChecked" to p.notChecked,
         )
 }

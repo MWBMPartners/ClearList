@@ -3127,17 +3127,21 @@ Next step, progress, who has what, and the budget are pure functions of what the
 
 ---
 
-## 15. Smart Inbox: choosing a destination (ClearList V2; migration `20261225100000`, NOT applied to any database)
+## 15. Smart Inbox: choosing a destination (ClearList V2; migrations `20261225100000` and `20261231100000`, NOT applied to any database)
 
 For apps that let the person choose where a captured item is saved. Released apps keep the contract in
 `docs/universal-inbox/CONTRACT.md`: `inbox_state` and the four writers answer what they always did, byte for byte
 (`supabase/tests/inbox-v1-wire.json`), whether the flag is on or off and whatever a newer app does beside them. Everything
-here waits for the server flag `destinations`. All calls are `POST /rest/v1/rpc/<name>` as the signed-in person.
+here waits for the server flag `destinations`, except §15.7 and §15.8. All calls are `POST /rest/v1/rpc/<name>` as the
+signed-in person.
+
+`quotes`, `reviewed`, §15.7 and §15.8 came with the second migration. A server without it leaves the two fields out and answers
+the calls `404 PGRST202`: do what the app did before, and show no error.
 
 **The rule for the app:** use §15.1 instead of `inbox_state`, and §15.2 instead of `inbox_decide('confirm'|'correct')` +
 `inbox_claim_apply`, for actions that take a destination. `dismiss`, `needs_review`, `inbox_undo`, and every call for
-`trip.update_plans`, `trip.cancel_plans`, `receipt.refund` and `bill.draft_split` stay as they are. Undo is always
-`inbox_undo`.
+`trip.update_plans`, `trip.cancel_plans`, `receipt.refund` and `bill.draft_split` stay as they are, with one exception: a
+message whose booking changes the person went through one by one is closed with §15.7, not `dismiss`. Undo is always `inbox_undo`.
 
 ### 15.1 `inbox_state_v2(p_since text = null, p_limit int = 100, p_contract int = 2) → json`
 
@@ -3150,7 +3154,8 @@ On each **import**:
 ```json
 {"details": {"type": "event", "subtype": "concert", "provider": "ticketmaster", "provider_claimed": false, "cancels": false,
    "cancel_by": "2027-03-01 18:00 Europe/London", "cancel_by_zone_assumed": true, "sent_at": "2026-12-01T10:15:00+00:00",
-   "shape": {"input": {}, "result": {}}, "facts": [{}]},
+   "shape": {"input": {}, "result": {}}, "facts": [{}],
+   "quotes": [{"action": "<uuid>", "field": "date", "text": "Fri 5 March 2027, doors 18:30"}]},
  "booking": {"entity": "<uuid>", "import_id": "<uuid>", "action_id": "<uuid>", "origin_action": "<uuid>", "sent_at": null,
    "captured_at": "…", "plans": [{"plan": "<uuid>", "cancelled": false, "said": {}}]}}
 ```
@@ -3165,9 +3170,10 @@ On each **import**:
 | `shape.input` | `BookingShape`'s input without `trips`. **Run the app's own engine on it with all the person's trips**: the server sees shared ones only |
 | `shape.result` | the server's answer with those shared trips. Use it only if the app can't run its own |
 | `facts` | one `BookingFacts` per booking read, with `plan`, the id it would be filed under |
+| `quotes` | the words, as printed, that a waiting action's values were read from: at most three for each action, most useful first, 80 characters each (`…` marks a cut). `field`: `date`, `place`, `title`, `reference`, `merchant`, `total`, `statement`; ignore an unknown one. Show `text` as a quotation, as plain text, only beside that action. Empty for a photo, for a decided action, and where the words could hold a card or account number. Keep it no longer than the rest of `details`, and never log it |
 | `booking` | what the last confirmation **the person filed** for this booking said; null if none. `said` has `BookingFacts`' names, without zones (`BookingChange` accepts a missing zone). When `sent_at` is null use `captured_at` |
 
-After an item's text is deleted (retention), `shape` is null and `facts` is empty; the rest stays.
+After an item's text is deleted (retention), `shape` is null and `facts` and `quotes` are empty; the rest stays.
 
 On each **action**:
 
@@ -3177,6 +3183,7 @@ On each **action**:
 | `destination` | null until chosen; then `{calendar, kind, id, shared, checked, calendar_outcome, calendar_at}`. `checked: false`: the server doesn't know this id, so the app checks it |
 | `asked_again` | null, or the choice that was handed back: `{calendar, kind, id, reason, at}`, `reason` one of `gone`, `archived`, `view_only`, `wrong_kind`, `cancelled`, `failed`. Say why and ask |
 | `undo` | null until filed; then `{records, calendar_stays}`. `calendar_stays`: say that an entry may still be in the phone's calendar and that ClearList can't remove it |
+| `reviewed` | true: closed with §15.7. `state` is then `dismissed`: say "Reviewed", not "Dismissed" |
 
 An action that is `applying` or `applied` with a `destination` must never go down the older filing path.
 
@@ -3234,6 +3241,33 @@ Those of the older device RPCs (`docs/universal-inbox/CONTRACT.md`), and:
 | `P0001` | `destination_unavailable` | the target can't be saved to now; `details` is `{"reason": "gone"\|"archived"\|"view_only"\|"wrong_kind"}`. Nothing changed: ask again. `gone` covers deleted and no longer shared, on purpose |
 | `P0001` | `not_chosen` | the action has no choice being filed; `details.state` says where it is |
 | `P0001` | `claimed` | also an older call on a chosen action, from another device |
+
+### 15.7 `inbox_mark_reviewed(p_action uuid, p_version int) → json`
+
+Closes a message about a booking already on a trip once the person has accepted at least one of its changes and the device has
+made them: a `trip.update_plans`, `trip.cancel_plans` or `trip.add_plans` action (a confirmation read as new, where only the
+device knows the trip), still `proposed`. **Which fields were accepted is not sent.** If they accept none, use `dismiss`.
+
+- Answers `{action, import, unresolved}`, shaped as in 15.1. The same call again with the same version is safe and answers the same.
+- The action's state is `dismissed` and the import's follows from it, because released apps know that state: they show the
+  item as closed, with nothing to file and no Undo. `applied` would tell them the server's whole change was filed. Only
+  `reviewed` in 15.1 tells the two apart.
+- It isn't counted as a rejection or a correction, and rules learn nothing from it. `booking` (15.1) still says what the last
+  *filed* confirmation said.
+- It doesn't need `destinations` on. On `404 PGRST202`, use `inbox_decide('dismiss')`.
+- Refusals: `stale_version` (`details`: `{version, state}`; read again), `invalid_state` (already decided), `invalid_request`
+  (another kind of action), `not_found`. None of them is a reason to dismiss instead.
+
+### 15.8 `inbox_learned_filing() → json` and `inbox_set_learned_filing(p_on bool) → json`
+
+Both answer `{"learned_filing": bool}`: whether an item may file by itself when **a learned rule** decided it. True until the
+person turns it off. It only matters while `inbox_settings.auto_file` is on, and never turns anything on.
+
+- Off: such an item waits in review, with `match.rule.source` = `learned`, `match.rule.automated` = false and
+  `rule_not_automated` among `match.policy_reasons`. Items filed by a rule the person stated, or from their own reading, go on as
+  before, and so does learning. `inbox_rules()` then shows a ready learned rule as `suggested`: load it again after a change.
+- An item already approved isn't called back, as with `auto_file`.
+- On `404 PGRST202`, the only switch is `auto_file`, which stops all filing by itself: keep that switch and its words.
 
 ---
 
@@ -3626,3 +3660,52 @@ Deploy to Production before a build with V2 on, or iCloud drops them:
 | `CD_ClearList` | `CD_stayDraftJSON`, `CD_projectBudgetCurrency` (String); `CD_travellers`, `CD_projectBudgetMinor` (Int64) |
 
 CloudKit also makes a `CD_…_ckAsset` field for a long String when the development schema is initialised; deploy those with them.
+
+## 19. Item details of any kind (V2, off)
+
+The design is `docs/clearlist-v2/ARCHITECTURE.md` A12. The server and both apps read and write this one value. Shared cases: `ios/ClearlistTests/ItemFactsVectors.json`.
+
+### 19.1 `facts`, version 1
+
+A JSON object of at most 16,384 bytes. Every key but `v` is optional; an empty one is left out. A reader ignores a key it doesn't know and keeps it when it writes. A value with another `v` is shown as "Details from a newer version" and never written over.
+
+```json
+{
+  "v": 1,
+  "type": "ceramic tile sample",
+  "look": "product",
+  "concepts": ["tile", "bathroom", "flooring"],
+  "summary": "Matt sage tile, 20 × 20 cm",
+  "fields": [
+    {"id": "f1", "label": "Size", "kind": "text", "text": "20 × 20 cm", "basis": "printed", "said": "200x200mm"},
+    {"id": "f2", "label": "Price", "kind": "money", "minor": 2450, "currency": "GBP", "per": "m²", "basis": "printed", "said": "£24.50/m2"}
+  ],
+  "dates": [
+    {"id": "d1", "role": "ends", "start": "2026-12-20", "exact": "day", "basis": "printed", "said": "17–20 December"}
+  ],
+  "places": [
+    {"id": "p1", "role": "event", "name": "Arts Theatre", "address": "6 St Edward's Passage, Cambridge", "basis": "printed"}
+  ],
+  "links": [{"id": "l1", "url": "https://example.org/show", "from": "code"}],
+  "status": {"value": "saved", "basis": "you"},
+  "source": {"import": "uuid", "subject": 0, "captured": "2026-12-22T11:04:00Z"}
+}
+```
+
+| Part | Rules |
+| --- | --- |
+| `type`, `summary` | One line of plain text, at most 60 and 280 characters |
+| `look` | `place`, `event`, `product`, `document`, `plant`, `vehicle`, `home`, `food`, `media`, `note` or `other`. An unknown word is read as `other`. It chooses an icon and nothing else |
+| `concepts` | At most 12, 40 characters each, compared without case or accents |
+| `fields` | At most 24. `label` at most 40 characters. `kind` is `text` (`text`, 500), `number` (`number` as a decimal string, `unit`), `money` (`minor` as an integer, `currency`, `per`), `flag` (`flag`), `date` (as in `dates`, without a role), `link` (`url`), `place` (`text`) or `choice` (`text`). An unknown kind is shown by its `said` and can't be edited |
+| `dates` | At most 8. `role`: `starts`, `ends`, `bookBy`, `cancelBy`, `expires`, `delivery`, `renews`, `serviceDue`, `issued`, `made`, `past`, `unknown`. `start` and `end` are `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`; `exact` is `year`, `month`, `day` or `minute` and matches. `zone` is an IANA name, or absent when unknown. A date with no printed year has `start` as `--MM-DD` and `exact` `dayNoYear`. `repeats` is `{"every": 1, "unit": "day|week|month|year"}`, only when printed or set by the person |
+| `places` | At most 4. `role`: `taken` (where the camera was), `shows`, `event`. Optional `name`, `address`, `lat`, `lon`, `accuracy` (metres), `at`, `maps` |
+| `links` | At most 5, `http` or `https`. `from`: `printed`, `code`, `shared`, `you` |
+| `status` | `saved`, `todo`, `confirmed`, `done`, `cancelled`. Passed and expired are worked out, never sent |
+| `basis` | `printed`, `seen`, `checked`, `guessed`, `you`. Nothing may replace a `you` value but the person |
+| `said` | The source's own words, at most 200 characters |
+| `id` | At most 24 characters, unique within its part, kept through edits |
+
+### 19.2 What a shared list never gets
+
+`places` with role `taken`, `source`, and any field the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two.

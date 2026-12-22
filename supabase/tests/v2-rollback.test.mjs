@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { AI_GATEWAY_VERSION } from "./inbox-fixture.mjs";
+import { AI_GATEWAY_VERSION, REVIEWED_VERSION } from "./inbox-fixture.mjs";
 import { A, a1, J, O, P, PROJECTS, projectsFixture, R } from "./projects-fixture.mjs";
 import { patch, sqlForPglite } from "./schema-fixture.mjs";
 
@@ -144,7 +144,7 @@ test("the saved functions are closed to the apps", async () => {
 });
 
 test("the AI measures come out again as written, leaving the schema as it was, and apply again", async () => {
-  const f = await projectsFixture({ skip: [MEASURES] });
+  const f = await projectsFixture({ skip: [MEASURES, REVIEWED_VERSION] });
   try {
     const before = await shape(f.db);
     await apply(f, MEASURES);
@@ -156,3 +156,24 @@ test("the AI measures come out again as written, leaving the schema as it was, a
   } finally { await f.db.close(); }
 });
 
+test("the inbox's reviewed changes, quotes and learned filing come out again as written, but not while somebody relies on the setting", async () => {
+  const f = await projectsFixture({ skip: [REVIEWED_VERSION] });
+  try {
+    const before = await shape(f.db);
+    await refuses(f, "undo: inbox reviewed", /relation .* does not exist|No saved functions/);
+    await f.db.exec(block("save: inbox reviewed"));
+    await apply(f, REVIEWED_VERSION);
+    await assert.rejects(f.db.exec(block("save: inbox reviewed")), /duplicate key/);
+    const applied = await shape(f.db);
+    await f.db.exec(`INSERT INTO inbox_learned_filing(owner_id, enabled) VALUES ('${O}', false)`);
+    await refuses(f, "undo: inbox reviewed", /Somebody has turned learned filing off/);
+    assert.deepEqual(await shape(f.db), applied);
+    await f.db.exec("UPDATE inbox_learned_filing SET enabled = true");
+    await f.db.exec(block("undo: inbox reviewed"));
+    assert.deepEqual(await shape(f.db), before);
+    await refuses(f, "undo: inbox reviewed", /No saved functions/);
+    await f.db.exec(block("save: inbox reviewed"));
+    await apply(f, REVIEWED_VERSION);
+    assert.deepEqual(await shape(f.db), applied);
+  } finally { await f.db.close(); }
+});

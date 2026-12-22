@@ -461,4 +461,21 @@ class WatchSessionTest {
             relaunched.load()
             assertEquals(com.mwbm.clearlist.core.model.AppStyle.SOFT, relaunched.state.value.style)
         }
+
+    @Test
+    fun `the cooking step comes with the lists, is kept, and goes with the account`() =
+        runTest {
+            val step =
+                CookingGlance("s1", "Boil.", 1, 2, CookingGlance.Status.RUNNING, 60, now.plusSeconds(60), now.plusSeconds(3600), true)
+            val sent = context(list()).copy(cooking = step.encode())
+            assertEquals(sent.cooking?.size, PhoneListsContext.of(sent.toMap())?.cooking?.size)
+            session().activate(available = true, received = sent)
+            val again = session()
+            phone.reachable = false
+            again.activate(available = true, received = null)
+            assertEquals(step, again.state.value.cooking)
+
+            again.receive(context(scope = "", grocery = ""))
+            assertNull(again.state.value.cooking)
+        }
 }

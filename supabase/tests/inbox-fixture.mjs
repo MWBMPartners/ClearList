@@ -749,3 +749,17 @@ CLIENT_RPCS.push(...DESTINATIONS_CLIENT_RPCS);
 SERVICE_RPCS.push(...DESTINATIONS_SERVICE_RPCS);
 TRIGGER_FUNCTIONS.push(...DESTINATIONS_TRIGGER_FUNCTIONS);
 FLAGS.push(DESTINATIONS_FLAG);
+
+// ── V2 P4: closing a reviewed change, printed quotes, learned filing (20261231100000_inbox_reviewed) ──────────────────
+
+/** Edits functions from the rules, destinations and AI measures files in place, so a world without one of those skips it too. */
+export const REVIEWED_VERSION = "20261231100000";
+/** Service-only like inbox_autonomy, and like it off the account, not an import, so it isn't in INBOX_TABLES. */
+export const REVIEWED_TABLES = ["inbox_learned_filing"];
+export const REVIEWED_CLIENT_RPCS = ["inbox_mark_reviewed(uuid,integer)", "inbox_learned_filing()", "inbox_set_learned_filing(boolean)"];
+/** What the rules' evidence hook calls as whoever writes the action (EXECUTE to service_role only). */
+export const REVIEWED_GATE = ["clearlist_inbox_was_reviewed(uuid)"];
+/** Internal helpers (EXECUTE to nobody). */
+export const REVIEWED_INTERNAL = ["clearlist_inbox_shown_rule(inbox_rules,boolean,timestamptz)", "clearlist_inbox_quote(text)",
+  "clearlist_inbox_quotes(uuid)"];
+CLIENT_RPCS.push(...REVIEWED_CLIENT_RPCS);

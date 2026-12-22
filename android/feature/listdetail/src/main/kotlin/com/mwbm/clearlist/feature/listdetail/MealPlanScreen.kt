@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,12 +75,15 @@ internal fun MealPlanDestination(
     val adder = hiltViewModel<AddMealViewModel>(key = "add-meal/$planId")
     val state by viewModel.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.shown() }
+    val kitchen = hiltViewModel<KitchenViewModel>(key = "kitchen/plan/$planId")
+    val hints by kitchen.state.collectAsStateWithLifecycle()
     var addingOn by rememberSaveable { mutableStateOf<String?>(null) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var replacing by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     var shopping by rememberSaveable { mutableStateOf(false) }
     val ui = state ?: return
+    LaunchedEffect(ui.meals.map { listOf(it.id, it.meal.meal.link, it.meal.item.isChecked) }) { kitchen.week(ui.meals) }
     MealPlanContent(
         ui,
         PlanActions(
@@ -100,6 +104,8 @@ internal fun MealPlanDestination(
             onCookMeal = viewModel::cookMeal,
         ),
         modifier,
+        hints,
+        { onOpenRecipe(it, null, null) },
     )
     addingOn?.let { day ->
         AddMealSheet(adder, planId = planId, day = day, onDismiss = { addingOn = null })
@@ -138,6 +144,8 @@ internal fun MealPlanContent(
     ui: PlanUi,
     actions: PlanActions,
     modifier: Modifier = Modifier,
+    kitchen: KitchenUi = KitchenUi(),
+    onOpenRecipe: (UUID) -> Unit = {},
 ) {
     val colors = ClearlistTheme.colors
     val more = stringResource(R.string.project_more)
@@ -281,6 +289,7 @@ internal fun MealPlanContent(
         if (ui.meals.all { it.meal.meal.link == null }) {
             item(key = "shopping-hint") { BasicText(stringResource(R.string.plan_shopping_hint), style = recipeSecondary()) }
         }
+        kitchenSections(kitchen, onOpenRecipe)
     }
 }
 

@@ -62,6 +62,12 @@ public data class AskCommandCard(
         public data object Groups : Press
 
         public data object Dismiss : Press
+
+        /** A booking into a trip, tapped ([AskActions.moveBooking]). */
+        public data class MoveBooking(
+            val itemId: String,
+            val tripId: String,
+        ) : Press
     }
 
     public data class Button(

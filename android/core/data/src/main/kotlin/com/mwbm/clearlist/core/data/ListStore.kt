@@ -127,6 +127,11 @@ public interface ListStore {
     public suspend fun adoptUnassignedPersonalLists(scope: String): Int
 
     /**
+     * Several writes as one: all kept, or none when [block] throws. A default, so the stores the tests fake need not change.
+     */
+    public suspend fun <T> transaction(block: suspend () -> T): T = block()
+
+    /**
      * Runs [change] on one copy's rows in a single write transaction, so nothing written meanwhile (a pull, another
      * screen) is lost between reading and writing. [change] gets the list as stored now. Null, with nothing
      * written, when that copy is gone.

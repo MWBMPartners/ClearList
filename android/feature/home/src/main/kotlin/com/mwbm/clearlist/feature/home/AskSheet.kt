@@ -1,10 +1,15 @@
 package com.mwbm.clearlist.feature.home
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +23,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,17 +48,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.ask.AskCardState
+import com.mwbm.clearlist.core.data.ask.AskCommandCard
 import com.mwbm.clearlist.core.data.ask.AskSessionState
 import com.mwbm.clearlist.core.data.ask.AskStage
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormSwitch
+import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.styledCard
@@ -87,6 +97,13 @@ internal class AskSheetActions(
     val open: (UUID) -> Unit = {},
     val addAsItem: () -> Unit = {},
     val close: () -> Unit = {},
+    val setDraft: (String) -> Unit = {},
+    val submit: () -> Unit = {},
+    val dropScope: () -> Unit = {},
+    val followUp: () -> Unit = {},
+    val press: (AskCommandCard.Press) -> Unit = {},
+    val dictate: () -> Unit = {},
+    val dictationRefused: () -> Unit = {},
 )
 
 private class Editing(
@@ -100,6 +117,7 @@ internal fun AskSheetContent(
     question: String,
     state: AskSessionState,
     actions: AskSheetActions,
+    voice: AskVoice = AskVoice(),
 ) {
     var editing by remember { mutableStateOf<Editing?>(null) }
     val current = editing
@@ -109,8 +127,8 @@ internal fun AskSheetContent(
                 AskButton(stringResource(R.string.ask_done_button), actions.close)
             }
             SheetBody {
-                AskPanel { Body(question, FontWeight.SemiBold) }
-                Stage(question, state, actions) { index, fields -> editing = Editing(index, fields) }
+                if (state.stage != AskStage.Composing && question.isNotEmpty()) AskPanel { Body(question, FontWeight.SemiBold) }
+                Stage(state, voice, actions) { index, fields -> editing = Editing(index, fields) }
             }
         } else {
             EditForm(current.fields, onCancel = { editing = null }) { fields ->
@@ -187,20 +205,147 @@ private fun Note(
 private fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
 
 @Composable
-private fun AddAsItem(actions: AskSheetActions) {
+private fun AddAsItem(
+    state: AskSessionState,
+    actions: AskSheetActions,
+) {
+    if (state.question.isEmpty() && state.stage != AskStage.Starting) return
+    if (state.earlier != null) return
     AskButton(stringResource(R.string.ask_add_as_item_instead), actions.addAsItem, Modifier.testTag("ask-add-as-item"))
 }
 
 @Composable
-private fun Stage(
-    question: String,
+private fun Composing(
     state: AskSessionState,
+    voice: AskVoice,
+    actions: AskSheetActions,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        AskPanel {
+            state.scopeName?.let { name ->
+                Note(stringResource(R.string.ask_about, name))
+                AskButton(stringResource(R.string.ask_not_about), actions.dropScope, Modifier.testTag("ask-drop-scope"))
+            }
+            AskField(state.draft, stringResource(R.string.ask_prompt), voice, actions)
+            AskFlow {
+                AskButton(
+                    stringResource(R.string.ask_continue),
+                    actions.submit,
+                    Modifier.testTag("ask-compose-continue"),
+                    prominent = true,
+                    enabled = state.draft.isNotBlank(),
+                )
+            }
+            Note(stringResource(R.string.ask_nothing_sent_yet))
+        }
+        if (state.draft.isEmpty()) {
+            AskPanel {
+                Heading(stringResource(R.string.ask_try))
+                state.suggestions.forEachIndexed { index, words ->
+                    AskButton(words, { actions.setDraft(words) }, Modifier.fillMaxWidth().testTag("ask-suggestion-$index"))
+                }
+            }
+        }
+    }
+}
+
+/** A text field with a microphone. Dictation only fills the field. */
+@Composable
+private fun AskField(
+    value: String,
+    prompt: String,
+    voice: AskVoice,
+    actions: AskSheetActions,
+) {
+    val colors = ClearlistTheme.colors
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(ClearlistTheme.tokens.metrics.fieldRadius)
+    val microphone =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) actions.dictate() else actions.dictationRefused()
+        }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .background(colors.field, shape)
+                    .border(1.dp, colors.separator, shape)
+                    .heightIn(min = 48.dp)
+                    .padding(12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) BasicText(prompt, Modifier.clearAndSetSemantics {}, style = appText(16f, colors.textTertiary))
+                BasicTextField(
+                    value = value,
+                    onValueChange = actions.setDraft,
+                    maxLines = 6,
+                    textStyle = appText(16f, colors.text),
+                    cursorBrush = SolidColor(colors.accent),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth().testTag("ask-field").semantics { contentDescription = prompt },
+                )
+            }
+            StyleIconButton(
+                if (voice.isRecording) "stop.circle.fill" else "mic",
+                stringResource(if (voice.isRecording) R.string.ask_stop_dictating else R.string.ask_dictate),
+                {
+                    val allowed =
+                        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    if (voice.isRecording || allowed) actions.dictate() else microphone.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                Modifier.testTag("ask-dictate"),
+            )
+        }
+        voice.problem?.let {
+            Note(
+                stringResource(
+                    if (it == AskVoice.Problem.NOT_ALLOWED) R.string.ask_dictate_denied else R.string.ask_dictate_unavailable,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FollowUp(
+    state: AskSessionState,
+    voice: AskVoice,
+    actions: AskSheetActions,
+) {
+    AskPanel {
+        Heading(stringResource(R.string.ask_follow_up))
+        AskField(state.draft, stringResource(R.string.ask_follow_up_prompt), voice, actions)
+        AskFlow {
+            AskButton(
+                stringResource(R.string.ask_continue),
+                actions.followUp,
+                Modifier.testTag("ask-follow-up"),
+                enabled = state.draft.isNotBlank(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Stage(
+    state: AskSessionState,
+    voice: AskVoice,
     actions: AskSheetActions,
     onEdit: (Int, List<AskEditField>) -> Unit,
 ) {
     val context = LocalContext.current
     when (val stage = state.stage) {
         AskStage.Starting -> Progress()
+        AskStage.Composing -> Composing(state, voice, actions)
+        is AskStage.Local ->
+            AskCommandCardView(stage.card) { press ->
+                when (press) {
+                    is AskCommandCard.Press.Open -> actions.open(press.listId)
+                    AskCommandCard.Press.Dismiss -> actions.close()
+                    else -> actions.press(press)
+                }
+            }
         is AskStage.Consent ->
             AskPanel {
                 Heading(stringResource(R.string.ask_before_you_ask))
@@ -215,18 +360,22 @@ private fun Stage(
                         enabled = known && !state.isWorking,
                     )
                     AskButton(stringResource(R.string.ask_not_now), actions.close)
-                    AddAsItem(actions)
+                    AddAsItem(state, actions)
                 }
             }
-        is AskStage.Choosing -> Choosing(stage, actions)
-        is AskStage.Preview -> Preview(stage.plan, actions)
+        is AskStage.Choosing -> Choosing(state, stage, actions)
+        is AskStage.Preview -> Preview(state, stage.plan, actions)
         AskStage.Sending ->
             AskPanel {
                 Progress()
                 Body(stringResource(R.string.ask_asking), modifier = Modifier.announced())
                 AskButton(stringResource(R.string.ask_cancel), actions.cancel, Modifier.testTag("ask-cancel"))
             }
-        is AskStage.Answered -> Answered(stage, actions, onEdit)
+        is AskStage.Answered ->
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Answered(state, stage, actions, onEdit)
+                if (state.canFollowUp) FollowUp(state, voice, actions)
+            }
         is AskStage.Failed ->
             AskPanel {
                 Body(askString(context, stage.failure.text), modifier = Modifier.announced())
@@ -236,7 +385,7 @@ private fun Stage(
                         val label = if (retry == AskFailure.Retry.NEW_QUESTION) R.string.ask_again else R.string.ask_try_again
                         AskButton(stringResource(label), actions.retry, prominent = true)
                     }
-                    AddAsItem(actions)
+                    AddAsItem(state, actions)
                 }
             }
     }
@@ -263,6 +412,7 @@ private fun kindWord(kind: AskContext.Kind): String =
 
 @Composable
 private fun Choosing(
+    state: AskSessionState,
     stage: AskStage.Choosing,
     actions: AskSheetActions,
 ) {
@@ -287,21 +437,28 @@ private fun Choosing(
         }
         AskFlow {
             AskButton(stringResource(R.string.ask_cancel), actions.close)
-            AddAsItem(actions)
+            AddAsItem(state, actions)
         }
     }
 }
 
 @Composable
 private fun Preview(
+    state: AskSessionState,
     plan: AskContext.Plan,
     actions: AskSheetActions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (state.isOffTopic) {
+            Column(Modifier.fillMaxWidth().testTag("ask-off-topic")) {
+                AskPanel { Body(stringResource(R.string.ask_off_topic)) }
+            }
+        }
         Column(Modifier.fillMaxWidth().testTag("ask-preview")) {
             AskPanel {
                 Heading(stringResource(R.string.ask_will_be_sent))
                 for (line in plan.shows) Body(stringResource(R.string.ask_bullet, line))
+                state.earlier?.let { Body(stringResource(R.string.ask_bullet, stringResource(R.string.ask_earlier, it))) }
                 if (plan.records.isEmpty()) Note(stringResource(R.string.ask_nothing_goes))
                 for (record in plan.records) {
                     // One stop for TalkBack: the record's name and its lines.
@@ -316,8 +473,9 @@ private fun Preview(
             }
         }
         AskFlow {
-            AskButton(stringResource(R.string.ask_send), actions.send, Modifier.testTag("ask-send"), prominent = true)
-            AddAsItem(actions)
+            val send = stringResource(if (state.isOffTopic) R.string.ask_send_anyway else R.string.ask_send)
+            AskButton(send, actions.send, Modifier.testTag("ask-send"), prominent = true)
+            AddAsItem(state, actions)
         }
     }
 }
@@ -331,6 +489,7 @@ private fun Extras(result: AskResult) {
 
 @Composable
 private fun Answered(
+    state: AskSessionState,
     stage: AskStage.Answered,
     actions: AskSheetActions,
     onEdit: (Int, List<AskEditField>) -> Unit,
@@ -366,7 +525,7 @@ private fun Answered(
             AskPanel {
                 Heading(stringResource(R.string.ask_one_question))
                 Body(result.text, modifier = Modifier.announced())
-                Note(stringResource(R.string.ask_again_from_home))
+                if (!state.canFollowUp) Note(stringResource(R.string.ask_again_with_that))
             }
         is AskReply.NotEnough ->
             AskPanel {

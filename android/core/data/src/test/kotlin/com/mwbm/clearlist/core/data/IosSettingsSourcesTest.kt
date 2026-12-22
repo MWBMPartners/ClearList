@@ -67,6 +67,13 @@ class IosSettingsSourcesTest {
             CookingLauncher.OPEN_KEY to "CookingLauncher.OPEN_KEY, the timer alert's intent extra",
             // UtilitiesCookSession.swift: the start of a cooking timer's notification id, not a setting.
             CookAlert.PREFIX to "CookAlert.PREFIX (alarm id, notification tag)",
+            // UtilitiesAppGroup.swift (G9): the step in hand, snapshotted for the Watch; Android sends it in the watch's data item.
+            "clearlist.cookingGlance" to "PhoneListsContext.cooking, not stored on the phone",
+            // ServicesCookingEngine.swift (G9): a timer alert's step, category and actions. Android's are the buttons' extras.
+            "clearlist.cooking.step" to "AlarmManagerCookingAlerts.EXTRA_STEP",
+            "clearlist.cooking.timer" to "ClearlistNotifications.COOKING_TIMERS",
+            "clearlist.cooking.done" to "AlarmManagerCookingAlerts.CONTROL",
+            "clearlist.cooking.next" to "the alert's Next Step button",
             // ServicesCookingEngine.swift: an in-app notification's name, not a setting; Android's is a flow.
             "clearlist.cooking.projectChanged" to "SharedListSyncEngine.listRowChanges",
             // Choosing where an item is saved (V2 phase 4): the choices not finished yet and what the person usually chooses.

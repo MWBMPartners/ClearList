@@ -6,12 +6,16 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.featureslogic.StayDraft
 import com.mwbm.clearlist.core.featureslogic.tripTravellers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,6 +40,14 @@ class TripHubScreenTest {
 
     private fun tap(tag: String) {
         compose.onNodeWithTag(tag).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun type(
+        tag: String,
+        text: String,
+    ) {
+        compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(text)
         compose.waitForIdle()
     }
 
@@ -173,6 +185,50 @@ class TripHubScreenTest {
                 .flatMap(fixture.facts::plans)
                 .map { it.name }
         assertTrue("$names", "Check in: Hotel Roma" in names)
+    }
+
+    @Test
+    fun `typed times, journeys and choices are saved with the draft`() {
+        val fixture = HubFixture()
+        fixture.holds(fixture.draft())
+        show { StaySheet(fixture.ui, true, StayPlaceSearch(), fixture) {} }
+        compose.onNodeWithTag("stay-map").assertExists()
+        // Half a time isn't kept, and is said to be no time.
+        type("stay-checkin-Hotel Roma", "15")
+        compose.onNodeWithText("Write it as a 24-hour time, like 15:00.").assertExists()
+        type("stay-checkin-Hotel Roma", "15.00")
+        type("stay-checkout-Hotel Roma", "11:00")
+        tap("stay-minnights-Hotel Roma")
+        compose.onNodeWithText("2").performClick()
+        tap("stay-mode")
+        compose.onNodeWithText("Walking").performClick()
+        val plan = stayActivities(fixture.facts.stayTrip()).first()
+        type("stay-opens-${plan.name}", "9:00")
+        tap("stay-journey-from")
+        compose.onAllNodesWithText("Hotel Roma").onLast().performClick()
+        tap("stay-journey-to")
+        compose.onAllNodesWithText(plan.name).onLast().performClick()
+        type("stay-journey-minutes", "25")
+        tap("stay-journey-add")
+        compose.onNodeWithTag("stay-journey-Hotel Roma-${plan.name}").assertExists()
+        tap("stay-save")
+        val saved = (StayDraft.read(fixture.facts.root.stayDraftJson) as StayDraft.Reading.Draft).draft
+        val base = saved.bases.single()
+        assertEquals(listOf("15:00", "11:00", 2), listOf(base.checkIn, base.checkOut, base.minNights))
+        assertEquals("walk", saved.mode)
+        assertEquals("09:00", saved.activities.first { it.item == plan.id }.opens)
+        assertEquals(listOf(StayDraft.Leg("b1", plan.id, 25)), saved.legs)
+    }
+
+    @Test
+    fun `an option says what nobody typed`() {
+        val fixture = HubFixture()
+        fixture.holds(fixture.draft())
+        show { StaySheet(fixture.ui, true, StayPlaceSearch(), fixture) {} }
+        tap("stay-compare")
+        compose
+            .onNodeWithTag("stay-option-1")
+            .assertTextContains("Not checked: opening hours, minimum stays, journey length", substring = true)
     }
 
     @Test

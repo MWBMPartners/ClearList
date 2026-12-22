@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.featureslogic.BookedPlan
 import com.mwbm.clearlist.core.featureslogic.BookingEdit
 import com.mwbm.clearlist.core.featureslogic.BookingFieldChange
+import com.mwbm.clearlist.core.featureslogic.StayPlanner
 import com.mwbm.clearlist.core.featureslogic.StayTravel
 import com.mwbm.clearlist.core.featureslogic.TripCopyCounts
 import com.mwbm.clearlist.core.featureslogic.TripCopyLeftOut
@@ -131,10 +132,18 @@ class TripHubTextTest {
     }
 
     @Test
+    fun `typed times are read as 24 hour times`() {
+        assertEquals("09:00", TripHubText.clock("9:00"))
+        assertEquals("15:30", TripHubText.clock(" 15.30 "))
+        assertNull(TripHubText.clock("3pm"))
+        assertNull(TripHubText.clock("24:00"))
+    }
+
+    @Test
     fun `estimates take the quicker of walking and a ride`() {
-        assertEquals(0, TripHubText.estimatedMinutes(0.0))
-        assertEquals(7, TripHubText.estimatedMinutes(400.0)) // 520 m on foot
-        assertEquals(45, TripHubText.estimatedMinutes(10_000.0)) // 13 km: 40 min and 5
+        assertEquals(0, StayPlanner.estimatedMinutes(0.0, null))
+        assertEquals(7, StayPlanner.estimatedMinutes(400.0, null)) // 520 m on foot
+        assertEquals(45, StayPlanner.estimatedMinutes(10_000.0, null)) // 13 km: 40 min and 5
         assertEquals("45 min", text.duration(45))
         assertEquals("2 h", text.duration(120))
         assertEquals("2 h 15 min", text.duration(135))

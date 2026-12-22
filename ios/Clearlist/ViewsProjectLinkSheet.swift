@@ -49,7 +49,7 @@ struct ProjectLinkSheet: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("project-link-role")
                 } footer: {
-                    Text("A link doesn't give anyone access. People who can't open it see only that a private item is linked.")
+                    Text("A link doesn't give anyone access. People who can't open it see only that a private item is linked.").sectionNote()
                 }
                 .styledRow()
                 Section {

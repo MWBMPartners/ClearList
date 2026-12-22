@@ -79,7 +79,7 @@ struct ShoppingSheet: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("shopping-list")
                 } footer: {
-                    Text("Nothing changes until you tap the button.")
+                    Text("Nothing changes until you tap the button.").sectionNote()
                 }
                 .styledRow()
                 if let result {

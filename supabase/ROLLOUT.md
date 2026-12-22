@@ -87,6 +87,10 @@
 >
 > **`20261230100000_ai_measures` is NOT applied to any database.** ClearList V2 package G11: the daily AI report. See "AI measures" below.
 >
+> **`20261231100000_inbox_reviewed` is NOT applied to any database.** ClearList V2 phase 4 (branch `v2/inbox-reviewed`, 22
+> December 2026): closing a reviewed booking change, short printed quotes and a switch for learned filing. See "Smart Inbox
+> reviewed" below.
+>
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
 > - Before the push:
@@ -335,9 +339,10 @@ and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_liv
 the fifty-ninth, `20261225100000_inbox_destinations` (see "Smart Inbox destinations"), the sixtieth and
 sixty-first, `20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions` (see "Recipes, meals and cooking"),
 the sixty-second, `20261227100000_assistant_records` (see "Ask ClearList"), the sixty-third,
-`20261228100000_trip_hub` (see "Trip hub"), the sixty-fourth, `20261229100000_haiku_first` (see "Haiku"), and the
-sixty-fifth, `20261230100000_ai_measures` (see "AI measures").
-Step B, the one destructive file, waits for the legacy-table export. Fifty-six step A files sort after the drop
+`20261228100000_trip_hub` (see "Trip hub"), the sixty-fourth, `20261229100000_haiku_first` (see "Haiku"), the
+sixty-fifth, `20261230100000_ai_measures` (see "AI measures"), and the sixty-sixth, `20261231100000_inbox_reviewed`
+(see "Smart Inbox reviewed").
+Step B, the one destructive file, waits for the legacy-table export. Fifty-seven step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -355,7 +360,8 @@ Step B, the one destructive file, waits for the legacy-table export. Fifty-six s
 `20261227100000`,
 `20261228100000`,
 `20261229100000`,
-`20261230100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20261230100000`,
+`20261231100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -383,8 +389,8 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 20 December 2026 every file but the last ten is live, so the
-# dry run lists only these (NOT applied; push projects, the gateway ledger and the trip hub one at a time, with the saves of
+# Expected: these files in this order. Since 20 December 2026 every file but the last eleven is live, so the
+# dry run lists only these (NOT applied; push projects, the gateway ledger, the trip hub and inbox reviewed one at a time, with the saves of
 # "Undoing the V2 migrations" before each, and the two meals files as their section says):
 #   20261221100000_inbox_smart_lanes: "Smart Inbox task-based lanes"
 #   20261223100000_projects: "Projects"
@@ -396,6 +402,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261228100000_trip_hub: "Trip hub"
 #   20261229100000_haiku_first: "Haiku"
 #   20261230100000_ai_measures: "AI measures"
+#   20261231100000_inbox_reviewed: "Smart Inbox reviewed"
 # Earlier: all but the last twenty-three were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
@@ -477,6 +484,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261228100000_trip_hub
 #   20261229100000_haiku_first
 #   20261230100000_ai_measures
+#   20261231100000_inbox_reviewed
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2989,15 +2997,52 @@ DROP FUNCTION public.clearlist_ai_measure(text, text, text, text, integer, boole
 DROP TABLE public.clearlist_ai_measures;
 ```
 
+If `20261231100000_inbox_reviewed` is applied, undo it first: it edits the report, and wouldn't be there to edit it again.
 Then `supabase migration repair --status reverted 20261230100000 --linked`. Evidence: `supabase/tests/ai-measures.test.mjs`.
+
+## Smart Inbox reviewed (`20261231100000_inbox_reviewed`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 4 (branch `v2/inbox-reviewed`;
+`android/docs/API_CONTRACT.md` §15). It needs `20261225100000_inbox_destinations` and `20261230100000_ai_measures`. Step A:
+non-destructive; no existing row changes.
+
+What applying it does:
+
+- Adds `inbox_mark_reviewed`, which closes a message about a booking once the person went through its changes on their phone. The
+  action ends `dismissed`, the state released apps read as closed; the event `action.reviewed` keeps it out of what the rules
+  learn from and out of the AI report's `dismissed` and `corrected`.
+- Adds `quotes` to `inbox_state_v2`'s details: up to three short phrases for each waiting action, read from
+  `inbox_extractions.evidence`. Nothing is copied. Anything that could be a card or account number is left out.
+- Creates `inbox_learned_filing`, closed to clients, with `inbox_learned_filing()` and `inbox_set_learned_filing(boolean)`: a
+  person can stop only the filing a learned rule decides. No row means on, which is today's behaviour.
+- Edits eight functions where they stand: `inbox_rule_evidence_hook`, `inbox_hold_auto_file` (holds more back; never less), `inbox_rules`,
+  `inbox_rule_disable`, `clearlist_inbox_action_v2`, `clearlist_inbox_import_v2`, `clearlist_ai_report` and
+  `clearlist_inbox_export`. It stops with an error if one no longer has the text it looks for. **A later migration that writes
+  any of them out again must keep the additions.**
+
+**Before applying, run the save in "Undoing the V2 migrations"**, after `20261225100000` and `20261230100000` have gone in.
+
+Order with the code: either way round. No Edge function changes. An app that finds no `inbox_mark_reviewed` or
+`inbox_learned_filing` (`404 PGRST202`) does what it did before. None of it waits for the flag `destinations`, but the details,
+and so the quotes, exist only for items read with that flag on.
+
+After apply: `select has_table_privilege('authenticated', 'public.inbox_learned_filing', 'select');` answers false; anon calls to
+`inbox_mark_reviewed` answer 401 `42501`; `select count(*) from clearlist_ai_report(30);` runs without an error.
+
+Watch: `select count(*) from inbox_events where event = 'action.reviewed';`.
+
+Rollback: "Undoing the V2 migrations" below. Apps go back to the older calls. A change already closed stays closed and counts as
+dismissed in the report again. The undo stops while anybody has learned filing off, because undoing it would file for them again.
+
+Evidence: `supabase/tests/inbox-reviewed.test.mjs`, `inbox-v1-wire.test.mjs`, `v2-rollback.test.mjs`.
 
 ## Undoing the V2 migrations
 
 `20261223100000_projects` and `20261224100000_ai_gateway_ledger` replace functions, and both edit
-`clearlist_account_export`; `20261228100000_trip_hub` edits `clearlist_scrub_items`. No migration file holds the version to go back to, so save each function just before it is
+`clearlist_account_export`; `20261228100000_trip_hub` edits `clearlist_scrub_items`; `20261231100000_inbox_reviewed` edits eight inbox functions. No migration file holds the version to go back to, so save each function just before it is
 replaced. `supabase/tests/v2-rollback.test.mjs` runs the SQL blocks of this section as they are written here.
 
-Everything runs as `postgres` (the SQL editor). **Push the three files separately**, with the save in between: leave
+Everything runs as `postgres` (the SQL editor). **Push these files separately**, with the save in between: leave
 the later ones out of the staged copy for the earlier push. If a file has gone in without its save, there is no saved copy
 and its steps don't apply.
 
@@ -3038,6 +3083,26 @@ CREATE TABLE IF NOT EXISTS clearlist_rollout.saved (
 INSERT INTO clearlist_rollout.saved
 SELECT '20261228100000', f, pg_get_functiondef(f::regprocedure) FROM unnest(ARRAY[
   'public.clearlist_scrub_items(uuid[])']) AS f;
+```
+
+**Before `20261231100000_inbox_reviewed`**, and after `20261225100000_inbox_destinations` and `20261230100000_ai_measures`:
+
+```sql
+-- save: inbox reviewed
+CREATE SCHEMA IF NOT EXISTS clearlist_rollout;
+REVOKE ALL ON SCHEMA clearlist_rollout FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS clearlist_rollout.saved (
+  migration text NOT NULL, signature text NOT NULL, definition text NOT NULL, PRIMARY KEY (migration, signature));
+INSERT INTO clearlist_rollout.saved
+SELECT '20261231100000', f, pg_get_functiondef(f::regprocedure) FROM unnest(ARRAY[
+  'public.inbox_rule_evidence_hook()',
+  'public.inbox_hold_auto_file()',
+  'public.inbox_rules()',
+  'public.inbox_rule_disable(uuid, integer, boolean)',
+  'public.clearlist_inbox_action_v2(uuid)',
+  'public.clearlist_inbox_import_v2(uuid)',
+  'public.clearlist_ai_report(integer)',
+  'public.clearlist_inbox_export(uuid, text, integer)']) AS f;
 ```
 
 Each save can run only once: a second run stops on the primary key, so it can't replace a saved copy with a new function.
@@ -3145,5 +3210,35 @@ END $undo$;
 
 Its three columns stay, empty; the file accepts them when it is applied again. Then
 `supabase migration repair --status reverted 20261228100000 --linked`.
+
+**Smart Inbox reviewed** edits functions of the destinations and AI measures files, so undo it before either of those. It stops while anybody has learned filing off: undoing it would file for them again.
+
+```sql
+-- undo: inbox reviewed
+DO $undo$
+DECLARE r record;
+BEGIN
+  IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20261231100000') <> 8 THEN
+    RAISE EXCEPTION 'No saved functions for inbox reviewed';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.inbox_learned_filing WHERE NOT enabled) THEN
+    RAISE EXCEPTION 'Somebody has turned learned filing off';
+  END IF;
+  FOR r IN SELECT definition FROM clearlist_rollout.saved WHERE migration = '20261231100000' LOOP
+    EXECUTE r.definition;
+  END LOOP;
+  DROP FUNCTION public.inbox_mark_reviewed(uuid, integer);
+  DROP FUNCTION public.inbox_set_learned_filing(boolean);
+  DROP FUNCTION public.inbox_learned_filing();
+  DROP FUNCTION public.clearlist_inbox_quotes(uuid);
+  DROP FUNCTION public.clearlist_inbox_quote(text);
+  DROP FUNCTION public.clearlist_inbox_shown_rule(public.inbox_rules, boolean, timestamptz);
+  DROP FUNCTION public.clearlist_inbox_was_reviewed(uuid);
+  DROP TABLE public.inbox_learned_filing;
+  DELETE FROM clearlist_rollout.saved WHERE migration = '20261231100000';
+END $undo$;
+```
+
+Then `supabase migration repair --status reverted 20261231100000 --linked`.
 
 **4. When none will be undone any more:** `DROP SCHEMA clearlist_rollout CASCADE;`. It holds function text only.

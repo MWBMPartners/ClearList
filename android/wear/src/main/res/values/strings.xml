@@ -96,4 +96,17 @@
     <string name="standalone_join_rate_limited">Too many tries. Wait an hour.</string>
     <string name="standalone_join_off">Joining with a code isn\'t available yet.</string>
     <string name="standalone_join_failed">Couldn\'t join. Try again.</string>
+    <!-- The cooking step in hand on the phone (ClearList V2 G9; iOS WatchHomeView.cookingRow). -->
+    <!-- WatchHomeView.swift:119 -->
+    <string name="watch_cooking" tools:ignore="PluralsCandidate">Cooking · Step %1$d of %2$d</string>
+    <!-- UtilitiesAppGroup.swift:389 -->
+    <string name="watch_cooking_time_up">Time\'s up. Check the food.</string>
+    <!-- UtilitiesAppGroup.swift:391 -->
+    <string name="watch_cooking_waiting">Waits for an earlier step</string>
+    <!-- UtilitiesAppGroup.swift:392 -->
+    <string name="watch_cooking_ready">Can start</string>
+    <!-- UtilitiesAppGroup.swift:393 -->
+    <string name="watch_cooking_running">Timer running</string>
+    <!-- UtilitiesAppGroup.swift:394 -->
+    <string name="watch_cooking_paused">Paused</string>
 </resources>

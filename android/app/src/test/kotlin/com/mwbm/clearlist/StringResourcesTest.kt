@@ -421,6 +421,13 @@ class StringResourcesTest {
             mapOf(
                 // Joined to what the notice says (ViewsInboxFiledNotice.swift:62).
                 "inbox_filed_undo_available" to ". Undo is available.",
+                // The watch puts "Cooking · " before the phone's "Step 3 of 8" (WatchHomeView.swift:119), and "this iPhone"
+                // is "this phone" (AppIntentsShowTodayIntent.swift:42).
+                "watch_cooking" to "Cooking · \\(cooking.position)",
+                "shortcut_gone" to "That list isn't on this iPhone any more.",
+                // iOS joins the estimate's two sentences with +, and lists the names inside the interpolation.
+                "kitchen_estimate_detail" to "ingredients have a price on your receipts, one of each as last paid. ",
+                "kitchen_uses" to "Uses more of the \\(shared.formatted",
                 // Cooking writes these around a count, a list of names or two pieces of equipment (UtilitiesCookSession.swift:470,
                 // ViewsCookingEntry.swift:340, ViewsCookingScreen.swift:366).
                 "cooking_sharing_one" to "steps need the \\(name) and there",
@@ -837,6 +844,8 @@ class StringResourcesTest {
                 "cleared_toast" to NEW_GROUPS_COPY,
                 // The Smart Inbox's original is shown by Quick Look on iOS, which has its own Done and page words.
                 // The Smart Inbox's push (CONTRACT 16.6): its words are the server's (inbox-worker/notify.ts), which iOS shows as the system's alert.
+                "channel_cooking_now" to "Android notification channel for the step in hand; iOS shows it as a Live Activity",
+                "channel_cooking_now_description" to "Android notification channel's description (cooking now)",
                 "channel_cooking_timers" to "Android notification channel for cooking timers: iOS has no per-kind notification settings",
                 "channel_cooking_timers_description" to "Android notification channel's description (cooking timers)",
                 "channel_smart_inbox" to "Android notification channel (A-05): iOS has no per-kind notification settings",

@@ -30,3 +30,24 @@ None has been run from start to end yet: the screens they need are still merging
 | D. Learning | Learned places suggest, with a reason; Forget works | The list of learned places and the weekly card (G8) | - |
 | E. Ask and Siri | "Add milk" without a model; approval and Undo | Moving a booking into a trip (G4) | Siri on a device (B5); a live answer (B1) |
 | F. Abuse | Injected text, removed members, repeated requests and account deletion refuse as they should in server tests | Queued changes on a phone after removal (G12) | - |
+
+## The addendum's release checks (UNI-09)
+None has passed yet. "Tested" will mean the named test ran on both phones or on the server, with made-up material.
+
+| Check | Status |
+| --- | --- |
+| A kind of thing nobody planned for is saved and shown with typed details, with no code, prompt or schema change | Not started (U1, U3, U7) |
+| An unrecognisable photo is kept, labelled honestly, and nothing is invented | Not started (U1, U3) |
+| The same capture goes to different lists for different people, from their own choices only | Not started (U2, U4) |
+| Several likely places: ask, never pick; one correction helps next time; a conflict or lost access cancels it | Not started (U2, U4) |
+| Several subjects in one photo | Not started (U1, U3) |
+| A place is confirmed only by a sign and a location together | Not started (U2, U5) |
+| No reminder for an issue date or a past date; passed is not attended | Not started (U2, U6) |
+| A changed or repeated booking updates one item and its reminders | Partly: matching and changes exist (P7-3). Reminders not started (U6) |
+| One item in several lists: no double cost or reminder, nothing private shared, safe if access is removed | Not started (U4) |
+| Suggesting a list for related things, with preview and Undo | Not started (U4) |
+| Screens: capture without choosing a type, waiting, done, review, unknown, one-tap change | Not started (U3) |
+| Hidden instructions in a sign, poster, email or code; another person's data; location or photo data leaving; oversized input; quota bypass | Existing tests cover the present path. New path not started (U1, U8) |
+| V1 unchanged | Final full run |
+| The item page shows whatever details a screenshot held, neatly, in five styles; one can be added by hand or from a later capture; an item with none looks as before | Not started (U1, U2, U3) |
+| No category is hardcoded: a test that fails if one is added | Not started (U8) |
