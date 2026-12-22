@@ -286,6 +286,12 @@ public object CookPlan {
         PAUSED,
         RESUMED,
         FINISHED,
+
+        /**
+         * Takes back "done": the step is what it was before, a running timer keeping its end. Stamped no earlier than the
+         * `doneAt` it undoes, or it changes nothing.
+         */
+        REOPENED,
     }
 
     /** [by] is the cook who tapped. */
@@ -342,7 +348,8 @@ public object CookPlan {
 
     /**
      * The same answer for the same events in any order, with repeats: they are replayed by time, kind and cook. A second
-     * start or finish changes nothing, so the first tap wins; a finish needs no start.
+     * start or finish changes nothing, so the first tap wins; a finish needs no start. Reopening a step that isn't done
+     * changes nothing either.
      */
     public fun live(
         input: Input,
@@ -353,6 +360,7 @@ public object CookPlan {
         val sorted = events.sortedWith(compareBy<Event> { it.at }.thenBy { it.kind }.thenBy { it.by })
         val states = mutableMapOf<String, StepState>()
         val startedBy = mutableMapOf<String, String>()
+        val beforeDone = mutableMapOf<String, StepState?>()
         val durations = input.steps.associate { it.id to it.minutes * 60L }
         for (event in sorted) {
             val duration = durations[event.step] ?: continue
@@ -372,8 +380,14 @@ public object CookPlan {
                     val ends = event.at + (state.remaining ?: 0L)
                     states[event.step] = StepState(event.step, Status.RUNNING, endsAt = ends, by = state.by)
                 }
-                event.kind == EventKind.FINISHED && status != Status.DONE ->
+                event.kind == EventKind.FINISHED && status != Status.DONE -> {
+                    beforeDone[event.step] = state
                     states[event.step] = StepState(event.step, Status.DONE, by = event.by, doneAt = event.at)
+                }
+                event.kind == EventKind.REOPENED && status == Status.DONE -> {
+                    val before = beforeDone[event.step]
+                    if (before != null) states[event.step] = before else states.remove(event.step)
+                }
             }
         }
         val planned = plan.steps.associateBy { it.id }

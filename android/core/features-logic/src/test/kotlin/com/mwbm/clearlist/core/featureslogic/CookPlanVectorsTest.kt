@@ -124,7 +124,7 @@ class CookPlanVectorsTest {
         check(base)
         val input = input(base)
         val plan = assertIs<CookPlan.Outcome.Planned>(CookPlan.plan(input)).plan
-        for (c in cases("live", 29)) {
+        for (c in cases("live", 40)) {
             val name = c.text("case")
             val events = c.getValue("events").jsonArray.map { event(it.jsonArray) }
             val got = CookPlan.live(input, plan, events, c.number("now")!!)
@@ -207,7 +207,7 @@ class CookPlanVectorsTest {
             assertEquals(outcome, CookPlan.plan(input))
             val events =
                 (0 until random(20)).map {
-                    val kind = CookPlan.EventKind.entries[random(4)]
+                    val kind = CookPlan.EventKind.entries[random(5)]
                     val step = "s${random(steps.size)}"
                     val at = 57_000L + random(8) * 500
                     CookPlan.Event(kind, step, at, cooks[random(cooks.size)])
