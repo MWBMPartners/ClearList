@@ -64,11 +64,14 @@ private struct InboxLevelsView: View {
                     .accessibilityIdentifier("inbox-level-\(row.type)")
                 }
             } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(InboxDestinationText.levelsNote)
-                    if let message { Text(message).foregroundStyle(Color.warningText) }
+                Group {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(InboxDestinationText.levelsNote)
+                        if let message { Text(message).foregroundStyle(Color.warningText) }
+                    }
+                    .accessibilityIdentifier("inbox-levels-note")
                 }
-                .accessibilityIdentifier("inbox-levels-note")
+                .sectionNote()
             }
             .styledRow()
         }

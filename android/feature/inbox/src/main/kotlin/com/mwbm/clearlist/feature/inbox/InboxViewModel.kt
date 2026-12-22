@@ -179,6 +179,20 @@ public class InboxViewModel
 
                 override suspend fun placeName(id: String) = store.placeName(id)
 
+                override suspend fun bookingRequest(action: InboxActionRow) = store.bookingRequest(action)
+
+                override suspend fun undoFiled() = store.undoFiled()
+
+                override fun dismissFiled() = store.dismissFiled()
+
+                override fun setSheetOpen(open: Boolean) = store.setSheetOpen(open)
+
+                override fun learnedNews() = store.learnedNews()
+
+                override suspend fun learnedPlaces() = store.places()
+
+                override fun dismissLearned() = store.dismissLearned()
+
                 override fun isClaimedHere(action: InboxActionRow) = store.isClaimedHere(action)
 
                 override fun claimRanOut(action: InboxActionRow) = store.claimRanOut(action)

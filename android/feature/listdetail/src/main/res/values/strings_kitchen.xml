@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kitchen hints (ClearList V2 G3; iOS UtilitiesKitchen.swift and ViewsKitchenHints.swift). OWNER REVIEW. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- ViewsKitchenHints.swift:29 -->
+    <string name="kitchen_estimated_cost">Estimated cost</string>
+    <!-- ViewsKitchenHints.swift:21 -->
+    <string name="kitchen_about">About %1$s</string>
+    <!-- ViewsKitchenHints.swift:36 -->
+    <string name="kitchen_estimate_detail" tools:ignore="PluralsCandidate">%1$d of %2$d ingredients have a price on your receipts, one of each as last paid. Oldest price from %3$s.</string>
+    <!-- ViewsKitchenHints.swift:64 -->
+    <string name="kitchen_use_up">Use up what you bought</string>
+    <!-- ViewsKitchenHints.swift:52 -->
+    <string name="kitchen_on_plan">%1$s · on this week\'s plan</string>
+    <!-- UtilitiesKitchen.swift:117 -->
+    <string name="kitchen_uses">Uses more of the %1$s you bought %2$s</string>
+    <!-- UtilitiesKitchen.swift:56 -->
+    <string name="kitchen_bought">Bought %1$s</string>
+    <!-- UtilitiesKitchen.swift:57 -->
+    <string name="kitchen_staple">Usually at home, last bought %1$s</string>
+</resources>

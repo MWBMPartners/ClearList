@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.model.Recipe
+import com.mwbm.clearlist.core.wear.CookingGlance
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -12,6 +13,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
+import java.time.Instant
 import java.util.UUID
 
 /*
@@ -607,4 +609,48 @@ public data class CookDraft(
                 if (uses > count) Triple(name, uses, count) else null
             }
     }
+}
+
+// Away from the cooking screen
+
+/** A session time on this phone's clock, which a shared session's server may not agree with. */
+public fun CookSessionState.wallTime(time: Long): Long = time - anchor.time + anchor.clock.wall
+
+/**
+ * The one step the notification and the watch show (iOS `CookingGlance.make`): the step in hand and its timer, and no more
+ * of the recipe. Null when nothing is cooking or every step is done.
+ */
+public fun CookingGlance.Companion.make(
+    state: CookSessionState?,
+    now: Long,
+): CookingGlance? {
+    if (state == null || state.isExpired(now)) return null
+    val live = state.live(state.plan, now)
+    if (live.steps.all { it.status == CookPlan.Status.DONE }) return null
+    val focus = state.focus(live, null) ?: return null
+    val number = state.payload.steps.indexOfFirst { it.id == focus }
+    val step = live.steps.firstOrNull { it.id == focus } ?: return null
+    if (number < 0 || step.status == CookPlan.Status.DONE) return null
+    val status =
+        when (step.status) {
+            CookPlan.Status.RUNNING -> CookingGlance.Status.RUNNING
+            CookPlan.Status.PAUSED -> CookingGlance.Status.PAUSED
+            CookPlan.Status.BLOCKED -> CookingGlance.Status.WAITING
+            CookPlan.Status.READY, CookPlan.Status.DONE -> CookingGlance.Status.READY
+        }
+    val timed = state.isTimed(focus) && (status == CookingGlance.Status.RUNNING || status == CookingGlance.Status.PAUSED)
+    val remaining = if (timed) maxOf(0, step.remaining ?: 0) else null
+    return CookingGlance(
+        stepId = focus,
+        text = RecipeDocument.prefix(state.payload.steps[number].text, CookingGlance.MAX_TEXT),
+        number = number + 1,
+        total = state.payload.steps.size,
+        status = status,
+        remaining = remaining,
+        endsAt =
+            remaining?.takeIf { status == CookingGlance.Status.RUNNING }?.let { Instant.ofEpochSecond(state.wallTime(now) + it) },
+        expiresAt =
+            Instant.ofEpochSecond(state.wallTime(state.expiresAt ?: (maxOf(state.payload.serveAt, state.startedAt) + 12 * 3600))),
+        canTap = state.canTap,
+    )
 }

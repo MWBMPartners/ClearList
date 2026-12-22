@@ -484,54 +484,103 @@
     <!-- UtilitiesAskCards.swift:372 -->
     <string name="ask_refuse_read_only">You can only view this list. Ask its owner to make the change.</string>
     <!-- Ask from a list, project or shortcut, follow-ups, booking moves and the review cards (V2 G4, G5). OWNER REVIEW. -->
+    <!-- UtilitiesAskCards.swift:278 -->
     <string name="ask_review_recipe">Review Recipe</string>
+    <!-- UtilitiesAskCards.swift:283 -->
     <string name="ask_review_meal">Review Meal</string>
+    <!-- UtilitiesAskCards.swift:294 -->
     <string name="ask_review_project">Review Project</string>
+    <!-- UtilitiesAskCards.swift:294 -->
     <string name="ask_dinner">Dinner party: %1$s</string>
+    <!-- UtilitiesAskCards.swift:287 -->
     <string name="ask_dinner_on">On %1$s</string>
+    <!-- UtilitiesAskCards.swift:287 -->
     <string name="ask_dinner_on_at">On %1$s at %2$s</string>
+    <!-- UtilitiesAskCards.swift:289 -->
     <string name="ask_dinner_for">For %1$s</string>
+    <!-- UtilitiesAskCards.swift:290 -->
     <string name="ask_dinner_budget">Budget %1$s</string>
+    <!-- UtilitiesAskCards.swift:291 -->
     <string name="ask_dinner_menu">Menu:</string>
+    <!-- UtilitiesAskCards.swift:291 -->
     <string name="ask_dinner_shopping">Shopping:</string>
+    <!-- UtilitiesAskCards.swift:291 -->
     <string name="ask_dinner_preparation">Preparation:</string>
+    <!-- ServicesAskBooking.swift:35 -->
     <string name="ask_booking_now_on">%1$s, now on %2$s</string>
+    <!-- ServicesAskBooking.swift:60 -->
     <string name="ask_booking_others_see">Others on %1$s will see it.</string>
+    <!-- ServicesAskBooking.swift:60 -->
     <string name="ask_booking_others_see_with">Others on %1$s will see it, with its %2$s.</string>
+    <!-- ServicesAskBooking.swift:62 -->
     <string name="ask_booking_others_stop">Others on %1$s will no longer see it.</string>
+    <!-- ServicesAskBooking.swift:37 -->
     <string name="ask_booking_move">Move</string>
+    <!-- ServicesAskBooking.swift:39 -->
     <string name="ask_booking_from">%1$s, from %2$s</string>
+    <!-- ServicesAskBooking.swift:40 -->
     <string name="ask_booking_to">%1$s, to %2$s</string>
+    <!-- ServicesAskBooking.swift:41 -->
     <string name="ask_booking_shared">%1$s (shared)</string>
+    <!-- ServicesAskBooking.swift:47 -->
     <string name="ask_booking_title">Move it into %1$s?</string>
+    <!-- ServicesAskBooking.swift:47 -->
     <string name="ask_booking_the_trip">the trip</string>
+    <!-- ServicesAskBooking.swift:47 -->
     <string name="ask_booking_which">Which one should move?</string>
+    <!-- ServicesAskBooking.swift:57 -->
     <string name="ask_booking_reference">booking reference</string>
+    <!-- UtilitiesAskCards.swift:253 -->
     <string name="ask_booking_note">note</string>
+    <!-- ServicesAskBooking.swift:59 -->
     <string name="ask_booking_price">price</string>
+    <!-- ServicesAskBooking.swift:82 -->
     <string name="ask_booking_moved">Moved %1$s into %2$s</string>
+    <!-- ServicesAskBooking.swift:83 -->
     <string name="ask_booking_moved_no_day">Moved %1$s into %2$s. Its date isn\'t one of the trip\'s days, so it has no day there</string>
+    <!-- ViewsAskReview.swift:25 -->
     <string name="ask_saved_recipe">Saved %1$s to your recipes</string>
+    <!-- ViewsAskReview.swift:29 -->
     <string name="ask_added_to">Added to %1$s</string>
+    <!-- ViewsAskReview.swift:33 -->
     <string name="ask_saved">Saved %1$s</string>
+    <!-- ViewsListDetailView.swift:1307 -->
     <string name="ask_menu">Ask ClearList…</string>
+    <!-- ViewsAskSheet.swift:119 -->
     <string name="ask_about">About %1$s</string>
+    <!-- ViewsAskSheet.swift:120 -->
     <string name="ask_not_about">Not About This</string>
+    <!-- ViewsAskSheet.swift:122 -->
     <string name="ask_prompt">What would you like to ask?</string>
+    <!-- ViewsAskSheet.swift:128 -->
     <string name="ask_nothing_sent_yet">Nothing is sent yet. You see what would go first.</string>
+    <!-- ViewsAskSheet.swift:132 -->
     <string name="ask_try">Try</string>
+    <!-- ViewsAskSheet.swift:143 -->
     <string name="ask_follow_up">Ask a follow-up</string>
+    <!-- ViewsAskSheet.swift:144 -->
     <string name="ask_follow_up_prompt">One more question</string>
+    <!-- ViewsAskSheet.swift:196 -->
     <string name="ask_earlier">Your earlier question: “%1$s”</string>
+    <!-- ViewsAskSheet.swift:189 -->
     <string name="ask_off_topic">This doesn\'t look like something ClearList can help with. It answers about your lists, plans, recipes and documents. You can still send it.</string>
+    <!-- ViewsAskSheet.swift:211 -->
     <string name="ask_send_anyway">Send Anyway</string>
+    <!-- ViewsAskSheet.swift:261 -->
     <string name="ask_again_with_that">Ask again with that added.</string>
+    <!-- ViewsAskEntry.swift:46 -->
     <string name="ask_dictate">Dictate</string>
+    <!-- ViewsAskEntry.swift:46 -->
     <string name="ask_stop_dictating">Stop dictating</string>
+    <!-- ViewsAskEntry.swift:77 -->
     <string name="ask_dictate_denied">To dictate, allow Microphone for ClearList in Settings.</string>
+    <!-- ViewsAskEntry.swift:79 -->
     <string name="ask_dictate_unavailable">Dictation isn\'t available right now.</string>
+    <!-- ContentView.swift:147 -->
     <string name="ask_shortcut_unavailable">Ask ClearList isn\'t available right now</string>
+    <!-- ContentView.swift:152 -->
     <string name="ask_shortcut_you_asked">You asked: %1$s</string>
+    <!-- ContentView.swift:152 -->
     <string name="ask_shortcut_check">Check you are signed in and online.</string>
     <!-- The microphone on the quick add (ViewsComponentsDictationButton.swift:51). OWNER REVIEW. -->
     <string name="home_quick_add_voice">Add by voice</string>

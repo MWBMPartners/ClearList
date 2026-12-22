@@ -438,7 +438,7 @@ test("the new kinds: the shared vectors cover them, and the SQL check gives cont
     assert.ok(ACTION_KINDS.includes(kind), kind);
     assert.ok(vectors.actions.valid.some((v) => v.kind === kind) && vectors.actions.invalid.some((v) => v.kind === kind), kind);
   }
-  assert.deepEqual(REVIEW_ONLY_ACTION_KINDS, ["trip.cancel_plans", "receipt.refund", "expense.create", "bill.draft_split"]);
+  assert.deepEqual(REVIEW_ONLY_ACTION_KINDS, ["trip.cancel_plans", "receipt.refund", "expense.create", "bill.draft_split", "item.save", "item.set_details"]);
   // The paired expense and split of the vectors share one bill id: two ways to record one payment.
   const [e] = vectors.actions.valid.filter((v) => v.kind === "expense.create"), [s] = vectors.actions.valid.filter((v) => v.kind === "bill.draft_split");
   assert.equal(e.payload.new_ids.bill, s.payload.new_ids.bill);

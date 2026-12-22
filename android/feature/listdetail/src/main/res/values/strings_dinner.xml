@@ -1,65 +1,122 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- "Review Project" for a dinner party and "Review Meal" (ClearList V2 G5), verbatim from iOS ViewsDinnerReview.swift and ViewsAskReview.swift. OWNER REVIEW. -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- ViewsListDetailView.swift:1307 -->
     <string name="ask_about_this">Ask ClearList…</string>
+    <!-- ViewsDinnerReview.swift:64 -->
     <string name="dinner_review">Review Project</string>
+    <!-- ViewsDinnerReview.swift:73 -->
     <string name="dinner_save">Save</string>
+    <!-- ViewsDinnerReview.swift:93 -->
     <string name="dinner_name">Name, e.g. Dinner on Saturday</string>
+    <!-- ViewsDinnerReview.swift:95 -->
     <string name="dinner_set_date">Set a date</string>
+    <!-- ViewsDinnerReview.swift:101 -->
     <string name="dinner_date">Date</string>
+    <!-- ViewsDinnerReview.swift:104 -->
     <string name="dinner_at">Dinner at</string>
+    <!-- ViewsDinnerReview.swift:107 -->
     <string name="dinner_for">For %1$d</string>
+    <!-- ViewsDinnerReview.swift:107 -->
     <string name="dinner_how_many">How many, if you like</string>
+    <!-- ViewsDinnerReview.swift:112 -->
     <string name="dinner_guests_note">The number is used to scale recipes you add here. It isn\'t saved.</string>
+    <!-- ViewsDinnerReview.swift:140 -->
     <string name="dinner_menu">Menu</string>
+    <!-- ViewsDinnerReview.swift:122 -->
     <string name="dinner_dish">Dish</string>
+    <!-- ViewsDinnerReview.swift:124 -->
     <string name="dinner_cooked_by">Cooked by</string>
+    <!-- ViewsDinnerReview.swift:256 -->
     <string name="dinner_nobody">Nobody yet</string>
+    <!-- ViewsDinnerReview.swift:126 -->
     <string name="dinner_recipe_note">Recipe note: %1$s</string>
+    <!-- ViewsDinnerReview.swift:130 -->
     <string name="dinner_add_dish">Add Dish</string>
+    <!-- ViewsDinnerReview.swift:135 -->
     <string name="dinner_add_recipes">Add From Recipes</string>
+    <!-- ViewsDinnerReview.swift:142 -->
     <string name="dinner_safety">ClearList doesn\'t keep anyone\'s allergies or diet, and can\'t say a dish is safe. Recipes keep their own notes.</string>
+    <!-- ViewsDinnerReview.swift:159 -->
     <string name="dinner_shopping">Shopping</string>
+    <!-- ViewsDinnerReview.swift:152 -->
     <string name="dinner_item">e.g. 500 g mince</string>
+    <!-- ViewsDinnerReview.swift:154 -->
     <string name="dinner_price">Price, if you know it</string>
+    <!-- ViewsDinnerReview.swift:157 -->
     <string name="dinner_add_item">Add Item</string>
+    <!-- ViewsDinnerReview.swift:188 -->
     <string name="dinner_preparation">Preparation</string>
+    <!-- ViewsDinnerReview.swift:169 -->
     <string name="dinner_job">What to do</string>
+    <!-- ViewsDinnerReview.swift:172 -->
     <string name="dinner_set_time">At a set time</string>
+    <!-- ViewsDinnerReview.swift:228 -->
     <string name="dinner_time">Time</string>
+    <!-- ViewsDinnerReview.swift:175 -->
     <string name="dinner_on_day">On the day</string>
+    <!-- ViewsDinnerReview.swift:175 -->
     <string name="dinner_day_before">The day before</string>
-    <string name="dinner_days_before">%1$d days before</string>
+    <!-- ViewsDinnerReview.swift:175 -->
+    <string name="dinner_days_before" tools:ignore="PluralsCandidate">%1$d days before</string>
+    <!-- ViewsDinnerReview.swift:180 -->
     <string name="dinner_time_needs_date">At %1$s. Set a date to keep the time.</string>
+    <!-- ViewsDinnerReview.swift:183 -->
     <string name="dinner_done_by">Done by</string>
+    <!-- ViewsDinnerReview.swift:186 -->
     <string name="dinner_add_step">Add Step</string>
+    <!-- ViewsDinnerReview.swift:197 -->
     <string name="dinner_budget">Budget</string>
+    <!-- ViewsDinnerReview.swift:199 -->
     <string name="dinner_planned">Prices entered: %1$s</string>
+    <!-- ViewsDinnerReview.swift:201 -->
     <string name="dinner_over">Over budget by %1$s</string>
+    <!-- ViewsDinnerReview.swift:201 -->
     <string name="dinner_left">Left in the budget: %1$s</string>
+    <!-- ViewsDinnerReview.swift:205 -->
     <plurals name="dinner_unpriced">
         <item quantity="one">%1$d item has no price.</item>
         <item quantity="other">%1$d items have no price.</item>
     </plurals>
+    <!-- ViewsDinnerReview.swift:269 -->
     <string name="dinner_amount_label">%1$s, %2$s</string>
+    <!-- ViewsDinnerReview.swift:246 -->
     <string name="dinner_remove_dish">Remove this dish</string>
+    <!-- ViewsDinnerReview.swift:246 -->
     <string name="dinner_remove_item">Remove this item</string>
+    <!-- ViewsDinnerReview.swift:246 -->
     <string name="dinner_remove_step">Remove this step</string>
+    <!-- ViewsDinnerReview.swift:323 -->
     <string name="dinner_bad_amount">Enter amounts above zero, or leave them empty.</string>
+    <!-- ViewsDinnerReview.swift:329 -->
     <string name="dinner_no_title">Give the dinner a name.</string>
+    <!-- ViewsDinnerReview.swift:330 -->
     <string name="dinner_emptied_row">A saved row needs its name. To remove one, do it on its list.</string>
+    <!-- ViewsDinnerReview.swift:331 -->
     <string name="dinner_time_needs_day">Set a date to keep the preparation times.</string>
+    <!-- ViewsDinnerReview.swift:332 -->
     <string name="dinner_too_many">That is more than one dinner can hold. Take some out.</string>
+    <!-- ViewsDinnerReview.swift:78 -->
     <string name="dinner_saved">Saved</string>
 
+    <!-- ViewsAskReview.swift:97 -->
     <string name="meal_review">Review Meal</string>
+    <!-- ViewsAskReview.swift:73 -->
     <string name="meal_review_plan">Meal plan</string>
+    <!-- ViewsAskReview.swift:75 -->
     <string name="meal_review_new_plan">A new meal plan</string>
+    <!-- ViewsAskReview.swift:73 -->
     <string name="meal_review_plan_name">Meal plan</string>
+    <!-- UtilitiesAskCards.swift:276 -->
     <string name="meal_review_recipe">Recipe: %1$s</string>
+    <!-- ViewsAskReview.swift:81 -->
     <string name="meal_review_not_recipe">Not This Recipe</string>
+    <!-- ViewsAskReview.swift:83 -->
     <string name="meal_review_meal">Meal</string>
+    <!-- ViewsAskReview.swift:86 -->
     <string name="meal_review_day">Day</string>
+    <!-- ViewsAskReview.swift:89 -->
     <string name="meal_review_slot">Meal of the day</string>
+    <!-- ViewsAskReview.swift:142 -->
     <string name="meal_review_refused">That couldn\'t be added to this plan.</string>
 </resources>

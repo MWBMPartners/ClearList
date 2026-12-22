@@ -10,6 +10,7 @@
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
 | `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the assistant reserve AI spending |
 | `destinations` | Server, `clearlist_inbox_flags` | Off | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
+| `universal` | Server, `clearlist_inbox_flags` | Off | Reads any capture in general terms, so it can be saved even when it is none of the six kinds. Works only while `destinations` is on too. How to apply, turn on and undo it: `supabase/ROLLOUT.md`, "Universal items" |
 
 Server flags are added with the features that need them, and refuse by default.
 
@@ -170,7 +171,7 @@ Needs `20261230100000_ai_measures` (`supabase/ROLLOUT.md`, "AI measures"). Costs
 | `tokens_in`, `tokens_out`, `cache_read_tokens`, `cache_write_tokens` | As the provider reported |
 | `second_readings` | Requests where a second model was asked. For the inbox: calls by more than one model, so it also counts if classify and extract are set to different models |
 | `suggested`, `accepted` | Inbox: items that proposed something, and those filed (by the person, or by itself). Ask: proposals needing a yes, and yeses. Trips: drafts, and those accepted |
-| `edited`, `undone`, `dismissed`, `elsewhere` | What people did to correct it. `elsewhere` (inbox): a trip was suggested and they chose something else |
+| `edited`, `undone`, `dismissed`, `elsewhere` | What people did to correct it. `elsewhere` (inbox): a trip was suggested and they chose something else. A message whose booking changes they went through and closed (`action.reviewed`, from `20261231100000_inbox_reviewed`) is in `suggested` only |
 | `corrected` | Inbox and trips: items with at least one correction, counted once |
 
 An empty figure can't be measured. In particular:

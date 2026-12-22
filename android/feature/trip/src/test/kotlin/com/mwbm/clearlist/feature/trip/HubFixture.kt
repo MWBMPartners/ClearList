@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TripCopyPreview
+import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.data.TripHubRepository
 import com.mwbm.clearlist.core.featureslogic.BookingEdit
 import com.mwbm.clearlist.core.featureslogic.BookingFacts
@@ -186,7 +187,10 @@ internal class HubFixture(
 
     private val reviews = HashMap<UUID, BookingReview>()
 
-    override fun review(itemId: UUID): BookingReview? =
+    override fun review(
+        itemId: UUID,
+        request: InboxBookingRequest?,
+    ): BookingReview? =
         reviews[itemId]
             ?: bookingPlan(facts, itemId)
                 ?.let { item ->

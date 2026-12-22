@@ -92,6 +92,29 @@ public class InboxSettingsApi(
         call("inbox_grant_consent", buildJsonObject { put("p_version", version) })
 
     public suspend fun revokeConsent(): InboxSettings = call("inbox_revoke_consent", JsonObject(emptyMap()))
+
+    /** Whether learned rules may file by themselves (§15.8); null from a server that can't stop just those. */
+    public suspend fun learnedFiling(): Boolean? = learned("inbox_learned_filing", JsonObject(emptyMap()))
+
+    public suspend fun setLearnedFiling(on: Boolean): Boolean? =
+        learned("inbox_set_learned_filing", buildJsonObject { put("p_on", on) })
+
+    private suspend fun learned(
+        name: String,
+        body: JsonObject,
+    ): Boolean? {
+        val answer =
+            try {
+                transport.rpc(name, body)
+            } catch (e: Throwable) {
+                throw InboxApiError.from(e)
+            }
+        val reply = runCatching { Json.parseToJsonElement(answer.body) as? JsonObject }.getOrNull()
+        if (answer.status == 404 && (reply?.get("code") as? JsonPrimitive)?.contentOrNull == "PGRST202") return null
+        if (answer.status !in 200..299) throw InboxApiError.from(answer.status, answer.body)
+        return (reply?.get("learned_filing") as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+            ?: throw InboxApiError.Malformed
+    }
 }
 
 /** What Settings ▸ Smart Inbox shows and does (iOS `InboxSettingsModel`). */
@@ -103,6 +126,10 @@ public class InboxSettingsModel(
     public var settings: InboxSettings = InboxSettings()
         private set
     public var isLoaded: Boolean = false
+        private set
+
+    /** Whether learned rules may file; null until read, and where the server can't stop just those. */
+    public var learnedFiling: Boolean? = null
         private set
     public var isSaving: Boolean = false
         private set
@@ -121,6 +148,21 @@ public class InboxSettingsModel(
             message = READ_FAILED
         }
     }
+
+    /** [load], with the learned rules' own switch. Read first, so that a failure never shows the wrong switch. */
+    public suspend fun loadWithLearned() {
+        try {
+            val learned = api.learnedFiling()
+            adopt(api.get())
+            learnedFiling = learned
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            message = READ_FAILED
+        }
+    }
+
+    public suspend fun setLearnedFiling(on: Boolean): Unit = run { learnedFiling = api.setLearnedFiling(on) }
 
     /** The first switch-on: records consent to the current policy, then turns smart filing on. */
     public suspend fun agreeAndEnable() {

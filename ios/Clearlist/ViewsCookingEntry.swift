@@ -362,7 +362,7 @@ private struct CookingReview: View {
             } header: {
                 StyleSectionTitle(title: "For a schedule")
             } footer: {
-                Text("For this time only. Your recipe isn't changed.")
+                Text("For this time only. Your recipe isn't changed.").sectionNote()
             }
             .styledRow()
         }

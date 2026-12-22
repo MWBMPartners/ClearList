@@ -544,6 +544,23 @@
     <string name="stay_refusal_overlap">The chosen nights overlap a stay already on the trip.</string>
     <!-- UtilitiesTripHubText.swift:349. OWNER REVIEW -->
     <string name="stay_refusal_other">These places couldn\'t be compared.</string>
+    <!-- V2 G1: getting there, and a booking's cancel-by date (ViewsTripHubSection.swift:233, ViewsCancelByRow.swift:35). OWNER REVIEW. -->
+    <string name="trip_hub_travel">Getting there</string>
+    <string name="trip_hub_leg">No travel planned from %1$s to %2$s on %3$s.</string>
+    <string name="trip_hub_early">%1$s arrives at %2$s, before check-in at %3$s (%4$s).</string>
+    <string name="cancel_by_add">Add Cancel-by Date</string>
+    <string name="cancel_by_change">Change Cancel-by Date</string>
+    <string name="cancel_by_title">Cancel By</string>
+    <string name="cancel_by_date">Date</string>
+    <string name="cancel_by_has_time">Has a Time</string>
+    <string name="cancel_by_time">Time</string>
+    <string name="cancel_by_zone">Time Zone</string>
+    <string name="cancel_by_zone_assumed_note">The message gave no time zone, so this one was assumed. Saving confirms it.</string>
+    <string name="cancel_by_reminds">ClearList reminds you the day before.</string>
+    <string name="cancel_by_clear">Clear Date</string>
+    <string name="cancel_by_search">Search</string>
+    <string name="cancel_by_saved">Cancel-by date saved</string>
+    <string name="cancel_by_cleared">Cancel-by date cleared</string>
     <!-- ViewsStaySheet.swift:188. OWNER REVIEW -->
     <string name="stay_check_in_prompt">Check-in from, like 15:00</string>
     <!-- ViewsStaySheet.swift:188. OWNER REVIEW -->

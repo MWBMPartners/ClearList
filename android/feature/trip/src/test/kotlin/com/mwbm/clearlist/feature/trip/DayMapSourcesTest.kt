@@ -114,7 +114,8 @@ class DayMapSourcesTest {
             "day-map-empty",
         )) {
             assertTrue("$id isn't in $sheetFile", ".accessibilityIdentifier(\"$id\")" in sheet)
-            assertTrue("$id isn't a testTag", "testTag(\"$id\")" in kotlin)
+            // The map is shared with Where to stay, so its tag is DayMapSurface's default (DayMapSheetTest finds it on screen).
+            assertTrue("$id isn't a testTag", "testTag(\"$id\")" in kotlin || "tag: String = \"$id\"" in kotlin)
         }
         for (prefix in listOf("day-map-pin-", "day-map-row-")) {
             assertTrue("$prefix isn't in $sheetFile", ".accessibilityIdentifier(\"$prefix\\(pin.id)\")" in sheet)

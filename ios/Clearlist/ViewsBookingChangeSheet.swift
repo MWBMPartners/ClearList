@@ -130,7 +130,7 @@ private struct BookingChangeContent: View {
                     .accessibilityIdentifier("booking-cancel")
                 }
             } footer: {
-                Text("It stays on the trip, crossed out. A plan you've ticked is left as it is.")
+                Text("It stays on the trip, crossed out. A plan you've ticked is left as it is.").sectionNote()
             }
         } else if verdict != "unrelated" {
             let rows = BookingChangeText.rows(first: first.result.changes, current: BookingPlan.compare(input(item)).result.changes,

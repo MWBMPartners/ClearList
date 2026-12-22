@@ -22,8 +22,9 @@ export type { ModelErrorCode, ModelFailure, ModelReply, ModelResult } from "../a
 /** The mode named by config; anything but an exact "live" or "recorded" is simulated. */
 export const modelModeFrom = (value: unknown): ModelMode => value === "live" || value === "recorded" ? value : "simulated";
 
-/** The purpose an inbox request is sent for: sorting an item, or reading it. */
-export const inboxPurpose = (body: MessagesBody): Purpose => body.system === SYSTEM_PROMPTS.classify ? "inbox.classify" : "inbox.extract";
+/** The purpose an inbox request is sent for: sorting an item, describing it, or reading it. */
+export const inboxPurpose = (body: MessagesBody): Purpose =>
+  body.system === SYSTEM_PROMPTS.classify ? "inbox.classify" : body.system === SYSTEM_PROMPTS.understand ? "inbox.understand" : "inbox.extract";
 
 /** Why the boundary would refuse an inbox request, or null: the overnight lane asks before it holds money for one, so
  *  one refused request never costs the others their batch. */

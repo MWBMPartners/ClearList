@@ -95,9 +95,12 @@ private struct CancelByEditor: View {
                         }
                         .accessibilityIdentifier("cancel-by-zone")
                     } footer: {
-                        Text(stored?.zoneAssumed == true
-                             ? "The message gave no time zone, so this one was assumed. Saving confirms it."
-                             : "ClearList reminds you the day before.")
+                        Group {
+                            Text(stored?.zoneAssumed == true
+                                 ? "The message gave no time zone, so this one was assumed. Saving confirms it."
+                                 : "ClearList reminds you the day before.")
+                        }
+                        .sectionNote()
                     }
                     if stored != nil {
                         Section {

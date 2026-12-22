@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- UtilitiesInboxLearned.swift:62. OWNER REVIEW: ClearList V2 G8 and G1 in the Smart Inbox; "phone" for "iPhone". -->
+    <string name="inbox_basis">Based on: %1$s</string>
+    <!-- ViewsInboxRow.swift:278. OWNER REVIEW -->
+    <string name="inbox_booking_about">This is about a booking already on a trip.</string>
+    <string name="inbox_booking_review">Review Booking Changes</string>
+    <!-- ViewsInboxFiledNotice.swift:28, ServicesInboxStore.swift:735. OWNER REVIEW -->
+    <string name="inbox_filed_added">Added to %1$s</string>
+    <string name="inbox_filed_undone">Undone</string>
+    <string name="inbox_filed_undo_available">%1$s. Undo is available.</string>
+    <string name="inbox_filed_close">Close</string>
+    <string name="inbox_filed_receipts">Receipts</string>
+    <string name="inbox_filed_recipes">Recipes</string>
+    <string name="inbox_filed_bills">Bills</string>
+    <!-- UtilitiesInboxLearned.swift:102, :112. OWNER REVIEW -->
+    <string name="inbox_learned_scope_sender">%1$s from %2$s</string>
+    <string name="inbox_learned_files">ClearList may file a booking, receipt or recipe by itself when every check passes. These always wait for you: events, table bookings, shared places, changes, cancellations, payments, links, sensitive items and anything unclear.</string>
+    <string name="inbox_learned_waits">Nothing files by itself, whatever ClearList has learned. Every item waits for you to approve it. Places you usually choose are still suggested.</string>
+    <!-- ViewsInboxLearned.swift:31. OWNER REVIEW -->
+    <string name="inbox_learned_auto">Let ClearList File by Itself</string>
+    <!-- ViewsInboxLearned.swift:34, UtilitiesInboxLearned.swift:121. OWNER REVIEW -->
+    <string name="inbox_learned_auto_rules">Let Learned Rules File by Themselves</string>
+    <string name="inbox_learned_rules_wait">Anything a learned rule would file waits for you. ClearList may still file other bookings, receipts and recipes by itself when every check passes. Places you usually choose are still suggested.</string>
+    <!-- ViewsInboxLearned.swift:31. OWNER REVIEW -->
+    <string name="inbox_learned_places">Places You Usually Choose</string>
+    <string name="inbox_learned_kept">Kept only on this phone. They are suggested, never filed without you.</string>
+    <string name="inbox_learned_forget">Forget</string>
+    <string name="inbox_learned_forget_spoken">Forget %1$s</string>
+    <string name="inbox_learned_forgotten">Forgotten</string>
+    <string name="inbox_learned_card_title">What I Learned</string>
+    <string name="inbox_learned_card_line">%1$s: %2$s</string>
+    <string name="inbox_learned_more" tools:ignore="PluralsCandidate">And %1$d more</string>
+    <string name="inbox_learned_see">See What I\'ve Learned</string>
+    <string name="inbox_learned_dismiss">Dismiss</string>
+</resources>

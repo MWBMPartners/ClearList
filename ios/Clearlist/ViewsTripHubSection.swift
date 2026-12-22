@@ -383,7 +383,7 @@ private struct TripFactsSheet: View {
                     } header: {
                         StyleSectionTitle(title: "Travellers")
                     } footer: {
-                        Text("Count everyone going, whether or not they use ClearList.")
+                        Text("Count everyone going, whether or not they use ClearList.").sectionNote()
                     }
                     Section {
                         TextField("No budget", text: $budget)

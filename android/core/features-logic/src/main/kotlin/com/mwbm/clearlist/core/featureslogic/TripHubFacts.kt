@@ -122,6 +122,32 @@ public class TripHubFacts(
         )
     }
 
+    /** What [TripTravel.make] takes: the stops and the plans, each day read in its stop's zone. */
+    public fun travel(now: Instant): TripTravelInput {
+        val stops =
+            nodes.filter { it.id != root.id }.map { stop ->
+                val days = TripTree.days(stop, byId, fallback)
+                TripTravelStop(stop.name, stop.place?.name, days.firstOrNull(), days.lastOrNull())
+            }
+        val travel =
+            nodes.flatMap { stop ->
+                val zone = zone(stop)
+                plans(stop).map { item ->
+                    TripTravelPlan(
+                        id = item.id.toString(),
+                        name = item.name,
+                        kind = item.bookingSaid?.facts?.type,
+                        day = item.dayDate,
+                        start = item.startAt?.epochSecond,
+                        endDay = item.endAt?.let { TripTime.localDate(it.epochSecond, zone) },
+                        end = item.endAt?.epochSecond,
+                        cancelled = item.isCrossedOut,
+                    )
+                }
+            }
+        return TripTravelInput(TripTime.localDate(now, zone(root)), stops, travel)
+    }
+
     private fun plan(item: ListItem): TripHubPlan {
         val isStay = item.name.startsWith(StayPlanNames.CHECK_IN) || item.name.startsWith(StayPlanNames.CHECK_OUT)
         return TripHubPlan(

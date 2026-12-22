@@ -62,14 +62,14 @@ struct RecipeEditorSheet: View {
                     TextField("Your notes", text: $form.notes, axis: .vertical)
                         .frame(minHeight: 44).accessibilityIdentifier("recipe-form-notes")
                 } footer: {
-                    Text("Tags can be a cuisine or a kind of meal. Only you see your tags and notes.")
+                    Text("Tags can be a cuisine or a kind of meal. Only you see your tags and notes.").sectionNote()
                 }
                 .styledRow()
                 Section {
                     TextField("Dietary and allergen notes, one a line", text: $form.dietary, axis: .vertical)
                         .frame(minHeight: 44).accessibilityIdentifier("recipe-form-dietary")
                 } footer: {
-                    Text("People on a shared plan see these only if you choose to share them.")
+                    Text("People on a shared plan see these only if you choose to share them.").sectionNote()
                 }
                 .styledRow()
             }

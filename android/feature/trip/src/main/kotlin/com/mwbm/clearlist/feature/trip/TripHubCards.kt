@@ -1,5 +1,9 @@
 package com.mwbm.clearlist.feature.trip
 
+import java.util.Locale
+import java.time.Instant
+import com.mwbm.clearlist.core.featureslogic.TripTravel
+import com.mwbm.clearlist.core.featureslogic.TripTime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -99,6 +103,7 @@ internal fun TripHubCards(
         Facts(hub, facts, words, access, taps)
         Overlaps(hub, facts, words, taps)
         if (bookings.isNotEmpty()) Bookings(bookings, hub, facts, words, input.now, taps)
+        if (hub.phase != "over") GettingThere(facts, words, ui.now, taps)
         Packing(facts, words, access, taps)
         Planning(hub, facts, access, taps)
     }
@@ -330,6 +335,41 @@ private fun Bookings(
                         ),
                 )
                 notes.forEach { BasicText(it, style = secondary()) }
+            }
+        }
+    }
+}
+
+/** A move between stops with no travel plan, and an arrival before check-in ([TripTravel]). */
+@Composable
+private fun GettingThere(
+    facts: TripHubFacts,
+    words: TripHubText,
+    now: Instant,
+    taps: TripHubTaps,
+) {
+    val travel = remember(facts, now) { TripTravel.make(facts.travel(now)) }
+    if (travel.legs.isEmpty() && travel.early.isEmpty()) return
+    HubCard(stringResource(R.string.trip_hub_travel)) {
+        travel.legs.forEach { leg ->
+            val text = stringResource(R.string.trip_hub_leg, leg.from, leg.to, words.day(leg.day))
+            HubRow("trip-hub-leg", null) { BasicText(text, style = primary()) }
+        }
+        travel.early.forEach { early ->
+            val found = facts.find(early.stayID)
+            val zone = found?.let { facts.zone(it.first) } ?: facts.zone(facts.root)
+
+            fun clock(epoch: Long) = TripTime.minuteOfDay(epoch, zone).let { "%02d:%02d".format(Locale.ROOT, it / 60, it % 60) }
+            val text =
+                stringResource(
+                    R.string.trip_hub_early,
+                    early.arrivalName,
+                    clock(early.arrival),
+                    clock(early.checkIn),
+                    early.stayName,
+                )
+            HubRow("trip-hub-early", found?.let { (list, item) -> { taps.openPlan(list.id, item.id) } }) {
+                BasicText(text, style = primary())
             }
         }
     }

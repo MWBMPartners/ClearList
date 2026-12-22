@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.di
 
 import android.content.Context
+import com.mwbm.clearlist.core.data.HomeFeedStore
 import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.cooking.CookingEngine
 import com.mwbm.clearlist.core.data.cooking.CookingLauncher
@@ -10,7 +11,10 @@ import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.platform.AlarmManagerCookingAlerts
 import com.mwbm.clearlist.core.platform.AndroidCookClock
+import com.mwbm.clearlist.core.platform.CookingNowNotice
 import com.mwbm.clearlist.startup.CookingAlarmReceiver
+import com.mwbm.clearlist.startup.CookingSurface
+import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -27,6 +31,21 @@ object CookingModule {
     @Provides
     @Singleton
     fun cookingLauncher(): CookingLauncher = CookingLauncher()
+
+    @Provides
+    @Singleton
+    fun cookingSurface(
+        @ApplicationContext context: Context,
+        engine: Lazy<CookingEngine>,
+        homeFeed: Lazy<HomeFeedStore>,
+        @ApplicationScope scope: CoroutineScope,
+    ): CookingSurface =
+        CookingSurface(
+            CookingNowNotice(context, CookingAlarmReceiver::class.java),
+            engine,
+            homeFeed,
+            scope,
+        )
 
     @Provides
     @Singleton

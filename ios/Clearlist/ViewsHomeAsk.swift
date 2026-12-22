@@ -319,7 +319,7 @@ struct AskSettingsSection: View {
             } header: {
                 Text("Ask ClearList")
             } footer: {
-                Text(model.message ?? "You agreed that questions, and what is shown before you send them, may be shared with Anthropic.")
+                Text(model.message ?? "You agreed that questions, and what is shown before you send them, may be shared with Anthropic.").sectionNote()
             }
         }
     }
