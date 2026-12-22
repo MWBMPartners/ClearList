@@ -941,6 +941,8 @@ final class InboxApplier {
         case .expenseCreate: _ = try InboxPayloads.expense(payload)
         case .billDraftSplit: _ = try InboxPayloads.draftSplit(payload)
         case .listAddItems: _ = try InboxPayloads.items(payload)
+        case .itemSave: _ = try InboxPayloads.itemSave(payload)
+        case .itemSetDetails: _ = try InboxPayloads.setDetails(payload)
         }
     }
 
