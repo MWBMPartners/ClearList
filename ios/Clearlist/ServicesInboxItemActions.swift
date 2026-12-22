@@ -312,7 +312,11 @@ extension InboxApplier {
             let entry = part.new["id"]?.string
             let facts = item.details
             let held = InboxFacts.element(part.part, id: entry, of: facts)
-            guard InboxFacts.same(part.part, held, part.old) else { continue }
+            // Looked at again just before writing: what somebody changed meanwhile is left, and said.
+            guard InboxFacts.same(part.part, held, part.old) else {
+                if !InboxFacts.same(part.part, held, part.new) { written.duplicates += 1 }
+                continue
+            }
             let changed = InboxFacts.setting(part.part, id: entry, to: part.new, in: facts)
             // A detail the app has a place for goes there.
             if part.part == "fields" || part.part == "links", let slot = builtInSlot(part, item), item.setBuiltIn(slot.0, slot.1) {

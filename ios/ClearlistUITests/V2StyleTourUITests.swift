@@ -62,6 +62,18 @@ final class V2StyleTourUITests: XCTestCase {
     }
 
     @MainActor
+    func testDetails() {
+        tour([
+            Page(name: "item-details", key: "item-details", marker: "detail-add"),
+            Page(name: "item-detail-add", key: "item-details", marker: "detail-name", steps: [.tap("detail-add")]),
+            Page(name: "inbox-item-save", key: "inbox-item", marker: "inbox-keep-22222222-0000-4000-8000-000000000001",
+                 arguments: Self.inbox),
+            Page(name: "inbox-item-details", key: "inbox-details", marker: "inbox-accept-22222222-0000-4000-8000-000000000002",
+                 arguments: Self.inbox),
+        ])
+    }
+
+    @MainActor
     func testHome() {
         tour([
             Page(name: "home-section", key: "app-more", marker: "BackButton", steps: [.tap("home-more-pinned")], arguments: Self.home),

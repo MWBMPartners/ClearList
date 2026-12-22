@@ -557,7 +557,13 @@ final class InboxStore {
             default:
                 break
             }
-            if case .applied(let created, _, _, _) = result.outcome, created > 0 { noteFiled(id) }
+            if case .applied(let created, let skipped, _, _) = result.outcome {
+                if created > 0 { noteFiled(id) }
+                if row.kind == "item.set_details", skipped > 0 {
+                    filed = InboxFiledNotice(action: id, place: "", serial: (filed?.serial ?? 0) + 1,
+                                             note: String(localized: "Some values had changed, so they were left as they were."))   // OWNER REVIEW
+                }
+            }
             // What fits nowhere teaches nothing, and an item's details say nothing about where things go.
             if !destination.calendar && !row.kind.hasPrefix("item.") { learn(row, destination, scope: account) }
         }
