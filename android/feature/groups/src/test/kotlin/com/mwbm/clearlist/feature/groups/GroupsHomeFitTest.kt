@@ -21,7 +21,7 @@ import java.util.UUID
 
 /**
  * V2's Groups tab at font scale 2.0 on the narrowest screen (320 dp), left to right and right to left, in every style:
- * nothing cut off, splitting a word or running into its neighbour, with a group and with none. Images are recorded in
+ * nothing cut off, splitting a word or running into its neighbour, with a group and a project and with none. Images are recorded in
  * src/test/screenshots/groups/fit-*.png.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -42,7 +42,7 @@ class GroupsHomeFitTest(
     ) {
         compose.setContentForCapture {
             ClearlistTheme(style = style, darkMode = false) {
-                CompositionLocalProvider(LocalLayoutDirection provides direction) { GroupsHomeFrame(state, {}, {}, {}) }
+                CompositionLocalProvider(LocalLayoutDirection provides direction) { GroupsHomeFrame(state, {}, {}, {}, onNewProject = {}) }
             }
         }
         compose.mainClock.advanceTimeBy(2_000)
@@ -62,6 +62,7 @@ class GroupsHomeFitTest(
                         GroupsHomeRow(UUID(0, 1), "Family holiday", "🏖️", 3, 12, listOf("Packing", "Tickets", "Food"), people = 3),
                         GroupsHomeRow(UUID(0, 2), "Neighbourhood allotment volunteers", "🥕", 1, 1, listOf("Seeds"), people = 24),
                     ),
+                projects = listOf(GroupsHomeProject(UUID(0, 3), "Neighbourhood celebration", "🎉", "Dinner party", 2, 11)),
                 loaded = true,
             ),
         )

@@ -254,7 +254,8 @@ private fun ProjectCardRow(
     onOpen: (UUID) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
-    Row(
+    val large = LocalDensity.current.fontScale >= LARGE_TEXT
+    val card =
         Modifier
             .fillMaxWidth()
             .styledCard()
@@ -262,19 +263,39 @@ private fun ProjectCardRow(
             .semantics(mergeDescendants = true) {}
             .testTag("groups-project-${project.name}")
             .heightIn(min = 48.dp)
-            .padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+            .padding(14.dp)
+    val emoji: @Composable () -> Unit = {
         BasicText(project.emoji, Modifier.clearAndSetSemantics {}, style = appText(26f, colors.text))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            BasicText(project.name, style = appText(17f, colors.text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            BasicText(
-                stringResource(R.string.groups_home_project_summary, project.type, project.done, project.total),
-                style = appText(13f, colors.textSecondary),
-            )
+    }
+    val words: @Composable () -> Unit = {
+        BasicText(
+            project.name,
+            style = appText(17f, colors.text, FontWeight.SemiBold),
+            maxLines = if (large) Int.MAX_VALUE else 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        BasicText(
+            stringResource(R.string.groups_home_project_summary, project.type, project.done, project.total),
+            style = appText(13f, colors.textSecondary),
+        )
+    }
+    val chevron: @Composable () -> Unit = { Symbol("chevron.right", 12f, colors.textTertiary) }
+    if (large) {
+        // As a group's card: the words take the whole width.
+        Column(card, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                emoji()
+                Spacer(Modifier.weight(1f))
+                chevron()
+            }
+            words()
         }
-        Symbol("chevron.right", 12f, colors.textTertiary)
+    } else {
+        Row(card, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            emoji()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { words() }
+            chevron()
+        }
     }
 }
 
