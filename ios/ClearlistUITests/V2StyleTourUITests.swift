@@ -57,6 +57,12 @@ final class V2StyleTourUITests: XCTestCase {
         tour([
             Page(name: "lists", key: "app", marker: "new-list", arguments: ["-clearlist.v2.startScreen", "lists"]),
             Page(name: "groups-empty", key: "app", marker: "groups-empty-new-project", steps: [.tap("Groups")], arguments: Self.home),
+        ])
+    }
+
+    @MainActor
+    func testHome() {
+        tour([
             Page(name: "home-section", key: "app-more", marker: "BackButton", steps: [.tap("home-more-pinned")], arguments: Self.home),
             Page(name: "home-customise", key: "customise", marker: "home-reset"),
             Page(name: "insights", key: "insights", marker: "insights"),
@@ -90,6 +96,12 @@ final class V2StyleTourUITests: XCTestCase {
             Page(name: "recipe-library", key: "recipes", marker: "recipes-add"),
             Page(name: "recipe", key: "recipe", marker: "recipe-title"),
             Page(name: "recipe-editor", key: "recipe-edit", marker: "recipe-form-title"),
+        ])
+    }
+
+    @MainActor
+    func testRecipeImport() {
+        tour([
             Page(name: "recipe-import", key: "recipe-import", marker: "recipe-import-text"),
             Page(name: "recipe-import-list", key: "recipe-import-list", marker: "recipe-source"),
         ])
@@ -101,6 +113,12 @@ final class V2StyleTourUITests: XCTestCase {
             Page(name: "week-plan", key: "meal-plan", marker: "meal-plan-page"),
             Page(name: "meal-add", key: "meal-add", marker: "meal-add-sheet"),
             Page(name: "meal", key: "meal", marker: "meal-sheet"),
+        ])
+    }
+
+    @MainActor
+    func testMealsMore() {
+        tour([
             Page(name: "meal-repeat", key: "meal", marker: "meal-repeat-save", steps: [.tap("meal-repeat")]),
             Page(name: "shopping", key: "shopping", marker: "shopping-sheet"),
         ])
@@ -112,6 +130,12 @@ final class V2StyleTourUITests: XCTestCase {
             Page(name: "cooking-choose", key: "cooking-choose", marker: "cooking-choose-Test Tomato Pasta"),
             Page(name: "cooking-review", key: "cooking-review", marker: "cooking-start"),
             Page(name: "cooking", key: "cooking", marker: "cooking-screen"),
+        ])
+    }
+
+    @MainActor
+    func testCookingEnds() {
+        tour([
             Page(name: "cooking-stopped", key: "cooking-stopped", marker: "cooking-close"),
             Page(name: "cooking-bar", key: "app-cooking", marker: "cooking-bar", arguments: Self.home),
         ])
