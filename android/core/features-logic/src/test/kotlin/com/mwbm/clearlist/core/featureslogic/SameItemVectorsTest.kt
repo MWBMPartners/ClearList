@@ -17,7 +17,7 @@ import kotlin.test.Test
 class SameItemVectorsTest {
     @Test
     fun `every vector`() {
-        UniversalVectors.check("SameItemVectors.json", 30, ::answer)
+        UniversalVectors.check("SameItemVectors.json", 41, ::answer)
     }
 
     private fun answer(o: JsonObject): JsonObject {
@@ -34,6 +34,7 @@ class SameItemVectorsTest {
                         it.flag("done"),
                         it.flag("records"),
                         it["amount"]?.jsonPrimitive?.doubleOrNull,
+                        it.flag("since"),
                     )
                 }
             }
@@ -59,6 +60,17 @@ class SameItemVectorsTest {
                     put("changed", texts(tick.changed))
                     put("purchase", JsonPrimitive(tick.purchase))
                     put("purchaseRow", JsonPrimitive(tick.purchaseRow))
+                }
+                "undo" -> {
+                    val changed = o.getValue("changed").jsonArray.map { it.jsonPrimitive.content }
+                    val undo = SameItem.undo(rows, changed, o.flag("done"))
+                    put("changed", texts(undo.changed))
+                    put("purchase", JsonPrimitive(undo.purchase))
+                    put("purchaseRow", JsonPrimitive(undo.purchaseRow))
+                }
+                "reset" -> {
+                    val unticked = o.getValue("unticked").jsonArray.map { it.jsonPrimitive.content }
+                    put("changed", texts(SameItem.reset(rows, unticked)))
                 }
                 "amount" -> {
                     put("amountRow", JsonPrimitive(SameItem.amountRow(rows, o.text("row")!!)))

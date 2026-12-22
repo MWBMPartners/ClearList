@@ -206,6 +206,29 @@ private let tile = #"{"v":1,"type":"tile","concepts":["bathroom","flooring"],"fi
         #expect(try bought() == 0)
     }
 
+    @Test func aResetFollowsOwnRowsAndUndoPutsEveryRowBack() throws {
+        let phone = try InboxPhone()
+        let shop = list("Shop", on: phone), weekly = list("Weekly", on: phone), party = list("Party", on: phone)
+        let original = item("Lemons", in: shop, on: phone)
+        let row = try #require(ItemPlaces.show(original, in: weekly, context: phone.context))
+        let other = try #require(ItemPlaces.show(original, in: party, context: phone.context))
+        original.toggleChecked()
+        try phone.context.save()
+
+        // `original` already disagrees with the other two.
+        let was = ItemPlaces.states(of: row, in: phone.context)
+        row.toggleChecked()
+        ItemPlaces.ticked([row], in: phone.context)
+        #expect(original.isChecked && other.isChecked)
+        #expect(ItemPlaces.undoTick(of: row, was: was, done: true, in: phone.context) { row.toggleChecked(); return true })
+        #expect(original.isChecked && !row.isChecked && !other.isChecked)
+
+        row.toggleChecked()
+        ItemPlaces.ticked([row], in: phone.context)
+        weekly.resetForNewCycle(due: Date().addingTimeInterval(60))
+        #expect(!row.isChecked && !original.isChecked && !other.isChecked)
+    }
+
     @Test func aSharedListGetsOnlyTheApprovedParts() {
         let facts = InboxFacts.read(InboxFacts.json(tile))
         #expect(!facts.shareableParts.contains("places:p1"))

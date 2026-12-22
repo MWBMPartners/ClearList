@@ -22,6 +22,8 @@ public object SameItem {
         val records: Boolean = false,
         /** The row's own price or budget amount. */
         val amount: Double? = null,
+        /** Ticked since the reset being applied, so it belongs to the new cycle. */
+        val since: Boolean = false,
     ) {
         val identity: String get() = same ?: id
     }
@@ -122,6 +124,36 @@ public object SameItem {
         val now = bought(after, row.identity)
         if ((before == null) == (now == null)) return Tick(changed)
         return if (now != null) Tick(changed, "record", now) else Tick(changed, "remove", before)
+    }
+
+    /**
+     * Undo of a tick: [changed] are the rows the tick changed and [done] what it made them. Those still as it left them go
+     * back; a row that already disagreed, or changed again since, is left as it is.
+     */
+    public fun undo(
+        all: List<Row>,
+        changed: List<String>,
+        done: Boolean,
+    ): Tick {
+        val back = all.filter { it.id in changed && it.done == done }
+        val ids = back.map { it.id }
+        val identity = back.firstOrNull()?.identity ?: return Tick(ids)
+        val before = bought(all, identity)
+        val now = bought(all.map { if (it.id in ids) it.copy(done = !done) else it }, identity)
+        if ((before == null) == (now == null)) return Tick(ids)
+        return if (now != null) Tick(ids, "record", now) else Tick(ids, "remove", before)
+    }
+
+    /**
+     * A scheduled reset unticked [unticked]: the same items' other rows on the person's own lists that were ticked before
+     * it follow. A shared list's row neither leads nor follows, and what was bought stays bought.
+     */
+    public fun reset(
+        all: List<Row>,
+        unticked: List<String>,
+    ): List<String> {
+        val identities = all.filter { it.id in unticked && !it.shared }.map { it.identity }.toSet()
+        return all.filter { it.id !in unticked && !it.shared && it.done && !it.since && it.identity in identities }.map { it.id }
     }
 
     /**
