@@ -162,6 +162,12 @@ final class FakeInboxServer: InboxTransport {
                 return refusal("invalid_request")
             }
             return reply(id)
+        case "inbox_mark_reviewed":
+            guard let id = (body["p_action"] as? String).flatMap(UUID.init(uuidString:)), var action = actions[id] else { return refusal("not_found") }
+            guard action["version"] as? Int == body["p_version"] as? Int else { return refusal("stale_version") }
+            action["state"] = "dismissed"
+            settle(action, import: "dismissed")
+            return reply(id)
         case "inbox_undo":
             guard let id = (body["p_action"] as? String).flatMap(UUID.init(uuidString:)), var action = actions[id] else { return refusal("not_found") }
             guard action["version"] as? Int == body["p_version"] as? Int else { return refusal("stale_version") }
