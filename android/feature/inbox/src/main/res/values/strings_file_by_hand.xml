@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "File by Hand" for a capture that never reached the server (ClearList V2). -->
+    <!-- ViewsInboxRow.swift:138 -->
+    <string name="by_hand_button">File by Hand</string>
+    <!-- ViewsSmartCapture.swift:316 -->
+    <string name="by_hand_title">File by Hand</string>
+    <!-- ViewsSmartCapture.swift:301 -->
+    <string name="by_hand_name">Name</string>
+    <!-- ViewsSmartCapture.swift:303 -->
+    <string name="by_hand_list">List</string>
+    <!-- ViewsSmartCapture.swift:308 -->
+    <string name="by_hand_words_only">The words read from the file are kept. The file itself is not.</string>
+    <!-- ViewsSmartCapture.swift:321 -->
+    <string name="by_hand_cancel">Cancel</string>
+    <!-- ViewsSmartCapture.swift:323 -->
+    <string name="by_hand_save">Save</string>
+    <!-- Android only, OWNER REVIEW: iOS makes the item anyway, which can file one capture twice. -->
+    <string name="by_hand_gone">This isn’t waiting on this phone any more. Check your Inbox.</string>
+    <!-- Android only, OWNER REVIEW: iOS drops a picture it couldn't convert. -->
+    <string name="by_hand_photo_unreadable">That photo couldn’t be read, so nothing was saved.</string>
+</resources>
