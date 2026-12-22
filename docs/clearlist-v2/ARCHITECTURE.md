@@ -20,7 +20,13 @@ V2 is a set of flags in the same app (`clearlist.v2.*`, off by default). A build
 - Order: urgency, then date, then use, then a stable id. Section order never changes, and the tab bar never reorders.
 - A card's id is its kind and subject. Dismissing stores the card's fingerprint, so it returns only when its facts change.
 - Interaction counts stay on the device and are never sent anywhere.
-- A card without its facts is not shown. There are no cards for meals, timers or cancel-by dates until those exist.
+- A card without its facts is not shown. There are no timer or "reuse a recipe" cards yet.
+- **Cancel-by** (Needs attention): within 3 days of the moment, first within 24 hours. The fingerprint is the moment, so a changed date brings a dismissed card back. An assumed zone says so.
+- **Unassigned** (Needs attention): one card per shared project or shared dated list with unticked items due in 0 to 3 days and no assignee. An item due today that a shown card counts is not repeated under Today. Overdue items keep their own card and are not counted. Someone who can only view gets no card.
+- **Meals**: today's from meal plans, in slot order; a meal plan counts as current with a meal today or in the next 30 days. "Meal shopping" counts the plan's unticked shopping (the whole plan, not one meal); for a shared plan it is known only once the plan page has loaded its links in this run, because Home makes no requests.
+- **Plan cards** show done of total and one next step (the trip hub's for a trip; otherwise the earliest due unticked item, else the first). Dated plans come before undated ones.
+- **Running low** also shows on a grocery list's own screen, two at most, sharing Home's dismissals. Only lists Home reads have it, so not a list inside a trip or project.
+- A card new to Needs attention while Home is open is announced; nothing on first load or for a changed card.
 
 ## A4. Insights
 Insights is V1's Analytics screen with a starting section. Receipts, export, baskets and bills stay inside it, because Analytics is their only entrance today.

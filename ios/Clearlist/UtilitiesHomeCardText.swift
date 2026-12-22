@@ -166,11 +166,11 @@ enum HomeCardText {
         guard let stored = StoredCancelBy(stored) else { return "" }
         let moment = [TripText.headerDate(stored.by.date, locale: locale), stored.by.time].compactMap { $0 }.joined(separator: ", ")
         let city = stored.by.zone.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? stored.by.zone
-        let text = "\(moment) (\(city) time\(stored.zoneAssumed ? ", assumed" : ""))"
+        let text = stored.zoneAssumed ? "\(moment) (\(city) time, assumed)" : "\(moment) (\(city) time)"
         let mention = stored.by.mention(now: Int(now.timeIntervalSince1970))
         switch mention.level {
         case "today": return "Cancel by today: \(text)"
-        case "soon", "coming": return "Cancel by \(text): \(mention.daysLeft == 1 ? "1 day" : "\(mention.daysLeft) days") left"
+        case "soon", "coming": return mention.daysLeft == 1 ? "Cancel by \(text): 1 day left" : "Cancel by \(text): \(mention.daysLeft) days left"
         default: return "Cancel by \(text)"
         }
     }

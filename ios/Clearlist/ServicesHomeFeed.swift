@@ -69,7 +69,7 @@ enum HomeFactsCollector {
         facts.stock = smartSuggestions && grocery != nil ? stock(in: context, now: now) : []
         let plans = active.filter { $0.isProject && $0.projectKind == .mealPlan }
         facts.meals = meals(on: plans)
-        facts.mealShopping = mealShopping(for: plans, in: all.filter { $0.isVisible(in: accountScope) && !$0.isTemplate },
+        facts.mealShopping = mealShopping(for: plans, in: all.filter { $0.isVisible(in: accountScope) && !$0.isTemplate && !$0.isArchived },
                                           links: engine.projectLinks.links)
         return facts
     }
@@ -110,8 +110,7 @@ enum HomeFactsCollector {
     static func runningLow(on list: ClearList, in context: ModelContext, accountScope: String, smartSuggestions: Bool,
                            prefs: HomeFeedPrefs, now: Date = .now) -> [HomeCard] {
         guard smartSuggestions, list.listType == .grocery, list.isVisible(in: accountScope) else { return [] }
-        var lists = CompanionInboxApplier.activeLists(in: context, accountScope: accountScope)
-        if !lists.contains(where: { $0.id == list.id }) { lists.append(list) }
+        let lists = CompanionInboxApplier.activeLists(in: context, accountScope: accountScope)
         let engine = SharedListSyncEngine.shared
         var facts = HomeFeedFacts()
         facts.lists = ContentView.widgetSnapshots(of: lists, accountScope: accountScope,
