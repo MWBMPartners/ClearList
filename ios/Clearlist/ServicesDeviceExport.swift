@@ -16,8 +16,9 @@ enum DeviceExport {
     static let fileName = "clearlist-device-export.json"
 
     static func json(in context: ModelContext, now: Date = Date()) throws -> Data {
-        let lists = ListViewSafety.uniqueByID(try context.fetch(FetchDescriptor<ClearList>()))
-            .filter(\.isVisibleToCurrentAccount)
+        var seen: Set<UUID> = []   // iCloud can hold a list twice
+        let lists = try context.fetch(FetchDescriptor<ClearList>())
+            .filter { $0.isVisibleToCurrentAccount && seen.insert($0.id).inserted }
             .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         let recipes = try context.fetch(FetchDescriptor<Recipe>(sortBy: [SortDescriptor(\.createdAt)]))
             .filter(\.isVisibleToCurrentAccount)

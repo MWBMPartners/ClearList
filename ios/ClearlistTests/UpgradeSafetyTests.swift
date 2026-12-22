@@ -201,7 +201,6 @@ private enum Stores {
 
         server.offline = true
         kept.name = "Invite everyone"
-        kept.markAsUpdated()
         let added = device.plan("Tidy", in: project)
         device.engine.itemWillBeDeleted(doomed, from: project)
         device.context.delete(doomed)

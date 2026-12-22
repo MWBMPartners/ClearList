@@ -19,11 +19,7 @@ struct AccountDownloadRows: View {
 
     var body: some View {
         Group {
-            Button {
-                let context = modelContext
-                data.deviceData = V2Flags.shell() ? { try DeviceExport.json(in: context) } : nil
-                Task { await data.export() }
-            } label: {
+            Button { download() } label: {
                 // OWNER REVIEW: row title (was "Export Smart Inbox Data").
                 Label("Download My Data", systemImage: "square.and.arrow.up")
             }
@@ -39,5 +35,15 @@ struct AccountDownloadRows: View {
         .sheet(isPresented: Binding(get: { data.shareFiles != nil }, set: { if !$0 { data.exportFinished() } })) {
             if let files = data.shareFiles { ShareSheetView(items: files.urls) }
         }
+    }
+
+    private func download() {
+        let context = modelContext
+        if V2Flags.shell() {
+            data.deviceData = { () throws -> Data in try DeviceExport.json(in: context) }
+        } else {
+            data.deviceData = nil
+        }
+        Task { await data.export() }
     }
 }
