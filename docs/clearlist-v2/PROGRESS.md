@@ -20,6 +20,10 @@
 
 **Merged and tested (22 Dec, 13:55):** all 2,375 server tests pass on the merged code. Merged Android: 1,265 core tests, one updated for the iPhone's new address form and rerun; the booking review fixes are in.
 
+**Live app, 22 Dec, 14:15 (approved by the owner):** `inbox-worker` v7 and `inbox-ingest` v6 deployed: exactly what was live (`d0c2643b0`) plus two fixes, from `fix/v1-bugs` `965b6c2d4` (no two-minute wait for a picture; a picture's hidden location blanked before it is stored). No lanes code, no migration. Checked: the downloaded code equals what was tested, both start and answer 401 without credentials, the minute job still succeeds. Not checked: a real capture (none has arrived since). **To go back:** deploy `inbox-worker` from `d0c2643b0` and `inbox-ingest` from `387f00df`, by name; never `inbox-deploy.sh --apply` (it also pushes migrations).
+
+**New estimate, 14:10:** ready to test about 11pm, range 8pm to 4am.
+
 **LIVE AND TEMPORARY since 13:30 on 22 December: the function `ai-test-relay`** in the live Supabase project (approved by the owner; it stops working by itself at 13:30 on 23 December). Deployed from `~/ClearList-uni-live` at `31e879c2d`; nothing else in the project changed. **To delete it:** `supabase functions delete ai-test-relay --project-ref awflqeelefizohkgcopn`, then `node supabase/eval/live/relay-build.mjs --off` in that folder, then check `supabase functions list`. First real answers from Haiku: 6 samples, no errors, £0.0029 of the £2.
 
 **New estimate, given at 12:48 on 22 December:** ready to test about 1am on 23 December, range 10pm to 8am. The shared rules and the server reading (U1, U2) were mostly written by 12:46. Left: iPhone U3 to U6 (about 5 hours), Android UA behind it (2 more), the live AI test alongside, then the full tests, style screenshots and fixes (3 to 5). The 12:00 estimate was 3am, range midnight to 10am.
