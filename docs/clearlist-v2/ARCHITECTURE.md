@@ -63,7 +63,7 @@ V1 has three functions that build their own Anthropic requests, and only the inb
 | `proposals.ts` | The allowlist of 11 actions, their exact fields, and the approval token |
 
 - **An unknown purpose, model or price is refused before any call.** So is a body that isn't exactly the shape its purpose declares. The check runs inside the client, so retries, token counts and batches pass through it too.
-- **The inbox didn't move.** `supabase/tests/ai-inbox-wire.json` holds a hash of 894 raw requests recorded from the code before the boundary. The test compares method, URL, headers and body. The inbox keeps its own worker and its own `reserve` function; it shares only the client, the allowlist and the check.
+- **The inbox didn't move.** `supabase/tests/ai-inbox-wire.json` holds a hash of 894 raw requests recorded from the code before the boundary. The test compares method, URL, headers and body. One thing changes on purpose: where one pass of placeholders left a card, an email address or an IBAN in the text, V1 sent it, and now it is taken out (`ai-residual.test.mjs`). The inbox keeps its own worker and its own `reserve` function; it shares only the client, the allowlist and the check.
 - **The model never decides.** A proposal is rejected if it has an unknown action or field, such as an owner, a role or an approval. An approval is an HMAC over the user, the target, its revision and the payload hash, and lasts 10 minutes. A changed payload needs a new approval.
 - **The assistant isn't reachable yet.** No Edge function calls `ask`. The function that will must supply `lookUp`, which reads the named records with the caller's own access and refuses the rest.
 
