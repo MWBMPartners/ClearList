@@ -57,7 +57,7 @@ A debug build of the merged branch with V2 on, on a Pixel 9 emulator, Android AP
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
 | `v2/trip-hub` | P7-1 to P7-4 storage, sync and writers (A11) | Merged after reading the migration and the iPhone code. On its branch with projects merged in: 94 affected backend, 505 Android and 107 iPhone tests pass. Room 12 to 13. Migration `20261228100000` not applied anywhere. What the screens call is `API_CONTRACT.md` §18.5 |
 | `v2/ask-android` | P5-1 on Android, with `v2/ask-ios` as the reference | Finished, waiting for `v2/ask-ios` to merge first. 5,191 tests in eight modules; one fails, `ClearlistIconsTest`, which is already fixed on this branch. Not run on an emulator; opening the sheet from Home and the Settings withdraw row have no UI test |
-| `v2/recipes-android` | P6-1 to P6-3 on Android, with `v2/recipes-ios` as the reference | Running |
+| `v2/recipes-android` | P6-1 and P6-3 screens on Android, with `v2/recipes-ios` as the reference; Room 14 | Finished, waiting for `v2/recipes-ios` to merge first. 5,221 tests in nine modules and ktlint pass. No view-model tests for the recipe page, editor, import or week plan; not run on an emulator |
 | `v2/trips-android` | P7-1 to P7-4 screens on Android, with `v2/trips-ios` as the reference | Running |
 | `v2/trips-ios` | P7-1 to P7-4 on iOS: trip hub, booking changes, copy, where to stay | Running |
 
@@ -96,6 +96,7 @@ V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the se
 - **An item that can never be filed (both phones, rare).** A choice that fails offline leaves an entry in the choice journal. The older applier skips every `approved` row that has one (`InboxApplier.process`), but the server never puts a choice in `approved`, so if the item is then confirmed another way this phone skips it for good. Fix: for an `approved` row with no destination, drop an entry with nothing left to send and file the row as usual. Test on both phones.
 
 ## To do when recipes merge
+- **Missing from P6-3 on both phones (BRIEF 2.7):** what is probably at home, with where that comes from and how sure it is; suggestions for reusing an ingredient across the week; labelled price estimates. Hints only: a row stays ticked as it would be without one.
 - The library (`ViewsRecipeLibrary.swift` `shown`) must use `Recipe.isVisibleToCurrentAccount`, and `RecipeLibrary.adopt` must leave a recipe on a list this account can't see; otherwise a recipe imported to one account's shared list shows for the next account on the same phone. Android already filters by account.
 - `CookPayload.line` repeats `RecipeLineText.line`: use the latter.
 - Add `CD_isFavourite`, `CD_tagsJSON` and `CD_notes` on `CD_Recipe` to the CloudKit list in OPERATIONS.md.
