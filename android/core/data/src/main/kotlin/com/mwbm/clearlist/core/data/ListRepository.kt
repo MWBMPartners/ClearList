@@ -397,7 +397,11 @@ public class ListRepository(
                     unticked.forEach { saveItem(it) }
                     reset.asStored().also { saveList(it) } to unticked
                 } ?: return@localEdit null
-            for (item in unticked) engine.itemEdited(item, written)
+            for (item in unticked) {
+                // A new cycle unticks the item's other own rows too; what was bought stays bought.
+                if (!item.isChecked) tickOthers(written, item, purchases = false, before = due)
+                engine.itemEdited(item, written)
+            }
             engine.listEdited(written)
             written
         }
@@ -505,6 +509,9 @@ public class ListRepository(
     private suspend fun tickOthers(
         list: ClearList,
         item: ListItem,
+        purchases: Boolean = true,
+        /** A reset: only the rows ticked before it follow. */
+        before: Instant? = null,
     ) {
         val identity = item.sameItemId ?: item.id
         val family =
@@ -513,14 +520,15 @@ public class ListRepository(
             }
         if (family.size < 2) return
         val rows = family.mapNotNull { (key, row) -> store.list(key)?.let { it to row } }
-        val before =
+        val state =
             rows.map { (held, row) ->
                 val ticked = if (row.id == item.id) !item.isChecked else row.isChecked
                 SameItem.row(row, held.isSharedRemotely, ListAdd.recordsPurchases(held)).copy(done = ticked)
             }
-        val tick = SameItem.tick(before, item.id.toString(), item.isChecked)
+        val tick = SameItem.tick(state, item.id.toString(), item.isChecked)
         for ((other, row) in rows) {
             if (row.id == item.id || row.id.toString() !in tick.changed) continue
+            if (before != null && (row.checkedAt ?: Instant.MIN) >= before) continue
             val (written, changed) =
                 store.edit(other.key) { current ->
                     val stored = item(row.id) ?: return@edit null
@@ -531,6 +539,7 @@ public class ListRepository(
             engine.itemToggled(changed, written)
             engine.listEdited(written)
         }
+        if (!purchases) return
         val (held, row) = rows.firstOrNull { it.second.id.toString() == tick.purchaseRow } ?: return
         purchased(held, row.copy(isChecked = tick.purchase == "record"))
     }
