@@ -378,7 +378,8 @@ final class CookingEngine {
             state.queue = []
             state.canTap = false
             notice = refusal.message
-            syncAgain = true
+            // Once more, to read without them. Never again for a refused read, which would loop.
+            if !batch.isEmpty { syncAgain = true }
         case .tooMany, .invalid, .notAProject, .notACook:
             // These taps can never be stored: kept, they would block every later one.
             let dropped = Set(batch.map(\.id))
