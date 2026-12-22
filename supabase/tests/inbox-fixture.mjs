@@ -734,11 +734,12 @@ export const DESTINATIONS_CLIENT_RPCS = ["inbox_state_v2(text,integer,integer)",
   "inbox_set_autonomy(text,text)"];
 /** The worker's (EXECUTE to service_role only). */
 export const DESTINATIONS_SERVICE_RPCS = ["inbox_worker_trips(uuid,uuid)", "inbox_worker_details(uuid,uuid,jsonb)"];
+/** The helpers the auto-filing gate calls as whoever writes the action (EXECUTE to service_role only). */
+export const DESTINATIONS_GATE = ["clearlist_inbox_target(uuid,text,uuid)", "clearlist_inbox_action_types(text,jsonb)"];
 /** Empties what was read when an import's body goes (EXECUTE to nobody). */
 export const DESTINATIONS_TRIGGER_FUNCTIONS = ["inbox_import_details_minimise()"];
 /** Internal helpers (EXECUTE to nobody). */
-export const DESTINATIONS_INTERNAL = ["clearlist_inbox_target(uuid,text,uuid)", "clearlist_inbox_action_types(text,jsonb)",
-  "clearlist_inbox_as_event(jsonb)", "clearlist_inbox_action_v2(uuid)", "clearlist_inbox_last_said(uuid,uuid)",
+export const DESTINATIONS_INTERNAL = ["clearlist_inbox_as_event(jsonb)", "clearlist_inbox_action_v2(uuid)", "clearlist_inbox_last_said(uuid,uuid)",
   "clearlist_inbox_import_v2(uuid)", "clearlist_inbox_answer_v2(uuid)", "clearlist_inbox_ask_again(uuid,text)"];
 /** Its switch, seeded 'off'. */
 export const DESTINATIONS_FLAG = "destinations";

@@ -37,7 +37,9 @@ const lines = (text: string | null) => (text ?? "").slice(0, 40_000).split(/\r\n
 
 // "Free cancellation until 18:00 on 5 March 2027", "Cancel for free by 5 March 2027, 6pm". "Before 5 March" is left out: it
 // doesn't say whether the 4th or midnight is meant.
-const CANCEL_BY = /(?<!\bno )\b(?:free cancellation|cancel(?:lation)?(?: this booking| your booking)?(?: for free| free of charge| without charge)?)\b[^.]{0,40}?\b(?:until|by|up to)\b(.{6,80})/i;
+const CANCEL_BY = /\b(?:free cancellation|cancel(?:lation)?(?: this booking| your booking)?(?: for free| free of charge| without charge)?)\b[^.]{0,40}?\b(?:until|by|up to)\b(.{6,80})/i;
+/** "No free cancellation until…", "a £50 cancellation fee applies until…": a date, but not the last day to cancel for free. */
+const NOT_FREE = /\b(?:no|non|not|cannot|can't|never)\b[^.]{0,20}\bcancel|\b(?:fees?|penalty|charged)\b/i;
 const CLOCK = /(?<![\d:.])(?:([01]?\d|2[0-3]):([0-5]\d)(?![\d:])\s*([ap]m)?|(1[0-2]|[1-9])\s*([ap]m))\b/i;
 
 function clockIn(text: string): string | null {
@@ -54,7 +56,7 @@ function clockIn(text: string): string | null {
  *  printed next to it in practice, so it is the booking's own, else the capture's, which `assumed` says. */
 export function statedCancelBy(input: Pick<ExtractionInput, "text" | "timeZone">, zone: string | null): { text: string; assumed: boolean } | null {
   const said = new Set(lines(input.text).flatMap((l) => {
-    const rest = CANCEL_BY.exec(l)?.[1];
+    const rest = NOT_FREE.test(l) ? null : CANCEL_BY.exec(l)?.[1];
     const day = rest && printedDate(rest);
     return day ? [[day, clockIn(rest)].filter(Boolean).join(" ")] : [];
   }));

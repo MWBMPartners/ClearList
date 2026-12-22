@@ -116,7 +116,7 @@ DO $$ DECLARE tab text; BEGIN
   END LOOP;
 END $$;
 
--- ── Helpers (internal: EXECUTE to nobody) ───────────────────────────────────
+-- ── Helpers (internal: no app may EXECUTE them) ───────────────────────────────────
 
 -- Whether p_user may save to p_id as a p_kind now: {state, shared}. 'unknown': the server has no such list, so it is on the
 -- person's devices only, or was never a list; the device checks it. 'gone': deleted, or not theirs (any more): one answer
@@ -142,7 +142,7 @@ BEGIN
   ELSIF v_role NOT IN ('owner', 'editor') THEN
     v_state := 'view_only';
   ELSIF v_list.parent_list_id IS NOT NULL
-     OR p_kind <> CASE v_list.layout WHEN 'group' THEN 'group' WHEN 'project' THEN 'project' WHEN 'itinerary' THEN 'trip' ELSE 'list' END THEN
+     OR p_kind <> (CASE v_list.layout WHEN 'group' THEN 'group' WHEN 'project' THEN 'project' WHEN 'itinerary' THEN 'trip' ELSE 'list' END) THEN
     v_state := 'wrong_kind';
   ELSIF (v_list.is_archived AND v_list.user_id = p_user) OR (v_group.is_archived AND v_group.user_id = p_user) THEN
     v_state := 'archived';
@@ -174,7 +174,8 @@ LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
 $$;
 
 -- An action for an app that knows destinations: what inbox_state shows, and beside it
--- - apply: {kind, payload} to file. Until the person has chosen it is the suggestion (event.create for a short item);
+-- - apply: {kind, payload} to file. Until the person has chosen it is the suggestion: event.create for a short item, also
+--   when shape.ts asks which trip it belongs to and an event is the answer if none;
 -- - destination: what they chose, or null; asked_again: the choice that was handed back, and why;
 -- - undo: null until a choice is filed; records: ClearList can remove what it added; calendar_stays: an entry may be in
 --   the phone's calendar, which ClearList can't remove.
@@ -184,7 +185,9 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT public.inbox_action_json(a.id) || jsonb_build_object(
     'apply', CASE WHEN a.kind = 'trip.add_plans' AND CASE
         WHEN c.live THEN d.kind IS NULL OR d.kind NOT IN ('trip', 'newTrip')
-        ELSE a.state = 'proposed' AND t.reading #>> '{shape,result,decision}' = 'event' END
+        ELSE a.state = 'proposed' AND CASE t.reading #>> '{shape,result,decision}' WHEN 'ask'
+          THEN jsonb_path_query_first(t.reading, '$.shape.result.choices[*] ? (@.kind != "joinTrip")') ->> 'kind'
+          ELSE t.reading #>> '{shape,result,decision}' END = 'event' END
       THEN jsonb_build_object('kind', 'event.create', 'payload', public.clearlist_inbox_as_event(a.payload))
       ELSE jsonb_build_object('kind', a.kind, 'payload', a.payload) END,
     'destination', CASE WHEN c.live THEN jsonb_build_object('calendar', d.calendar, 'kind', d.kind, 'id', d.target_id,
@@ -283,6 +286,8 @@ DO $$ DECLARE fn text; BEGIN
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated, service_role', fn);
   END LOOP;
 END $$;
+-- The auto-filing gate runs as whoever writes the action, the service role included, and calls these two.
+GRANT EXECUTE ON FUNCTION public.clearlist_inbox_target(uuid, text, uuid), public.clearlist_inbox_action_types(text, jsonb) TO service_role;
 
 -- ── What the newer apps call (EXECUTE to authenticated only) ─────────────────
 --
@@ -605,8 +610,11 @@ CREATE FUNCTION public.inbox_worker_trips(p_job uuid, p_token uuid)
 RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_job public.inbox_jobs%ROWTYPE := public.clearlist_inbox_leased(p_job, p_token);
+  v_job public.inbox_jobs%ROWTYPE;
+  v_owner uuid;
 BEGIN
+  v_job := public.clearlist_inbox_leased(p_job, p_token);
+  SELECT i.owner_id INTO v_owner FROM public.inbox_imports i WHERE i.id = v_job.import_id;
   RETURN (
     SELECT COALESCE(jsonb_agg(jsonb_build_object('id', t.id, 'start', to_char(t.event_at AT TIME ZONE t.zone, 'YYYY-MM-DD'),
         'end', to_char(COALESCE(t.event_end_at, t.event_at) AT TIME ZONE t.zone, 'YYYY-MM-DD'),
@@ -616,10 +624,10 @@ BEGIN
       ORDER BY t.event_at, t.id), '[]'::jsonb)
     FROM (SELECT g.*, CASE WHEN public.clearlist_inbox_zone_ok(g.place_tz) THEN g.place_tz ELSE 'UTC' END AS zone
           FROM public.grocery_lists g
-          JOIN public.list_shares me ON me.list_id = g.id AND me.user_id = v_job.owner_id
+          JOIN public.list_shares me ON me.list_id = g.id AND me.user_id = v_owner
           WHERE g.layout = 'itinerary' AND g.parent_list_id IS NULL AND g.event_at IS NOT NULL
-            AND EXISTS (SELECT 1 FROM public.list_shares o WHERE o.list_id = g.id AND o.user_id <> v_job.owner_id)
-            AND public.clearlist_inbox_target(v_job.owner_id, 'trip', g.id) ->> 'state' = 'ok'
+            AND EXISTS (SELECT 1 FROM public.list_shares o WHERE o.list_id = g.id AND o.user_id <> v_owner)
+            AND public.clearlist_inbox_target(v_owner, 'trip', g.id) ->> 'state' = 'ok'
           ORDER BY g.event_at DESC, g.id LIMIT 50) t);
 END;
 $$;
@@ -630,14 +638,16 @@ CREATE FUNCTION public.inbox_worker_details(p_job uuid, p_token uuid, p_details 
 RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_job public.inbox_jobs%ROWTYPE := public.clearlist_inbox_leased(p_job, p_token);
+  v_job public.inbox_jobs%ROWTYPE;
 BEGIN
+  v_job := public.clearlist_inbox_leased(p_job, p_token);
   INSERT INTO public.inbox_import_details AS t (import_id, owner_id, item_type, subtype, provider, provider_claimed, cancels, cancel_by,
     cancel_by_zone_assumed, sent_at, reading)
-  VALUES (v_job.import_id, v_job.owner_id, p_details ->> 'type', p_details ->> 'subtype', p_details ->> 'provider',
+  SELECT i.id, i.owner_id, p_details ->> 'type', p_details ->> 'subtype', p_details ->> 'provider',
     COALESCE((p_details ->> 'provider_claimed')::boolean, false), COALESCE((p_details ->> 'cancels')::boolean, false),
     p_details ->> 'cancel_by', COALESCE((p_details ->> 'cancel_by_zone_assumed')::boolean, false),
-    (p_details ->> 'sent_at')::timestamptz, COALESCE(p_details -> 'reading', '{}'::jsonb))
+    (p_details ->> 'sent_at')::timestamptz, COALESCE(p_details -> 'reading', '{}'::jsonb)
+  FROM public.inbox_imports i WHERE i.id = v_job.import_id
   ON CONFLICT (import_id) DO UPDATE SET item_type = excluded.item_type, subtype = excluded.subtype, provider = excluded.provider,
     provider_claimed = excluded.provider_claimed, cancels = excluded.cancels, cancel_by = excluded.cancel_by,
     cancel_by_zone_assumed = excluded.cancel_by_zone_assumed, sent_at = excluded.sent_at, reading = excluded.reading;
