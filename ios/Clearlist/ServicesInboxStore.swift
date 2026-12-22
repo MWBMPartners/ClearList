@@ -554,8 +554,9 @@ final class InboxStore {
             if destination.kind != nil { $0.applied = $0.applied ?? applied }
             $0.unsent = true
         }
-        if saved { learn(action, destination, scope: account) }
-        else if destination.kind != nil { learn(action, Destination(calendar: false, kind: destination.kind, id: destination.id), scope: account) }
+        // Counted once: an entry added after a first cancel is the same choice.
+        if action.calendarOutcome != "cancelled", saved { learn(action, destination, scope: account) }
+        else if action.calendarOutcome != "cancelled", destination.kind != nil { learn(action, Destination(calendar: false, kind: destination.kind, id: destination.id), scope: account) }
         if let reply = await applier.sendAck(id), scopeProvider() == account, scope == account {
             absorb(reply, scope: account)
             _ = finishChoice(scope: account, .done(calendar: []))
