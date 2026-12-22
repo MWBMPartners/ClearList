@@ -347,9 +347,7 @@ class JourneyFlowTest {
 
         listOf(CONCERT, SECOND, THIRD).forEach(::saveToDaysOut)
 
-        // A card already on screen keeps the suggestion it was built with: the inbox is opened again, as for the next capture.
-        click("inbox-done")
-        click("inbox-button")
+        // The open inbox works its suggestions out again after each choice.
         waitFor("the fourth again") { scrolledTo("inbox-suggestion-$FOURTH") }
         waitFor("learned, with its reason") {
             text("inbox-suggestion-$FOURTH").let { "Days Out" in it && "You saved the last 3" in it }
@@ -373,8 +371,6 @@ class JourneyFlowTest {
         }
         waitFor("forgotten") { !exists(forget) }
         back()
-        click("inbox-done")
-        click("inbox-button")
         waitFor("the fourth once more") { scrolledTo("inbox-suggestion-$FOURTH") }
         waitFor("no longer learned") { "You saved" !in text("inbox-suggestion-$FOURTH") }
     }

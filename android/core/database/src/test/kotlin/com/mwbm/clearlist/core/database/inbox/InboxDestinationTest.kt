@@ -1161,7 +1161,10 @@ class InboxDestinationTest {
             suspend fun suggested() = rig.store.choiceModel(rig.action(next)).suggestion
             assertEquals("learned", suggested()?.reason)
             assertEquals(list.id.toString(), suggested()?.id)
+            val revision = rig.store.state.value.learningRevision
+            assertTrue("each choice moves it, so what is on screen is worked out again", revision >= 3)
             rig.store.undo(rig.action(last))
+            assertTrue(rig.store.state.value.learningRevision > revision)
             assertTrue(suggested()?.reason != "learned")
             assertEquals("the undone item went", 2, rig.itemsOf(list).size)
             rig.store.forget(ALICE)

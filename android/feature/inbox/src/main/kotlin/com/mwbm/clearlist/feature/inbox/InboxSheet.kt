@@ -443,7 +443,7 @@ public fun InboxSheetContent(
     var learned by remember { mutableStateOf<List<DestinationRule>>(emptyList()) }
     var places by remember { mutableStateOf<List<DestinationContainer>>(emptyList()) }
     var showRules by remember { mutableStateOf(false) }
-    LaunchedEffect(host, state.rows, showRules) {
+    LaunchedEffect(host, state.rows, showRules, state.learningRevision) {
         learned = host.learnedNews()
         places = if (learned.isEmpty()) emptyList() else host.learnedPlaces()
     }
@@ -534,7 +534,7 @@ public fun InboxSheetContent(
                                     state.keptByUndo,
                                     host,
                                     openers,
-                                    choosing = RowChoosing(state.canChoose, state.levels, calendar::show),
+                                    choosing = RowChoosing(state.canChoose, state.levels, calendar::show, state.learningRevision),
                                 )
                             }
                             if (group == InboxRowGroup.QUESTIONS) {
@@ -621,6 +621,7 @@ internal class RowChoosing(
     val canChoose: Boolean = false,
     val levels: Map<String, String> = emptyMap(),
     val showCalendar: (String, List<CalendarDraft>) -> Unit = { _, _ -> },
+    val learningRevision: Int = 0,
 )
 
 /**
@@ -809,7 +810,7 @@ internal fun InboxRowView(
                             action.takesDestination &&
                             action.state == "proposed" &&
                             changes[action.id]?.review?.holdsConfirm != true,
-                    refreshKey = listOf(choosing.levels, row.details),
+                    refreshKey = listOf(choosing.levels, row.details, choosing.learningRevision),
                     finish = { outcome ->
                         if (outcome is InboxChoiceOutcome.Done) {
                             ui.editing = null

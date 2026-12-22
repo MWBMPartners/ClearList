@@ -227,7 +227,8 @@ public class AskCommands(
                     text(title),
                     buttons =
                         outcome.candidates.map { candidate ->
-                            button(buttonTitle(outcome.reason, candidate, records), AskCommandCard.Press.Run(candidate.outcome))
+                            val label = buttonTitle(outcome.reason, candidate, outcome.candidates, records)
+                            button(label, AskCommandCard.Press.Run(candidate.outcome))
                         },
                 )
             }
@@ -367,9 +368,15 @@ public class AskCommands(
     private fun buttonTitle(
         reason: NativeCommand.ChoiceReason,
         candidate: NativeCommand.Candidate,
+        candidates: List<NativeCommand.Candidate>,
         records: AskRecords,
     ): AskText {
         if (reason == NativeCommand.ChoiceReason.DATE) return AskText.plain(AskDay(candidate.label, long = true))
+        // Two lists of one name are told apart by how many items each holds, as Home shows them.
+        if (reason == NativeCommand.ChoiceReason.LIST && candidates.count { it.label == candidate.label } > 1) {
+            val list = (candidate.outcome as? NativeCommand.Outcome.Add)?.let { records.list(it.listId) }
+            if (list != null) return AskText.plain("${candidate.label} \u00B7 ${records.items(list).size}")
+        }
         // Two items of one name are told apart by their lists.
         val itemId =
             when (val outcome = candidate.outcome) {
