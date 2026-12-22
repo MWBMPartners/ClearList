@@ -3,11 +3,21 @@
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
 ## Now
-Phase 1 is done on iOS and merged on Android, where an emulator run is left. Servers and storage for phases 2 to 7 are merged, all off. Projects are merged on both platforms. Screens in progress: inbox destinations, Ask and recipes (both), cooking and trips (iOS). Not started: cooking and trips on Android; P4-5's weekly card and rule list on both.
+Phase 1 is done on iOS and merged on Android. Servers and storage for phases 2 to 7 are merged, all off. Projects are merged on both platforms. Screens in progress: inbox destinations, Ask and recipes (both), cooking and trips (iOS). Not started: cooking and trips on Android; P4-5's weekly card and rule list on both.
 
 Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 is the next free one. The full backend suite passes with every V2 migration to date, trip hub included: 2,229 of 2,229, one file at a time, and the Deno check (22 Dec, 07:18).
 
 iPhone on the merged projects branch (before the trip hub): 2,524 of 2,528 unit tests passed in the full run. The four that failed measure elapsed time and ran while the Mac was overloaded (load up to 88); their four suites passed alone, 70 of 70 in 0.9 seconds. 14 of 14 UI tests passed (`ProjectUITests`, `V2ShellUITests`, `CrossOutUITests`).
+
+## Android on an emulator (22 Dec)
+A debug build of the merged branch with V2 on, on a Pixel 9 emulator, Android API 37, as a separate test user. An emulator result, not a device result (B5).
+
+- **Works:** the three tabs, quick add from Home, New Project, and an added item still there after a force stop. No app crash.
+- **Looks right:** light and dark, portrait and landscape (the rail), and font scale 2.0 in dark in both directions, on Lists and Groups. Home was not looked at with font scale 2.0.
+- **Upgrade:** opening a V1 database (version 5) with 7 lists and 54 items in the V2 build moved it to version 13 with every value kept.
+- **Start-up:** V2 median 2.27 s (2.1 to 6.6), V1 median about 3.3 s (2.8 to 6.0), taken in turns on the same emulator while the Mac was busy. V2 is no slower; the figures are too noisy to claim it is faster.
+- **Checked and not a bug:** letters went missing in early typing tests. The test's taps overlapped. With taps one after another, 8 of 8 entries were complete in ClearList and 8 of 8 in the Settings app.
+- **Seen once, not explained for certain:** "ClearList isn't responding" when the emulator had 2 GB and 2 cores; Google's own apps froze at the same time. Not seen again with 4 GB and 4 cores.
 
 ## Phase 0
 | Task | Status | Evidence |
@@ -35,7 +45,7 @@ iPhone on the merged projects branch (before the trip hub): 2,524 of 2,528 unit 
 | `v2/projects-ios` | Phase 2 on iOS: storage, sync, screens | Merged. On its own branch 1,286 of 1,287 unit tests passed; the other, a push-alert test it doesn't touch, ran out of time once and passed alone. 1 project UI test and 6 tab tests passed. Three ways to lose a project's links were found while porting and fixed in the merge; the merged branch's tests are running |
 | `v2/eval-bank` | P8-1 cases | Merged. 1,357 made-up cases, 405 held out; 30 of 30 tests pass and every deliberately wrong mock is caught. Text only, one author, not checked case by case. No model has run (B1) |
 | `v2/android-shell` | Phase 1 on Android | Merged after review. All affected tests pass on the merged branch. The merge restored three icon entries the branch had dropped and removed the double card in Tint. Not run on an emulator or phone |
-| `v2/android-shell-2` | Phase 1 on Android, what is left: wide layouts, largest text, right to left, TalkBack, an emulator run | Merged. From 600dp the three tabs are a rail in every style. 2,140 tests in five modules and ktlint pass on the merged branch. Found and fixed: an invisible Back button on Home's section screen, and the missing \"Add Link\" icon from the projects merge. Changes V1 in one place: at font scale 1.5 and more, a Soft list row's count moves under its name so words don't split. Not run on an emulator or with real TalkBack |
+| `v2/android-shell-2` | Phase 1 on Android, what is left: wide layouts, largest text, right to left, TalkBack, an emulator run | Merged. From 600dp the three tabs are a rail in every style. 2,140 tests in five modules and ktlint pass on the merged branch. Found and fixed: an invisible Back button on Home's section screen, and the missing \"Add Link\" icon from the projects merge. Changes V1 in one place: at font scale 1.5 and more, a Soft list row's count moves under its name so words don't split. Run on an emulator since (see "Android on an emulator"); not with real TalkBack |
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
 | `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Merged `1d05de674`. 238 checks pass on Swift, and a step marked done can now be reopened. 1,302 of 1,302 Kotlin rule tests pass on the merged branch. No screens or storage yet |
 | `v2/meals` | P6-1 to P6-5 storage, sync and server, contract §16 | Merged after a full read. On the merged branch 456 of 456 affected backend tests, the Android database, sync, data and rules tests, and 295, 50, 40 and 281 shared recipe checks pass. 154 iPhone tests passed on its own branch. Migrations `20261226100000` and `20261226110000` not applied anywhere. The undo steps for projects and the AI ledger refuse while these are applied. Android's database is now version 11 |
@@ -52,15 +62,15 @@ iPhone on the merged projects branch (before the trip hub): 2,524 of 2,528 unit 
 ## Phase 1
 | ID | iOS | Android | Evidence |
 | --- | --- | --- | --- |
-| P1-1 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-2 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-3 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-4 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-5 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-6 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-7 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-8 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-9 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-1 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-2 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-3 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-4 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-5 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-6 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-7 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-8 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-9 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
 
 Seen in the Phase 1 screenshots and kept for the Phase 8 accessibility pass:
 - `HomeListRow` (also V1's Lists): at the largest text size the count sits beside the name and splits words ("Grocerie s"). It should move under the name at accessibility sizes, in every style and on Android.
