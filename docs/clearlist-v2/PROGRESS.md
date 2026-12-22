@@ -90,5 +90,8 @@ V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the se
 - List the learned places on that screen, each with its reason and its own Forget.
 - The "What I learned" card in the inbox: at most weekly, only when there is a new rule, dismissable, worked out on the device with no request.
 
+## To fix after both inbox branches merge
+- **An item that can never be filed (both phones, rare).** A choice that fails offline leaves an entry in the choice journal. The older applier skips every `approved` row that has one (`InboxApplier.process`), but the server never puts a choice in `approved`, so if the item is then confirmed another way this phone skips it for good. Fix: for an `approved` row with no destination, drop an entry with nothing left to send and file the row as usual. Test on both phones.
+
 ## To do in Phase 7
 - "Pack for …" cards now have their count on both platforms (`v2/trip-hub`), from packing lists inside the trip. Trips have no button yet to add one: the trip hub's screen calls `TripPacking.addList` / `addPackingList`.
