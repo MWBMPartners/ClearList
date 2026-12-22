@@ -18,6 +18,8 @@
     <string name="home_settings">Settings</string>
     <!-- The Smart Inbox's icon (ViewsHomeView.swift:511-525; UtilitiesInboxSheetModel.swift `buttonLabel`). -->
     <string name="home_inbox">Inbox</string>
+    <!-- ClearList V2's recipes (ViewsHomeView.swift:576). OWNER REVIEW -->
+    <string name="home_recipes">Recipes</string>
     <string name="new_list_label">New List</string>
     <!-- Native's button over the tab bar (ViewsHomeView.swift:493). -->
     <string name="home_new_list_native">New List</string>
@@ -317,10 +319,6 @@
     <string name="dashboard_ok">OK</string>
     <!-- ViewsDashboardView.swift:146 -->
     <string name="dashboard_customise">Customise Home</string>
-    <!-- ViewsDashboardView.swift:173 -->
-    <string name="dashboard_added">Added %1$s to %2$s</string>
-    <!-- ViewsDashboardView.swift:177 -->
-    <string name="dashboard_open">Open</string>
     <!-- ViewsDashboardView.swift:189 -->
     <string name="dashboard_recent">Recent</string>
     <!-- ViewsDashboardView.swift:200 -->
@@ -333,8 +331,6 @@
     <string name="dashboard_empty_text">Pinned lists, plans and anything due will show here.</string>
     <!-- ViewsDashboardView.swift:238 -->
     <string name="dashboard_go_to_lists">Go to Lists</string>
-    <!-- ViewsDashboardView.swift:168 -->
-    <string name="dashboard_add_prompt">Add an item…</string>
     <!-- ViewsDashboardView.swift:366 -->
     <string name="dashboard_settings">Settings</string>
     <!-- ViewsDashboardView.swift:426 -->

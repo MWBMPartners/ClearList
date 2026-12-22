@@ -109,6 +109,7 @@ internal fun settingsSections(
         aiSection(state, actions, onAiShortcuts),
         dataSection(state.data, actions, onClearHistory),
         aboutSection(version, actions, onCredits),
+        askSection(state.ask, actions).takeIf { state.v2.isOn && state.ask.isShown },
         // iOS has it above Appearance. Here it comes after About: debug builds only, and V1's Settings screens stay as they are.
         v2Section(state.v2, actions).takeIf { state.v2.isOffered },
         accountActionsSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, download),
@@ -413,6 +414,39 @@ private fun shoppingSection(
         ),
         footer = stringResource(R.string.settings_shopping_footer),
     )
+
+// Ask ClearList (ViewsHomeAsk.swift:266-284): withdrawing the agreement.
+
+@Composable
+private fun askSection(
+    rows: AskRows,
+    actions: SettingsActions,
+): FormSection {
+    val title = stringResource(R.string.ask_settings_withdraw)
+    val red = ClearlistTheme.tokens.system.red
+    val footer =
+        when (rows.message) {
+            AskRows.Message.WITHDRAWN -> R.string.ask_settings_withdrawn
+            AskRows.Message.FAILED -> R.string.ask_settings_failed
+            null -> R.string.ask_settings_agreed
+        }
+    val withdraw: (@Composable (RowPosition) -> Unit)? =
+        if (rows.agreed) {
+            { position ->
+                ActionRow(
+                    position,
+                    title,
+                    actions.withdrawAsk,
+                    Modifier.testTag("ask-withdraw"),
+                    enabled = !rows.isWithdrawing,
+                    titleStyle = formBody(red),
+                )
+            }
+        } else {
+            null
+        }
+    return FormSection(stringResource(R.string.ask_settings_title), listOfNotNull(withdraw), footer = stringResource(footer))
+}
 
 // ClearList V2 (ViewsSettingsView.swift:426-444): the switch, and the start screen while it is on.
 @Composable

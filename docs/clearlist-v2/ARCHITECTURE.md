@@ -105,7 +105,7 @@ A personal plan cooks on the device with the same rules and no server.
 - **An iCloud device still on V1** that deletes a list before the change reaches it deletes that list's recipes everywhere, as it does today.
 - **V2 turned off again:** the recipes stay, without a list. V1 shows them nowhere, and an inbox recipe with the same address is still seen as a repeat.
 - **The inbox** offers "Open" on a filed recipe in V1 only while it has a list. In V2 it opens the recipe's page.
-- Android has no V2 flag yet, so nothing calls `adopt()` there.
+- Android calls `adopt()` as iOS does, with V2 on only: when the app starts and before a list is deleted (`RecipeAdoption`).
 
 **The plan as a list, for V2 clients to handle:** clearing ticked items removes eaten meals, as in A5, and a personal plan's links get new ids when it is shared, so its meals must follow.
 

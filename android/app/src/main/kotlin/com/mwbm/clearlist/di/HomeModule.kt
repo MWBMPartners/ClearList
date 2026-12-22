@@ -5,14 +5,23 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.HomeFactsFeed
 import com.mwbm.clearlist.core.data.HomeFeedStore
+import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NowNextFeed
 import com.mwbm.clearlist.core.data.PurchaseHistoryStore
+import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.RunningLow
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.WidgetLists
+import com.mwbm.clearlist.core.data.ask.AskActions
 import com.mwbm.clearlist.core.data.inbox.InboxStore
+import com.mwbm.clearlist.core.network.AskClient
+import com.mwbm.clearlist.core.network.AskClients
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.SupabaseAskTransport
+import com.mwbm.clearlist.core.network.SupabaseRest
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -59,6 +68,29 @@ object HomeModule {
             meals = store::mealRows,
             projectLinks = engine.projectLinks.links,
         )
+
+    /** Ask ClearList's reads and writes on this device. */
+    @Provides
+    @Singleton
+    fun askActions(
+        store: ListStore,
+        repository: ListRepository,
+        engine: SharedListSyncEngine,
+        auth: AuthClient,
+        settings: AppSettings,
+        rememberedEmoji: RememberedEmoji,
+        customItems: UserCustomItemStore,
+        purchases: PurchaseHistoryStore,
+        clock: Clock,
+    ): AskActions = AskActions(store, repository, engine, auth, settings, rememberedEmoji, customItems, purchases, clock)
+
+    /** The assistant for whoever is signed in; none when nobody is. */
+    @Provides
+    @Singleton
+    fun askClients(
+        rest: SupabaseRest,
+        auth: AuthClient,
+    ): AskClients = AskClients { if (auth.isAuthenticated) AskClient(SupabaseAskTransport(rest)) else null }
 
     @Provides
     @Singleton

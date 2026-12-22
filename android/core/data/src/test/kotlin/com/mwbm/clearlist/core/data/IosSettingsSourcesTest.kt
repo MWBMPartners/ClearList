@@ -1,10 +1,12 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyFlag
 import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
 import com.mwbm.clearlist.core.data.inbox.InboxListChoices
 import com.mwbm.clearlist.core.data.inbox.InboxRetrySchedule
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
+import com.mwbm.clearlist.core.featureslogic.CookAlert
 import com.mwbm.clearlist.core.featureslogic.LeaveNotices
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
@@ -40,6 +42,8 @@ class IosSettingsSourcesTest {
     /** Keys and key prefixes another Android type keeps, with that type's own constant where it has one. */
     private val keptElsewhere: Map<String, String> =
         mapOf(
+            // AskAppliedLedger, one entry per account: the proposals already applied. (UtilitiesAskCards.swift)
+            "clearlist.ask.applied." to "AskAppliedLedger",
             // SharedListSyncEngine queues and journals, one DataStore file per account (SYNC_SPEC §2.1).
             "clearlist.coopQueue." to "SharedListSyncEngine queues (DataStorePreferenceStore.SCOPED_PREFIXES)",
             // ServicesAIScanNotice.swift (DEV-01): the accounts past the one-time AI notice; Android keeps them in SharedPrefsAiScanNoticeStore.
@@ -58,12 +62,16 @@ class IosSettingsSourcesTest {
             // Not settings: the fixed starts of names that ids are made from, the same on both phones (V2 trip hub, `NamedId`).
             "clearlist.stay." to "StayDraft",
             "clearlist.tripcopy." to "TripHubRepository",
-            // ServicesCookingEngine.swift: a one-off "open cooking" from a timer's alert or Shortcuts, never synced. Android's cooking is to come.
-            "clearlist.cooking.open" to "none yet (V2 cooking)",
+            // ServicesCookingEngine.swift: a one-off "open cooking" from a timer's alert or Shortcuts, never synced. Android carries it
+            // as the alert's intent extra.
+            CookingLauncher.OPEN_KEY to "CookingLauncher.OPEN_KEY, the timer alert's intent extra",
             // UtilitiesCookSession.swift: the start of a cooking timer's notification id, not a setting.
-            "clearlist.cook." to "none yet (V2 cooking)",
-            // ServicesCookingEngine.swift: an in-app notification's name, not a setting.
-            "clearlist.cooking.projectChanged" to "none yet (V2 cooking)",
+            CookAlert.PREFIX to "CookAlert.PREFIX (alarm id, notification tag)",
+            // ServicesCookingEngine.swift: an in-app notification's name, not a setting; Android's is a flow.
+            "clearlist.cooking.projectChanged" to "SharedListSyncEngine.listRowChanges",
+            // Choosing where an item is saved (V2 phase 4): the choices not finished yet and what the person usually chooses.
+            "clearlist.inbox.choices." to "InboxChoiceJournal, per account",
+            "clearlist.inbox.learning." to "InboxLearningStore, per account",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
@@ -100,6 +108,8 @@ class IosSettingsSourcesTest {
             // ServicesInboxNotify.swift:119-120: the tap handoff through UserDefaults; Android routes the push's extras to the shell (A-05).
             "clearlist.openInbox" to "inbox push tap handoff (ShellViewModel request)",
             "clearlist.openInboxImportID" to "inbox push tap handoff (ShellViewModel request)",
+            // UtilitiesInboxUITestSeed.swift (v2/inbox-ios): rows for iOS's UI tests; Android's screen tests stand in a host.
+            "clearlist.uiTestSeedDestinations" to "iOS UI test seed",
             // ServicesListAlerts.swift:135-137 (P1-L7, S2-22): the APNs token a forced sign-out left with the old account, kept to
             // be re-keyed. Android's FCM token is re-registered by the push service on every sign-in, so it keeps no such note.
             "clearlist.listAlerts.tokenLeftBehind" to "APNs token left behind by a forced sign-out",
@@ -117,6 +127,8 @@ class IosSettingsSourcesTest {
             // ServicesReceiptMaintenance.swift:15, :90: deleting stored receipt photos (Android never stores them); a UI-test seed.
             "clearlist.receiptPhotosCleared" to "receipt photos are never stored on Android",
             "clearlist.uiTestSeedReceipts" to "iOS UI-test launch flag",
+            // ServicesAskUITestService.swift: Ask answered from canned replies, for the iOS UI tests.
+            "clearlist.uiTestAsk" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedLinkPreview" to "iOS UI-test launch flag",
             // UtilitiesUITestSeeds.swift:22, :122, :134 (M4): canned place search and weather for XCUITest, and the
             // weather seed's defaults suite.
@@ -232,7 +244,12 @@ class IosSettingsSourcesTest {
      * Settings Android keeps that iOS has no key for: iOS opens a group by writing the group's id to `clearlist.openListID`, where
      * Android's group page is its own route (docs/widgets/DESIGN.md W21), so `clearlist://group` leaves its request here; the inbox's push-tap request is ShellViewModel's, so `clearlist://inbox` leaves its own flag.
      */
-    private val androidOnly: Set<String> = setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys
+    private val androidOnly: Set<String> =
+        setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + inboxChoiceKeys
+
+    /** iOS's choice journal and learner (ServicesInboxDestinationAPI.swift), in `ios/` once v2/inbox-ios is merged. */
+    private val inboxChoiceKeys: Set<String>
+        get() = setOf("clearlist.inbox.choices.", "clearlist.inbox.learning.", "clearlist.uiTestSeedDestinations")
 
     /** Every `"clearlist.…` literal: a whole key, or the fixed start of one built with `\(…)`. */
     private val iosKeys: Set<String> by lazy {

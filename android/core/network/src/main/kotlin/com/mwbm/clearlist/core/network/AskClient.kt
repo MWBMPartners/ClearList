@@ -1,0 +1,450 @@
+package com.mwbm.clearlist.core.network
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+// Ask ClearList's server calls (ClearList V2 P5-1; API_CONTRACT §17; iOS ServicesAskClient.swift): `POST
+// /functions/v1/assistant` through [SupabaseRest.billRequest], so every call carries the person's session. Nothing here logs:
+// questions and answers are never written anywhere. A proposal is kept as the JSON the server sent, because approving sends it
+// back unchanged.
+
+/** The one call; a test's fake answers it. */
+public fun interface AskTransport {
+    public suspend fun post(
+        body: JsonObject,
+        timeout: Duration,
+    ): HttpResponse
+}
+
+public class SupabaseAskTransport(
+    private val rest: SupabaseRest,
+) : AskTransport {
+    override suspend fun post(
+        body: JsonObject,
+        timeout: Duration,
+    ): HttpResponse = rest.billRequest("/functions/v1/assistant", "POST", body, timeout = timeout)
+}
+
+// Reading JSON
+
+private fun JsonElement?.child(key: String): JsonElement? = (this as? JsonObject)?.get(key)
+
+private val JsonElement?.string: String? get() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private val JsonElement?.bool: Boolean? get() = (this as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+
+private val JsonElement?.int: Int? get() = (this as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+
+private val JsonElement?.strings: List<String> get() = (this as? JsonArray)?.mapNotNull { it.string }.orEmpty()
+
+// Wire types
+
+public data class AskStatus(
+    val available: Boolean,
+    val consent: Boolean,
+    val consentVersion: Int,
+)
+
+/** A record as a proposal names it. */
+public data class AskBound(
+    val type: String,
+    val id: String,
+    val revision: String,
+    val shared: Boolean,
+) {
+    public val json: JsonObject
+        get() =
+            buildJsonObject {
+                put("type", type)
+                put("id", id)
+                put("revision", revision)
+                put("shared", shared)
+            }
+
+    public companion object {
+        public fun from(json: JsonElement?): AskBound? =
+            AskBound(
+                type = json.child("type").string ?: return null,
+                id = json.child("id").string ?: return null,
+                revision = json.child("revision").string ?: return null,
+                shared = json.child("shared").bool ?: return null,
+            )
+    }
+}
+
+/** One proposed change, held as it came. */
+public data class AskProposal(
+    val raw: JsonObject,
+) {
+    public val action: String get() = raw["action"].string.orEmpty()
+    public val target: AskBound? get() = AskBound.from(raw["target"])
+    public val risk: String? get() = raw["risk"].string
+    public val needsApproval: Boolean get() = raw["needsApproval"].bool != false
+
+    public fun text(name: String): String? = raw["params"].child(name).string
+
+    public fun lines(name: String): List<String> = raw["params"].child(name).strings
+
+    public fun ref(name: String): AskBound? = AskBound.from(raw["params"].child(name))
+
+    /** The same proposal with these fields. An empty optional field goes back as the server sent it: null or []. */
+    public fun withParams(changes: Map<String, JsonElement>): AskProposal =
+        AskProposal(JsonObject(raw + ("params" to JsonObject((raw["params"] as? JsonObject).orEmpty() + changes))))
+
+    /** The same proposal for the target as it stands now. */
+    public fun withTargetRevision(revision: String): AskProposal {
+        val current = target ?: return this
+        return AskProposal(JsonObject(raw + ("target" to current.copy(revision = revision).json)))
+    }
+}
+
+public data class AskFact(
+    val name: String,
+    val value: String,
+    val source: String,
+    val quote: String,
+)
+
+public data class AskResult(
+    val requestId: String,
+    val kind: String,
+    val text: String,
+    val facts: List<AskFact> = emptyList(),
+    val proposals: List<AskProposal> = emptyList(),
+    val missing: List<String> = emptyList(),
+    val contradictions: List<String> = emptyList(),
+    val sources: List<String> = emptyList(),
+    /** One for each proposal, null for one that only reads. */
+    val approvals: List<String?> = emptyList(),
+)
+
+public data class AskApproval(
+    val state: String,
+    val undo: String?,
+    val key: String,
+)
+
+public data class AskUndone(
+    val state: String,
+    val kept: Int,
+)
+
+/** A record as the request sends it. */
+public data class AskWireRecord(
+    val ref: String,
+    val type: String,
+    val id: String,
+    val revision: String,
+    val shared: Boolean,
+    val title: String,
+    val lines: List<String>,
+)
+
+// Failures (§17.6)
+
+public sealed class AskFailure : Exception() {
+    /** No network, no such function, or an answer that can't be read. */
+    public data object Unreachable : AskFailure()
+
+    public data object SignedOut : AskFailure()
+
+    public data object Unavailable : AskFailure()
+
+    public data class ConsentRequired(
+        val version: Int?,
+    ) : AskFailure()
+
+    public data object AccountUnavailable : AskFailure()
+
+    public data object NotFound : AskFailure()
+
+    public data object ApprovalExpired : AskFailure()
+
+    public data object UndoExpired : AskFailure()
+
+    public data object InProgress : AskFailure()
+
+    public data object AlreadyAnswered : AskFailure()
+
+    public data object TooLarge : AskFailure()
+
+    public data object ListNotPicked : AskFailure()
+
+    public data object CannotSend : AskFailure()
+
+    public data object NoAnswer : AskFailure()
+
+    public data object LimitReached : AskFailure()
+
+    public data class RateLimited(
+        val seconds: Int?,
+    ) : AskFailure()
+
+    public data object Paused : AskFailure()
+
+    public data object TryAgain : AskFailure()
+
+    /** `invalid_body`, `invalid_request` and anything unknown: a mistake of ours. */
+    public data object Rejected : AskFailure()
+
+    /** Ask goes from the screen until `status` says it is there again. */
+    public val hidesAsk: Boolean get() = this == Unavailable || this == AccountUnavailable
+
+    public enum class Retry { SAME_QUESTION, NEW_QUESTION, NONE }
+
+    /** What "try again" means for a question that failed. `commandId` stays for one that may still be answered. */
+    public val retry: Retry
+        get() =
+            when (this) {
+                Unreachable, TryAgain, InProgress, is RateLimited, Paused, SignedOut -> Retry.SAME_QUESTION
+                AlreadyAnswered -> Retry.NEW_QUESTION
+                else -> Retry.NONE
+            }
+
+    public companion object {
+        public fun from(
+            status: Int,
+            body: String,
+        ): AskFailure {
+            if (status == 401) return SignedOut
+            val json = AskClient.parse(body)
+            return when (json.child("code").string) {
+                "ask_unavailable" -> Unavailable
+                "consent_required" -> ConsentRequired(json.child("consent_version").int)
+                "account_unavailable" -> AccountUnavailable
+                "not_found" -> NotFound
+                "approval_expired", "approval_invalid" -> ApprovalExpired
+                "undo_expired", "undo_invalid" -> UndoExpired
+                "in_progress" -> InProgress
+                "already_answered" -> AlreadyAnswered
+                "body_too_large", "too_large" -> TooLarge
+                "list_not_picked" -> ListNotPicked
+                "cannot_send" -> CannotSend
+                "no_answer" -> NoAnswer
+                "limit_reached" -> LimitReached
+                "rate_limited" -> RateLimited(json.child("retryAfter").int)
+                "paused" -> Paused
+                "try_again" -> TryAgain
+                "invalid_body", "invalid_request" -> Rejected
+                // A 404 with no code is a function that isn't deployed.
+                else ->
+                    if (status == 404) {
+                        Unreachable
+                    } else if (status >= 500) {
+                        TryAgain
+                    } else {
+                        Rejected
+                    }
+            }
+        }
+    }
+}
+
+// The client
+
+public class AskClient(
+    private val transport: AskTransport,
+) {
+    /**
+     * Throws an [AskFailure]; a [CancellationException] when the caller was cancelled, or the account changed under the call
+     * ([SupabaseRest.billRequest]), so nothing of one account's is read by another.
+     */
+    private suspend fun call(
+        body: JsonObject,
+        timeout: Duration = TIMEOUT,
+    ): JsonObject {
+        val reply =
+            try {
+                transport.post(body, timeout)
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                throw e
+            } catch (_: Exception) {
+                throw AskFailure.Unreachable
+            }
+        if (reply.status !in 200..299) throw AskFailure.from(reply.status, reply.body)
+        val json = parse(reply.body) as? JsonObject
+        if (json?.get("v").int != 1) throw AskFailure.Unreachable
+        return checkNotNull(json)
+    }
+
+    private fun readStatus(json: JsonObject): AskStatus =
+        AskStatus(
+            available = json["available"].bool ?: throw AskFailure.Unreachable,
+            consent = json["consent"].bool ?: throw AskFailure.Unreachable,
+            consentVersion = json["consent_version"].int ?: throw AskFailure.Unreachable,
+        )
+
+    public suspend fun status(): AskStatus = readStatus(call(buildJsonObject { put("op", "status") }))
+
+    /** [version]: the wording's, or null to withdraw. */
+    public suspend fun consent(version: Int?): AskStatus =
+        readStatus(
+            call(
+                buildJsonObject {
+                    put("op", "consent")
+                    put("version", version?.let(::JsonPrimitive) ?: JsonNull)
+                },
+            ),
+        )
+
+    public suspend fun ask(
+        request: JsonObject,
+        picked: List<String>,
+    ): AskResult {
+        val json =
+            call(
+                buildJsonObject {
+                    put("op", "ask")
+                    put("request", request)
+                    putJsonArray("picked") { picked.forEach { add(it) } }
+                },
+                ASK_TIMEOUT,
+            )
+        return AskResult(
+            requestId = json["requestId"].string ?: throw AskFailure.Unreachable,
+            kind = json["kind"].string ?: throw AskFailure.Unreachable,
+            text = json["text"].string ?: throw AskFailure.Unreachable,
+            facts =
+                (json["fields"] as? JsonArray).orEmpty().mapNotNull { field ->
+                    AskFact(
+                        name = field.child("name").string ?: return@mapNotNull null,
+                        value = field.child("value").string ?: return@mapNotNull null,
+                        source = field.child("source").string.orEmpty(),
+                        quote = field.child("quote").string.orEmpty(),
+                    )
+                },
+            proposals = (json["proposals"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::AskProposal) },
+            missing = json["missing"].strings,
+            contradictions = json["contradictions"].strings,
+            sources = json["sources"].strings,
+            approvals = (json["approvals"] as? JsonArray).orEmpty().map { it.string },
+        )
+    }
+
+    public suspend fun revise(
+        requestId: String,
+        index: Int,
+        proposal: AskProposal,
+        timeZone: String,
+    ): Pair<AskProposal, String> {
+        val json =
+            call(
+                buildJsonObject {
+                    put("op", "revise")
+                    put("requestId", requestId)
+                    put("index", index)
+                    put("proposal", proposal.raw)
+                    put("timeZone", timeZone)
+                },
+            )
+        val raw = json["proposal"] as? JsonObject ?: throw AskFailure.Unreachable
+        return AskProposal(raw) to (json["approval"].string ?: throw AskFailure.Unreachable)
+    }
+
+    public suspend fun approve(
+        requestId: String,
+        index: Int,
+        proposal: AskProposal,
+        token: String,
+        timeZone: String,
+    ): AskApproval {
+        val json =
+            call(
+                buildJsonObject {
+                    put("op", "approve")
+                    put("requestId", requestId)
+                    put("index", index)
+                    put("proposal", proposal.raw)
+                    put("token", token)
+                    put("timeZone", timeZone)
+                },
+            )
+        return AskApproval(
+            state = json["state"].string ?: throw AskFailure.Unreachable,
+            undo = json["undo"].string,
+            key = json["key"].string ?: throw AskFailure.Unreachable,
+        )
+    }
+
+    public suspend fun undo(token: String): AskUndone {
+        val json =
+            call(
+                buildJsonObject {
+                    put("op", "undo")
+                    put("undo", token)
+                },
+            )
+        return AskUndone(json["state"].string ?: throw AskFailure.Unreachable, json["kept"].int ?: 0)
+    }
+
+    public companion object {
+        /** A model's answer takes longer than the rest. */
+        public val ASK_TIMEOUT: Duration = 75.seconds
+        public val TIMEOUT: Duration = 30.seconds
+
+        internal fun parse(body: String): JsonElement? =
+            runCatching {
+                kotlinx.serialization.json.Json
+                    .parseToJsonElement(body)
+            }.getOrNull()
+
+        public fun request(
+            requestId: UUID,
+            commandId: UUID,
+            command: String,
+            records: List<AskWireRecord>,
+            day: String,
+            timeZone: String,
+            locale: String,
+        ): JsonObject =
+            buildJsonObject {
+                put("schemaVersion", 1)
+                put("requestId", requestId.toString().lowercase())
+                put("commandId", commandId.toString().lowercase())
+                put("purpose", "assistant.command")
+                put("command", command)
+                putJsonArray("context") {
+                    for (record in records) {
+                        add(
+                            buildJsonObject {
+                                put("ref", record.ref)
+                                put("type", record.type)
+                                put("id", record.id)
+                                put("revision", record.revision)
+                                put("shared", record.shared)
+                                put("title", record.title)
+                                putJsonArray("lines") { record.lines.forEach { add(it) } }
+                            },
+                        )
+                    }
+                }
+                putJsonArray("evidence") {}
+                put("day", day)
+                put("timeZone", timeZone)
+                put("locale", locale)
+            }
+    }
+}
+
+/** The client for whoever is signed in now; none while nobody is, so there is no Ask. */
+public class AskClients(
+    private val make: () -> AskClient?,
+) {
+    public fun current(): AskClient? = make()
+}

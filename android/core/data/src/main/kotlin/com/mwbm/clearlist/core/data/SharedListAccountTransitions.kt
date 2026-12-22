@@ -1,7 +1,9 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.data.ask.AskAppliedLedger
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.network.AccountTransitions
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.sync.PushKeyRing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -30,6 +32,8 @@ public class SharedListAccountTransitions(
     private val pushKeys: () -> PushKeyRing? = { null },
     /** The AI scan consent record, which goes with the deleted account. */
     private val aiScanNotice: () -> AiScanNoticeStore? = { null },
+    /** Where Ask ClearList keeps the approvals it applied, which go with the deleted account. */
+    private val askPrefs: () -> PreferenceStore? = { null },
     private val engine: () -> SharedListSyncEngine,
 ) : AccountTransitions {
     override fun prepare() {
@@ -49,6 +53,7 @@ public class SharedListAccountTransitions(
         inbox()?.forget(scope)
         pushKeys()?.deleteAll()
         aiScanNotice()?.forget(scope.lowercase())
+        askPrefs()?.let { AskAppliedLedger(it, scope).forget() }
     }
 
     override fun deletionStarted() {

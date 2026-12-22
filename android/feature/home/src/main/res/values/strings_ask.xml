@@ -1,0 +1,489 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ask ClearList (V2 P5-1). OWNER REVIEW: every string, as iOS marks them. The lines are v2/ask-ios's. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- ViewsDashboardView.swift:176 -->
+    <string name="ask_add_prompt">Add or ask anything…</string>
+    <!-- ViewsDashboardView.swift:177 -->
+    <string name="ask_field_label">Add or ask anything</string>
+    <!-- ViewsHomeView.swift:1944 -->
+    <string name="ask_button">Ask</string>
+    <!-- ViewsHomeView.swift:1951 -->
+    <string name="ask_button_label">Ask ClearList</string>
+    <!-- ViewsHomeAsk.swift:158 -->
+    <string name="ask_close">Close</string>
+    <!-- UtilitiesAskCards.swift:57 -->
+    <string name="ask_consent_message">Your question, and what is shown to you before you send it, may be shared with Anthropic, our AI provider, to answer it. That can include names and details from your lists, and in a shared list, words other people wrote. Nothing is sent until you tap Send. By continuing, you agree to this. You can withdraw it in Settings.</string>
+    <!-- ViewsAskSheet.swift:40 -->
+    <string name="ask_title">Ask ClearList</string>
+    <!-- ViewsAskSheet.swift:45 -->
+    <string name="ask_done_button">Done</string>
+    <!-- ViewsAskSheet.swift:71 -->
+    <string name="ask_asking">Asking…</string>
+    <!-- ViewsAskSheet.swift:73 -->
+    <string name="ask_cancel">Cancel</string>
+    <!-- ViewsAskSheet.swift:82 -->
+    <string name="ask_again">Ask Again</string>
+    <!-- ViewsAskSheet.swift:82 -->
+    <string name="ask_try_again">Try Again</string>
+    <!-- ViewsAskSheet.swift:91 -->
+    <string name="ask_add_as_item_instead">Add as Item Instead</string>
+    <!-- ViewsAskSheet.swift:100 -->
+    <string name="ask_before_you_ask">Before you ask</string>
+    <!-- ViewsAskSheet.swift:101 -->
+    <string name="ask_update_app">Update ClearList to use Ask ClearList.</string>
+    <!-- ViewsAskSheet.swift:103 -->
+    <string name="ask_continue">Continue</string>
+    <!-- ViewsAskSheet.swift:106 -->
+    <string name="ask_not_now">Not Now</string>
+    <!-- ViewsAskSheet.swift:114 -->
+    <string name="ask_send_shared">Send this shared list?</string>
+    <!-- ViewsAskSheet.swift:114 -->
+    <string name="ask_which_mean">Which one do you mean?</string>
+    <!-- ViewsAskSheet.swift:115 -->
+    <string name="ask_is_this">Is this the one you mean?</string>
+    <!-- ViewsAskSheet.swift:115 -->
+    <string name="ask_about_what">What is this about?</string>
+    <!-- ViewsAskSheet.swift:116 -->
+    <string name="ask_other_words">It holds other people\'s words too.</string>
+    <!-- ViewsAskSheet.swift:118 -->
+    <string name="ask_option">%1$s, a %2$s</string>
+    <!-- ViewsAskSheet.swift:118 -->
+    <string name="ask_option_shared">%1$s, a shared %2$s</string>
+    <!-- ViewsAskSheet.swift:118 -->
+    <string name="ask_option_detail">%1$s, %2$s</string>
+    <!-- ViewsAskSheet.swift:118 -->
+    <string name="ask_kind_list">list</string>
+    <!-- ViewsAskSheet.swift:118 -->
+    <string name="ask_kind_group">group</string>
+    <!-- ViewsAskSheet.swift:118 -->
+    <string name="ask_kind_project">project</string>
+    <!-- ViewsAskSheet.swift:118 -->
+    <string name="ask_kind_trip">trip</string>
+    <!-- ViewsAskSheet.swift:118 -->
+    <string name="ask_kind_recipe">recipe</string>
+    <!-- ViewsAskSheet.swift:133 -->
+    <string name="ask_will_be_sent">What will be sent</string>
+    <!-- ViewsAskSheet.swift:134 -->
+    <string name="ask_bullet">• %1$s</string>
+    <!-- ViewsAskSheet.swift:135 -->
+    <string name="ask_nothing_goes">Nothing from your lists goes with it.</string>
+    <!-- ViewsAskSheet.swift:143 -->
+    <string name="ask_left_out" tools:ignore="PluralsCandidate">%1$d more didn\'t fit and won\'t be sent.</string>
+    <!-- ViewsAskSheet.swift:144 -->
+    <string name="ask_date_goes">Today\'s date, your time zone and your language go too.</string>
+    <!-- ViewsAskSheet.swift:145 -->
+    <string name="ask_shared_with">This may be shared with Anthropic. Sending means you agree to that.</string>
+    <!-- ViewsAskSheet.swift:149 -->
+    <string name="ask_send">Send</string>
+    <!-- ViewsAskSheet.swift:167 -->
+    <string name="ask_answer">Answer</string>
+    <!-- ViewsAskSheet.swift:171 -->
+    <string name="ask_from_data">From your data</string>
+    <!-- ViewsAskSheet.swift:174 -->
+    <string name="ask_fact">%1$s: %2$s</string>
+    <!-- ViewsAskSheet.swift:175 -->
+    <string name="ask_quote">“%1$s”</string>
+    <!-- ViewsAskSheet.swift:175 -->
+    <string name="ask_quote_in">“%1$s” in %2$s</string>
+    <!-- ViewsAskSheet.swift:181 -->
+    <string name="ask_sources">Sources: %1$s</string>
+    <!-- ViewsAskSheet.swift:185 -->
+    <string name="ask_one_question">One question</string>
+    <!-- ViewsAskSheet.swift:187 -->
+    <string name="ask_again_from_home">Ask again from Home with that added.</string>
+    <!-- ViewsAskSheet.swift:191 -->
+    <string name="ask_not_enough">Not enough to go on</string>
+    <!-- ViewsAskSheet.swift:198 -->
+    <string name="ask_nothing_changes">Nothing changes until you approve it.</string>
+    <!-- ViewsAskSheet.swift:206 -->
+    <string name="ask_missing">Missing: %1$s</string>
+    <!-- ViewsAskSheet.swift:207 -->
+    <string name="ask_disagrees">Disagrees: %1$s</string>
+    <!-- ViewsAskSheet.swift:232 -->
+    <string name="ask_edit">Edit</string>
+    <!-- ViewsAskSheet.swift:236 -->
+    <string name="ask_dismiss">Dismiss</string>
+    <!-- ViewsAskSheet.swift:254 -->
+    <string name="ask_dismissed">Dismissed. Nothing changed.</string>
+    <!-- ViewsAskSheet.swift:338 -->
+    <string name="ask_edit_cancel">Cancel</string>
+    <!-- ViewsAskSheet.swift:340 -->
+    <string name="ask_save">Save</string>
+    <!-- ViewsAskSheet.swift:318 -->
+    <string name="ask_at_set_time">At a set time</string>
+    <!-- ViewsAskSheet.swift:305 -->
+    <string name="ask_choice_done">Done</string>
+    <!-- ViewsAskSheet.swift:305 -->
+    <string name="ask_choice_not_done">Not done</string>
+    <!-- ServicesAskClient.swift:186 -->
+    <string name="ask_fail_unreachable">Ask ClearList couldn\'t be reached. Check your connection.</string>
+    <!-- ServicesAskClient.swift:187 -->
+    <string name="ask_fail_signed_out">Sign in again to use Ask ClearList.</string>
+    <!-- ServicesAskClient.swift:188 -->
+    <string name="ask_fail_unavailable">Ask ClearList isn\'t available.</string>
+    <!-- ServicesAskClient.swift:189 -->
+    <string name="ask_fail_consent">Your agreement is needed before a question can be sent.</string>
+    <!-- ServicesAskClient.swift:190 -->
+    <string name="ask_fail_account">This account is being deleted.</string>
+    <!-- ServicesAskClient.swift:191 -->
+    <string name="ask_fail_not_found">Something in this question isn\'t yours any more. Nothing was sent.</string>
+    <!-- ServicesAskClient.swift:192 -->
+    <string name="ask_fail_approval_expired">Look at it again and approve it again.</string>
+    <!-- ServicesAskClient.swift:193 -->
+    <string name="ask_fail_undo_expired">This can\'t be undone from here any more.</string>
+    <!-- ServicesAskClient.swift:194 -->
+    <string name="ask_fail_in_progress">Still working on it. Try again in a moment.</string>
+    <!-- ServicesAskClient.swift:195 -->
+    <string name="ask_fail_already_answered">This was already answered, but the reply didn\'t arrive. Asking again counts as a new question.</string>
+    <!-- ServicesAskClient.swift:196 -->
+    <string name="ask_fail_too_large">That is too much to ask about at once. Ask about less.</string>
+    <!-- ServicesAskClient.swift:197 -->
+    <string name="ask_fail_list_not_picked">A shared list here needs choosing before it can be sent.</string>
+    <!-- ServicesAskClient.swift:198 -->
+    <string name="ask_fail_cannot_send">This holds something that can\'t be sent, such as a card number.</string>
+    <!-- ServicesAskClient.swift:199 -->
+    <string name="ask_fail_no_answer">There is no answer to that.</string>
+    <!-- ServicesAskClient.swift:200 -->
+    <string name="ask_fail_limit">You\'ve used all your questions for this month.</string>
+    <!-- ServicesAskClient.swift:202 -->
+    <string name="ask_fail_rate_seconds" tools:ignore="PluralsCandidate">Too many questions at once. Wait %1$d seconds.</string>
+    <!-- ServicesAskClient.swift:202 -->
+    <string name="ask_fail_rate_moment">Too many questions at once. Wait a moment.</string>
+    <!-- ServicesAskClient.swift:203 -->
+    <string name="ask_fail_paused">Ask ClearList is resting. Try again later.</string>
+    <!-- ServicesAskClient.swift:204 -->
+    <string name="ask_fail_try_again">Couldn\'t answer. Try again.</string>
+    <!-- ServicesAskClient.swift:205 -->
+    <string name="ask_fail_rejected">ClearList couldn\'t send that.</string>
+    <!-- UtilitiesAskCards.swift:133 -->
+    <string name="ask_already_so_approval">It was already so.</string>
+    <!-- UtilitiesAskCards.swift:134 -->
+    <string name="ask_step_not_found">That isn\'t there any more, or that person isn\'t on the list.</string>
+    <!-- UtilitiesAskCards.swift:135 -->
+    <string name="ask_step_read_only">You can only view this. Ask its owner to make the change.</string>
+    <!-- UtilitiesAskCards.swift:136 -->
+    <string name="ask_step_refused">The list\'s rules don\'t allow this.</string>
+    <!-- UtilitiesAskCards.swift:137 -->
+    <string name="ask_step_dates">The trip would end before it starts, or last over a year.</string>
+    <!-- UtilitiesAskCards.swift:138 -->
+    <string name="ask_step_needs_app">This trip has stops, or plans on a day being dropped. Change it in Trip Details.</string>
+    <!-- UtilitiesAskCards.swift:139 -->
+    <string name="ask_step_not_applied">This couldn\'t be applied.</string>
+    <!-- UtilitiesAskCards.swift:149 -->
+    <string name="ask_undone">Undone.</string>
+    <!-- UtilitiesAskCards.swift:150 -->
+    <plurals name="ask_partly_server">
+        <item quantity="one">Partly undone. %1$d item was changed since, or the rules keep it, so it stays.</item>
+        <item quantity="other">Partly undone. %1$d items were changed since, or the rules keep them, so they stay.</item>
+    </plurals>
+    <!-- UtilitiesAskCards.swift:151 -->
+    <string name="ask_changed_since">It has changed since, so it was left as it is.</string>
+    <!-- UtilitiesAskCards.swift:152 -->
+    <string name="ask_undo_refused">The list\'s rules don\'t allow undoing this.</string>
+    <!-- ServicesAskCommands.swift:88 -->
+    <string name="ask_gone">That isn\'t there any more.</string>
+    <!-- ServicesAskSession.swift:259 -->
+    <string name="ask_done">Done.</string>
+    <!-- ServicesAskSession.swift:261 -->
+    <string name="ask_pending_admin">Sent. The tick waits for an admin.</string>
+    <!-- ServicesAskSession.swift:230 -->
+    <string name="ask_edited">Edited. Check it, then approve.</string>
+    <!-- ServicesAskSession.swift:233 -->
+    <string name="ask_changed_shown">This has changed since it was shown. Check it again.</string>
+    <!-- ServicesAskSession.swift:274 -->
+    <string name="ask_approval_ran_out">That approval ran out. Check it, then approve again.</string>
+    <!-- ServicesAskSession.swift:283 -->
+    <string name="ask_already_done">Already done.</string>
+    <!-- ServicesAskSession.swift:298 -->
+    <string name="ask_notifications_off_after">%1$s. Notifications are off for ClearList, so it won\'t ring.</string>
+    <!-- ViewsHomeAsk.swift:126 -->
+    <string name="ask_notifications_off">Notifications are off for ClearList, so it won\'t ring.</string>
+    <!-- ServicesAskSession.swift:107 -->
+    <plurals name="ask_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <!-- ServicesAskActions.swift:270 -->
+    <string name="ask_added">Added %1$s to %2$s</string>
+    <!-- ServicesAskActions.swift:271 -->
+    <string name="ask_list_gone">That list isn\'t there any more.</string>
+    <!-- ServicesAskActions.swift:249 -->
+    <string name="ask_nothing_added">Nothing was added.</string>
+    <!-- ServicesAskActions.swift:281 -->
+    <string name="ask_partly_undone" tools:ignore="PluralsCandidate">Partly undone. %1$d changed since, or the rules keep it, so it stays.</string>
+    <!-- ServicesAskActions.swift:261 -->
+    <string name="ask_view_only_now">You can only view this now, so it was left as it is.</string>
+    <!-- ServicesAskActions.swift:303 -->
+    <string name="ask_waiting_admin">Waiting for an admin to approve %1$s.</string>
+    <!-- ServicesAskActions.swift:307 -->
+    <string name="ask_ticked">Ticked off %1$s</string>
+    <!-- ServicesAskActions.swift:307 -->
+    <string name="ask_unticked">Unticked %1$s</string>
+    <!-- ServicesAskActions.swift:324 -->
+    <string name="ask_time_passed">That time has passed.</string>
+    <!-- ServicesAskActions.swift:327 -->
+    <string name="ask_reminder_set">Reminder set for %1$s, %2$s</string>
+    <!-- ServicesAskActions.swift:352 -->
+    <string name="ask_set_on_list">Set this reminder on the list itself: it repeats, or has nothing left to tick.</string>
+    <!-- ServicesAskActions.swift:385 -->
+    <string name="ask_created">Created %1$s</string>
+    <!-- ServicesAskActions.swift:408 -->
+    <string name="ask_needs_name">A project needs a name.</string>
+    <!-- ServicesAskActions.swift:412 -->
+    <string name="ask_created_project">Created the project %1$s</string>
+    <!-- ServicesAskActions.swift:434 -->
+    <string name="ask_renamed">Renamed to %1$s</string>
+    <!-- ServicesAskActions.swift:447 -->
+    <string name="ask_changed_place">Changed the place of %1$s</string>
+    <!-- ServicesAskActions.swift:473 -->
+    <string name="ask_changed_dates">Changed the dates of %1$s</string>
+    <!-- ServicesAskActions.swift:482 -->
+    <string name="ask_cant_change">This can\'t be changed here.</string>
+    <!-- ServicesAskActions.swift:501 -->
+    <string name="ask_gave">Gave %1$s to %2$s</string>
+    <!-- ServicesAskActions.swift:544 -->
+    <string name="ask_cant_do">This can\'t be done here.</string>
+    <!-- UtilitiesAskCards.swift:242 -->
+    <string name="ask_missing_thing">something that isn\'t here</string>
+    <!-- UtilitiesAskCards.swift:248 -->
+    <string name="ask_look_at">Look at %1$s</string>
+    <!-- UtilitiesAskCards.swift:248 -->
+    <string name="ask_open">Open</string>
+    <!-- UtilitiesAskCards.swift:250 -->
+    <string name="ask_new_list">New list “%1$s”</string>
+    <!-- UtilitiesAskCards.swift:250 -->
+    <string name="ask_create_list">Create List</string>
+    <!-- UtilitiesAskCards.swift:252 -->
+    <string name="ask_new_project">New project “%1$s”</string>
+    <!-- UtilitiesAskCards.swift:253 -->
+    <string name="ask_no_note">A project has no note, so this isn\'t saved.</string>
+    <!-- UtilitiesAskCards.swift:254 -->
+    <string name="ask_create_project">Create Project</string>
+    <!-- UtilitiesAskCards.swift:257 -->
+    <plurals name="ask_add_count_to">
+        <item quantity="one">Add %1$d item to %2$s</item>
+        <item quantity="other">Add %1$d items to %2$s</item>
+    </plurals>
+    <!-- UtilitiesAskCards.swift:277 -->
+    <string name="ask_numbered">%1$d. %2$s</string>
+    <!-- UtilitiesAskCards.swift:257 -->
+    <string name="ask_add">Add</string>
+    <!-- UtilitiesAskCards.swift:260 -->
+    <string name="ask_tick_off_quoted">Tick off “%1$s”</string>
+    <!-- UtilitiesAskCards.swift:260 -->
+    <string name="ask_untick_quoted">Untick “%1$s”</string>
+    <!-- UtilitiesAskCards.swift:260 -->
+    <string name="ask_tick_off">Tick Off</string>
+    <!-- UtilitiesAskCards.swift:260 -->
+    <string name="ask_untick">Untick</string>
+    <!-- UtilitiesAskCards.swift:263 -->
+    <string name="ask_reminder_for">Set a reminder for “%1$s”</string>
+    <!-- UtilitiesAskCards.swift:264 -->
+    <string name="ask_on_day">On %1$s</string>
+    <!-- UtilitiesAskCards.swift:264 -->
+    <string name="ask_on_day_at">On %1$s at %2$s</string>
+    <!-- UtilitiesAskCards.swift:265 -->
+    <string name="ask_set_reminder">Set Reminder</string>
+    <!-- UtilitiesAskCards.swift:245 -->
+    <string name="ask_now">Now: %1$s</string>
+    <!-- UtilitiesAskCards.swift:272 -->
+    <string name="ask_new_value">New: %1$s</string>
+    <!-- UtilitiesAskCards.swift:271 -->
+    <string name="ask_change_name">Change the name of %1$s</string>
+    <!-- UtilitiesAskCards.swift:271 -->
+    <string name="ask_change_place">Change the place of %1$s</string>
+    <!-- UtilitiesAskCards.swift:271 -->
+    <string name="ask_change_first_day">Change the first day of %1$s</string>
+    <!-- UtilitiesAskCards.swift:271 -->
+    <string name="ask_change_last_day">Change the last day of %1$s</string>
+    <!-- UtilitiesAskCards.swift:271 -->
+    <string name="ask_change_note">Change the note of %1$s</string>
+    <!-- UtilitiesAskCards.swift:271 -->
+    <string name="ask_change_other">Change the %1$s of %2$s</string>
+    <!-- UtilitiesAskCards.swift:273 -->
+    <string name="ask_change">Change</string>
+    <!-- UtilitiesAskCards.swift:274 -->
+    <string name="ask_trip_no_note">A trip has no note here.</string>
+    <!-- UtilitiesAskCards.swift:276 -->
+    <string name="ask_recipe">Recipe: %1$s</string>
+    <!-- UtilitiesAskCards.swift:278 -->
+    <string name="ask_recipe_unsupported">Recipes from Ask ClearList can\'t be saved here yet.</string>
+    <!-- UtilitiesAskCards.swift:281 -->
+    <string name="ask_meal">Meal: %1$s</string>
+    <!-- UtilitiesAskCards.swift:282 -->
+    <string name="ask_meal_on">%1$s on %2$s</string>
+    <!-- UtilitiesAskCards.swift:280 -->
+    <string name="ask_recipe_named">Recipe: %1$s</string>
+    <!-- UtilitiesAskCards.swift:283 -->
+    <string name="ask_meal_unsupported">Meal plans can\'t be saved here yet.</string>
+    <!-- UtilitiesAskCards.swift:286 -->
+    <string name="ask_give_to">Give “%1$s” to %2$s</string>
+    <!-- UtilitiesAskCards.swift:285 -->
+    <string name="ask_someone">someone</string>
+    <!-- UtilitiesAskCards.swift:286 -->
+    <string name="ask_assign">Assign</string>
+    <!-- UtilitiesAskCards.swift:288 -->
+    <string name="ask_file">File %1$s</string>
+    <!-- UtilitiesAskCards.swift:288 -->
+    <string name="ask_filing">Filing is done in the Smart Inbox.</string>
+    <!-- UtilitiesAskCards.swift:290 -->
+    <string name="ask_unknown_change">A change this version doesn\'t know</string>
+    <!-- UtilitiesAskCards.swift:290 -->
+    <string name="ask_update_to_use">Update ClearList to use it.</string>
+    <!-- UtilitiesAskCards.swift:235 -->
+    <string name="ask_shared_notice">Others on this list will see the change.</string>
+    <!-- UtilitiesAskCards.swift:217 -->
+    <string name="ask_approve">Approve</string>
+    <!-- ServicesAskActions.swift:216 -->
+    <string name="ask_state_done">done</string>
+    <!-- ServicesAskActions.swift:216 -->
+    <string name="ask_state_not_done">not done</string>
+    <!-- ServicesAskActions.swift:216 -->
+    <string name="ask_nobody">nobody</string>
+    <!-- ServicesAskActions.swift:217 -->
+    <string name="ask_due_at">due %1$s</string>
+    <!-- UtilitiesAskCards.swift:301 -->
+    <string name="ask_field_name">Name</string>
+    <!-- UtilitiesAskCards.swift:301 -->
+    <string name="ask_field_items">Items, one a line</string>
+    <!-- UtilitiesAskCards.swift:304 -->
+    <string name="ask_field_set_to">Set it to</string>
+    <!-- UtilitiesAskCards.swift:305 -->
+    <string name="ask_field_title">Title</string>
+    <!-- UtilitiesAskCards.swift:305 -->
+    <string name="ask_field_day">Day</string>
+    <!-- UtilitiesAskCards.swift:305 -->
+    <string name="ask_field_time">Time</string>
+    <!-- UtilitiesAskCards.swift:308 -->
+    <string name="ask_field_new_value">New value</string>
+    <!-- ServicesAskCommands.swift:94 -->
+    <string name="ask_add_question">Add %1$s to %2$s?</string>
+    <!-- ServicesAskCommands.swift:98 -->
+    <string name="ask_add_instead">Add as %1$s Instead</string>
+    <!-- ServicesAskCommands.swift:98 -->
+    <string name="ask_quoted">“%1$s”</string>
+    <!-- UtilitiesAskCards.swift:377 -->
+    <string name="ask_list_and">%1$s and %2$s</string>
+    <!-- ServicesAskCommands.swift:80 -->
+    <string name="ask_undo">Undo</string>
+    <!-- ServicesAskCommands.swift:113 -->
+    <string name="ask_nothing_left">Nothing left on %1$s</string>
+    <!-- ServicesAskCommands.swift:113 -->
+    <string name="ask_left_on">Left on %1$s</string>
+    <!-- ServicesAskCommands.swift:112 -->
+    <string name="ask_and_more" tools:ignore="PluralsCandidate">and %1$d more</string>
+    <!-- ServicesAskCommands.swift:124 -->
+    <string name="ask_make_due">Make %1$s due %2$s?</string>
+    <!-- ServicesAskCommands.swift:124 -->
+    <string name="ask_remind_about">Remind you about %1$s on %2$s?</string>
+    <!-- ServicesAskCommands.swift:122 -->
+    <string name="ask_day_at">%1$s at %2$s</string>
+    <!-- ServicesAskCommands.swift:123 -->
+    <string name="ask_now_due">Now due %1$s</string>
+    <!-- ServicesAskCommands.swift:125 -->
+    <string name="ask_on_list">On %1$s</string>
+    <!-- ServicesAskCommands.swift:126 -->
+    <string name="ask_set_due_date">Set Due Date</string>
+    <!-- ServicesAskCommands.swift:131 -->
+    <string name="ask_tick_off_on">Tick off %1$s on %2$s?</string>
+    <!-- ServicesAskCommands.swift:131 -->
+    <string name="ask_untick_on">Untick %1$s on %2$s?</string>
+    <!-- ServicesAskCommands.swift:143 -->
+    <string name="ask_recipe_for">%1$s for %2$d (from %3$d)</string>
+    <!-- ServicesAskCommands.swift:147 -->
+    <string name="ask_rounded_kitchen">Rounded for the kitchen.</string>
+    <!-- ServicesAskCommands.swift:151 -->
+    <string name="ask_rounded_exactly">Rounded. Exactly %1$s %2$s.</string>
+    <!-- ServicesAskCommands.swift:152 -->
+    <string name="ask_measures_differ">UK and US measures differ, so this is approximate.</string>
+    <!-- ServicesAskCommands.swift:153 -->
+    <string name="ask_converts_to">%1$s is %2$s %3$s</string>
+    <!-- ServicesAskCommands.swift:160 -->
+    <string name="ask_is_today">%1$s is today</string>
+    <!-- ServicesAskCommands.swift:160 -->
+    <string name="ask_until">%1$s until %2$s</string>
+    <!-- ServicesAskCommands.swift:160 -->
+    <string name="ask_ago">%1$s was %2$s ago</string>
+    <!-- ServicesAskCommands.swift:159 -->
+    <plurals name="ask_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <!-- ServicesAskCommands.swift:159 -->
+    <plurals name="ask_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <!-- ServicesAskCommands.swift:159 -->
+    <string name="ask_weeks_and_days">%1$s and %2$s</string>
+    <!-- ServicesAskCommands.swift:165 -->
+    <string name="ask_starts_on">%1$s starts on %2$s</string>
+    <!-- ServicesAskCommands.swift:176 -->
+    <string name="ask_no_clashes">No clashes in your trip plans</string>
+    <!-- ServicesAskCommands.swift:176 -->
+    <string name="ask_clashes">Plans that clash</string>
+    <!-- ServicesAskCommands.swift:172 -->
+    <string name="ask_clash_row">%1$s and %2$s, %3$s (%4$s)</string>
+    <!-- ServicesAskCommands.swift:180 -->
+    <string name="ask_which_list">Which list?</string>
+    <!-- ServicesAskCommands.swift:181 -->
+    <string name="ask_which_day">Which day?</string>
+    <!-- ServicesAskCommands.swift:182 -->
+    <string name="ask_one_or_more">One item, or more?</string>
+    <!-- ServicesAskCommands.swift:183 -->
+    <string name="ask_which_item">Which item?</string>
+    <!-- ServicesAskCommands.swift:184 -->
+    <string name="ask_which_one">Which one?</string>
+    <!-- ServicesAskCommands.swift:217 -->
+    <string name="ask_choice_on_list">%1$s, on %2$s</string>
+    <!-- ServicesAskCommands.swift:195 -->
+    <string name="ask_open_named">Open %1$s</string>
+    <!-- ServicesAskCommands.swift:195 -->
+    <string name="ask_go_to_lists">Go to Lists</string>
+    <!-- ServicesAskCommands.swift:200 -->
+    <string name="ask_go_to_groups">Go to Groups</string>
+    <!-- ServicesAskCommands.swift:198 -->
+    <string name="ask_share_named">Share %1$s</string>
+    <!-- ServicesAskCommands.swift:203 -->
+    <string name="ask_balances_for">Balances for %1$s</string>
+    <!-- ServicesAskCommands.swift:210 -->
+    <string name="ask_already_so">It\'s already so.</string>
+    <!-- ServicesAskCommands.swift:210 -->
+    <string name="ask_not_understood">ClearList didn\'t understand that.</string>
+    <!-- ServicesAskCommands.swift:225 -->
+    <string name="ask_recipe_not_on_list">This recipe isn\'t on a list.</string>
+    <!-- ServicesAskCommands.swift:251 -->
+    <string name="ask_nothing_assigned">Nothing is assigned to you</string>
+    <!-- ServicesAskCommands.swift:251 -->
+    <string name="ask_assigned_to_you">Assigned to you</string>
+    <!-- ServicesAskCommands.swift:252 -->
+    <string name="ask_nothing_overdue">Nothing is overdue</string>
+    <!-- ServicesAskCommands.swift:252 -->
+    <string name="ask_overdue">Overdue</string>
+    <!-- ServicesAskCommands.swift:254 -->
+    <string name="ask_nothing_due">Nothing due %1$s</string>
+    <!-- ServicesAskCommands.swift:254 -->
+    <string name="ask_due">Due %1$s</string>
+    <!-- ServicesAskCommands.swift:255 -->
+    <string name="ask_day_range">%1$s to %2$s</string>
+    <!-- ServicesAskCommands.swift:247 -->
+    <string name="ask_due_row">%1$s on %2$s</string>
+    <!-- ServicesAskCommands.swift:246 -->
+    <string name="ask_due_row_when">%1$s on %2$s, due %3$s</string>
+    <!-- ViewsHomeAsk.swift:85 -->
+    <string name="ask_add_as_item">Add as Item</string>
+    <!-- ViewsHomeAsk.swift:83 -->
+    <string name="ask_opened">Opened</string>
+    <!-- UtilitiesAskCards.swift:367 -->
+    <string name="ask_refuse_delete">ClearList doesn\'t delete from here. You can do it yourself on the list.</string>
+    <!-- UtilitiesAskCards.swift:368 -->
+    <string name="ask_refuse_share">Sharing is yours to do, from the list\'s Share screen.</string>
+    <!-- UtilitiesAskCards.swift:369 -->
+    <string name="ask_refuse_invite">Inviting is yours to do, from the list\'s Share screen.</string>
+    <!-- UtilitiesAskCards.swift:370 -->
+    <string name="ask_refuse_pay">ClearList never pays anyone. You can see who owes what and record a payment in Balances.</string>
+    <!-- UtilitiesAskCards.swift:371 -->
+    <string name="ask_refuse_message">ClearList doesn\'t send messages. Use your messaging app.</string>
+    <!-- UtilitiesAskCards.swift:372 -->
+    <string name="ask_refuse_read_only">You can only view this list. Ask its owner to make the change.</string>
+</resources>

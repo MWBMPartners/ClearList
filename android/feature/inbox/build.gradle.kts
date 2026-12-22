@@ -11,6 +11,8 @@ dependencies {
     implementation(project(":core:features-logic"))
     // The camera behind Scan Document (the receipt scanner's, CameraX), so the inbox adds no camera code of its own.
     implementation(project(":feature:receipts"))
+    // The calendar app's new-event screen (CalendarInsert).
+    implementation(project(":core:platform"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     // The sheet's rows over a real Room store (the view model's tests) and the fake device RPCs.

@@ -43,10 +43,14 @@ public interface RecipeDao {
 
     /**
      * Takes every recipe off its list, changing nothing else, so no list takes one with it when it is deleted: V2's library.
-     * The foreign key stays for V1. Returns how many moved.
+     * The foreign key stays for V1. Another account's shared list keeps its recipes, as [observeAll] keeps them from this
+     * one. Returns how many moved.
      */
-    @Query("UPDATE recipes SET listAccountScope = NULL, listId = NULL WHERE listId IS NOT NULL")
-    public suspend fun adoptAll(): Int
+    @Query(
+        "UPDATE recipes SET listAccountScope = NULL, listId = NULL " +
+            "WHERE listId IS NOT NULL AND listAccountScope IN ('', :accountScope)",
+    )
+    public suspend fun adoptAll(accountScope: String): Int
 
     /** Every recipe, those kept with a list and those with none. */
     @Query("SELECT * FROM recipes")
