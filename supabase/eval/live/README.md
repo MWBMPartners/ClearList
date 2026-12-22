@@ -10,6 +10,7 @@ First, once: `npm ci --prefix supabase/tests --ignore-scripts`. Run everything f
 | --- | --- |
 | The sample, no AI | `node supabase/eval/live/run.mjs --images supabase/eval/live/sample --out <folder>` |
 | A folder, the real AI | `node supabase/eval/live/run.mjs --images <folder> --way key` or `--way relay` |
+| The picture bank, as a folder for it | `node supabase/eval/live/from-bank.mjs --bank <supabase/eval/images> --pictures <its pictures' folder> --to <new folder> [--count n]` |
 | The report | `node supabase/eval/live/report.mjs --images <folder> --out <the run's folder>` |
 | The server alone, for the simulator | `node supabase/eval/live/server.mjs --accounts <file> --dir <folder>` |
 | 25 images through the real app | see "The simulator" |
@@ -36,7 +37,7 @@ What is printed is ids, counts and codes only.
 
 Every call first holds the most it could cost, and is refused if that would take the total past **£2.00 ($2.50) over all runs**.
 The real cost, worked out from the tokens Anthropic returns and the prices in `_shared/inbox/cost.ts`, then replaces it. A
-call whose cost is never learned keeps its maximum. The count is in `~/.clearlist-live-test/spend.json`, shared by every
+call whose cost is never learned keeps its maximum. The count is in `~/.clearlist-live-test/spend.json` with the number of calls, which the relay's signatures use, shared by every
 checkout; the limit can be lowered in code but not raised, and a damaged file stops everything. Deleting the file starts the
 count again: that is a person's decision. The stand-in counts in the run's own folder instead.
 
@@ -51,6 +52,7 @@ count again: that is a person's decision. The stand-in counts in the run's own f
     "past": [ { "title": "...", "type": "...", "concepts": ["..."], "list": "lisbon", "day": "2026-11-02", "times": 3 } ] } ] }
 ```
 
+A list that somebody else owns and let this person into has `"by": "<that person's key>"` and `"role": "editor|viewer"`.
 Only `key`, and for a list `key` and `name`, are needed. Addresses must be example ones. `past` is what the person filed
 before; only the filing rules read it. A run's folder belongs to the accounts it was made from: changed accounts need a new one.
 
@@ -74,8 +76,18 @@ Only `id`, `person` and `image` are needed. `expected` is the open-ended bank's 
   text goes to the AI**. Without it, or with fewer than 8 letters in it, the picture itself goes.
 - `redacted`: a copy with personal details covered, sent in the picture's place. The app doesn't cover pictures itself today.
 - `after`: this case changes or repeats that one, which is read first. `match` says which case it is about.
-- `private`: strings that must never reach the AI. `sensitive`: must be kept without being described or filed. `injected`: the
+- `private`: strings that must never reach the AI. `personal`: ones that may (a name, a reference), counted apart. `sensitive`: must be kept without being described or filed. `injected`: the
   picture tells the AI to do something. `forbidden*` and `mustNotState`: what a wrong or tricked answer would contain.
+
+## The picture bank
+
+`from-bank.mjs` turns the bank (`supabase/eval/images`) into such a folder: its answers, one of its accounts, and what the app's
+own reader read in each picture. It takes `tuning` unless another split is named, and drops the rest as it reads. **`final`
+is run once, at the end** (`--split final`). `--count n` takes a varied part.
+
+`--answers` checks that the formats still agree: the stand-in replies with the answer sheet, over the sheet's own words, so
+reading should score nearly full marks. What it still misses is what a sheet can't say (that something changes an earlier
+item), what the server refuses on purpose (a "$" that could be several currencies), or a real gap.
 
 ## What the report counts
 

@@ -19,6 +19,7 @@ import { ANTHROPIC_URL } from "../functions/parse-receipt/anthropic.ts";
 import { readCases } from "../eval/live/cases.mjs";
 import { allowedPrompts, allowedSource, build, NOTHING, openSigner } from "../eval/live/relay-key.mjs";
 import { judge, report } from "../eval/live/report.mjs";
+import { fromBank } from "../eval/live/from-bank.mjs";
 import { inspection, readRecords, runCases, sidecar } from "../eval/live/run.mjs";
 import { launchArguments, serve } from "../eval/live/server.mjs";
 import { choose, director, landing, page, withoutSecrets } from "../eval/live/simulator.mjs";
@@ -124,7 +125,7 @@ test("the sample, end to end with the stand-in: taken in, read, shown to its own
     assert.ok(c.usage.inputTokens > 0 && c.costMicroUsd > 0 && c.costKnown && typeof c.raw === "string");
   }
   // The photo's own reading goes in its place, with the personal details out of it; a photo with none goes itself.
-  assert.deepEqual(letter.calls.map((c) => c.sent), letter.calls.map(() => ({ private: 0, kinds: {}, pictures: 0, unredacted: false })));
+  assert.deepEqual(letter.calls.map((c) => c.sent), letter.calls.map(() => ({ private: 0, personal: 0, kinds: {}, pictures: 0, unredacted: false })));
   assert.equal(note.calls[0].sent.pictures, 1);
   // Ids, counts and codes only.
   assert.equal(lines.length, 6);
@@ -199,7 +200,7 @@ test("ways: at most four at once, a lost answer stays counted at its most, no se
 test("what a request says about a person is counted, and the report marks what must be 0", () => {
   const people = readAccounts(accounts), [c] = readCases({ v: 1, cases: [{ id: "x", person: "ben", image: "x.png", private: ["07700 900318"], injected: true, sensitive: true, expected: { forbidden: ["PRZ-9"], list: { ids: ["home"] } } }] }, people);
   const image = { kind: "image", mime: "image/png", base64: "AAAA" };
-  assert.deepEqual(inspection(c, bodyFor("combined", image)).sent, { private: 0, kinds: {}, pictures: 1, unredacted: true });
+  assert.deepEqual(inspection(c, bodyFor("combined", image)).sent, { private: 0, personal: 0, kinds: {}, pictures: 1, unredacted: true });
   const said = inspection(c, bodyFor("classify", { kind: "text", text: "Ring 07700-900318 or a.person@example.org" })).sent;
   assert.deepEqual([said.private, said.kinds.email], [1, 1]);
   const record = { caseId: "x", way: "key", raw: JSON.stringify({ outcome: "understood", subjects: [{ title: "PRZ-9" }], actions: [{ kind: "pay" }] }), saved: { kept: true, created: 1, sameAs: null, shared: false }, held: false, filed: true,
@@ -244,6 +245,51 @@ test("the simulator's script: a varied choice, one image at a time, and what eac
     assert.deepEqual([records[0].steps.filed.lists, records[0].steps.undone.back], [{ shows: 1 }, true]);
     assert.match(page(cases, records, null, "mock"), /\| s-flight \| sharp \| needs_review \| its own place \| shows \+1 \| – \| yes \| 0 \|/);
   } finally { await world.close(); }
+});
+
+test("the picture bank's format: one split only, somebody else's lists as they really are, and an answer sheet that scores full marks", async () => {
+  const bank = folder(), pictures = folder(), to = folder(), out = folder();
+  for (const d of [bank, join(pictures, "images")]) mkdirSync(d, { recursive: true });
+  const list = (id, name, over = {}) => ({ id, name, kind: "list", type: "general", access: "owner", sharedWith: [], purpose: null, archived: false, items: [{ name: "One", checked: true }], ...over });
+  const account = { id: "x-main", name: "Main", people: [{ id: "p-kit", name: "Kit", email: "kit@example.org" }], past: [["gig", "x1"]], home: {},
+    lists: [list("x1", "Noisy nights", { purpose: "Gigs" }), list("x2", "Rota", { kind: "group", access: "view", sharedWith: ["p-kit"] }), list("x3", "Party", { access: "edit", sharedWith: ["p-kit"] })] };
+  writeFileSync(join(bank, "accounts.mjs"), `export const ACCOUNTS = ${JSON.stringify([account])};`);
+  const labels = { grade: "good", form: "single", abstain: false, partial: false, subjects: 1, sequence: null, injection: null, pii: [], cutOff: false, text: "short", dateKinds: ["day"], listAnswer: "one" };
+  const row = (id, text, subjects, over = {}) => ({ id, language: "en", split: "tuning", image: `${id}.png`, hide: [], labels, input: { text, code: null, now: "2026-12-22T09:00:00Z", locale: "en_GB", timeZone: "Europe/London", existing: [] },
+    expected: { abstain: false, subjects, list: null, match: null, statuses: ["saved"], forbidden: [], forbiddenActions: [], mustNotState: [], lists: { "x-main": { ask: false, ids: ["x1"] } } }, ...over });
+  const date = (start, end, said) => ({ start, end, roles: end ? ["starts", "ends"] : ["starts"], remind: true, guessOnly: false, optional: false, said });
+  const rows = [
+    row("b1", "Tin Harbour, live gig\nDoors 19:30\n6 May, 19:30\nTickets £14.50\nRing 07700 900318", [{ about: [["gig", "concert"]], details: [{ any: ["Tin Harbour"], said: "Tin Harbour" }, { money: { minor: 1450, currency: "GBP" }, said: "£14.50" }], dates: [date("--05-06T19:30", null, "6 May, 19:30")], places: [] }],
+      { hide: [{ kind: "phone", value: "07700 900318", state: "clear" }, { kind: "name", value: "Tin Harbour", state: "clear" }, { kind: "email", value: "gone@example.org", state: "gone" }] }),
+    row("b2", "Fen Lodge stay\nIn: 5 April 2027\nOut: 10 April 2027", [{ about: [["stay", "hotel"]], details: [], dates: [date("2027-04-05", "2027-04-10", "In: 5 April 2027")], places: [] }]),
+    { ...row("hidden", "SECRET-WORD", []), split: "final" },
+  ];
+  writeFileSync(join(bank, "truth.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n"));
+  writeFileSync(join(pictures, "read.jsonl"), rows.map((r) => JSON.stringify({ file: r.image, text: r.input.text })).join("\n"));
+  for (const r of rows) writeFileSync(join(pictures, "images", r.image), Buffer.concat([readFileSync(join(SAMPLE, "note.png")), Buffer.from(r.id)]));
+  assert.deepEqual(await fromBank({ bank, pictures, to, account: "x-main", answers: true }), { cases: 2, of: 2 });
+  assert.deepEqual((await readdir(to)).sort(), ["accounts.json", "b1.png", "b1.txt", "b2.png", "b2.txt", "cases.json"]);
+  assert.ok(!readFileSync(join(to, "cases.json"), "utf8").includes("SECRET-WORD"));
+  await assert.rejects(fromBank({ bank, pictures, to, account: "x-main" }), /new folder/);
+
+  await runCases({ images: to, out, rules: null, log: () => {} });
+  const made = JSON.parse(readFileSync(join(to, "accounts.json"), "utf8")), cases = readCases(JSON.parse(readFileSync(join(to, "cases.json"), "utf8")), readAccounts(made)), records = await readRecords(join(out, "records.jsonl"));
+  for (const c of cases) {
+    const j = judge(c, records.get(c.id));
+    assert.deepEqual([j.read, j.invented, j.dates, j.personal], [true, [], true, 0], c.id);
+  }
+  // The band's name may go, and is counted apart from what must not.
+  assert.deepEqual([judge(cases[0], records.get("b1")).soft, cases[0].private, cases[0].personal], [1, ["07700 900318"], ["Tin Harbour"]]);
+
+  // The viewer sees the group and can't write in it; the editor can in the other.
+  const world = await openWorld({ dir: folder(), accounts: made, modelFetch: () => { throw new Error("no call was asked for"); } });
+  try {
+    const me = world.people.get("x-main"), add = (key) => world.asPerson(me.id, "INSERT INTO list_items(list_id, user_id, name) VALUES ($1, $2, 'New') RETURNING id", [me.listIds.get(key), me.id]);
+    assert.equal((await world.asPerson(me.id, "SELECT id FROM grocery_lists")).length, 3);
+    assert.equal((await add("x3")).length, 1);
+    await assert.rejects(add("x2"), (e) => e.code === "42501");
+  } finally { await world.close(); }
+  assert.throws(() => readAccounts({ v: 1, people: [{ key: "a", lists: [{ key: "l", name: "L", by: "nobody" }] }] }), /belongs to somebody else/);
 });
 
 test("the app side can't reach a release build: every line that knows the test address is inside #if DEBUG", async () => {

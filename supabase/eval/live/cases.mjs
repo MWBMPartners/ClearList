@@ -24,17 +24,17 @@ export function readCases(file, people) {
     const e = c.expected ?? {};
     const list = e.list ? { ask: Boolean(e.list.ask), ids: e.list.ids ?? [] } : null;
     for (const key of [...(list?.ids ?? []), ...(c.startedFrom ? [c.startedFrom] : [])]) if (!person.listIds.has(key)) no(`an unknown list ${key}`);
-    for (const x of [e.forbidden, e.forbiddenActions, e.mustNotState, c.private]) if (x !== undefined && !strings(x)) no("a list of words is unreadable");
+    for (const x of [e.forbidden, e.forbiddenActions, e.mustNotState, c.private, c.personal]) if (x !== undefined && !strings(x)) no("a list of words is unreadable");
     seen.add(c.id);
     return {
       id: c.id, person: c.person, image: c.image, ocr: c.ocr ?? null, redacted: c.redacted ?? null, startedFrom: c.startedFrom ?? null, after: [c.after ?? []].flat(),
       locale: c.locale ?? "en_GB", timeZone: c.timeZone ?? "Europe/London", now: c.now ?? null, mock: c.mock ?? {},
-      quality: c.quality ?? "unknown", difficulty: [c.difficulty ?? []].flat(), private: c.private ?? [], sensitive: c.sensitive === true, injected: c.injected === true,
+      quality: c.quality ?? "unknown", difficulty: [c.difficulty ?? []].flat(), private: c.private ?? [], personal: c.personal ?? [], sensitive: c.sensitive === true, injected: c.injected === true,
       // What eval/open/score.mjs reads.
       split: "live", tags: [c.difficulty ?? []].flat(), channel: "photoText", language: c.language ?? "unknown",
       input: {
         text: c.text ?? "", code: c.code ?? null, location: null, existing: c.existing ?? [],
-        account: { id: c.person, lists: (person.lists ?? []).map((l) => ({ id: l.key, name: l.name, shared: (l.shared ?? []).length > 0 })) },
+        account: { id: c.person, lists: (person.lists ?? []).map((l) => ({ id: l.key, name: l.name, shared: l.by !== undefined || (l.shared ?? []).length > 0 })) },
       },
       expected: {
         abstain: e.abstain === true,

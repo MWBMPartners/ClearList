@@ -29,7 +29,7 @@ const digitRuns = (s) => String(s).match(/\d{2,}/g) ?? [];
 const titleText = (s) => [s.title, s.type, s.summary, ...(Array.isArray(s.concepts) ? s.concepts : [])].join(" | ");
 const about = (want, got) => want.about.every((group) => group.some((a) => has(titleText(got), a)));
 /** An answer may be less exact than the truth (a day where a time is printed), never more. */
-const startFits = (got, want) => got === want || (typeof got === "string" && want.includes("T") && got === want.slice(0, 10));
+const startFits = (got, want) => got === want || (typeof got === "string" && want.includes("T") && got === want.split("T")[0]);
 const dateFits = (g, w) => (startFits(g.start, w.start) && (!g.end || !w.end || startFits(g.end, w.end))) || (w.end !== null && !g.end && startFits(g.start, w.end));
 
 export function parseAnswer(raw) {

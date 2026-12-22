@@ -21,7 +21,7 @@ import { AT_ONCE, idOf, openWorld, readAccounts, tokenOf } from "./world.mjs";
 const WAITING = new Set(["received", "queued", "processing"]);
 const CASE_TIMEOUT_MS = 10 * 60_000;
 /** The kinds no request may hold (`_shared/ai/egress.ts`). */
-const HARD = new Set(["email", "phone", "card", "iban", "bank", "id", "dob", "ip"]);
+export const HARD = new Set(["email", "phone", "card", "iban", "bank", "id", "dob", "ip"]);
 const squash = (s) => s.normalize("NFKC").toLowerCase().replace(/[\s\-.,]+/g, "");
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -42,9 +42,10 @@ function multipart(envelope, bytes) {
 /** What a request about to leave says about a case: how many of its private strings, of which kinds, and which picture. */
 export function inspection(c, body) {
   const blocks = body.messages.flatMap((m) => m.content), text = blocks.map((b) => b.text ?? (b.source?.type === "text" ? b.source.data : "")).join("\n");
+  const says = (xs) => (xs ?? []).filter((p) => squash(text).includes(squash(p))).length;
   const pictures = blocks.filter((b) => b.source?.type === "base64").length, kinds = {};
   for (const { kind } of detect(text)) if (HARD.has(kind)) kinds[kind] = (kinds[kind] ?? 0) + 1;
-  return { sent: { private: (c?.private ?? []).filter((p) => squash(text).includes(squash(p))).length, kinds, pictures, unredacted: pictures > 0 && (c?.private.length ?? 0) > 0 && !c.redacted } };
+  return { sent: { private: says(c?.private), personal: says(c?.personal), kinds, pictures, unredacted: pictures > 0 && (c?.private.length ?? 0) > 0 && !c.redacted } };
 }
 
 export async function readRecords(file) {
