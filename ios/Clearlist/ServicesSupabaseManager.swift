@@ -770,8 +770,11 @@ enum SupabaseRows {
     /// deleted; updated_at (the pull cursor) is server-stamped. added_by is
     /// only ever stored on insert (the server freezes it afterwards). The
     /// optional columns only once set, or all of them for a `soleWriter` row.
-    @MainActor static func item(_ item: ListItem, listID: UUID, userID: String?, soleWriter: Bool = false) -> [String: Any] {
-        let fields = SyncedItemFields(item)
+    /// `backup` marks the personal backup, which only its owner reads: it keeps the details' quotes and the like.
+    @MainActor static func item(_ item: ListItem, listID: UUID, userID: String?, soleWriter: Bool = false,
+                                backup: Bool = false) -> [String: Any] {
+        var fields = SyncedItemFields(item)
+        if backup { fields.facts = ItemFactsWire.shared(item.factsJSON) }
         var row = soleWriter ? fields.soleWriterBodyFields : fields.fullBodyFields
         row["id"] = item.id.uuidString
         row["list_id"] = listID.uuidString
@@ -783,7 +786,10 @@ enum SupabaseRows {
             if item.mealJSON == "" { row["meal"] = NSNull() }
             if item.mealShoppingJSON == "" { row["meal_shopping"] = NSNull() }
             if item.cancelByText == "" { row["cancel_by"] = NSNull() }
-            if item.factsJSON == "", UniversalColumns.live { row["facts"] = NSNull() }
+            // A first share overwrites what a backup left, even when nothing of it can be sent now.
+            if item.factsJSON == "" || (!backup && item.factsJSON != nil && fields.facts == nil), UniversalColumns.live {
+                row["facts"] = NSNull()
+            }
         }
         if let userID { row["user_id"] = userID }
         return row
