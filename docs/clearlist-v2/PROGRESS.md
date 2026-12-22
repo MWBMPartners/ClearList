@@ -5,7 +5,7 @@
 ## Now
 Phase 1 is done on iOS and merged on Android, where wide layouts, largest text and an emulator run are left. Servers and storage for phases 2 to 7 are merged, all off. Projects are merged on both platforms. Screens in progress: inbox destinations (both), Ask, recipes, cooking and trips (iOS). Not started: Ask, recipes, cooking and trips on Android.
 
-Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 is the next free one. The full backend suite is running on the branch with the trip hub.
+Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 is the next free one. The full backend suite passes with every V2 migration to date, trip hub included: 2,229 of 2,229, one file at a time, and the Deno check (22 Dec, 07:18).
 
 The iPhone unit run on the merged projects branch passed 2,524 of 2,528. The four that failed measure elapsed time (`ShoppingActivityLifecycleTests`, `BookingImportFlowTests`, `ListAlertsProgressTests`, `PlaceResolverTests`) and ran while the Mac was overloaded; they are being rerun on their own, so the cause isn't confirmed yet.
 
