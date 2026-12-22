@@ -11,7 +11,8 @@ import java.text.Normalizer
 // How to call it:
 //   ItemFacts.read(item.facts)            what is stored; show `Newer` as "Details from a newer version", never write it
 //   facts.setField(…), setDate(…), …      what the person did: the new value, marked `you`; null when it can't be kept
-//   facts.merge(reading)                  a new reading of the same thing. Offer its `changes`; don't apply them unseen
+//   facts.merge(reading, choosing)        a new reading of the same thing. Offer it with `ItemDetailsLayout.offer`, then merge the
+//                                         parts the person chose; don't apply it unseen
 //   ItemFacts.shown(field), shown(when)   which kind and which parts to show. The words and formats are the view's
 //   facts.searchText, ItemFacts.matches   search; facts.sortKey(…), facts.fits(filter) for sorting and filtering
 //   facts.sharedCopy(keep)                for a shared list: only the parts the person kept (`shareableParts`)
@@ -736,6 +737,8 @@ public data class ItemFacts(
         val part: String,
         /** added, replaced, kept (the item's own value stands: the person set it, or it is better known) or leftOut (no room). */
         val what: String,
+        /** The part's name in the reading. */
+        val from: String,
     )
 
     public data class Merge(
@@ -747,8 +750,13 @@ public data class ItemFacts(
      * The item with what [reading] adds. A value the person set is never replaced, nor one by a weaker one. One value takes
      * another's place only when it is plain which: the same label or role, once on each side. A date inside a range the item
      * has (one evening of a run) is added beside it. What the item is, its summary and its concepts are only filled in.
+     * With [choosing], only those of the reading's parts are taken, each in place of the item's own value if there is one: the
+     * person chose them ([ItemDetailsLayout.offer]).
      */
-    public fun merge(reading: ItemFacts): Merge {
+    public fun merge(
+        reading: ItemFacts,
+        choosing: Set<String>? = null,
+    ): Merge {
         val changes = mutableListOf<Change>()
 
         fun <V : Any> fill(
@@ -756,8 +764,9 @@ public data class ItemFacts(
             mine: V?,
             theirs: V?,
         ): V? {
-            if (mine == null && theirs != null) changes.add(Change(part, "added"))
-            return mine ?: theirs
+            if (mine != null || theirs == null || (choosing != null && part !in choosing)) return mine
+            changes.add(Change(part, "added", part))
+            return theirs
         }
         val newType = fill("type", type, reading.type)
         val newLook = fill("look", look, reading.look)
@@ -769,39 +778,43 @@ public data class ItemFacts(
                 look = newLook,
                 summary = newSummary,
                 concepts = newConcepts,
-                status = mergeStatus(reading.status, changes),
-                fields = mergeRows(fields, reading.fields, FIELDS, changes),
-                dates = mergeRows(dates, reading.dates, DATES, changes),
-                places = mergeRows(places, reading.places, PLACES, changes),
-                links = mergeRows(links, reading.links, LINKS, changes),
+                status = mergeStatus(reading.status, choosing, changes),
+                fields = mergeRows(fields, reading.fields, FIELDS, choosing, changes),
+                dates = mergeRows(dates, reading.dates, DATES, choosing, changes),
+                places = mergeRows(places, reading.places, PLACES, choosing, changes),
+                links = mergeRows(links, reading.links, LINKS, choosing, changes),
                 source = source ?: reading.source,
                 extra = RecipeJson.Obj(reading.extra.members + extra.members),
             )
         // Too much for one item: it stays as it was.
-        return if (out.stored == null) Merge(this, listOf(Change("all", "leftOut"))) else Merge(out, changes)
+        return if (out.stored == null) Merge(this, listOf(Change("all", "leftOut", "all"))) else Merge(out, changes)
     }
 
     private fun mergeStatus(
         theirs: StatusFact?,
+        choosing: Set<String>?,
         changes: MutableList<Change>,
     ): StatusFact? {
         val mine = status
         if (theirs == null) return mine
         val new = theirs.copy(basis = asRead(theirs.basis))
         if (mine == null) {
-            changes.add(Change("status", "added"))
+            if (choosing != null && "status" !in choosing) return null
+            changes.add(Change("status", "added", "status"))
             return new
         }
         val wins = wins(new.basis, mine.basis)
         if (mine.value == new.value) return if (wins) mine.copy(basis = new.basis) else mine
-        changes.add(Change("status", if (wins) "replaced" else "kept"))
-        return if (wins) new else mine
+        val replaces = choosing?.contains("status") ?: wins
+        changes.add(Change("status", if (replaces) "replaced" else "kept", "status"))
+        return if (replaces) new.copy(basis = if (mine.basis == Basis.YOU) Basis.YOU else new.basis) else mine
     }
 
     private fun <T : Row<T>> mergeRows(
         old: List<T>,
         reading: List<T>,
         kind: Rows<T>,
+        choosing: Set<String>?,
         changes: MutableList<Change>,
     ): List<T> {
         val limit = kind.limit - unread[kind.list].orEmpty().size
@@ -819,20 +832,26 @@ public data class ItemFacts(
             if (wins(row.basis, mine[same].basis)) mine[same] = mine[same].with(basis = row.basis)
         }
         for (row in waiting) {
+            val from = "${kind.list}:${row.id}"
+            val chosen = choosing?.contains(from)
             val rivals = waiting.count { it.group == row.group }
             val index = free.filter { mine[it].group == row.group }.singleOrNull()
             if (rivals == 1 && index != null && row.group != null && !row.isInside(mine[index])) {
                 free.remove(index)
                 val id = mine[index].id
-                val replaces = wins(row.basis, mine[index].basis)
-                if (replaces) mine[index] = row.with(id = id)
-                changes.add(Change("${kind.list}:$id", if (replaces) "replaced" else "kept"))
+                val basis = mine[index].basis
+                val replaces = chosen ?: wins(row.basis, basis)
+                // What the person set, they changed: it is still theirs.
+                if (replaces) mine[index] = row.with(id = id, basis = if (basis == Basis.YOU) basis else row.basis)
+                changes.add(Change("${kind.list}:$id", if (replaces) "replaced" else "kept", from))
+            } else if (chosen == false) {
+                continue
             } else if (mine.size < limit) {
                 val new = row.with(id = free(kind.prefix, mine.map { it.id }.toSet()))
                 mine.add(new)
-                changes.add(Change("${kind.list}:${new.id}", "added"))
+                changes.add(Change("${kind.list}:${new.id}", "added", from))
             } else {
-                changes.add(Change("${kind.list}:${row.id}", "leftOut"))
+                changes.add(Change(from, "leftOut", from))
             }
         }
         return mine

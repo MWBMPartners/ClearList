@@ -47,6 +47,7 @@ val universalVectors =
         "../ios/ClearlistTests/ItemFactsVectors.json",
         "../ios/ClearlistTests/ItemDatesVectors.json",
         "../ios/ClearlistTests/ListPurposeVectors.json",
+        "../ios/ClearlistTests/PlaceMatchVectors.json",
         "../ios/ClearlistTests/ItemDetailsVectors.json",
     )
 tasks.withType<Test>().configureEach {

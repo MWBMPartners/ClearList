@@ -427,7 +427,7 @@ public object DayOptimise {
 }
 
 /**
- * The travel time when nothing better is known (iOS `TravelEstimate`, UtilitiesDayOptimise.swift): the great-circle distance with
+ * The travel time when nothing better is known (iOS `TravelEstimate`, UtilitiesTravelPoint.swift): the great-circle distance with
  * a detour factor and a speed per mode. Long integers after the distance.
  */
 public object TravelEstimate {

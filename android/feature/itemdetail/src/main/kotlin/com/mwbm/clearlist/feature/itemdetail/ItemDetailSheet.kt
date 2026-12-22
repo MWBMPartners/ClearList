@@ -183,8 +183,8 @@ internal class ItemDetailActions(
     val dismissed: () -> Unit = {},
     /** The Plan section's writes (holiday plan M5), for an item in a trip. */
     val plan: PlanActions = PlanActions(),
-    /** The detail editor's Save (V2 A12), with the sheet's names for a link, a price and notes. */
-    val saveDetail: (DetailDraft, Locale, String, String, String) -> Boolean = { _, _, _, _, _ -> false },
+    /** The detail editor's Save (V2 A12), with the app's names for the places it already has. */
+    val saveDetail: (DetailDraft, Locale, BuiltInNames) -> Boolean = { _, _, _ -> false },
     val changeDetail: (String, DetailChange) -> Unit = { _, _ -> },
 )
 
@@ -427,9 +427,14 @@ private fun ItemDetailContent(
         }
         // ClearList V2's details, the same for every item (A12); the app fills the capture slot only while V2 is on.
         if (LocalSmartCapture.current != null) {
-            val link = stringResource(DesignR.string.details_link)
-            val price = stringResource(R.string.details_price_name)
-            val notes = stringResource(R.string.details_notes_name)
+            val names =
+                BuiltInNames(
+                    price = stringResource(R.string.details_price_name),
+                    link = stringResource(DesignR.string.details_link),
+                    notes = stringResource(R.string.details_notes_name),
+                    due = stringResource(R.string.details_due_name),
+                    place = stringResource(DesignR.string.details_place),
+                )
             ItemFactsSection(
                 item,
                 state.detailNames,
@@ -437,8 +442,9 @@ private fun ItemDetailContent(
                 accent,
                 readOnly,
                 locale,
-                save = { actions.saveDetail(it, locale, link, price, notes) },
+                save = { actions.saveDetail(it, locale, names) },
                 change = actions.changeDetail,
+                builtIn = item.detailBuiltIns(names, state.currencyCode, state.isPlan),
             )
             if (!readOnly) SmartCapture(CaptureOrigin.of(item), Modifier.fillMaxWidth(), titled = true)
         }

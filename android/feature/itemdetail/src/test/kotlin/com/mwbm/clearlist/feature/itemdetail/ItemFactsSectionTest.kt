@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.model.ListItem
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -43,7 +44,7 @@ class ItemFactsSectionTest {
                 CompositionLocalProvider(LocalSheetWindow provides inPlaceSheetWindow()) {
                     ItemFactsSection(
                         ListItem(id = UUID.randomUUID(), name = "Lamp", factsJson = factsJson),
-                        names = listOf("Size"),
+                        names = listOf(ItemDetailsLayout.Label("Size", "text", 1)),
                         currency = "GBP",
                         accent = Color.Blue,
                         readOnly = readOnly,

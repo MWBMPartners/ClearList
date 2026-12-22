@@ -348,8 +348,8 @@ private fun DetailsProposal(
     val chosen = mutableListOf<InboxDetailPart>()
     for (offer in offers) {
         val key = offer.part + ((offer.new as? JsonObject)?.get("id")?.toString() ?: "")
-        // A value the person set stays unless they pick the new one.
-        val on = picked[key] ?: !offer.replacesTheirs
+        // What would replace something is never chosen beforehand.
+        val on = picked[key] ?: (offer.old == null)
         val new = partWords(offer, offer.new) ?: continue
         if (on) chosen += offer
         Row(

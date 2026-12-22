@@ -21,6 +21,7 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.Analytics
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
@@ -126,7 +127,7 @@ public data class ItemDetailState(
     /** The item shows but can't be changed (an archived trip, a trip the person can't edit; iOS `forceReadOnly`). */
     val forceReadOnly: Boolean = false,
     /** The names other items of the list give their details, which "Add Detail" suggests (V2 A12). */
-    val detailNames: List<String> = emptyList(),
+    val detailNames: List<ItemDetailsLayout.Label> = emptyList(),
 ) {
     /** iOS `ListItem.isPlan` (ModelsTrip.swift:68): the item is in a trip's list, so Item Details shows the Plan section. */
     val isPlan: Boolean get() = list?.isTripNode == true && trip != null
@@ -722,17 +723,15 @@ public class ItemDetailViewModel
         internal fun saveDetail(
             draft: DetailDraft,
             locale: Locale,
-            link: String,
-            price: String,
-            notes: String,
+            names: BuiltInNames,
         ): Boolean {
             val (_, item) = editable() ?: return false
             val currency = state.value.currencyCode
-            ownPlace(draft, item, currency, locale, link, price, notes)?.let {
-                edit(it)
-                return true
-            }
-            return changeFacts(item) { it.saving(draft, locale) }
+            val isPlan = state.value.isPlan
+            if (item.saving(draft, locale, names, currency, isPlan) == null) return false
+            // Made again from what is stored when it is written, so a change that arrived meanwhile is kept.
+            edit { latest -> latest.saving(draft, locale, names, currency, isPlan) ?: latest }
+            return true
         }
 
         /** "Remove Detail" or "This is right". */

@@ -76,27 +76,37 @@ class ItemFactsEditingTest {
         assertNotNull(changedFacts("nonsense") { it.saving(DetailDraft(name = "Size", text = "L"), Locale.UK) })
     }
 
+    private val names = BuiltInNames("Price", "Link", "Notes", "Due", "Place")
+
     @Test
     fun `a link, a price and notes go where the item already keeps them, while that place is empty`() {
-        fun place(
+        fun kept(
             draft: DetailDraft,
             on: ListItem = item,
-        ) = ownPlace(draft, on, "GBP", Locale.UK, "Link", "Price", "Notes")?.invoke(on)
+        ) = checkNotNull(on.saving(draft, Locale.UK, names, "GBP", isPlan = false))
 
-        assertEquals("https://example.com/a", place(DetailDraft(kind = "link", text = "example.com/a"))?.link)
-        assertEquals(4.5, place(DetailDraft(name = "price", kind = "money", text = "4.50", currency = "GBP"))?.estimatedPrice)
-        assertEquals("Ask first", place(DetailDraft(name = "Notes", text = "Ask first"))?.notes)
-        assertNull(place(DetailDraft(name = "Price", kind = "money", text = "4", currency = "EUR")))
-        assertNull(place(DetailDraft(kind = "link", text = "example.com/b"), item.copy(link = "https://example.com/a")))
-        assertNull(place(DetailDraft(name = "Shop", kind = "link", text = "example.com/b")))
+        assertEquals("https://example.com/a", kept(DetailDraft(kind = "link", text = "example.com/a")).link)
+        val priced = kept(DetailDraft(name = "price", kind = "money", text = "4.50", currency = "GBP"))
+        assertEquals(4.5, priced.estimatedPrice)
+        assertNull(priced.factsJson)
+        assertEquals("Ask first", kept(DetailDraft(name = "Notes", text = "Ask first")).notes)
+        // Another currency, a place already filled and another name stay as details.
+        val euros = kept(DetailDraft(name = "Price", kind = "money", text = "4", currency = "EUR"))
+        assertNull(euros.estimatedPrice)
+        assertNotNull(euros.factsJson)
+        val linked = kept(DetailDraft(kind = "link", text = "example.com/b"), item.copy(link = "https://example.com/a"))
+        assertEquals("https://example.com/a", linked.link)
+        assertNotNull(linked.factsJson)
+        assertNull(kept(DetailDraft(name = "Shop", kind = "link", text = "example.com/b")).link)
     }
 
     @Test
     fun `a typed value picks its own kind until the person picks one`() {
-        val money = DetailDraft(text = "€4.50").guessed("GBP", "Yes", "No")
+        val writing = writing(Locale.UK, "GBP", "Yes", "No")
+        val money = DetailDraft(text = "€4.50").guessed(writing, Locale.UK)
         assertEquals(Triple("money", "EUR", "4.50"), Triple(money.kind, money.currency, money.text))
-        assertEquals(false, DetailDraft(text = "no").guessed("GBP", "Yes", "No").flag)
-        assertEquals("2027-01-02", DetailDraft(text = "2027-01-02").guessed("GBP", "Yes", "No").day)
+        assertEquals(false, DetailDraft(text = "no").guessed(writing, Locale.UK).flag)
+        assertEquals("2027-05-04", DetailDraft(text = "4 May 2027").guessed(writing, Locale.UK).day)
     }
 
     @Test
@@ -110,6 +120,6 @@ class ItemFactsEditingTest {
             )
         val mine = with("Colour")
         val items = listOf(mine, with("Size", "colour"), with("Room", "Size"))
-        assertEquals(listOf("Size", "Room"), detailNames(items, mine))
+        assertEquals(listOf("Size", "Room"), detailNames(items, mine).map { it.label })
     }
 }

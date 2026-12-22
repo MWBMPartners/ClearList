@@ -53,4 +53,6 @@
     <string name="details_price_name">Price</string>
     <!-- ViewsItemDetailsSection.swift -->
     <string name="details_notes_name">Notes</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_due_name">Due</string>
 </resources>

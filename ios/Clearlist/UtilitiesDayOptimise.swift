@@ -4,9 +4,9 @@
 //
 //  Optimise my day (holiday plan M9 item 5, docs/plans/designs/M9a-now-next-map-optimise.md §4): the order of a
 //  day's untimed plans that takes the least travel, within the positions they already hold. Pure: a day's plans in
-//  DayOrder and a matrix of travel times in; the new order and the time saved out. Also the straight-line estimate
-//  that fills a matrix's gaps and the plan of which `eta` calls to make for the rest. Android's `DayOptimise.kt`
-//  gives the same answers on the shared vectors (ClearlistTests/OptimiseVectors.json); both follow the design's
+//  DayOrder and a matrix of travel times in; the new order and the time saved out. Also, beside the straight-line
+//  estimate that fills a matrix's gaps (UtilitiesTravelPoint.swift), the plan of which `eta` calls to make for the
+//  rest. Android's `DayOptimise.kt` gives the same answers on the shared vectors (ClearlistTests/OptimiseVectors.json); both follow the design's
 //  Appendix A reference implementation.
 //
 //  Foundation only: no models, no clock, no network. Times are whole seconds, and no floating point is involved
@@ -339,40 +339,6 @@ nonisolated private struct Walk {
 
     /// The day index at a leg's end: a fixed plan's own, else the plan `assignment` puts in the slot.
     func plan(_ end: Int, _ assignment: [Int]) -> Int { end >= 0 ? end : movables[assignment[-1 - end]] }
-}
-
-// MARK: - Straight-line estimates (§4.3)
-
-/// The travel time when nothing better is known: the great-circle distance with a detour factor and a speed per mode.
-/// Integers after the distance.
-nonisolated enum TravelEstimate {
-    static let earthRadius = 6_371_000.0
-
-    /// The haversine distance in whole metres, floor(R·c + 0.5).
-    static func meters(from a: TravelPoint, to b: TravelPoint) -> Int {
-        let dLat = radians(b.lat - a.lat), dLng = radians(b.lng - a.lng)
-        let sinLat = sin(dLat / 2), sinLng = sin(dLng / 2)
-        let h = sinLat * sinLat + cos(radians(a.lat)) * cos(radians(b.lat)) * sinLng * sinLng
-        return wholeMeters(earthRadius * 2 * asin(min(1, h.squareRoot())))
-    }
-
-    /// floor(x + 0.5): a half goes up. Not `rounded()`, so both platforms round the same doubles the same way.
-    static func wholeMeters(_ distance: Double) -> Int { Int(floor(distance + 0.5)) }
-
-    /// Walk: ×1.3 detour at 1.25 m/s. Drive: ×1.4 at 30 km/h, plus 2 min. Transit: ×1.3 at 15 km/h, plus 5 min.
-    static func seconds(meters: Int, mode: TravelMode) -> Int {
-        switch mode {
-        case .walk: return (meters * 104 + 99) / 100
-        case .drive: return (meters * 168 + 999) / 1000 + 120
-        case .transit: return (meters * 312 + 999) / 1000 + 300
-        }
-    }
-
-    static func seconds(from a: TravelPoint, to b: TravelPoint, mode: TravelMode) -> Int {
-        seconds(meters: meters(from: a, to: b), mode: mode)
-    }
-
-    private static func radians(_ degrees: Double) -> Double { degrees * .pi / 180 }
 }
 
 // MARK: - Which `eta` calls to make (§4.3)

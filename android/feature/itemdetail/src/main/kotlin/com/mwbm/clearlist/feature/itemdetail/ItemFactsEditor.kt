@@ -52,6 +52,7 @@ import com.mwbm.clearlist.core.designsystem.component.detailRole
 import com.mwbm.clearlist.core.designsystem.component.detailStatus
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import java.time.Instant
 import java.time.LocalDate
@@ -78,7 +79,7 @@ internal object DetailEditorTags {
 @Composable
 internal fun DetailEditor(
     draft: DetailDraft,
-    names: List<String>,
+    names: List<ItemDetailsLayout.Label>,
     basis: Boolean?,
     accent: Color,
     locale: Locale,
@@ -104,7 +105,7 @@ internal fun DetailEditor(
     var refused by remember { mutableStateOf(false) }
     val yes = stringResource(DesignR.string.details_yes)
     val no = stringResource(DesignR.string.details_no)
-    val currency = draft.currency
+    val writing = remember(locale, draft.currency, yes, no) { writing(locale, draft.currency, yes, no) }
 
     fun update(next: DetailDraft) {
         state = next
@@ -112,7 +113,7 @@ internal fun DetailEditor(
     }
 
     fun commit() {
-        val ready = if (picked) state else state.guessed(currency, yes, no)
+        val ready = if (picked) state else state.guessed(writing, locale)
         if (save(ready)) close() else refused = true
     }
 
@@ -144,14 +145,27 @@ internal fun DetailEditor(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            names.forEach { PillChip(it, { update(state.copy(name = it)) }, accent = accent) }
+                            names.forEach { suggestion ->
+                                PillChip(
+                                    suggestion.label,
+                                    {
+                                        update(state.copy(name = suggestion.label))
+                                        suggestion.kind?.takeIf { it in ADDED_KINDS }?.let {
+                                            update(state.copy(name = suggestion.label, kind = it))
+                                            picked = true
+                                        }
+                                    },
+                                    accent = accent,
+                                )
+                            }
                         }
                     }
                 }
-                val shownKind = if (picked) state.kind else state.guessed(currency, yes, no).kind
+                val shownKind = if (picked) state.kind else state.guessed(writing, locale).kind
                 if (adding) {
                     Chips(ADDED_KINDS, shownKind, accent, { stringResource(kindName(it)) }) { kind ->
-                        update(state.copy(kind = kind, day = state.day ?: state.text.takeIf { ItemFacts.When.moment(it) != null }))
+                        val day = (state.guessed(writing, locale).day ?: state.day)?.take(10)
+                        update(state.copy(kind = kind, day = day?.takeIf { ItemFacts.When.moment(it) != null }))
                         picked = true
                     }
                 }

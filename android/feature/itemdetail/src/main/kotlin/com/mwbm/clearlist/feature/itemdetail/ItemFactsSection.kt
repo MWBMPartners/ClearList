@@ -44,6 +44,7 @@ import com.mwbm.clearlist.core.designsystem.component.detailStatus
 import com.mwbm.clearlist.core.designsystem.component.detailValue
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.featureslogic.CivilDate
 import com.mwbm.clearlist.core.featureslogic.EventPlaceLink
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
@@ -84,7 +85,7 @@ private data class Line(
 @Composable
 internal fun ItemFactsSection(
     item: ListItem,
-    names: List<String>,
+    names: List<ItemDetailsLayout.Label>,
     currency: String,
     accent: Color,
     readOnly: Boolean,
@@ -92,22 +93,28 @@ internal fun ItemFactsSection(
     save: (DetailDraft) -> Boolean,
     change: (String, DetailChange) -> Unit,
     today: LocalDate = LocalDate.now(),
+    builtIn: List<ItemDetailsLayout.BuiltIn> = emptyList(),
 ) {
     val reading = remember(item.factsJson) { ItemFacts.read(item.factsJson) }
     val newer = reading == ItemFacts.Reading.Newer
     val facts = (reading as? ItemFacts.Reading.Facts)?.facts ?: ItemFacts()
-    val entries =
-        remember(facts, today, item.link) { ItemDetailsLayout.entries(facts, today.toString(), item.link) }
-    if (readOnly && entries.isEmpty() && !newer) return
+    val largeText = LocalDensity.current.fontScale > LARGE_TEXT
+    val rows =
+        remember(facts, today, builtIn, largeText) {
+            val day = CivilDate.day(today.toString()) ?: 0
+            // The original isn't kept on the item, so there is nothing to open for "source".
+            ItemDetailsLayout.layout(facts, builtIn, day, largeText).flatMap { it.rows }.filter { it.part != "source" }
+        }
+    val caption = listOfNotNull(facts.type, facts.summary).joinToString(" · ")
+    if (readOnly && rows.isEmpty() && caption.isEmpty() && !newer) return
 
     var showAll by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<DetailDraft?>(null) }
-    val columns = if (LocalDensity.current.fontScale > LARGE_TEXT) 1 else 2
     val title = stringResource(R.string.details_section)
     val colors = ClearlistTheme.colors
 
     Column(Modifier.fillMaxWidth().testTag(DetailTags.SECTION)) {
-        if (entries.isNotEmpty() || newer) StyleSectionTitle(title, Modifier.semantics { heading() })
+        if (rows.isNotEmpty() || caption.isNotEmpty() || newer) StyleSectionTitle(title, Modifier.semantics { heading() })
         Column(Modifier.fillMaxWidth().styledCard().padding(vertical = 4.dp)) {
             if (newer) {
                 BasicText(
@@ -116,19 +123,25 @@ internal fun ItemFactsSection(
                     style = AppFont.app(15f).copy(color = colors.textSecondary),
                 )
             }
-            val shown = if (showAll) entries else entries.take(ItemDetailsLayout.SHOWN)
-            ItemDetailsLayout.rows(shown, columns).forEachIndexed { index, row ->
+            if (caption.isNotEmpty()) {
+                BasicText(
+                    caption,
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = AppFont.app(14f).copy(color = colors.textSecondary),
+                )
+            }
+            paired(rows.filter { showAll || !it.isFolded }).forEachIndexed { index, pair ->
                 if (index > 0) Divider()
                 Row(Modifier.fillMaxWidth()) {
-                    for (entry in row) {
-                        val line = line(entry.part, facts, locale, today) ?: continue
+                    for (row in pair) {
+                        val line = line(row.part, facts, locale, today) ?: continue
                         Entry(line, accent, readOnly, Modifier.weight(1f)) {
-                            editing = draftFor(entry.part, facts, currency, locale)
+                            editing = draftFor(row.part, facts, currency, locale)
                         }
                     }
                 }
             }
-            if (entries.size > ItemDetailsLayout.SHOWN) {
+            if (rows.any { it.isFolded }) {
                 Divider()
                 Action(
                     stringResource(if (showAll) R.string.details_show_fewer else R.string.details_show_all),
@@ -138,7 +151,7 @@ internal fun ItemFactsSection(
                 ) { showAll = !showAll }
             }
             if (!readOnly && !newer) {
-                if (entries.isNotEmpty()) Divider()
+                if (rows.isNotEmpty()) Divider()
                 Action(stringResource(R.string.details_add), "plus", accent, DetailTags.ADD) {
                     editing = DetailDraft(currency = currency)
                 }
@@ -160,6 +173,16 @@ internal fun ItemFactsSection(
 }
 
 private const val LARGE_TEXT = 1.3f
+
+/** Halves stand two by two, as the layout paired them. */
+private fun paired(rows: List<ItemDetailsLayout.Row>): List<List<ItemDetailsLayout.Row>> {
+    val out = mutableListOf<List<ItemDetailsLayout.Row>>()
+    for (row in rows) {
+        val last = out.lastOrNull()
+        if (row.isHalf && last?.singleOrNull()?.isHalf == true) out[out.lastIndex] = last + row else out += listOf(row)
+    }
+    return out
+}
 
 /** True when the person didn't set this part, so "This is right" means something. */
 private fun basisOf(
@@ -187,8 +210,6 @@ private fun line(
 ): Line? {
     val id = part.substringAfter(':')
     return when (part.substringBefore(':')) {
-        "type" -> Line(part, stringResource(DesignR.string.details_type), facts.type.orEmpty())
-        "summary" -> Line(part, stringResource(DesignR.string.details_summary), facts.summary.orEmpty())
         "status" ->
             facts.status?.let {
                 Line(part, stringResource(DesignR.string.details_status), stringResource(detailStatus(it.value)), mark = detailMark(it.basis))
