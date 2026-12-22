@@ -38,6 +38,7 @@ struct RecipePage: View {
     @State private var showAdd = false
     @State private var showPlan = false
     @State private var confirmDelete = false
+    @State private var cooking: CookingRequest?
 
     private var store: RecipeShareStore { engine.projectLinks.recipes }
 
@@ -76,6 +77,7 @@ struct RecipePage: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar { toolbar(theme) }
+        .cookingCover($cooking)
         .task { await load() }
     }
 
@@ -128,7 +130,7 @@ struct RecipePage: View {
                 .foregroundStyle(theme.accent)
                 .styledRow()
             }
-            cookingSection
+            cookingSection(document)
             ingredientSection(document, servings, theme)
             stepSection(document, theme)
             if let recipe, !recipe.tags.isEmpty || !(recipe.notes ?? "").isEmpty {
@@ -163,10 +165,20 @@ struct RecipePage: View {
         }
     }
 
-    // COOKING ENTRY (recipe page): "Start cooking" goes here, under the actions and above the ingredients. The agent
-    // building cooking fills this section; `document` and `wanted` are the dish and its servings.
-    @ViewBuilder private var cookingSection: some View {
-        EmptyView()
+    /// A recipe with no steps has nothing to follow.
+    @ViewBuilder private func cookingSection(_ document: RecipeDocument) -> some View {
+        if !document.steps.isEmpty {
+            Section {
+                Button { cooking = CookingRequest(dishes: [CookingDish(document: document, servings: wanted)]) } label: {
+                    Label(CookingText.start, systemImage: "frying.pan")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(Theme.current.accent)
+                .accessibilityIdentifier("recipe-start-cooking")
+            }
+            .styledRow()
+        }
     }
 
     @ToolbarContentBuilder

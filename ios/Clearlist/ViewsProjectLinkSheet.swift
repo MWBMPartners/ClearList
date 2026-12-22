@@ -17,7 +17,8 @@ struct ProjectLinkSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query private var lists: [ClearList]
-    @Query(sort: \Recipe.name) private var recipes: [Recipe]
+    @Query(sort: \Recipe.name) private var stored: [Recipe]
+    private var recipes: [Recipe] { stored.filter(\.isVisibleToCurrentAccount) }
 
     @State private var role = ProjectRole.shopping
     @State private var errorText: String?

@@ -57,7 +57,8 @@ struct AddMealSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query private var allLists: [ClearList]
-    @Query(sort: \Recipe.name) private var recipes: [Recipe]
+    @Query(sort: \Recipe.name) private var stored: [Recipe]
+    private var recipes: [Recipe] { stored.filter(\.isVisibleToCurrentAccount) }
 
     private enum From: String, CaseIterable, Identifiable {
         case recipes = "Recipes", favourites = "Favourites", name = "By Name"

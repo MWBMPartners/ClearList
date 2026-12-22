@@ -90,7 +90,7 @@ Before V2 is turned on for anyone, deploy these from Development to Production i
 | --- | --- |
 | `CD_ClearList` | `CD_projectType`, `CD_projectBudgetMinor`, `CD_projectBudgetCurrency`, `CD_projectLinksData` (with its `_ckAsset` field if the console shows one), `CD_travellers`, `CD_stayDraftJSON` |
 | `CD_ListItem` | `CD_mealJSON`, `CD_mealShoppingJSON`, `CD_cancelByText`, `CD_bookingSaidJSON` |
-| `CD_Recipe` | `CD_documentJSON`, `CD_sharedRevision` |
+| `CD_Recipe` | `CD_documentJSON`, `CD_sharedRevision`, `CD_isFavourite`, `CD_tagsJSON`, `CD_notes` |
 
 A field exists in Development only after a debug build has saved a record that uses it. Repeat the list when a branch adds a stored field.
 

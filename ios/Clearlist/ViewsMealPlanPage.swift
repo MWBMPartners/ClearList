@@ -34,6 +34,9 @@ struct MealPlanPage: View {
     @State private var showDetails = false
     @State private var showAsList = false
     @State private var opened: ClearList?
+    @State private var cooking: CookingRequest?
+    @State private var openingCooking = false
+    @State private var cookingError: String?
 
     private struct Day: Identifiable { let id: String }
 
@@ -53,7 +56,7 @@ struct MealPlanPage: View {
         let meals = planner.meals.filter { days.contains($0.meal.date) }
         List {
             weekSection(days, theme)
-            cookingSection
+            cookingSection(planner, theme)
             ForEach(days, id: \.self) { day in
                 daySection(day, meals.filter { $0.meal.date == day }, people, planner, theme)
             }
@@ -72,6 +75,7 @@ struct MealPlanPage: View {
         .sheet(item: $adding) { AddMealSheet(plan: plan, day: $0.id) }
         .sheet(item: $editing) { MealSheet(plan: plan, item: $0, people: people, days: days) }
         .sheet(isPresented: $showShopping) { ShoppingSheet(plan: plan, days: days) }
+        .cookingCover($cooking)
         .sheet(isPresented: $showEdit) { ProjectSheet(project: plan) }
         .sheet(isPresented: $showShare) { ShareEntrySheet(list: plan) }
         .navigationDestination(isPresented: $showDetails) { ProjectPage(project: plan, onOpen: onOpen) }
@@ -97,10 +101,58 @@ struct MealPlanPage: View {
         .onDisappear { if subscribed { engine.unsubscribe(from: plan.id); subscribed = false } }
     }
 
-    // COOKING ENTRY (plan page): "Start cooking" / "Cooking together" goes here, between the week and its days. The agent
-    // building cooking fills this section from `planner.meals` and `planner.source(_:)`.
-    @ViewBuilder private var cookingSection: some View {
-        EmptyView()
+    /// Today's meals that can be cooked, a button for each time of day: its dishes are cooked to be ready together. Words
+    /// are OWNER REVIEW.
+    @ViewBuilder private func cookingSection(_ planner: MealPlanner, _ theme: Theme) -> some View {
+        let today = planner.meals.filter { $0.meal.date == MealWeek.day(.now) && !$0.item.isChecked && canCook($0, planner) }
+        let slots = MealShopping.Slot.allCases.filter { slot in today.contains { $0.meal.slot == slot } }
+        if !slots.isEmpty {
+            Section {
+                ForEach(slots, id: \.self) { slot in
+                    Button { cook(today.filter { $0.meal.slot == slot }, planner) } label: {
+                        Label(slot == .other ? "Cook Today's Meal" : "Cook Today's \(slot.title)", systemImage: "frying.pan")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(theme.accent)
+                    .disabled(openingCooking)
+                    .accessibilityIdentifier("plan-cook-\(slot.id)")
+                }
+            } footer: {
+                if let cookingError { Text(cookingError).foregroundStyle(Color.warningText) }
+            }
+            .styledRow()
+        }
+    }
+
+    private func canCook(_ meal: MealPlanner.Meal, _ planner: MealPlanner) -> Bool {
+        switch planner.source(meal.meal) {
+        case .mine(let recipe): recipe.document?.steps.isEmpty == false
+        case .shared: true   // Read when it is opened.
+        case .none, .unavailable: false
+        }
+    }
+
+    /// Opens cooking with these meals. A shared plan is cooked together.
+    private func cook(_ meals: [MealPlanner.Meal], _ planner: MealPlanner) {
+        openingCooking = true
+        cookingError = nil
+        Task {
+            defer { openingCooking = false }
+            var dishes: [CookingDish] = []
+            for meal in meals {
+                var document: RecipeDocument?
+                switch planner.source(meal.meal) {
+                case .mine(let recipe): document = recipe.document
+                case .shared(let id, _): document = (try? await store.recipes.read(id))?.document
+                case .none, .unavailable: break
+                }
+                if let document, !document.steps.isEmpty { dishes.append(CookingDish(document: document, servings: meal.meal.servings)) }
+            }
+            guard !dishes.isEmpty else { cookingError = "That recipe has no steps to follow, or can't be opened now."; return }
+            if dishes.count < meals.count { cookingError = "A recipe that can't be opened, or has no steps, was left out." }
+            cooking = CookingRequest(dishes: dishes, plan: plan)
+        }
     }
 
     private var moreMenu: some View {
@@ -201,6 +253,9 @@ struct MealPlanPage: View {
             .accessibilityIdentifier("plan-meal-\(title)")
             if planner.canEdit {
                 Menu {
+                    if canCook(meal, planner) {
+                        Button { cook([meal], planner) } label: { Label(CookingText.start, systemImage: "frying.pan") }
+                    }
                     Button { editing = meal.item } label: { Label("Change…", systemImage: "pencil") }
                     Button { moveDay(meal, by: -1, planner) } label: { Label("Move a Day Earlier", systemImage: "arrow.up") }
                     Button { moveDay(meal, by: 1, planner) } label: { Label("Move a Day Later", systemImage: "arrow.down") }

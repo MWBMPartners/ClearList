@@ -110,6 +110,19 @@ import Testing
         withExtendedLifetime(container) {}
     }
 
+    @Test func anotherAccountsRecipeStaysOnItsListAndOutOfTheLibrary() throws {
+        let (container, context) = try open(try v1Store())
+        let list = try #require(try context.fetch(FetchDescriptor<ClearList>()).first)
+        list.isSharedRemotely = true
+        list.sharedAccountScope = "another-account"
+        try context.save()
+        #expect(RecipeLibrary.adopt(in: context) == 0)
+        let kept = try #require(list.recipes.first)
+        #expect(!kept.isVisibleToCurrentAccount)
+        #expect(try recipes(context).filter(\.isVisibleToCurrentAccount).map(\.name) == ["Inbox soup"])
+        withExtendedLifetime(container) {}
+    }
+
     @Test func theLibraryKeepsARecipeWhenItsListIsDeleted() throws {
         let url = try v1Store()
         var (container, context) = try open(url)

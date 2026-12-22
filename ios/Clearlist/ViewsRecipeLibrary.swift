@@ -39,7 +39,7 @@ struct RecipeLibraryView: View {
 
     private var shown: [Recipe] {
         recipes.filter {
-            !$0.isDeleted && (!favouritesOnly || $0.isFavourite)
+            $0.isVisibleToCurrentAccount && (!favouritesOnly || $0.isFavourite)
                 && (search.isEmpty || RecipeSearch.matches(search, title: $0.name, ingredients: $0.ingredientLines, tags: $0.tags))
         }
     }

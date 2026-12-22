@@ -13,11 +13,12 @@ import SwiftData
 @MainActor
 enum RecipeLibrary {
     /// Takes every recipe off its list, keeping the recipe and the list. For V2 only: at launch, on coming to the
-    /// foreground (iCloud can bring one another device imported) and before a list is deleted. Returns how many moved.
+    /// foreground (iCloud can bring one another device imported) and before a list is deleted. Returns how many moved. One on
+    /// a list this account can't see stays there: away from it, nothing would say whose it is.
     @discardableResult
     static func adopt(in context: ModelContext) -> Int {
         let onAList = FetchDescriptor<Recipe>(predicate: #Predicate { $0.list != nil })
-        guard let recipes = try? context.fetch(onAList), !recipes.isEmpty else { return 0 }
+        guard let recipes = try? context.fetch(onAList).filter(\.isVisibleToCurrentAccount), !recipes.isEmpty else { return 0 }
         for recipe in recipes { recipe.list = nil }
         try? context.save()
         return recipes.count
