@@ -409,6 +409,12 @@ public object ListPurpose {
         second: Match,
     ): Boolean = second.score * 2 > first.score
 
+    /**
+     * The second list fits by what the person themselves called it or said it is for, on two of the capture's phrases: it
+     * is a place for this too, however much better the first fits, so the person says which.
+     */
+    internal fun fitsToo(second: Match): Boolean = (second.from == "purpose" || second.from == "name") && second.words.size >= 2
+
     private fun whole(text: String?): String = DestinationSuggest.words(text).joinToString(" ")
 
     /** Words that say nothing of what a list is for. English, the app's own language; in another the lists' own spread tells. */
