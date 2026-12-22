@@ -164,6 +164,9 @@ struct InboxItemSaveCard<Extra: View>: View {
                 ItemDetailsBlock(item: draft, model: details, accent: Theme.current.accent, readOnly: false) { openURL($0) }
                     .modifier(ItemDetailsPresentations(item: draft, model: details))
                 notes
+                if let capture = store.importRow(action.importID)?.captureID {
+                    InboxCapturePlaceRow(capture: capture, item: payload.itemID)
+                }
                 if let problem = details.problem {
                     Text(problem).appFont(size: 13).foregroundStyle(Color.warningText)
                 }

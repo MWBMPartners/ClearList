@@ -86,6 +86,21 @@ enum ItemDetailText {
         }
     }
 
+    /// What a date is for, in plain words. nil when its name says it all.
+    static func meaning(_ role: ItemFacts.DateRole?) -> String? {
+        switch role ?? .unknown {
+        case .bookBy: String(localized: "The last chance to book")
+        case .cancelBy: String(localized: "The last chance to cancel")
+        case .expires: String(localized: "It can't be used after this")
+        case .delivery: String(localized: "When it should arrive")
+        case .renews: String(localized: "It renews on this date")
+        case .serviceDue: String(localized: "A service is due")
+        case .issued: String(localized: "When it was issued, not a deadline")
+        case .made: String(localized: "When it was made, not a deadline")
+        case .starts, .ends, .past, .unknown: nil
+        }
+    }
+
     static func status(_ status: ItemFacts.Status) -> String {
         switch status {
         case .saved: String(localized: "Saved")

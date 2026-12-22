@@ -186,7 +186,8 @@ extension InboxApplier {
         case "item.save":
             let payload = try InboxPayloads.itemSave(row.applyPayload)
             written = try writeSavedItem(payload, to: destination.kind == "keep"
-                                         ? InboxKeptList.find(or: context, account: scope) : try target(), in: context)
+                                         ? InboxKeptList.find(or: context, account: scope) : try target(), in: context,
+                                         taken: CaptureLocationStore(defaults: defaults, scope: scope).record(item: payload.itemID)?.fix)
         case "item.set_details":
             written = try writeDetails(try InboxPayloads.setDetails(row.applyPayload), actionID: row.id, scope: scope, in: context)
         case "trip.add_plans":

@@ -50,6 +50,10 @@ nonisolated struct InboxAppCapture: Sendable {
     var reader: @Sendable (URL, String) async -> InboxOCRResult = { await InboxOCR.read($0, mime: $1, codes: V2Flags.shell()) }
     /// The list the capture was started from (V2).
     var origin: InboxOrigin?
+    /// Chosen beforehand when something is kept beside the capture (where its photo was taken).
+    var captureID: UUID?
+    /// The words read from each file, for what is kept beside the capture.
+    var onRead: (@Sendable (String) -> Void)?
 
     private static let fileTypes: [(type: UTType, mime: String)] = [
         (.pdf, "application/pdf"), (.png, "image/png"), (.jpeg, "image/jpeg"), (.heic, "image/heic"), (.heif, "image/heif"),
@@ -61,7 +65,7 @@ nonisolated struct InboxAppCapture: Sendable {
         guard smartFilingEnabled() else { result.smartFilingOff = true; return result }
         guard let outbox, let scope = scope() else { result.unavailable = true; return result }
         guard !InboxOutbox.isGuest(scope) else { result.signInRequired = true; return result }
-        let captureID = UUID()
+        let captureID = self.captureID ?? UUID()
         for item in items {
             if Task.isCancelled { result.skipped += 1; continue }
             if result.savedCount >= InboxShareCapture.maxItems { result.skipped += 1; continue }
@@ -71,6 +75,7 @@ nonisolated struct InboxAppCapture: Sendable {
             // The size is checked before the text is read: a file the outbox would refuse isn't worth reading.
             if InboxCaptureTemp.isTooLarge(url) { result.tooLarge += 1; continue }
             let sidecar = await reader(url, match.mime)
+            if let text = sidecar.text { onRead?(text) }
             do {
                 let saved = try outbox.enqueueFile(copying: url, name: name ?? url.lastPathComponent, mimeType: match.mime,
                                                    scope: scope, captureID: captureID, channel: Self.channel,

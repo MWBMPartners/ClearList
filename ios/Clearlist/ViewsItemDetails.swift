@@ -140,13 +140,18 @@ private struct DetailRow: View {
         }
         if let date = facts.dates.first(where: { "dates:\($0.id)" == part }) {
             var out = Content(label: ItemDetailText.role(date.role), value: ItemDetailText.date(date.when), basis: date.basis)
-            out.notes = row.days.map { [ItemDetailText.distance($0, expires: date.role == .expires)] } ?? []
+            out.notes = [row.days.map { ItemDetailText.distance($0, expires: date.role == .expires) },
+                         ItemDetailText.meaning(date.role)].compactMap { $0 }
             return out
         }
         if let place = facts.places.first(where: { "places:\($0.id)" == part }) {
             var out = Content(label: place.role == .taken ? String(localized: "Photo taken at") : String(localized: "Place"),
                               value: ItemDetailText.place(place), basis: place.basis)
             if out.value.isEmpty, let lat = place.lat, let lon = place.lon { out.value = "\(lat), \(lon)" }
+            if place.role == .taken {
+                out.notes = [place.accuracy.map { String(localized: "Within about \($0) m") },
+                             String(localized: "Where the photo was taken, not necessarily where this is")].compactMap { $0 }
+            }
             (out.link, out.isPlace) = (ItemDetailText.mapsURL(ItemDetailText.place(place), lat: place.lat, lon: place.lon), true)
             return out
         }

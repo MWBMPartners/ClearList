@@ -627,8 +627,11 @@ struct ItemDetailSheet: View {
     }
 
     private var detailsBlock: some View {
-        ItemDetailsBlock(item: item, model: details, accent: accentColor, readOnly: isReadOnly) {
-            linkTarget = LinkTarget(url: $0)
+        VStack(alignment: .leading, spacing: 10) {
+            ItemDetailsBlock(item: item, model: details, accent: accentColor, readOnly: isReadOnly) {
+                linkTarget = LinkTarget(url: $0)
+            }
+            ItemWhenWhere(item: item, model: details, accent: accentColor, readOnly: isReadOnly)
         }
     }
 
