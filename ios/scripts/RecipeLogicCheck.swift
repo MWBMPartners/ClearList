@@ -250,7 +250,7 @@ struct RecipeLogicCheck {
     }
 
     private static func event(_ e: [Any]) -> CookPlan.Event {
-        let kinds: [String: CookPlan.EventKind] = ["started": .started, "paused": .paused, "resumed": .resumed, "finished": .finished]
+        let kinds: [String: CookPlan.EventKind] = ["started": .started, "paused": .paused, "resumed": .resumed, "finished": .finished, "reopened": .reopened]
         return CookPlan.Event(kind: kinds[e[0] as! String]!, step: e[1] as! String, at: number(e[2]), by: e[3] as! String)
     }
 
@@ -354,7 +354,7 @@ struct RecipeLogicCheck {
             checkPlan(input, plan, "property run \(run)")
             check(CookPlan.plan(input) == .success(plan), "property run \(run): not deterministic")
             let events = (0..<random(20)).map { _ in
-                CookPlan.Event(kind: CookPlan.EventKind.allCases[random(4)], step: "s\(random(steps.count))",
+                CookPlan.Event(kind: CookPlan.EventKind.allCases[random(5)], step: "s\(random(steps.count))",
                                at: Int64(57_000 + random(8) * 500), by: cooks[random(cooks.count)])
             }
             let live = CookPlan.live(input, plan: plan, events: events, now: 61_000)

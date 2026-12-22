@@ -227,6 +227,9 @@ nonisolated enum CookPlan {
     nonisolated enum EventKind: Int, CaseIterable, Sendable {
         // The order events at the same second apply in.
         case started, paused, resumed, finished
+        /// Takes back "done": the step is what it was before, a running timer keeping its end. Stamped no earlier than
+        /// the `doneAt` it undoes, or it changes nothing.
+        case reopened
     }
 
     nonisolated struct Event: Hashable, Sendable {
@@ -275,7 +278,8 @@ nonisolated enum CookPlan {
     }
 
     /// The same answer for the same events in any order, with repeats: they are replayed by time, kind and cook. A
-    /// second start or finish changes nothing, so the first tap wins; a finish needs no start.
+    /// second start or finish changes nothing, so the first tap wins; a finish needs no start. Reopening a step that isn't
+    /// done changes nothing either.
     static func live(_ input: Input, plan: Plan, events: [Event], now: Int64) -> Live {
         let sorted = events.sorted {
             if $0.at != $1.at { return $0.at < $1.at }
@@ -284,6 +288,7 @@ nonisolated enum CookPlan {
         }
         var states = [String: StepState]()
         var startedBy = [String: String]()
+        var beforeDone = [String: StepState]()
         let durations = Dictionary(input.steps.map { ($0.id, Int64($0.minutes) * 60) }, uniquingKeysWith: { a, _ in a })
         for event in sorted {
             guard let duration = durations[event.step], event.at >= -maxTime, event.at <= maxTime else { continue }
@@ -299,7 +304,10 @@ nonisolated enum CookPlan {
                 states[event.step] = StepState(id: event.step, status: .running, endsAt: event.at + (state?.remaining ?? 0),
                                                by: state?.by)
             case (.finished, nil), (.finished, .running), (.finished, .paused):
+                beforeDone[event.step] = state
                 states[event.step] = StepState(id: event.step, status: .done, by: event.by, doneAt: event.at)
+            case (.reopened, .done):
+                states[event.step] = beforeDone[event.step]
             default:
                 break
             }

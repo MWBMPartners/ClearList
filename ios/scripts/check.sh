@@ -65,6 +65,10 @@ run_check home-feed-logic bash "$ios_root/scripts/check-homefeed.sh"
 # Recipe scaling and the cooking schedule on macOS: ClearlistTests/RecipeVectors.json and CookPlanVectors.json.
 run_check recipe-logic bash "$ios_root/scripts/check-recipes.sh"
 
+# The structured recipe, JSON-LD, the CookPlan bridge and the week's shopping: RecipeDocumentVectors.json and
+# MealShoppingVectors.json.
+run_check recipe-document-logic bash "$ios_root/scripts/check-recipe-document.sh"
+
 # Where to stay, and what kind of thing a booking is: StayVectors.json and BookingShapeVectors.json.
 run_check stay-logic bash "$ios_root/scripts/check-stay.sh"
 
