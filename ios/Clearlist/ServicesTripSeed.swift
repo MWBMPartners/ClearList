@@ -14,6 +14,10 @@
 //  server): two votes of other people on that third idea and three on a crossed-out fourth. `personal` does the same but leaves the trip personal (the
 //  store holds votes for a list that isn't shared: none may show).
 //
+//  `-clearlist.uiTestSeedTripHub YES` (with the trip seed; V2 P7) gives the trip two travellers and a budget, and the
+//  British Museum booking a cancel-by date and a confirmation that says another cost. `-clearlist.uiTestSeedTripOver YES`
+//  puts the trip in the past, to copy it.
+//
 
 #if DEBUG
 import Foundation
@@ -47,8 +51,12 @@ enum UITestTripSeed {
     /// The tests derive the same days from "today" in London.
     static let londonDays = 3
     static let parisDays = 2
-    /// Days from today to the first day: 3, or 0 with `-clearlist.uiTestSeedTripToday YES` (the trip is in progress).
-    static var firstDayOffset: Int { UserDefaults.standard.bool(forKey: "clearlist.uiTestSeedTripToday") ? 0 : 3 }
+    /// Days from today to the first day: 3, or 0 with `-clearlist.uiTestSeedTripToday YES` (the trip is in progress),
+    /// or -10 with `-clearlist.uiTestSeedTripOver YES` (it is over).
+    static var firstDayOffset: Int {
+        if UserDefaults.standard.bool(forKey: "clearlist.uiTestSeedTripOver") { return -10 }
+        return UserDefaults.standard.bool(forKey: "clearlist.uiTestSeedTripToday") ? 0 : 3
+    }
     /// `-clearlist.uiTestOpenTripDay London:1` opens the trip on that stop's day (0-based) through the same key a
     /// link or a "Leave in 10 min" tap writes.
     static let openDayKey = "clearlist.uiTestOpenTripDay"
@@ -162,6 +170,15 @@ enum UITestTripSeed {
                  place: spot("St Paul's Cathedral", TravelPoint(lat: 51.5138, lng: -0.0984)))
         }
         plan("Eiffel Tower", in: stopParis, day: dayAt(londonDays), minute: 660, duration: 120, zone: paZone, order: 0)
+        if UserDefaults.standard.bool(forKey: "clearlist.uiTestSeedTripHub"),
+           let museum = stopLondon?.items.first(where: { $0.name == "British Museum" }) {
+            root.tripTravellers = 2
+            root.tripBudget = TripHubMoney(minor: 100_000, currency: "GBP")
+            museum.cancelByText = "\(dayAt(-1)) 18:00 Europe/London"
+            museum.bookingSaid = BookingSaid(facts: BookingFacts(reference: "ABC123", startDate: dayAt(0), startTime: "10:30",
+                                                                 startZone: "Europe/London", costMinor: 2600, currency: "GBP"),
+                                             sentAt: nil)
+        }
         for list in lists { list.markAsUpdated() }
         if let role = votesRole, let stopLondon {
             if role != "personal" {

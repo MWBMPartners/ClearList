@@ -1,0 +1,465 @@
+//
+//  ViewsStaySheet.swift
+//  Clearlist
+//
+//  Where to stay (ClearList V2 P7-2, API_CONTRACT §18.3 and §18.5): the places to stay the person adds (there's no hotel
+//  search, so none is ever offered), the activities to plan around, `StayPlanner`'s one, two and three bases with why,
+//  a draft saved on the trip, and a preview of what accepting it adds. Travel times it wasn't given are estimated from
+//  straight-line distances, said so, and never stored. Only V2 screens open it. Words are OWNER REVIEW.
+//
+//  Identifiers: `stay-sheet`, `stay-newer`, `stay-add-place`, `stay-price-<name>`, `stay-remove-<name>`,
+//  `stay-activity-<name>`, `stay-compare`, `stay-option-<bases>`, `stay-choose-<bases>`, `stay-choice`, `stay-save`,
+//  `stay-review`, `stay-preview`, `stay-add-to-trip`, `stay-close`.
+//
+
+import SwiftData
+import SwiftUI
+
+struct StaySheet: View {
+    let rootID: UUID
+    let canEdit: Bool
+
+    var body: some View {
+        TripTreeReader(rootID: rootID) { lists in
+            if let root = lists.first(where: { $0.id == rootID }) {
+                StayContent(root: root, lists: lists, canEdit: canEdit)
+            }
+        }
+    }
+}
+
+private struct StayContent: View {
+    let root: ClearList
+    let lists: [ClearList]
+    let canEdit: Bool
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: StayDraft?
+    @State private var newer = false
+    /// The draft as it is stored, to know when there is something to save.
+    @State private var stored: StayDraft?
+    @State private var result: StayResult?
+    @State private var comparing = false
+    @State private var review: (acceptance: StayAcceptance, days: [String: String])?
+    @State private var prices: [String: String] = [:]
+    @State private var showPlaceSearch = false
+    @State private var message: String?
+    @State private var errorText: String?
+    @State private var added = false
+
+    private var currency: String { root.tripBudget?.currency ?? CurrencyFormat.currencyCode }
+    private var trip: StayTrip { StayDrafts.trip(root, in: lists) }
+    private var unsaved: Bool { canEdit && !added && draft != nil && draft != stored && draft != Self.empty(draft) }
+
+    private static func empty(_ draft: StayDraft?) -> StayDraft? { draft.map { StayDraft(id: $0.id, activities: $0.activities) } }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Group {
+                    if newer {
+                        Section {
+                            Text("A newer version of ClearList saved this choice. Update ClearList to see or change it.")
+                                .accessibilityIdentifier("stay-newer")
+                        }
+                    } else if added {
+                        Section { Label("Added to the trip. Nothing has been booked.", systemImage: "checkmark.circle.fill") }
+                    } else if let draft {
+                        content(draft, trip)
+                    }
+                    if let errorText {
+                        Section { Text(errorText).foregroundStyle(Color.warningText) }
+                    }
+                }
+                .styledRow()
+            }
+            .styledList()
+            .accessibilityIdentifier("stay-sheet")
+            .navigationTitle("Where to Stay")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .navigationDestination(isPresented: $showPlaceSearch) {
+                PlaceSearchView(initialQuery: "", near: near) { place in
+                    add(place)
+                    showPlaceSearch = false
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(added || !unsaved ? "Close" : "Cancel") { dismiss() }.accessibilityIdentifier("stay-close")
+                }
+            }
+        }
+        .appStyled()
+        .interactiveDismissDisabled(unsaved)
+        .onAppear(perform: load)
+    }
+
+    private func load() {
+        guard draft == nil, !newer else { return }
+        switch StayDrafts.read(root) {
+        case .draft(let saved):
+            draft = saved
+            stored = saved
+            for base in saved.bases {
+                if let price = base.price { prices[base.id] = MinorUnits.plain(price.minor, code: price.currency) }
+            }
+        case .newer:
+            newer = true
+        case .none, .damaged:
+            // Every activity with a place is suggested; a tap leaves one out.
+            draft = StayDraft(id: UUID().uuidString.lowercased(),
+                              activities: activities(trip).prefix(StayDraft.maxActivities).map { .init(item: $0.id) })
+        }
+    }
+
+    // MARK: Facts
+
+    /// The plans with a place that can be planned around: not cancelled, and not a stay's own.
+    private func activities(_ trip: StayTrip) -> [StayTripPlan] {
+        trip.plans.filter {
+            $0.cancelled != true && $0.lat != nil && $0.lng != nil
+                && !$0.name.hasPrefix(StayPlanNames.checkIn) && !$0.name.hasPrefix(StayPlanNames.checkOut)
+        }
+    }
+
+    private var near: TravelPoint? {
+        activities(trip).first.flatMap { plan in plan.lat.flatMap { lat in plan.lng.map { TravelPoint(lat: lat, lng: $0) } } }
+    }
+
+    private func name(_ id: String, _ draft: StayDraft, _ trip: StayTrip) -> String {
+        draft.bases.first { $0.id == id }?.name ?? StayDraft.booked(trip).first { $0.id == id }?.hotel
+            ?? trip.plans.first { $0.id == id }?.name ?? "A place"
+    }
+
+    /// Guessed from straight-line distances between everything with a point; what the person typed wins (`setup`).
+    private func estimates(_ draft: StayDraft, _ trip: StayTrip) -> [StayLeg] {
+        var points: [(id: String, at: TravelPoint)] = draft.bases.map { ($0.id, TravelPoint(lat: $0.lat, lng: $0.lng)) }
+        let chosen = Set(draft.activities.map(\.item))
+        for plan in trip.plans where chosen.contains(plan.id) {
+            if let lat = plan.lat, let lng = plan.lng { points.append((plan.id, TravelPoint(lat: lat, lng: lng))) }
+        }
+        for stay in StayDraft.booked(trip) {
+            if let lat = stay.lat, let lng = stay.lng { points.append((stay.id, TravelPoint(lat: lat, lng: lng))) }
+        }
+        return points.flatMap { from in
+            points.filter { $0.id != from.id }.map { to in
+                StayLeg(from: from.id, to: to.id, minutes: StayText.estimatedMinutes(meters: BookingPlans.meters(from.at, to.at)),
+                        kind: "estimated")
+            }
+        }
+    }
+
+    // MARK: Content
+
+    @ViewBuilder
+    private func content(_ draft: StayDraft, _ trip: StayTrip) -> some View {
+        Section {
+            Text(StayText.unchecked).appFont(size: 13)
+            if root.isSharedRemotely, canEdit { Text(TripHubText.sharedNote).appFont(size: 13) }
+        }
+        basesSection(draft)
+        activitiesSection(draft, trip)
+        Section {
+            Button { Task { await compare() } } label: {
+                Text(comparing ? "Comparing…" : "Compare Options").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .disabled(comparing || draft.bases.isEmpty)
+            .accessibilityIdentifier("stay-compare")
+        } footer: {
+            if draft.bases.isEmpty { Text("Add a place to stay first.") }
+        }
+        if let result { optionSections(result, draft, trip) }
+        choiceSection(draft, trip)
+        if let review { previewSection(review.acceptance, days: review.days, draft, trip) }
+    }
+
+    private func basesSection(_ draft: StayDraft) -> some View {
+        Section {
+            ForEach(draft.bases, id: \.id) { base in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(base.name).appFont(size: 16, weight: .semibold)
+                    if let address = base.address { Text(address).appFont(size: 13).foregroundStyle(.secondary) }
+                    if canEdit {
+                        TextField("Price a night in \(base.price?.currency ?? currency), if you know it",
+                                  text: Binding(get: { prices[base.id] ?? "" }, set: { setPrice($0, base.id) }))
+                            #if canImport(UIKit)
+                            .keyboardType(.decimalPad)
+                            #endif
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Price a night at \(base.name)")
+                            .accessibilityIdentifier("stay-price-\(base.name)")
+                        Button(role: .destructive) { remove(base.id) } label: {
+                            Text("Remove").frame(minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove \(base.name)")
+                        .accessibilityIdentifier("stay-remove-\(base.name)")
+                    } else if let price = base.price {
+                        Text("\(TripHubText.money(price.minor, price.currency)) a night").appFont(size: 13)
+                    }
+                }
+            }
+            if canEdit, draft.bases.count < StayDraft.maxBases {
+                Button { showPlaceSearch = true } label: {
+                    Label("Add a Place to Stay", systemImage: "plus.circle").frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("stay-add-place")
+            }
+        } header: {
+            Text("Places you're considering")
+        } footer: {
+            Text("Add the hotels or areas you have in mind.")
+        }
+    }
+
+    @ViewBuilder
+    private func activitiesSection(_ draft: StayDraft, _ trip: StayTrip) -> some View {
+        let placed = activities(trip)
+        if !placed.isEmpty {
+            Section {
+                ForEach(placed, id: \.id) { plan in
+                    Toggle(isOn: Binding(get: { draft.activities.contains { $0.item == plan.id } },
+                                         set: { include(plan.id, $0) })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(plan.name)
+                            Text(plan.day.map { TripHubText.day($0) } ?? "No day yet").appFont(size: 13).foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(!canEdit)
+                    .accessibilityIdentifier("stay-activity-\(plan.name)")
+                }
+            } header: {
+                Text("Plan around")
+            } footer: {
+                Text("Only plans with a place are listed. A visit with no length counts as \(StayDraft.assumedMinutes) minutes.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func optionSections(_ result: StayResult, _ draft: StayDraft, _ trip: StayTrip) -> some View {
+        if result.status != "ok" {
+            Section { Text(StayText.refusal(result.refusal)).foregroundStyle(Color.warningText) }
+        } else {
+            ForEach(result.options ?? [], id: \.stays) { option in
+                Section(StayText.bases(option.stays)) {
+                    if let plan = option.plan {
+                        optionRows(plan, option.stays, result, draft, trip)
+                    } else {
+                        Text(StayText.unavailable(option.unavailable)).appFont(size: 13).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func optionRows(_ plan: StayPlan, _ count: Int, _ result: StayResult, _ draft: StayDraft, _ trip: StayTrip) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let suggested = result.suggested, suggested.stays == count {
+                Label(StayText.why(suggested.reasons), systemImage: "lightbulb").appFont(size: 13, weight: .semibold)
+            }
+            ForEach(plan.stays, id: \.from) { block in
+                Text("\(name(block.baseId, draft, trip)): \(StayText.nights(block.nights)) from \(TripHubText.day(block.from))")
+            }
+            ForEach(StayText.travel(plan.travel) + StayText.cost(plan.cost), id: \.self) { Text($0).appFont(size: 13) }
+            if plan.transfers > 0 { Text(plan.transfers == 1 ? "1 change of place" : "\(plan.transfers) changes of place").appFont(size: 13) }
+            if !plan.leftOut.isEmpty {
+                Text("Doesn't fit: \(plan.leftOut.map { name($0.id, draft, trip) }.joined(separator: ", "))").appFont(size: 13)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("stay-option-\(count)")
+        if canEdit {
+            Button { choose(plan, trip) } label: {
+                Text("Choose This").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .accessibilityLabel("Choose \(StayText.bases(count))")
+            .accessibilityIdentifier("stay-choose-\(count)")
+        }
+    }
+
+    @ViewBuilder
+    private func choiceSection(_ draft: StayDraft, _ trip: StayTrip) -> some View {
+        Section {
+            if draft.stays.isEmpty {
+                Text("Nothing chosen yet.").appFont(size: 13).foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(draft.stays, id: \.from) { stay in
+                        Text("\(name(stay.base, draft, trip)): \(StayText.nights(stay.nights)) from \(TripHubText.day(stay.from))")
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("stay-choice")
+            }
+            if canEdit {
+                Button { save() } label: { Text("Save Draft").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+                    .disabled(draft == stored)
+                    .accessibilityIdentifier("stay-save")
+                if !draft.stays.isEmpty {
+                    Button { Task { await makePreview() } } label: {
+                        Text("Review and Add to Trip").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("stay-review")
+                }
+            }
+            if let message { Label(message, systemImage: "checkmark.circle.fill").appFont(size: 13) }
+        } header: {
+            Text("Your choice")
+        }
+    }
+
+    @ViewBuilder
+    private func previewSection(_ acceptance: StayAcceptance, days: [String: String], _ draft: StayDraft, _ trip: StayTrip) -> some View {
+        Section {
+            if acceptance.status != "ok" {
+                Text(StayText.refusal(acceptance.refusal)).foregroundStyle(Color.warningText)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    if acceptance.stays.isEmpty { Text("These stays are already on the trip.") }
+                    ForEach(acceptance.stays, id: \.checkInID) { stay in
+                        Text("Check in: \(name(stay.base, draft, trip)), \(TripHubText.day(stay.checkIn))")
+                        Text("Check out: \(name(stay.base, draft, trip)), \(TripHubText.day(stay.checkOut))")
+                    }
+                    ForEach(acceptance.days, id: \.item) { write in
+                        Text("\(name(write.item, draft, trip)) goes on \(TripHubText.day(write.day))")
+                    }
+                    if !acceptance.leftAlone.isEmpty {
+                        Text("Left where they are: \(acceptance.leftAlone.map { name($0, draft, trip) }.joined(separator: ", "))")
+                    }
+                    Text("Nothing is booked. No price or reference is added.").appFont(size: 13).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("stay-preview")
+                Button { accept(days) } label: {
+                    Text("Add to Trip").appFont(size: 17, weight: .semibold).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .accessibilityIdentifier("stay-add-to-trip")
+            }
+        } header: {
+            Text("What will be added")
+        }
+    }
+
+    // MARK: Changes to the draft
+
+    /// Anything that changes what was compared drops the comparison and the preview.
+    private func change(_ edit: (inout StayDraft) -> Void) {
+        guard var next = draft else { return }
+        edit(&next)
+        draft = next
+        result = nil
+        review = nil
+        message = nil
+        errorText = nil
+    }
+
+    private func add(_ place: Place) {
+        change { draft in
+            let used = Set(draft.bases.map(\.id))
+            let id = (1...).lazy.map { "b\($0)" }.first { !used.contains($0) } ?? "b1"
+            draft.bases.append(.init(id: id, name: place.name, address: place.address, lat: place.latitude, lng: place.longitude,
+                                     zone: place.timeZoneID))
+        }
+    }
+
+    private func remove(_ id: String) {
+        prices[id] = nil
+        change { draft in
+            draft.bases.removeAll { $0.id == id }
+            draft.legs.removeAll { $0.from == id || $0.to == id }
+            draft.stays.removeAll { $0.base == id }
+        }
+    }
+
+    private func setPrice(_ text: String, _ id: String) {
+        prices[id] = text
+        change { draft in
+            guard let index = draft.bases.firstIndex(where: { $0.id == id }) else { return }
+            let code = draft.bases[index].price?.currency ?? currency
+            // An amount that can't be read yet counts as no price.
+            let minor = MinorUnits.parseExact(text, code: code).flatMap { (0...StayPlanner.maxMinor).contains($0) ? $0 : nil }
+            draft.bases[index].price = minor.map { StayPrice(minor: $0, currency: code) }
+        }
+    }
+
+    private func include(_ id: String, _ on: Bool) {
+        change { draft in
+            draft.activities.removeAll { $0.item == id }
+            if on, draft.activities.count < StayDraft.maxActivities { draft.activities.append(.init(item: id)) }
+        }
+    }
+
+    private func choose(_ plan: StayPlan, _ trip: StayTrip) {
+        guard let draft else { return }
+        let chosen = draft.choosing(plan, trip)
+        self.draft = chosen
+        review = nil
+        message = nil
+    }
+
+    private func planned() async -> StayResult? {
+        guard let draft else { return nil }
+        let trip = self.trip
+        let input = draft.setup(trip, estimates: estimates(draft, trip)).input
+        return await Task.detached(priority: .userInitiated) { StayPlanner.plan(input) }.value
+    }
+
+    private func compare() async {
+        comparing = true
+        errorText = nil
+        let found = await planned()
+        comparing = false
+        result = found
+        if let found, found.status == "ok" { AccessibilityNotification.Announcement("Options compared").post() }
+    }
+
+    private func save() {
+        errorText = nil
+        do {
+            guard try StayDrafts.save(draft, on: root, context: modelContext) else {
+                errorText = "Couldn't save this draft."
+                return
+            }
+            stored = draft
+            message = "Draft saved on the trip."
+            AccessibilityNotification.Announcement("Draft saved").post()
+        } catch {
+            errorText = "Couldn't save this draft."
+        }
+    }
+
+    /// The stays and, from the option they came from, a day for each activity that has none.
+    private func makePreview() async {
+        guard let draft else { return }
+        var found = result
+        if found == nil { found = await planned() }
+        let trip = self.trip
+        let option = found?.options?.compactMap(\.plan).first { draft.choosing($0, trip).stays == draft.stays }
+        var days: [String: String] = [:]
+        for day in option?.stays.flatMap(\.days) ?? [] {
+            for place in day.places { days[place] = day.date }
+        }
+        review = (draft.accept(trip, days: days), days)
+    }
+
+    private func accept(_ days: [String: String]) {
+        errorText = nil
+        do {
+            guard try StayDrafts.save(draft, on: root, context: modelContext),
+                  let acceptance = try StayDrafts.accept(on: root, days: days, in: lists, context: modelContext),
+                  acceptance.status == "ok" else {
+                errorText = "Couldn't add these to the trip."
+                return
+            }
+            added = true
+            AccessibilityNotification.Announcement("Added to the trip. Nothing has been booked.").post()
+        } catch {
+            errorText = "Couldn't add these to the trip."
+        }
+    }
+}

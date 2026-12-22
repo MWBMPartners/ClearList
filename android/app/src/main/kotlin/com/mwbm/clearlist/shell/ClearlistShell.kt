@@ -427,6 +427,12 @@ fun ClearlistAppShell(
                                                         QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
                                                     },
                                                     settlementRoute = { ids, onOpen -> SettlementAlertEffect(ids, true, onOpen) },
+                                                    v2 = v2,
+                                                    checklist = { id, onClose -> TripChecklist(id, onClose) },
+                                                    onOpenCopy = {
+                                                        viewModel.opened(it)
+                                                        navController.pushList(it)
+                                                    },
                                                 )
                                             },
                                             list = {
@@ -615,7 +621,15 @@ fun ClearlistAppShell(
                             },
                         )
                         archivedTrip?.let(Ids::parse)?.let { id ->
-                            key(id) { TripRoot(id, onBack = { archivedTrip = null }, readOnly = true) }
+                            key(id) {
+                                TripRoot(
+                                    id,
+                                    onBack = { archivedTrip = null },
+                                    readOnly = true,
+                                    v2 = v2,
+                                    checklist = { list, onClose -> TripChecklist(list, onClose) },
+                                )
+                            }
                         }
                         // Over whichever tab opened it, as iOS's sheet covers the tab bar. A receipt read ends in its review,
                         // where it's saved (M11c).
@@ -1226,4 +1240,16 @@ fun JoinNoticeDialog(
             is JoinNotice.Failed -> notice.message
         }
     OkAlert(stringResource(R.string.join_failed_title), message, onDismiss)
+}
+
+/** A checklist of a trip, opened from the trip's hub (V2; iOS pushes its `ListDetailView`). */
+@Composable
+private fun TripChecklist(
+    listId: UUID,
+    onBack: () -> Unit,
+) {
+    ListDetailScreen(
+        hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory>(key = "trip-checklist/$listId") { it.create(listId) },
+        onBack = onBack,
+    )
 }

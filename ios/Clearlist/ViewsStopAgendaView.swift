@@ -331,6 +331,9 @@ struct StopAgendaView: View {
         return ScrollView {
             // Laid out whole, never lazily (1.47): see the file's header.
             VStack(alignment: .leading, spacing: 8) {
+                // V2 only, and only on a trip without stops (it shows nothing otherwise).
+                TripHubSection(node: node, lists: lists, access: access, actions: actions)
+                    .padding(.horizontal, 16)
                 // One card, and only for someone who can add the dates: an empty trip's card already offers them.
                 if access.canShape {
                     if isEmptyTrip { emptyCard } else if days.isEmpty { noDatesCard }

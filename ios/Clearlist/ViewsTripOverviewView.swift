@@ -29,6 +29,8 @@ struct TripOverviewView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 TripHeader(node: node, lists: lists, accent: accent)
                     .padding(.bottom, 12)
+                // V2 only (it shows nothing otherwise).
+                TripHubSection(node: node, lists: lists, access: access, actions: actions)
                 ForEach(stops, id: \.id) { stop in
                     timelineRow(stop, indent: 0)
                     ForEach(TripTree.children(of: stop.id, in: lists), id: \.id) { sub in

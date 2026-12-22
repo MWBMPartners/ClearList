@@ -1,0 +1,549 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The trip hub and its sheets (ClearList V2 P7), in iOS's words. All OWNER REVIEW. -->
+
+    <!-- The hub (ViewsTripHubSection.swift) and its words (UtilitiesTripHubText.swift). OWNER REVIEW -->
+    <!-- UtilitiesTripHubText.swift:12. OWNER REVIEW -->
+    <string name="trip_hub_shared_note">Others on this trip will see your changes.</string>
+    <!-- ViewsTripHubSection.swift:128. OWNER REVIEW -->
+    <string name="trip_hub_next">Next step</string>
+    <!-- ViewsTripHubSection.swift:169. OWNER REVIEW -->
+    <string name="trip_hub_facts_title">Travellers and budget</string>
+    <!-- UtilitiesTripHubText.swift:18. OWNER REVIEW -->
+    <plurals name="trip_hub_travellers">
+        <item quantity="one">%1$d traveller</item>
+        <item quantity="other">%1$d travellers</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:23. OWNER REVIEW -->
+    <string name="trip_hub_zone_time">%1$s time</string>
+    <!-- UtilitiesTripHubText.swift:34. OWNER REVIEW -->
+    <string name="trip_hub_zone">(%1$s)</string>
+    <!-- UtilitiesTripHubText.swift:34. OWNER REVIEW -->
+    <string name="trip_hub_zone_assumed">(%1$s, assumed)</string>
+    <!-- UtilitiesTripHubText.swift:38. OWNER REVIEW -->
+    <string name="trip_hub_cancel_passed">Cancel-by date passed: %1$s</string>
+    <!-- UtilitiesTripHubText.swift:39. OWNER REVIEW -->
+    <string name="trip_hub_cancel_today">Cancel by today: %1$s</string>
+    <!-- UtilitiesTripHubText.swift:40. OWNER REVIEW -->
+    <string name="trip_hub_cancel_left">Cancel by %1$s: %2$s left</string>
+    <!-- UtilitiesTripHubText.swift:40. OWNER REVIEW -->
+    <plurals name="trip_hub_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:41. OWNER REVIEW -->
+    <string name="trip_hub_cancel_by">Cancel by %1$s</string>
+    <!-- UtilitiesTripHubText.swift:50. OWNER REVIEW -->
+    <string name="trip_hub_missing">Missing: %1$s</string>
+    <!-- UtilitiesTripHubText.swift:49. OWNER REVIEW -->
+    <string name="trip_hub_missing_reference">booking reference</string>
+    <!-- UtilitiesTripHubText.swift:49. OWNER REVIEW -->
+    <string name="trip_hub_missing_confirmation">confirming</string>
+    <!-- UtilitiesTripHub.swift:164. OWNER REVIEW -->
+    <string name="trip_hub_missing_day">day</string>
+    <!-- UtilitiesTripHub.swift:165. OWNER REVIEW -->
+    <string name="trip_hub_missing_time">time</string>
+    <!-- UtilitiesTripHub.swift:166. OWNER REVIEW -->
+    <string name="trip_hub_missing_place">place</string>
+    <!-- UtilitiesTripHubText.swift:61. OWNER REVIEW -->
+    <string name="trip_hub_step_copy">Copy this trip for next time</string>
+    <!-- UtilitiesTripHubText.swift:61. OWNER REVIEW -->
+    <string name="trip_hub_step_copy_detail">The trip is over.</string>
+    <!-- UtilitiesTripHubText.swift:63. OWNER REVIEW -->
+    <string name="trip_hub_step_decide">Decide about %1$s</string>
+    <!-- UtilitiesTripHubText.swift:63. OWNER REVIEW -->
+    <string name="trip_hub_step_decide_close">Its cancel-by date is close.</string>
+    <!-- UtilitiesTripHubText.swift:64. OWNER REVIEW -->
+    <string name="trip_hub_step_decide_coming">Its cancel-by date is coming up.</string>
+    <!-- UtilitiesTripHubText.swift:66. OWNER REVIEW -->
+    <string name="trip_hub_step_overlap">Check overlapping plans</string>
+    <!-- UtilitiesTripHubText.swift:67. OWNER REVIEW -->
+    <string name="trip_hub_step_overlap_detail">%1$s and %2$s overlap.</string>
+    <!-- UtilitiesTripHubText.swift:67. OWNER REVIEW -->
+    <string name="trip_hub_step_overlap_two">Two plans overlap.</string>
+    <!-- UtilitiesTripHubText.swift:69. OWNER REVIEW -->
+    <string name="trip_hub_step_next">Next: %1$s</string>
+    <!-- UtilitiesTripHubText.swift:69. OWNER REVIEW -->
+    <string name="trip_hub_your_plan">your plan</string>
+    <!-- UtilitiesTripHubText.swift:69. OWNER REVIEW -->
+    <string name="trip_hub_step_happening">Happening next.</string>
+    <!-- UtilitiesTripHubText.swift:69. OWNER REVIEW -->
+    <string name="trip_hub_step_coming">Coming up.</string>
+    <!-- UtilitiesTripHubText.swift:59. OWNER REVIEW -->
+    <string name="trip_hub_this_booking">this booking</string>
+    <!-- UtilitiesTripHubText.swift:71. OWNER REVIEW -->
+    <string name="trip_hub_step_finish">Finish %1$s</string>
+    <!-- UtilitiesTripHubText.swift:71. OWNER REVIEW -->
+    <string name="trip_hub_step_finish_detail">Some details are missing.</string>
+    <!-- UtilitiesTripHubText.swift:72. OWNER REVIEW -->
+    <string name="trip_hub_step_dates">Add the trip\'s dates</string>
+    <!-- UtilitiesTripHubText.swift:72. OWNER REVIEW -->
+    <string name="trip_hub_step_dates_detail">No dates yet.</string>
+    <!-- UtilitiesTripHubText.swift:73. OWNER REVIEW -->
+    <string name="trip_hub_step_plan">Add a first plan</string>
+    <!-- UtilitiesTripHubText.swift:73. OWNER REVIEW -->
+    <string name="trip_hub_step_plan_detail">Nothing is planned yet.</string>
+    <!-- UtilitiesTripHubText.swift:74. OWNER REVIEW -->
+    <string name="trip_hub_step_pack">Finish packing</string>
+    <!-- UtilitiesTripHubText.swift:74. OWNER REVIEW -->
+    <string name="trip_hub_step_pack_detail">You leave soon.</string>
+    <!-- UtilitiesTripHubText.swift:102. OWNER REVIEW -->
+    <string name="trip_hub_budget">Budget %1$s</string>
+    <!-- UtilitiesTripHubText.swift:103. OWNER REVIEW -->
+    <string name="trip_hub_booked">Costs on plans %1$s</string>
+    <!-- UtilitiesTripHubText.swift:104. OWNER REVIEW -->
+    <string name="trip_hub_billed">Bills %1$s</string>
+    <!-- UtilitiesTripHubText.swift:106. OWNER REVIEW -->
+    <string name="trip_hub_over">Over budget by at least %1$s</string>
+    <!-- UtilitiesTripHubText.swift:106. OWNER REVIEW -->
+    <string name="trip_hub_left">At most %1$s left</string>
+    <!-- UtilitiesTripHubText.swift:112. OWNER REVIEW -->
+    <plurals name="trip_hub_unknown">
+        <item quantity="one">%1$d amount isn\'t known, so it isn\'t counted.</item>
+        <item quantity="other">%1$d amounts aren\'t known, so they aren\'t counted.</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:116. OWNER REVIEW -->
+    <string name="trip_hub_packing_empty">Nothing on the packing list yet</string>
+    <!-- UtilitiesTripHubText.swift:116. OWNER REVIEW -->
+    <string name="trip_hub_packed" tools:ignore="PluralsCandidate">%1$d of %2$d packed</string>
+    <!-- ViewsTripHubSection.swift:187. OWNER REVIEW -->
+    <string name="trip_hub_add_facts">Add Travellers and Budget</string>
+    <!-- ViewsTripHubSection.swift:187. OWNER REVIEW -->
+    <string name="trip_hub_edit_facts">Edit Travellers and Budget</string>
+    <!-- ViewsTripHubSection.swift:202. OWNER REVIEW -->
+    <string name="trip_hub_overlaps">Overlapping plans</string>
+    <!-- ViewsTripHubSection.swift:207. OWNER REVIEW -->
+    <string name="trip_hub_overlap_pair">%1$s and %2$s</string>
+    <!-- ViewsTripHubSection.swift:218. OWNER REVIEW -->
+    <string name="trip_hub_overlap_spoken">Overlap on %1$s: %2$s and %3$s</string>
+    <!-- ViewsTripHubSection.swift:222. OWNER REVIEW -->
+    <string name="trip_hub_overlap_more" tools:ignore="PluralsCandidate">And %1$d more</string>
+    <!-- ViewsTripHubSection.swift:231. OWNER REVIEW -->
+    <string name="trip_hub_bookings">Bookings</string>
+    <!-- ViewsTripHubSection.swift:235. OWNER REVIEW -->
+    <string name="trip_hub_cancelled">Cancelled</string>
+    <!-- ViewsTripHubSection.swift:262. OWNER REVIEW -->
+    <string name="trip_hub_packing_title">Packing and lists</string>
+    <!-- ViewsTripHubSection.swift:282. OWNER REVIEW -->
+    <string name="trip_hub_add_packing">Add Packing List</string>
+    <!-- ServicesTripHub.swift:119. OWNER REVIEW -->
+    <string name="trip_hub_packing_name">Packing</string>
+    <!-- ViewsTripHubSection.swift:295. OWNER REVIEW -->
+    <string name="trip_hub_packing_failed">Couldn\'t add a packing list to this trip.</string>
+    <!-- ViewsTripHubSection.swift:307. OWNER REVIEW -->
+    <string name="trip_hub_planning">Planning</string>
+    <!-- ViewsTripHubSection.swift:309. OWNER REVIEW -->
+    <string name="trip_hub_stay">Where to Stay</string>
+    <!-- ViewsTripHubSection.swift:314. OWNER REVIEW -->
+    <string name="trip_hub_copy">Copy This Trip</string>
+
+    <!-- Travellers and Budget (ViewsTripHubSection.swift TripFactsSheet). OWNER REVIEW -->
+    <!-- ViewsTripHubSection.swift:377. OWNER REVIEW -->
+    <string name="trip_hub_facts_sheet">Travellers and Budget</string>
+    <!-- ViewsTripHubSection.swift:345. OWNER REVIEW -->
+    <string name="trip_hub_people_prompt">Number of people</string>
+    <!-- ViewsTripHubSection.swift:349. OWNER REVIEW -->
+    <string name="trip_hub_people_label">Number of people travelling</string>
+    <!-- ViewsTripHubSection.swift:352. OWNER REVIEW -->
+    <string name="trip_hub_people_header">Travellers</string>
+    <!-- ViewsTripHubSection.swift:354. OWNER REVIEW -->
+    <string name="trip_hub_people_footer">Count everyone going, whether or not they use ClearList.</string>
+    <!-- ViewsTripHubSection.swift:356. OWNER REVIEW -->
+    <string name="trip_hub_budget_header">Budget</string>
+    <!-- ViewsTripHubSection.swift:357. OWNER REVIEW -->
+    <string name="trip_hub_no_budget">No budget</string>
+    <!-- ViewsTripHubSection.swift:361. OWNER REVIEW -->
+    <string name="trip_hub_budget_label">Budget amount</string>
+    <!-- ViewsTripHubSection.swift:366. OWNER REVIEW -->
+    <string name="trip_hub_currency">Currency</string>
+    <!-- ViewsTripHubSection.swift:384. OWNER REVIEW -->
+    <string name="trip_hub_save">Save</string>
+    <!-- ViewsTripHubSection.swift:401. OWNER REVIEW -->
+    <string name="trip_hub_people_invalid">Enter a number from 1 to 99.</string>
+    <!-- ViewsTripHubSection.swift:402. OWNER REVIEW -->
+    <string name="trip_hub_amount_invalid">Enter an amount above zero.</string>
+    <!-- ViewsTripHubSection.swift:407. OWNER REVIEW -->
+    <string name="trip_hub_amount_large">That amount is too large.</string>
+    <!-- ViewsTripHubSection.swift:415. OWNER REVIEW -->
+    <string name="trip_hub_save_failed">Couldn\'t save.</string>
+
+    <!-- A booking's changes (ViewsBookingChangeSheet.swift). OWNER REVIEW -->
+    <!-- ViewsBookingChangeSheet.swift:89. OWNER REVIEW -->
+    <string name="booking_change_title">Booking Changes</string>
+    <!-- ViewsBookingChangeSheet.swift:95. OWNER REVIEW -->
+    <string name="booking_change_done">Done</string>
+    <!-- ViewsBookingChangeSheet.swift:79. OWNER REVIEW -->
+    <string name="booking_change_gone">This booking is no longer on the trip.</string>
+    <!-- ViewsBookingChangeSheet.swift:121. OWNER REVIEW -->
+    <string name="booking_change_cancelled_done">Crossed out. Nothing was deleted.</string>
+    <!-- ViewsBookingChangeSheet.swift:124. OWNER REVIEW -->
+    <string name="booking_change_cross_out">Cross Out the Booking</string>
+    <!-- ViewsBookingChangeSheet.swift:129. OWNER REVIEW -->
+    <string name="booking_change_cross_out_footer">It stays on the trip, crossed out. A plan you\'ve ticked is left as it is.</string>
+    <!-- ViewsBookingChangeSheet.swift:136. OWNER REVIEW -->
+    <string name="booking_change_end_cleared">The end time was cleared, because the new start has no time.</string>
+    <!-- ViewsBookingChangeSheet.swift:139. OWNER REVIEW -->
+    <string name="booking_change_unplaced">The message gives the number %1$s. The plan has nowhere to put it.</string>
+    <!-- ViewsBookingChangeSheet.swift:146. OWNER REVIEW -->
+    <string name="booking_change_cancellation">The message says this booking is cancelled.</string>
+    <!-- ViewsBookingChangeSheet.swift:147. OWNER REVIEW -->
+    <string name="booking_change_duplicate">Nothing new: the plan already says this.</string>
+    <!-- ViewsBookingChangeSheet.swift:148. OWNER REVIEW -->
+    <string name="booking_change_unrelated">This message doesn\'t look like it\'s about this booking.</string>
+    <!-- ViewsBookingChangeSheet.swift:149. OWNER REVIEW -->
+    <string name="booking_change_accept_note">Accept only what you want. Nothing changes until you do.</string>
+    <!-- ViewsBookingChangeSheet.swift:161. OWNER REVIEW -->
+    <string name="booking_change_plan">Plan: %1$s</string>
+    <!-- ViewsBookingChangeSheet.swift:162. OWNER REVIEW -->
+    <string name="booking_change_message">Message: %1$s</string>
+    <!-- ViewsBookingChangeSheet.swift:174. OWNER REVIEW -->
+    <string name="booking_change_use">Use %1$s</string>
+    <!-- ViewsBookingChangeSheet.swift:176. OWNER REVIEW -->
+    <string name="booking_change_accept_spoken">Accept the new %1$s: %2$s</string>
+    <!-- ViewsBookingChangeSheet.swift:197. OWNER REVIEW -->
+    <string name="booking_change_failed">Couldn\'t save the change.</string>
+    <!-- ViewsBookingChangeSheet.swift:245. OWNER REVIEW -->
+    <string name="booking_change_compare">Compare with Its Confirmation</string>
+
+    <!-- A booking's fields and answers (UtilitiesTripHubText.swift BookingChangeText). OWNER REVIEW -->
+    <!-- UtilitiesTripHubText.swift:141. OWNER REVIEW -->
+    <string name="booking_change_number">Number</string>
+    <!-- UtilitiesTripHubText.swift:142. OWNER REVIEW -->
+    <string name="booking_change_start">Start</string>
+    <!-- UtilitiesTripHubText.swift:143. OWNER REVIEW -->
+    <string name="booking_change_end">End</string>
+    <!-- UtilitiesTripHubText.swift:144. OWNER REVIEW -->
+    <string name="booking_change_place">Place</string>
+    <!-- UtilitiesTripHubText.swift:145. OWNER REVIEW -->
+    <string name="booking_change_cost">Cost</string>
+    <!-- UtilitiesTripHubText.swift:146. OWNER REVIEW -->
+    <string name="booking_change_cancel_by">Cancel by</string>
+    <!-- UtilitiesTripHubText.swift:152. OWNER REVIEW -->
+    <string name="booking_change_not_set">Not set</string>
+    <!-- UtilitiesTripHubText.swift:175. OWNER REVIEW -->
+    <string name="booking_change_by_hand">You changed this yourself.</string>
+    <!-- UtilitiesTripHubText.swift:176. OWNER REVIEW -->
+    <string name="booking_change_maybe_by_hand">You may have changed this yourself.</string>
+    <!-- UtilitiesTripHubText.swift:216. OWNER REVIEW -->
+    <string name="booking_change_updated">Updated</string>
+    <!-- UtilitiesTripHubText.swift:217. OWNER REVIEW -->
+    <string name="booking_change_already">Already matches</string>
+    <!-- UtilitiesTripHubText.swift:218. OWNER REVIEW -->
+    <string name="booking_change_kept">Kept as it is: the plan was edited since, or can\'t hold this</string>
+
+    <!-- Copying a trip (ViewsTripCopySheet.swift, UtilitiesTripHubText.swift TripCopyText). OWNER REVIEW -->
+    <!-- ViewsTripCopySheet.swift:79. OWNER REVIEW -->
+    <string name="trip_copy_title">Copy Trip</string>
+    <!-- ViewsTripCopySheet.swift:85. OWNER REVIEW -->
+    <string name="trip_copy_done_button">Done</string>
+    <!-- ViewsTripCopySheet.swift:94. OWNER REVIEW -->
+    <string name="trip_copy_copied">Copied. “%1$s” is on your Lists, just for you.</string>
+    <!-- ViewsTripCopySheet.swift:99. OWNER REVIEW -->
+    <string name="trip_copy_open">Open the Copy</string>
+    <!-- ViewsTripCopySheet.swift:110. OWNER REVIEW -->
+    <string name="trip_copy_start">New first day</string>
+    <!-- ViewsTripCopySheet.swift:113. OWNER REVIEW -->
+    <string name="trip_copy_what">What to copy</string>
+    <!-- ViewsTripCopySheet.swift:40. OWNER REVIEW -->
+    <string name="trip_copy_part_plans">Plans</string>
+    <!-- ViewsTripCopySheet.swift:40. OWNER REVIEW -->
+    <string name="trip_copy_part_places">Ideas</string>
+    <!-- ViewsTripCopySheet.swift:40. OWNER REVIEW -->
+    <string name="trip_copy_part_lists">Packing and other lists</string>
+    <!-- ViewsTripCopySheet.swift:41. OWNER REVIEW -->
+    <string name="trip_copy_part_notes">Notes on plans</string>
+    <!-- ViewsTripCopySheet.swift:41. OWNER REVIEW -->
+    <string name="trip_copy_part_budget">Budget</string>
+    <!-- ViewsTripCopySheet.swift:121. OWNER REVIEW -->
+    <string name="trip_copy_refused">This trip can\'t be copied from that day.</string>
+    <!-- ViewsTripCopySheet.swift:123. OWNER REVIEW -->
+    <string name="trip_copy_section">The copy</string>
+    <!-- ViewsTripCopySheet.swift:127. OWNER REVIEW -->
+    <string name="trip_copy_bare">The trip and its stops only.</string>
+    <!-- ViewsTripCopySheet.swift:128. OWNER REVIEW -->
+    <string name="trip_copy_yours">It\'s yours alone, even if this trip is shared.</string>
+    <!-- ViewsTripCopySheet.swift:139. OWNER REVIEW -->
+    <string name="trip_copy_references">Booking references in names</string>
+    <!-- ViewsTripCopySheet.swift:141. OWNER REVIEW -->
+    <string name="trip_copy_references_footer">These names still hold a booking reference. Rename them in the copy.</string>
+    <!-- ViewsTripCopySheet.swift:145. OWNER REVIEW -->
+    <string name="trip_copy_left">Left behind</string>
+    <!-- ViewsTripCopySheet.swift:148. OWNER REVIEW -->
+    <string name="trip_copy_never">Travellers, cancel-by dates and where-to-stay choices aren\'t copied.</string>
+    <!-- ViewsTripCopySheet.swift:150. OWNER REVIEW -->
+    <string name="trip_copy_older_budget">The older budget figure on this trip isn\'t copied.</string>
+    <!-- ViewsTripCopySheet.swift:158. OWNER REVIEW -->
+    <string name="trip_copy_go">Copy</string>
+    <!-- ViewsTripCopySheet.swift:169. OWNER REVIEW -->
+    <string name="trip_copy_cannot">This trip can\'t be copied.</string>
+    <!-- ViewsTripCopySheet.swift:175. OWNER REVIEW -->
+    <string name="trip_copy_failed">Couldn\'t save the copy.</string>
+    <!-- UtilitiesTripHubText.swift:230. OWNER REVIEW -->
+    <plurals name="trip_copy_plans">
+        <item quantity="one">%1$d plan</item>
+        <item quantity="other">%1$d plans</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:230. OWNER REVIEW -->
+    <plurals name="trip_copy_ideas">
+        <item quantity="one">%1$d idea</item>
+        <item quantity="other">%1$d ideas</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:230. OWNER REVIEW -->
+    <plurals name="trip_copy_list_items">
+        <item quantity="one">%1$d list item</item>
+        <item quantity="other">%1$d list items</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:231. OWNER REVIEW -->
+    <plurals name="trip_copy_notes">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d notes</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:231. OWNER REVIEW -->
+    <plurals name="trip_copy_budgets">
+        <item quantity="one">%1$d budget</item>
+        <item quantity="other">%1$d budgets</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:231. OWNER REVIEW -->
+    <plurals name="trip_copy_reminders">
+        <item quantity="one">%1$d reminder</item>
+        <item quantity="other">%1$d reminders</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:239. OWNER REVIEW -->
+    <plurals name="trip_copy_lists">
+        <item quantity="one">%1$d list</item>
+        <item quantity="other">%1$d lists</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:244. OWNER REVIEW -->
+    <plurals name="trip_copy_references_count">
+        <item quantity="one">%1$d booking reference</item>
+        <item quantity="other">%1$d booking references</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:245. OWNER REVIEW -->
+    <plurals name="trip_copy_prices">
+        <item quantity="one">%1$d price</item>
+        <item quantity="other">%1$d prices</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:246. OWNER REVIEW -->
+    <plurals name="trip_copy_photos">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:247. OWNER REVIEW -->
+    <plurals name="trip_copy_votes">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="other">%1$d votes</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:248. OWNER REVIEW -->
+    <plurals name="trip_copy_assignments">
+        <item quantity="one">%1$d assignment</item>
+        <item quantity="other">%1$d assignments</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:249. OWNER REVIEW -->
+    <plurals name="trip_copy_ticks">
+        <item quantity="one">%1$d tick</item>
+        <item quantity="other">%1$d ticks</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:251. OWNER REVIEW -->
+    <plurals name="trip_copy_links">
+        <item quantity="one">%1$d link</item>
+        <item quantity="other">%1$d links</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:253. OWNER REVIEW -->
+    <plurals name="trip_copy_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:254. OWNER REVIEW -->
+    <plurals name="trip_copy_bills">
+        <item quantity="one">%1$d bill</item>
+        <item quantity="other">%1$d bills</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:269. OWNER REVIEW -->
+    <string name="trip_copy_left_line">%1$s (%2$s)</string>
+    <!-- UtilitiesTripHubText.swift:258. OWNER REVIEW -->
+    <string name="trip_copy_why_old_booking">from the old booking</string>
+    <!-- UtilitiesTripHubText.swift:259. OWNER REVIEW -->
+    <string name="trip_copy_why_old_trip">from the old trip</string>
+    <!-- UtilitiesTripHubText.swift:260. OWNER REVIEW -->
+    <string name="trip_copy_why_people">other people aren\'t copied</string>
+    <!-- UtilitiesTripHubText.swift:261. OWNER REVIEW -->
+    <string name="trip_copy_why_private">private to the old trip</string>
+    <!-- UtilitiesTripHubText.swift:262. OWNER REVIEW -->
+    <string name="trip_copy_why_done">the copy starts unticked</string>
+    <!-- UtilitiesTripHubText.swift:263. OWNER REVIEW -->
+    <string name="trip_copy_why_past">the date would be past</string>
+    <!-- UtilitiesTripHubText.swift:264. OWNER REVIEW -->
+    <string name="trip_copy_why_cancelled">crossed out</string>
+    <!-- UtilitiesTripHubText.swift:265. OWNER REVIEW -->
+    <string name="trip_copy_why_not_chosen">not chosen</string>
+    <!-- UtilitiesTripHubText.swift:266. OWNER REVIEW -->
+    <string name="trip_copy_why_too_deep">nested too deeply</string>
+    <!-- UtilitiesTripHubText.swift:267. OWNER REVIEW -->
+    <string name="trip_copy_why_too_many">too many to copy</string>
+
+    <!-- Where to stay (ViewsStaySheet.swift). OWNER REVIEW -->
+    <!-- ViewsStaySheet.swift:79. OWNER REVIEW -->
+    <string name="stay_where_title">Where to Stay</string>
+    <!-- ViewsStaySheet.swift:63. OWNER REVIEW -->
+    <string name="stay_newer">A newer version of ClearList saved this choice. Update ClearList to see or change it.</string>
+    <!-- ViewsStaySheet.swift:67. OWNER REVIEW -->
+    <string name="stay_added">Added to the trip. Nothing has been booked.</string>
+    <!-- ViewsStaySheet.swift:91. OWNER REVIEW -->
+    <string name="stay_close">Close</string>
+    <!-- ViewsStaySheet.swift:91. OWNER REVIEW -->
+    <string name="stay_cancel">Cancel</string>
+    <!-- ViewsStaySheet.swift:134. OWNER REVIEW -->
+    <string name="stay_a_place">A place</string>
+    <!-- ViewsStaySheet.swift:167. OWNER REVIEW -->
+    <string name="stay_comparing">Comparing…</string>
+    <!-- ViewsStaySheet.swift:167. OWNER REVIEW -->
+    <string name="stay_compare">Compare Options</string>
+    <!-- ViewsStaySheet.swift:172. OWNER REVIEW -->
+    <string name="stay_compare_first">Add a place to stay first.</string>
+    <!-- ViewsStaySheet.swift:186. OWNER REVIEW -->
+    <string name="stay_price_prompt">Price a night in %1$s, if you know it</string>
+    <!-- ViewsStaySheet.swift:192. OWNER REVIEW -->
+    <string name="stay_price_label">Price a night at %1$s</string>
+    <!-- ViewsStaySheet.swift:195. OWNER REVIEW -->
+    <string name="stay_remove">Remove</string>
+    <!-- ViewsStaySheet.swift:198. OWNER REVIEW -->
+    <string name="stay_remove_spoken">Remove %1$s</string>
+    <!-- ViewsStaySheet.swift:186. OWNER REVIEW -->
+    <string name="stay_price_night">%1$s a night</string>
+    <!-- ViewsStaySheet.swift:207. OWNER REVIEW -->
+    <string name="stay_add_place">Add a Place to Stay</string>
+    <!-- ViewsStaySheet.swift:212. OWNER REVIEW -->
+    <string name="stay_places_header">Places you\'re considering</string>
+    <!-- ViewsStaySheet.swift:214. OWNER REVIEW -->
+    <string name="stay_places_footer">Add the hotels or areas you have in mind.</string>
+    <!-- ViewsStaySheet.swift:228. OWNER REVIEW -->
+    <string name="stay_no_day">No day yet</string>
+    <!-- ViewsStaySheet.swift:235. OWNER REVIEW -->
+    <string name="stay_plan_around">Plan around</string>
+    <!-- ViewsStaySheet.swift:237. OWNER REVIEW -->
+    <string name="stay_plan_footer" tools:ignore="PluralsCandidate">Only plans with a place are listed. A visit with no length counts as %1$d minutes.</string>
+    <!-- ViewsStaySheet.swift:266. OWNER REVIEW -->
+    <string name="stay_line">%1$s: %2$s from %3$s</string>
+    <!-- ViewsStaySheet.swift:269. OWNER REVIEW -->
+    <string name="stay_one_change">1 change of place</string>
+    <!-- ViewsStaySheet.swift:269. OWNER REVIEW -->
+    <string name="stay_changes" tools:ignore="PluralsCandidate">%1$d changes of place</string>
+    <!-- ViewsStaySheet.swift:271. OWNER REVIEW -->
+    <string name="stay_doesnt_fit">Doesn\'t fit: %1$s</string>
+    <!-- ViewsStaySheet.swift:278. OWNER REVIEW -->
+    <string name="stay_choose">Choose This</string>
+    <!-- ViewsStaySheet.swift:278. OWNER REVIEW -->
+    <string name="stay_choose_spoken">Choose %1$s</string>
+    <!-- ViewsStaySheet.swift:289. OWNER REVIEW -->
+    <string name="stay_nothing_chosen">Nothing chosen yet.</string>
+    <!-- ViewsStaySheet.swift:300. OWNER REVIEW -->
+    <string name="stay_save">Save Draft</string>
+    <!-- ViewsStaySheet.swift:305. OWNER REVIEW -->
+    <string name="stay_review">Review and Add to Trip</string>
+    <!-- ViewsStaySheet.swift:312. OWNER REVIEW -->
+    <string name="stay_your_choice">Your choice</string>
+    <!-- ViewsStaySheet.swift:323. OWNER REVIEW -->
+    <string name="stay_already">These stays are already on the trip.</string>
+    <!-- ViewsStaySheet.swift:325. OWNER REVIEW -->
+    <string name="stay_check_in">Check in: %1$s, %2$s</string>
+    <!-- ViewsStaySheet.swift:326. OWNER REVIEW -->
+    <string name="stay_check_out">Check out: %1$s, %2$s</string>
+    <!-- ViewsStaySheet.swift:329. OWNER REVIEW -->
+    <string name="stay_goes_on">%1$s goes on %2$s</string>
+    <!-- ViewsStaySheet.swift:332. OWNER REVIEW -->
+    <string name="stay_left_alone">Left where they are: %1$s</string>
+    <!-- ViewsStaySheet.swift:334. OWNER REVIEW -->
+    <string name="stay_nothing_booked">Nothing is booked. No price or reference is added.</string>
+    <!-- ViewsStaySheet.swift:305. OWNER REVIEW -->
+    <string name="stay_add_to_trip">Add to Trip</string>
+    <!-- ViewsStaySheet.swift:344. OWNER REVIEW -->
+    <string name="stay_will_add">What will be added</string>
+    <!-- ViewsStaySheet.swift:425. OWNER REVIEW -->
+    <string name="stay_save_failed">Couldn\'t save this draft.</string>
+    <!-- ViewsStaySheet.swift:456. OWNER REVIEW -->
+    <string name="stay_add_failed">Couldn\'t add these to the trip.</string>
+    <!-- ViewsStaySheet.swift:429. OWNER REVIEW -->
+    <string name="stay_saved">Draft saved on the trip.</string>
+    <!-- ViewsStaySheet.swift:418. OWNER REVIEW -->
+    <string name="stay_compared">Options compared</string>
+
+    <!-- Where to stay's words (UtilitiesTripHubText.swift StayText). OWNER REVIEW -->
+    <!-- UtilitiesTripHubText.swift:276. OWNER REVIEW -->
+    <string name="stay_unchecked">Prices and availability aren\'t checked. Nothing is booked.</string>
+    <!-- UtilitiesTripHubText.swift:287. OWNER REVIEW -->
+    <string name="stay_minutes" tools:ignore="PluralsCandidate">%1$d min</string>
+    <!-- UtilitiesTripHubText.swift:287. OWNER REVIEW -->
+    <string name="stay_hours" tools:ignore="PluralsCandidate">%1$d h</string>
+    <!-- UtilitiesTripHubText.swift:287. OWNER REVIEW -->
+    <string name="stay_hours_minutes" tools:ignore="PluralsCandidate">%1$d h %2$d min</string>
+    <!-- UtilitiesTripHubText.swift:290. OWNER REVIEW -->
+    <plurals name="stay_nights">
+        <item quantity="one">%1$d night</item>
+        <item quantity="other">%1$d nights</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:292. OWNER REVIEW -->
+    <string name="stay_one_base">One base</string>
+    <!-- UtilitiesTripHubText.swift:292. OWNER REVIEW -->
+    <string name="stay_two_bases">Two bases</string>
+    <!-- UtilitiesTripHubText.swift:292. OWNER REVIEW -->
+    <string name="stay_three_bases">Three bases</string>
+    <!-- UtilitiesTripHubText.swift:296. OWNER REVIEW -->
+    <string name="stay_travel_typed">%1$s of travel you typed</string>
+    <!-- UtilitiesTripHubText.swift:298. OWNER REVIEW -->
+    <string name="stay_travel_estimated">About %1$s of travel, estimated from straight-line distances</string>
+    <!-- UtilitiesTripHubText.swift:301. OWNER REVIEW -->
+    <plurals name="stay_journeys_unknown">
+        <item quantity="one">%1$d journey\'s time is unknown</item>
+        <item quantity="other">%1$d journeys\' times are unknown</item>
+    </plurals>
+    <!-- UtilitiesTripHubText.swift:307. OWNER REVIEW -->
+    <string name="stay_cost">%1$s for %2$s, from your prices</string>
+    <!-- UtilitiesTripHubText.swift:308. OWNER REVIEW -->
+    <string name="stay_unpriced">%1$s without a price</string>
+    <!-- UtilitiesTripHubText.swift:314. OWNER REVIEW -->
+    <string name="stay_no_nights">The trip has too few nights.</string>
+    <!-- UtilitiesTripHubText.swift:315. OWNER REVIEW -->
+    <string name="stay_no_bases">Add more places to stay to compare this.</string>
+    <!-- UtilitiesTripHubText.swift:316. OWNER REVIEW -->
+    <string name="stay_no_bookings">The stays already booked don\'t allow this.</string>
+    <!-- UtilitiesTripHubText.swift:334. OWNER REVIEW -->
+    <string name="stay_option_suggested">Suggested: %1$s</string>
+    <!-- UtilitiesTripHubText.swift:323. OWNER REVIEW -->
+    <string name="stay_why_only">the only one that works</string>
+    <!-- UtilitiesTripHubText.swift:324. OWNER REVIEW -->
+    <string name="stay_why_score">best balance overall</string>
+    <!-- UtilitiesTripHubText.swift:325. OWNER REVIEW -->
+    <string name="stay_why_fewer_stays">as good with fewer moves</string>
+    <!-- UtilitiesTripHubText.swift:326. OWNER REVIEW -->
+    <string name="stay_why_travel">less travel</string>
+    <!-- UtilitiesTripHubText.swift:327. OWNER REVIEW -->
+    <string name="stay_why_transfers">fewer changes of place</string>
+    <!-- UtilitiesTripHubText.swift:328. OWNER REVIEW -->
+    <string name="stay_why_unknown">fewer unknown journeys</string>
+    <!-- UtilitiesTripHubText.swift:329. OWNER REVIEW -->
+    <string name="stay_why_left_out">fits more of your activities</string>
+    <!-- UtilitiesTripHubText.swift:330. OWNER REVIEW -->
+    <string name="stay_why_cheaper">cheaper at your prices</string>
+    <!-- UtilitiesTripHubText.swift:339. OWNER REVIEW -->
+    <string name="stay_refusal_days">The trip needs at least two days, so there is a night to stay.</string>
+    <!-- UtilitiesTripHubText.swift:340. OWNER REVIEW -->
+    <string name="stay_refusal_gap">The trip\'s days have a gap. Give its stops dates that follow on.</string>
+    <!-- UtilitiesTripHubText.swift:341. OWNER REVIEW -->
+    <string name="stay_refusal_places">Tick at least one activity that has a place.</string>
+    <!-- UtilitiesTripHubText.swift:342. OWNER REVIEW -->
+    <string name="stay_refusal_large">This trip is too long to compare here: 30 nights at most.</string>
+    <!-- UtilitiesTripHubText.swift:343. OWNER REVIEW -->
+    <string name="stay_refusal_bookings">Two stays already on the trip overlap.</string>
+    <!-- UtilitiesTripHubText.swift:344. OWNER REVIEW -->
+    <string name="stay_refusal_travel">There are no travel times between these places.</string>
+    <!-- UtilitiesTripHubText.swift:345. OWNER REVIEW -->
+    <string name="stay_refusal_none">Choose an option first.</string>
+    <!-- UtilitiesTripHubText.swift:346. OWNER REVIEW -->
+    <string name="stay_refusal_missing">A chosen place to stay was removed. Compare again.</string>
+    <!-- UtilitiesTripHubText.swift:347. OWNER REVIEW -->
+    <string name="stay_refusal_outside">The chosen nights are outside the trip\'s dates. Compare again.</string>
+    <!-- UtilitiesTripHubText.swift:348. OWNER REVIEW -->
+    <string name="stay_refusal_overlap">The chosen nights overlap a stay already on the trip.</string>
+    <!-- UtilitiesTripHubText.swift:349. OWNER REVIEW -->
+    <string name="stay_refusal_other">These places couldn\'t be compared.</string>
+</resources>
