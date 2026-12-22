@@ -3765,7 +3765,7 @@ A proposal to keep one thing as an ordinary item. Only `inbox_state_v2` lists it
  "facts": {"v": 1, "source": {"import": "uuid", "subject": 0, "captured": "2026-12-22T11:04:00Z"}}}
 ```
 
-- **When:** no helper fits, or the helper found nothing to propose. There is one per subject, each decided by itself. When a helper's own proposal is there, there is no `item.save`: the description is in `understanding`, and the person can still save it by hand.
+- **When:** no helper fits, or the helper found nothing to propose (also when it read something its own proposal can't be made from, such as a page's title with no address). A helper's reading that nothing recognised is kept as a line for a list instead (`list.add_items`). There is one per subject, each decided by itself. When a helper's own proposal is there, there is no `item.save`: the description is in `understanding`, and the person can still save it by hand.
 - **Nothing recognised:** one `item.save` with no `title`, and `facts` holding only `v` and `source`. Say "Not sure what this is", keep the original, and let the person name it. Send the name as a correction (`p_payload`).
 - **The answer couldn't be used** (the model refused, or its reply didn't pass the checks): the same nameless `item.save`. A sensitive item gets none; it is shown as sensitive, as today.
 - **Counting:** a capture that was described uses one of the person's readings for the month. One where nothing was recognised doesn't.
