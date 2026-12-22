@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- OWNER REVIEW: choosing where an item is saved (V2 phase 4). From the iOS sources named; "phone" for "iPhone". -->
+    <!-- UtilitiesInboxDestination.swift:139 -->
+    <string name="inbox_type_flight">Flight</string>
+    <!-- UtilitiesInboxDestination.swift:140 -->
+    <string name="inbox_type_train">Train journey</string>
+    <!-- UtilitiesInboxDestination.swift:141 -->
+    <string name="inbox_type_coach">Coach journey</string>
+    <!-- UtilitiesInboxDestination.swift:142 -->
+    <string name="inbox_type_ferry">Ferry crossing</string>
+    <!-- UtilitiesInboxDestination.swift:143 -->
+    <string name="inbox_type_hotel">Hotel stay</string>
+    <!-- UtilitiesInboxDestination.swift:144 -->
+    <string name="inbox_type_car_hire">Car hire</string>
+    <!-- UtilitiesInboxDestination.swift:145 -->
+    <string name="inbox_type_concert">Concert</string>
+    <!-- UtilitiesInboxDestination.swift:146 -->
+    <string name="inbox_type_theatre">Theatre</string>
+    <!-- UtilitiesInboxDestination.swift:147 -->
+    <string name="inbox_type_sport">Sport</string>
+    <!-- UtilitiesInboxDestination.swift:148 -->
+    <string name="inbox_type_cinema">Cinema</string>
+    <!-- UtilitiesInboxDestination.swift:149 -->
+    <string name="inbox_type_restaurant">Restaurant booking</string>
+    <!-- UtilitiesInboxDestination.swift:150 -->
+    <string name="inbox_type_appointment">Appointment</string>
+    <!-- UtilitiesInboxDestination.swift:151 -->
+    <string name="inbox_type_delivery">Delivery</string>
+    <!-- UtilitiesInboxDestination.swift:152 -->
+    <string name="inbox_type_invoice">Invoice</string>
+    <!-- UtilitiesInboxDestination.swift:153 -->
+    <string name="inbox_type_place">Place</string>
+    <!-- UtilitiesInboxDestination.swift:157 -->
+    <string name="inbox_type_travel">Travel booking</string>
+    <!-- UtilitiesInboxDestination.swift:158 -->
+    <string name="inbox_type_event">Event</string>
+    <!-- UtilitiesInboxDestination.swift:160 -->
+    <string name="inbox_type_shopping">Shopping</string>
+    <!-- UtilitiesInboxDestination.swift:161 -->
+    <string name="inbox_type_receipt">Receipt</string>
+    <!-- UtilitiesInboxDestination.swift:162 -->
+    <string name="inbox_type_recipe">Recipe</string>
+    <!-- UtilitiesInboxDestination.swift:163 -->
+    <string name="inbox_type_link">Link</string>
+    <!-- UtilitiesInboxDestination.swift:164 -->
+    <string name="inbox_type_document">Document</string>
+    <!-- UtilitiesInboxDestination.swift:165 -->
+    <string name="inbox_type_not_sure">Not sure what this is</string>
+    <!-- UtilitiesInboxDestination.swift:187 -->
+    <string name="inbox_provider_claimed">Says it is from %1$s. ClearList can\'t check that.</string>
+    <!-- UtilitiesInboxDestination.swift:187 -->
+    <string name="inbox_provider_shared">Shared from %1$s</string>
+    <!-- UtilitiesInboxDestination.swift:192 -->
+    <string name="inbox_cancel_by_at">%1$s at %2$s</string>
+    <!-- UtilitiesInboxDestination.swift:193 -->
+    <string name="inbox_cancel_by_assumed">Cancel by %1$s (no time zone given, so taken as local time)</string>
+    <!-- UtilitiesInboxDestination.swift:194 -->
+    <string name="inbox_cancel_by_zone">Cancel by %1$s (%2$s)</string>
+    <!-- UtilitiesInboxDestination.swift:208 -->
+    <string name="inbox_again_gone">The place you chose isn\'t there any more. Choose again.</string>
+    <!-- UtilitiesInboxDestination.swift:209 -->
+    <string name="inbox_again_archived">The place you chose is archived. Choose again.</string>
+    <!-- UtilitiesInboxDestination.swift:210 -->
+    <string name="inbox_again_view_only">You can only view the place you chose. Choose again.</string>
+    <!-- UtilitiesInboxDestination.swift:211 -->
+    <string name="inbox_again_wrong_kind">The place you chose has changed. Choose again.</string>
+    <!-- UtilitiesInboxDestination.swift:212 -->
+    <string name="inbox_again_cancelled">Nothing was added to your calendar. Choose again when you like.</string>
+    <!-- UtilitiesInboxDestination.swift:213 -->
+    <string name="inbox_again_failed">That didn\'t save. Try again.</string>
+    <!-- UtilitiesInboxDestination.swift:220 -->
+    <string name="inbox_dest_calendar">Phone\'s calendar</string>
+    <!-- UtilitiesInboxDestination.swift:222 -->
+    <string name="inbox_dest_new_trip_named">New trip “%1$s”</string>
+    <!-- UtilitiesInboxDestination.swift:222 -->
+    <string name="inbox_dest_new_trip">New trip</string>
+    <!-- UtilitiesInboxDestination.swift:224 -->
+    <string name="inbox_dest_place_missing">A place not on this phone</string>
+    <!-- UtilitiesInboxDestination.swift:226 -->
+    <string name="inbox_dest_and">%1$s and %2$s</string>
+    <!-- UtilitiesInboxDestination.swift:233 -->
+    <string name="inbox_reason_learned_sender">You saved the last %1$s from this sender here.</string>
+    <!-- UtilitiesInboxDestination.swift:234 -->
+    <string name="inbox_reason_learned_type">You saved the last %1$s like this here.</string>
+    <!-- UtilitiesInboxDestination.swift:236 -->
+    <string name="inbox_reason_dates_place">The dates and the place match this trip.</string>
+    <!-- UtilitiesInboxDestination.swift:236 -->
+    <string name="inbox_reason_dates">It falls within this trip\'s dates.</string>
+    <!-- UtilitiesInboxDestination.swift:238 -->
+    <string name="inbox_reason_multi_day">It lasts more than a day and no trip covers it.</string>
+    <!-- UtilitiesInboxDestination.swift:238 -->
+    <string name="inbox_reason_no_trip">No trip covers these dates.</string>
+    <!-- UtilitiesInboxDestination.swift:240 -->
+    <string name="inbox_reason_short">It\'s short and has a date, so it goes in your calendar.</string>
+    <!-- UtilitiesInboxDestination.swift:240 -->
+    <string name="inbox_reason_dated">It has a date.</string>
+    <!-- UtilitiesInboxDestination.swift:242 -->
+    <string name="inbox_reason_name_sender">Its name matches who it is from.</string>
+    <!-- UtilitiesInboxDestination.swift:243 -->
+    <string name="inbox_reason_name_place">Its name matches the place.</string>
+    <!-- UtilitiesInboxDestination.swift:243 -->
+    <string name="inbox_reason_name_title">Its name matches the title.</string>
+    <!-- UtilitiesInboxDestination.swift:244 -->
+    <string name="inbox_reason_group">Its group\'s name matches.</string>
+    <!-- UtilitiesInboxDestination.swift:245 -->
+    <string name="inbox_reason_type">Its name fits this kind of item.</string>
+    <!-- UtilitiesInboxDestination.swift:246 -->
+    <string name="inbox_reason_nearby">This trip is close to these dates.</string>
+    <!-- UtilitiesInboxDestination.swift:247 -->
+    <string name="inbox_reason_recent">You used it recently.</string>
+    <!-- UtilitiesInboxDestination.swift:248 -->
+    <string name="inbox_reason_earlier">An earlier part of this booking is on this trip.</string>
+    <!-- UtilitiesInboxDestination.swift:249 -->
+    <string name="inbox_reason_other">Suggested from the item.</string>
+    <!-- UtilitiesInboxDestination.swift:263 -->
+    <string name="inbox_calendar_stays">Undo can\'t remove a calendar entry. You can delete it in Calendar.</string>
+    <!-- UtilitiesInboxDestination.swift:264 -->
+    <string name="inbox_calendar_not_yet">Not in your calendar yet.</string>
+    <!-- UtilitiesInboxDestination.swift:268 -->
+    <string name="inbox_calendar_saved">Added to your calendar.</string>
+    <!-- UtilitiesInboxDestination.swift:269 -->
+    <string name="inbox_calendar_opened">Your calendar was opened.</string>
+    <!-- ViewsInboxDestination.swift:122 -->
+    <string name="inbox_suggested">Suggested</string>
+    <!-- ViewsInboxDestination.swift:122 -->
+    <string name="inbox_your_choice">Your choice</string>
+    <!-- ViewsInboxDestination.swift:142 -->
+    <string name="inbox_change">Change…</string>
+    <!-- ViewsInboxDestination.swift:147 -->
+    <string name="inbox_save">Save</string>
+    <!-- ViewsInboxDestination.swift:147 -->
+    <string name="inbox_make_new_trip">Make New Trip</string>
+    <!-- ViewsInboxDestination.swift:151 -->
+    <string name="inbox_save_to">Save to %1$s</string>
+    <!-- ViewsInboxDestination.swift:151 -->
+    <string name="inbox_make_new_trip_to">Make new trip to %1$s</string>
+    <!-- ViewsInboxDestination.swift:158 -->
+    <string name="inbox_choose_where">Choose Where to Save</string>
+    <!-- ViewsInboxDestination.swift:241 -->
+    <string name="inbox_save_to_title">Save To</string>
+    <!-- ViewsInboxDestination.swift:251 -->
+    <string name="inbox_make_trip">Make Trip</string>
+    <!-- ViewsInboxDestination.swift:266 -->
+    <string name="inbox_search">Search</string>
+    <!-- ViewsInboxDestination.swift:274 -->
+    <string name="inbox_phone_calendar">Phone\'s Calendar</string>
+    <!-- ViewsInboxDestination.swift:277 -->
+    <string name="inbox_calendar_check">You check the entry before it\'s added.</string>
+    <!-- ViewsInboxDestination.swift:283 -->
+    <string name="inbox_no_list_or_trip">No list or trip</string>
+    <!-- ViewsInboxDestination.swift:285 -->
+    <string name="inbox_new_trip_named">New Trip “%1$s”</string>
+    <!-- ViewsInboxDestination.swift:292 -->
+    <string name="inbox_places_lists">Lists</string>
+    <!-- ViewsInboxDestination.swift:294 -->
+    <string name="inbox_places_projects">Projects</string>
+    <!-- ViewsInboxDestination.swift:295 -->
+    <string name="inbox_places_trips">Trips</string>
+    <!-- ViewsInboxDestination.swift:315 -->
+    <string name="inbox_places_groups">Groups</string>
+    <!-- ViewsInboxDestination.swift:327 -->
+    <string name="inbox_shared_note">Shared: others will see it</string>
+    <!-- ViewsInboxDestination.swift:376 -->
+    <string name="inbox_saved_to">Saved to: %1$s</string>
+    <!-- ViewsInboxDestination.swift:376 -->
+    <string name="inbox_saving_to">Saving to: %1$s</string>
+    <!-- ViewsInboxDestination.swift:382 -->
+    <string name="inbox_finish_here">Finish on This Phone</string>
+    <!-- ViewsInboxDestination.swift:384 -->
+    <string name="inbox_added_elsewhere">Being added on another device.</string>
+    <!-- ViewsInboxDestination.swift:403 -->
+    <string name="inbox_add_to_calendar">Add to Calendar</string>
+    <!-- ViewsInboxDestination.swift:405 -->
+    <string name="inbox_not_now">Not Now</string>
+    <!-- ViewsInboxSheet.swift:161 -->
+    <string name="inbox_filed_by_itself">Filed by Itself This Week</string>
+    <!-- ServicesInboxStore.swift:686 -->
+    <string name="inbox_choosing_unavailable">Choosing where to save isn\'t available just now.</string>
+    <!-- UtilitiesInboxDestination.swift:264 -->
+    <string name="inbox_no_calendar_app">No calendar app was found on this phone.</string>
+</resources>

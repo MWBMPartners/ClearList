@@ -701,7 +701,14 @@ public class InboxStore(
         val applied = InboxAppliedLedger(applier.prefs, account).recorded(id)
         journal.update(id) {
             it.copy(
-                calendar = if (it.calendar == "opened") "opened" else if (opened) "opened" else "cancelled",
+                calendar =
+                    if (it.calendar == "opened") {
+                        "opened"
+                    } else if (opened) {
+                        "opened"
+                    } else {
+                        "cancelled"
+                    },
                 applied = if (destination.kind != null) it.applied ?: applied else it.applied,
                 unsent = true,
             )
@@ -848,8 +855,7 @@ public class InboxStore(
     /** Whether this device holds the claim on [action]; and whether another's has run out. */
     public fun isClaimedHere(action: InboxActionRow): Boolean = action.claimDevice?.let(Ids::parse) == applier.deviceId()
 
-    public fun claimRanOut(action: InboxActionRow): Boolean =
-        action.claimUntil?.let(InboxPayloads::timestamp)?.isBefore(clock()) == true
+    public fun claimRanOut(action: InboxActionRow): Boolean = action.claimUntil?.let(InboxPayloads::timestamp)?.isBefore(clock()) == true
 
     /** The levels of every type (§15.5); null when they can't be read. */
     public suspend fun autonomy(): List<InboxAutonomy>? = quietly { api.autonomy() }

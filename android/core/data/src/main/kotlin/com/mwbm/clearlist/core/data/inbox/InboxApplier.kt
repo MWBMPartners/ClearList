@@ -1619,4 +1619,4 @@ public class InboxApplier(
 }
 
 /** The action's id as a UUID (the server's are). */
-private val InboxActionRow.uuid: UUID get() = UUID.fromString(id)
+internal val InboxActionRow.uuid: UUID get() = UUID.fromString(id)

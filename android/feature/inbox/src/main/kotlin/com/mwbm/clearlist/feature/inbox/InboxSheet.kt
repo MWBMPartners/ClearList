@@ -1,5 +1,10 @@
 package com.mwbm.clearlist.feature.inbox
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -53,6 +59,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
+import com.mwbm.clearlist.core.data.inbox.InboxChoiceModel
+import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
+import com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem
 import com.mwbm.clearlist.core.data.inbox.InboxDecision
 import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxFinding
@@ -60,6 +69,9 @@ import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
+import com.mwbm.clearlist.core.data.inbox.chosen
+import com.mwbm.clearlist.core.data.inbox.inApplyShape
+import com.mwbm.clearlist.core.data.inbox.takesDestination
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.WarningText
@@ -72,15 +84,19 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.styledCard
+import com.mwbm.clearlist.core.featureslogic.CalendarDraft
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalException
 import com.mwbm.clearlist.core.network.inbox.InboxRulesText
+import com.mwbm.clearlist.core.platform.calendarInsertIntent
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
 import java.io.File
 import java.time.Instant
 import java.util.UUID
+import com.mwbm.clearlist.core.featureslogic.Destination as ChosenDestination
 
 // The Smart Inbox's one surface (iOS `InboxSheet`, ViewsInboxSheet.swift; the rows are ViewsInboxRow.swift): a compact sheet opened
 // from a discreet toolbar icon on Home. No tab, no banner, no alert; the icon carries a count of what needs the person and nothing
@@ -173,6 +189,35 @@ public interface InboxHost {
     ): InboxDecisionOutcome
 
     public suspend fun undo(action: InboxActionRow): InboxDecisionOutcome
+
+    // Choosing where an item is saved (API_CONTRACT §15). Only asked while the store says it can choose, or the item has a choice.
+
+    public suspend fun choiceModel(action: InboxActionRow): InboxChoiceModel? = null
+
+    public suspend fun choose(
+        action: InboxActionRow,
+        destination: ChosenDestination,
+        inGroup: UUID?,
+        payload: JsonElement?,
+    ): InboxChoiceOutcome = InboxChoiceOutcome.Refused(InboxChoiceProblem.Unavailable)
+
+    public suspend fun resume(action: InboxActionRow): InboxChoiceOutcome = InboxChoiceOutcome.Done()
+
+    public suspend fun giveUp(action: InboxActionRow): InboxChoiceOutcome = InboxChoiceOutcome.Done()
+
+    public fun calendarDrafts(action: InboxActionRow): List<CalendarDraft> = emptyList()
+
+    /** Whether the calendar app opened on the entry, which is all that can be known. */
+    public suspend fun calendarFinished(
+        actionId: String,
+        opened: Boolean,
+    ) {}
+
+    public suspend fun placeName(id: String): String? = null
+
+    public fun isClaimedHere(action: InboxActionRow): Boolean = true
+
+    public fun claimRanOut(action: InboxActionRow): Boolean = false
 
     public suspend fun tripCandidates(action: InboxActionRow): List<InboxApplier.TripCandidate>
 
@@ -301,6 +346,8 @@ public fun InboxSheetContent(
     val capture = host.capture
     val captureActions = capture?.let { rememberInboxCaptureActions(it) }
     val captureState = capture?.state?.collectAsStateWithLifecycle()?.value ?: InboxCaptureState.Idle
+    val calendar = rememberInboxCalendar(host)
+    val filed = if (state.canChoose) InboxSheetModel.filedByItself(state.rows, Instant.now()) else emptyList()
     Column(Modifier.fillMaxSize().testTag(INBOX_SHEET_TAG).semantics { paneTitle = title }) {
         SheetBar(
             title = title,
@@ -316,6 +363,13 @@ public fun InboxSheetContent(
             },
         )
         InboxCaptureStatus(captureState)
+        if (calendar.noApp) {
+            BasicText(
+                stringResource(R.string.inbox_no_calendar_app),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                style = appText(13f, WarningText.color()),
+            )
+        }
         if (groups.isEmpty() && headsUp.isEmpty()) {
             InboxEmptyState(Modifier.weight(1f))
         } else {
@@ -352,10 +406,19 @@ public fun InboxSheetContent(
                             scope.launch { headsUp = host.headsUp() }
                         },
                     )
+                    if (filed.isNotEmpty()) {
+                        item(key = "filed-by-itself") { FiledByItself(filed) }
+                    }
                     for ((group, rows) in groups) {
                         item(key = "header-${group.name}") { SectionHeader(group.title) }
                         items(rows, key = { it.id }) { row ->
-                            InboxRowView(row, state.keptByUndo, host, openers)
+                            InboxRowView(
+                                row,
+                                state.keptByUndo,
+                                host,
+                                openers,
+                                choosing = RowChoosing(state.canChoose, state.levels, calendar::show),
+                            )
                         }
                         if (group == InboxRowGroup.QUESTIONS) {
                             item(key = "footer-${group.name}") { SectionFooter(stringResource(R.string.inbox_questions_footer)) }
@@ -407,6 +470,82 @@ private fun InboxEmptyState(modifier: Modifier) {
     }
 }
 
+/** What was filed without asking in the last week, from what the inbox already holds. Each can be undone below. */
+@Composable
+private fun FiledByItself(rows: List<InboxRow>) {
+    Column(Modifier.fillMaxWidth().testTag(INBOX_FILED_BY_ITSELF_TAG)) {
+        SectionHeader(stringResource(R.string.inbox_filed_by_itself))
+        for (row in rows) {
+            BasicText(
+                InboxSheetModel.title(row),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                style = appText(15f, ClearlistTheme.colors.text),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** What a row knows about choosing where things are saved. */
+internal class RowChoosing(
+    val canChoose: Boolean = false,
+    val levels: Map<String, String> = emptyMap(),
+    val showCalendar: (String, List<CalendarDraft>) -> Unit = { _, _ -> },
+)
+
+/**
+ * The calendar app's new-event screen for one choice's entries, one after another as the person comes back. It reports
+ * nothing, so all ClearList records is that it was opened.
+ */
+internal class InboxCalendar(
+    private val launch: (String, List<CalendarDraft>) -> Unit,
+) {
+    var noApp by mutableStateOf(false)
+
+    fun show(
+        action: String,
+        drafts: List<CalendarDraft>,
+    ) {
+        if (drafts.isNotEmpty()) launch(action, drafts)
+    }
+}
+
+@Composable
+private fun rememberInboxCalendar(host: InboxHost): InboxCalendar {
+    val scope = rememberCoroutineScope()
+    val waiting = remember { ArrayDeque<CalendarDraft>() }
+    var noApp by remember { mutableStateOf(false) }
+    var launcher: ActivityResultLauncher<Intent>? = null
+    val next: () -> Boolean = {
+        val draft = waiting.removeFirstOrNull()
+        if (draft == null) {
+            true
+        } else {
+            try {
+                launcher?.launch(calendarInsertIntent(draft))
+                true
+            } catch (_: ActivityNotFoundException) {
+                waiting.clear()
+                false
+            }
+        }
+    }
+    launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { next() }
+    val calendar =
+        remember(host) {
+            InboxCalendar { action, drafts ->
+                waiting.clear()
+                waiting.addAll(drafts)
+                val opened = next()
+                noApp = !opened
+                scope.launch { host.calendarFinished(action, opened) }
+            }
+        }
+    calendar.noApp = noApp
+    return calendar
+}
+
 /** What a row's person is doing right now: editing an action's fields, working on a call, the note under the row. */
 internal class RowUi(
     editing: String? = null,
@@ -416,6 +555,9 @@ internal class RowUi(
     var working by mutableStateOf(false)
     var note by mutableStateOf(note)
     val edits = mutableStateMapOf<String, String>()
+
+    /** What the person picked for an action, so a suggestion never replaces it. */
+    val picked = mutableStateMapOf<String, InboxPicked>()
     var original by mutableStateOf<File?>(null)
 
     /** What a rule made from an action says, by action (iOS `ruleSaved`). */
@@ -437,6 +579,7 @@ internal fun InboxRowView(
     host: InboxHost,
     openers: InboxOpeners,
     ui: RowUi = remember(row.id) { RowUi() },
+    choosing: RowChoosing = RowChoosing(),
 ) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -466,6 +609,16 @@ internal fun InboxRowView(
         if (ui.note == null) announce(announcement)
     }
     val id = row.id
+    val finishChoice: (InboxChoiceOutcome) -> Unit = { outcome ->
+        when (outcome) {
+            is InboxChoiceOutcome.Refused -> {
+                val message = InboxDestinationText.problem(view.context, outcome.problem)
+                ui.note = message
+                ui.announcement = message
+            }
+            is InboxChoiceOutcome.Done -> ui.note = null
+        }
+    }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag(inboxRowTag(id)),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -503,6 +656,20 @@ internal fun InboxRowView(
                 action,
                 ui,
                 extras[action.id] ?: ActionExtras(),
+                ActionChoosing(
+                    host,
+                    offered = choosing.canChoose && action.takesDestination && action.state == "proposed",
+                    refreshKey = listOf(choosing.levels, row.details),
+                    finish = { outcome ->
+                        if (outcome is InboxChoiceOutcome.Done) {
+                            ui.editing = null
+                            ui.edits.clear()
+                        }
+                        finishChoice(outcome)
+                        if (outcome is InboxChoiceOutcome.Done) choosing.showCalendar(action.id, outcome.calendar)
+                    },
+                    showCalendar = choosing.showCalendar,
+                ),
                 onChooseList = { list ->
                     scope.launch {
                         ui.working = true
@@ -674,11 +841,21 @@ private fun symbolFor(kind: String): String =
         else -> "tray"
     }
 
+/** What an action's card needs to offer a place, or to show the one chosen. */
+private class ActionChoosing(
+    val host: InboxHost,
+    val offered: Boolean,
+    val refreshKey: Any,
+    val finish: (InboxChoiceOutcome) -> Unit,
+    val showCalendar: (String, List<CalendarDraft>) -> Unit,
+)
+
 @Composable
 private fun ActionCard(
     action: InboxActionRow,
     ui: RowUi,
     extras: ActionExtras,
+    choosing: ActionChoosing,
     onChooseList: (UUID) -> Unit,
     trips: List<InboxApplier.TripCandidate>,
     destination: InboxApplier.Destination?,
@@ -706,14 +883,22 @@ private fun ActionCard(
         Modifier.fillMaxWidth().styledCard().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Symbol(symbolFor(action.kind), 15f, colors.text)
-            BasicText(InboxSheetModel.destination(action), style = appText(15f, colors.text))
+        val chosen = action.chosen
+        // Where it goes is the chooser's to say, or the choice's.
+        if (!choosing.offered && chosen == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Symbol(symbolFor(action.kind), 15f, colors.text)
+                BasicText(InboxSheetModel.destination(action), style = appText(15f, colors.text))
+            }
         }
-        FieldList(action, id, ui, extras.names)
+        // With the place being chosen, the trip the server proposed isn't the answer.
+        val elsewhere = choosing.offered || (chosen != null && chosen.kind != "newTrip")
+        FieldList(action, id, ui, extras.names, hideProposedPlace = elsewhere)
         FlagNotes(action, id)
         // "Filed by your rule: ..." where a rule filed it, the rule's explanation where it only held it back (S2-02).
-        InboxRulesText.ruleNote(action)?.let { note ->
+        val ruleNote = InboxRulesText.ruleNote(action)
+        // The chooser shows one reason, which may be this note.
+        ruleNote?.takeUnless { choosing.offered }?.let { note ->
             BasicText(note, Modifier.testTag(inboxRulesNoteTag(id)), style = appText(13f, colors.textSecondary))
         }
         if (action.state == "proposed" && InboxActionKind.fromRaw(action.kind)?.isReconciling == true) {
@@ -724,22 +909,47 @@ private fun ActionCard(
         for ((index, note) in InboxSheetModel.reconcileNotes(extras.report, extras.names).withIndex()) {
             BasicText(note, Modifier.testTag(inboxReconcileNoteTag(id, index)), style = appText(13f, WarningText.color()))
         }
+        if (chosen != null && action.state != "proposed") {
+            InboxChosen(action, chosen, choosing.host, ui, choosing.finish, choosing.showCalendar)
+        }
         when (action.state) {
             "proposed" ->
-                ProposalControls(
-                    action,
-                    id,
-                    ui,
-                    trips,
-                    extras.lists,
-                    holdsForReview = extras.report?.review != null,
-                    onConfirm,
-                    onDismiss,
-                    onSave,
-                    onAnswer,
-                    onChooseList,
-                )
-            "approved", "applying" -> BasicText(stringResource(R.string.inbox_adding), style = appText(13f, colors.textSecondary))
+                if (choosing.offered) {
+                    InboxSheetModel.question(action)?.let { question ->
+                        BasicText(
+                            question.prompt,
+                            Modifier.testTag(inboxQuestionTag(id)),
+                            style = appText(15f, colors.text, FontWeight.SemiBold),
+                        )
+                    }
+                    InboxChooser(
+                        action,
+                        choosing.host,
+                        ui,
+                        choosing.refreshKey,
+                        ruleNote,
+                        correction = { correction(action, ui) },
+                        finish = choosing.finish,
+                    ) {
+                        EditAndDismiss(action, id, ui, onDismiss)
+                    }
+                } else {
+                    ProposalControls(
+                        action,
+                        id,
+                        ui,
+                        trips,
+                        extras.lists,
+                        holdsForReview = extras.report?.review != null,
+                        onConfirm,
+                        onDismiss,
+                        onSave,
+                        onAnswer,
+                        onChooseList,
+                    )
+                }
+            "approved", "applying" ->
+                if (chosen == null) BasicText(stringResource(R.string.inbox_adding), style = appText(13f, colors.textSecondary))
             "applied" -> AppliedControls(action, id, ui, destination, kept, openers, onUndo, onAlways)
         }
     }
@@ -751,10 +961,14 @@ private fun FieldList(
     id: String,
     ui: RowUi,
     names: Map<String, String> = emptyMap(),
+    hideProposedPlace: Boolean = false,
 ) {
     val colors = ClearlistTheme.colors
     val editing = ui.editing == action.id
-    val fields = InboxSheetModel.fields(action, names = names)
+    val fields =
+        InboxSheetModel
+            .fields(action, names = names)
+            .filterNot { hideProposedPlace && (it.id.startsWith("new_trip.") || it.id == "list_hint") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (field in fields) {
             if (editing && field.isEditable) {
@@ -857,6 +1071,62 @@ private fun ProposalControls(
             onClick = onDismiss,
         )
     }
+}
+
+/** The person's corrections in the shape `inbox_choose` takes, or null; fails when a field isn't valid. */
+private fun correction(
+    action: InboxActionRow,
+    ui: RowUi,
+): Result<JsonElement?> =
+    runCatching {
+        if (ui.editing != action.id || ui.edits.isEmpty()) {
+            null
+        } else {
+            action.inApplyShape(InboxSheetModel.corrected(action.payload, ui.edits.toMap()))
+        }
+    }
+
+/** The chooser's other buttons. */
+@Composable
+private fun EditAndDismiss(
+    action: InboxActionRow,
+    id: String,
+    ui: RowUi,
+    onDismiss: () -> Unit,
+) {
+    if (ui.editing == action.id) {
+        PillButton(
+            stringResource(R.string.inbox_cancel),
+            prominent = false,
+            enabled = !ui.working,
+            tag = inboxCancelEditTag(id),
+            minHeight = 48.dp,
+            onClick = {
+                ui.editing = null
+                ui.edits.clear()
+            },
+        )
+    } else if (InboxSheetModel.fields(action).any { it.isEditable }) {
+        PillButton(
+            stringResource(R.string.inbox_edit),
+            prominent = false,
+            enabled = !ui.working,
+            tag = inboxEditTag(id),
+            minHeight = 48.dp,
+            onClick = {
+                ui.edits.clear()
+                ui.editing = action.id
+            },
+        )
+    }
+    PillButton(
+        stringResource(R.string.inbox_dismiss),
+        prominent = false,
+        enabled = !ui.working,
+        tag = inboxDismissTag(id),
+        minHeight = 48.dp,
+        onClick = onDismiss,
+    )
 }
 
 /** What a row loads about an action: plan names, what an apply kept, the lists a shopping question offers. */
@@ -1036,7 +1306,8 @@ private fun AppliedControls(
                 )
             null -> Unit
         }
-        if (onAlways != null && InboxRulesText.canOfferAlways(action) && ui.ruleSaved[action.id] == null) {
+        // A rule can't remember a chosen place (A10), so none is offered for one.
+        if (onAlways != null && action.chosen == null && InboxRulesText.canOfferAlways(action) && ui.ruleSaved[action.id] == null) {
             PillButton(
                 stringResource(R.string.inbox_rules_always),
                 prominent = false,
@@ -1062,12 +1333,15 @@ private fun AppliedControls(
 
 /** iOS's `.borderedProminent` (the accent) and `.bordered` (the field grey) capsule buttons, 44 points tall at least. */
 @Composable
-private fun PillButton(
+internal fun PillButton(
     text: String,
     prominent: Boolean,
     enabled: Boolean,
     tag: String,
     onClick: () -> Unit,
+    minHeight: Dp = 36.dp,
+    /** What TalkBack reads instead of [text]. */
+    label: String? = null,
 ) {
     val colors = ClearlistTheme.colors
     val shape = StyleMetrics.Capsule
@@ -1075,11 +1349,12 @@ private fun PillButton(
     val content = if (prominent) colors.onAccentFill else colors.accent
     Box(
         Modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = minHeight)
             .clip(shape)
             .background(fill, shape)
             .clickable(enabled = enabled, role = Role.Button, indication = ripple(), interactionSource = null, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp)
+            .then(if (label == null) Modifier else Modifier.semantics { contentDescription = label })
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
