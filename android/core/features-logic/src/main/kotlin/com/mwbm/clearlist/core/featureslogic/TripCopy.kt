@@ -1,6 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
-import java.time.DateTimeException
+import java.text.Normalizer
 import java.time.ZoneId
 
 // Copying a finished trip (V2 brief §2.8): from the trip's facts and a new first day, what a copy would contain and what
@@ -167,19 +167,19 @@ public object TripCopy {
 
     private fun dayIndex(day: String?): Long? = day?.let(TripTime::parseDay)?.toEpochDay()
 
-    /** Letters and digits, upper case, to find a reference however it was typed. */
-    private fun squashed(text: String?): String =
-        text
-            .orEmpty()
-            .uppercase()
-            .filter { it.isLetterOrDigit() }
+    /** Seconds either side of 1970; a time beyond it is damaged and is left behind. */
+    private const val MAX_TIME = 100_000_000_000L
 
-    private fun zone(id: String?): ZoneId? =
-        try {
-            id?.let(ZoneId::of)
-        } catch (_: DateTimeException) {
-            null
-        }
+    /** Letters and digits, upper case with no accents, to find a reference however it was typed. */
+    private fun squashed(text: String?): String =
+        Normalizer
+            .normalize(text.orEmpty().uppercase(), Normalizer.Form.NFD)
+            .replace(NOT_LETTERS_OR_NUMBERS, "")
+
+    private val NOT_LETTERS_OR_NUMBERS = Regex("[^\\p{L}\\p{N}]+")
+
+    /** Named zones only, the ones both platforms read alike ("EST" and "+05:00" don't). */
+    private fun zone(id: String?): ZoneId? = id?.let(BookingShape::zone)
 
     private data class Node(
         val list: TripCopyList,
@@ -215,7 +215,7 @@ public object TripCopy {
                 nodes
                     .flatMap { it.list.items }
                     .map { squashed(it.bookingRef) }
-                    .filter { it.length >= 5 }
+                    .filter { it.codePointCount(0, it.length) >= 5 }
         }
 
         /**
@@ -238,7 +238,7 @@ public object TripCopy {
             val children =
                 lists
                     .filter { it.id != root.id && it.parentID != null }
-                    .sortedWith(compareBy({ it.order ?: 0 }, { it.firstDay ?: "9999" }, { it.id }))
+                    .sortedWith(compareBy<TripCopyList>({ it.order ?: 0 }, { it.firstDay ?: "9999" }).thenBy(codePointOrder) { it.id })
                     .groupBy { it.parentID }
             val device = zone(input.deviceZone) ?: ZoneId.of("UTC")
             val queue = mutableListOf(Node(root, 1, zone(root.place?.zone) ?: device, null))
@@ -322,7 +322,7 @@ public object TripCopy {
             }
             val items =
                 list.items
-                    .sortedWith(compareBy({ it.day ?: "9999" }, { it.sortOrder ?: 0 }, { it.id }))
+                    .sortedWith(compareBy<TripCopyItem>({ it.day ?: "9999" }, { it.sortOrder ?: 0 }).thenBy(codePointOrder) { it.id })
                     .mapNotNull { item(it, checklist, node.zone) }
             return TripCopyListDraft(
                 id = id,
@@ -391,7 +391,7 @@ public object TripCopy {
             val plan = kind == "plan"
             val start = if (plan) moved(item.start, zone) else null
             var end: Long? = null
-            if (start != null && item.start != null && item.end != null) {
+            if (start != null && item.start != null && item.end != null && item.end in -MAX_TIME..MAX_TIME) {
                 val next = moved(item.end, zone) ?: start
                 // A clock change can turn a short plan inside out: then it keeps its length.
                 end = if (next >= start) next else start + (item.end - item.start)
@@ -446,7 +446,12 @@ public object TripCopy {
 
         private fun moved(day: String?): String? {
             val days = shift ?: return null
-            return day?.let(TripTime::parseDay)?.plusDays(days)?.toString()
+            // Null past year 9999 or before 0: the platforms write those differently.
+            return day
+                ?.let(TripTime::parseDay)
+                ?.plusDays(days)
+                ?.takeIf { it.year in 0..9999 }
+                ?.toString()
         }
 
         /** The same clock time in the zone, [shift] days on. */
@@ -454,7 +459,7 @@ public object TripCopy {
             instant: Long?,
             zone: ZoneId,
         ): Long? {
-            if (instant == null) return null
+            if (instant == null || instant < -MAX_TIME || instant > MAX_TIME) return null
             val day = moved(TripTime.localDate(instant, zone)) ?: return null
             return TripTime.instant(day, TripTime.minuteOfDay(instant, zone), zone)?.epochSecond
         }

@@ -25,7 +25,7 @@ class BookingShapeVectorsTest {
         assertEquals(emptyList(), differences)
     }
 
-    private fun input(o: JsonObject): ShapeInput {
+    internal fun input(o: JsonObject): ShapeInput {
         fun moment(m: JsonObject) = ShapeMoment(m.text("date"), m.text("time"), m.text("zone"))
 
         fun place(p: JsonObject) = ShapePlace(p.text("name"), p.text("city"))
@@ -44,7 +44,7 @@ class BookingShapeVectorsTest {
         )
     }
 
-    private fun encode(r: ShapeResult): JsonObject =
+    internal fun encode(r: ShapeResult): JsonObject =
         json(
             "decision" to r.decision,
             "tripId" to r.tripId,

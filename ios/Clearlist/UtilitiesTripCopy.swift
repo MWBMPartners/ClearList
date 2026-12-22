@@ -161,6 +161,8 @@ nonisolated struct TripCopyResult: Codable, Equatable, Sendable {
 nonisolated enum TripCopy {
     /// `TripLayout.maxDepth` and `maxLists`, repeated so this file needs no model.
     static let maxDepth = 3
+    /// Seconds either side of 1970; a time beyond it is damaged and is left behind.
+    static let maxTime: UInt = 100_000_000_000
     static let maxLists = 50
     static let checklistTypes: Set<String> = ["packing", "todo", "grocery", "gift"]
 
@@ -178,7 +180,10 @@ nonisolated enum TripCopy {
             if let parent = list.parentID { children[parent, default: []].append(list) }
         }
         for key in children.keys {
-            children[key]?.sort { ($0.order ?? 0, $0.firstDay ?? "9999", $0.id) < ($1.order ?? 0, $1.firstDay ?? "9999", $1.id) }
+            children[key]?.sort { a, b in
+                let x = (a.order ?? 0, a.firstDay ?? "9999"), y = (b.order ?? 0, b.firstDay ?? "9999")
+                return x != y ? x < y : a.id.utf8.lexicographicallyPrecedes(b.id.utf8)
+            }
         }
 
         /// A list nested in the trip is a checklist rather than a stop when it isn't an itinerary, or is of another
@@ -196,9 +201,11 @@ nonisolated enum TripCopy {
 
         // Breadth first from the root: each list once, whatever cycles the data holds.
         struct Node { var list: TripCopyList; var depth: Int; var zone: TimeZone; var excluded: String? }
-        let device = TimeZone(identifier: input.deviceZone) ?? .gmt
+        // Named zones only, the ones both platforms read alike ("EST" and "+05:00" don't).
+        func named(_ name: String?) -> TimeZone? { name.flatMap { BookingShape.isZone($0) ? TimeZone(identifier: $0) : nil } }
+        let device = named(input.deviceZone) ?? .gmt
         func zone(_ list: TripCopyList, _ inherited: TimeZone) -> TimeZone {
-            list.place?.zone.flatMap(TimeZone.init(identifier:)) ?? inherited
+            named(list.place?.zone) ?? inherited
         }
         var queue = [Node(list: root, depth: 1, zone: zone(root, device), excluded: nil)]
         var seen: Set<String> = [root.id]
@@ -229,20 +236,22 @@ nonisolated enum TripCopy {
         let shift = oldDays.min().map { newStart - $0 }
         func moved(_ day: String?) -> String? {
             guard let shift, let day else { return nil }
-            return TripTime.addingDays(shift, to: day)
+            // Nil past year 9999 or before 0: the platforms write those differently.
+            return TripTime.addingDays(shift, to: day).flatMap { TripTime.parseDay($0) == nil ? nil : $0 }
         }
         /// The same clock time in the zone, `shift` days on.
         func moved(_ instant: Int?, _ zone: TimeZone) -> Int? {
-            guard let shift, let instant, let day = TripTime.addingDays(shift, to: TripTime.localDate(epoch: instant, zone: zone)),
+            guard shift != nil, let instant, instant.magnitude <= maxTime,
+                  let day = moved(TripTime.localDate(epoch: instant, zone: zone)),
                   let next = TripTime.instant(day: day, minute: TripTime.minuteOfDay(epoch: instant, zone: zone), zone: zone)
             else { return nil }
             return TripTime.epoch(next)
         }
 
-        let references = queue.flatMap { $0.list.items ?? [] }.compactMap { squashed($0.bookingRef) }.filter { $0.count >= 5 }
+        let references = queue.flatMap { $0.list.items ?? [] }.compactMap { squashed($0.bookingRef) }.filter { $0.unicodeScalars.count >= 5 }
         func quotesAReference(_ text: String) -> Bool {
             let text = squashed(text) ?? ""
-            return references.contains { text.contains($0) }
+            return references.contains { text.range(of: $0, options: .literal) != nil }
         }
 
         var counts = TripCopyCounts()
@@ -284,8 +293,9 @@ nonisolated enum TripCopy {
                     leave("budgets", "notChosen")
                 }
             }
-            let items = (list.items ?? []).sorted {
-                ($0.day ?? "9999", $0.sortOrder ?? 0, $0.id) < ($1.day ?? "9999", $1.sortOrder ?? 0, $1.id)
+            let items = (list.items ?? []).sorted { a, b in
+                let x = (a.day ?? "9999", a.sortOrder ?? 0), y = (b.day ?? "9999", b.sortOrder ?? 0)
+                return x != y ? x < y : a.id.utf8.lexicographicallyPrecedes(b.id.utf8)
             }
             for item in items {
                 let kind = checklist ? "listItem" : item.day == nil ? "place" : "plan"
@@ -329,7 +339,7 @@ nonisolated enum TripCopy {
                     copy.day = moved(item.day)
                     copy.start = moved(item.start, node.zone)
                     copy.durationMinutes = item.durationMinutes
-                    if let start = copy.start, let from = item.start, let end = item.end {
+                    if let start = copy.start, let from = item.start, let end = item.end, end.magnitude <= maxTime {
                         let next = moved(end, node.zone) ?? start
                         // A clock change can turn a short plan inside out: then it keeps its length.
                         copy.end = next >= start ? next : start + (end - from)
@@ -369,9 +379,18 @@ nonisolated enum TripCopy {
         day.flatMap(TripTime.parseDay).map { TripTime.daysFromCivil($0.0, $0.1, $0.2) }
     }
 
-    /// Letters and digits, upper case, to find a reference however it was typed.
+    /// Letters and digits, upper case with no accents, to find a reference however it was typed.
     private static func squashed(_ text: String?) -> String? {
-        let kept = (text ?? "").uppercased().filter { $0.isLetter || $0.isNumber }
-        return kept.isEmpty ? nil : kept
+        var kept = String.UnicodeScalarView()
+        for scalar in (text ?? "").uppercased().decomposedStringWithCanonicalMapping.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                 .decimalNumber, .letterNumber, .otherNumber:
+                kept.append(scalar)
+            default:
+                continue
+            }
+        }
+        return kept.isEmpty ? nil : String(kept)
     }
 }

@@ -158,7 +158,10 @@ function formatter(zone: string): Intl.DateTimeFormat | null {
 /** An IANA name the runtime knows ("Area/Place", or "UTC"): no offsets or abbreviations. */
 function isZone(text: string): boolean {
   if (text === "UTC") return true;
-  return text.length <= 64 && /^[A-Z][A-Za-z0-9_+-]*(\/[A-Z][A-Za-z0-9_+-]*)+$/.test(text) && formatter(text) !== null;
+  if (text.length > 64 || !/^[A-Z][A-Za-z0-9_+-]*(\/[A-Z][A-Za-z0-9_+-]*)+$/.test(text)) return false;
+  // Intl reads "Europe/LONDON" as London; the apps' zone databases don't, so neither does this.
+  const found = formatter(text)?.resolvedOptions().timeZone;
+  return found !== undefined && (found === text || found.toLowerCase() !== text.toLowerCase());
 }
 
 function offset(at: number, zone: string): number {
@@ -179,7 +182,8 @@ function instant(local: number, zone: string): number {
 function minutesBetween(item: Item, start: number, endDay: number, end: number): number {
   const from = item.startDay * 1440 + start, to = endDay * 1440 + end;
   if (item.startZone === undefined || item.endZone === undefined) return to - from;
-  return (instant(to * 60, item.endZone) - instant(from * 60, item.startZone)) / 60;
+  // Whole minutes toward zero, as the apps' integers divide (old zones have offsets with seconds).
+  return Math.trunc((instant(to * 60, item.endZone) - instant(from * 60, item.startZone)) / 60);
 }
 
 /** The dates and times that can be believed; nothing with no usable start date. */
@@ -241,6 +245,7 @@ function isMultiDay(item: Item, transport: boolean, stay: boolean): boolean {
 /** The usable trips, best first: the right place, then the shortest, the earliest, the id. */
 function readTrips(value: unknown, itemPlaces: string[], problems: string[]): Trip[] {
   const read: Trip[] = [];
+  const seen = new Set<string>();
   let bad = false;
   for (const raw of Array.isArray(value) ? value.slice(0, MAX_TRIPS) : []) {
     const trip = record(raw);
@@ -249,6 +254,9 @@ function readTrips(value: unknown, itemPlaces: string[], problems: string[]): Tr
       bad = true;
       continue;
     }
+    // Each trip once, the first as given.
+    if (seen.has(trip.id)) continue;
+    seen.add(trip.id);
     const places = (Array.isArray(trip.places) ? trip.places : []).map(words).filter((p) => p !== "");
     const matches = places.some((place) => itemPlaces.some((item) => samePlace(item, place)));
     read.push({ id: trip.id, start, end, matches, hasPlaces: places.length > 0 });
@@ -256,8 +264,17 @@ function readTrips(value: unknown, itemPlaces: string[], problems: string[]): Tr
   if (bad) problems.push("badTrip");
   return read.sort((a, b) =>
     Number(b.matches) - Number(a.matches) || (a.end - a.start) - (b.end - b.start) || a.start - b.start ||
-    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    byCodePoint(a.id, b.id)
   );
+}
+
+/** The order the apps sort ids in; `<` compares UTF-16 units. */
+function byCodePoint(a: string, b: string): number {
+  const x = [...a], y = [...b];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (x[i] !== y[i]) return x[i].codePointAt(0)! - y[i].codePointAt(0)!;
+  }
+  return x.length - y.length;
 }
 
 const joins = (trips: Trip[]): ShapeChoice[] =>
@@ -270,7 +287,9 @@ function placeWords(places: unknown[]): string[] {
 /** Lower case with no accents, runs of anything but letters and digits as one space. */
 function words(text: unknown): string {
   if (typeof text !== "string") return "";
-  return text.slice(0, MAX_TITLE).normalize("NFD").toLowerCase()
+  return [...text].slice(0, MAX_TITLE).join("").normalize("NFD").toLowerCase()
+    // Only some languages' lower-casing writes a final sigma: one form, so the three agree.
+    .replaceAll("ς", "σ")
     .replace(/\p{M}/gu, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();

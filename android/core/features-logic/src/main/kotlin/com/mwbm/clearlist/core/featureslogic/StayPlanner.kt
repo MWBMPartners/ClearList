@@ -370,7 +370,7 @@ public object StayPlanner {
         val derived = input.bases.isEmpty() && bookedIds.any { it == null }
         if (derived) {
             val seen = points.map { it.at }.toMutableSet()
-            for (place in input.places.sortedBy { it.id }) {
+            for (place in input.places.sortedWith(compareBy(codePointOrder) { it.id })) {
                 val at = Coordinate.of(place.lat, place.lng)
                 if (!seen.add(at)) continue
                 val id = "near:${place.id}"
@@ -378,11 +378,11 @@ public object StayPlanner {
                 points.add(Point(id, place.id, at, null))
             }
         }
-        points.sortBy { it.id }
+        points.sortWith(compareBy(codePointOrder) { it.id })
 
         val ordered =
             input.places.sortedWith(
-                compareBy<StayPlace>({ it.fixedDay == null }, { -it.priority }, { -it.visitMinutes }, { it.id }),
+                compareBy<StayPlace>({ it.fixedDay == null }, { -it.priority }, { -it.visitMinutes }).thenBy(codePointOrder) { it.id },
             )
         val visits =
             ordered.map { place ->
@@ -779,7 +779,7 @@ public object StayPlanner {
                 totals[price.currency] = total.copy(minor = total.minor + price.minor, nights = total.nights + 1)
             }
 
-            val leftOut = result.leftOut.map { StayLeftOut(visits[it.first].id, it.second) }.sortedBy { it.id }
+            val leftOut = result.leftOut.map { StayLeftOut(visits[it.first].id, it.second) }.sortedWith(compareBy(codePointOrder) { it.id })
             val flags =
                 listOfNotNull(
                     "estimatedTimes".takeIf { result.travel.estimatedMinutes > 0 },
@@ -791,7 +791,11 @@ public object StayPlanner {
             return StayPlan(
                 score = result.score,
                 travel = result.travel,
-                missing = missing.map { StayPair(names[it.first], names[it.second]) }.sortedWith(compareBy({ it.from }, { it.to })),
+                missing =
+                    missing
+                        .map {
+                            StayPair(names[it.first], names[it.second])
+                        }.sortedWith(compareBy<StayPair, String>(codePointOrder) { it.from }.thenBy(codePointOrder) { it.to }),
                 transfers = result.transfers,
                 cost = StayCost(totals.values.toList(), unpriced),
                 stays = stays,

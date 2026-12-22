@@ -6601,7 +6601,8 @@
     "suggestions": [],
     "preselect": false
    }
-  }
+  },
+  {"name": "a second copy of an archived list does not open it", "input": {"type": "shopping", "title": "shopping", "today": "2027-01-10", "containers": [{"id": "a", "name": "shopping", "kind": "list", "editable": true, "archived": true}, {"id": "a", "name": "shopping", "kind": "list", "editable": true, "archived": false}]}, "expected": {"suggestions": [], "preselect": false}}
  ],
  "learning": [
   {
@@ -9499,7 +9500,8 @@
      "sender:notSure:shop 99"
     ]
    }
-  }
+  },
+  {"name": "a sender in capital Greek is learned under one spelling", "input": {"today": "2027-01-10", "ops": [{"op": "record", "type": "travel", "sender": "ΟΔΟΣ", "choice": {"calendar": false, "kind": "list", "id": "a"}, "day": "2027-01-01"}]}, "expected": {"keys": ["sender:travel:οδοσ", "type:travel"]}}
  ],
  "calendar": [
   {

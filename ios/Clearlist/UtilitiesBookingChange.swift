@@ -34,10 +34,10 @@ nonisolated struct CancelBy: Equatable, Sendable {
 
     /// Nil unless the date is real, the time (if any) is HH:MM and the zone is a named one.
     init?(_ text: String?) {
-        let parts = (text ?? "").split(separator: " ").map(String.init)
+        let parts = (text ?? "").unicodeScalars.split(separator: " ").map { String($0) }
         guard parts.count == 2 || parts.count == 3, TripTime.parseDay(parts[0]) != nil else { return nil }
         let zone = parts[parts.count - 1]
-        guard zone == "UTC" || zone.contains("/"), TimeZone(identifier: zone) != nil else { return nil }
+        guard BookingShape.isZone(zone) else { return nil }
         if parts.count == 3, Self.minute(parts[1]) == nil { return nil }
         date = parts[0]
         time = parts.count == 3 ? parts[1] : nil
@@ -48,6 +48,8 @@ nonisolated struct CancelBy: Equatable, Sendable {
 
     func mention(now: Int) -> Mention {
         let zone = TimeZone(identifier: zone) ?? .gmt
+        // A wrong clock can't overflow the arithmetic.
+        let now = min(max(now, -100_000_000_000), 100_000_000_000)
         let today = TripTime.localDate(epoch: now, zone: zone)
         let daysLeft = Self.days(today, date)
         var passed = daysLeft < 0
@@ -168,21 +170,38 @@ nonisolated enum BookingChange {
 
     // MARK: Matching
 
-    /// Letters and digits, upper case: "wt-71204" and "WT 71204" read the same.
+    /// Letters and digits, upper case: "wt-71204" and "WT 71204" read the same. A letter keeps its marks, which tell
+    /// "का" from "कि".
     static func key(_ text: String?) -> String? {
-        let kept = (text ?? "").uppercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
-        return kept.isEmpty ? nil : String(String.UnicodeScalarView(kept))
+        var kept = String.UnicodeScalarView()
+        var inWord = false
+        for scalar in (text ?? "").uppercased().precomposedStringWithCanonicalMapping.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                 .decimalNumber, .letterNumber, .otherNumber:
+                inWord = true
+            case .nonspacingMark, .spacingMark, .enclosingMark:
+                if !inWord { continue }
+            default:
+                inWord = false
+                continue
+            }
+            kept.append(scalar)
+        }
+        return kept.isEmpty ? nil : String(kept)
     }
 
     private static func match(_ old: BookingFacts, _ new: BookingFacts) -> (Bool, String) {
         if let a = old.type, let b = new.type, a != b, a != "other", b != "other" { return (false, "kindConflict") }
         let providers = key(old.provider).flatMap { a in key(new.provider).map { (a, $0) } }
-        if let (a, b) = providers, !a.contains(b), !b.contains(a) { return (false, "providerConflict") }
+        // Literal: one name holds the other character for character, as Kotlin reads it.
+        func holds(_ a: String, _ b: String) -> Bool { a.range(of: b, options: .literal) != nil }
+        if let (a, b) = providers, !holds(a, b), !holds(b, a) { return (false, "providerConflict") }
         let numbers = key(old.number).flatMap { a in key(new.number).map { (a, $0) } }
         let sameNumber = numbers.map { $0.0 == $0.1 } ?? false
-        let days = old.startDate.flatMap { a in new.startDate.map { (a, $0) } }
+        let days = filled(old.startDate).flatMap { a in filled(new.startDate).map { (a, $0) } }
         let sameDay = days.map { $0.0 == $0.1 } ?? false
-        let refs = [old.reference, new.reference].map { key($0).flatMap { $0.count >= minReference ? $0 : nil } }
+        let refs = [old.reference, new.reference].map { key($0).flatMap { $0.unicodeScalars.count >= minReference ? $0 : nil } }
         if let a = refs[0], let b = refs[1] {
             guard a == b else { return (false, "differentReference") }
             // One reference covers both legs of a return: another number on another day is the other leg.
@@ -191,7 +210,7 @@ nonisolated enum BookingChange {
             return (true, providers != nil || sameNumber || sameDay || samePlace ? "sameReference" : "uncorroborated")
         }
         if sameNumber, sameDay { return (true, "sameNumberAndDay") }
-        if key(old.title) != nil, key(old.title) == key(new.title), sameDay, old.startTime == new.startTime {
+        if key(old.title) != nil, key(old.title) == key(new.title), sameDay, filled(old.startTime) == filled(new.startTime) {
             return (true, "sameNameAndStart")
         }
         return (false, "noReference")
@@ -214,8 +233,15 @@ nonisolated enum BookingChange {
         }
     }
 
-    private static func start(_ f: BookingFacts) -> Moment { Moment(date: f.startDate, time: f.startTime, zone: f.startZone) }
-    private static func end(_ f: BookingFacts) -> Moment { Moment(date: f.endDate, time: f.endTime, zone: f.endZone) }
+    /// An empty field says nothing.
+    private static func filled(_ text: String?) -> String? { text?.isEmpty == false ? text : nil }
+
+    private static func start(_ f: BookingFacts) -> Moment {
+        Moment(date: filled(f.startDate), time: filled(f.startTime), zone: filled(f.startZone))
+    }
+    private static func end(_ f: BookingFacts) -> Moment {
+        Moment(date: filled(f.endDate), time: filled(f.endTime), zone: filled(f.endZone))
+    }
 
     private static func differences(_ old: BookingFacts, _ new: BookingFacts, _ said: BookingFacts?) -> [BookingFieldChange] {
         var changes: [BookingFieldChange] = []
@@ -226,6 +252,16 @@ nonisolated enum BookingChange {
         func text(_ field: String, _ read: (BookingFacts) -> String?, _ same: (String?) -> String?) {
             guard let value = read(new), same(value) != nil, same(value) != same(read(old)) else { return }
             add(field, read(old), value, asSaid: said.flatMap(read).map { same($0) == same(read(old)) })
+        }
+        /// A new cost needs its currency. An amount filed without one is still a value, not a blank to fill, unless it
+        /// is the same amount now naming its currency.
+        func cost() {
+            func read(_ f: BookingFacts) -> String? {
+                f.costMinor.map { minor in f.currency.flatMap { $0.isEmpty ? nil : "\(minor) \($0)" } ?? "\(minor)" }
+            }
+            guard let minor = new.costMinor, new.currency?.isEmpty == false, let value = read(new), value != read(old) else { return }
+            let was = old.currency?.isEmpty != false && old.costMinor == minor ? nil : read(old)
+            add("cost", was, value, asSaid: said.flatMap(read).map { $0 == read(old) })
         }
         func moment(_ field: String, _ read: (BookingFacts) -> Moment) {
             let was = read(old), printed = read(new)
@@ -240,7 +276,7 @@ nonisolated enum BookingChange {
         moment("start", start)
         moment("end", end)
         text("place", { $0.place }, key)
-        text("cost", { f in f.costMinor.flatMap { minor in f.currency.map { "\(minor) \($0)" } } }, { $0 })
+        cost()
         text("cancelBy", { CancelBy($0.cancelBy)?.text }, { $0 })
         return changes
     }

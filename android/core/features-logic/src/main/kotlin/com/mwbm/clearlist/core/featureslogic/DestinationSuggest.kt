@@ -103,14 +103,15 @@ public object DestinationSuggest {
     /** The containers that may be suggested: editable, not archived (nor in an archived group), each id once. */
     public fun eligible(containers: List<DestinationContainer>): List<DestinationContainer> {
         val archived = containers.filter { it.kind == "group" && it.archived }.map { it.id }.toSet()
+        // An id that reads as closed anywhere is closed: a second copy of it can't open it again.
+        val shut =
+            containers
+                .filter { !it.editable || it.archived || (it.groupId != null && it.groupId in archived) }
+                .map { it.id }
+                .toSet()
         val seen = mutableSetOf<String>()
         return containers.take(MAX_CONTAINERS).filter {
-            it.editable &&
-                !it.archived &&
-                it.id.isNotEmpty() &&
-                it.kind in KINDS &&
-                !(it.groupId != null && it.groupId in archived) &&
-                seen.add(it.id)
+            it.id !in shut && it.id.isNotEmpty() && it.kind in KINDS && seen.add(it.id)
         }
     }
 
@@ -163,7 +164,7 @@ public object DestinationSuggest {
                 .filter { it.kind == "list" && it.lastUsed != null }
                 .sortedWith { a, b ->
                     val used = b.lastUsed!!.compareTo(a.lastUsed!!)
-                    if (used != 0) used else compareCodePoints(a.id, b.id)
+                    if (used != 0) used else codePointOrder.compare(a.id, b.id)
                 }.take(MAX_SUGGESTIONS)
                 .forEach { offer("recent", "list", it.id) }
         }
@@ -314,8 +315,8 @@ public object DestinationSuggest {
                 a.words != b.words -> b.words.compareTo(a.words)
                 a.rank != b.rank -> b.rank.compareTo(a.rank)
                 usedA != usedB -> usedB.compareTo(usedA)
-                a.name != b.name -> compareCodePoints(a.name, b.name)
-                else -> compareCodePoints(a.container.id, b.container.id)
+                a.name != b.name -> codePointOrder.compare(a.name, b.name)
+                else -> codePointOrder.compare(a.container.id, b.container.id)
             }
         }
     }
@@ -347,19 +348,4 @@ public object DestinationSuggest {
     }
 
     private fun codePoints(text: String): Int = text.codePointCount(0, text.length)
-
-    /** Code point order, the same on both platforms. */
-    private fun compareCodePoints(
-        a: String,
-        b: String,
-    ): Int {
-        var i = 0
-        while (i < a.length && i < b.length) {
-            val x = a.codePointAt(i)
-            val y = b.codePointAt(i)
-            if (x != y) return x.compareTo(y)
-            i += Character.charCount(x)
-        }
-        return a.length.compareTo(b.length)
-    }
 }

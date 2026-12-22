@@ -74,3 +74,13 @@ val commandVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistT
 tasks.withType<Test>().configureEach {
     inputs.file(commandVectors).withPropertyName("nativeCommandVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// ParityRunTest answers ios/scripts/parity/run.sh's inputs only when these name its directories; else it does nothing.
+listOf("parity.in", "parity.out").forEach { name ->
+    System.getProperty(name)?.let { path ->
+        tasks.withType<Test>().configureEach {
+            systemProperty(name, path)
+            outputs.upToDateWhen { false }
+        }
+    }
+}

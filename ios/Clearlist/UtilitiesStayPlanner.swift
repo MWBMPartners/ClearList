@@ -363,7 +363,7 @@ nonisolated private struct Search {
         let derived = inputBases.isEmpty && bookedIds.contains(nil)
         if derived {
             var seen: [Coordinate] = points.map(\.point)
-            for place in input.places.sorted(by: { $0.id < $1.id }) {
+            for place in input.places.sorted(by: { $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }) {
                 let coordinate = Coordinate(place.lat, place.lng)
                 if seen.contains(coordinate) { continue }
                 seen.append(coordinate)
@@ -372,13 +372,13 @@ nonisolated private struct Search {
                 points.append(Point(id: id, key: place.id, point: coordinate, price: nil))
             }
         }
-        points.sort { $0.id < $1.id }
+        points.sort { $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
 
         let ordered = input.places.sorted { a, b in
             if (a.fixedDay == nil) != (b.fixedDay == nil) { return a.fixedDay != nil }
             if a.priority != b.priority { return a.priority > b.priority }
             if a.visitMinutes != b.visitMinutes { return a.visitMinutes > b.visitMinutes }
-            return a.id < b.id
+            return a.id.utf8.lexicographicallyPrecedes(b.id.utf8)
         }
         let visits = ordered.map { place in
             Visit(id: place.id, minutes: place.visitMinutes, priority: place.priority,
@@ -677,14 +677,16 @@ nonisolated private struct Search {
             totals[price.currency] = total
         }
 
-        let leftOut = result.leftOut.map { StayLeftOut(id: visits[$0.visit].id, reason: $0.reason) }.sorted { $0.id < $1.id }
+        let leftOut = result.leftOut.map { StayLeftOut(id: visits[$0.visit].id, reason: $0.reason) }.sorted { $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
         var flags: [String] = []
         if result.travel.estimatedMinutes > 0 { flags.append("estimatedTimes") }
         if result.travel.unknownLegs > 0 { flags.append("unknownTimes") }
         if !leftOut.isEmpty { flags.append("placesLeftOut") }
         if unpriced > 0 { flags.append("unpricedNights") }
         if totals.count > 1 { flags.append("mixedCurrencies") }
-        missing.sort { $0.from != $1.from ? $0.from < $1.from : $0.to < $1.to }
+        missing.sort { a, b in
+            a.from != b.from ? a.from.utf8.lexicographicallyPrecedes(b.from.utf8) : a.to.utf8.lexicographicallyPrecedes(b.to.utf8)
+        }
         return StayPlan(
             score: result.score, travel: result.travel, missing: missing,
             transfers: result.transfers,
