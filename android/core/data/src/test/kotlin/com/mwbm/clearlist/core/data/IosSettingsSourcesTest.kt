@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.data.ask.AskAppliedLedger
 import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyFlag
 import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
@@ -70,6 +69,9 @@ class IosSettingsSourcesTest {
             CookAlert.PREFIX to "CookAlert.PREFIX (alarm id, notification tag)",
             // ServicesCookingEngine.swift: an in-app notification's name, not a setting; Android's is a flow.
             "clearlist.cooking.projectChanged" to "SharedListSyncEngine.listRowChanges",
+            // Choosing where an item is saved (V2 phase 4): the choices not finished yet and what the person usually chooses.
+            "clearlist.inbox.choices." to "InboxChoiceJournal, per account",
+            "clearlist.inbox.learning." to "InboxLearningStore, per account",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
@@ -106,6 +108,8 @@ class IosSettingsSourcesTest {
             // ServicesInboxNotify.swift:119-120: the tap handoff through UserDefaults; Android routes the push's extras to the shell (A-05).
             "clearlist.openInbox" to "inbox push tap handoff (ShellViewModel request)",
             "clearlist.openInboxImportID" to "inbox push tap handoff (ShellViewModel request)",
+            // UtilitiesInboxUITestSeed.swift (v2/inbox-ios): rows for iOS's UI tests; Android's screen tests stand in a host.
+            "clearlist.uiTestSeedDestinations" to "iOS UI test seed",
             // ServicesListAlerts.swift:135-137 (P1-L7, S2-22): the APNs token a forced sign-out left with the old account, kept to
             // be re-keyed. Android's FCM token is re-registered by the push service on every sign-in, so it keeps no such note.
             "clearlist.listAlerts.tokenLeftBehind" to "APNs token left behind by a forced sign-out",
@@ -232,15 +236,16 @@ class IosSettingsSourcesTest {
     private val projectKeys: Set<String>
         get() = setOf(AppSetting.V2_PROJECT_SUGGESTIONS_HIDDEN.key, AppSetting.V2_PROJECT_RESTORE_DISMISSED.key)
 
-    /** Ask ClearList's key, in `ios/` once v2/ask-ios is merged. */
-    private val askKeys: Set<String>
-        get() = setOf(AskAppliedLedger.KEY_PREFIX)
-
     /**
      * Settings Android keeps that iOS has no key for: iOS opens a group by writing the group's id to `clearlist.openListID`, where
      * Android's group page is its own route (docs/widgets/DESIGN.md W21), so `clearlist://group` leaves its request here; the inbox's push-tap request is ShellViewModel's, so `clearlist://inbox` leaves its own flag.
      */
-    private val androidOnly: Set<String> = setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + askKeys
+    private val androidOnly: Set<String> =
+        setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + inboxChoiceKeys
+
+    /** iOS's choice journal and learner (ServicesInboxDestinationAPI.swift), in `ios/` once v2/inbox-ios is merged. */
+    private val inboxChoiceKeys: Set<String>
+        get() = setOf("clearlist.inbox.choices.", "clearlist.inbox.learning.", "clearlist.uiTestSeedDestinations")
 
     /** Every `"clearlist.…` literal: a whole key, or the fixed start of one built with `\(…)`. */
     private val iosKeys: Set<String> by lazy {
