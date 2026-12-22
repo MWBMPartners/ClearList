@@ -117,6 +117,7 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
@@ -141,14 +142,14 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.CaptureOrigin
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /** What the sheet's controls do: the view model's writes. */
 @Immutable
@@ -426,7 +427,7 @@ private fun ItemDetailContent(
         }
         // ClearList V2's details, the same for every item (A12); the app fills the capture slot only while V2 is on.
         if (LocalSmartCapture.current != null) {
-            val link = stringResource(R.string.details_link)
+            val link = stringResource(DesignR.string.details_link)
             val price = stringResource(R.string.details_price_name)
             val notes = stringResource(R.string.details_notes_name)
             ItemFactsSection(

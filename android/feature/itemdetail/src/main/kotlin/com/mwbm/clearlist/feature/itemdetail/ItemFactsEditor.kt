@@ -41,22 +41,25 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.PillChip
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.detailRole
+import com.mwbm.clearlist.core.designsystem.component.detailStatus
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /** Test tags of the detail editor. */
 internal object DetailEditorTags {
@@ -99,8 +102,8 @@ internal fun DetailEditor(
     // The kind follows what is typed until the person picks one.
     var picked by remember { mutableStateOf(!adding) }
     var refused by remember { mutableStateOf(false) }
-    val yes = stringResource(R.string.details_yes)
-    val no = stringResource(R.string.details_no)
+    val yes = stringResource(DesignR.string.details_yes)
+    val no = stringResource(DesignR.string.details_no)
     val currency = draft.currency
 
     fun update(next: DetailDraft) {
@@ -157,7 +160,7 @@ internal fun DetailEditor(
                     "flag" -> Chips(listOf(true, false), state.flag, accent, { if (it) yes else no }) { update(state.copy(flag = it)) }
                     "date" -> DateValue(state.day, accent, locale) { update(state.copy(day = it)) }
                     "status" ->
-                        Chips(ItemFacts.Status.entries, state.status, accent, { stringResource(statusName(it)) }) {
+                        Chips(ItemFacts.Status.entries, state.status, accent, { stringResource(detailStatus(it)) }) {
                             update(state.copy(status = it))
                         }
                     else ->
@@ -179,7 +182,7 @@ internal fun DetailEditor(
                 }
                 // A date's role decides whether it can remind: a date field has none.
                 if (shownKind == "date" && (adding || draft.part.startsWith("dates:"))) {
-                    Chips(DATE_ROLES, state.role, accent, { stringResource(roleName(it)) }) { update(state.copy(role = it)) }
+                    Chips(DATE_ROLES, state.role, accent, { stringResource(detailRole(it)) }) { update(state.copy(role = it)) }
                 }
                 if (refused) {
                     BasicText(stringResource(R.string.details_invalid), style = AppFont.app(15f).copy(color = tokens.system.red))

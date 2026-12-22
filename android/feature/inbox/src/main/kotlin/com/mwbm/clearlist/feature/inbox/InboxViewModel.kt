@@ -193,6 +193,10 @@ public class InboxViewModel
 
                 override suspend fun learnedPlaces() = store.places()
 
+                override suspend fun detailTarget(item: UUID) = store.detailTarget(item)
+
+                override fun codeLinks() = store.codeLinks()
+
                 override fun dismissLearned() = store.dismissLearned()
 
                 override fun isClaimedHere(action: InboxActionRow) = store.isClaimedHere(action)

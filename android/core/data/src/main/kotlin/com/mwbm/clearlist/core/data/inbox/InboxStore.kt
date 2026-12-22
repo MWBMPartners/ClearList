@@ -131,6 +131,8 @@ public data class InboxRow(
     val actions: List<InboxActionRow> = emptyList(),
     /** What `inbox_state_v2` said about the item (API_CONTRACT §15.1). */
     val details: JsonElement? = null,
+    /** Where the capture was started (§19.4): puts that list first, and never gives access. */
+    val originId: String? = null,
 ) {
     val isLocalOnly: Boolean get() = importId == null
 
@@ -232,6 +234,9 @@ public sealed interface InboxChoiceProblem {
 
     public data object Stale : InboxChoiceProblem
 
+    /** The item no longer holds what the person was shown (§19.6). */
+    public data object StaleDetails : InboxChoiceProblem
+
     public data class Failed(
         val error: InboxApiError,
     ) : InboxChoiceProblem
@@ -298,6 +303,7 @@ public class InboxStore(
 
     init {
         applier.bookingStamp = ::bookingStamp
+        applier.codeLinks = { outbox()?.codeLinks(scopeProvider()).orEmpty() }
     }
 
     // MARK: Lifecycle
@@ -575,7 +581,12 @@ public class InboxStore(
         actions[action.id] = action
         reply.import?.let {
             val held = imports[it.id]
-            imports[it.id] = it.copy(details = it.details ?: held?.details, booking = it.booking ?: held?.booking)
+            imports[it.id] =
+                it.copy(
+                    details = it.details ?: held?.details,
+                    booking = it.booking ?: held?.booking,
+                    origin = it.origin ?: held?.origin,
+                )
         }
         reply.unresolved?.let { serverUnresolved = it }
     }
@@ -692,7 +703,7 @@ public class InboxStore(
             val kind = destination.kind
             var picked = inGroup
             // The device's own targets are checked first, so nothing is claimed for one that can't take the item.
-            if (kind != null && kind != "newTrip") {
+            if (kind != null && kind != "newTrip" && kind != "item") {
                 val places = applier.places(account)
                 val target = places.target(destination, inGroup)
                 if (target is InboxPlaces.Target.Unavailable) return refused(InboxChoiceProblem.AskedAgain(target.reason))
@@ -749,7 +760,7 @@ public class InboxStore(
                 is InboxApplyOutcome.Applied -> if (outcome.created > 0) noteFiled(id)
                 else -> Unit
             }
-            if (!destination.calendar) learn(row, destination, account)
+            if (!destination.calendar && !row.kind.startsWith("item.")) learn(row, destination, account)
         }
         val drafts = if (destination.calendar) calendarDrafts(actions[id] ?: row) else emptyList()
         return finishChoice(account, InboxChoiceOutcome.Done(drafts))
@@ -1023,6 +1034,7 @@ public class InboxStore(
             InboxApiError.Hint.NOT_CHOSEN,
             InboxApiError.Hint.NOT_FOUND,
             -> InboxChoiceProblem.Stale
+            InboxApiError.Hint.STALE_DETAILS -> InboxChoiceProblem.StaleDetails
             else -> InboxChoiceProblem.Failed(error)
         }
 
@@ -1163,6 +1175,12 @@ public class InboxStore(
 
     private fun today(): Int = CivilDate.day(TripTime.localDate(clock(), zone())) ?: 0
 
+    /** The item `item.set_details` is for, as it is here now; null when it has gone. */
+    public suspend fun detailTarget(item: UUID): InboxDetailTarget? =
+        applier.locate(item, scopeProvider())?.let { (list, found) -> InboxDetailTarget(found.name, found.factsJson, applier.canAdd(list)) }
+
+    public fun codeLinks(): List<String> = outbox()?.codeLinks(scopeProvider()).orEmpty()
+
     /** The places usually chosen, the most recently used first. */
     public fun learnedRules(): List<DestinationRule> = DestinationLearning.rules(learningStore().state, today())
 
@@ -1260,6 +1278,7 @@ public class InboxStore(
                     original = row.original as? JsonObject,
                     actions = live[row.id].orEmpty(),
                     details = row.details,
+                    originId = (row.origin as? JsonObject)?.get("id").text()?.lowercase(),
                 )
         }
         val known = itemsByImport.values.mapTo(HashSet()) { it.id }

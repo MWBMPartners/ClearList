@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,18 +25,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.detailDate
+import com.mwbm.clearlist.core.designsystem.component.detailHowFar
+import com.mwbm.clearlist.core.designsystem.component.detailMark
+import com.mwbm.clearlist.core.designsystem.component.detailRole
+import com.mwbm.clearlist.core.designsystem.component.detailStatus
+import com.mwbm.clearlist.core.designsystem.component.detailValue
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.EventPlaceLink
@@ -45,14 +49,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.platform.openLink
-import java.math.BigDecimal
-import java.text.NumberFormat
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.time.temporal.ChronoUnit
-import java.util.Currency
 import java.util.Locale
 
 /** Test tags of the Details section. */
@@ -114,7 +111,7 @@ internal fun ItemFactsSection(
         Column(Modifier.fillMaxWidth().styledCard().padding(vertical = 4.dp)) {
             if (newer) {
                 BasicText(
-                    stringResource(R.string.details_newer),
+                    stringResource(DesignR.string.details_newer_version),
                     Modifier.fillMaxWidth().padding(16.dp),
                     style = AppFont.app(15f).copy(color = colors.textSecondary),
                 )
@@ -181,15 +178,6 @@ private fun basisOf(
     return basis != ItemFacts.Basis.YOU
 }
 
-/** The mark on a value the person didn't set: never by colour alone. */
-private fun mark(basis: ItemFacts.Basis?): Int? =
-    when (basis) {
-        ItemFacts.Basis.YOU -> null
-        ItemFacts.Basis.PRINTED, ItemFacts.Basis.CHECKED -> R.string.details_mark_read
-        ItemFacts.Basis.SEEN -> R.string.details_mark_seen
-        ItemFacts.Basis.GUESSED, null -> R.string.details_mark_guess
-    }
-
 @Composable
 private fun line(
     part: String,
@@ -199,35 +187,35 @@ private fun line(
 ): Line? {
     val id = part.substringAfter(':')
     return when (part.substringBefore(':')) {
-        "type" -> Line(part, stringResource(R.string.details_type), facts.type.orEmpty())
-        "summary" -> Line(part, stringResource(R.string.details_summary), facts.summary.orEmpty())
+        "type" -> Line(part, stringResource(DesignR.string.details_type), facts.type.orEmpty())
+        "summary" -> Line(part, stringResource(DesignR.string.details_summary), facts.summary.orEmpty())
         "status" ->
             facts.status?.let {
-                Line(part, stringResource(R.string.details_status), stringResource(statusName(it.value)), mark = mark(it.basis))
+                Line(part, stringResource(DesignR.string.details_status), stringResource(detailStatus(it.value)), mark = detailMark(it.basis))
             }
         "fields" -> facts.fields.firstOrNull { it.id == id }?.let { fieldLine(part, it, locale, today) }
         "dates" ->
             facts.dates.firstOrNull { it.id == id }?.let {
                 Line(
                     part,
-                    stringResource(roleName(it.role)),
-                    dateText(it.date, locale),
-                    note = howFar(it.date, today),
-                    mark = mark(it.basis),
+                    stringResource(detailRole(it.role)),
+                    detailDate(it.date, locale),
+                    note = detailHowFar(it.date, today),
+                    mark = detailMark(it.basis),
                 )
             }
         "places" ->
             facts.places.firstOrNull { it.id == id }?.let { place ->
                 val words = listOfNotNull(place.name, place.address).joinToString(", ")
                 val label =
-                    if (place.role == ItemFacts.PlaceRole.TAKEN) R.string.details_place_taken else R.string.details_place
+                    if (place.role == ItemFacts.PlaceRole.TAKEN) DesignR.string.details_place_taken else DesignR.string.details_place
                 val target =
                     if (place.lat != null && place.lon != null) "${place.lat},${place.lon}" else words
                 Line(
                     part,
                     stringResource(label),
                     words.ifEmpty { target },
-                    mark = mark(place.basis),
+                    mark = detailMark(place.basis),
                     open = R.string.details_open_map to { context -> context.openMap(target) },
                 )
             }
@@ -235,9 +223,9 @@ private fun line(
             facts.links.firstOrNull { it.id == id }?.let { link ->
                 Line(
                     part,
-                    stringResource(R.string.details_link),
+                    stringResource(DesignR.string.details_link),
                     ItemFacts.host(link.url) ?: link.url,
-                    note = if (link.from == ItemFacts.LinkOrigin.CODE) stringResource(R.string.details_mark_code) else null,
+                    note = if (link.from == ItemFacts.LinkOrigin.CODE) stringResource(DesignR.string.details_mark_code) else null,
                     open = R.string.details_open_link to { context -> context.openAddress(link.url) },
                 )
             }
@@ -252,30 +240,15 @@ private fun fieldLine(
     locale: Locale,
     today: LocalDate,
 ): Line {
-    val line = Line(part, field.label, "", mark = mark(field.basis))
+    // A kind of value from another version: its own words, which can't be edited.
+    val line = Line(part, field.label, detailValue(field, locale), mark = detailMark(field.basis), editable = field.value != null)
     return when (val value = field.value) {
-        is ItemFacts.Value.Text -> line.copy(value = value.text)
-        is ItemFacts.Value.Choice -> line.copy(value = value.text)
         is ItemFacts.Value.Place ->
-            line.copy(value = value.text, open = R.string.details_open_map to { context -> context.openMap(value.text) })
-        is ItemFacts.Value.Number -> line.copy(value = listOfNotNull(numberText(value.number, locale), value.unit).joinToString(" "))
-        is ItemFacts.Value.Money -> {
-            val amount = moneyText(value.minor, value.currency, locale)
-            line.copy(value = value.per?.let { stringResource(R.string.details_per, amount, it) } ?: amount)
-        }
-        is ItemFacts.Value.Flag ->
-            line.copy(
-                value = stringResource(if (value.flag) R.string.details_yes else R.string.details_no),
-                symbol = if (value.flag) "checkmark.circle.fill" else "xmark.circle",
-            )
-        is ItemFacts.Value.Date -> line.copy(value = dateText(value.date, locale), note = howFar(value.date, today))
-        is ItemFacts.Value.Link ->
-            line.copy(
-                value = ItemFacts.host(value.url) ?: value.url,
-                open = R.string.details_open_link to { context -> context.openAddress(value.url) },
-            )
-        // A kind of value from another version: its own words, which can't be edited.
-        null -> line.copy(value = field.said.orEmpty(), editable = false)
+            line.copy(open = R.string.details_open_map to { context -> context.openMap(value.text) })
+        is ItemFacts.Value.Flag -> line.copy(symbol = if (value.flag) "checkmark.circle.fill" else "xmark.circle")
+        is ItemFacts.Value.Date -> line.copy(note = detailHowFar(value.date, today))
+        is ItemFacts.Value.Link -> line.copy(open = R.string.details_open_link to { context -> context.openAddress(value.url) })
+        else -> line
     }
 }
 
@@ -352,116 +325,6 @@ private fun Action(
     ) {
         Symbol(symbol, 15f, accent)
         BasicText(words, style = AppFont.app(16f).copy(color = accent))
-    }
-}
-
-internal fun statusName(status: ItemFacts.Status): Int =
-    when (status) {
-        ItemFacts.Status.SAVED -> R.string.details_status_saved
-        ItemFacts.Status.TODO -> R.string.details_status_todo
-        ItemFacts.Status.CONFIRMED -> R.string.details_status_confirmed
-        ItemFacts.Status.DONE -> R.string.details_status_done
-        ItemFacts.Status.CANCELLED -> R.string.details_status_cancelled
-    }
-
-internal fun roleName(role: ItemFacts.DateRole?): Int =
-    when (role) {
-        ItemFacts.DateRole.STARTS -> R.string.details_role_starts
-        ItemFacts.DateRole.ENDS -> R.string.details_role_ends
-        ItemFacts.DateRole.BOOK_BY -> R.string.details_role_book_by
-        ItemFacts.DateRole.CANCEL_BY -> R.string.details_role_cancel_by
-        ItemFacts.DateRole.EXPIRES -> R.string.details_role_expires
-        ItemFacts.DateRole.DELIVERY -> R.string.details_role_delivery
-        ItemFacts.DateRole.RENEWS -> R.string.details_role_renews
-        ItemFacts.DateRole.SERVICE_DUE -> R.string.details_role_service_due
-        ItemFacts.DateRole.ISSUED -> R.string.details_role_issued
-        ItemFacts.DateRole.MADE -> R.string.details_role_made
-        ItemFacts.DateRole.PAST -> R.string.details_role_past
-        ItemFacts.DateRole.UNKNOWN, null -> R.string.details_role_date
-    }
-
-private fun moneyText(
-    minor: Long,
-    currency: String,
-    locale: Locale,
-): String {
-    val digits = MinorUnits.exponent(currency)
-    val amount = BigDecimal.valueOf(minor).movePointLeft(digits)
-    val known = runCatching { Currency.getInstance(currency) }.getOrNull() ?: return "${amount.toPlainString()} $currency"
-    return NumberFormat
-        .getCurrencyInstance(locale)
-        .apply {
-            this.currency = known
-            minimumFractionDigits = digits
-            maximumFractionDigits = digits
-        }.format(amount)
-}
-
-private fun numberText(
-    number: String,
-    locale: Locale,
-): String =
-    number.toBigDecimalOrNull()?.let {
-        NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = MAX_DECIMALS }.format(it)
-    } ?: number
-
-private const val MAX_DECIMALS = 6
-
-/** As exact as it was written: a time, a day, a day with no year, a month or a year. */
-private fun momentText(
-    moment: ItemFacts.Moment,
-    locale: Locale,
-): String {
-    val year = moment.year
-    val month = moment.month
-    val day = moment.day
-    val minute = moment.minute
-
-    fun pattern(skeleton: String) = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
-    return when {
-        month == null -> year?.toString().orEmpty()
-        day == null -> pattern("MMMMy").format(LocalDate.of(year ?: LEAP_YEAR, month, 1))
-        year == null -> pattern("dMMMM").format(LocalDate.of(LEAP_YEAR, month, day))
-        minute == null -> DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(LocalDate.of(year, month, day))
-        else ->
-            DateTimeFormatter
-                .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                .withLocale(locale)
-                .format(LocalDateTime.of(year, month, day, minute / MINUTES, minute % MINUTES))
-    }
-}
-
-private const val LEAP_YEAR = 2000
-private const val MINUTES = 60
-
-@Composable
-private fun dateText(
-    date: ItemFacts.When,
-    locale: Locale,
-): String {
-    val shown = ItemFacts.shown(date) ?: return date.start
-    val start = momentText(shown.start, locale)
-    val range = shown.end?.let { stringResource(R.string.details_range, start, momentText(it, locale)) } ?: start
-    return listOfNotNull(range, shown.zone).joinToString(" · ")
-}
-
-/** "In 3 days", for a date whose day is known. */
-@Composable
-private fun howFar(
-    date: ItemFacts.When,
-    today: LocalDate,
-): String? {
-    val first = date.first ?: return null
-    val year = first.year ?: return null
-    val month = first.month ?: return null
-    val day = first.day ?: return null
-    val days = ChronoUnit.DAYS.between(today, LocalDate.of(year, month, day)).toInt()
-    return when {
-        days == 0 -> stringResource(R.string.details_today)
-        days == 1 -> stringResource(R.string.details_tomorrow)
-        days == -1 -> stringResource(R.string.details_yesterday)
-        days > 0 -> pluralStringResource(R.plurals.details_in_days, days, days)
-        else -> pluralStringResource(R.plurals.details_days_ago, -days, -days)
     }
 }
 
