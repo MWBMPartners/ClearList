@@ -19,6 +19,8 @@ struct FilingRuleSections: View {
     @State private var places: [DestinationContainer] = []
     @State private var adding = false
     @State private var confirmsReset = false
+    /// For each list, the words it is also found by, and the items they came from.
+    @State private var found: [(id: String, name: String, words: [String], items: Set<String>)] = []
 
     private func name(_ destination: Destination) -> String {
         InboxDestinationText.title(destination, name: places.first { $0.id == destination.id }?.name)
@@ -54,6 +56,33 @@ struct FilingRuleSections: View {
             }
             .styledRow()
         }
+        if !found.isEmpty {
+            Section {
+                ForEach(found, id: \.id) { list in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: list.name).appFont(size: 17, weight: .semibold)
+                            Text("Things kept under \(list.words.formatted(.list(type: .and)))").sectionNote()
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("filing-words-of-\(list.id)")
+                        Spacer()
+                        Button(role: .destructive) { change { $0.forgetWords(of: list.items) } } label: {
+                            Image(systemName: "trash").frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Forget what \(list.name) is found by")
+                        .accessibilityIdentifier("filing-forget-words-\(list.id)")
+                    }
+                }
+            } header: {
+                StyleSectionTitle(title: "What Lists Are Found By")
+            } footer: {
+                Text("From things you saved there yourself. They only put a list higher in the suggestions.").sectionNote()
+            }
+            .styledRow()
+        }
         Section {
             ForEach(memory.rules) { stored in
                 HStack {
@@ -76,7 +105,7 @@ struct FilingRuleSections: View {
             }
             Button { adding = true } label: { Label("Add a Rule…", systemImage: "plus").frame(minHeight: 44) }
                 .accessibilityIdentifier("filing-add")
-            if !memory.rules.isEmpty || !memory.meaning.entries.isEmpty {
+            if !memory.rules.isEmpty || !memory.meaning.entries.isEmpty || !memory.chosen.isEmpty {
                 Button("Reset Rules and What Was Learned", role: .destructive) { confirmsReset = true }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("filing-reset")
@@ -105,6 +134,17 @@ struct FilingRuleSections: View {
         let kept = InboxKeptList.id(for: loaded.scope).uuidString.lowercased()
         places = DestinationSuggest.eligible(loaded.containers).filter { $0.id != kept }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        found = loaded.lists.compactMap { list in
+            let id = list.id.uuidString.lowercased()
+            guard id != kept else { return nil }
+            var words: Set<String> = [], items: Set<String> = []
+            for item in list.items where !item.isDeleted {
+                for key in [item.id, item.sameItemID].compactMap({ $0?.uuidString.lowercased() }) {
+                    if let under = memory.belongs?[key] { words.formUnion(under); items.insert(key) }
+                }
+            }
+            return words.isEmpty ? nil : (id, list.name, words.sorted(), items)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private func change(_ body: (inout FilingMemory) -> Void) {

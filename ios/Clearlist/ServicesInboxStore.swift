@@ -741,13 +741,15 @@ final class InboxStore {
     var filingMemory: FilingMemoryStore { FilingMemoryStore(defaults: applier.defaults, scope: scopeProvider()) }
 
     /// A thing of any kind the person placed themselves: what it means and where it went. "Kept for later" says
-    /// nothing about where things go.
+    /// nothing about where things go; what the item would be kept under is held for when they move it to a list.
     private func learnItem(_ action: InboxActionRow, _ choice: Destination, scope account: String) {
         let journal = InboxChoiceJournal(defaults: applier.defaults, scope: account)
-        guard choice.kind != "keep", journal.entry(action.id)?.learned != true,
-              let (item, meaning) = Self.meaning(of: action) else { return }
-        FilingMemoryStore(defaults: applier.defaults, scope: account).change {
-            $0.record(meaning, account: account, item: item, choice: choice, today: InboxLearningStore.today())
+        guard journal.entry(action.id)?.learned != true, let (item, meaning) = Self.meaning(of: action) else { return }
+        let belongs = importRow(action.importID)?.subject(of: action)?["belongs"]?.array?.compactMap(\.string) ?? []
+        let store = FilingMemoryStore(defaults: applier.defaults, scope: account)
+        guard choice.kind != "keep" else { return store.change { $0.hold(item, belongs: belongs) } }
+        store.change {
+            $0.record(meaning, account: account, item: item, choice: choice, today: InboxLearningStore.today(), belongs: belongs)
         }
         journal.update(action.id) { $0.learned = true }
     }

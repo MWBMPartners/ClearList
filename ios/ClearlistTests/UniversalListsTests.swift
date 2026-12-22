@@ -107,6 +107,38 @@ private let tile = #"{"v":1,"type":"tile","concepts":["bathroom","flooring"],"fi
         #expect(row.sameItemID == nil && row.estimatedPrice == 30 && row.details.type == "tile")
     }
 
+    @Test func twoFilingsBringAPlayfullyNamedListFirstForAThirdThingAndResetForgets() throws {
+        let phone = try InboxPhone()
+        let quacks = list("Quacks", on: phone)
+        _ = list("Odds and Ends", on: phone)
+        _ = list("Saturday", on: phone)
+        var memory = FilingMemory()
+        for name in ["Physio", "Optician"] {
+            let saved = item(name, in: quacks, on: phone)
+            memory.record(CaptureMeaning(title: name, type: name, concepts: [], evidence: "printed"), account: phone.account,
+                          item: saved.id, choice: Destination(calendar: false, kind: "list", id: quacks.id.uuidString.lowercased()),
+                          today: 100, belongs: ["health"])
+        }
+        try phone.context.save()
+        let payload = try JSONDecoder().decode(InboxJSON.self, from: Data(#"{"title":"Flu jab","item_id":"\#(UUID().uuidString.lowercased())"}"#.utf8))
+        let action = InboxActionRow(id: UUID(), importID: UUID(), kind: "item.save", payload: payload, state: "proposed", version: 1)
+        let places = InboxPlaces.load(phone.context, scope: phone.account, canAdd: { _ in true })
+        func choice(_ memory: FilingMemory) -> InboxChoiceModel {
+            InboxChoiceModel.makeItem(action: action, places: places, origin: nil, belongs: ["health"],
+                                      learning: DestinationLearningState(), memory: memory)
+        }
+        let learned = choice(memory)
+        #expect(learned.suggestions.first?.id == quacks.id.uuidString.lowercased())
+        #expect(!learned.preselect)
+        #expect(!choice(FilingMemory()).suggestions.contains { $0.id == quacks.id.uuidString.lowercased() })
+
+        // Data stored before there were such words still reads.
+        var old = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(memory)) as? [String: Any])
+        old["belongs"] = nil
+        let read = try JSONDecoder().decode(FilingMemory.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(read.chosen.count == 2 && read.belongs == nil)
+    }
+
     @Test func oneItemInTwoListsCountsOnceAndOutlivesEitherPlace() throws {
         let phone = try InboxPhone()
         let restaurants = list("Restaurants", on: phone), weekend = list("Weekend", on: phone)
