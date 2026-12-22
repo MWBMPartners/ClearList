@@ -117,7 +117,8 @@ final class TripHubUITests: XCTestCase {
         reveal(app, "trip-hub-stay").tap()
         let add = element(app, "stay-add-place")
         XCTAssertTrue(add.waitForExistence(timeout: 5))
-        XCTAssertFalse(element(app, "stay-compare").isEnabled, "Nothing to compare without a place to stay")
+        XCTAssertFalse(reveal(app, "stay-compare").isEnabled, "Nothing to compare without a place to stay")
+        app.reveal(add, above: true)
         add.tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
