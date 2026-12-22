@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -65,9 +66,11 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.featureslogic.EventPlace
 import com.mwbm.clearlist.core.featureslogic.TravelPoint
 import com.mwbm.clearlist.core.featureslogic.TripAiSheetRules
 import com.mwbm.clearlist.core.featureslogic.TripCalendar
+import com.mwbm.clearlist.core.featureslogic.TripCopy
 import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripStay
 import com.mwbm.clearlist.core.featureslogic.TripText
@@ -78,6 +81,7 @@ import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.WeatherHour
+import com.mwbm.clearlist.feature.itemdetail.LocalPlanExtraRows
 import com.mwbm.clearlist.feature.listdetail.BillListName
 import com.mwbm.clearlist.feature.listdetail.BillPickBanner
 import com.mwbm.clearlist.feature.listdetail.ContextMenu
@@ -85,6 +89,7 @@ import com.mwbm.clearlist.feature.listdetail.ListBills
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** Everything the trip's screens ask of their view model (iOS `TripPlanOps` and the sheets' saves). Defaults do nothing. */
@@ -199,6 +204,12 @@ internal fun TripScreen(
     openTripDay: Pair<UUID, String>? = null,
     /** [openTripDay] was pushed. */
     onOpenTripDayTaken: () -> Unit = {},
+    /** V2's trip hub and its sheets; null with V2 off, which leaves the trip's screens as V1 draws them. */
+    hub: TripHubScreenState? = null,
+    /** A checklist of the trip, opened from the hub. */
+    checklist: @Composable (listId: UUID, onBack: () -> Unit) -> Unit = { _, _ -> },
+    /** "Open the Copy" after copying a trip. */
+    onOpenCopy: (UUID) -> Unit = {},
 ) {
     var saved by rememberSaveable { mutableStateOf(initialRoutes.joinToString(ROUTE_SEPARATOR) { TripRoute.encode(it) }) }
     val routes = saved.split(ROUTE_SEPARATOR).mapNotNull(TripRoute::decode).ifEmpty { listOf(TripRoute.Node(state.rootId)) }
@@ -218,10 +229,17 @@ internal fun TripScreen(
     var requested by rememberSaveable { mutableStateOf<String?>(null) }
     val takeRequest by rememberUpdatedState { asked: RequestedBill ->
         val top = routes.last()
-        val shown = state.list(if (top is TripRoute.Day) top.stop else (top as TripRoute.Node).id) // a day's screen is its stop's
+        val shown =
+            state.list(
+                when (top) {
+                    is TripRoute.Day -> top.stop // a day's screen is its stop's
+                    is TripRoute.Node -> top.id
+                    is TripRoute.Checklist -> top.id
+                },
+            )
         val target = state.list(asked.nodeId)
         if (shown != null && target != null) {
-            val below = routes.takeWhile { it !is TripRoute.Day }
+            val below = routes.takeWhile { it is TripRoute.Node }
             when (TripBills.alertRoute(asked.nodeId, shown, state.lists)) {
                 TripBills.AlertRoute.Ignore -> Unit
                 TripBills.AlertRoute.Open -> {
@@ -264,11 +282,28 @@ internal fun TripScreen(
     val leave by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone, state.loaded) { if (state.loaded && state.isGone) leave() }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
+    // V2's hub sheets, each with the account that opened it: what another account had open is dropped.
+    var hubSheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var comparing by rememberSaveable { mutableStateOf<String?>(null) }
+    var hubFailed by rememberSaveable { mutableStateOf(false) }
+    val hubAccount = hub?.ui?.account
+    LaunchedEffect(hubAccount) {
+        if (hubAccount != null) {
+            if (hubSheet?.startsWith("$hubAccount|") == false) hubSheet = null
+            if (comparing?.startsWith("$hubAccount|") == false) comparing = null
+        }
+    }
+    val hubScope = rememberCoroutineScope()
+    val openHubSheet: (HubSheetKind) -> Unit = { kind -> hubSheet = "${hubAccount.orEmpty()}|${kind.name}" }
     val colors = ClearlistTheme.colors
     // AI suggestions' questions (the edit sheet, "Accept Anyway", a refusal) are this screen's, over whichever route is on top.
     val aiScope = rememberCoroutineScope()
     val ai = remember(actions.ai, aiScope) { TripAiController(actions.ai, aiScope) }
-    CompositionLocalProvider(LocalTripAi provides ai) {
+    val planRows: (@Composable (UUID) -> Unit)? =
+        hub?.let { shown ->
+            { item -> BookingPlanRows(item, shown.ui) { comparing = "${shown.ui.account}|$item" } }
+        }
+    CompositionLocalProvider(LocalTripAi provides ai, LocalPlanExtraRows provides planRows) {
         Box(modifier.fillMaxSize().background(colors.canvas)) {
             when (route) {
                 is TripRoute.Node ->
@@ -291,6 +326,23 @@ internal fun TripScreen(
                         onRequestTaken = { requested = null },
                         initialMenuOpen = initialMenuOpen,
                         stopStates = stopStates,
+                        hub = hub,
+                        hubTaps =
+                            TripHubTaps(
+                                openPlan = { list, item -> detail = "$list|$item" },
+                                openList = {
+                                    hubFailed = false
+                                    push(TripRoute.Checklist(it))
+                                },
+                                editFacts = { openHubSheet(HubSheetKind.FACTS) },
+                                addPacking = {
+                                    hubFailed = false
+                                    hub?.let { shown -> hubScope.launch { hubFailed = !shown.actions.addPacking() } }
+                                },
+                                stay = { openHubSheet(HubSheetKind.STAY) },
+                                copy = { openHubSheet(HubSheetKind.COPY) },
+                            ),
+                        hubError = stringResource(R.string.trip_hub_packing_failed).takeIf { hubFailed },
                     )
                 is TripRoute.Day ->
                     TripDayScreen(route.stop, route.day, state, actions, onBack = pop, onOpenDetail = {
@@ -299,11 +351,29 @@ internal fun TripScreen(
                         ->
                         detail = "$stop|$item"
                     })
+                is TripRoute.Checklist -> checklist(route.id, pop)
             }
             detail?.split("|")?.takeIf { it.size == 2 }?.let { ids ->
                 val list = UUID.fromString(ids[0])
                 val item = UUID.fromString(ids[1])
                 androidx.compose.runtime.key(item) { itemDetail(list, item, !state.access.canEdit) { detail = null } }
+            }
+            if (hub != null) {
+                when (hubSheet?.substringAfter('|')?.takeIf { hubSheet?.startsWith("$hubAccount|") == true }) {
+                    HubSheetKind.FACTS.name -> TripFactsSheet(hub.ui, hub.actions) { hubSheet = null }
+                    HubSheetKind.STAY.name ->
+                        StaySheet(
+                            hub.ui,
+                            state.access.canEdit,
+                            StayPlaceSearch(state.placeSearch, actions.placeQuery, actions.resolvePlace),
+                            hub.actions,
+                        ) { hubSheet = null }
+                    HubSheetKind.COPY.name -> TripCopySheet(hub.ui, hub.actions, onOpenCopy) { hubSheet = null }
+                }
+                comparing?.takeIf { it.startsWith("$hubAccount|") }?.let { asked ->
+                    val item = UUID.fromString(asked.substringAfter('|'))
+                    BookingChangeSheet(item, hub.ui, state.access.canEdit, hub.actions) { comparing = null }
+                }
             }
             TripAiDialogs(state, ai)
         }
@@ -312,8 +382,14 @@ internal fun TripScreen(
 
 private const val ROUTE_SEPARATOR = ";"
 
+/** V2's sheets over the trip hub. */
+internal enum class HubSheetKind { FACTS, STAY, COPY }
+
 /** The sheets and dialogs over a node that a test can open directly. */
 internal enum class TripSheet { ADD_STOP, EDIT_STOP, ADD_STAY }
+
+/** The trip hub's cards on the node being shown, or null: its overview and agenda put them first. */
+internal val LocalTripHubCards = compositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
 
 /** One node of the trip: its chrome (toolbar, More menu, undo toast, sheets and dialogs) around the overview or the agenda. */
 @Composable
@@ -336,6 +412,9 @@ private fun TripNodeScreen(
     onRequestTaken: () -> Unit,
     initialMenuOpen: Boolean,
     stopStates: SaveableStateHolder,
+    hub: TripHubScreenState?,
+    hubTaps: TripHubTaps,
+    hubError: String?,
 ) {
     val node = state.list(nodeId)
     if (node == null) {
@@ -472,14 +551,41 @@ private fun TripNodeScreen(
                     onDismiss = { actions.dismissBillPick(pick.id) },
                 )
             }
+            // V2's hub, at the top of the trip's own screen only.
+            val showsHub = hub != null && node.id == state.rootId && node.isItinerary && !node.isStop
+            // A trip whose only lists are checklists (a packing list, say) keeps its agenda and add bar; the hub lists them.
+            val onlyChecklists =
+                showsHub &&
+                    children.all {
+                        TripCopy.isChecklist(it.listType.raw, it.isItinerary, node.listType.raw) &&
+                            it.eventDate == null &&
+                            EventPlace.effective(it) == null
+                    }
+            val hubCards: (@Composable (Modifier) -> Unit)? =
+                hub?.takeIf { showsHub && it.ui.facts != null }?.let { shown ->
+                    val taps =
+                        TripHubTaps(
+                            hubTaps.openPlan,
+                            hubTaps.openList,
+                            { nodeActions.editStop(node) },
+                            hubTaps.editFacts,
+                            hubTaps.addPacking,
+                            hubTaps.stay,
+                            hubTaps.copy,
+                        )
+                    val cards: @Composable (Modifier) -> Unit = { TripHubCards(shown.ui, state.access, taps, it, hubError) }
+                    cards
+                }
             Box(Modifier.weight(1f)) {
-                if (children.isEmpty()) {
+                CompositionLocalProvider(LocalTripHubCards provides hubCards) {
+                if (children.isEmpty() || onlyChecklists) {
                     // Kept under a pushed Day screen, dropped when the stop is closed ([TripScreen]'s `stopStates`).
                     stopStates.SaveableStateProvider(node.id.toString()) {
                         StopAgenda(node, state, actions, nodeActions, { day -> onOpenDay(node.id, day) }, onOpenDetail)
                     }
                 } else {
                     TripOverview(node, state, actions, nodeActions, reordering, onOpenStop, onOpenDetail)
+                }
                 }
                 bookingToast?.let { message ->
                     BookingAddedToast(message, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 16.dp)) {

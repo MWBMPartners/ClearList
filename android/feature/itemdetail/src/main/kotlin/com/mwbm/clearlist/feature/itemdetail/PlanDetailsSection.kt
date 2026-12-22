@@ -15,6 +15,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +59,11 @@ import com.mwbm.clearlist.core.featureslogic.TripZoneText
 import com.mwbm.clearlist.core.model.ListItem
 import java.time.Instant
 import java.time.ZoneId
+import java.util.UUID
 import java.util.Locale
+
+/** Rows the trip's screens add at the end of a plan's card (V2); null draws nothing. */
+public val LocalPlanExtraRows: ProvidableCompositionLocal<(@Composable (itemId: UUID) -> Unit)?> = staticCompositionLocalOf { null }
 
 /** What the Plan section's controls do: the view model's plan writes (iOS `PlanDetailsFields`' setters). */
 @androidx.compose.runtime.Immutable
@@ -124,6 +130,8 @@ internal fun PlanDetailsSection(
             BookingRow(item, readOnly, actions)
             Divider()
             CostRows(item, state, readOnly, locale, actions)
+            // A booking's cancel-by date and what its confirmation said (V2 P7-3); nothing with V2 off.
+            LocalPlanExtraRows.current?.invoke(item.id)
         }
         // "Times are Tokyo time (GMT+9). Starts at 02:00 your time.", only where the stop's zone differs from the phone's
         // (iOS `zoneFooter`, ViewsPlanDetailsSection.swift:85-88, :125-133; `plan-zone-footer`).
