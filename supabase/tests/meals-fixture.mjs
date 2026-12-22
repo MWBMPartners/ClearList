@@ -30,7 +30,7 @@ export async function mealsFixture({ skip = [] } = {}) {
   const save = (uid, recipe, document, revision = 0) => f.call(uid, "clearlist_save_recipe", { p_recipe: recipe, p_document: document, p_revision: revision });
   const read = (uid, recipe) => f.call(uid, "clearlist_read_recipe", { p_recipe: recipe });
   const share = (uid, project, link, how) => f.call(uid, "clearlist_share_recipe", { p_project: project, p_link: link, p_share: how });
-  const recipes = (uid, project) => f.call(uid, "clearlist_plan_recipes", { p_project: project });
+  const recipes = (uid, project) => f.call(uid, "clearlist_project_recipes", { p_project: project });
   const start = (uid, project, cooks, plan = cookPlan()) => f.call(uid, "clearlist_cook_start", { p_project: project, p_plan: plan, p_cooks: cooks });
   const sync = (uid, project, session, after = 0, events = []) =>
     f.call(uid, "clearlist_cook_sync", { p_project: project, p_session: session, p_after: after, p_events: JSON.stringify(events) });

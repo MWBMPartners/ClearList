@@ -1,5 +1,5 @@
 -- Structured recipes and planned meals (ClearList V2 phase 6; docs/clearlist-v2/ARCHITECTURE.md A6; contract
--- android/docs/API_CONTRACT.md §15).
+-- android/docs/API_CONTRACT.md §16).
 --
 -- NOT APPLIED to any database. Needs 20261223100000_projects. It must be live before an app build that sends
 -- list_items.meal or meal_shopping (PGRST204 otherwise): no row carries either until a person plans a meal.
@@ -185,7 +185,11 @@ BEGIN
   INSERT INTO public.clearlist_api_usage (user_id, endpoint, success) VALUES (v_uid, 'recipe-save', true);
   -- The row project_links points to: its title is what a link shows. Never public.
   INSERT INTO public.recipes (id, author_id, title) VALUES (p_recipe, v_uid, v_title)
-  ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title;
+  ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title WHERE recipes.author_id = v_uid;
+  -- Another account made this id since the check above (the lock is per account): nothing is stored.
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'You can''t open that recipe' USING ERRCODE = '42501', HINT = 'target_unavailable';
+  END IF;
   INSERT INTO public.recipe_documents (recipe_id, document) VALUES (p_recipe, p_document)
   ON CONFLICT (recipe_id) DO UPDATE SET document = EXCLUDED.document, revision = recipe_documents.revision + 1, updated_at = now()
   RETURNING revision INTO v_stored.revision;
@@ -263,7 +267,7 @@ $$;
 -- "recipeId", "name", "revision", "mine", "share"}]}. share is set on the caller's own only. A meal names a linkId; one
 -- that isn't here is private or gone, and the meal shows its item's own name. Further refusal: 42501 forbidden (not on the
 -- live project, or no such project).
-CREATE OR REPLACE FUNCTION public.clearlist_plan_recipes(p_project uuid) RETURNS json
+CREATE OR REPLACE FUNCTION public.clearlist_project_recipes(p_project uuid) RETURNS json
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -291,11 +295,11 @@ $$;
 REVOKE ALL ON FUNCTION public.clearlist_save_recipe(uuid, text, integer) FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.clearlist_read_recipe(uuid) FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.clearlist_share_recipe(uuid, uuid, text) FROM PUBLIC, anon, service_role;
-REVOKE ALL ON FUNCTION public.clearlist_plan_recipes(uuid) FROM PUBLIC, anon, service_role;
+REVOKE ALL ON FUNCTION public.clearlist_project_recipes(uuid) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.clearlist_save_recipe(uuid, text, integer) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.clearlist_read_recipe(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.clearlist_share_recipe(uuid, uuid, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.clearlist_plan_recipes(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_project_recipes(uuid) TO authenticated;
 -- Deleting: the author's own DELETE on public.recipes ("recipes: author delete") takes the document and the links with
 -- it, and the links' trigger tells each project.
 

@@ -1,5 +1,5 @@
 -- Cooking together (ClearList V2 phase 6; docs/clearlist-v2/ARCHITECTURE.md A6; contract android/docs/API_CONTRACT.md
--- §15.6). NOT APPLIED to any database. Needs 20261223100000_projects.
+-- §16.6). NOT APPLIED to any database. Needs 20261223100000_projects.
 --
 -- A cooking session is an append-only log of taps on a shared project, not a list: see A6 for why. It holds the plan
 -- everyone's phone schedules from (CookPlan's input: dishes, steps and the serving time), who is cooking, and the

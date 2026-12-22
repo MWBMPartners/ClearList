@@ -4,7 +4,7 @@ import {
   A, cookPlan, cookPlanVectors, D, G, GA, GE, GV, id, INVALID, J, K, LE, mealsFixture, NOT_ON_LIST, O, refused, replay, READ_ONLY, X,
 } from "./meals-fixture.mjs";
 
-// Cooking together (20261226110000_cooking_sessions; docs/clearlist-v2/ARCHITECTURE.md A6; android/docs/API_CONTRACT.md §15.6).
+// Cooking together (20261226110000_cooking_sessions; docs/clearlist-v2/ARCHITECTURE.md A6; android/docs/API_CONTRACT.md §16.6).
 
 const STEPS = JSON.parse(cookPlan()).steps;
 let taps = 700;

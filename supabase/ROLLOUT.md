@@ -2692,7 +2692,7 @@ Rollback, before the assistant is used: restore the three ledger functions from 
 ## Recipes, meals and cooking (`20261226100000_recipes_and_meals`, `20261226110000_cooking_sessions`)
 
 **Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 6 (branch `v2/meals`;
-`docs/clearlist-v2/ARCHITECTURE.md` A6, `android/docs/API_CONTRACT.md` §15). Both need `20261223100000_projects`; the
+`docs/clearlist-v2/ARCHITECTURE.md` A6, `android/docs/API_CONTRACT.md` §16). Both need `20261223100000_projects`; the
 second doesn't need the first. Step A: non-destructive and re-runnable; no row changes.
 
 What applying the first does:
@@ -2711,9 +2711,23 @@ What applying the second does: creates three closed tables, three RPCs, two inte
 
 **Running `20261223100000_projects` again after these undoes parts of the first.** Run `20261226100000` again after it.
 
+**Before applying, save three functions as they are in that database.** Several migrations edit them where they stand, so no
+one file holds the body to go back to, and restoring from a file would drop other migrations' parts:
+
+```sh
+psql "$CLEARLIST_DB_URL" --no-psqlrc -v ON_ERROR_STOP=1 -At \
+  -c "SELECT pg_get_functiondef('public.clearlist_account_export(text, integer)'::regprocedure) || ';'" \
+  -c "SELECT pg_get_functiondef('public.clearlist_project_links(uuid)'::regprocedure) || ';'" \
+  -c "SELECT pg_get_functiondef('public.clearlist_scrub_items(uuid[])'::regprocedure) || ';'" \
+  > before-20261226100000.sql
+```
+
+Save them again before the second file (`before-20261226110000.sql`): it edits `clearlist_account_export` too. In one push with
+other migrations there is no moment to save between files, so apply these one at a time if you want to be able to roll back.
+
 Order of release:
 
-1. `20261223100000_projects`, then these two, in one push.
+1. `20261223100000_projects`, then these two, in that order.
 2. An app build that can store a meal. Before step 1, a row with a meal answers `PGRST204`; a row without one is the same
    request as today, so a build with V2 off works on either server.
 3. V2 on. Before that, deploy the CloudKit schema to Production (owner; Apple's CloudKit Console) with the new fields:
@@ -2726,12 +2740,19 @@ After apply: `select has_table_privilege('authenticated', 'public.recipe_documen
 has_table_privilege('authenticated', 'public.cooking_sessions', 'select');` answers false twice; `select schedule from
 cron.job where jobname = 'purge-cooking';` answers `47 * * * *`; anon calls to the seven RPCs answer 401 `42501`.
 
-Rollback: turn V2 off first. Before any app writes meals, drop the seven RPCs, `clearlist_recipe_access`,
-`clearlist_cook_state`, `clearlist_purge_cooking` and its job, and the four tables; restore `clearlist_project_links` and the
-trigger from `20261223100000`, `clearlist_scrub_items` from `20261219100100`, and the export from the file before these; leave
-the columns. **Once people use it, keep the columns and `recipe_documents`:** an app that holds a meal would get `PGRST204`,
-and a shared recipe's server copy may be newer than any phone's. The cooking tables can go at any time: a session is a day's
-work at most, and the apps read a missing one as over.
+Rollback: turn V2 off first, then go in reverse order. **A saved body is right only while nothing later has edited that
+function**, so roll back every later migration that did (newest first) before restoring one. Restore the functions before
+dropping what they read: an export that names a dropped table fails.
+
+1. `20261226110000`: restore `clearlist_account_export` from `before-20261226110000.sql`; unschedule `purge-cooking`; drop
+   `clearlist_cook_start`, `_sync`, `_end`, `_state` and `clearlist_purge_cooking`, then the three cooking tables. This can be
+   done at any time: a session is a day's work at most, and the apps read a missing one as over.
+2. `20261226100000`, only before any app writes meals: restore the three functions from `before-20261226100000.sql`; make the
+   trigger `project_links_touch` `AFTER INSERT OR DELETE` again, leaving its function alone; drop the four recipe RPCs, then
+   `clearlist_recipe_access`, then `recipe_documents`. Leave the columns.
+
+**Once people use it, keep the columns and `recipe_documents`:** an app that holds a meal would get `PGRST204`, and a shared
+recipe's server copy may be newer than any phone's.
 
 Evidence: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`, `history-purge.test.mjs` and the GDPR erasure and
 export tests.

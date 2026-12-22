@@ -7,7 +7,7 @@ import {
 import { baseDb, patch, sqlForPglite } from "./schema-fixture.mjs";
 
 // Structured recipes, sharing one on a project, and meals on items (20261226100000_recipes_and_meals;
-// docs/clearlist-v2/ARCHITECTURE.md A6; android/docs/API_CONTRACT.md §15).
+// docs/clearlist-v2/ARCHITECTURE.md A6; android/docs/API_CONTRACT.md §16).
 
 const PIE = recipeDoc("Pie");
 const MEAL = link => JSON.stringify({ date: "2026-12-26", link, servings: 6, slot: "dinner" });
@@ -34,6 +34,18 @@ test("saving: the author's own, with a revision; a retry is one save, a stale de
     // A recipe row from before documents: its author can add one; it reads as revision 0 until then.
     assert.deepEqual((await f.read(O, RO)).data, { recipeId: RO, revision: 0, mine: true, document: null, dietaryWithheld: false });
     assert.equal((await f.save(O, RO, PIE)).data.revision, 1);
+  } finally { await f.db.close(); }
+});
+
+test("an id another account takes between the check and the write is refused, and nothing is stored", async () => {
+  const f = await mealsFixture();
+  try {
+    // The usage row is written between the two: another account's recipe appears there.
+    await f.db.exec(`CREATE FUNCTION public.test_other_first() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        INSERT INTO public.recipes(id, author_id, title) VALUES ('${id(602)}', '${X}', 'Theirs'); RETURN NEW; END $$;
+      CREATE TRIGGER test_other_first AFTER INSERT ON public.clearlist_api_usage FOR EACH ROW EXECUTE FUNCTION public.test_other_first();`);
+    refused(assert, await f.save(O, id(602), PIE), "42501", CANT_OPEN, "target_unavailable");
+    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM recipe_documents")).rows[0].n, 0);
   } finally { await f.db.close(); }
 });
 
@@ -201,8 +213,8 @@ test("a public recipe's structured document leaves out its author's own notes fo
     }
     const fns = (await f.db.query(`SELECT p.proname AS n, p.prosecdef AS d, p.proconfig[1] AS c, has_function_privilege('anon', p.oid, 'EXECUTE') AS anon,
       has_function_privilege('authenticated', p.oid, 'EXECUTE') AS auth FROM pg_proc p WHERE p.proname IN
-      ('clearlist_save_recipe','clearlist_read_recipe','clearlist_share_recipe','clearlist_plan_recipes','clearlist_recipe_access') ORDER BY 1`)).rows;
-    assert.deepEqual(fns.map(x => [x.n, x.d, x.c, x.anon, x.auth]), [["clearlist_plan_recipes", true, 'search_path=""', false, true],
+      ('clearlist_save_recipe','clearlist_read_recipe','clearlist_share_recipe','clearlist_project_recipes','clearlist_recipe_access') ORDER BY 1`)).rows;
+    assert.deepEqual(fns.map(x => [x.n, x.d, x.c, x.anon, x.auth]), [["clearlist_project_recipes", true, 'search_path=""', false, true],
       ["clearlist_read_recipe", true, 'search_path=""', false, true], ["clearlist_recipe_access", true, 'search_path=""', false, false],
       ["clearlist_save_recipe", true, 'search_path=""', false, true], ["clearlist_share_recipe", true, 'search_path=""', false, true]]);
   } finally { await f.db.close(); }
