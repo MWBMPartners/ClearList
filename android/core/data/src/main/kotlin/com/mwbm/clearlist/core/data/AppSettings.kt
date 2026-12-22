@@ -310,6 +310,12 @@ public class AppSetting<T> private constructor(
          */
         internal val HOME_FEED: AppSetting<String> = text(HomeFeedPrefs.KEY, "")
 
+        /** The projects whose suggested tasks were hidden, their ids each followed by a space (iOS `ProjectPage.hiddenSuggestions`). */
+        public val V2_PROJECT_SUGGESTIONS_HIDDEN: AppSetting<String> = text("clearlist.v2.projectSuggestionsHidden", "")
+
+        /** The lists whose "Make It a Project Again" was put off, likewise (iOS `ProjectRestoreBanner.dismissed`). */
+        public val V2_PROJECT_RESTORE_DISMISSED: AppSetting<String> = text("clearlist.v2.projectRestoreDismissed", "")
+
         /** Every setting, in the order above. */
         public val ALL: List<AppSetting<*>> =
             listOf(
@@ -357,6 +363,8 @@ public class AppSetting<T> private constructor(
                 V2_SHELL,
                 V2_START_SCREEN,
                 HOME_FEED,
+                V2_PROJECT_SUGGESTIONS_HIDDEN,
+                V2_PROJECT_RESTORE_DISMISSED,
             )
 
         private val byKey: Map<String, AppSetting<*>> by lazy { ALL.associateBy { it.key } }

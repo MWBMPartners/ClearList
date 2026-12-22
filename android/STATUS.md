@@ -6,7 +6,7 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 
 ## ClearList V2
 - [x] **Projects, rules and storage (P2-1, P2-2):** `ProjectSummary` runs iOS's `ProjectVectors.json`; Room 11 (`MIGRATION_10_11`); the `project_*` columns, the link RPCs (`ProjectLinkStore`), and the old-server fallbacks. The server migration (`20261223100000`) isn't applied.
-- [ ] **Projects, screens (P2-3, P2-4):** wait for the V2 shell (`v2/android-shell`).
+- [x] **Projects, screens (P2-3, P2-4):** behind the V2 switch: project page, create and edit, add link, the Groups tab section, "New project in this group" and the restore banner. Their strings cite `v2/projects-ios` files, so `StringResourcesTest` needs that branch merged.
 
 ## Environment
 | Check | State |

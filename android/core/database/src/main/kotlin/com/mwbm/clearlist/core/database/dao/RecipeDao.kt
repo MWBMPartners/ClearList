@@ -37,6 +37,10 @@ public interface RecipeDao {
         toListId: UUID,
     ): Int
 
+    /** Every recipe this account can see (a project's links and its Add Link sheet). */
+    @Query("SELECT * FROM recipes WHERE listAccountScope IS NULL OR listAccountScope IN ('', :accountScope) ORDER BY name")
+    public fun observeAll(accountScope: String): Flow<List<RecipeEntity>>
+
     /** Every recipe, those kept with a list and those with none. */
     @Query("SELECT * FROM recipes")
     public suspend fun all(): List<RecipeEntity>

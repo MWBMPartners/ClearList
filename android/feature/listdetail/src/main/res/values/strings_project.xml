@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ClearList V2 projects (iOS v2/projects-ios). OWNER REVIEW: every string here is new copy. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- ViewsProjectPage.swift:165. OWNER REVIEW -->
+    <string name="project_edit">Edit Project…</string>
+    <!-- ViewsProjectPage.swift:168. OWNER REVIEW -->
+    <string name="project_share">Share…</string>
+    <!-- ViewsProjectPage.swift:170. OWNER REVIEW -->
+    <string name="project_open_list">Open as List</string>
+    <!-- ViewsProjectPage.swift:175. OWNER REVIEW -->
+    <string name="project_more">More options</string>
+    <!-- ViewsProjectPage.swift:184. OWNER REVIEW -->
+    <string name="project_next_step">Next step</string>
+    <!-- ViewsProjectPage.swift:190. OWNER REVIEW -->
+    <string name="project_no_tasks">Add a task to get started</string>
+    <!-- ViewsProjectPage.swift:191. OWNER REVIEW -->
+    <string name="project_all_waiting">Everything left is waiting for approval</string>
+    <!-- ViewsProjectPage.swift:191. OWNER REVIEW -->
+    <string name="project_all_done">All done</string>
+    <!-- ViewsProjectPage.swift:200. OWNER REVIEW -->
+    <string name="project_progress" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
+    <!-- ViewsProjectPage.swift:201. OWNER REVIEW -->
+    <string name="project_progress_waiting" tools:ignore="PluralsCandidate">%1$d waiting for approval</string>
+    <!-- ViewsProjectPage.swift:222. OWNER REVIEW -->
+    <string name="project_overdue">Overdue</string>
+    <!-- ViewsProjectPage.swift:223. OWNER REVIEW -->
+    <string name="project_due_today">Due today</string>
+    <!-- ViewsProjectPage.swift:224. OWNER REVIEW -->
+    <string name="project_due_later">Due %1$s</string>
+    <!-- ViewsProjectPage.swift:225. OWNER REVIEW -->
+    <string name="project_no_date">No date</string>
+    <!-- ViewsProjectPage.swift:228. OWNER REVIEW -->
+    <string name="project_step_mine">yours</string>
+    <!-- ViewsProjectPage.swift:229. OWNER REVIEW -->
+    <string name="project_step_unassigned">nobody has it yet</string>
+    <!-- ViewsProjectPage.swift:230. OWNER REVIEW -->
+    <string name="project_step_someone">someone else</string>
+    <!-- ViewsProjectPage.swift:230. OWNER REVIEW -->
+    <string name="project_step_has_it">%1$s has it</string>
+    <!-- ViewsProjectPage.swift:241. OWNER REVIEW -->
+    <string name="project_add_task">Add a task…</string>
+    <!-- ViewsProjectPage.swift:247. OWNER REVIEW -->
+    <string name="project_tasks">Tasks</string>
+    <!-- ViewsProjectPage.swift:310. OWNER REVIEW -->
+    <string name="project_suggestion_add">Add</string>
+    <!-- ViewsProjectPage.swift:317. OWNER REVIEW -->
+    <string name="project_suggestion_add_label">Add %1$s</string>
+    <!-- ViewsProjectPage.swift:321. OWNER REVIEW -->
+    <string name="project_suggestions_hide">Hide Suggestions</string>
+    <!-- ViewsProjectPage.swift:326. OWNER REVIEW -->
+    <string name="project_suggested">Suggested</string>
+    <!-- ViewsProjectPage.swift:339. OWNER REVIEW -->
+    <string name="project_person_counts" tools:ignore="PluralsCandidate">%1$d to do · %2$d done</string>
+    <!-- ViewsProjectPage.swift:339. OWNER REVIEW -->
+    <string name="project_person_overdue" tools:ignore="PluralsCandidate">%1$d overdue</string>
+    <!-- ViewsProjectPage.swift:340. OWNER REVIEW -->
+    <string name="project_you">You</string>
+    <!-- ViewsProjectPage.swift:340. OWNER REVIEW -->
+    <string name="project_member">Member</string>
+    <!-- ViewsProjectPage.swift:346. OWNER REVIEW -->
+    <string name="project_unassigned_one" tools:ignore="PluralsCandidate">1 task has nobody yet</string>
+    <!-- ViewsProjectPage.swift:346. OWNER REVIEW -->
+    <string name="project_unassigned_many" tools:ignore="PluralsCandidate">%1$d tasks have nobody yet</string>
+    <!-- ViewsProjectPage.swift:349. OWNER REVIEW -->
+    <string name="project_people">Who has what</string>
+    <!-- ViewsProjectPage.swift:365. OWNER REVIEW -->
+    <string name="project_left">%1$s left</string>
+    <!-- ViewsProjectPage.swift:366. OWNER REVIEW -->
+    <string name="project_over_budget">%1$s over budget</string>
+    <!-- ViewsProjectPage.swift:369. OWNER REVIEW -->
+    <string name="project_spent_of">%1$s spent of %2$s</string>
+    <!-- ViewsProjectPage.swift:373. OWNER REVIEW -->
+    <string name="project_spent_planned">Spent %1$s · planned %2$s</string>
+    <!-- ViewsProjectPage.swift:384. OWNER REVIEW -->
+    <string name="project_spending">Spending</string>
+    <!-- ViewsProjectPage.swift:384. OWNER REVIEW -->
+    <string name="project_budget">Budget</string>
+    <!-- ViewsProjectPage.swift:395. OWNER REVIEW -->
+    <string name="project_unknown_one" tools:ignore="PluralsCandidate">1 cost has no known amount and isn\'t counted.</string>
+    <!-- ViewsProjectPage.swift:396. OWNER REVIEW -->
+    <string name="project_unknown_many" tools:ignore="PluralsCandidate">%1$d costs have no known amount and aren\'t counted.</string>
+    <!-- ViewsProjectPage.swift:398. OWNER REVIEW -->
+    <string name="project_private_costs">Private linked items may have costs that aren\'t shown here.</string>
+    <!-- ViewsProjectPage.swift:400. OWNER REVIEW -->
+    <string name="project_other_currencies">Spending in other currencies isn\'t taken off the budget.</string>
+    <!-- ViewsProjectPage.swift:415. OWNER REVIEW -->
+    <string name="project_add_link">Add Link</string>
+    <!-- ViewsProjectPage.swift:420. OWNER REVIEW -->
+    <string name="project_linked">Linked</string>
+    <!-- ViewsProjectPage.swift:426. OWNER REVIEW -->
+    <string name="project_private_item">Private item</string>
+    <!-- ViewsProjectPage.swift:75. OWNER REVIEW -->
+    <string name="project_deleted_item">Deleted item</string>
+    <!-- ViewsProjectPage.swift:76. OWNER REVIEW -->
+    <string name="project_item">Item</string>
+    <!-- ViewsProjectPage.swift:447. OWNER REVIEW -->
+    <string name="project_remove_link">Remove Link</string>
+    <!-- ViewsProjectPage.swift:451. OWNER REVIEW -->
+    <string name="project_link_more">More for %1$s</string>
+    <!-- ViewsProjectPage.swift:488. OWNER REVIEW -->
+    <string name="project_restore_message">This was a project. Another version of ClearList changed it.</string>
+    <!-- ViewsProjectPage.swift:491. OWNER REVIEW -->
+    <string name="project_restore">Make It a Project Again</string>
+    <!-- ViewsProjectPage.swift:498. OWNER REVIEW -->
+    <string name="project_restore_later">Not Now</string>
+    <!-- ViewsProjectPage.swift:82. OWNER REVIEW -->
+    <string name="project_link_device_only">on this device only</string>
+    <!-- ViewsNewProjectSheet.swift:45. OWNER REVIEW -->
+    <string name="project_name">Project name</string>
+    <!-- ViewsNewProjectSheet.swift:49. OWNER REVIEW -->
+    <string name="project_type">Type</string>
+    <!-- ViewsNewProjectSheet.swift:59. OWNER REVIEW -->
+    <string name="project_has_date">Set a date</string>
+    <!-- ViewsNewProjectSheet.swift:63. OWNER REVIEW -->
+    <string name="project_date">Date</string>
+    <!-- ViewsNewProjectSheet.swift:70. OWNER REVIEW -->
+    <string name="project_budget_field">Budget (optional)</string>
+    <!-- ViewsNewProjectSheet.swift:79. OWNER REVIEW -->
+    <string name="project_currency">Currency</string>
+    <!-- ViewsNewProjectSheet.swift:84. OWNER REVIEW -->
+    <string name="project_budget_invalid">Enter an amount above zero.</string>
+    <!-- ViewsNewProjectSheet.swift:89. OWNER REVIEW -->
+    <string name="project_new_title">New Project</string>
+    <!-- ViewsNewProjectSheet.swift:89. OWNER REVIEW -->
+    <string name="project_edit_title">Edit Project</string>
+    <!-- ViewsNewProjectSheet.swift:95. OWNER REVIEW -->
+    <string name="project_cancel">Cancel</string>
+    <!-- ViewsNewProjectSheet.swift:98. OWNER REVIEW -->
+    <string name="project_create">Create</string>
+    <!-- ViewsNewProjectSheet.swift:98. OWNER REVIEW -->
+    <string name="project_save">Save</string>
+    <!-- ViewsNewProjectSheet.swift:149. OWNER REVIEW -->
+    <string name="project_outside_group">%1$s is saved outside the group. %2$s</string>
+    <!-- ViewsProjectLinkSheet.swift:43. OWNER REVIEW -->
+    <string name="project_link_as">As</string>
+    <!-- ViewsProjectLinkSheet.swift:49. OWNER REVIEW -->
+    <string name="project_link_footer">A link doesn\'t give anyone access. People who can\'t open it see only that a private item is linked.</string>
+    <!-- ViewsProjectLinkSheet.swift:54. OWNER REVIEW -->
+    <string name="project_link_none">No lists or trips to link.</string>
+    <!-- ViewsProjectLinkSheet.swift:57. OWNER REVIEW -->
+    <string name="project_link_trip">Trip</string>
+    <!-- ViewsProjectLinkSheet.swift:57. OWNER REVIEW -->
+    <string name="project_link_list">List</string>
+    <!-- ViewsProjectLinkSheet.swift:63. OWNER REVIEW -->
+    <string name="project_link_lists">Lists and trips</string>
+    <!-- ViewsProjectLinkSheet.swift:69. OWNER REVIEW -->
+    <string name="project_link_recipe">Recipe</string>
+    <!-- ViewsProjectLinkSheet.swift:73. OWNER REVIEW -->
+    <string name="project_link_recipes">Recipes</string>
+    <!-- ViewsListDetailView.swift:672. OWNER REVIEW -->
+    <string name="project_clear_collected">This is a project: they also leave its progress.</string>
+</resources>

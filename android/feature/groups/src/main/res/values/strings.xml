@@ -164,4 +164,14 @@
     <string name="groups_home_empty_title">No Groups Yet</string>
     <!-- ViewsGroupsHomeView.swift:136 -->
     <string name="groups_home_empty_text">Keep a household\'s or a friend group\'s lists together, and share them all at once.</string>
+
+    <!-- Projects on the Groups tab and a group's page (ClearList V2 A5). OWNER REVIEW. -->
+    <!-- ViewsGroupsHomeView.swift:55 -->
+    <string name="groups_home_projects">Projects</string>
+    <!-- ViewsGroupsHomeView.swift:79 -->
+    <string name="groups_home_new_project">New Project</string>
+    <!-- ViewsGroupsHomeView.swift:158 -->
+    <string name="groups_home_project_summary" tools:ignore="PluralsCandidate">%1$s · %2$d of %3$d done</string>
+    <!-- ViewsGroupPage.swift:80 -->
+    <string name="groups_page_new_project">New project in this group</string>
 </resources>

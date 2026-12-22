@@ -28,6 +28,7 @@ public fun GroupScreen(
     onNewList: () -> Unit,
     onShare: (UUID) -> Unit,
     modifier: Modifier = Modifier,
+    onNewProject: (() -> Unit)? = null,
 ) {
     val viewModel = hiltViewModel<GroupViewModel, GroupViewModel.Factory>(key = "group/$groupId") { it.create(groupId) }
     val state by viewModel.state.collectAsState()
@@ -48,6 +49,7 @@ public fun GroupScreen(
                 onRules = { step = GroupStep.RULES },
                 onShare = { onShare(groupId) },
                 modifier = modifier,
+                onNewProject = onNewProject,
             )
         GroupStep.ADD_LISTS ->
             AddListsPicker(

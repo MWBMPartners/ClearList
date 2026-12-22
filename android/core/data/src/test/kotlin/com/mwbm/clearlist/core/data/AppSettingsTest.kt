@@ -90,6 +90,9 @@ class AppSettingsTest {
             "clearlist.v2.shell" to Row(false, StoredValue.Bool::class),
             "clearlist.v2.startScreen" to Row(StartScreen.LISTS, StoredValue.Text::class),
             "clearlist.v2.homeFeed" to Row("", StoredValue.Text::class),
+            // ViewsProjectPage.swift:32, :477.
+            "clearlist.v2.projectSuggestionsHidden" to Row("", StoredValue.Text::class),
+            "clearlist.v2.projectRestoreDismissed" to Row("", StoredValue.Text::class),
             // M8: ClearlistApp.swift AlertRoute.openSettlementKey (the payment a settlement alert opens, written before openListID).
             "clearlist.openSettlementID" to Row("", StoredValue.Text::class, backedUp = false),
             "clearlist.dismissedBillBanners" to Row("", StoredValue.Text::class),
