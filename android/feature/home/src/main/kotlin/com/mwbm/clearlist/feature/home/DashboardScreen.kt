@@ -1,18 +1,12 @@
 package com.mwbm.clearlist.feature.home
 
-import androidx.activity.compose.BackHandler
-import com.mwbm.clearlist.core.featureslogic.AskConsent
-import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
-import com.mwbm.clearlist.core.data.ask.AskStage
-import com.mwbm.clearlist.core.data.ask.AskSession
-import com.mwbm.clearlist.core.data.ask.AskCommandCard
-import androidx.compose.ui.platform.LocalContext
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
-import android.os.Build
-import android.content.pm.PackageManager
-import android.app.NotificationManager
 import android.Manifest
+import android.app.NotificationManager
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,17 +42,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,6 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.data.ask.AskCommandCard
+import com.mwbm.clearlist.core.data.ask.AskSession
+import com.mwbm.clearlist.core.data.ask.AskStage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
@@ -83,16 +79,17 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.TabHeader
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.featureslogic.AskConsent
 import com.mwbm.clearlist.core.featureslogic.HomeCard
 import com.mwbm.clearlist.core.featureslogic.HomeCardKind
 import com.mwbm.clearlist.core.featureslogic.HomeFeed
 import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
 import com.mwbm.clearlist.core.featureslogic.HomeSection
 import com.mwbm.clearlist.core.featureslogic.WidgetTimelines
-import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Duration
@@ -419,7 +416,12 @@ private fun AskSheetHost(
 ) {
     val state by session.state.collectAsStateWithLifecycle()
     LaunchedEffect(session) { ask.start() }
-    val reminder = (state.stage as? AskStage.Answered)?.cards?.firstOrNull { it.asksNotifications }?.card?.index
+    val reminder =
+        (state.stage as? AskStage.Answered)
+            ?.cards
+            ?.firstOrNull { it.asksNotifications }
+            ?.card
+            ?.index
     AskNotifications(
         reminder != null,
         { reminder?.let { session.notificationsAnswered(it, true) } },

@@ -242,7 +242,14 @@ public sealed class AskFailure : Exception() {
                 "try_again" -> TryAgain
                 "invalid_body", "invalid_request" -> Rejected
                 // A 404 with no code is a function that isn't deployed.
-                else -> if (status == 404) Unreachable else if (status >= 500) TryAgain else Rejected
+                else ->
+                    if (status == 404) {
+                        Unreachable
+                    } else if (status >= 500) {
+                        TryAgain
+                    } else {
+                        Rejected
+                    }
             }
         }
     }
@@ -391,7 +398,11 @@ public class AskClient(
         public val ASK_TIMEOUT: Duration = 75.seconds
         public val TIMEOUT: Duration = 30.seconds
 
-        internal fun parse(body: String): JsonElement? = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(body) }.getOrNull()
+        internal fun parse(body: String): JsonElement? =
+            runCatching {
+                kotlinx.serialization.json.Json
+                    .parseToJsonElement(body)
+            }.getOrNull()
 
         public fun request(
             requestId: UUID,
@@ -430,7 +441,6 @@ public class AskClient(
             }
     }
 }
-
 
 /** The client for whoever is signed in now; none while nobody is, so there is no Ask. */
 public class AskClients(

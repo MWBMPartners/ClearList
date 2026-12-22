@@ -7,11 +7,11 @@ import com.mwbm.clearlist.core.network.AskStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.Test
 
 /** Ask ClearList's rules with no screen (iOS `AskTests`). */
 class AskCardsTest {
@@ -69,7 +69,13 @@ class AskCardsTest {
         val reminder = proposal("""{"action":"reminder.propose","params":{"title":"Bins","day":"2027-01-02","time":"08:00"}}""")
         val time = AskProposalText.fields(reminder).last()
         val edited = AskProposalText.edited(reminder, listOf(time.copy(value = "")))
-        assertEquals(JsonNull, edited.raw.getValue("params").jsonObject.getValue("time"))
+        assertEquals(
+            JsonNull,
+            edited.raw
+                .getValue("params")
+                .jsonObject
+                .getValue("time"),
+        )
     }
 
     @Test

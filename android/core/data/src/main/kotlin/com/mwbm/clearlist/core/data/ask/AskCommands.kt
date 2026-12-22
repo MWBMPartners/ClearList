@@ -183,7 +183,9 @@ public class AskCommands(
 
             is NativeCommand.Outcome.ScaleLine ->
                 note(
-                    AskText.plain(listOf(outcome.amount, outcome.unit.orEmpty(), outcome.name).filter { it.isNotEmpty() }.joinToString(" ")),
+                    AskText.plain(
+                        listOf(outcome.amount, outcome.unit.orEmpty(), outcome.name).filter { it.isNotEmpty() }.joinToString(" "),
+                    ),
                     if (outcome.rounded) listOf(AskCommandCard.Row(text(AskWord.ROUNDED_KITCHEN))) else emptyList(),
                 )
 

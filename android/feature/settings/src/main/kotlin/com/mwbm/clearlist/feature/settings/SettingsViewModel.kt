@@ -17,8 +17,6 @@ import com.mwbm.clearlist.core.data.SuggestionTallyStore
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.data.V2Switch
-import com.mwbm.clearlist.core.network.AskClients
-import com.mwbm.clearlist.core.network.AskFailure
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.featureslogic.ListsTextExport
 import com.mwbm.clearlist.core.featureslogic.StartScreen
@@ -30,6 +28,8 @@ import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.TemperatureUnit
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
+import com.mwbm.clearlist.core.network.AskClients
+import com.mwbm.clearlist.core.network.AskFailure
 import com.mwbm.clearlist.core.network.DisplayNames
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
@@ -282,7 +282,11 @@ public class SettingsViewModel
             }
             // Receipt AI: the allowance as reported, asked again as Settings opens; the saved key into the field.
             viewModelScope.launch {
-                settings.flow(AppSetting.V2_SHELL).distinctUntilChanged().drop(1).collect { loadAsk() }
+                settings
+                    .flow(AppSetting.V2_SHELL)
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect { loadAsk() }
             }
             viewModelScope.launch { receiptAi.balance.collect { balance -> updateReceiptAi { it.copy(balance = balance) } } }
             receiptAi.refreshAllowance()

@@ -69,7 +69,13 @@ public class AskViewModel
                 AskCommandCard.Press.Undo -> viewModelScope.launch { home.undo() }
                 is AskCommandCard.Press.Run -> viewModelScope.launch { home.run(press.outcome, boxListId) }
                 is AskCommandCard.Press.Instead -> viewModelScope.launch { home.instead(press.items, press.listId) }
-                AskCommandCard.Press.AddAsItem -> addAsItem(home.card.value?.text.orEmpty(), boxListId)
+                AskCommandCard.Press.AddAsItem ->
+                    addAsItem(
+                        home.card.value
+                            ?.text
+                            .orEmpty(),
+                        boxListId,
+                    )
                 AskCommandCard.Press.Dismiss -> home.dismissCard()
                 else -> Unit
             }

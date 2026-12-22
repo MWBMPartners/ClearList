@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AskContext
 import com.mwbm.clearlist.core.featureslogic.AskDay
 import com.mwbm.clearlist.core.featureslogic.AskMoment
@@ -17,7 +18,6 @@ import com.mwbm.clearlist.core.featureslogic.AskRevision
 import com.mwbm.clearlist.core.featureslogic.AskStep
 import com.mwbm.clearlist.core.featureslogic.AskText
 import com.mwbm.clearlist.core.featureslogic.AskWord
-import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.EventRange
 import com.mwbm.clearlist.core.featureslogic.ItemRules
@@ -424,7 +424,10 @@ public class AskActions(
                 val made = mutableListOf<ListItem>()
                 for (new in names) {
                     val amount =
-                        AmountDefault(ServerBounds.quantity(new.quantity), new.unit).takeUnless { new.quantity == 1.0 && new.unit == "each" }
+                        AmountDefault(
+                            ServerBounds.quantity(new.quantity),
+                            new.unit,
+                        ).takeUnless { new.quantity == 1.0 && new.unit == "each" }
                     ListAdd
                         .newItem(
                             new.name,
@@ -846,8 +849,7 @@ public class AskActions(
                 else -> NativeCommand.Kind.LIST
             }
 
-        private fun leadingNumber(text: String): Int? =
-            text.dropWhile { !it.isDigit() }.takeWhile { it.isDigit() }.toIntOrNull()
+        private fun leadingNumber(text: String): Int? = text.dropWhile { !it.isDigit() }.takeWhile { it.isDigit() }.toIntOrNull()
 
         private fun clockText(
             instant: Instant,

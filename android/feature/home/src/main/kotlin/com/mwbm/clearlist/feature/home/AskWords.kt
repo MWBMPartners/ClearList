@@ -113,7 +113,14 @@ private fun askMoment(
     withTime: Boolean,
 ): String {
     val zone = TimeZone.getTimeZone(ZoneId.systemDefault())
-    val time = if (!withTime) "" else if (DateFormat.is24HourFormat(context)) "Hm" else "hm"
+    val time =
+        if (!withTime) {
+            ""
+        } else if (DateFormat.is24HourFormat(context)) {
+            "Hm"
+        } else {
+            "hm"
+        }
     return format(context, "dMMMyyyy$time", Date.from(instant), zone)
 }
 

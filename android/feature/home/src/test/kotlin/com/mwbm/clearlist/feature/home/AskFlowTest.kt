@@ -45,7 +45,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -134,7 +133,9 @@ class AskFlowTest {
                         """{"v":1,"available":$available,"consent":$consent,"consent_version":1}"""
                     }
                     "ask" ->
-                        """{"v":1,"requestId":"r1","kind":"action_proposals","text":"Here","proposals":[${proposals.joinToString(",")}],""" +
+                        """{"v":1,"requestId":"r1","kind":"action_proposals","text":"Here","proposals":[${proposals.joinToString(
+                            ",",
+                        )}],""" +
                             """"approvals":[${proposals.joinToString(",") { "\"token\"" }}]}"""
                     "approve" -> """{"v":1,"state":"$approveState","undo":null,"key":"$key"}"""
                     "revise" -> """{"v":1,"proposal":${body.getValue("proposal")},"approval":"token-2"}"""
@@ -207,7 +208,9 @@ class AskFlowTest {
         shared: Boolean = false,
     ): String {
         val wire = id.toString().lowercase()
-        val probe = com.mwbm.clearlist.core.network.AskBound(type, wire, "", shared)
+        val probe =
+            com.mwbm.clearlist.core.network
+                .AskBound(type, wire, "", shared)
         val revision = actions.revision(probe, actions.read()).orEmpty()
         return probe.copy(revision = revision).json.toString()
     }
@@ -251,7 +254,10 @@ class AskFlowTest {
 
             session.send()
             assertEquals(listOf("consent", "ask"), h.server.ops)
-            val sent = h.server.bodies.last().toString()
+            val sent =
+                h.server.bodies
+                    .last()
+                    .toString()
             assertTrue(sent, sent.contains("plum jam"))
             // Phone numbers and the like are replaced by the server before a model sees them (SECURITY_PRIVACY "Ask ClearList").
             assertFalse(sent, sent.contains("Party"))
@@ -329,13 +335,23 @@ class AskFlowTest {
             val h = harness()
             val session = h.answered(proposal("item.mark", h.bound("item", milk.id), """{"state":"done"}"""))
             session.approve(0)
-            assertTrue(h.actions.read().item(milk.id.toString().lowercase())!!.first.isChecked)
+            assertTrue(
+                h.actions
+                    .read()
+                    .item(milk.id.toString().lowercase())!!
+                    .first.isChecked,
+            )
             h.repository.setChecked(groceries, milk.id, false)
 
             session.undo(0)
 
             assertEquals(AskProposalState.Closed(AskText(AskWord.CHANGED_SINCE)), session.card().card.state)
-            assertFalse(h.actions.read().item(milk.id.toString().lowercase())!!.first.isChecked)
+            assertFalse(
+                h.actions
+                    .read()
+                    .item(milk.id.toString().lowercase())!!
+                    .first.isChecked,
+            )
         }
 
     @Test

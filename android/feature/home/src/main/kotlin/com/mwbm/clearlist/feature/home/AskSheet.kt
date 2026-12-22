@@ -584,7 +584,9 @@ private fun TimeField(
         rememberTimePickerState(
             initialHour = parts.getOrElse(0) { 18 },
             initialMinute = parts.getOrElse(1) { 0 },
-            is24Hour = android.text.format.DateFormat.is24HourFormat(context),
+            is24Hour =
+                android.text.format.DateFormat
+                    .is24HourFormat(context),
         )
     AlertDialog(
         onDismissRequest = { picking = false },
