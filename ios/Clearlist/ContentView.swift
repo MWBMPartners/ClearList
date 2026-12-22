@@ -140,6 +140,7 @@ struct ContentView: View {
             if scenePhase == .active { endStaleLiveActivitiesOnce(); AppDelegate.inboxForeground() }
             guard !storeIsTemporary else { return }
             if isV2 {
+                CookingSurface.registerAlertActions()
                 CookingEngine.shared.restore()
                 await CookingEngine.shared.sweepAlerts()
                 #if DEBUG
@@ -955,6 +956,8 @@ private struct V2ShellModifier: ViewModifier {
     @AppStorage(InboxNotifyRoute.openKey) private var openInboxRequest = false
     @AppStorage(ListOpenAction.scannerKey) private var openReceiptScanner = false
     @AppStorage(InboxIntentRequest.captureKey) private var captureRequest = ""
+    /// "Show Today" (`ShowTodayIntent`).
+    @AppStorage(ShowTodayIntent.openKey) private var openToday = false
     @State private var hasStarted = false
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -968,7 +971,13 @@ private struct V2ShellModifier: ViewModifier {
             .onAppear {
                 guard !hasStarted else { return }
                 hasStarted = true
-                if isV2 { selectedTab = ShellRouting.initial(v2: true, start: .stored(), hasOpenRequest: hasOpenRequest) }
+                if isV2 { selectedTab = openToday ? .home : ShellRouting.initial(v2: true, start: .stored(), hasOpenRequest: hasOpenRequest) }
+                openToday = false
+            }
+            .onChange(of: openToday) {
+                guard openToday else { return }
+                openToday = false
+                if isV2 { selectedTab = .home }
             }
             .onChange(of: hasOpenRequest) { if isV2 && hasOpenRequest { selectedTab = .lists } }
             // The switch was turned on or off: a tab that is gone gives way to one that is there.

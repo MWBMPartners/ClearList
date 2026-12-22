@@ -45,6 +45,7 @@ extension HomeCardKind {
         case .event: "Upcoming Events"
         case .packing: "Packing"
         case .lowStock: "Running Low"
+        case .cookAgain: "Cook It Again"
         }
     }
 
@@ -71,6 +72,7 @@ extension HomeCardKind {
         case .event: "This list's date is within 30 days."
         case .packing: "This trip starts within 3 days and there is packing left."
         case .lowStock: "You usually tick this off at a steady interval, and it's been at least that long. ClearList can't see what you have at home."
+        case .cookAgain: "You cooked this a while ago and haven't planned it since."
         }
     }
 
@@ -95,6 +97,7 @@ extension HomeCardKind {
         case .trip: "airplane"
         case .packing: "suitcase"
         case .lowStock: "cart"
+        case .cookAgain: "frying.pan"
         }
     }
 }
@@ -110,6 +113,7 @@ enum HomeCardText {
         case .inbox: card.count == 1 ? "1 item to review" : "\(card.count ?? 0) items to review"
         case .packing: "Pack for \(card.name)"
         case .lowStock: "\(capitalised(card.name)) may be running low"
+        case .cookAgain: "Cook \(card.name) again?"
         case .overdue, .overBudget, .nextPlan, .eventToday, .dueToday, .mealToday, .yours, .pinned, .recent, .trip, .event,
              .project, .mealPlan: card.name
         }
@@ -136,6 +140,7 @@ enum HomeCardText {
         case .event: plan(card, lead: inDays(card.days ?? 0))
         case .packing: "\(card.count ?? 0) left to pack · \(starts(card.days ?? 0))"
         case .lowStock: "Based on your usual shopping pattern"
+        case .cookAgain: "Last cooked \(Kitchen.age(card.days ?? 0))"
         }
     }
 

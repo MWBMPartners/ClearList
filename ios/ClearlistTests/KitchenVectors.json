@@ -1,0 +1,614 @@
+{
+ "about": "ClearList V2's kitchen hints and cooking controls (BRIEF §2.7, §9). Read by ClearlistTests/KitchenTests.swift and Android's twin: a failing case is fixed in both apps in one change. Days are yyyy-MM-dd; money is minor units. Made-up data.",
+ "atHome": [
+  {
+   "name": "bought within a week, plurals join",
+   "today": "2026-12-22",
+   "ingredients": [
+    "Onions",
+    "Rice",
+    "water"
+   ],
+   "bought": [
+    {
+     "name": "onion",
+     "day": "2026-12-19"
+    },
+    {
+     "name": "water",
+     "day": "2026-12-21"
+    },
+    {
+     "name": "rice",
+     "day": "2026-11-01"
+    }
+   ],
+   "expect": {
+    "onion": {
+     "kind": "recent",
+     "days": 3
+    }
+   }
+  },
+  {
+   "name": "seven days is recent, eight is not",
+   "today": "2026-12-22",
+   "ingredients": [
+    "milk",
+    "eggs"
+   ],
+   "bought": [
+    {
+     "name": "milk",
+     "day": "2026-12-15"
+    },
+    {
+     "name": "eggs",
+     "day": "2026-12-14"
+    }
+   ],
+   "expect": {
+    "milk": {
+     "kind": "recent",
+     "days": 7
+    }
+   }
+  },
+  {
+   "name": "a staple before the next shop is due",
+   "today": "2026-12-22",
+   "ingredients": [
+    "rice"
+   ],
+   "bought": [
+    {
+     "name": "rice",
+     "day": "2026-09-13"
+    },
+    {
+     "name": "rice",
+     "day": "2026-10-13"
+    },
+    {
+     "name": "rice",
+     "day": "2026-11-12"
+    },
+    {
+     "name": "rice",
+     "day": "2026-12-12"
+    }
+   ],
+   "expect": {
+    "rice": {
+     "kind": "staple",
+     "days": 10
+    }
+   }
+  },
+  {
+   "name": "a staple that is due again is not said",
+   "today": "2026-12-22",
+   "ingredients": [
+    "butter"
+   ],
+   "bought": [
+    {
+     "name": "butter",
+     "day": "2026-11-12"
+    },
+    {
+     "name": "butter",
+     "day": "2026-11-22"
+    },
+    {
+     "name": "butter",
+     "day": "2026-12-02"
+    },
+    {
+     "name": "butter",
+     "day": "2026-12-12"
+    }
+   ],
+   "expect": {}
+  },
+  {
+   "name": "three times is not a staple; the future and last year don't count",
+   "today": "2026-12-22",
+   "ingredients": [
+    "flour",
+    "yeast"
+   ],
+   "bought": [
+    {
+     "name": "flour",
+     "day": "2026-10-13"
+    },
+    {
+     "name": "flour",
+     "day": "2026-11-12"
+    },
+    {
+     "name": "flour",
+     "day": "2026-12-12"
+    },
+    {
+     "name": "flour",
+     "day": "2026-12-12"
+    },
+    {
+     "name": "yeast",
+     "day": "2026-12-23"
+    },
+    {
+     "name": "yeast",
+     "day": "2025-12-21"
+    }
+   ],
+   "expect": {}
+  }
+ ],
+ "reuse": [
+  {
+   "name": "planned first, then most shared, everyday ones ignored",
+   "today": "2026-12-22",
+   "base": [
+    "Spring onions",
+    "Coconut milk",
+    "Salt",
+    "Lime"
+   ],
+   "excluding": [
+    "a"
+   ],
+   "bought": [
+    {
+     "name": "spring onion",
+     "day": "2026-12-20"
+    },
+    {
+     "name": "coconut milk",
+     "day": "2026-12-22"
+    },
+    {
+     "name": "salt",
+     "day": "2026-12-22"
+    },
+    {
+     "name": "lime",
+     "day": "2026-12-01"
+    }
+   ],
+   "candidates": [
+    {
+     "id": "a",
+     "name": "The base",
+     "ingredients": [
+      "spring onions"
+     ],
+     "planned": true
+    },
+    {
+     "id": "b",
+     "name": "Broth",
+     "ingredients": [
+      "coconut milk",
+      "spring onion"
+     ],
+     "planned": false
+    },
+    {
+     "id": "c",
+     "name": "Fried rice",
+     "ingredients": [
+      "spring onion",
+      "rice"
+     ],
+     "planned": true
+    },
+    {
+     "id": "d",
+     "name": "Seasoned only",
+     "ingredients": [
+      "salt",
+      "lime"
+     ],
+     "planned": false
+    }
+   ],
+   "expect": [
+    {
+     "id": "c",
+     "name": "Fried rice",
+     "planned": true,
+     "shared": [
+      "Spring onions"
+     ],
+     "days": 2
+    },
+    {
+     "id": "b",
+     "name": "Broth",
+     "planned": false,
+     "shared": [
+      "Coconut milk",
+      "Spring onions"
+     ],
+     "days": 0
+    }
+   ]
+  },
+  {
+   "name": "nothing bought, nothing suggested",
+   "today": "2026-12-22",
+   "base": [
+    "leek"
+   ],
+   "excluding": [],
+   "bought": [],
+   "candidates": [
+    {
+     "id": "a",
+     "name": "Soup",
+     "ingredients": [
+      "leek"
+     ],
+     "planned": false
+    }
+   ],
+   "expect": []
+  }
+ ],
+ "price": [
+  {
+   "name": "newest price of each, cheapest on a day, missing ones counted",
+   "today": "2026-12-22",
+   "preferred": "GBP",
+   "ingredients": [
+    "Eggs",
+    "Milk",
+    "Saffron",
+    "water",
+    "egg"
+   ],
+   "prices": [
+    {
+     "name": "egg",
+     "minor": 250,
+     "currency": "GBP",
+     "day": "2026-12-01"
+    },
+    {
+     "name": "egg",
+     "minor": 199,
+     "currency": "GBP",
+     "day": "2026-09-22"
+    },
+    {
+     "name": "milk",
+     "minor": 150,
+     "currency": "GBP",
+     "day": "2026-10-22"
+    },
+    {
+     "name": "milk",
+     "minor": 135,
+     "currency": "GBP",
+     "day": "2026-10-22"
+    },
+    {
+     "name": "water",
+     "minor": 99,
+     "currency": "GBP",
+     "day": "2026-12-22"
+    },
+    {
+     "name": "saffron",
+     "minor": 0,
+     "currency": "GBP",
+     "day": "2026-12-22"
+    }
+   ],
+   "expect": {
+    "minor": 385,
+    "currency": "GBP",
+    "priced": 2,
+    "of": 3,
+    "oldestDays": 61
+   }
+  },
+  {
+   "name": "one currency: the newest when none is in the preferred one",
+   "today": "2026-12-22",
+   "preferred": "GBP",
+   "ingredients": [
+    "rice",
+    "oil"
+   ],
+   "prices": [
+    {
+     "name": "rice",
+     "minor": 300,
+     "currency": "EUR",
+     "day": "2026-12-20"
+    },
+    {
+     "name": "oil",
+     "minor": 500,
+     "currency": "USD",
+     "day": "2026-11-20"
+    }
+   ],
+   "expect": {
+    "minor": 300,
+    "currency": "EUR",
+    "priced": 1,
+    "of": 2,
+    "oldestDays": 2
+   }
+  },
+  {
+   "name": "no price, no estimate",
+   "today": "2026-12-22",
+   "preferred": "GBP",
+   "ingredients": [
+    "truffle"
+   ],
+   "prices": [
+    {
+     "name": "rice",
+     "minor": 300,
+     "currency": "GBP",
+     "day": "2026-12-22"
+    }
+   ],
+   "expect": null
+  }
+ ],
+ "control": [
+  {
+   "name": "pause the one in hand",
+   "action": "pause",
+   "statuses": [
+    [
+     "a",
+     "done"
+    ],
+    [
+     "b",
+     "ready"
+    ],
+    [
+     "c",
+     "running"
+    ],
+    [
+     "d",
+     "paused"
+    ],
+    [
+     "e",
+     "blocked"
+    ]
+   ],
+   "focus": "c",
+   "named": null,
+   "expect": "c"
+  },
+  {
+   "name": "pause finds the running one",
+   "action": "pause",
+   "statuses": [
+    [
+     "a",
+     "done"
+    ],
+    [
+     "b",
+     "ready"
+    ],
+    [
+     "c",
+     "running"
+    ],
+    [
+     "d",
+     "paused"
+    ],
+    [
+     "e",
+     "blocked"
+    ]
+   ],
+   "focus": "b",
+   "named": null,
+   "expect": "c"
+  },
+  {
+   "name": "resume finds the paused one",
+   "action": "resume",
+   "statuses": [
+    [
+     "a",
+     "done"
+    ],
+    [
+     "b",
+     "ready"
+    ],
+    [
+     "c",
+     "running"
+    ],
+    [
+     "d",
+     "paused"
+    ],
+    [
+     "e",
+     "blocked"
+    ]
+   ],
+   "focus": "c",
+   "named": null,
+   "expect": "d"
+  },
+  {
+   "name": "done marks the one in hand, started or not",
+   "action": "done",
+   "statuses": [
+    [
+     "a",
+     "done"
+    ],
+    [
+     "b",
+     "ready"
+    ],
+    [
+     "c",
+     "running"
+    ],
+    [
+     "d",
+     "paused"
+    ],
+    [
+     "e",
+     "blocked"
+    ]
+   ],
+   "focus": "b",
+   "named": null,
+   "expect": "b"
+  },
+  {
+   "name": "done never picks an unstarted step that isn't in hand",
+   "action": "done",
+   "statuses": [
+    [
+     "a",
+     "done"
+    ],
+    [
+     "b",
+     "ready"
+    ],
+    [
+     "c",
+     "running"
+    ],
+    [
+     "d",
+     "paused"
+    ],
+    [
+     "e",
+     "blocked"
+    ]
+   ],
+   "focus": "e",
+   "named": null,
+   "expect": "c"
+  },
+  {
+   "name": "done with nothing started and nothing in hand",
+   "action": "done",
+   "statuses": [
+    [
+     "a",
+     "ready"
+    ]
+   ],
+   "focus": null,
+   "named": null,
+   "expect": null
+  },
+  {
+   "name": "a named step is never swapped",
+   "action": "pause",
+   "statuses": [
+    [
+     "a",
+     "done"
+    ],
+    [
+     "b",
+     "ready"
+    ],
+    [
+     "c",
+     "running"
+    ],
+    [
+     "d",
+     "paused"
+    ],
+    [
+     "e",
+     "blocked"
+    ]
+   ],
+   "focus": "c",
+   "named": "b",
+   "expect": null
+  },
+  {
+   "name": "a named ready step can be marked done",
+   "action": "done",
+   "statuses": [
+    [
+     "a",
+     "done"
+    ],
+    [
+     "b",
+     "ready"
+    ],
+    [
+     "c",
+     "running"
+    ],
+    [
+     "d",
+     "paused"
+    ],
+    [
+     "e",
+     "blocked"
+    ]
+   ],
+   "focus": "c",
+   "named": "b",
+   "expect": "b"
+  },
+  {
+   "name": "a late done on a done step does nothing",
+   "action": "done",
+   "statuses": [
+    [
+     "a",
+     "done"
+    ],
+    [
+     "b",
+     "ready"
+    ],
+    [
+     "c",
+     "running"
+    ],
+    [
+     "d",
+     "paused"
+    ],
+    [
+     "e",
+     "blocked"
+    ]
+   ],
+   "focus": "c",
+   "named": "a",
+   "expect": null
+  }
+ ]
+}

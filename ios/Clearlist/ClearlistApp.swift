@@ -80,8 +80,12 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         // iOS can skip the Notification Service Extension: a tapped alert may still hold its sealed envelope
         // (`e2e`). Open it here, so the tap routes the same; one that won't open routes by its category only.
         let userInfo = PushE2E.routingInfo(response.notification.request.content.userInfo) { PushKeyRing.live.key(forKid: $0) }
-        // A cooking timer's alert opens cooking.
+        // A cooking timer's alert opens cooking, unless its "Done" was tapped, which marks the step where it is.
         if userInfo[CookingEngine.openKey] != nil {
+            if response.actionIdentifier == CookingEngine.doneAction {
+                await CookingSurface.shared.control(.done, step: userInfo[CookingEngine.stepKey] as? String)
+                return
+            }
             await MainActor.run { UserDefaults.standard.set(true, forKey: CookingEngine.openKey) }
             return
         }

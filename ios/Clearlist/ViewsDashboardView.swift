@@ -46,6 +46,7 @@ struct DashboardView: View {
     @State private var shareList: ClearList?
     @State private var balancesList: ClearList?
     @State private var explained: HomeCard?
+    @State private var cookAgain: Recipe?
     @State private var showSettings = false
     @State private var showCustomise = false
     @State private var showInbox = false
@@ -95,6 +96,15 @@ struct DashboardView: View {
         }
         .sheet(item: $shareList) { ShareListSheet(list: $0) }
         .sheet(item: $balancesList) { BalancesView(scope: .list($0)) }
+        .sheet(item: $cookAgain) { recipe in
+            NavigationStack {
+                RecipePage(subject: .mine(recipe))
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { BarButton("Close", systemImage: "xmark") { cookAgain = nil } }
+                    }
+            }
+            .appStyled()
+        }
         .task(id: supabase.accountScope) {
             ask.accountChanged(to: supabase.accountScope)
             await ask.refresh()
@@ -340,6 +350,10 @@ struct DashboardView: View {
 
     private func open(_ card: HomeCard) {
         if card.kind == .inbox { showInbox = true; return }
+        if card.kind == .cookAgain {
+            cookAgain = card.itemID.flatMap(UUID.init(uuidString:)).flatMap { Recipe.find($0, in: modelContext) }
+            return
+        }
         guard let list = list(card.listID) else { return }
         if card.kind == .approvals {
             ListOpenAction.request(.review)

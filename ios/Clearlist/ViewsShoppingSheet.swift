@@ -39,6 +39,8 @@ struct ShoppingSheet: View {
     @State private var dietary: [String: [RecipeDocument.DietaryNote]] = [:]
     @State private var leftOut: [String] = []
     @State private var loaded = false
+    /// What is probably at home, by ingredient key: said beside a line, which stays ticked.
+    @State private var atHome: [String: Kitchen.Hint] = [:]
     /// Rows ticked differently from how they start.
     @State private var flipped: Set<String> = []
     @State private var errorText: String?
@@ -147,6 +149,7 @@ struct ShoppingSheet: View {
             await engine.projectLinks.refresh(plan.id)
             targetID = planner.shoppingLists(among: lists).first?.id
         }
+        atHome = KitchenFacts(context: modelContext).atHome(meals.flatMap { $0.document.ingredients.map(\.name) })
         loaded = true
     }
 
@@ -186,6 +189,7 @@ struct ShoppingSheet: View {
         if entry.optional { parts.append("optional") }
         if entry.approximate { parts.append("cups and spoons assumed") }
         if entry.removedBefore { parts.append("you took it off before") }
+        if entry.kind == .add, let hint = atHome[Kitchen.key(entry.name)] { parts.append(hint.text) }
         if plan != nil {
             let meals = entry.meals.compactMap { names[$0] }
             if !meals.isEmpty { parts.append("for \(Array(Set(meals)).sorted().joined(separator: ", "))") }

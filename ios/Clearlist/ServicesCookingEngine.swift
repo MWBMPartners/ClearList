@@ -130,21 +130,33 @@ nonisolated enum DeviceCookClock {
 @MainActor
 @Observable
 final class CookingEngine {
-    static let shared = CookingEngine(
-        store: .standard, clock: DeviceCookClock.read, notifications: UNUserNotificationCenter.current(),
-        authorize: { await NotificationService.shared.requestAuthorizationIfNeeded() },
-        transport: SupabaseCookingTransport(), account: { SupabaseManager.shared.accountScope })
+    static let shared: CookingEngine = {
+        let engine = CookingEngine(
+            store: .standard, clock: DeviceCookClock.read, notifications: UNUserNotificationCenter.current(),
+            authorize: { await NotificationService.shared.requestAuthorizationIfNeeded() },
+            transport: SupabaseCookingTransport(), account: { SupabaseManager.shared.accountScope })
+        engine.changed = { CookingSurface.shared.publish($0, now: $1) }
+        return engine
+    }()
 
     /// The id of the person cooking alone.
     static let alone = "me"
     /// Set by a timer's notification and by Start Cooking: the app opens cooking.
     nonisolated static let openKey = "clearlist.cooking.open"
+    /// A timer's alert: its step, and the category that gives it "Done" and "Next Step".
+    nonisolated static let stepKey = "clearlist.cooking.step"
+    nonisolated static let alertCategory = "clearlist.cooking.timer"
+    nonisolated static let doneAction = "clearlist.cooking.done"
+    nonisolated static let nextAction = "clearlist.cooking.next"
 
     private(set) var state: CookSessionState?
     /// The last sync got no answer.
     private(set) var isOffline = false
     /// Why cooking stopped, or what was refused; the screen shows it until dismissed.
     var notice: String?
+
+    /// Told of every change to the session, for what shows it away from this screen.
+    @ObservationIgnored var changed: ((CookSessionState?, Int64) -> Void)?
 
     @ObservationIgnored private let store: CookingStore
     @ObservationIgnored private let clock: () -> CookClock
@@ -206,6 +218,7 @@ final class CookingEngine {
         cancelAlerts(state)
         state = nil
         notice = nil
+        changed?(nil, wall)
     }
 
     /// Removes alerts no session wants any more, such as one whose file is gone.
@@ -288,6 +301,19 @@ final class CookingEngine {
         }
         self.state = state
         save()
+    }
+
+    // MARK: Controls
+
+    /// Pause, resume or done from a button, an alert or Siri: the step `CookControl` picks, tapped. Nil when there is
+    /// nothing it would change.
+    func control(_ action: CookControl.Action, step named: String? = nil) async -> String? {
+        guard let state, state.canTap else { return nil }
+        let live = state.live(plan: state.plan, now: now)
+        guard let step = CookControl.step(action, statuses: live.steps.map { ($0.id, $0.status) },
+                                          focus: state.focus(live: live, picked: nil), named: named) else { return nil }
+        await tap(action.kind, step: step)
+        return step
     }
 
     // MARK: Tapping
@@ -430,6 +456,7 @@ final class CookingEngine {
         isOffline = false
         store.delete(currentScope)
         notice = message
+        changed?(nil, wall)
     }
 
     // MARK: Alerts
@@ -442,12 +469,14 @@ final class CookingEngine {
     /// Makes the pending alerts match the running timers.
     private func arm() {
         cancelAlerts(state)
+        changed?(state, now)
         for alert in CookAlert.wanted(state, now: now) {
             let content = UNMutableNotificationContent()
             content.title = CookingText.alertTitle
             content.body = CookingText.alertBody
             content.sound = .default
-            content.userInfo = [Self.openKey: true]
+            content.userInfo = [Self.openKey: true, Self.stepKey: String(alert.id.dropFirst(CookAlert.prefix.count))]
+            content.categoryIdentifier = Self.alertCategory
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(max(1, alert.seconds)), repeats: false)
             notifications.schedule(UNNotificationRequest(identifier: alert.id, content: content, trigger: trigger))
         }

@@ -37,6 +37,9 @@ struct MealPlanPage: View {
     @State private var cooking: CookingRequest?
     @State private var openingCooking = false
     @State private var cookingError: String?
+    @State private var estimate: Kitchen.Estimate?
+    @State private var reuse: [Kitchen.Reuse] = []
+    @State private var reused: Recipe?
 
     private struct Day: Identifiable { let id: String }
 
@@ -61,6 +64,10 @@ struct MealPlanPage: View {
                 daySection(day, meals.filter { $0.meal.date == day }, people, planner, theme)
             }
             shoppingSection(meals, planner, theme)
+            KitchenEstimateSection(estimate: estimate)
+            KitchenReuseSection(reuse: reuse) { id in
+                reused = UUID(uuidString: id).flatMap { Recipe.find($0, in: modelContext) }
+            }
         }
         .styledList()
         .frame(maxWidth: 720)
@@ -81,6 +88,8 @@ struct MealPlanPage: View {
         .navigationDestination(isPresented: $showDetails) { ProjectPage(project: plan, onOpen: onOpen) }
         .navigationDestination(isPresented: $showAsList) { ListDetailView(list: plan) }
         .navigationDestination(item: $opened) { ListDestination(list: $0, onOpen: onOpen) }
+        .navigationDestination(item: $reused) { RecipePage(subject: .mine($0)) }
+        .task(id: meals.map { "\($0.id)|\($0.meal.link ?? "")|\($0.item.isChecked)" }) { await readKitchen(meals) }
         .confirmationDialog("Remove this meal?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible) {
             Button("Remove Meal", role: .destructive) {
@@ -99,6 +108,22 @@ struct MealPlanPage: View {
             if plan.isSharedRemotely, plan.shareRole != "revoked", !subscribed { engine.subscribe(to: plan); subscribed = true }
         }
         .onDisappear { if subscribed { engine.unsubscribe(from: plan.id); subscribed = false } }
+    }
+
+    /// The week's estimate and what else would use up what was bought. Eaten meals cost nothing more.
+    private func readKitchen(_ meals: [MealPlanner.Meal]) async {
+        let planner = planner
+        let found = await planner.recipes(for: meals.filter { !$0.item.isChecked }).meals
+        let facts = KitchenFacts(context: modelContext)
+        let names = found.flatMap { $0.document.ingredients.filter { !$0.optional }.map(\.name) }
+        estimate = facts.estimate(names)
+        let planned = Set(meals.compactMap { meal -> UUID? in
+            if case .mine(let recipe) = planner.source(meal.meal) { return recipe.id }
+            return nil
+        })
+        reuse = facts.reuse(found.flatMap { $0.document.ingredients.map(\.name) },
+                            candidates: KitchenFacts.savedDishes(in: modelContext, planned: planned),
+                            excluding: Set(planned.map { $0.uuidString.lowercased() }))
     }
 
     /// Today's meals that can be cooked, a button for each time of day: its dishes are cooked to be ready together. Words

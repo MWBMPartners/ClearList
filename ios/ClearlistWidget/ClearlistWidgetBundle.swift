@@ -22,6 +22,7 @@ struct ClearlistWidgetBundle: WidgetBundle {
         ShoppingLiveActivity()
         EventCountdownLiveActivity()
         TripNowNextLiveActivity()
+        CookingLiveActivity()
         #endif
     }
 }
