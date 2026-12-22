@@ -30,8 +30,8 @@ tasks.withType<Test>().configureEach {
     inputs.file(redactionVectors).withPropertyName("redactPlanVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
-// StayVectorsTest and BookingShapeVectorsTest read the iOS tree's vectors: an edit there reruns them.
-listOf("StayVectors", "BookingShapeVectors").forEach { name ->
+// StayVectorsTest, BookingShapeVectorsTest and DestinationVectorsTest read the iOS tree's vectors: an edit there reruns them.
+listOf("StayVectors", "BookingShapeVectors", "DestinationVectors").forEach { name ->
     val vectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/$name.json")
     tasks.withType<Test>().configureEach {
         inputs.file(vectors).withPropertyName(name).withPathSensitivity(PathSensitivity.RELATIVE)

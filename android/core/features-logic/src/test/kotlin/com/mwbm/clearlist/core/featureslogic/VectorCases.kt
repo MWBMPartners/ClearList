@@ -17,11 +17,14 @@ import kotlinx.serialization.json.jsonPrimitive
  * an expected object lists only the keys it checks (null: the key is absent), an array gives every element in order.
  */
 internal object VectorCases {
-    fun read(file: String): List<JsonObject> =
+    fun read(
+        file: String,
+        list: String = "cases",
+    ): List<JsonObject> =
         Json
             .parseToJsonElement(IosSources.read("ClearlistTests/$file"))
             .jsonObject
-            .getValue("cases")
+            .getValue(list)
             .jsonArray
             .map { it.jsonObject }
 
