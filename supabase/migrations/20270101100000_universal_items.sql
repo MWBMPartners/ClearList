@@ -8,7 +8,8 @@
 -- What it adds:
 -- - list_items.facts: the details of an item of any kind, one versioned value (§19.1). The server never reads inside it.
 --   Rows here are ones other people or a backup can hold, so what must stay on the phone is refused, not trusted to be left
---   out: where a photo was taken, and which capture it came from.
+--   out: where a photo was taken, and which capture it came from. So is what would stop another member's phone reading its
+--   whole list: values nested over 16 deep, and numbers of over 40 digits (an iPhone fails the reply on 512 and on 1e400).
 -- - grocery_lists.purpose: what a list is for, if the person writes it.
 -- - inbox_understandings: what the general reading said about a capture. Service role only; its owner reads it through
 --   inbox_state_v2. It goes with the import and the account, is emptied when the capture's text is, and is in the export.
@@ -34,8 +35,11 @@ INSERT INTO public.clearlist_inbox_flags (key) VALUES ('universal') ON CONFLICT 
 ALTER TABLE public.list_items
   ADD COLUMN IF NOT EXISTS facts jsonb
     CONSTRAINT list_items_facts_shape CHECK (facts IS NULL OR COALESCE(
-      CASE WHEN jsonb_typeof(facts) = 'object' AND jsonb_typeof(facts -> 'v') = 'number' THEN (facts ->> 'v')::numeric >= 1 END
+      jsonb_typeof(facts) = 'object' AND jsonb_typeof(facts -> 'v') = 'number' AND (facts ->> 'v') ~ '^[1-9][0-9]{0,2}$'
       AND octet_length(facts::text) <= 16384 AND NOT facts ? 'source'
+      AND NOT jsonb_path_exists(facts, 'strict $.**{17 to last}')
+      -- What is left without the strings; jsonb writes every number out in full.
+      AND regexp_replace(facts::text, '"([^"\\]|\\.)*"', '', 'g') !~ '[0-9.]{41}'
       AND NOT jsonb_path_exists(facts, '$.places[*] ? (@.role == "taken")'), false));
 
 ALTER TABLE public.grocery_lists
@@ -90,12 +94,15 @@ END $$;
 CREATE TRIGGER inbox_understandings_updated_at BEFORE UPDATE ON public.inbox_understandings
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
--- When an import's body goes (20261218150100), so does what was read from it.
+-- When an import's body goes (20261218150100), so does what was read from it, and the words of the proposals the person turned
+-- down: one capture can hold several things, so declining one doesn't hide the import. What was applied keeps its Undo.
 CREATE FUNCTION public.inbox_understandings_minimise()
 RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
   UPDATE public.inbox_understandings u SET understanding = '{}'::jsonb WHERE u.import_id = NEW.id AND u.understanding <> '{}'::jsonb;
+  UPDATE public.inbox_actions a SET payload = jsonb_build_object('new_ids', COALESCE(a.payload -> 'new_ids', '{}'::jsonb))
+  WHERE a.import_id = NEW.id AND a.state = 'dismissed' AND a.kind IN ('item.save', 'item.set_details');
   RETURN NULL;
 END;
 $$;
@@ -122,7 +129,7 @@ BEGIN
 END;
 $$;
 
--- What the general reading of leased job p_job's import said, replacing an earlier attempt's.
+-- What the general reading of leased job p_job's import said, replacing an earlier attempt's. Nothing once its text has gone.
 CREATE FUNCTION public.inbox_worker_understand(p_job uuid, p_token uuid, p_key jsonb, p_understanding jsonb)
 RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
@@ -132,7 +139,7 @@ BEGIN
   v_job := public.clearlist_inbox_leased(p_job, p_token);
   INSERT INTO public.inbox_understandings AS u (import_id, owner_id, content_hash, model, prompt_version, schema_version, policy_version, understanding)
   SELECT i.id, i.owner_id, i.content_hash, p_key ->> 'model', p_key ->> 'prompt', p_key ->> 'schema', p_key ->> 'policy', p_understanding
-  FROM public.inbox_imports i WHERE i.id = v_job.import_id
+  FROM public.inbox_imports i WHERE i.id = v_job.import_id AND i.body_purged_at IS NULL
   ON CONFLICT (import_id) DO UPDATE SET model = excluded.model, prompt_version = excluded.prompt_version,
     schema_version = excluded.schema_version, policy_version = excluded.policy_version, understanding = excluded.understanding;
 END;
@@ -163,7 +170,9 @@ ALTER TABLE public.inbox_destinations ADD CONSTRAINT inbox_destinations_target
   CHECK ((target_id IS NULL) = (kind IS NULL OR kind IN ('newTrip', 'keep')));
 
 -- Whether p_user may change item p_id now: {state, shared, facts}, with clearlist_inbox_target's states. 'unknown': the
--- server has no such item, so it is on the person's devices only and the device checks it. facts only when they may.
+-- device checks it. Either the server has no such item, or it is on the person's own list, shared with nobody
+-- (clearlist_list_personal's rule): the row here is then a backup the phone may be ahead of, and answers for nothing.
+-- facts only when they may.
 CREATE FUNCTION public.clearlist_inbox_item(p_user uuid, p_id uuid)
 RETURNS jsonb
 LANGUAGE sql STABLE SET search_path = '' AS $$
@@ -176,7 +185,8 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
     CROSS JOIN LATERAL (SELECT public.clearlist_list_role(l.id, p_user) AS role) r
     CROSS JOIN LATERAL (SELECT CASE WHEN r.role IS NULL OR i.deleted_at IS NOT NULL OR l.deleted_at IS NOT NULL THEN 'gone'
       WHEN r.role NOT IN ('owner', 'editor') THEN 'view_only' WHEN l.is_archived AND l.user_id = p_user THEN 'archived' ELSE 'ok' END AS state) s
-    WHERE i.id = p_id), '{"state": "unknown", "shared": false, "facts": null}'::jsonb);
+    WHERE i.id = p_id AND (l.user_id <> p_user
+      OR EXISTS (SELECT 1 FROM public.list_shares s WHERE s.list_id IN (COALESCE(l.root_list_id, l.id), l.group_id)))), '{"state": "unknown", "shared": false, "facts": null}'::jsonb);
 $$;
 
 -- The item leased job p_job's capture was started from, for its owner: {id, state, facts}; null when it was started from
@@ -209,7 +219,8 @@ DECLARE
   v_stale jsonb;
 BEGIN
   v_error := CASE WHEN p_payload IS NULL THEN 'Send the parts the person accepted.' ELSE public.inbox_action_payload_error('item.set_details', p_payload) END;
-  IF v_error IS NULL AND (lower(p_payload #>> '{target,item}') <> lower(p_stored #>> '{target,item}') OR (p_stored #>> '{target,item}')::uuid <> p_item) THEN
+  IF v_error IS NULL AND (lower(p_payload #>> '{target,item}') IS DISTINCT FROM lower(p_stored #>> '{target,item}')
+      OR (p_stored #>> '{target,item}')::uuid IS DISTINCT FROM p_item) THEN
     v_error := 'target.item is not the item this was proposed for.';
   ELSIF v_error IS NULL AND (p_payload -> 'parts' = '[]'::jsonb
         OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_payload -> 'parts') x WHERE NOT x ? 'old')) THEN

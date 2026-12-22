@@ -100,3 +100,8 @@ verify_jwt = true
 # refuse, so the function checks the secret itself before doing anything.
 [functions.inbox-worker]
 verify_jwt = false
+
+# The test bench's temporary relay (functions/ai-test-relay/README.md). It isn't part of a release and is never left
+# deployed. The gateway's JWT check comes before its own token; without its secret, or as committed, it refuses everything.
+[functions.ai-test-relay]
+verify_jwt = true

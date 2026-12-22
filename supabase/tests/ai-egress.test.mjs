@@ -149,7 +149,7 @@ test("OpenAI is a name only: it prices nothing, allows nothing and sends nothing
   assert.equal(Object.values(PURPOSES).some(p => p.provider === "openai"), false);
 });
 
-test("only the boundary and the two V1 functions that haven't moved name the provider's address, and none names another's", async () => {
+test("only the boundary, the two V1 functions that haven't moved and the test bench's temporary relay name the provider's address, and none names another's", async () => {
   const root = new URL("../functions/", import.meta.url);
   const files = (await readdir(root, { recursive: true })).filter(f => f.endsWith(".ts"));
   const using = [], clients = [];
@@ -159,7 +159,7 @@ test("only the boundary and the two V1 functions that haven't moved name the pro
     if (/\banthropicClient\b|\bliveClient\b/.test(code)) clients.push(f);
     assert.doesNotMatch(code, /api\.openai\.com|generativelanguage\.googleapis\.com|openrouter\.ai/, f);
   }
-  assert.deepEqual(using.sort(), ["_shared/ai/anthropic.ts", "parse-receipt/anthropic.ts", "parse-receipt/booking-scan.ts", "parse-receipt/mode-scan.ts", "trip-ai/anthropic.ts"]);
+  assert.deepEqual(using.sort(), ["_shared/ai/anthropic.ts", "ai-test-relay/handler.ts", "parse-receipt/anthropic.ts", "parse-receipt/booking-scan.ts", "parse-receipt/mode-scan.ts", "trip-ai/anthropic.ts"]);
   assert.deepEqual(clients.sort(), ["_shared/ai/anthropic.ts", "_shared/inbox/model.ts"]);
   assert.equal(typeof anthropicClient, "function");
 });
