@@ -1,0 +1,399 @@
+{
+ "id": "i-third",
+ "name": "Third account: a small workshop",
+ "locale": "es_ES",
+ "people": [],
+ "lists": [
+  {
+   "id": "t01",
+   "name": "Compra",
+   "kind": "list",
+   "type": "grocery",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Leche",
+     "checked": false
+    },
+    {
+     "name": "Pan",
+     "checked": false
+    },
+    {
+     "name": "Tomates",
+     "checked": false
+    },
+    {
+     "name": "Aceite",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "t02",
+   "name": "Taller",
+   "kind": "project",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Furniture repair workshop: materials and tools",
+   "archived": false,
+   "items": [
+    {
+     "name": "Lija 120",
+     "checked": false
+    },
+    {
+     "name": "Cola de carpintero",
+     "checked": false
+    },
+    {
+     "name": "Barniz mate",
+     "checked": false
+    },
+    {
+     "name": "Sierra",
+     "checked": false
+    },
+    {
+     "name": "Tornillos 4x40",
+     "checked": false
+    },
+    {
+     "name": "Gafas",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "t03",
+   "name": "Clientes",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Jobs for customers, parcels and invoices",
+   "archived": false,
+   "items": [
+    {
+     "name": "Silla de Benet",
+     "checked": false
+    },
+    {
+     "name": "Factura abril",
+     "checked": false
+    },
+    {
+     "name": "Recoger mesa",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "t04",
+   "name": "Inspiración",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Colours, woods, shapes and places to look at",
+   "archived": false,
+   "items": [
+    {
+     "name": "Azul cobalto",
+     "checked": false
+    },
+    {
+     "name": "Feria de muebles",
+     "checked": false
+    },
+    {
+     "name": "Museo del mueble",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "t05",
+   "name": "Casa",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Bombillas",
+     "checked": false
+    },
+    {
+     "name": "Fontanero",
+     "checked": false
+    },
+    {
+     "name": "Seguro del hogar",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "t06",
+   "name": "Luz (hija)",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "Dentista",
+     "checked": false
+    },
+    {
+     "name": "Zapatillas",
+     "checked": false
+    },
+    {
+     "name": "Excursión",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "t07",
+   "name": "Cuando pueda",
+   "kind": "list",
+   "type": "general",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": "Anything for free time",
+   "archived": false,
+   "items": [
+    {
+     "name": "Novela",
+     "checked": false
+    },
+    {
+     "name": "Concierto",
+     "checked": false
+    },
+    {
+     "name": "Receta de la abuela",
+     "checked": false
+    }
+   ]
+  },
+  {
+   "id": "t08",
+   "name": "Furgoneta",
+   "kind": "list",
+   "type": "todo",
+   "access": "owner",
+   "sharedWith": [],
+   "purpose": null,
+   "archived": false,
+   "items": [
+    {
+     "name": "ITV",
+     "checked": false
+    },
+    {
+     "name": "Ruedas",
+     "checked": false
+    },
+    {
+     "name": "Seguro",
+     "checked": false
+    }
+   ]
+  }
+ ],
+ "past": [
+  [
+   "paint",
+   "t04"
+  ],
+  [
+   "gig",
+   "t07"
+  ],
+  [
+   "bill",
+   "t03"
+  ]
+ ],
+ "home": {
+  "groceries": "t01",
+  "recipe": "t07",
+  "paint": "t04",
+  "flooring": "t02",
+  "furniture": "t02",
+  "lighting": "t04",
+  "diy": "t02",
+  "garden": "t05",
+  "plant": "t05",
+  "gig": "t07",
+  "theatre": "t07",
+  "cinema": "t07",
+  "comedy": "t07",
+  "community": "t07",
+  "festival": "t07",
+  "book": "t07",
+  "library": "t07",
+  "gift": "-",
+  "toy": "t06",
+  "bill": "?t03,t05",
+  "renewal": "t05",
+  "meter": "t05",
+  "appliance": "t05",
+  "warranty": "?t02,t05",
+  "gadget": "-",
+  "bike": "-",
+  "pet": "-",
+  "health": "t06",
+  "cornwall": "-",
+  "lisbon": "-",
+  "travel-other": "-",
+  "party": "-",
+  "allotment": "-",
+  "flat": "t05",
+  "bins": "t05",
+  "packing": "-",
+  "restaurant": "t07",
+  "cafe": "t07",
+  "visit": "t04",
+  "walk": "t07",
+  "museum": "t04",
+  "clothing": "-",
+  "tv": "t07",
+  "record": "t07",
+  "car": "t08",
+  "craft": "t04",
+  "class": "t07",
+  "work": "t03",
+  "delivery": "t03",
+  "parking": "-",
+  "sign": "-",
+  "timetable": "-",
+  "property": "-",
+  "job": "-",
+  "note": "-",
+  "other": "-"
+ },
+ "eval": {
+  "id": "i-third",
+  "lists": [
+   {
+    "id": "t01",
+    "name": "Compra",
+    "items": [
+     "Leche",
+     "Pan",
+     "Tomates",
+     "Aceite"
+    ],
+    "purpose": null,
+    "shared": false
+   },
+   {
+    "id": "t02",
+    "name": "Taller",
+    "items": [
+     "Lija 120",
+     "Cola de carpintero",
+     "Barniz mate",
+     "Sierra",
+     "Tornillos 4x40",
+     "Gafas"
+    ],
+    "purpose": "Furniture repair workshop: materials and tools",
+    "shared": false
+   },
+   {
+    "id": "t03",
+    "name": "Clientes",
+    "items": [
+     "Silla de Benet",
+     "Factura abril",
+     "Recoger mesa"
+    ],
+    "purpose": "Jobs for customers, parcels and invoices",
+    "shared": false
+   },
+   {
+    "id": "t04",
+    "name": "Inspiración",
+    "items": [
+     "Azul cobalto",
+     "Feria de muebles",
+     "Museo del mueble"
+    ],
+    "purpose": "Colours, woods, shapes and places to look at",
+    "shared": false
+   },
+   {
+    "id": "t05",
+    "name": "Casa",
+    "items": [
+     "Bombillas",
+     "Fontanero",
+     "Seguro del hogar"
+    ],
+    "purpose": null,
+    "shared": false
+   },
+   {
+    "id": "t06",
+    "name": "Luz (hija)",
+    "items": [
+     "Dentista",
+     "Zapatillas",
+     "Excursión"
+    ],
+    "purpose": null,
+    "shared": false
+   },
+   {
+    "id": "t07",
+    "name": "Cuando pueda",
+    "items": [
+     "Novela",
+     "Concierto",
+     "Receta de la abuela"
+    ],
+    "purpose": "Anything for free time",
+    "shared": false
+   },
+   {
+    "id": "t08",
+    "name": "Furgoneta",
+    "items": [
+     "ITV",
+     "Ruedas",
+     "Seguro"
+    ],
+    "purpose": null,
+    "shared": false
+   }
+  ],
+  "past": [
+   {
+    "about": "paint",
+    "listId": "t04"
+   },
+   {
+    "about": "gig",
+    "listId": "t07"
+   },
+   {
+    "about": "bill",
+    "listId": "t03"
+   }
+  ]
+ }
+}

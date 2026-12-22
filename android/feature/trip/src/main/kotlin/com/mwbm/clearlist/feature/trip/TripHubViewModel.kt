@@ -13,22 +13,25 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TripBookings
 import com.mwbm.clearlist.core.data.TripCopyPreview
 import com.mwbm.clearlist.core.data.TripHubRepository
-import com.mwbm.clearlist.core.featureslogic.BillSnapshot
-import com.mwbm.clearlist.core.featureslogic.BookingComparison
+import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
+import com.mwbm.clearlist.core.featureslogic.BillSnapshot
+import com.mwbm.clearlist.core.featureslogic.BookingChangeResult
+import com.mwbm.clearlist.core.featureslogic.BookingComparison
 import com.mwbm.clearlist.core.featureslogic.BookingEdit
 import com.mwbm.clearlist.core.featureslogic.BookingFacts
-import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
 import com.mwbm.clearlist.core.featureslogic.BookingFieldChange
 import com.mwbm.clearlist.core.featureslogic.BookingPlan
 import com.mwbm.clearlist.core.featureslogic.BookingPlanInput
 import com.mwbm.clearlist.core.featureslogic.BookingSaid
 import com.mwbm.clearlist.core.featureslogic.EventPlace
+import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.featureslogic.StayAcceptance
 import com.mwbm.clearlist.core.featureslogic.StayDraft
 import com.mwbm.clearlist.core.featureslogic.StayInput
 import com.mwbm.clearlist.core.featureslogic.StayPlanner
 import com.mwbm.clearlist.core.featureslogic.StayResult
+import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
 import com.mwbm.clearlist.core.featureslogic.TripCopyResult
 import com.mwbm.clearlist.core.featureslogic.TripHubFacts
 import com.mwbm.clearlist.core.featureslogic.TripHubMoney
@@ -44,6 +47,10 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
+import java.time.Instant
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -58,10 +65,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.Clock
-import java.time.Instant
-import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
 
 /** What the trip hub and its sheets read. */
 @Immutable
@@ -87,11 +90,35 @@ internal class BookingReview(
     val said: BookingSaid?,
     /** A new message from the Smart Inbox; null compares what this device kept. */
     val request: InboxBookingRequest? = null,
+    /** For an inbox action: each part can also be declined, and the answers are kept with it. */
+    val answering: InboxBookingAnswering? = null,
 ) {
     var done by mutableStateOf(emptyMap<String, ChangeState>())
     var cleared by mutableStateOf(false)
     var cancelled by mutableStateOf(false)
+    var declinedCancel by mutableStateOf(false)
     var failed by mutableStateOf(false)
+}
+
+/** The key one change of plan [plan] is answered under (`InboxBooking.keys`). */
+internal fun changePart(
+    plan: String,
+    change: BookingFieldChange,
+): String = InboxBooking.keys(plan, BookingChangeResult("amendment", emptyList(), listOf(change), false)).first()
+
+internal fun cancelPart(plan: String): String =
+    InboxBooking.keys(plan, BookingChangeResult("cancellation", emptyList(), emptyList(), true)).first()
+
+/** What was answered before stays answered, so nothing is applied twice. */
+internal fun BookingReview.restore(plan: String) {
+    val answers = answering?.answers?.invoke() ?: return
+    done =
+        first.result.changes
+            .mapNotNull { change ->
+                answers[changePart(plan, change)]?.let { change.field to if (it) ChangeState.KEPT else ChangeState.DECLINED }
+            }.toMap()
+    cancelled = answers[cancelPart(plan)] == true
+    declinedCancel = answers[cancelPart(plan)] == false
 }
 
 /**
@@ -113,7 +140,14 @@ internal interface TripHubActions {
     fun review(
         itemId: UUID,
         request: InboxBookingRequest? = null,
+        answering: InboxBookingAnswering? = null,
     ): BookingReview?
+
+    /** Keeps what an inbox action's message said on the plan, once it may (`InboxBooking.remembers`). */
+    suspend fun rememberBooking(
+        itemId: UUID,
+        review: BookingReview,
+    ): Boolean = false
 
     /** Saves a booking's cancel-by date as typed; null takes it away. */
     suspend fun saveCancelBy(
@@ -127,6 +161,7 @@ internal interface TripHubActions {
         itemId: UUID,
         change: BookingFieldChange,
         input: BookingPlanInput,
+        remembers: Boolean = true,
     ): BookingEdit?
 
     suspend fun cancelBooking(itemId: UUID): Boolean
@@ -246,6 +281,7 @@ public class TripHubViewModel
             override fun review(
                 itemId: UUID,
                 request: InboxBookingRequest?,
+                answering: InboxBookingAnswering?,
             ): BookingReview? =
                 reviews[itemId]?.takeIf { it.request == request }
                     ?: state.value.facts?.let { facts ->
@@ -253,8 +289,24 @@ public class TripHubViewModel
                         val said = request?.said ?: item.bookingSaid
                         if (request == null && said == null) return null
                         val input = input(facts, item, said, request)
-                        BookingReview(BookingPlan.compare(input), said, request).also { reviews[itemId] = it }
+                        BookingReview(BookingPlan.compare(input), said, request, answering)
+                            .also { it.restore(item.id.toString()) }
+                            .also { reviews[itemId] = it }
                     }
+
+            override suspend fun rememberBooking(
+                itemId: UUID,
+                review: BookingReview,
+            ): Boolean =
+                write(false) {
+                    val request = review.request ?: return@write false
+                    val answers = review.answering?.answers?.invoke() ?: return@write false
+                    val facts = repository.facts(rootId) ?: return@write false
+                    val item = bookingPlan(facts, itemId) ?: return@write false
+                    val now = BookingPlan.compare(input(facts, item, review.said, request)).result
+                    InboxBooking.remembers(item.id.toString(), now, answers) &&
+                        repository.rememberBooking(rootId, itemId, BookingSaid(request.captured, request.sentAt))
+                }
 
             override suspend fun saveCancelBy(
                 itemId: UUID,
@@ -269,6 +321,7 @@ public class TripHubViewModel
                 itemId: UUID,
                 change: BookingFieldChange,
                 input: BookingPlanInput,
+                remembers: Boolean,
             ): BookingEdit? =
                 write(null) {
                     var place: com.mwbm.clearlist.core.model.Place? = null
@@ -279,7 +332,7 @@ public class TripHubViewModel
                             facts.lists.firstOrNull { list -> facts.plans(list).any { it.id == itemId } }?.let(EventPlace::effective)
                         place = withTimeoutOrNull(LOOKUP_MILLIS) { places.lookup(change.new, near) }
                     }
-                    repository.acceptBooking(rootId, itemId, listOf(change), input, place, remembers = true)
+                    repository.acceptBooking(rootId, itemId, listOf(change), input, place, remembers)
                 }
 
             override suspend fun cancelBooking(itemId: UUID): Boolean = write(false) { repository.cancelBooking(rootId, itemId) }

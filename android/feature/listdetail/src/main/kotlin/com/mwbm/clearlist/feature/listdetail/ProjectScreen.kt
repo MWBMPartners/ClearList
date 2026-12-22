@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import com.mwbm.clearlist.core.model.CaptureOrigin
+import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -290,7 +292,14 @@ internal fun ProjectPage(
                 items(page.tasks, key = { "task-${it.id}" }) { item ->
                     TaskRow(item, page, rows, onOpenItem, onToggle, onAssign, onSomeoneElse)
                 }
-                if (page.canAdd) item(key = "add") { AddTaskRow(onAdd) }
+                if (page.canAdd) {
+                    item(key = "add") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { AddTaskRow(onAdd) }
+                            SmartCapture(CaptureOrigin.of(list))
+                        }
+                    }
+                }
                 suggestions(page.suggestions, onAddSuggestion, onHideSuggestions)
                 people(page.summary)
                 budget(page.summary)

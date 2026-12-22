@@ -64,6 +64,12 @@ public data class ListItem(
      */
     val cancelByText: String? = null,
     /**
+     * ClearList V2 (`list_items.facts`, 20270101100000): the details of an item of any kind, one versioned JSON value
+     * (API_CONTRACT §19). Stored as it is: a newer version's value is never written over. Null and "" as [mealJson]; what
+     * is sent is `ItemFactsWire.shared` (iOS `ListItem.factsJSON`).
+     */
+    val factsJson: String? = null,
+    /**
      * What the booking's last confirmation said (`BookingSaid.text`), when it wasn't filed from the inbox, which keeps its
      * own. On this device only: never sent to the server, so nobody else on the trip has it (iOS `bookingSaidJSON`).
      */

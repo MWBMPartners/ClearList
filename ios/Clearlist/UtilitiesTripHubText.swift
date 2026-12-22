@@ -186,6 +186,8 @@ nonisolated enum BookingChangeText {
         case already
         /// Accepted, but left alone: edited since, or the plan can't hold it.
         case kept
+        /// The person said to leave it.
+        case declined
     }
 
     struct Row: Equatable, Identifiable {
@@ -216,6 +218,7 @@ nonisolated enum BookingChangeText {
         case .updated: "Updated"
         case .already: "Already matches"
         case .kept: "Kept as it is: the plan was edited since, or can't hold this"
+        case .declined: "Kept as it was"
         }
     }
 }

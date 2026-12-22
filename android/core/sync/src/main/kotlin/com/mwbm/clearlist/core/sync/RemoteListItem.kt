@@ -2,6 +2,9 @@ package com.mwbm.clearlist.core.sync
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * A `list_items` row as fetched for reconcile or received over realtime (iOS
@@ -64,6 +67,8 @@ public data class RemoteListItem(
     @SerialName("meal_shopping") val mealShopping: String? = null,
     /** A booking's cancel-by date (servers before 20261228100000 don't send it). */
     @SerialName("cancel_by") val cancelBy: String? = null,
+    /** An item's details (servers before 20270101100000 don't send it; realtime leaves out a long unchanged one). */
+    @SerialName("facts") val factsColumn: JsonElement = NOT_SENT,
     // Item rules and history (docs/groups/DESIGN.md §4): servers before 20261219100100 send none of them. `user_id` is the
     // author (D20), `checked_by_id` the server-stamped ticker (D25), `tick_pending_*` an unconfirmed tick (D33), and
     // `removed_*` stamp a removal (D19), the 30-day history.
@@ -76,4 +81,18 @@ public data class RemoteListItem(
     @SerialName("removed_by") val removedBy: String? = null,
     @SerialName("removed_kind") val removedKind: String? = null,
     @SerialName("purged_at") val purgedAt: String? = null,
-)
+) {
+    val sendsFacts: Boolean get() = factsColumn != NOT_SENT
+
+    val facts: JsonElement? get() = factsColumn.takeIf { it != NOT_SENT && it != JsonNull }
+
+    init {
+        // The row itself proves the server has the column, before anything is converted.
+        if (factsColumn != NOT_SENT) UniversalColumns.seen()
+    }
+
+    public companion object {
+        /** The column is `null` or an object, so never this. */
+        public val NOT_SENT: JsonElement = JsonPrimitive("")
+    }
+}

@@ -16,6 +16,8 @@ struct CancelByRow: View {
     let item: ListItem
     /// The zone the trip shows the plan in.
     let zone: TimeZone
+    /// False on a view-only shared trip, where the date is only shown.
+    var canEdit = true
 
     @Environment(\.modelContext) private var modelContext
     @State private var editing = false
@@ -31,13 +33,15 @@ struct CancelByRow: View {
                     .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                     .accessibilityIdentifier("plan-cancel-by")
             }
-            Button { editing = true } label: {
+            if canEdit {
+                Button { editing = true } label: {
                 Label(text == nil ? "Add Cancel-by Date" : "Change Cancel-by Date", systemImage: "clock.badge.exclamationmark")
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("plan-cancel-by-edit")
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("plan-cancel-by-edit")
+            }
         }
         .sheet(isPresented: $editing) {
             CancelByEditor(stored: item.cancelBy, day: item.dayDate, zone: zone) { save($0) }

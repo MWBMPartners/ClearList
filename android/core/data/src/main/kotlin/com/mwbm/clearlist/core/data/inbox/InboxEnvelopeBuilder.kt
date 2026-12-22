@@ -237,6 +237,7 @@ public object InboxEnvelopeBuilder {
             timeZone = timeZone.id.take(64),
             locale = localeTag(locale),
             items = items,
+            origin = group.firstOrNull()?.origin,
         )
     }
 

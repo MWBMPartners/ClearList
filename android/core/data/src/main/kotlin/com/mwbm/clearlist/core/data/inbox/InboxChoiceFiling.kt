@@ -138,7 +138,7 @@ private suspend fun InboxApplier.writeChoice(
                 val skip = payload.planIds.indices.filterTo(HashSet()) { payload.planIds[it] in here }
                 when (destination.kind) {
                     "newTrip" -> newTripFor(row, payload, skip, places)
-                    "trip" -> addToTrip(target(), payload, skip, places, account)
+                    "trip" -> addToTrip(target(), payload, skip, places, account, keepsSameReference(row.uuid))
                     else -> addEntries(payload, target(), skip)
                 }
             }
@@ -148,6 +148,7 @@ private suspend fun InboxApplier.writeChoice(
                 val items = allItems(account)
                 writeItems(payload, target(), items, existingIds(payload.itemIds, items))
             }
+            ITEM_SAVE_KIND, ITEM_SET_DETAILS_KIND -> writeItemAction(row.kind, row.applyPayload, ::target, account)
             else -> throw InboxChoiceRefusal("failed")
         }
     val ledger = InboxAppliedLedger(prefs, account)
@@ -192,6 +193,7 @@ private suspend fun InboxApplier.addToTrip(
     skip: Set<Int>,
     places: InboxPlaces,
     account: String,
+    keepsSameReference: Boolean,
 ): InboxApplier.Written {
     val written = InboxApplier.Written()
     // A booking already on this trip under its reference is not added again.
@@ -204,7 +206,7 @@ private suspend fun InboxApplier.addToTrip(
     val left = HashSet(skip)
     for ((index, plan) in payload.plans.withIndex()) {
         val reference = plan.reference?.let(InboxTripMatcher::normalizedReference)
-        if (!reference.isNullOrEmpty() && reference in references) left += index
+        if (!keepsSameReference && !reference.isNullOrEmpty() && reference in references) left += index
     }
     record(written, addPlans(trip, payload, left, TripTree.zone(trip, places.lists, zone()), written))
     return written

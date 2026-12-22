@@ -68,6 +68,11 @@ public data class ClearList(
     val travellers: Int? = null,
     /** The choice of where to stay while it is worked out (`StayDraft.text`, `grocery_lists.stay_draft`). */
     val stayDraftJson: String? = null,
+    /**
+     * ClearList V2 (`grocery_lists.purpose`, 20270101100000): what the list is for, in the person's own words, at most 280
+     * characters. "" is one that was taken away (iOS `ClearList.purpose`).
+     */
+    val purpose: String? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     /** Lives in Supabase as a shared list; this is the local working copy. */

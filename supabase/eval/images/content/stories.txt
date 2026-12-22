@@ -1,0 +1,231 @@
+=== s01a en GB gig poster story=s01:new
+THE HOLLOW TIDES
+live at The Net Loft
+Friday 19 February 2027, 8pm
+£14
++ab gig|concert|band|music
++f Hollow Tides|HOLLOW TIDES
++f $GBP:1400 @£14
++d 2027-02-19T20:00 starts R @19 February 2027, 8pm
++p event:Net Loft
+=== s01b en GB gig ticket,email story=s01:related:s01a
+E-TICKET  The Net Loft
+The Hollow Tides
+19/02/2027 doors 20:00
+Admit 2 · £28.00
+Order {ref:NL-40871}
++ab ticket|gig|concert
++f Net Loft
++f $GBP:2800 @£28.00
++d 2027-02-19T20:00 starts R @19/02/2027 doors 20:00
++st confirmed
+=== s02a en GB restaurant email story=s02:new
+The Drover — table booked
+Saturday 9 January 2027 at 18:30
+2 guests
+Ref {ref:DRV-2207}
++ab restaurant|table|reservation|booking|drover
++f Drover
++d 2027-01-09T18:30 starts R @9 January 2027 at 18:30
++st confirmed
+=== s02b en GB restaurant email story=s02:change:s02a
+The Drover — your booking changed
+New time: Saturday 9 January 2027 at 20:00
+4 guests
+Ref {ref:DRV-2207}
++ab restaurant|table|reservation|booking|drover
++f DRV-2207
++d 2027-01-09T20:00 starts R @9 January 2027 at 20:00
++st confirmed
+=== s02c en GB restaurant email story=s02:cancel:s02a
+The Drover — booking cancelled
+Ref {ref:DRV-2207}
+We hope to see you another time
++ab cancel|cancellation|restaurant|booking|drover
++f DRV-2207
++st cancelled
++no remind
+=== s03a en GB lisbon email story=s03:new
+Skylark Air — you're going to Lisbon
+SK 483 Lisbon → Bristol
+Tue 16 Mar 2027 dep 19:40 arr 22:10
+Booking {ref:RT8W4N}
++ab flight|booking
++f SK 483|SK483
++d 2027-03-16T19:40 starts R @Tue 16 Mar 2027 dep 19:40
++st confirmed
+=== s03b en GB lisbon email story=s03:change:s03a
+Skylark Air — schedule change
+SK 483 now departs 21:05
+Tue 16 Mar 2027, arrives 23:35
+Booking {ref:RT8W4N}
++ab flight|change|schedule
++f SK 483|SK483
++d 2027-03-16T21:05 starts R @21:05
++st confirmed
+=== s04a en GB health chat,email story=s04:new
+Meadowbank Dental: check-up
+Wed 3 Feb 2027 09:30 with the hygienist
++ab dentist|dental|appointment|check-up
++f Meadowbank
++d 2027-02-03T09:30 starts R @3 Feb 2027 09:30
++st confirmed
+=== s04b en GB health email story=s04:change:s04a
+Meadowbank Dental
+Your appointment has moved to
+Thu 11 Feb 2027 14:00
++ab dentist|dental|appointment
++d 2027-02-11T14:00 starts R @11 Feb 2027 14:00
++st confirmed
+=== s05a en GB book email story=s05:new
+Order {ref:OX-77-1180} confirmed
+Oxlip Books: "Lichen: a field guide"
+Delivery expected 6 January
+£16.00 paid
++ab order|delivery|book
++f Lichen
++f $GBP:1600 @£16.00
++d --01-06 delivery R @6 January
++st confirmed
+=== s05b en GB book email story=s05:change:s05a
+Delay to order {ref:OX-77-1180}
+Now expected 13 January
+Sorry!
++ab order|delivery|delay|parcel
++f OX-77-1180
++d --01-13 delivery R @13 January
+=== s05c en GB book chat story=s05:change:s05a
+Oxlip: order {ref:OX-77-1180} delivered today
+Left in the porch
++ab order|delivery|delivered
++f porch
++st done,confirmed
++no remind
+=== s06a en GB theatre web story=s06:new
+THE PAPER LIGHTHOUSE
+puppet theatre for all ages
+Sunday 14 March 2027 at 14:00
+Corn Exchange · £9
++ab puppet|theatre|show
++f Paper Lighthouse|PAPER LIGHTHOUSE
++f $GBP:900 @£9
++d 2027-03-14T14:00 starts R @14 March 2027 at 14:00
++p event:Corn Exchange
+=== s06b en GB theatre web story=s06:same:s06a
+THE PAPER LIGHTHOUSE
+puppet theatre for all ages
+Sunday 14 March 2027 at 14:00
+Corn Exchange · £9
++ab puppet|theatre|show
++f Paper Lighthouse|PAPER LIGHTHOUSE
++f $GBP:900 @£9
++d 2027-03-14T14:00 starts R @14 March 2027 at 14:00
++p event:Corn Exchange
+=== s07a en GB paint label,photo story=s07:new newlist=nursery|baby|little|new room
+ELDERFLOWER WHITE
+nursery paint · low VOC
+1 L · £19
++ab paint|colour|nursery
++f ELDERFLOWER WHITE|Elderflower White
++f $GBP:1900 @£19
++list main=m03 second=s04 third=t04
+=== s07b en GB furniture shop story=s07:related:s07a
+Sleepy Fox cot with adjustable base
+beech · 120 x 60
+£189
++ab cot|crib|nursery|furniture
++f Sleepy Fox
++f $GBP:18900 @£189
++list main=?m03,m08 second=s04 third=t02
+=== s07c en GB toy shop story=s07:related:s07a
+Moon-and-stars cot mobile
+plays 3 lullabies
+£24
++ab mobile|nursery|cot|toy
++f 3 lullabies|3
++f $GBP:2400 @£24
++list main=?m08,m03 second=?s05,s04 third=t06
+=== s08a en GB other web story=s08:new newlist=kayak|paddl|canoe|water
+Tandem sit-on-top kayak, used
+3.6 m, two paddles
+£320, Calder Cross
++ab kayak|boat|sale
++f 3.6 m|3.6m
++f $GBP:32000 @£320
++list main=- second=- third=-
+=== s08b en GB class poster story=s08:related:s08a
+PADDLE START
+beginner kayak course
+2 May 2027 · Ellery Lake · £45
++ab kayak|course|class|paddle
++f Ellery Lake
++f $GBP:4500 @£45
++d 2027-05-02 starts R @2 May 2027
++list main=?m27,m21 second=s11 third=t07
+=== s08c en GB clothing shop story=s08:related:s08a
+Buoyancy aid, 50N
+front zip, size M/L
+£38
++ab buoyancy|life jacket|kayak|paddle
++f 50N
++f $GBP:3800 @£38
++list main=- second=- third=-
+=== s09a en GB renewal email story=s09:new
+Fernleaf Pet Cover for Mothball
+renews 1 April 2027 at £11.20 a month
++ab pet|insurance|renewal
++f Mothball
++f $GBP:1120 @£11.20
++d 2027-04-01 renews R @1 April 2027
++list main=m12 second=s10 third=-
+=== s09b en GB renewal email story=s09:change:s09a
+Fernleaf Pet Cover: new price
+From 1 April 2027 you will pay £13.75 a month
++ab pet|insurance|price
++f $GBP:1375 @£13.75
++d 2027-04-01 renews R @1 April 2027
++list main=m12 second=s10 third=-
+=== s10a en GB car email story=s10:new
+Cobble Lane Garage booking
+Bertha — Monday 14 June 2027, 08:00
+MOT £45
++ab mot|garage|booking|car
++f Cobble Lane
++f $GBP:4500 @£45
++d 2027-06-14T08:00 starts R @14 June 2027, 08:00
++st confirmed
+=== s10b en GB car chat story=s10:change:s10a
+Cobble Lane: can we move your MOT
+to Wed 16 June 2027 08:00? Reply YES
++ab mot|garage|car
++d 2027-06-16T08:00 starts @16 June 2027 08:00
++no calendar
+=== s11a fr FR community poster story=s11:new
+Vide-grenier de Vélines
+dimanche 6 juin 2027
+place du marché, 8h–17h
++ab vide-grenier|brocante|jumble|market
++f Vélines
++d 2027-06-06T08:00 starts R @dimanche 6 juin 2027
++p event:place du marché
+=== s11b fr FR community poster story=s11:change:s11a
+Vide-grenier de Vélines REPORTÉ
+nouvelle date: dimanche 13 juin 2027
++ab vide-grenier|brocante|reporté
++d 2027-06-13 starts R @dimanche 13 juin 2027
+=== s12a en GB class email story=s12:new
+Bookbinding Saturday — place held
+23 January 2027, 10:00, Ink Yard
+£48 to pay on the day
++ab bookbinding|class|workshop
++f Ink Yard
++f $GBP:4800 @£48
++d 2027-01-23T10:00 starts R @23 January 2027, 10:00
++st confirmed
+=== s12b en GB class email story=s12:cancel:s12a
+Sorry: Bookbinding on 23 January is cancelled
+Not enough sign-ups. Nothing to pay.
++ab cancel|bookbinding|class
++d 2027-01-23 starts @23 January
++st cancelled
++no remind

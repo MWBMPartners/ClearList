@@ -123,144 +123,2210 @@
    }
   }
  ],
- "offer": [
+ "review": [
   {
-   "name": "nothing differs",
-   "inputs": [
-    {
-     "plan": {
-      "name": "Check in: Hotel Lune",
-      "day": "2027-05-03",
-      "start": 1809349200,
-      "bookingRef": "LN-20411"
-     },
-     "zone": "Europe/Paris",
-     "captured": {
-      "type": "hotel",
-      "reference": "LN-20411",
-      "title": "Hotel Lune",
-      "startDate": "2027-05-03",
-      "startTime": "15:00",
-      "startZone": "Europe/Paris"
-     }
-    }
+   "name": "one leg changed and another not on the trip: the change is asked first",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2"
    ],
-   "offer": null
-  },
-  {
-   "name": "a new time",
-   "inputs": [
+   "pairs": [
     {
-     "plan": {
-      "name": "Check in: Hotel Lune",
-      "day": "2027-05-03",
-      "start": 1809349200,
-      "bookingRef": "LN-20411"
-     },
-     "zone": "Europe/Paris",
-     "captured": {
-      "type": "hotel",
-      "reference": "LN-20411",
-      "title": "Hotel Lune",
-      "startDate": "2027-05-03",
-      "startTime": "16:00",
-      "startZone": "Europe/Paris"
-     }
-    }
-   ],
-   "offer": 0
-  },
-  {
-   "name": "a cancellation",
-   "inputs": [
-    {
-     "plan": {
-      "name": "Check in: Hotel Lune",
-      "day": "2027-05-03",
-      "start": 1809349200,
-      "bookingRef": "LN-20411"
-     },
-     "zone": "Europe/Paris",
-     "captured": {
-      "type": "hotel",
-      "reference": "LN-20411",
-      "title": "Hotel Lune",
-      "startDate": "2027-05-03",
-      "startTime": "15:00",
-      "startZone": "Europe/Paris"
-     },
-     "cancels": true
-    }
-   ],
-   "offer": 0
-  },
-  {
-   "name": "another booking",
-   "inputs": [
-    {
-     "plan": {
-      "name": "Check in: Hotel Lune",
-      "day": "2027-05-03",
-      "start": 1809349200,
-      "bookingRef": "LN-20411"
-     },
-     "zone": "Europe/Paris",
-     "captured": {
-      "type": "hotel",
-      "reference": "ZZ-99999",
-      "title": "Hotel Lune",
-      "startDate": "2027-05-03",
-      "startTime": "16:00",
-      "startZone": "Europe/Paris"
-     }
-    }
-   ],
-   "offer": null
-  },
-  {
-   "name": "the second plan is the one",
-   "inputs": [
-    {
-     "plan": {
-      "name": "Check in: Hotel Lune",
-      "day": "2027-05-03",
-      "start": 1809349200,
-      "bookingRef": "LN-20411"
-     },
-     "zone": "Europe/Paris",
-     "captured": {
-      "type": "hotel",
-      "reference": "ZZ-99999",
-      "title": "Hotel Lune",
-      "startDate": "2027-05-03",
-      "startTime": "15:00",
-      "startZone": "Europe/Paris"
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
      }
     },
     {
-     "plan": {
-      "name": "Check in: Hotel Lune",
-      "day": "2027-05-03",
-      "start": 1809349200,
-      "bookingRef": "LN-20411"
-     },
-     "zone": "Europe/Paris",
-     "captured": {
-      "type": "hotel",
-      "reference": "LN-20411",
-      "title": "Hotel Lune",
-      "startDate": "2027-05-03",
-      "startTime": "16:00",
-      "startZone": "Europe/Paris"
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
      }
     }
    ],
-   "offer": 1
+   "answers": {},
+   "review": {
+    "open": [
+     "plan-1|start|2027-03-05 10:00 Europe/London"
+    ],
+    "add": [],
+    "holdsConfirm": true,
+    "next": 0
+   }
+  },
+  {
+   "name": "the change accepted: only the other leg may be added",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804240800,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804240800,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|start|2027-03-05 10:00 Europe/London": true
+   },
+   "review": {
+    "open": [],
+    "add": [
+     "new-2"
+    ],
+    "holdsConfirm": false
+   }
+  },
+  {
+   "name": "the change declined: only the other leg may be added",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|start|2027-03-05 10:00 Europe/London": false
+   },
+   "review": {
+    "open": [],
+    "add": [
+     "new-2"
+    ],
+    "holdsConfirm": false
+   }
+  },
+  {
+   "name": "an accepted change undone since is not asked or applied again",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|start|2027-03-05 10:00 Europe/London": true
+   },
+   "review": {
+    "open": [],
+    "add": [
+     "new-2"
+    ],
+    "holdsConfirm": false
+   }
+  },
+  {
+   "name": "two legs changed, the first answered: the second is still asked",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804240800,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804240800,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-1",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|start|2027-03-05 10:00 Europe/London": true
+   },
+   "review": {
+    "open": [
+     "plan-2|start|2027-03-09 18:00 Europe/London"
+    ],
+    "add": [],
+    "holdsConfirm": true,
+    "next": 3
+   }
+  },
+  {
+   "name": "two legs changed and both answered, one accepted",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804240800,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804240800,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-1",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|start|2027-03-05 10:00 Europe/London": true,
+    "plan-2|start|2027-03-09 18:00 Europe/London": false
+   },
+   "review": {
+    "open": [],
+    "add": [],
+    "holdsConfirm": true,
+    "closes": "reviewed"
+   }
+  },
+  {
+   "name": "everything declined",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-1",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|start|2027-03-05 10:00 Europe/London": false,
+    "plan-2|start|2027-03-09 18:00 Europe/London": false
+   },
+   "review": {
+    "open": [],
+    "add": [],
+    "holdsConfirm": true,
+    "closes": "dismiss"
+   }
+  },
+  {
+   "name": "three legs, the middle one answered",
+   "adds": false,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2",
+    "new-3"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-3",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX103",
+       "title": "Flight QX103",
+       "startDate": "2027-03-12",
+       "startTime": "12:00",
+       "startZone": "Europe/London",
+       "place": "Gammaport"
+      }
+     }
+    },
+    {
+     "message": "new-1",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-3",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX103",
+       "title": "Flight QX103",
+       "startDate": "2027-03-12",
+       "startTime": "12:00",
+       "startZone": "Europe/London",
+       "place": "Gammaport"
+      }
+     }
+    },
+    {
+     "message": "new-1",
+     "plan": "plan-3",
+     "input": {
+      "plan": {
+       "name": "Flight QX 103",
+       "day": "2027-03-12",
+       "start": 1804849200,
+       "place": "Gammaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-3",
+     "input": {
+      "plan": {
+       "name": "Flight QX 103",
+       "day": "2027-03-12",
+       "start": 1804849200,
+       "place": "Gammaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-3",
+     "plan": "plan-3",
+     "input": {
+      "plan": {
+       "name": "Flight QX 103",
+       "day": "2027-03-12",
+       "start": 1804849200,
+       "place": "Gammaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX103",
+       "title": "Flight QX103",
+       "startDate": "2027-03-12",
+       "startTime": "12:00",
+       "startZone": "Europe/London",
+       "place": "Gammaport"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "plan-2|start|2027-03-09 18:00 Europe/London": false
+   },
+   "review": {
+    "open": [
+     "plan-1|start|2027-03-05 10:00 Europe/London",
+     "plan-3|start|2027-03-12 12:00 Europe/London"
+    ],
+    "add": [],
+    "holdsConfirm": true,
+    "next": 0
+   }
+  },
+  {
+   "name": "three legs, all answered",
+   "adds": false,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2",
+    "new-3"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-3",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX103",
+       "title": "Flight QX103",
+       "startDate": "2027-03-12",
+       "startTime": "12:00",
+       "startZone": "Europe/London",
+       "place": "Gammaport"
+      }
+     }
+    },
+    {
+     "message": "new-1",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-3",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX103",
+       "title": "Flight QX103",
+       "startDate": "2027-03-12",
+       "startTime": "12:00",
+       "startZone": "Europe/London",
+       "place": "Gammaport"
+      }
+     }
+    },
+    {
+     "message": "new-1",
+     "plan": "plan-3",
+     "input": {
+      "plan": {
+       "name": "Flight QX 103",
+       "day": "2027-03-12",
+       "start": 1804849200,
+       "place": "Gammaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-3",
+     "input": {
+      "plan": {
+       "name": "Flight QX 103",
+       "day": "2027-03-12",
+       "start": 1804849200,
+       "place": "Gammaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "18:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-3",
+     "plan": "plan-3",
+     "input": {
+      "plan": {
+       "name": "Flight QX 103",
+       "day": "2027-03-12",
+       "start": 1804849200,
+       "place": "Gammaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX103",
+       "title": "Flight QX103",
+       "startDate": "2027-03-12",
+       "startTime": "12:00",
+       "startZone": "Europe/London",
+       "place": "Gammaport"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|start|2027-03-05 10:00 Europe/London": false,
+    "plan-2|start|2027-03-09 18:00 Europe/London": false,
+    "plan-3|start|2027-03-12 12:00 Europe/London": true
+   },
+   "review": {
+    "open": [],
+    "add": [],
+    "holdsConfirm": true,
+    "closes": "reviewed"
+   }
+  },
+  {
+   "name": "two changes on one plan, one accepted",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804240800,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Omegaport"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|start|2027-03-05 10:00 Europe/London": true
+   },
+   "review": {
+    "open": [
+     "plan-1|place|Omegaport"
+    ],
+    "add": [],
+    "holdsConfirm": true,
+    "next": 0
+   }
+  },
+  {
+   "name": "four legs: one changed, one the same, two new",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2",
+    "new-3",
+    "new-4"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-3",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX103",
+       "title": "Flight QX103",
+       "startDate": "2027-03-12",
+       "startTime": "11:00",
+       "startZone": "Europe/London",
+       "place": "Gammaport"
+      }
+     }
+    },
+    {
+     "message": "new-4",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX104",
+       "title": "Flight QX104",
+       "startDate": "2027-03-15",
+       "startTime": "13:00",
+       "startZone": "Europe/London",
+       "place": "Deltaport"
+      }
+     }
+    },
+    {
+     "message": "new-1",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-3",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX103",
+       "title": "Flight QX103",
+       "startDate": "2027-03-12",
+       "startTime": "11:00",
+       "startZone": "Europe/London",
+       "place": "Gammaport"
+      }
+     }
+    },
+    {
+     "message": "new-4",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX104",
+       "title": "Flight QX104",
+       "startDate": "2027-03-15",
+       "startTime": "13:00",
+       "startZone": "Europe/London",
+       "place": "Deltaport"
+      }
+     }
+    }
+   ],
+   "answers": {},
+   "review": {
+    "open": [
+     "plan-1|start|2027-03-05 10:00 Europe/London"
+    ],
+    "add": [],
+    "holdsConfirm": true,
+    "next": 0
+   }
+  },
+  {
+   "name": "four legs, the change answered: the two new ones only",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2",
+    "new-3",
+    "new-4"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-3",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX103",
+       "title": "Flight QX103",
+       "startDate": "2027-03-12",
+       "startTime": "11:00",
+       "startZone": "Europe/London",
+       "place": "Gammaport"
+      }
+     }
+    },
+    {
+     "message": "new-4",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX104",
+       "title": "Flight QX104",
+       "startDate": "2027-03-15",
+       "startTime": "13:00",
+       "startZone": "Europe/London",
+       "place": "Deltaport"
+      }
+     }
+    },
+    {
+     "message": "new-1",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "10:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-3",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX103",
+       "title": "Flight QX103",
+       "startDate": "2027-03-12",
+       "startTime": "11:00",
+       "startZone": "Europe/London",
+       "place": "Gammaport"
+      }
+     }
+    },
+    {
+     "message": "new-4",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX104",
+       "title": "Flight QX104",
+       "startDate": "2027-03-15",
+       "startTime": "13:00",
+       "startZone": "Europe/London",
+       "place": "Deltaport"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|start|2027-03-05 10:00 Europe/London": false
+   },
+   "review": {
+    "open": [],
+    "add": [
+     "new-3",
+     "new-4"
+    ],
+    "holdsConfirm": false
+   }
+  },
+  {
+   "name": "one leg repeated and one new: only the new one is added",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "09:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    }
+   ],
+   "answers": {},
+   "review": {
+    "open": [],
+    "add": [
+     "new-2"
+    ],
+    "holdsConfirm": false
+   }
+  },
+  {
+   "name": "a message that only repeats the trip is left as it is",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "09:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    },
+    {
+     "message": "new-1",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "09:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      }
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-2",
+     "input": {
+      "plan": {
+       "name": "Flight QX 102",
+       "day": "2027-03-09",
+       "start": 1804611600,
+       "place": "Betaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      }
+     }
+    }
+   ],
+   "answers": {},
+   "review": {
+    "open": [],
+    "add": [],
+    "holdsConfirm": false
+   }
+  },
+  {
+   "name": "nothing on the trip is this booking",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-1",
+    "new-2"
+   ],
+   "pairs": [],
+   "answers": {},
+   "review": {
+    "open": [],
+    "add": [],
+    "holdsConfirm": false
+   }
+  },
+  {
+   "name": "a cancellation is asked, and adds nothing",
+   "adds": true,
+   "cancels": true,
+   "messages": [
+    "new-1",
+    "new-2"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "09:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      },
+      "cancels": true
+     }
+    },
+    {
+     "message": "new-2",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX102",
+       "title": "Flight QX102",
+       "startDate": "2027-03-09",
+       "startTime": "17:00",
+       "startZone": "Europe/London",
+       "place": "Betaport"
+      },
+      "cancels": true
+     }
+    }
+   ],
+   "answers": {},
+   "review": {
+    "open": [
+     "plan-1|cancel"
+    ],
+    "add": [],
+    "holdsConfirm": true,
+    "next": 0
+   }
+  },
+  {
+   "name": "a cancellation declined",
+   "adds": true,
+   "cancels": true,
+   "messages": [
+    "new-1"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "09:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      },
+      "cancels": true
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|cancel": false
+   },
+   "review": {
+    "open": [],
+    "add": [],
+    "holdsConfirm": true,
+    "closes": "dismiss"
+   }
+  },
+  {
+   "name": "a cancellation accepted",
+   "adds": false,
+   "cancels": true,
+   "messages": [
+    "new-1"
+   ],
+   "pairs": [
+    {
+     "message": "new-1",
+     "plan": "plan-1",
+     "input": {
+      "plan": {
+       "name": "Flight QX 101",
+       "day": "2027-03-05",
+       "start": 1804237200,
+       "place": "Alphaport",
+       "bookingRef": "QXREF7"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "reference": "QXREF7",
+       "number": "QX101",
+       "title": "Flight QX101",
+       "startDate": "2027-03-05",
+       "startTime": "09:00",
+       "startZone": "Europe/London",
+       "place": "Alphaport"
+      },
+      "cancels": true
+     }
+    }
+   ],
+   "answers": {
+    "plan-1|cancel": true
+   },
+   "review": {
+    "open": [],
+    "add": [],
+    "holdsConfirm": true,
+    "closes": "reviewed"
+   }
+  }
+ ],
+ "narrowed": [
+  {
+   "name": "the second and third of three",
+   "payload": {
+    "plans": [
+     {
+      "title": "a"
+     },
+     {
+      "title": "b"
+     },
+     {
+      "title": "c"
+     }
+    ],
+    "new_ids": {
+     "plans": [
+      "ID-0",
+      "ID-1",
+      "ID-2"
+     ],
+     "trip": "T"
+    }
+   },
+   "ids": [
+    "id-1",
+    "id-2"
+   ],
+   "narrowed": {
+    "plans": [
+     {
+      "title": "b"
+     },
+     {
+      "title": "c"
+     }
+    ],
+    "new_ids": {
+     "plans": [
+      "ID-1",
+      "ID-2"
+     ],
+     "trip": "T"
+    }
+   }
+  },
+  {
+   "name": "events keep their own key",
+   "payload": {
+    "events": [
+     {
+      "title": "a"
+     },
+     {
+      "title": "b"
+     }
+    ],
+    "new_ids": {
+     "events": [
+      "ID-0",
+      "ID-1"
+     ]
+    }
+   },
+   "ids": [
+    "id-0"
+   ],
+   "narrowed": {
+    "events": [
+     {
+      "title": "a"
+     }
+    ],
+    "new_ids": {
+     "events": [
+      "ID-0"
+     ]
+    }
+   }
+  },
+  {
+   "name": "none of them",
+   "payload": {
+    "plans": [
+     {
+      "title": "a"
+     },
+     {
+      "title": "b"
+     }
+    ],
+    "new_ids": {
+     "plans": [
+      "ID-0",
+      "ID-1"
+     ]
+    }
+   },
+   "ids": [
+    "id-9"
+   ],
+   "narrowed": {
+    "plans": [
+     {
+      "title": "a"
+     },
+     {
+      "title": "b"
+     }
+    ],
+    "new_ids": {
+     "plans": [
+      "ID-0",
+      "ID-1"
+     ]
+    }
+   }
+  }
+ ],
+ "isNarrowed": [
+  {
+   "name": "as the message describes",
+   "planIDs": [
+    "A",
+    "B"
+   ],
+   "described": [
+    "a",
+    "b"
+   ],
+   "isNarrowed": false
+  },
+  {
+   "name": "one described booking is no longer added",
+   "planIDs": [
+    "b"
+   ],
+   "described": [
+    "a",
+    "b"
+   ],
+   "isNarrowed": true
   },
   {
    "name": "no plans",
-   "inputs": [],
-   "offer": null
+   "planIDs": [],
+   "described": [
+    "a"
+   ],
+   "isNarrowed": false
+  }
+ ],
+ "remembers": [
+  {
+   "name": "one change still to answer",
+   "plan": "a",
+   "result": {
+    "verdict": "amendment",
+    "reasons": [
+     "sameReference"
+    ],
+    "changes": [
+     {
+      "field": "start",
+      "new": "s",
+      "byHand": "no"
+     },
+     {
+      "field": "place",
+      "new": "p",
+      "byHand": "no"
+     }
+    ],
+    "ask": false
+   },
+   "answers": {
+    "a|start|s": true
+   },
+   "remembers": false
+  },
+  {
+   "name": "all answered, one accepted",
+   "plan": "a",
+   "result": {
+    "verdict": "amendment",
+    "reasons": [
+     "sameReference"
+    ],
+    "changes": [
+     {
+      "field": "start",
+      "new": "s",
+      "byHand": "no"
+     },
+     {
+      "field": "place",
+      "new": "p",
+      "byHand": "no"
+     }
+    ],
+    "ask": false
+   },
+   "answers": {
+    "a|start|s": true,
+    "a|place|p": false
+   },
+   "remembers": true
+  },
+  {
+   "name": "all declined",
+   "plan": "a",
+   "result": {
+    "verdict": "amendment",
+    "reasons": [
+     "sameReference"
+    ],
+    "changes": [
+     {
+      "field": "start",
+      "new": "s",
+      "byHand": "no"
+     },
+     {
+      "field": "place",
+      "new": "p",
+      "byHand": "no"
+     }
+    ],
+    "ask": false
+   },
+   "answers": {
+    "a|start|s": false,
+    "a|place|p": false
+   },
+   "remembers": false
+  },
+  {
+   "name": "accepted changes no longer show",
+   "plan": "a",
+   "result": {
+    "verdict": "amendment",
+    "reasons": [
+     "sameReference"
+    ],
+    "changes": [],
+    "ask": false
+   },
+   "answers": {
+    "a|start|s": true
+   },
+   "remembers": true
+  },
+  {
+   "name": "only another plan was accepted",
+   "plan": "a",
+   "result": {
+    "verdict": "amendment",
+    "reasons": [
+     "sameReference"
+    ],
+    "changes": [],
+    "ask": false
+   },
+   "answers": {
+    "b|start|s": true
+   },
+   "remembers": false
   }
  ]
 }

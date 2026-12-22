@@ -8,6 +8,8 @@ import com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem
 import com.mwbm.clearlist.core.data.inbox.InboxDecision
 import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxDetails
+import com.mwbm.clearlist.core.data.inbox.InboxFiledNote
+import com.mwbm.clearlist.core.data.inbox.InboxFiledPlace
 import com.mwbm.clearlist.core.data.inbox.InboxLearningStore
 import com.mwbm.clearlist.core.data.inbox.InboxPayloads
 import com.mwbm.clearlist.core.data.inbox.InboxPlaces
@@ -20,14 +22,14 @@ import com.mwbm.clearlist.core.data.inbox.inApplyShape
 import com.mwbm.clearlist.core.data.inbox.places
 import com.mwbm.clearlist.core.data.inbox.plansPayload
 import com.mwbm.clearlist.core.data.inbox.takesDestination
-import com.mwbm.clearlist.core.data.inbox.InboxFiledNote
-import com.mwbm.clearlist.core.data.inbox.InboxFiledPlace
-import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
-import com.mwbm.clearlist.core.featureslogic.bookingSaid
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
+import com.mwbm.clearlist.core.featureslogic.bookingSaid
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.GroupLayout
+import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ProjectLayout
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
@@ -35,6 +37,10 @@ import com.mwbm.clearlist.core.network.inbox.InboxApi
 import com.mwbm.clearlist.core.network.inbox.InboxAutonomy
 import com.mwbm.clearlist.core.network.inbox.InboxStateReply
 import com.mwbm.clearlist.core.network.inbox.InboxTransport
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -56,10 +62,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.io.IOException
-import java.util.UUID
-import kotlin.io.path.createTempDirectory
 
 /**
  * Choosing where a Smart Inbox item is saved (ClearList V2; API_CONTRACT §15): iOS `InboxDestinationTests`
@@ -450,6 +452,66 @@ class InboxDestinationTest {
             rig.v2 = false
             assertNull(rig.store.bookingRequest(rig.action(id)))
         }
+
+    @Test
+    fun whileAChangeIsUnansweredTheOthersStayOpenAndConfirmingAddsOnlyWhatIsNotOnTheTrip() =
+        runTest {
+            val rig = Rig(this)
+            rig.phone.makeTrip("Lisbon", "Lisbon", "2026-12-20", "2026-12-23", plan = "Hotel Avenida" to "HTL-99")
+            val fixture = tripAction(listOf(hotelPlan, flightPlan))
+            val id = rig.server.add("trip.add_plans", fixture.payload, details = hotelAndFlight(fixture.planIds)).id
+            rig.store.refresh()
+
+            val asked = assertNotNull(rig.store.bookingReview(rig.action(id)))
+            assertNotNull(asked.request)
+            assertTrue(asked.review.holdsConfirm)
+            assertNull(asked.review.closes)
+
+            for (part in asked.review.open) rig.store.answerBooking("$id", part, false)
+            val left = assertNotNull(rig.store.bookingReview(rig.action(id)))
+            assertNull(left.request)
+            assertFalse(left.review.holdsConfirm)
+            assertNull(left.review.closes)
+            assertEquals(listOf(fixture.planIds[1].toString()), left.review.add)
+
+            rig.store.decide(rig.action(id), InboxDecision.Confirm)
+            val body = assertNotNull(rig.server.body("inbox_decide"))
+            assertEquals("correct", (body["p_decision"] as JsonPrimitive).contentOrNull)
+            val sent = body.getValue("p_payload").jsonObject
+            assertEquals(1, sent.getValue("plans").jsonArray.size)
+            assertEquals(flightPlan, sent.getValue("plans").jsonArray.single())
+        }
+
+    @Test
+    fun dismissingAfterAnAcceptedPartClosesTheActionAsReviewed() =
+        runTest {
+            val rig = Rig(this)
+            rig.phone.makeTrip("Lisbon", "Lisbon", "2026-12-20", "2026-12-23", plan = "Hotel Avenida" to "HTL-99")
+            val fixture = tripAction(listOf(hotelPlan, flightPlan))
+            val id = rig.server.add("trip.add_plans", fixture.payload, details = hotelAndFlight(fixture.planIds)).id
+            rig.store.refresh()
+            val part = assertNotNull(rig.store.bookingReview(rig.action(id))).review.open.first()
+            rig.store.answerBooking("$id", part, true)
+            // Answered once: asking again, or answering the other way, changes nothing.
+            rig.store.answerBooking("$id", part, false)
+            assertEquals(true, rig.store.bookingAnswers("$id")[part])
+            assertFalse(part in assertNotNull(rig.store.bookingReview(rig.action(id))).review.open)
+
+            rig.store.decide(rig.action(id), InboxDecision.Dismiss)
+            assertEquals(1, rig.server.count("inbox_mark_reviewed"))
+            assertEquals(0, rig.server.count("inbox_decide"))
+            assertTrue(rig.store.bookingAnswers("$id").isEmpty())
+        }
+
+    private fun hotelAndFlight(plans: List<UUID>) =
+        Json
+            .parseToJsonElement(
+                """
+                {"type":"travel","facts":[
+                  {"plan":"${plans[0]}","type":"hotel","title":"Hotel Avenida","startDate":"2026-12-21","reference":"HTL-99"},
+                  {"plan":"${plans[1]}","type":"flight","title":"BA 501","number":"BA501","startDate":"2026-12-20","reference":"QX7RTZ"}]}
+                """,
+            ).jsonObject
 
     // MARK: Reading
 
@@ -1005,4 +1067,71 @@ class InboxDestinationTest {
                 InboxApi(server).autonomy(),
             )
         }
+
+    // item.save and item.set_details (API_CONTRACT §19.5, §19.6).
+
+    private fun json(text: String) = Json.parseToJsonElement(text) as JsonObject
+
+    private fun factsOf(item: ListItem) = (ItemFacts.read(item.factsJson) as ItemFacts.Reading.Facts).facts
+
+    @Test
+    fun `a thing to keep is one item in the chosen list, without where it was read from, and Undo removes it`() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Ideas")
+            val item = UUID.randomUUID()
+            val row =
+                rig.server.add(
+                    "item.save",
+                    json(
+                        """{"new_ids":{"item":"$item"},"title":"Winter lights","note":"By the slipway",
+                        "facts":{"v":1,"type":"light trail","source":{"import":"$item","subject":0}}}""",
+                    ),
+                )
+            rig.store.refresh()
+            val outcome = rig.store.choose(rig.action(row.id), Destination(false, "list", list.id.toString()))
+            assertTrue(outcome is InboxChoiceOutcome.Done)
+            val saved = rig.itemsOf(list).single()
+            assertEquals(item, saved.id)
+            assertEquals("Winter lights" to "By the slipway", saved.name to saved.notes)
+            assertEquals("light trail", factsOf(saved).type)
+            assertFalse("source" in saved.factsJson.orEmpty())
+            assertEquals("applied", row.state)
+            rig.store.undo(rig.action(row.id))
+            assertEquals(emptyList<ListItem>(), rig.itemsOf(list))
+        }
+
+    @Test
+    fun `accepted details are written in one save and Undo puts the old value back`() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Home")
+            val old = """{"id":"f1","label":"Price","kind":"money","minor":2450,"currency":"GBP","basis":"you"}"""
+            val item =
+                ListItem(
+                    id = UUID.randomUUID(),
+                    name = "Tile",
+                    createdAt = rig.phone.now,
+                    factsJson = """{"v":1,"fields":[$old]}""",
+                )
+            rig.phone.repository.addItems(list) { _, _ -> listOf(item) }
+            val payload =
+                """{"new_ids":{},"target":{"item":"${item.id}","checked":true},"parts":[
+                {"part":"fields","new":{"id":"f1","label":"Price","kind":"money","minor":2650,"currency":"GBP","basis":"printed"},"old":$old},
+                {"part":"summary","new":"Matt sage tile","old":null}]}"""
+            val row = rig.server.add("item.set_details", json(payload))
+            rig.store.refresh()
+            val outcome =
+                rig.store.choose(rig.action(row.id), Destination(false, "item", item.id.toString()), payload = json(payload))
+            assertTrue(outcome is InboxChoiceOutcome.Done)
+            val changed = factsOf(rig.itemsOf(list).single())
+            assertEquals(ItemFacts.Value.Money(2650, "GBP"), changed.fields.single().value)
+            assertEquals("Matt sage tile", changed.summary)
+            assertEquals("applied", row.state)
+            rig.store.undo(rig.action(row.id))
+            val back = factsOf(rig.itemsOf(list).single())
+            assertEquals(ItemFacts.Value.Money(2450, "GBP"), back.fields.single().value)
+            assertNull(back.summary)
+        }
 }
+

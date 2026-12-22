@@ -80,6 +80,7 @@ class IosSettingsSourcesTest {
             "clearlist.inbox.choices." to "InboxChoiceJournal, per account",
             "clearlist.inbox.learning." to "InboxLearningStore, per account",
             "clearlist.inbox.learnedCard." to "InboxLearningStore.seen, per account",
+            "clearlist.inbox.bookingAnswers." to "InboxBookingAnswers, per account",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { DESTINATIONS_FLAG, L, UNIVERSAL_FLAG, viewer } from "./inbox-fixture.mjs";
 import { rpc } from "./inbox-v1-wire.mjs";
-import { envelope, flightLd, other, owner, pageWith, textItem, workerFixture } from "./inbox-worker-harness.mjs";
+import { envelope, flightLd, other, owner, pageWith, textItem, textOf, workerFixture } from "./inbox-worker-harness.mjs";
 import { detailParts } from "../functions/_shared/inbox/facts.ts";
 import { cannedMessage, emptyReply } from "../functions/_shared/inbox/model.ts";
 import { placeholdered, prepareSource, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
@@ -498,6 +498,80 @@ test("overnight: the reading and its reader are a batch request each, and the de
     await w.poll();
     assert.deepEqual([(await w.actions(e.import_id)).length, (await imp(e.import_id)).last_error], [0, "unknown_domain"]);
   });
+});
+
+/** Answers [replies] in turn, then the last one again. */
+const inTurn = (...replies) => { let n = 0; return () => replies[Math.min(n++, replies.length - 1)]; };
+const BUSY = { status: 503 };
+
+test("a reader that found nothing is never paid for twice, whatever happens to the call after it", async () => {
+  // The rules send a receipt and a recipe straight to their readers; here neither finds a draft, then the general call fails.
+  for (const domain of ["receipt", "recipe"]) {
+    await withWorld({ understand: inTurn(BUSY, BUSY, reply([thing()])) }, async ({ w, asked, imp }) => {
+      const e = await w.submitText(owner, textOf(domain));
+      for (let n = 0; n < 3; n++) { await w.run(); await w.ready(e.import_id); }
+      assert.deepEqual(asked, [domain, "understand", "understand", "understand"]);
+      const [a] = (await w.actions(e.import_id)).filter((x) => x.state === "proposed");
+      assert.deepEqual([a.kind, a.payload.title, (await imp(e.import_id)).domain], ["item.save", "Kiln shelf loan", domain]);
+      assert.equal((await w.taskOf(e.import_id)).state, "settled");
+      assert.equal((await w.job(e.import_id)).carry, null, "nothing is left on the job");
+    });
+    await withWorld({ understand: inTurn(BUSY, reply([thing()])) }, async ({ w, asked }) => {
+      const e = await w.submitText(owner, textOf(domain), { lane: "overnight" });
+      for (let night = 0; night < 2; night++) { await w.submitNight(); await w.poll(); await w.poll(); await w.ready(e.import_id); }
+      assert.deepEqual(asked, [domain, "understand", "understand"], "overnight");
+      assert.equal((await w.actions(e.import_id)).filter((x) => x.state === "proposed")[0].payload.title, "Kiln shelf loan");
+      assert.equal((await w.job(e.import_id)).carry, null);
+    });
+  }
+});
+
+test("overnight: a reading in hand is used, though it was removed or the model changed while its reader's batch ran", async () => {
+  for (const [change, make] of [["removed", (w) => w.db.query("DELETE FROM inbox_understandings")], ["another model", (w) => w.setOps({ model_extract: "claude-sonnet-5-5" })]]) {
+    await withWorld({ understand: reply([thing()], { helper: "recipe" }) }, async ({ w, asked }) => {
+      const e = await w.submitText(owner, THING, { lane: "overnight" });
+      await w.submitNight();
+      await w.poll();
+      await make(w);
+      for (let n = 0; n < 3; n++) await w.poll();
+      assert.deepEqual(asked, ["understand", "recipe"], change);
+      assert.equal((await w.actions(e.import_id))[0].payload.title, "Kiln shelf loan", change);
+      assert.equal((await w.taskOf(e.import_id)).state, "settled", change);
+    });
+  }
+});
+
+test("a capture that paid for its reading counts once, however many attempts it took; one that reused another's doesn't", async () => {
+  // The run dies before anything is written.
+  await withWorld({ understand: reply([thing()]) }, async ({ w, asked }) => {
+    const e = await w.submitText(owner, THING);
+    let died = false;
+    await w.run({ trace: (s) => { if (s === "write" && !died) { died = true; throw new Error("crash"); } } });
+    await w.ready(e.import_id);
+    await w.run();
+    assert.deepEqual([asked, (await w.taskOf(e.import_id)).state], [["understand"], "settled"]);
+    // The same content again: read before, so free.
+    await w.db.query("UPDATE inbox_imports SET status = 'dismissed' WHERE id = $1", [e.import_id]);
+    const again = await w.submitText(owner, THING);
+    await w.run();
+    assert.deepEqual([asked.length, await w.taskOf(again.import_id)], [1, undefined]);
+    assert.equal((await w.balance(owner)).data.inbox.tasksUsed, 1);
+  });
+  // The reader it named fails, then finds nothing: two readings of the capture at most, not a third by a stronger model.
+  await withWorld({ understand: reply([thing()], { helper: "recipe" }), recipe: inTurn(BUSY, undefined) }, async ({ w, asked }) => {
+    await w.setOps({ model_escalate: "claude-sonnet-5-6" });
+    const e = await w.submitText(owner, THING);
+    for (let n = 0; n < 2; n++) { await w.run(); await w.ready(e.import_id); }
+    assert.deepEqual([asked, (await w.taskOf(e.import_id)).state], [["understand", "recipe", "recipe"], "settled"]);
+    assert.equal((await w.actions(e.import_id))[0].payload.title, "Kiln shelf loan");
+  });
+  for (const helper of ["none", "recipe"]) {
+    await withWorld({ understand: reply([thing()], { helper }), recipe: inTurn(BUSY, undefined) }, async ({ w, asked }) => {
+      const e = await w.submitText(owner, THING, { lane: "overnight" });
+      for (let night = 0; night < 2; night++) { await w.submitNight(); await w.poll(); await w.poll(); await w.ready(e.import_id); }
+      assert.deepEqual([asked, (await w.taskOf(e.import_id)).state], [helper === "none" ? ["understand"] : ["understand", "recipe", "recipe"], "settled"], helper);
+    });
+  }
 });
 
 test("one flag without the other changes nothing", async () => {

@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
+import com.mwbm.clearlist.core.data.inbox.InboxBookingReview
 import com.mwbm.clearlist.core.data.inbox.InboxFiledNotice
 import com.mwbm.clearlist.core.data.inbox.InboxFiledPlace
 import com.mwbm.clearlist.core.data.inbox.InboxFinding
@@ -22,6 +23,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.featureslogic.BookingFacts
+import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
@@ -194,8 +196,11 @@ class InboxStylesScreenshotTest(
             object : InboxHost by FakeInboxHost() {
                 override fun learnedNews() = listOf(DestinationRule("type:event", "type", Destination(true), 3))
 
-                override suspend fun bookingRequest(action: InboxActionRow) =
-                    InboxBookingRequest(UUID(0, 1), UUID(0, 2), BookingFacts(), null, null, cancels = false, zoneAssumed = false)
+                override suspend fun bookingReview(action: InboxActionRow) =
+                    InboxBookingReview(
+                        InboxBooking.Review(next = 0, holdsConfirm = true),
+                        InboxBookingRequest(UUID(0, 1), UUID(0, 2), BookingFacts(), null, null, cancels = false, zoneAssumed = false),
+                    )
             }
         val state =
             InboxSamples.state(InboxSamples.needsYou).copy(
@@ -203,7 +208,7 @@ class InboxStylesScreenshotTest(
             )
         shoot("learned-booking-filed") {
             val sheetState = rememberClearlistSheetState(InboxDetents, SheetDetent.Large)
-            InboxSheet(state, host, InboxOpeners(bookingSheet = { _, _ -> }, learnedRules = {}), onDismiss = {}, sheetState = sheetState)
+            InboxSheet(state, host, InboxOpeners(bookingSheet = { _, _, _ -> }, learnedRules = {}), onDismiss = {}, sheetState = sheetState)
         }
     }
 

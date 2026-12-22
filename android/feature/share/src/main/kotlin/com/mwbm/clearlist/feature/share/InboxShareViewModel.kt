@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.share
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxShareCapture
@@ -144,7 +145,13 @@ public class InboxShareViewModel
             viewModelScope.launch {
                 val report =
                     try {
-                        InboxShareCapture(outbox, scope, io = io, sidecars = sidecars).capture(inputs)
+                        InboxShareCapture(
+                            outbox,
+                            scope,
+                            io = io,
+                            sidecars = sidecars,
+                            readCodes = settings[AppSetting.V2_SHELL],
+                        ).capture(inputs)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {

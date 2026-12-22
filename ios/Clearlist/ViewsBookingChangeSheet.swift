@@ -29,6 +29,8 @@ struct BookingChangeRequest: Identifiable {
     var zoneAssumed = false
     /// False when the inbox filed it: the inbox keeps what it said.
     var remembers = true
+    /// The inbox action this is part of. Each part can then be declined too, and the answers are kept with it.
+    var action: UUID?
 }
 
 struct BookingChangeSheet: View {
@@ -56,12 +58,29 @@ private struct BookingChangeContent: View {
     @State private var done: [String: BookingChangeText.State] = [:]
     @State private var cleared = false
     @State private var cancelled = false
+    @State private var declinedCancel = false
     @State private var errorText: String?
 
     private var item: ListItem? {
         let item = TripTree.tree(rootID: request.rootID, in: lists).lazy.flatMap(TripPlanEdits.plans(of:))
             .first { $0.id == request.itemID }
         return item.map { TripBookingEdits.checkIn(for: $0, in: lists) }
+    }
+
+    private var answers: [String: Bool] { request.action.map { InboxStore.shared.bookingAnswers().answers(for: $0) } ?? [:] }
+
+    private func part(_ item: ListItem, _ change: BookingFieldChange) -> String {
+        InboxBooking.keys(plan: item.id.uuidString.lowercased(),
+                          BookingChangeResult(verdict: "amendment", reasons: [], changes: [change], ask: false))[0]
+    }
+
+    private func cancelPart(_ item: ListItem) -> String {
+        InboxBooking.keys(plan: item.id.uuidString.lowercased(),
+                          BookingChangeResult(verdict: "cancellation", reasons: [], changes: [], ask: true))[0]
+    }
+
+    private func record(_ part: String, accepted: Bool) {
+        if let action = request.action { InboxStore.shared.bookingAnswers().record(part, accepted: accepted, for: action) }
     }
 
     private var root: ClearList? { lists.first { $0.id == request.rootID } }
@@ -104,7 +123,15 @@ private struct BookingChangeContent: View {
         .task(id: item?.id) {
             guard first == nil, let item else { return }
             said = request.said ?? item.bookingSaid
-            first = BookingPlan.compare(input(item))
+            let comparison = BookingPlan.compare(input(item))
+            // What was answered before stays answered, so nothing is applied twice.
+            let answers = answers
+            for change in comparison.result.changes {
+                if let accepted = answers[part(item, change)] { done[change.field] = accepted ? .kept : .declined }
+            }
+            cancelled = answers[cancelPart(item)] == true
+            declinedCancel = answers[cancelPart(item)] == false
+            first = comparison
         }
     }
 
@@ -123,11 +150,24 @@ private struct BookingChangeContent: View {
             Section {
                 if cancelled {
                     Label("Crossed out. Nothing was deleted.", systemImage: "checkmark.circle.fill")
-                } else if canEdit {
-                    Button(role: .destructive) { cancel(item) } label: {
-                        Label("Cross Out the Booking", systemImage: "strikethrough").frame(minHeight: 44)
+                } else if declinedCancel {
+                    Label(BookingChangeText.status(.declined), systemImage: "minus.circle")
+                } else {
+                    if canEdit {
+                        Button(role: .destructive) { cancel(item) } label: {
+                            Label("Cross Out the Booking", systemImage: "strikethrough").frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("booking-cancel")
                     }
-                    .accessibilityIdentifier("booking-cancel")
+                    if request.action != nil {
+                        Button {
+                            record(cancelPart(item), accepted: false)
+                            declinedCancel = true
+                        } label: {
+                            Label("Keep the Booking", systemImage: "minus.circle").frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("booking-keep-booking")
+                    }
                 }
             } footer: {
                 Text("It stays on the trip, crossed out. A plan you've ticked is left as it is.").sectionNote()
@@ -171,14 +211,28 @@ private struct BookingChangeContent: View {
             .accessibilityIdentifier("booking-change-\(change.field)")
             if row.state != .offered {
                 Label(BookingChangeText.status(row.state),
-                      systemImage: row.state == .kept ? "exclamationmark.triangle" : "checkmark.circle.fill")
+                      systemImage: row.state == .kept ? "exclamationmark.triangle"
+                          : row.state == .declined ? "minus.circle" : "checkmark.circle.fill")
                     .appFont(size: 13)
-            } else if canEdit {
+            } else {
+                if canEdit {
                 Button { Task { await accept(change, item) } } label: {
                     Text("Use \(new)").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .accessibilityLabel("Accept the new \(name.lowercased()): \(new)")
                 .accessibilityIdentifier("booking-accept-\(change.field)")
+                }
+                if request.action != nil {
+                    Button {
+                        record(part(item, change), accepted: false)
+                        done[change.field] = .declined
+                        remember(item)
+                    } label: {
+                        Text("Keep as It Is").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityLabel("Keep the \(name.lowercased()) as it is")
+                    .accessibilityIdentifier("booking-keep-\(change.field)")
+                }
             }
         } header: {
             StyleSectionTitle(title: name)
@@ -194,14 +248,28 @@ private struct BookingChangeContent: View {
         }
         guard ListViewSafety.isAvailable(item, in: modelContext) else { return }
         do {
-            let edit = try TripBookingEdits.accept([change], input(item), on: item, place: place, remembers: request.remembers,
+            // For an inbox action, what the message said is kept only once nothing on this plan is left to answer: kept
+            // sooner, the changes still to answer would read as the person's own edits.
+            let edit = try TripBookingEdits.accept([change], input(item), on: item, place: place,
+                                                   remembers: request.remembers && request.action == nil,
                                                    in: lists, context: modelContext)
             done[change.field] = BookingChangeText.state(change.field, edit)
             if edit.cleared.contains("end") { cleared = true }
+            record(part(item, change), accepted: done[change.field] != .kept)
+            remember(item)
             AccessibilityNotification.Announcement(BookingChangeText.status(done[change.field] ?? .kept)).post()
         } catch {
             errorText = "Couldn't save the change."
         }
+    }
+
+    /// Once every change on this plan is answered and one was accepted, what the message said is kept on it.
+    private func remember(_ item: ListItem) {
+        guard request.action != nil, request.remembers else { return }
+        let id = item.id.uuidString.lowercased()
+        guard InboxBooking.remembers(plan: id, BookingPlan.compare(input(item)).result, answers: answers) else { return }
+        item.bookingSaid = BookingSaid(facts: request.captured, sentAt: request.sentAt)
+        do { try modelContext.save() } catch { errorText = "Couldn't save the change." }
     }
 
     private func cancel(_ item: ListItem) {
@@ -209,6 +277,7 @@ private struct BookingChangeContent: View {
         do {
             try TripBookingEdits.cancel(item, myName: SharedListSyncEngine.shared.myName, in: lists, context: modelContext)
             cancelled = true
+            record(cancelPart(item), accepted: true)
         } catch {
             errorText = "Couldn't save the change."
         }
@@ -237,7 +306,9 @@ struct BookingPlanRows: View {
         if let stop = item.list {
             VStack(alignment: .leading, spacing: 4) {
                 Divider()
-                CancelByRow(item: item, zone: TripTree.zone(of: stop, in: lists))
+                CancelByRow(item: item, zone: TripTree.zone(of: stop, in: lists),
+                            canEdit: lists.first { $0.id == stop.treeRootID }
+                                .map { TripAccess(isShared: $0.isSharedRemotely, role: $0.shareRole).canEdit } ?? false)
                 if let offered {
                     Button { request = offered } label: {
                         Label("Compare with Its Confirmation", systemImage: "doc.on.doc")

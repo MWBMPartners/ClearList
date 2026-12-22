@@ -207,6 +207,7 @@ internal class TripHubText(
             ChangeState.UPDATED -> text(R.string.booking_change_updated)
             ChangeState.ALREADY -> text(R.string.booking_change_already)
             ChangeState.KEPT -> text(R.string.booking_change_kept)
+            ChangeState.DECLINED -> text(R.string.booking_change_declined)
         }
 
     // Copying a trip
@@ -518,6 +519,9 @@ internal enum class ChangeState {
 
     /** Accepted, but left alone: edited since, or the plan can't hold it. */
     KEPT,
+
+    /** The person said to leave it. */
+    DECLINED,
 }
 
 internal data class ChangeRow(

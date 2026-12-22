@@ -216,7 +216,7 @@ extension InboxApplier {
                 let trip = try target()
                 // A booking already on this trip under its reference is not added again.
                 let refs = Set(TripTree.tree(rootID: trip.id, in: places.lists).flatMap(\.items)
-                    .filter { !$0.isDeleted }.compactMap { $0.bookingRef.map(InboxTripMatcher.normalizedReference) })
+                    .filter { !$0.isDeleted && !keepsSameReference(row.id) }.compactMap { $0.bookingRef.map(InboxTripMatcher.normalizedReference) })
                 for (index, plan) in payload.plans.enumerated() {
                     if let ref = plan.reference.map(InboxTripMatcher.normalizedReference), !ref.isEmpty, refs.contains(ref) { skip.insert(index) }
                 }
