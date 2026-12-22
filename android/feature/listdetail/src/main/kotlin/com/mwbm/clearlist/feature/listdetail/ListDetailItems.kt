@@ -946,13 +946,17 @@ private val HAIRLINE = (1f / 3f).dp
 private const val MINUTE_MILLIS = 60_000L
 
 /** What has passed or expired today. Worked out; nothing about an item is changed (iOS `ItemReminders.passed`). */
-internal fun passedItems(content: ListDetailContent): Set<UUID> {
+internal fun passedItems(
+    content: ListDetailContent,
+    /** A plain row's item's details ([ListExtras.keptFacts]). */
+    kept: Map<UUID, String>,
+): Set<UUID> {
     val now = Instant.now().epochSecond
     val zone = ZoneId.systemDefault()
     return content.sections
         .flatMap { it.items }
         .filter { item ->
-            val facts = (ItemFacts.read(item.factsJson) as? ItemFacts.Reading.Facts)?.facts
+            val facts = (ItemFacts.read(kept[item.id] ?: item.factsJson) as? ItemFacts.Reading.Facts)?.facts
             facts != null && ItemDates.state(facts, now, zone).state != "open"
         }.mapTo(HashSet()) { it.id }
 }

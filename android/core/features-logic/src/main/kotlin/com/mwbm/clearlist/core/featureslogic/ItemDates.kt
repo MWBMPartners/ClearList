@@ -112,6 +112,27 @@ public object ItemDates {
         return DateState(if (date.role == ItemFacts.DateRole.EXPIRES) "expired" else "passed", date.id)
     }
 
+    /**
+     * When the date a reminder is for is over ([day] is the reminder's own). Null once it is, and for what is done or
+     * cancelled: nothing may be said of it any more.
+     */
+    public fun end(
+        dateID: String,
+        day: String,
+        facts: ItemFacts,
+        now: Long,
+        zone: ZoneId,
+    ): Long? {
+        val status = facts.status?.takeIf { it.basis?.isFirm == true }?.value
+        if (status == ItemFacts.Status.DONE || status == ItemFacts.Status.CANCELLED) return null
+        val all = relevant(facts)
+        val date = all.firstOrNull { it.id == dateID } ?: return null
+        val rule = Rule(ReminderSettings(), null, zone)
+        return occurrences(date, now, zone).firstNotNullOfOrNull { (turn, _) ->
+            until(turn, all, zone)?.takeIf { it > now && rule.slots(turn, it)?.day == day }
+        }
+    }
+
     /** The dates that can be acted on. A run of days gives way to the one evening in it that the item has too. */
     private fun relevant(facts: ItemFacts): List<ItemFacts.DateFact> {
         val firm = facts.dates.filter { it.role in ROLES && it.basis?.isFirm == true }
@@ -143,7 +164,7 @@ public object ItemDates {
         zone: ZoneId,
     ): ZoneId = date.date.zone?.let(BookingShape::zone) ?: zone
 
-    private fun instant(
+    internal fun instant(
         day: Int,
         minute: Int,
         zone: ZoneId,
@@ -155,7 +176,7 @@ public object ItemDates {
     ): Long = at + zone.rules.getOffset(Instant.ofEpochSecond(at)).totalSeconds
 
     /** The local day of an instant. */
-    private fun localDay(
+    internal fun localDay(
         at: Long,
         zone: ZoneId,
     ): Int = Math.floorDiv(local(at, zone), DAY).toInt()

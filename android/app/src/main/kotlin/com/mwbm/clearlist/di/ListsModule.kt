@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.data.DateReminderStore
 import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSettings
@@ -67,7 +68,9 @@ object ListsModule {
         clock: Clock,
         adoption: RecipeAdoption,
         recorder: PurchaseHistoryRecorder,
-    ): ListRepository = ListRepository(store, engine, auth, clock::instant, adoption::run, recorder::record)
+        prefs: PreferenceStore,
+    ): ListRepository =
+        ListRepository(store, engine, auth, clock::instant, adoption::run, recorder::record, DateReminderStore(prefs)::move)
 
     /** V2's recipes stay off lists. */
     @Provides

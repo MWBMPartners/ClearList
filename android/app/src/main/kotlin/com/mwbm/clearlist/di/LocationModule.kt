@@ -82,7 +82,7 @@ object LocationModule {
         reminders: Provider<DueReminders>,
         @ApplicationScope scope: CoroutineScope,
     ): WhenWhere =
-        WhenWhere(prefs, { auth.get().accountScope }, places) {
+        WhenWhere(prefs, { auth.get().accountScope }, places, myUserId = { auth.get().currentUserId }) {
             // [DueReminders] is used from the main thread.
             scope.launch(Dispatchers.Main) { reminders.get().refresh() }
         }

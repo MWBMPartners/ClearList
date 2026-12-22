@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.WhenWhere
 import com.mwbm.clearlist.core.data.inbox.InboxMissing
+import com.mwbm.clearlist.core.data.reminderId
 import com.mwbm.clearlist.core.data.withPricesOf
 import com.mwbm.clearlist.core.featureslogic.Analytics
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
@@ -53,6 +54,12 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -74,12 +81,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.util.Locale
-import java.util.UUID
 
 /** An item's photo: a JPEG, compared by its bytes. */
 @Immutable
@@ -134,6 +135,8 @@ public data class ItemDetailState(
     val forceReadOnly: Boolean = false,
     /** The names other items of the list give their details, which "Add Detail" suggests (V2 A12). */
     val detailNames: List<ItemDetailsLayout.Label> = emptyList(),
+    /** Every row of the thing this item is, itself among them, with each one's list: what its reminders are worked out from. */
+    val reminderRows: List<Pair<ListItem, ClearList>> = emptyList(),
 ) {
     /** iOS `ListItem.isPlan` (ModelsTrip.swift:68): the item is in a trip's list, so Item Details shows the Plan section. */
     val isPlan: Boolean get() = list?.isTripNode == true && trip != null
@@ -377,6 +380,17 @@ public class ItemDetailViewModel
                 People(household, members[listId].orEmpty().map { ListMember(it.userId, it.role, it.displayName) })
             }
 
+        /** Every row of the thing this item is: itself, and for one shown in several lists the rows the reminders count. */
+        private val rows: StateFlow<List<Pair<ListItem, ClearList>>> =
+            combine(read, store.visibleItems(scope)) { current, items ->
+                val thing = current?.item?.reminderId ?: return@combine emptyList()
+                items.entries.flatMap { (key, held) ->
+                    val found = held.filter { it.reminderId == thing }
+                    val list = if (found.isEmpty()) null else store.list(key)
+                    if (list == null) emptyList() else found.map { it to list }
+                }
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
         /** For a linked row of one's own lists: the item it shows, whose price the field shows and edits (`SameItem.amountRow`). */
         private val priced: StateFlow<Pair<ClearList, ListItem>?> =
             combine(read, store.visibleItems(scope)) { current, items ->
@@ -393,8 +407,9 @@ public class ItemDetailViewModel
                 photo,
                 remembered,
                 combine(stats, settings.flow(AppSetting.CURRENCY_CODE), ::Pair),
-                combine(combine(people, preview, picture, priceInputs, ::Extras), trip, priced, ::Triple),
-            ) { current, image, emoji, (figures, currency), (extras, planTrip, main) ->
+                combine(combine(people, preview, picture, priceInputs, ::Extras), trip, combine(priced, rows, ::Pair), ::Triple),
+            ) { current, image, emoji, (figures, currency), (extras, planTrip, linked) ->
+                val (main, copies) = linked
                 val (everyone, found, linkImage, prices) = extras
                 ItemDetailState(
                     loaded = current != null,
@@ -406,6 +421,7 @@ public class ItemDetailViewModel
                     stats = figures,
                     currencyCode = currency,
                     people = current?.list?.let { list -> assignable(list, current.items, everyone) }.orEmpty(),
+                    reminderRows = copies,
                     linkPreview = found.takeIf { current?.item != null },
                     linkPicture = linkImage.takeIf { current?.item != null },
                     trip = planTrip.takeIf { current?.item != null },

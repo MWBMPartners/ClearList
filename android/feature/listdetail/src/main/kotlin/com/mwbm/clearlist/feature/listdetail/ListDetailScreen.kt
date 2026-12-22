@@ -32,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -121,6 +122,7 @@ import com.mwbm.clearlist.feature.groups.ListRulesState
 import com.mwbm.clearlist.feature.groups.PendingTickRowState
 import com.mwbm.clearlist.feature.groups.PendingTicksBanner
 import com.mwbm.clearlist.feature.groups.PendingTicksSheet
+import com.mwbm.clearlist.feature.groups.R as GroupsR
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
 import com.mwbm.clearlist.feature.receipts.OcrScanSheet
@@ -129,15 +131,15 @@ import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
 import com.mwbm.clearlist.feature.shopping.StartShopping
+import java.time.Instant
+import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.util.Locale
-import java.util.UUID
-import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
@@ -783,7 +785,9 @@ internal fun ListDetailScreen(
     // V2: what has passed or expired is folded away below. Only what is shown changes.
     val dated = LocalListSmart.current != null && !content.list.isTemplate
     var passedExpanded by rememberSaveable { mutableStateOf(false) }
-    val passed = remember(content, dated) { if (dated) passedItems(content) else emptySet() }
+    val extras = LocalListSmart.current?.extras
+    val kept by remember(extras) { extras?.keptFacts() ?: flowOf(emptyMap()) }.collectAsState(emptyMap())
+    val passed = remember(content, dated, kept) { if (dated) passedItems(content, kept) else emptySet() }
     val entries =
         remember(content, state.isCollectedExpanded, state.isReordering, passed, passedExpanded) {
             ListEntry.of(content, state.isCollectedExpanded, state.isReordering, passed, passedExpanded)

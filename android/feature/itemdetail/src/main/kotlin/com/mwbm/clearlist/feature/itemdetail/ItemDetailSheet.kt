@@ -458,7 +458,7 @@ private fun ItemDetailContent(
                 undo = actions.undoDetail,
             )
             val list = state.list
-            LocalItemWhenWhere.current?.let { ItemWhenWhereSection(it, item, list, readOnly, accent) }
+            LocalItemWhenWhere.current?.let { ItemWhenWhereSection(it, item, list, state.reminderRows, readOnly, accent) }
             val places = LocalItemPlaces.current
             if (places != null && list != null) ItemPlacesSection(list, item, places, readOnly)
             if (!readOnly) SmartCapture(CaptureOrigin.of(item), Modifier.fillMaxWidth(), titled = true)

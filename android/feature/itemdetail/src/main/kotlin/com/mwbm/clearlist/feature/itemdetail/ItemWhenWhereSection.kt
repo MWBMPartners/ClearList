@@ -29,12 +29,13 @@ internal fun ItemWhenWhereSection(
     page: ItemWhenWherePage,
     item: ListItem,
     list: ClearList?,
+    rows: List<Pair<ListItem, ClearList>>,
     readOnly: Boolean,
     accent: Color,
 ) {
     val facts = remember(item.factsJson) { (ItemFacts.read(item.factsJson) as? ItemFacts.Reading.Facts)?.facts } ?: return
     var finding by rememberSaveable(item.id) { mutableStateOf(false) }
-    ItemReminderRows(page.whenWhere, item, facts, list, accent)
+    ItemReminderRows(page.whenWhere, item, facts, list, rows, accent)
     if (!readOnly && CapturePlace.taken(facts) != null && !CapturePlace.isPlaced(facts)) {
         PlaceFindAction(accent) { finding = true }
     }

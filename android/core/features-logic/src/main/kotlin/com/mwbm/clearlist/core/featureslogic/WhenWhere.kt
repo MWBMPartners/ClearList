@@ -1,5 +1,8 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.abs
@@ -68,10 +71,157 @@ public object ReminderPlan {
         now: Long,
     ): Map<String, Long> = scheduled + old.filterValues { it <= now && it > now - LEDGER_DAYS * DAY }
 
+    // Snooze and dismiss
+
+    /** The same date on the same day: a reminder's id without its last part. */
+    public fun stem(id: String): String = id.substringBeforeLast('.')
+
+    /**
+     * What the person has asked of one item's reminders. A snoozed one comes once at its new time and nothing else for that
+     * date before it; a dismissed one doesn't come, and neither do its follow-ups. [end] is when the snoozed date is over
+     * ([ItemDates.end]), null when it is, or when the item is ticked.
+     */
+    public fun held(
+        reminders: List<ItemReminder>,
+        hold: ReminderHold,
+        end: Long?,
+        now: Long,
+    ): List<ItemReminder> {
+        var out = reminders
+        val snooze = hold.snooze
+        if (snooze != null && end != null && snooze.at > now && snooze.at < end) {
+            out = out.filterNot { stem(it.id) == stem(snooze.id) && it.at <= snooze.at } + snooze
+        }
+        // A follow-up belongs to the reminder before it: a later "days before" one in between keeps it.
+        return out
+            .filterNot { reminder ->
+                reminder.id in hold.dismissed ||
+                    reminder.kind == "followUp" &&
+                    hold.dismissed.any { (id, at) ->
+                        stem(id) == stem(reminder.id) &&
+                            at <= reminder.at &&
+                            reminders.none {
+                                it.kind == "before" && stem(it.id) == stem(reminder.id) && it.at > at && it.at <= reminder.at
+                            }
+                    }
+            }.sortedWith(compareBy<ItemReminder> { it.at }.thenBy { it.id })
+    }
+
+    public fun dismissing(
+        reminder: ItemReminder,
+        hold: ReminderHold,
+    ): ReminderHold =
+        // A snooze stays, so that what it replaced doesn't come back.
+        hold.copy(dismissed = hold.dismissed + (reminder.id to reminder.at))
+
+    /** [reminder] again at [at], once. */
+    public fun snoozing(
+        reminder: ItemReminder,
+        item: String,
+        at: Long,
+        hold: ReminderHold,
+    ): ReminderHold {
+        val id = "$item.${reminder.dateID}.${reminder.day.replace("-", "")}.snooze$at"
+        return hold.copy(snooze = reminder.copy(id = id, at = at, kind = "snooze", days = null))
+    }
+
+    /**
+     * The times "remind me again" can mean now, soonest first: only those before the date is over and outside the quiet
+     * hours. Evening is 18:00; tomorrow and next week are at the reminder's own time.
+     */
+    public fun snoozeChoices(
+        now: Long,
+        end: Long,
+        time: String,
+        quietFrom: String?,
+        quietTo: String?,
+        zone: ZoneId,
+    ): List<Pair<SnoozeChoice, Long>> {
+        val today = ItemDates.localDay(now, zone)
+        val minute = CivilDate.minutes(time) ?: 540
+        val hour = (now + 3600 + 59) / 60 * 60
+        val all =
+            listOf(
+                SnoozeChoice.HOUR to hour,
+                SnoozeChoice.EVENING to ItemDates.instant(today, 18 * 60, zone),
+                SnoozeChoice.TOMORROW to ItemDates.instant(today + 1, minute, zone),
+                SnoozeChoice.WEEK to ItemDates.instant(today + 7, minute, zone),
+            )
+        val from = quietFrom?.let(CivilDate::minutes)
+        val to = quietTo?.let(CivilDate::minutes)
+
+        fun quiet(at: Long): Boolean {
+            if (from == null || to == null || from == to) return false
+            val local = at + zone.rules.getOffset(Instant.ofEpochSecond(at)).totalSeconds
+            val clock = (Math.floorMod(local, DAY) / 60).toInt()
+            return if (from < to) clock in from until to else clock >= from || clock < to
+        }
+        return all.filter { (_, at) -> at >= hour && at < end && !quiet(at) }.distinctBy { it.second }
+    }
+
+    /** The time for a choice tapped on a notification, which may be old: the one asked, else a sooner one, never a later. */
+    public fun snoozeTime(
+        asked: SnoozeChoice,
+        choices: List<Pair<SnoozeChoice, Long>>,
+    ): Long? = choices.lastOrNull { it.first <= asked }?.second
+
+    /** The reminder that will come next: the item's own date reminders, its due one and its cancel-by one. */
+    public fun next(
+        dated: List<Long>,
+        others: List<Long>,
+        now: Long,
+    ): Long? = (dated + others).filter { it > now }.minOrNull()
+
     private fun localDay(
         at: Long,
         zone: ZoneId,
     ): Long = Math.floorDiv(at + zone.rules.getOffset(Instant.ofEpochSecond(at)).totalSeconds, DAY)
+}
+
+/** What "remind me again" can mean, sooner first. */
+@Serializable
+public enum class SnoozeChoice {
+    @SerialName("hour")
+    HOUR,
+
+    @SerialName("evening")
+    EVENING,
+
+    @SerialName("tomorrow")
+    TOMORROW,
+
+    @SerialName("week")
+    WEEK,
+}
+
+/** One item's snoozed and dismissed reminders. Forgotten when its dates change ([mark]). */
+@Serializable
+public data class ReminderHold(
+    val mark: String = "",
+    val snooze: ItemReminder? = null,
+    /** Reminder id to the second it was for. */
+    val dismissed: Map<String, Long> = emptyMap(),
+) {
+    val isEmpty: Boolean get() = snooze == null && dismissed.isEmpty()
+}
+
+/** What a date reminder's notification needs for its buttons (iOS `ReminderResponse`). */
+@Serializable
+public data class ReminderAct(
+    /** The item every row of it is reminded under. */
+    val thing: String,
+    val reminder: ItemReminder,
+    /** The snoozes that still fit when it arrives. */
+    val offered: List<SnoozeChoice> = emptyList(),
+) {
+    public fun encoded(): String = Json.encodeToString(serializer(), this)
+
+    public companion object {
+        /** A notification has room for these two; the item's page has the rest. */
+        public val ON_NOTIFICATION: List<SnoozeChoice> = listOf(SnoozeChoice.HOUR, SnoozeChoice.TOMORROW)
+
+        public fun read(text: String?): ReminderAct? = text?.let { runCatching { Json.decodeFromString(serializer(), it) }.getOrNull() }
+    }
 }
 
 /** Where a photo was taken: kept on the phone, shown with how exact it is, and never taken for where the thing is. */
