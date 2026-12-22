@@ -359,7 +359,7 @@ internal suspend fun InboxApplier.writeItemAction(
                     )
                 item = item.keepingFor(list, homes)
                 // Where the photo was taken, noted on this phone; a sync never sends it.
-                CaptureLocationStore(prefs, account).forItem(save.itemId)?.let { item = item.taken(it.fix) }
+                CaptureLocationStore(prefs, account).forItem(save.itemId, now())?.let { item = item.taken(it.fix) }
                 listOf(item)
             }
         for (item in added) {

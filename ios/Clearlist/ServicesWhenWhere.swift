@@ -33,8 +33,19 @@ struct CaptureLocationStore {
 
     static func key(_ scope: String) -> String { "clearlist.capturePlaces.\(scope)" }
 
-    private func load() -> [Record] {
-        defaults.data(forKey: Self.key(scope)).flatMap { try? JSONDecoder().decode([Record].self, from: $0) } ?? []
+    /// Never one older than `keptDays`, whether or not another photo has been taken since.
+    private func load(now: Date = .now) -> [Record] {
+        let oldest = Int(now.timeIntervalSince1970) - Self.keptDays * 86_400
+        let all = defaults.data(forKey: Self.key(scope)).flatMap { try? JSONDecoder().decode([Record].self, from: $0) } ?? []
+        return all.filter { $0.takenAt > oldest }
+    }
+
+    /// At launch: the old ones go from every account's store.
+    static func prune(defaults: UserDefaults = .standard, now: Date = .now) {
+        for stored in defaults.dictionaryRepresentation().keys where stored.hasPrefix(key("")) {
+            let store = CaptureLocationStore(defaults: defaults, scope: String(stored.dropFirst(key("").count)))
+            store.save(store.load(now: now))
+        }
     }
 
     private func save(_ records: [Record]) {
@@ -43,15 +54,14 @@ struct CaptureLocationStore {
     }
 
     func add(_ record: Record, now: Date = .now) {
-        let oldest = Int(now.timeIntervalSince1970) - Self.keptDays * 86_400
         var record = record
         record.lines = record.lines.prefix(PlaceMatch.maxLines).map { String($0.prefix(100)) }
-        let kept = load().filter { $0.captureID != record.captureID && $0.takenAt > oldest }
+        let kept = load(now: now).filter { $0.captureID != record.captureID }
         save(Array((kept + [record]).suffix(Self.limit)))
     }
 
-    func record(capture: UUID) -> Record? { load().first { $0.captureID == capture } }
-    func record(item: UUID) -> Record? { load().first { $0.itemID == item } }
+    func record(capture: UUID, now: Date = .now) -> Record? { load(now: now).first { $0.captureID == capture } }
+    func record(item: UUID, now: Date = .now) -> Record? { load(now: now).first { $0.itemID == item } }
 
     func link(capture: UUID, item: UUID) {
         var all = load()

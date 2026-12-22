@@ -87,12 +87,26 @@ import UserNotifications
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         store.add(.init(captureID: capture, fix: fix, takenAt: 1_800_000_000, lines: ["THE KILN"]), now: now)
         store.link(capture: capture, item: item)
-        #expect(store.record(item: item)?.captureID == capture)
-        #expect(CaptureLocationStore(defaults: defaults, scope: "b").record(capture: capture) == nil)
+        #expect(store.record(item: item, now: now)?.captureID == capture)
+        #expect(CaptureLocationStore(defaults: defaults, scope: "b").record(capture: capture, now: now) == nil)
         store.add(.init(captureID: UUID(), fix: fix, takenAt: 1_800_000_000 + 31 * 86_400, lines: []),
                   now: now.addingTimeInterval(31 * 86_400))
         #expect(store.record(capture: capture) == nil)
         AccountDataMigration.removeDeletedAccountConsent(scope: "a", defaults: defaults)
+        #expect(defaults.data(forKey: CaptureLocationStore.key("a")) == nil)
+    }
+
+    @Test func anOldCapturePlaceGoesOnReadingAndAtLaunchWithNoNewPhoto() {
+        let defaults = defaults()
+        let store = CaptureLocationStore(defaults: defaults, scope: "a")
+        let capture = UUID(), item = UUID()
+        let taken = 1_800_000_000
+        let then = Date(timeIntervalSince1970: TimeInterval(taken))
+        let later = then.addingTimeInterval(31 * 86_400)
+        store.add(.init(captureID: capture, itemID: item, fix: fix, takenAt: taken, lines: []), now: then)
+        #expect(store.record(capture: capture, now: then) != nil && store.record(item: item, now: then) != nil)
+        #expect(store.record(capture: capture, now: later) == nil && store.record(item: item, now: later) == nil)
+        CaptureLocationStore.prune(defaults: defaults, now: later)
         #expect(defaults.data(forKey: CaptureLocationStore.key("a")) == nil)
     }
 

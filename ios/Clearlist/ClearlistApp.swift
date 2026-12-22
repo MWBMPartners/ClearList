@@ -165,6 +165,7 @@ struct ClearlistApp: App {
 
     init() {
         PendingInviteStore.purgeLegacyDefaults()
+        CaptureLocationStore.prune()
         AppFonts.register()
         Theme.applyChrome()
         StyleStore.mirrorToWidgets()
