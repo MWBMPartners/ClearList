@@ -79,6 +79,7 @@ struct InboxSettingsSection: View {
                         .accessibilityIdentifier("inbox-notify-note")
                 }
             }
+            if V2Flags.shell() { ListAboutSettingsRows(isOffered: model.settings.smartFiling) }
             if model.isLoaded {
                 Picker("Keep Originals", selection: retention) {
                     Text("Don't Keep").tag(0)
@@ -122,7 +123,11 @@ struct InboxSettingsSection: View {
                  ? "Things you send to ClearList are read and proposed for you to confirm. Automatic filing only covers low-risk items, and you can undo any of it."
                  : "Send a booking, receipt, recipe or link to ClearList and have it filed for you. Off by default.")
         }
-        .task { await model.load(); await notify.load() }
+        .task {
+            await model.load()
+            await notify.load()
+            if V2Flags.shell() { await ListAboutReader.shared.load() }
+        }
         .confirmationDialog(Self.consentTitle, isPresented: $askConsent, titleVisibility: .visible) {
             Button("Agree and Turn On") { Task { await turnOn() } }
             Button("Cancel", role: .cancel) {}

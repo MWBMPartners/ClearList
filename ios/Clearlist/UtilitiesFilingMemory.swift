@@ -18,6 +18,69 @@ nonisolated struct StoredFilingRule: Codable, Equatable, Identifiable, Sendable 
     var about: String { ([rule.type].compactMap { $0 } + (rule.concepts ?? [])).joined(separator: ", ") }
 }
 
+/// What a reading of the person's lists said each of them is for (A12, "Reading the lists themselves"). It exists only while
+/// they have that setting on, so turning it off, signing out and deleting the account remove every word of it.
+nonisolated struct ListsAbout: Codable, Equatable, Sendable {
+    struct Entry: Codable, Equatable, Sendable {
+        /// The name it was read under: a list with another name now is read once more, and these words don't count for it.
+        var name: String
+        var words: [String] = []
+        var reads = 0
+        /// The person removed words of it: it isn't read again.
+        var isRemoved = false
+        /// The day the server had no such list. It may be asked about again on a later one.
+        var missing: Int?
+    }
+
+    /// Why the last round ended early, and the day. Nothing is asked again by itself that day.
+    struct Stop: Codable, Equatable, Sendable {
+        var reason: String
+        var day: Int
+    }
+
+    var lists: [String: Entry] = [:]
+    var stopped: Stop?
+
+    static let maxReads = 3
+
+    /// The words that count for a list, nil when it wasn't read under this name.
+    func words(for id: String, named name: String) -> [String]? {
+        lists[id].flatMap { Self.isSame($0.name, name) ? $0.words : nil }
+    }
+
+    /// Whether a list is still to be read: once, again after a rename, and never once the person removed its words.
+    func wants(_ id: String, named name: String, today: Int) -> Bool {
+        guard let entry = lists[id] else { return true }
+        if entry.isRemoved || entry.reads >= Self.maxReads { return false }
+        return entry.missing.map { $0 != today } ?? !Self.isSame(entry.name, name)
+    }
+
+    /// `words`: what the reading said; nil when it said nothing of the list. `missing`: the server had no such list.
+    mutating func record(_ id: String, named name: String, words: [String]?, missing: Bool, today: Int) {
+        lists[id] = Entry(name: name, words: Array((words ?? []).prefix(ListPurpose.maxBelongs)),
+                          reads: (lists[id]?.reads ?? 0) + 1, missing: missing ? today : nil)
+    }
+
+    mutating func remove(_ word: String, from id: String) {
+        lists[id]?.words.removeAll { $0 == word }
+        lists[id]?.isRemoved = true
+    }
+
+    mutating func removeAll(from id: String) {
+        lists[id]?.words = []
+        lists[id]?.isRemoved = true
+    }
+
+    /// Every word goes. The lists stay marked, so they aren't read again.
+    mutating func clear() { lists.keys.forEach { removeAll(from: $0) } }
+
+    /// Capitals, accents and signs alone don't make another name.
+    private static func isSame(_ a: String, _ b: String) -> Bool {
+        let words = ListPurpose.words(a)
+        return a == b || !words.isEmpty && words == ListPurpose.words(b)
+    }
+}
+
 nonisolated struct FilingMemory: Codable, Equatable, Sendable {
     var meaning = DestinationLearningState()
     /// A learned key's words as they were read, for showing it and for making a rule of it.
@@ -30,6 +93,10 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
     var rules: [StoredFilingRule] = []
     /// Keys of suggested lists the person said no to.
     var refused: [String] = []
+    /// What the lists were read to be for. Nil: the person hasn't turned that on. Absent in older data.
+    var about: ListsAbout?
+    /// The setting was turned off and the server hasn't heard yet that the agreement is withdrawn.
+    var withdrawsAbout: Bool?
 
     static let maxChosen = 500
     static let maxRules = 100
@@ -117,6 +184,13 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
     mutating func forgetLearned(_ key: String) { meaning = DestinationLearning.reset(meaning, key: key) }
     mutating func remove(rule id: String) { rules.removeAll { $0.id == id } }
 
+    /// Nothing learned is left, only the rules in `keeping`. The setting for reading the lists stays as the person has it.
+    func emptied(keeping rules: [StoredFilingRule] = []) -> FilingMemory {
+        var new = FilingMemory(rules: rules, about: about, withdrawsAbout: withdrawsAbout)
+        new.about?.clear()
+        return new
+    }
+
     mutating func refuse(_ key: String) { refused = Array((refused.filter { $0 != key } + [key]).suffix(100)) }
 }
 
@@ -140,8 +214,7 @@ nonisolated struct FilingMemoryStore: @unchecked Sendable {
 
     /// "Forget What You've Learned": everything goes but the rules the person wrote, which aren't something learned.
     func forgetLearned() {
-        let written = memory.rules.filter { $0.rule.origin == "written" }
-        Self.removeAll(scope: scope, defaults: defaults)
-        if !written.isEmpty { change { $0.rules = written } }
+        let left = memory.emptied(keeping: memory.rules.filter { $0.rule.origin == "written" })
+        if left == FilingMemory() { Self.removeAll(scope: scope, defaults: defaults) } else { change { $0 = left } }
     }
 }

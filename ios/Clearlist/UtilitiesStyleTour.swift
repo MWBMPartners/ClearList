@@ -183,6 +183,8 @@ private struct StyleTourHost: View {
         case "inbox-item": sheet { TourItemCard(kind: "item.save", target: s.boots) }
         case "inbox-details": sheet { TourItemCard(kind: "item.set_details", target: s.boots) }
 
+        case "lists-about": sheet { TourListAbout(list: s.groceries) }
+
         default: Text("No tour page called \(key)")
         }
     }
@@ -295,6 +297,45 @@ private struct StyleTourHost: View {
         if key == "cooking-stopped" { engine.notice = "This session ended on another phone." }
         if UITestInboxSeed.isActive { await InboxStore.shared.refresh() }
         return seeded
+    }
+}
+
+/// "Learn What My Lists Are For": the setting, over a stand-in for the server, and the words in Learned Rules.
+private struct TourListAbout: View {
+    static let scope = "tour-lists-about"
+
+    let list: ClearList
+    @State private var reader: ListAboutReader
+    @State private var memory = FilingMemory()
+    private let store: FilingMemoryStore
+
+    init(list: ClearList) {
+        self.list = list
+        list.backupAccountScope = Self.scope
+        FilingMemoryStore.removeAll(scope: Self.scope, defaults: .standard)
+        let store = FilingMemoryStore(defaults: .standard, scope: Self.scope)
+        self.store = store
+        _reader = State(initialValue: ListAboutReader(
+            client: AskClient(transport: UITestAskService.shared),
+            places: { InboxPlaces(lists: [list], scope: Self.scope, canAdd: { _ in true }) },
+            store: { store }, isAllowed: { true }))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section { ListAboutSettingsRows(isOffered: true, reader: reader) } header: { StyleSectionTitle(title: "Smart Inbox") }
+                    .styledRow()
+                ListAboutWordsSection(memory: memory, lists: [(list.id.uuidString.lowercased(), list.name)]) { body in
+                    store.change(body)
+                    memory = store.memory
+                }
+            }
+            .styledList()
+        }
+        .appStyled()
+        .task { await reader.load() }
+        .onChange(of: reader.counts.read) { memory = store.memory }
     }
 }
 
