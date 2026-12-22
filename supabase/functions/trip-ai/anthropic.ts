@@ -10,6 +10,7 @@
 
 import { ANTHROPIC_URL, FALLBACK_BETA, hasFallback, type ProviderReply, readReply } from "../parse-receipt/anthropic.ts";
 import { isObject, modelJson } from "../_shared/json.ts";
+import { accountRefused } from "../_shared/ai/account.ts";
 import { type Candidate, GenerationError, type Generator, type RunInput } from "./generate.ts";
 import {
   ANTHROPIC_TIMEOUT_MS, EFFORT, INTERESTS, MAX_CANDIDATES, MAX_RUN_NODES, MAX_TOKENS, MODEL, PACE_PER_DAY, PROVIDER_BACKOFF_MS,
@@ -262,6 +263,8 @@ export interface AnthropicOptions {
   timeoutMs?: number;
   /** The wait before a retry (PROVIDER_BACKOFF_MS). */
   backoffMs?: number;
+  /** The provider turned the account away (its key, its credit): the operator is told. Never throws. */
+  accountRefused?: () => Promise<void>;
 }
 
 /** The Generator that asks Anthropic. Errors end the run with their code: provider_unavailable (a network failure, or
@@ -323,10 +326,13 @@ export function anthropicGenerator(options: AnthropicOptions): Generator {
           }
           // The status only: a provider's error body can echo the request.
           console.error(`Trip AI model call failed: HTTP ${res.status}`);
+          // The run ends as it did; when it is the account the provider refuses, the operator is told as well.
+          const final = attempt >= PROVIDER_RETRIES || !retryable(res.status);
+          if (final && await accountRefused(res)) await options.accountRefused?.();
           try {
             await res.body?.cancel();
           } catch { /* already closed */ }
-          if (attempt >= PROVIDER_RETRIES || !retryable(res.status)) throw failed("provider_unavailable");
+          if (final) throw failed("provider_unavailable");
           try {
             await pause(backoffMs, stage);
           } catch {

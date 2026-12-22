@@ -190,16 +190,22 @@ class FilingLearningTest {
             held.items = held.items.filterNot { it.id == was.item.id }
         }
 
-        /** The person moves a saved item to another list. */
+        /** The person moves a saved item to another list, or ([back]) takes that move back with Undo. */
         fun move(
             label: String,
             key: String,
+            back: Boolean = false,
         ) {
             val was = filed[label] ?: return
             val from = held(was.list) ?: return
             val to = held(key) ?: return
             from.items = from.items.filterNot { it.id == was.item.id }
             to.items = listOf(was.item) + to.items
+            if (back) {
+                memory.unmoved(was.thing.meaning, destination(from))
+            } else {
+                memory.moved(was.thing.meaning, was.item.id, destination(from), destination(to), day)
+            }
             was.list = key
         }
     }
@@ -324,6 +330,14 @@ class FilingLearningTest {
                 }
                 "undo" -> phone.undo(step.text("filing")!!)
                 "move" -> phone.move(step.text("filing")!!, step.text("to")!!)
+                "unmove" -> phone.move(step.text("filing")!!, step.text("to")!!, back = true)
+                "expectNoRule" ->
+                    if (phone.memory.learned(phone.day).any {
+                            it.choice.id == id(step.text("list")!!)
+                        }
+                    ) {
+                        fail("a habit for ${step.text("list")} is still in force")
+                    }
                 "rename" -> phone.held(step.text("list")!!)?.let { it.list = it.list.copy(name = step.text("name")!!) }
                 "archive" ->
                     phone.held(step.text("list")!!)?.let {

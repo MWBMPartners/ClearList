@@ -3710,7 +3710,7 @@ A JSON object of at most 16,384 bytes, counted as `octet_length(facts::text)`: P
 
 ### 19.2 What a shared list never gets
 
-`places` with role `taken`, `source`, and any part the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two. The apps also remove what a preview doesn't show: every `said`, a place's `accuracy` and `at` (they describe the camera), and keys they don't know. `ItemFactsWire.forList` does this to every row of a shared list, whatever route it takes, and to what arrives from one; the device keeps its own quotes and unsent keys beside a row the list left as it was. The personal backup, which only its owner reads, keeps them. A value with a newer `v` can't be told apart and travels as it is. Both phones run `ios/ClearlistTests/ItemFactsWireVectors.json`.
+`places` with role `taken`, `source`, and any part the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two. The apps also remove what a preview doesn't show: every `said`, a place's `accuracy` and `at` (they describe the camera), and keys they don't know. `ItemFactsWire.forList` does this to every row of a shared list, whatever route it takes, and to what arrives from one; the device keeps its own quotes and unsent keys beside a row the list left as it was. The personal backup, which only its owner reads, keeps them. A value with a newer `v` can't be told apart and travels as it is. For a list the server already holds (the backup's rows), these cut rows are sent before the list row moves or anyone can join, and nothing moves until they land. Both phones run `ios/ClearlistTests/ItemFactsWireVectors.json`.
 
 ### 19.3 The two columns (migration `20270101100000_universal_items`, NOT applied to any database)
 
@@ -3832,3 +3832,9 @@ The ingest envelope takes one more optional key, `origin`: `{"kind": "list"|"gro
 - Never send a name, a role or a location. The envelope has no field for a location, and refuses one.
 - It isn't part of what makes two captures the same: the same photo sent again from another list or item is a duplicate, and keeps the first `origin`.
 - It is never sent to the AI service, and neither is anything the item already holds.
+
+### An import that waits because AI is stopped (20270105100000)
+
+- A `queued` import whose `last_error` is `ai_paused` waits because reading is stopped for everyone (the breaker, the provider's account, the `ai` flag or a product-wide cap). It is kept and read when reading starts again; the person has nothing to do. Both phones show "Waiting: Reading Is Paused" for it (OWNER REVIEW) and "Queued" otherwise.
+- The code means nothing on any other status, and a client that doesn't know it shows "Queued" as before.
+- After the provider turned the account away, one capture every 20 minutes is let through as a probe; its answer starts reading again with no step by anyone (20270104100000). No client sees or sends anything for it.

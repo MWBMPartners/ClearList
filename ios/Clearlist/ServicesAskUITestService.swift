@@ -24,6 +24,8 @@ final class UITestAskService: AskTransport {
             if op == "consent" { consented = !(body["version"] is NSNull) }
             reply.merge(["available": true, "consent": consented, "consent_version": 1]) { _, new in new }
         case "ask":
+            // `-clearlist.uiTestAskOutage YES`: the question can't get through.
+            if UserDefaults.standard.bool(forKey: "clearlist.uiTestAskOutage") { throw URLError(.notConnectedToInternet) }
             let request = body["request"] as? [String: Any]
             let list = (request?["context"] as? [[String: Any]])?.first { $0["type"] as? String == "list" }
             let target: [String: Any] = ["type": "list", "id": list?["id"] ?? "", "revision": list?["revision"] ?? "",

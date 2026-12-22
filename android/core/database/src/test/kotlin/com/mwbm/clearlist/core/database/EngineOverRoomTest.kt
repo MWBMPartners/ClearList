@@ -240,7 +240,7 @@ class EngineOverRoomTest {
             runCurrent()
 
             assertEquals(LIST.toString(), invite.listId)
-            assertEquals(listOf("listRow", "owner", "upsert", "invite"), backend.requests())
+            assertEquals(listOf("listRows", "listRow", "owner", "upsert", "invite"), backend.requests())
             assertEquals("Sam", backend.upserted.single().string("added_by"))
             val stored = app.store.list(LIST, ACCOUNT_A)!!
             assertEquals(ShareRole.OWNER, stored.shareRole)

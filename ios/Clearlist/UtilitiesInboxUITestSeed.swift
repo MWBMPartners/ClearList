@@ -14,6 +14,7 @@
 //
 //  With `-clearlist.uiTestSeedDestinations YES` as well (and ClearList V2 on), it holds instead a concert and a
 //  two-night stay, answers `inbox_state_v2` and the choice calls (§15), and puts a list "Days Out" on the device.
+//  `-clearlist.uiTestSeedRepeats YES` adds three more concerts from the same sender, for what is learned from choices.
 //
 //  The store runs as the account `uitest-inbox`; nothing is read from or written to the real inbox cache.
 //
@@ -46,9 +47,19 @@ enum UITestInboxSeed {
     private static let stayPlan = "22222222-0000-4000-8000-000000000041"
     private static let stayTrip = "22222222-0000-4000-8000-000000000042"
 
+    /// The further concerts of `-clearlist.uiTestSeedRepeats`: import, action and plan ids end in b1 to b3.
+    private static var repeats: [(importID: UUID, actionID: UUID, plan: String)] {
+        guard UserDefaults.standard.bool(forKey: "clearlist.uiTestSeedRepeats") else { return [] }
+        return (1...3).compactMap { n in
+            guard let importID = UUID(uuidString: "11111111-0000-4000-8000-00000000001\(n)"),
+                  let actionID = UUID(uuidString: "11111111-0000-4000-8000-0000000000b\(n)") else { return nil }
+            return (importID, actionID, "22222222-0000-4000-8000-00000000005\(n)")
+        }
+    }
+
     /// A clean list to save to, and nothing left from an earlier run.
     @MainActor static func seedPlaces(_ context: ModelContext) {
-        for id in [concertPlan, stayPlan].compactMap(UUID.init(uuidString:)) {
+        for id in ([concertPlan, stayPlan] + repeats.map(\.plan)).compactMap(UUID.init(uuidString:)) {
             for item in (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id }))) ?? [] { context.delete(item) }
         }
         for id in [daysOut, UUID(uuidString: stayTrip)!] {
@@ -66,23 +77,28 @@ enum UITestInboxSeed {
     }
 
     fileprivate static func bookings() -> [(importID: UUID, actionID: UUID, title: String, payload: [String: Any], apply: [String: Any], details: [String: Any])] {
-        let concert: [String: Any] = ["kind": "event", "title": "The Lanterns", "starts_at": "2027-03-12T19:30:00+00:00", "place": "Town Hall"]
+        func concert(_ importID: UUID, _ actionID: UUID, plan: String, day: String)
+            -> (importID: UUID, actionID: UUID, title: String, payload: [String: Any], apply: [String: Any], details: [String: Any]) {
+            let event: [String: Any] = ["kind": "event", "title": "The Lanterns", "starts_at": "\(day)T19:30:00+00:00", "place": "Town Hall"]
+            return (importID, actionID, "The Lanterns tickets",
+                    ["new_ids": ["plans": [plan]], "plans": [event]],
+                    ["kind": "event.create", "payload": ["new_ids": ["events": [plan]], "events": [event]]],
+                    ["type": "event", "subtype": "concert", "provider": "ticketmaster", "provider_claimed": true,
+                     "shape": ["input": ["type": "concert", "title": "The Lanterns", "start": ["date": day, "time": "19:30", "zone": "Europe/London"]],
+                               "result": ["decision": "event", "reason": "shortItem", "problems": [] as [String]]],
+                     "facts": [["plan": plan, "type": "concert", "title": "The Lanterns", "startDate": day, "startTime": "19:30", "startZone": "Europe/London"]]])
+        }
         let stay: [String: Any] = ["kind": "hotel", "title": "Harbour Hotel", "start_date": "2027-04-02", "end_date": "2027-04-04", "place": "Whitby"]
         let stayPayload: [String: Any] = ["new_ids": ["plans": [stayPlan], "trip": stayTrip], "new_trip": ["title": "Whitby"], "plans": [stay]]
+        let further = repeats.enumerated().map { concert($0.element.importID, $0.element.actionID, plan: $0.element.plan, day: "2027-03-1\($0.offset + 3)") }
         return [
-            (concertImport, concertAction, "The Lanterns tickets",
-             ["new_ids": ["plans": [concertPlan]], "plans": [concert]],
-             ["kind": "event.create", "payload": ["new_ids": ["events": [concertPlan]], "events": [concert]]],
-             ["type": "event", "subtype": "concert", "provider": "ticketmaster", "provider_claimed": true,
-              "shape": ["input": ["type": "concert", "title": "The Lanterns", "start": ["date": "2027-03-12", "time": "19:30", "zone": "Europe/London"]],
-                        "result": ["decision": "event", "reason": "shortItem", "problems": [] as [String]]],
-              "facts": [["plan": concertPlan, "type": "concert", "title": "The Lanterns", "startDate": "2027-03-12", "startTime": "19:30", "startZone": "Europe/London"]]]),
+            concert(concertImport, concertAction, plan: concertPlan, day: "2027-03-12"),
             (stayImport, stayAction, "Harbour Hotel booking", stayPayload, ["kind": "trip.add_plans", "payload": stayPayload],
              ["type": "travel", "subtype": "hotel",
               "shape": ["input": ["type": "hotel", "title": "Harbour Hotel", "start": ["date": "2027-04-02"], "end": ["date": "2027-04-04"], "place": ["city": "Whitby"]],
                         "result": ["decision": "newTrip", "reason": "multiDay", "problems": [] as [String]]],
               "facts": [] as [Any]]),
-        ]
+        ] + further
     }
 
     /// Cache and server for this launch.

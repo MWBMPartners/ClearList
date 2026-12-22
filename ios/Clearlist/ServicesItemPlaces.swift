@@ -214,6 +214,15 @@ enum ItemPlaces {
         SharedListSyncEngine.shared.itemAdded(row, in: list)
     }
 
+    /// `old` is now `new`, on another list: the plain rows that showed it show `new`, so neither is kept twice.
+    static func moveShown(from old: UUID, to new: UUID, in context: ModelContext, reminders: DateReminderStore = DateReminderStore()) {
+        for row in rows(in: context) where row.sameItemID == old {
+            row.sameItemID = new
+            row.list?.markAsUpdated()
+        }
+        reminders.move(from: old, to: new)
+    }
+
     /// Call just before `doomed` are really deleted. One that other rows show hands its details to the first of the
     /// person's own rows, so removing it from one list never loses it from the others.
     static func handOver(_ doomed: [ListItem], in context: ModelContext, reminders: DateReminderStore = DateReminderStore()) {

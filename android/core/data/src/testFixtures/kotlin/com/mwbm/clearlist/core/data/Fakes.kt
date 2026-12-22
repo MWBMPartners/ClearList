@@ -24,15 +24,15 @@ import com.mwbm.clearlist.core.sync.RemoteListItem
 import com.mwbm.clearlist.core.sync.RemoteListShape
 import com.mwbm.clearlist.core.sync.SyncJson
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
-import java.io.IOException
-import java.time.Instant
-import java.util.UUID
-import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.io.IOException
+import java.time.Instant
+import java.util.UUID
+import kotlin.time.Duration
 
 /**
  * An in-memory [SharedListStore]: one copy per list id. Calls for a scope

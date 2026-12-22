@@ -277,6 +277,8 @@ public data class AskProposalText(
         val name: String,
         /** What it holds now, by the field a proposal would change. */
         val current: Map<String, AskText> = emptyMap(),
+        /** An item's list, named on the card: two lists can hold the same words. */
+        val list: String? = null,
     )
 
     public companion object {
@@ -308,6 +310,7 @@ public data class AskProposalText(
             fun bullets(lines: List<String>) = lines.map { text(AskWord.BULLET, it) }
 
             fun now(key: String) = listOfNotNull(target?.current?.get(key)?.let { text(AskWord.NOW, it) })
+            val onList = listOfNotNull(target?.list?.let { text(AskWord.ON_LIST, it) })
             val title = proposal.text("title").orEmpty()
             val day = proposal.text("day").orEmpty()
             return when (proposal.action) {
@@ -328,7 +331,7 @@ public data class AskProposalText(
                     val done = proposal.text("state") == "done"
                     AskProposalText(
                         text(if (done) AskWord.TICK_OFF_QUOTED else AskWord.UNTICK_QUOTED, name),
-                        now("state"),
+                        onList + now("state"),
                         text(if (done) AskWord.TICK_OFF else AskWord.UNTICK),
                     )
                 }
@@ -338,7 +341,7 @@ public data class AskProposalText(
                             ?: text(AskWord.ON_DAY, AskDay(day))
                     AskProposalText(
                         text(AskWord.REMINDER_FOR, name),
-                        listOfNotNull(title.ifEmpty { null }?.let(AskText::plain), on) + now("reminder"),
+                        onList + listOfNotNull(title.ifEmpty { null }?.let(AskText::plain), on) + now("reminder"),
                         text(AskWord.SET_REMINDER),
                     )
                 }
@@ -402,7 +405,7 @@ public data class AskProposalText(
                 }
                 "assignment.propose" -> {
                     val person: Any = proposal.ref("assignee")?.let(subject)?.name ?: text(AskWord.SOMEONE)
-                    AskProposalText(text(AskWord.GIVE_TO, name, person), now("assignee"), text(AskWord.ASSIGN))
+                    AskProposalText(text(AskWord.GIVE_TO, name, person), onList + now("assignee"), text(AskWord.ASSIGN))
                 }
                 "filing.propose" -> AskProposalText(text(AskWord.FILE, name), unsupported = text(AskWord.FILING_UNSUPPORTED))
                 else -> AskProposalText(text(AskWord.UNKNOWN_CHANGE), unsupported = text(AskWord.UPDATE_APP))

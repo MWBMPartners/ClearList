@@ -34,7 +34,12 @@ class AttentionInvitesTest {
                         it.flag("revoked"),
                     )
                 }
-            val dismissed = case.getValue("dismissed").jsonArray.map { it.jsonPrimitive.content }.toSet()
+            val dismissed =
+                case
+                    .getValue("dismissed")
+                    .jsonArray
+                    .map { it.jsonPrimitive.content }
+                    .toSet()
             val rows =
                 AttentionInvites.rows(case.flag("opened"), links, dismissed, case.number("now")).map {
                     json("kind" to it.kind.name.lowercase(), "inviteID" to it.inviteId, "listID" to it.listId)

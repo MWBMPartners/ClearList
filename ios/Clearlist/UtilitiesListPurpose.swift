@@ -324,6 +324,10 @@ nonisolated enum ListPurpose {
     /// The second fits about as well as the first: neither may be chosen for the person.
     static func isClose(_ first: Match, _ second: Match) -> Bool { second.score * 2 > first.score }
 
+    /// The second list fits by what the person themselves called it or said it is for, on two of the capture's phrases: it
+    /// is a place for this too, however much better the first fits, so the person says which.
+    static func fitsToo(_ second: Match) -> Bool { (second.from == "purpose" || second.from == "name") && second.words.count >= 2 }
+
     private static func whole(_ text: String?) -> String { DestinationSuggest.words(text).joined(separator: " ") }
 
     /// Words that say nothing of what a list is for. English, the app's own language; in another the lists' own spread tells.

@@ -66,7 +66,12 @@ public object SavedPlaces {
     private fun title(entry: Entry): String = entry.placeName?.takeIf { it.isNotEmpty() } ?: entry.name
 
     /** The title as compared: lower case, single spaces. */
-    private fun key(entry: Entry): String = title(entry).lowercase().split(SPACES).filter { it.isNotEmpty() }.joinToString(" ")
+    private fun key(entry: Entry): String =
+        title(entry)
+            .lowercase()
+            .split(SPACES)
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
 
     private fun same(
         a: Entry,

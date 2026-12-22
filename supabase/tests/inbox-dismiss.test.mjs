@@ -204,9 +204,12 @@ test("on the live V1 schema (no task-based lanes, no V2) it applies alone and tw
 
 test("production's order, with the twelve older files after this one, ends in the same database as version order", async () => {
   assert.equal(WAITING.length, 12);
-  const live = await baseDb({ skip: WAITING }), fresh = await baseDb();
+  // Production has this file and nothing after it; the files after it go in with the older ones, in version order
+  // (ROLLOUT.md step A). One of them edits a function that an older file makes, so it can only come after that file.
+  const later = pendingPatches.map((p) => p.version).filter((v) => v > DISMISS_REVIEW_VERSION);
+  const live = await baseDb({ skip: [...WAITING, ...later] }), fresh = await baseDb();
   try {
-    for (const version of WAITING) await live.db.exec(patch(version));
+    for (const version of [...WAITING, ...later]) await live.db.exec(patch(version));
     assert.deepEqual(await shape(live.db), await shape(fresh.db));
   } finally { await live.db.close(); await fresh.db.close(); }
 });

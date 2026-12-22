@@ -3,10 +3,10 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
-import com.mwbm.clearlist.core.featureslogic.AttentionInvites
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
+import com.mwbm.clearlist.core.featureslogic.AttentionInvites
 import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.ItemActor
 import com.mwbm.clearlist.core.featureslogic.ItemRuleText
@@ -892,6 +892,8 @@ public class SharedListSyncEngine(
     }
 
     private suspend fun sendListMetadata(listId: UUID) {
+        // A list on its way into a tree: its upload moves it, once its items are cut. A patch here would move it first.
+        if (Ids.wire(listId) in pendingTreeUploads) return
         if (!isCurrentOperation() || !auth.isAuthenticated || !metadataPushesInFlight.add(listId)) return
         try {
             while (true) {
@@ -1184,6 +1186,11 @@ public class SharedListSyncEngine(
             // Sole-writer rows (finding 11): nobody else has written them in this tree, so a list moved in doesn't keep its
             // backup's stale values (an old `event_at`).
             val sent = bounded.map { Triple(it.id, SupabaseRows.list(it, uid, soleWriter = true), SyncedListMetadata.from(it)) }
+            // A list the server already holds (the personal backup's row) becomes the trip's the moment its row moves, so its
+            // items are cut first. Failed, nothing is sent and every list stays pending.
+            val held = rows.mapTo(HashSet()) { it.id.lowercase() }
+            if (!uploadItems(toSend.map { it.id }.filter { Ids.wire(it) in held })) return
+            if (!isCurrentOperation()) return
             val result =
                 TripTreeSync.uploadRows(sent.map { it.first to it.second }) { batch ->
                     if (!isCurrentOperation()) throw CancellationException("The account changed")
@@ -1237,12 +1244,13 @@ public class SharedListSyncEngine(
     }
 
     /**
-     * The items of lists just uploaded into a tree, as the first share sends them (sole-writer rows: nobody else has written
-     * them yet), so a list moved in with a backup's older rows isn't overwritten by them at its first pull. Failed, the
-     * first pull pushes them instead (ServicesSharedListSyncEngine.swift:1273-1288).
+     * The items of lists going into a tree, as the first share sends them (sole-writer rows: nobody else has written them
+     * yet), cut to what a shared list may hold, over a backup's older and fuller rows. False when they didn't land. For a
+     * list the server lacks, the first pull sends them again; it never re-sends a row the server has, which is why a held
+     * list's items go before its row moves.
      */
-    private suspend fun uploadItems(listIds: List<UUID>) {
-        val uid = myUserId ?: return
+    private suspend fun uploadItems(listIds: List<UUID>): Boolean {
+        val uid = myUserId ?: return false
         val lists = listIds.mapNotNull { store.list(it, accountScope) }.filter { it.isSharedRemotely && it.shareRole == ShareRole.OWNER }
         val outbound =
             lists.flatMap { list ->
@@ -1253,15 +1261,15 @@ public class SharedListSyncEngine(
                     Triple(list.id, item.id, SyncedItemFields.from(attributed)) to row
                 }
             }
-        if (outbound.isEmpty()) return
+        if (outbound.isEmpty()) return true
         try {
             backend.upsertListItemRows(outbound.map { it.second })
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return
+            return false
         }
-        if (!isCurrentOperation()) return
+        if (!isCurrentOperation()) return false
         for ((key, _) in outbound) {
             val (listId, itemId, fields) = key
             serverFields[itemId] = fields
@@ -1270,6 +1278,21 @@ public class SharedListSyncEngine(
         persistQueues()
         // Votes waiting for these plans go now (M9c §A4.5; ServicesSharedListSyncEngine.swift:1287).
         votes?.plansReachedServer(outbound.map { it.first.second })
+        return true
+    }
+
+    /**
+     * Before a share: the items of any list the server already holds are sent cut, before its row moves or anyone can
+     * join. Throws when they don't land, so nothing is shared.
+     */
+    private suspend fun sendHeldItemsFirst(
+        listIds: List<UUID>,
+        rows: List<Pair<UUID, JsonObject>>,
+    ) {
+        if (rows.isEmpty()) return
+        val held = backend.fetchListRows(listIds).mapTo(HashSet()) { it.id.lowercase() }
+        val first = rows.filter { Ids.wire(it.first) in held }.map { it.second }
+        if (first.isNotEmpty()) backend.upsertListItemRows(first)
     }
 
     /** The server now holds [sent]: it's the baseline, and anything edited since is pending (ServicesSharedListSyncEngine.swift:1290-1302). */
@@ -1363,6 +1386,8 @@ public class SharedListSyncEngine(
                     Triple(item.id, SyncedItemFields.from(attributed), row)
                 }
             val sentMetadata = SyncedListMetadata.from(list)
+            sendHeldItemsFirst(listOf(listId), outbound.map { listId to it.third })
+            requireList(listId)
             backend.upsertListRows(listOf(SupabaseRows.list(list, uid, soleWriter = true)))
             list = requireList(listId)
             listMetadataJournal.receive(sentMetadata, SyncedListMetadata.from(list), listId)
@@ -1455,6 +1480,8 @@ public class SharedListSyncEngine(
                     Triple(list.id, item.id, SyncedItemFields.from(attributed)) to row
                 }
             }
+        sendHeldItemsFirst(treeIds, outbound.map { it.first.first to it.second })
+        requireList(rootId)
         backend.upsertListRows(tree.map { (list, _) -> SupabaseRows.list(list, uid, soleWriter = true) })
         requireList(rootId)
         for ((id, fields) in sent) {
@@ -1569,6 +1596,8 @@ public class SharedListSyncEngine(
                         Triple(list.id, item.id, SyncedItemFields.from(attributed)) to row
                     }
                 }
+            sendHeldItemsFirst(ids, outbound.map { it.first.first to it.second })
+            requireList(groupId)
             backend.upsertListRows(all.map { (list, _) -> SupabaseRows.list(list, uid, soleWriter = true) })
             requireList(groupId)
             for ((id, fields) in sent) {
