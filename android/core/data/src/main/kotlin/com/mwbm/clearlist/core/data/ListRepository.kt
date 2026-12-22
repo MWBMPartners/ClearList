@@ -79,40 +79,61 @@ public class ListRepository(
     private suspend fun handOver(
         from: ClearList,
         doomed: List<ListItem>,
-    ) {
-        val originals = doomed.filter { it.sameItemId == null }
-        if (originals.isEmpty()) return
+    ): Unit = handingOverRows(doomed.map { from to it })()
+
+    /**
+     * The same for whole lists that are about to go (a list, or a trip with its stops): read now, while they are here, and
+     * run the result once they have gone, so a delete that fails leaves nothing twice.
+     */
+    public suspend fun handingOver(doomed: List<ClearList>): suspend () -> Unit =
+        handingOverRows(doomed.flatMap { list -> store.items(list.key).map { list to it } })
+
+    private suspend fun handingOverRows(doomed: List<Pair<ClearList, ListItem>>): suspend () -> Unit {
+        val originals = doomed.filter { it.second.sameItemId == null }
+        if (originals.isEmpty()) return {}
         val rows = store.placeRows(auth.accountScope)
-        if (rows.isEmpty()) return
-        val gone = doomed.map { it.id }.toSet()
-        for (item in originals) {
-            val others = rows.filter { it.second.sameItemId == item.id && it.second.id !in gone }.sortedBy { it.second.createdAt }
-            val (list, heir) = others.firstOrNull { !it.first.isSharedRemotely } ?: continue
-            val photo = store.observePhoto(from.key, item.id).first()
-            store.edit(list.key) { _ ->
-                val row = item(heir.id) ?: return@edit
-                saveItem(
-                    row.copy(
-                        sameItemId = null,
-                        quantity = item.quantity,
-                        unit = item.unit,
-                        category = item.category,
-                        notes = item.notes,
-                        estimatedPrice = item.estimatedPrice,
-                        costMinor = item.costMinor,
-                        currency = item.currency,
-                        link = item.link,
-                        linkPrice = item.linkPrice,
-                        dueDate = item.dueDate,
-                        factsJson = item.factsJson,
-                    ),
-                )
-                if (photo != null) savePhoto(row.id, photo)
+        val gone = doomed.map { it.second.id }.toSet()
+        val heirs =
+            originals.mapNotNull { (from, item) ->
+                val others = rows.filter { it.second.sameItemId == item.id && it.second.id !in gone }.sortedBy { it.second.createdAt }
+                val heir = others.firstOrNull { !it.first.isSharedRemotely } ?: return@mapNotNull null
+                Handover(item, store.observePhoto(from.key, item.id).first(), heir, others - heir)
             }
-            for ((other, row) in others) {
-                if (row.id == heir.id) continue
-                store.edit(other.key) { _ -> item(row.id)?.let { saveItem(it.copy(sameItemId = heir.id)) } }
-            }
+        return { heirs.forEach { handOver(it) } }
+    }
+
+    private class Handover(
+        val item: ListItem,
+        val photo: ByteArray?,
+        val heir: Pair<ClearList, ListItem>,
+        val others: List<Pair<ClearList, ListItem>>,
+    )
+
+    private suspend fun handOver(handover: Handover) {
+        val item = handover.item
+        val (list, heir) = handover.heir
+        store.edit(list.key) { _ ->
+            val row = item(heir.id) ?: return@edit
+            saveItem(
+                row.copy(
+                    sameItemId = null,
+                    quantity = item.quantity,
+                    unit = item.unit,
+                    category = item.category,
+                    notes = item.notes,
+                    estimatedPrice = item.estimatedPrice,
+                    costMinor = item.costMinor,
+                    currency = item.currency,
+                    link = item.link,
+                    linkPrice = item.linkPrice,
+                    dueDate = item.dueDate,
+                    factsJson = item.factsJson,
+                ),
+            )
+            handover.photo?.let { savePhoto(row.id, it) }
+        }
+        for ((other, row) in handover.others) {
+            store.edit(other.key) { _ -> item(row.id)?.let { saveItem(it.copy(sameItemId = heir.id)) } }
         }
     }
 
@@ -287,12 +308,13 @@ public class ListRepository(
         if (!isMine(list)) return
         val current = store.list(list.key)?.takeIf { !it.isPermanent } ?: return
         beforeDelete()
-        handOver(current, store.items(current.key))
+        val handOn = handingOver(listOf(current))
         if (current.isSharedRemotely) {
             engine.deleteList(current.id)
         } else {
             store.edit(current.key) { stored -> if (!stored.isPermanent) deleteList() }
         }
+        handOn()
     }
 
     /**

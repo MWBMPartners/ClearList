@@ -1,5 +1,12 @@
 package com.mwbm.clearlist.core.database.inbox
 
+import com.mwbm.clearlist.core.model.TripLayout
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
+import com.mwbm.clearlist.core.data.countsElsewhere
+import com.mwbm.clearlist.core.data.TripRepository
+import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.ListExtras
@@ -90,5 +97,51 @@ class ItemPlacesTest {
             assertNotNull(groups.addList(group, kept))
             assertNull(phone.lists.list(kept.key)!!.groupId)
             assertTrue(!extras.offersPurpose(kept))
+        }
+
+    @Test
+    fun `deleting a trip or a stop hands details to a list that remains`() =
+        runTest {
+            val phone = phone()
+            val home = phone.list("Home")
+            val root = ClearList(name = "Lisbon", layout = TripLayout.ITINERARY, backupAccountScope = phone.account)
+            val stop = ClearList(name = "Alfama", parentListId = root.id, rootListId = root.id, backupAccountScope = phone.account)
+            phone.lists.insertList(root)
+            phone.lists.insertList(stop)
+            val extras = phone.extras()
+            val trips = TripRepository(RoomSharedListStore(phone.db), phone.engine, phone.auth, handingOver = phone.repository::handingOver)
+
+            for ((from, delete) in listOf<Pair<ClearList, suspend () -> Unit>>(stop to { trips.deleteStop(stop) }, root to { trips.deleteTrip(root) })) {
+                val original = ListItem(name = "Cafe ${from.name}", notes = from.name)
+                phone.repository.addItems(from) { _, _ -> listOf(original) }
+                val row = extras.showIn(original, home)!!
+                assertEquals(ListExtras.Places(keptIn = from.name), extras.placeLines().first()[row.id])
+                assertEquals(ListExtras.Places(alsoIn = listOf("Home")), extras.placeLines().first()[original.id])
+
+                delete()
+
+                val heir = phone.itemsOf(home).single { it.id == row.id }
+                assertNull(heir.sameItemId)
+                assertEquals(from.name, heir.notes)
+                assertNull(extras.placeLines().first()[row.id])
+            }
+        }
+
+    @Test
+    fun `a purchase shown in two grocery lists is recorded once`() =
+        runTest {
+            val phone = phone()
+            val shop = phone.list("Shop").copy(listType = ListType.GROCERY).also { phone.lists.edit(it.key) { _ -> saveList(it) } }
+            val party = phone.list("Party").copy(listType = ListType.GROCERY).also { phone.lists.edit(it.key) { _ -> saveList(it) } }
+            val original = ListItem(name = "Lemons")
+            phone.repository.addItems(shop) { _, _ -> listOf(original) }
+            val row = phone.extras().showIn(original, party)!!
+            val history = RoomPurchaseHistoryStore(phone.db)
+            val recorder = PurchaseHistoryRecorder(history, { phone.lists.countsElsewhere(it, phone.account) }, { phone.now })
+
+            recorder.toggled(party, row.copy(isChecked = true))
+            assertTrue(history.all().isEmpty())
+            recorder.toggled(shop, original.copy(isChecked = true))
+            assertEquals(1, history.all().size)
         }
 }
