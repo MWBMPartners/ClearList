@@ -14,7 +14,7 @@ import { incoming } from "../../trip-ai/sanitize.ts";
 import { EXTRACT_DOMAINS, type ExtractDomain, SENSITIVE_CLASSES, type SensitiveClass } from "./adapter.ts";
 import { type Basis, DATE_ROLES, EXACT, type FactDate, type FactField, type FactLink, type FactPlace, type FactsSource, type ItemFacts, LOOKS, REPEAT_UNITS, type When } from "./facts.ts";
 import { norm } from "./prompts.ts";
-import { amountAt, clockIn, currencyIn, dayIn, monthOrYearIn, namesMonth, plainDigits, type Setting, signFits } from "./printed.ts";
+import { amountAt, clockIn, currencyIn, dayIn, monthOrYearIn, namesMonth, otherWeekday, plainDigits, type Setting, signFits } from "./printed.ts";
 import { amountInQuote, ianaZone, SUBJECT_ACTIONS } from "./schemas.ts";
 
 export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][]; belongs?: string[] };
@@ -106,7 +106,7 @@ class Reader {
    *  content has text and the quote isn't in it. A picture's quote can't be checked, so its value is `seen`. */
   quote(raw: unknown): { check: string; keep?: string } | null {
     if (typeof raw !== "string") return null;
-    const check = cleanText(restore(raw, this.ctx.map));
+    const check = cleanText(restore(raw, this.ctx.map).replace(/\s+/gu, " "));
     if (check === "" || Array.from(check).length > BOUNDS.said || (this.ctx.haystack !== null && !this.printed(check))) return null;
     const keep = this.restored(raw);
     return { check, ...(keep !== null && !this.personal(check) ? { keep: check } : {}) };
@@ -157,8 +157,12 @@ class Reader {
     if (every && Number(every[1]) > 0) out.repeats = { every: Number(every[1]), unit: every[2] as (typeof REPEAT_UNITS)[number] };
     return out;
   }
-  /** `known`, or a guess for a date whose words can mean two: nothing acts on it until the person has said which. */
-  dated(when: When, q: { keep?: string }): { basis: Basis; said?: string } { return { ...this.known(q), ...(when.or ? { basis: "guessed" as const } : {}) }; }
+  /** `known`, or a guess for a date whose words can mean two, or whose weekday is another day's: nothing acts on it until the
+   *  person has looked. */
+  dated(when: When, q: { check: string; keep?: string }): { basis: Basis; said?: string } {
+    const unsure = when.or || (!when.end && /^\d{4}-\d{2}-\d{2}/.test(when.start) && otherWeekday(when.start.slice(0, 10), q.check));
+    return { ...this.known(q), ...(unsure ? { basis: "guessed" as const } : {}) };
+  }
 
   field(raw: Record<string, unknown>, id: string): FactField | null {
     const label = this.words(raw.label, BOUNDS.label);

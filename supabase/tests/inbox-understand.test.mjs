@@ -176,6 +176,13 @@ test("belongs: a few words to choose a list by, asked for in the phone's languag
   }
 });
 
+test("a date whose weekday is another day's is kept as a guess", () => {
+  for (const [start, quote, basis] of [["2027-08-07", "Saturday 7 August 2027", "printed"], ["2027-08-07", "Samstag, 7. August 2027", "printed"], ["2027-08-07", "Sunday 7 August 2027", "guessed"], ["2027-08-07", "domingo, 7 de agosto de 2027", "guessed"], ["2027-08-07", "2027年8月7日日曜日", "guessed"],
+    // A short word can be something else, and "mars" is a month somewhere.
+    ["2027-03-03", "3 mar 2027", "printed"], ["2027-03-03", "3 mars 2027", "printed"]]) assert.deepEqual(oneDate(start, quote), { start, basis }, quote);
+  assert.deepEqual(oneDate("2027-08-07", "Saturday 7 to 9 August 2027", { end: "2027-08-09" }), { start: "2027-08-07", end: "2027-08-09", basis: "printed" });
+});
+
 test("a time printed with a date that has no year stands beside it", () => {
   assert.deepEqual(oneDate("--10-09T18:45", "9 October, 6.45pm"), { start: "--10-09", time: "18:45", basis: "printed" });
   assert.deepEqual(oneDate("--10-09T18:45", "9 October 18:45 to 21:15", { end: "--10-09T21:15" }), { start: "--10-09", time: "18:45", endTime: "21:15", basis: "printed" });

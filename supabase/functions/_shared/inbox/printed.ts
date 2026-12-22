@@ -38,10 +38,10 @@ const language = (locale: string) => locale.split(/[_-]/)[0].toLowerCase();
 /** A word, what it can mean, and the languages it means that in. */
 type Words = Map<string, Map<number, Set<string>>>;
 /** The words `options` give for `part` on each of `days`, alone and beside a day (many languages inflect the month there). */
-function wordsOf(part: "month" | "weekday", days: number[]): Words {
+function wordsOf(part: "month" | "weekday", days: number[], styles: readonly ("long" | "short")[] = ["long", "short"]): Words {
   const out: Words = new Map();
   for (const lang of languages()) {
-    for (const style of ["long", "short"] as const) {
+    for (const style of styles) {
       for (const beside of [{}, { day: "numeric" }] as const) {
         const f = formatter(lang, { [part]: style, ...beside });
         days.forEach((day, i) => {
@@ -58,8 +58,12 @@ function wordsOf(part: "month" | "weekday", days: number[]): Words {
 }
 /** Months from 1. */
 const months = lazy(() => wordsOf("month", [0, ...Array.from({ length: 12 }, (_, i) => Date.UTC(2000, i, 15))]));
+const WEEK = Array.from({ length: 7 }, (_, i) => Date.UTC(2023, 0, 1 + i));
 /** Weekdays from Sunday, 0; not the shortest forms, which are other words too. */
-const weekdays = lazy(() => new Map([...wordsOf("weekday", Array.from({ length: 7 }, (_, i) => Date.UTC(2023, 0, 1 + i)))].filter(([w]) => w.length >= (UNSPACED.test(w) ? 2 : 3))));
+const weekdays = lazy(() => new Map([...wordsOf("weekday", WEEK)].filter(([w]) => w.length >= (UNSPACED.test(w) ? 2 : 3))));
+
+/** Weekdays by their full names, but for any that is a month somewhere too. */
+const fullWeekdays = lazy(() => new Map([...wordsOf("weekday", WEEK, ["long"])].filter(([w]) => !months().has(w))));
 
 /** Scripts that write no spaces between words. */
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
@@ -217,6 +221,12 @@ export function dayIn(text: string, quote: string, s: Setting): Printed {
     rather = likely !== order && (likely === "dmy" || likely === "mdy");
   }
   return other === undefined ? null : { other, ...(rather ? { rather } : {}) };
+}
+
+/** Whether the weekday `quote` names is another than the day's (`YYYY-MM-DD`): one of the two was misread or misprinted. */
+export function otherWeekday(day: string, quote: string): boolean {
+  const said = mentions(plainDigits(quote), fullWeekdays());
+  return said.length > 0 && !said.some((means) => means.has(new Date(`${day}T00:00:00Z`).getUTCDay()));
 }
 
 /** How `quote` prints a month (`YYYY-MM`) or a year (`YYYY`). */
