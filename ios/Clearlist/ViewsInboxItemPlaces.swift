@@ -45,7 +45,7 @@ struct InboxItemPlacesView: View {
             }
         }
         .disabled(working)
-        .task(id: "\(action.version) \(store.levels.count)") { model = InboxChoiceModel.make(action: action, store: store, details: nil) }
+        .task(id: "\(action.version) \(store.levels.count) \(store.learningRevision)") { model = InboxChoiceModel.make(action: action, store: store, details: nil) }
     }
 
     @ViewBuilder

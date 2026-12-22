@@ -186,7 +186,7 @@ struct AskCommands {
             case .target: "Which one?"
             }
             return Self.note(title, [], candidates.map { candidate in
-                .init(title: buttonTitle(reason, candidate), press: .run(candidate.outcome))
+                .init(title: buttonTitle(reason, candidate, among: candidates), press: .run(candidate.outcome))
             })
 
         case .refused(let refusal, let place, let targetID):
@@ -213,8 +213,14 @@ struct AskCommands {
         }
     }
 
-    private func buttonTitle(_ reason: NativeCommand.ChoiceReason, _ candidate: NativeCommand.Candidate) -> String {
+    private func buttonTitle(_ reason: NativeCommand.ChoiceReason, _ candidate: NativeCommand.Candidate,
+                             among candidates: [NativeCommand.Candidate]) -> String {
         if reason == .date { return Self.dayText(candidate.label) }
+        // Two lists of one name are told apart by how many items each holds, as Home shows them.
+        if reason == .list, candidates.filter({ $0.label == candidate.label }).count > 1,
+           case .add(let listID, _, _, _) = candidate.outcome, let list = actions.list(listID) {
+            return "\(candidate.label) \u{00B7} \(actions.items(of: list).count)"
+        }
         // Two items of one name are told apart by their lists.
         if case .tick(let itemID, _) = candidate.outcome, let (_, list) = actions.item(itemID) { return "\(candidate.label), on \(list.name)" }
         if case .setDate(let itemID, _, _, _) = candidate.outcome, let (_, list) = actions.item(itemID) { return "\(candidate.label), on \(list.name)" }

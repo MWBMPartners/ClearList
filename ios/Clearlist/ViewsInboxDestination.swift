@@ -74,7 +74,7 @@ struct InboxChooserView<Extra: View>: View {
                 extra
             }
         }
-        .task(id: "\(action.version) \(store.levels.count)") { load() }
+        .task(id: "\(action.version) \(store.levels.count) \(store.learningRevision)") { load() }
         .sheet(isPresented: $showPicker) {
             if let model {
                 InboxDestinationPicker(model: model, start: picked?.destination ?? model.suggestion?.destination) { destination, group in

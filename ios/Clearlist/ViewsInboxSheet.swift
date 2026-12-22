@@ -131,6 +131,7 @@ struct InboxSheet: View {
             recomputeHeadsUp()
             recomputeLearned()
         }
+        .onChange(of: store.learningRevision) { recomputeLearned() }
         .onChange(of: scenePhase) { if scenePhase == .active { recomputeHeadsUp() } }
     }
 

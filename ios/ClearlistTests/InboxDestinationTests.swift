@@ -843,7 +843,10 @@ private struct Concert {
             return InboxChoiceModel.make(action: rig.action(next), store: rig.store, details: row.details).suggestion
         }
         #expect(suggested()?.reason == "learned" && suggested()?.id == list.id.uuidString.lowercased())
+        let revision = rig.store.learningRevision
+        #expect(revision >= 3, "each choice moves it, so what is on screen is worked out again")
         _ = await rig.store.undo(rig.action(last))
+        #expect(rig.store.learningRevision > revision)
         #expect(suggested()?.reason != "learned")
         #expect(rig.items.count == 2, "the undone item went")
         rig.store.forget(scope: "alice")

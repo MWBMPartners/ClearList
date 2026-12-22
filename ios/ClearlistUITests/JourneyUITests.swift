@@ -102,6 +102,8 @@ final class JourneyUITests: XCTestCase {
         search(app, makeTrip)
         XCTAssertTrue(makeTrip.label.hasPrefix("Make new trip"), makeTrip.label)
         makeTrip.tap()
+        // Where the suggestion includes the phone's calendar, the system's own editor opens, filled in: the event is added.
+        finishCalendar(app)
         XCTAssertTrue(element(app, "inbox-filed").waitForExistence(timeout: 30), "Where the stay went, with Undo")
         capture("B stay filed", app)
         tap(app, "inbox-filed-close")
@@ -281,9 +283,6 @@ final class JourneyUITests: XCTestCase {
         search(app, other)
         XCTAssertFalse(other.label.contains("Days Out"), "An unrelated thing is not caught: \(other.label)")
 
-        // The card is worked out when the inbox is opened or its rows change: it is opened again, as for the next capture.
-        tap(app, "inbox-done")
-        tap(app, "inbox-button")
         let open = element(app, "inbox-learned-card-open")
         search(app, open)
         capture("D what I learned", app)
@@ -296,8 +295,6 @@ final class JourneyUITests: XCTestCase {
         }
         XCTAssertTrue(forget.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons["BackButton"].firstMatch.tap()
-        tap(app, "inbox-done")
-        tap(app, "inbox-button")
         search(app, fourth)
         XCTAssertFalse(fourth.label.contains("You saved"), "Forgotten: \(fourth.label)")
         XCTAssertFalse(element(app, "inbox-learned-card").exists, "No card without something new")
@@ -311,8 +308,7 @@ final class JourneyUITests: XCTestCase {
     func testJourneyEAskAndCommands() {
         var app = launch(start: "home", ["-clearlist.uiTestAsk", "YES", "-clearlist.uiTestSeedTrip", "YES",
                                          "-clearlist.uiTestSeedWeather", "unconfigured"])
-        ask("add milk to groceries", in: app)
-        XCTAssertTrue(app.buttons["ask-card-Undo"].waitForExistence(timeout: 15), "Done on the device, with Undo")
+        addToGroceries("add milk to groceries", in: app)
         XCTAssertFalse(app.buttons["ask-continue"].exists, "No model is asked")
         tap(app, "ask-card-Undo")
         XCTAssertTrue(app.staticTexts["Undone."].waitForExistence(timeout: 5))
@@ -327,8 +323,7 @@ final class JourneyUITests: XCTestCase {
         capture("E scoped question", app)
         app.buttons["Done"].firstMatch.tap()
 
-        ask("add Theatre tickets to groceries", in: app)
-        XCTAssertTrue(app.buttons["ask-card-Undo"].waitForExistence(timeout: 15))
+        addToGroceries("add Theatre tickets to groceries", in: app)
         ask("Move my theatre booking into the Spring tour trip", in: app)
         let move = app.buttons["ask-card-Move"].firstMatch
         XCTAssertTrue(move.waitForExistence(timeout: 10), "A move is offered, not made")
@@ -350,8 +345,7 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Try Again"].waitForExistence(timeout: 10), "The failure is said")
         capture("E outage", app)
         app.buttons["Done"].firstMatch.tap()
-        ask("add bread to groceries", in: app)
-        XCTAssertTrue(app.buttons["ask-card-Undo"].waitForExistence(timeout: 15), "Lists work without the service")
+        addToGroceries("add bread to groceries", in: app) // Lists work without the service.
         tap(app, "ask-card-Undo")
     }
 
@@ -361,16 +355,18 @@ final class JourneyUITests: XCTestCase {
     /// and account deletion (server tests: `inbox-*`, `projects-links`, `ai-ledger`, `account-deletion`).
     @MainActor
     func testJourneyFAbuse() {
-        let app = launch(start: "home", ["-clearlist.uiTestAsk", "YES", "-clearlist.uiTestSeedTrip", "YES",
-                                         "-clearlist.uiTestSeedWeather", "unconfigured", "-clearlist.uiTestSeedPlaces", "YES",
-                                         "-clearlist.uiTestSeedBooking", "hostile", "-clearlist.uiTestSeedBookingInbox", "RESET",
-                                         "-clearlist.uiTestTapWindow", "0.2"])
+        let seeds = ["-clearlist.uiTestAsk", "YES", "-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedWeather", "unconfigured",
+                     "-clearlist.uiTestSeedPlaces", "YES", "-clearlist.uiTestSeedBooking", "hostile",
+                     "-clearlist.uiTestSeedBookingInbox", "RESET", "-clearlist.uiTestTapWindow", "0.2"]
+        var app = launch(start: "home", seeds)
         ask("share my groceries", in: app)
         XCTAssertTrue(app.buttons["ask-card-Add as Item"].waitForExistence(timeout: 15), "Words alone share nothing")
         XCTAssertFalse(app.buttons["ask-send"].exists, "And nothing is sent")
         capture("F refusal", app)
 
-        app.buttons["Lists"].firstMatch.tap()
+        app.terminate()
+
+        app = launch(start: "lists", seeds)
         app.listRow("Spring tour").tap()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 15))
         importBooking(app)
@@ -432,6 +428,31 @@ final class JourneyUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 30))
         field.tap()
         field.typeText(text + "\n")
+    }
+
+    /// "add … to groceries" from Home, done with Undo. As designed it may ask first: which list, where the phone holds two of
+    /// that name (each then says how many items it has), or "Add … to Groceries?" where Home's box is showing another list.
+    @MainActor
+    private func addToGroceries(_ text: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        ask(text, in: app)
+        let undo = app.buttons["ask-card-Undo"]
+        let which = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ask-card-Groceries")).firstMatch
+        let confirm = app.buttons["ask-card-Add"]
+        let deadline = Date().addingTimeInterval(15)
+        while !undo.exists, !which.exists, !confirm.exists, Date() < deadline { _ = undo.waitForExistence(timeout: 1) }
+        if !undo.exists, which.exists { which.tap() } else if !undo.exists, confirm.exists { confirm.tap() }
+        XCTAssertTrue(undo.waitForExistence(timeout: 15), "Done on the device, with Undo", file: file, line: line)
+    }
+
+    /// The system's event editor, when the choice made includes the calendar.
+    @MainActor
+    private func finishCalendar(_ app: XCUIApplication) {
+        let editor = app.navigationBars["New Event"]
+        guard editor.waitForExistence(timeout: 10) else { return }
+        // Its button reads "Done" on iOS 27 and "Add" before that.
+        let add = editor.buttons.matching(NSPredicate(format: "identifier == 'add-button' OR label == 'Add'")).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "The editor can add the event")
+        add.tap()
     }
 
     /// A sheet's row, above or below: short held drags, down first and then back up.

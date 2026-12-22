@@ -94,7 +94,7 @@ struct InboxLearnedSections: View {
     }
 
     private func forget(_ rule: DestinationRule) {
-        store.learning.save(DestinationLearning.reset(store.learning.state, key: rule.key))
+        store.resetLearned(rule.key)
         reload()
         AccessibilityNotification.Announcement("Forgotten").post()
     }
@@ -126,9 +126,10 @@ struct InboxLearnedCardSection: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("inbox-learned-card-dismiss")
             } header: {
+                // Named here: on the section it would take the place of each row's own identifier.
                 StyleSectionTitle(title: "What I Learned")
+                    .accessibilityIdentifier("inbox-learned-card")
             }
-            .accessibilityIdentifier("inbox-learned-card")
             .styledRow()
         }
     }

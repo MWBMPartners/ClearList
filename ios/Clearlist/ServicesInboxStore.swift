@@ -117,6 +117,8 @@ final class InboxStore {
     private(set) var universal = false
     /// The level set for each item type (§15.5); empty until read, or where choosing is off.
     private(set) var levels: [String: String] = [:]
+    /// Moves whenever what was learned changes, so a suggestion or card already on screen is worked out again.
+    private(set) var learningRevision = 0
     /// ClearList V2: what was just filed, for "Added to … · Undo" on whichever screen the person is on.
     private(set) var filed: InboxFiledNotice?
     /// The inbox sheet covers the app, so it shows the notice itself and the app's copy waits.
@@ -770,6 +772,7 @@ final class InboxStore {
     }
 
     private func learn(_ action: InboxActionRow, _ choice: Destination, scope account: String) {
+        defer { learningRevision += 1 }
         let journal = InboxChoiceJournal(defaults: applier.defaults, scope: account)
         guard journal.entry(action.id)?.learned != true else { return }
         let store = InboxLearningStore(defaults: applier.defaults, scope: account)
@@ -784,6 +787,7 @@ final class InboxStore {
     /// A thing of any kind the person placed themselves: what it means and where it went. "Kept for later" says
     /// nothing about where things go; what the item would be kept under is held for when they move it to a list.
     private func learnItem(_ action: InboxActionRow, _ choice: Destination, scope account: String) {
+        defer { learningRevision += 1 }
         let journal = InboxChoiceJournal(defaults: applier.defaults, scope: account)
         guard journal.entry(action.id)?.learned != true, let (item, meaning) = Self.meaning(of: action) else { return }
         let belongs = importRow(action.importID)?.subject(of: action)?["belongs"]?.array?.compactMap(\.string) ?? []
@@ -802,6 +806,7 @@ final class InboxStore {
 
     /// An undone save stops counting.
     private func forgetChoice(of action: InboxActionRow, scope account: String) {
+        defer { learningRevision += 1 }
         guard let choice = action.chosen else { return }
         if action.kind == "item.save", let (item, meaning) = Self.meaning(of: action) {
             FilingMemoryStore(defaults: applier.defaults, scope: account).change {
@@ -818,8 +823,16 @@ final class InboxStore {
         store.save(state)
     }
 
+    /// Forgets one place and the choices behind it.
+    func resetLearned(_ key: String) {
+        let store = learning
+        store.save(DestinationLearning.reset(store.state, key: key))
+        learningRevision += 1
+    }
+
     /// Settings ▸ Smart Inbox ▸ Forget What You've Learned.
     func forgetLearning() {
+        defer { learningRevision += 1 }
         // A rule the person wrote isn't something learned: it stays until they remove it.
         InboxLearningStore.removeOwn(scope: scopeProvider(), defaults: applier.defaults)
         filingMemory.forgetLearned()
