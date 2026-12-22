@@ -170,6 +170,17 @@ nonisolated enum InboxSheetModel {
 
     static func canUndo(_ action: InboxActionRow) -> Bool { action.state == "applied" }
 
+    /// Rows with something filed without asking in the last seven days.
+    static func filedByItself(_ rows: [InboxRow], now: Date) -> [InboxRow] {
+        rows.filter { row in
+            row.actions.contains { action in
+                action.state == "applied" && action.policy?.string == "auto"
+                    && (action.updatedAt ?? action.createdAt).flatMap(InboxPayloads.timestamp)
+                        .map { now.timeIntervalSince($0) < 7 * 86_400 } == true
+            }
+        }
+    }
+
     /// "You've changed 2 things since; they were kept."
     static func keptNote(count: Int) -> String {
         count == 1 ? "You've changed this since, so it was kept." : "You've changed \(count) things since, so they were kept."

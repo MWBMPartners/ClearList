@@ -36,6 +36,15 @@ struct InboxBadge: View {
     }
 }
 
+/// The calendar entries of one choice, shown one after another.
+struct InboxCalendarRequest: Identifiable {
+    var action: UUID
+    var drafts: [CalendarDraft]
+    var index = 0
+    var saved = false
+    var id: String { "\(action.uuidString)-\(index)" }
+}
+
 struct InboxSheet: View {
     let store: InboxStore
     /// Opens a list or trip on Home; the sheet has closed by then.
@@ -49,6 +58,7 @@ struct InboxSheet: View {
     @State private var receipt: Receipt?
     @State private var headsUp: [InboxFinding] = []
     @State private var capture = InboxCaptureModel()
+    @State private var calendar: InboxCalendarRequest?
 
     var body: some View {
         NavigationStack {
@@ -83,6 +93,15 @@ struct InboxSheet: View {
             recomputeHeadsUp()
             await store.refresh()
         }
+        #if canImport(EventKitUI) && canImport(UIKit)
+        .sheet(item: $calendar) { request in
+            CalendarEventEditor(draft: request.drafts[request.index]) { outcome in
+                calendarClosed(request, saved: outcome == .saved)
+            }
+            .ignoresSafeArea()
+            .interactiveDismissDisabled()
+        }
+        #endif
         .onChange(of: store.rows) { recomputeHeadsUp() }
         .onChange(of: scenePhase) { if scenePhase == .active { recomputeHeadsUp() } }
     }
@@ -97,13 +116,16 @@ struct InboxSheet: View {
                     .styledRow()
             }
             headsUpSection
+            filedByItselfSection
             ForEach(InboxSheetModel.grouped(store.rows), id: \.group) { section in
                 Section {
                     ForEach(section.rows) { row in
                         InboxRowView(row: row, store: store, openList: { id in
                             dismiss()
                             openList(id)
-                        }, openReceipt: { receipt = $0 })
+                        }, openReceipt: { receipt = $0 }, showCalendar: { action, drafts in
+                            calendar = InboxCalendarRequest(action: action, drafts: drafts)
+                        })
                     }
                 } header: {
                     Text(section.group.title)
@@ -117,6 +139,35 @@ struct InboxSheet: View {
         }
         .styledList()
         .refreshable { await store.refresh() }
+    }
+
+    /// One entry at a time, each in the system's editor. What the person saved is told as soon as they have.
+    private func calendarClosed(_ request: InboxCalendarRequest, saved: Bool) {
+        var next = request
+        next.saved = request.saved || saved
+        next.index += 1
+        let more = next.index < next.drafts.count
+        calendar = more ? next : nil
+        if saved || (!more && !next.saved) {
+            Task { await store.calendarFinished(request.action, saved: saved) }
+        }
+    }
+
+    /// What was filed without asking in the last week, from what the inbox already holds. Each can be undone below.
+    @ViewBuilder
+    private var filedByItselfSection: some View {
+        let filed = store.canChoose ? InboxSheetModel.filedByItself(store.rows, now: Date()) : []
+        if !filed.isEmpty {
+            Section("Filed by Itself This Week") {
+                ForEach(filed, id: \.id) { row in
+                    Text(InboxSheetModel.title(row))
+                        .appFont(size: 15)
+                        .lineLimit(2)
+                }
+            }
+            .accessibilityIdentifier("inbox-filed-by-itself")
+            .styledRow()
+        }
     }
 
     @ViewBuilder

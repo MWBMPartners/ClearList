@@ -101,9 +101,11 @@ nonisolated struct InboxImportRow: Codable, Equatable, Identifiable, Sendable {
     var createdAt: String?
     var updatedAt: String?
     var original: InboxJSON?
+    /// From `inbox_state_v2` only (API_CONTRACT §15.1), kept as sent so an unknown field or word can't break a page.
+    var details: InboxJSON?
 
     enum CodingKeys: String, CodingKey {
-        case id, channel, kind, status, lane, domain, source, url, original
+        case id, channel, kind, status, lane, domain, source, url, original, details
         case captureID = "capture_id", itemID = "item_id", duplicateOf = "duplicate_of", textPreview = "text_preview"
         case deviceID = "device_id", capturedAt = "captured_at", lastError = "last_error", resolvedAt = "resolved_at"
         case createdAt = "created_at", updatedAt = "updated_at"
@@ -130,12 +132,18 @@ nonisolated struct InboxActionRow: Codable, Equatable, Identifiable, Sendable {
     var undoneAt: String?
     var createdAt: String?
     var updatedAt: String?
+    /// From `inbox_state_v2` and the choice writers only (API_CONTRACT §15.1), kept as sent (`InboxChoiceRow` reads them).
+    var apply: InboxJSON?
+    var destination: InboxJSON?
+    var askedAgain: InboxJSON?
+    var undo: InboxJSON?
     /// The account whose session fetched this row. Never on the wire: the store stamps it, so a row fetched
     /// under one account is never applied under another.
     var accountScope: String = ""
 
     enum CodingKeys: String, CodingKey {
-        case id, ordinal, kind, payload, match, question, policy, state, version
+        case id, ordinal, kind, payload, match, question, policy, state, version, apply, destination, undo
+        case askedAgain = "asked_again"
         case importID = "import_id", claimDevice = "claim_device", claimUntil = "claim_until", appliedIDs = "applied_ids"
         case undoID = "undo_id", undoneAt = "undone_at", createdAt = "created_at", updatedAt = "updated_at"
     }
@@ -152,9 +160,11 @@ nonisolated struct InboxStateReply: Decodable, Equatable, Sendable {
     var imports: [InboxImportRow]
     var actions: [InboxActionRow]
     var serverTime: String?
+    /// `inbox_state_v2` only: whether choosing a destination is available to this person now.
+    var destinations = false
 
     enum CodingKeys: String, CodingKey {
-        case cursor, more, unresolved, counts, imports, actions
+        case cursor, more, unresolved, counts, imports, actions, destinations
         case serverTime = "server_time"
     }
 
@@ -167,6 +177,7 @@ nonisolated struct InboxStateReply: Decodable, Equatable, Sendable {
         imports = try c.decodeIfPresent([InboxImportRow].self, forKey: .imports) ?? []
         actions = try c.decodeIfPresent([InboxActionRow].self, forKey: .actions) ?? []
         serverTime = try c.decodeIfPresent(String.self, forKey: .serverTime)
+        destinations = (try? c.decodeIfPresent(Bool.self, forKey: .destinations)) ?? false
     }
 
     init(cursor: String?, more: Bool = false, unresolved: Int = 0, counts: [String: Int] = [:],
@@ -198,6 +209,8 @@ nonisolated enum InboxAPIError: Error, Equatable, Sendable {
     enum Hint: String, Sendable {
         case notFound = "not_found", staleVersion = "stale_version", claimed, alreadyApplied = "already_applied"
         case invalidState = "invalid_state", invalidPayload = "invalid_payload", invalidRequest = "invalid_request"
+        /// Choosing a destination (API_CONTRACT §15.6).
+        case unavailable, destinationUnavailable = "destination_unavailable", notChosen = "not_chosen"
         case accountUnavailable = "account_unavailable", rateLimited = "rate_limited", unknown
     }
 
@@ -261,7 +274,7 @@ struct InboxAPI {
 
     enum Decision: String, Sendable { case confirm, correct, dismiss, needsReview = "needs_review" }
 
-    private func call<T: Decodable>(_ name: String, _ body: [String: Any], as type: T.Type) async throws -> T {
+    func call<T: Decodable>(_ name: String, _ body: [String: Any], as type: T.Type) async throws -> T {
         let reply: (status: Int, data: Data)
         do { reply = try await transport.rpc(name, body) }
         catch { throw InboxAPIError.from(thrown: error) }
@@ -309,7 +322,7 @@ struct InboxAPI {
         _ = try await call("inbox_revoke_capture_key", ["p_key": Self.id(key)], as: InboxJSON.self)
     }
 
-    private static func id(_ uuid: UUID) -> String { uuid.uuidString.lowercased() }
+    static func id(_ uuid: UUID) -> String { uuid.uuidString.lowercased() }
 }
 
 // MARK: - Capture key registration

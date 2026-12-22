@@ -339,6 +339,13 @@ extension InboxApplier {
         guard case .list(let target) = InboxListMatcher.resolve(payload, lists: lists, scope: scope,
                                                                 choice: InboxListChoices(defaults: defaults).choice(for: actionID))
         else { throw WriteFailure.ambiguous }
+        return writeItems(payload, to: target, in: context)
+    }
+
+    /// The items on `target`, skipping those already there.
+    func writeItems(_ payload: InboxItemsPayload, to target: ClearList, in context: ModelContext) -> Written {
+        var written = Written()
+        let here = existingItemIDs(payload.itemIDs, in: context)
         var seen = Set(target.items.filter { !$0.isDeleted }.map { InboxListMatcher.folded($0.name) })
         for (index, item) in payload.items.enumerated() {
             let id = payload.itemIDs[index]

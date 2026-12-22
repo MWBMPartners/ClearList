@@ -67,6 +67,8 @@ nonisolated struct InboxRow: Identifiable, Equatable, Sendable {
     var original: InboxJSON?
     /// The live (not superseded) actions, in order.
     var actions: [InboxActionRow]
+    /// What `inbox_state_v2` said about the item (§15.1).
+    var details: InboxJSON? = nil
     var isLocalOnly: Bool { importID == nil }
     /// Counts toward the toolbar number.
     var isUnresolved: Bool { status?.isUnresolved ?? false }
@@ -91,6 +93,10 @@ final class InboxStore {
     private(set) var keptByUndo: [UUID: [UUID]] = [:]
     /// Recipe suggestions as applied on this device, by action id: on a list or not.
     private(set) var suggestionsByAction: [UUID: [InboxSuggestedItem]] = [:]
+    /// Whether this person can choose where items are saved now: ClearList V2 is on here and the server says so (§15).
+    private(set) var canChoose = false
+    /// The level set for each item type (§15.5); empty until read, or where choosing is off.
+    private(set) var levels: [String: String] = [:]
 
     // MARK: Dependencies
 
@@ -104,6 +110,13 @@ final class InboxStore {
     @ObservationIgnored private let waitForUploads: () async -> Void
     @ObservationIgnored private let cancelUploads: (String) async -> Void
     @ObservationIgnored private let pageSize: Int
+    @ObservationIgnored private let destinationsOn: () -> Bool
+    /// The server has no `inbox_state_v2`: the older calls until the account changes or the app is next launched.
+    @ObservationIgnored private var v2Missing = false
+    /// The call the cached rows and cursor came from: 1 or 2.
+    @ObservationIgnored private var contract = 1
+    /// Choices being made or filed now, so a second tap or a refresh leaves them alone.
+    @ObservationIgnored private var inFlight: Set<UUID> = []
 
     @ObservationIgnored private var scope = "guest"
     @ObservationIgnored private var cursor: String?
@@ -137,7 +150,9 @@ final class InboxStore {
          cacheDirectory: URL? = nil, keys: InboxCaptureKeyManager? = nil, pageSize: Int = 100,
          drain: @escaping (String) async -> Void = { scope in _ = await InboxUploader.app?.drain(scope: scope) },
          waitForUploads: @escaping () async -> Void = { await InboxUploader.app?.waitUntilIdle() },
-         cancelUploads: @escaping (String) async -> Void = { scope in await InboxUploader.app?.cancelAll(scope: scope) }) {
+         cancelUploads: @escaping (String) async -> Void = { scope in await InboxUploader.app?.cancelAll(scope: scope) },
+         destinations: @escaping () -> Bool = { V2Flags.shell() }) {
+        self.destinationsOn = destinations
         self.api = api
         self.cancelUploads = cancelUploads
         self.scopeProvider = scope
@@ -208,7 +223,9 @@ final class InboxStore {
         try? FileManager.default.removeItem(at: cacheURL(scope))
         InboxPendingAcks.removeAll(scope: scope, defaults: .standard)
         InboxReconcileReports.removeAll(scope: scope, defaults: .standard)
-        InboxAppliedLedger.removeAll(scope: scope, defaults: .standard)
+        InboxAppliedLedger.removeAll(scope: scope, defaults: applier.defaults)
+        InboxChoiceJournal.removeAll(scope: scope, defaults: applier.defaults)
+        InboxLearningStore.removeAll(scope: scope, defaults: applier.defaults)
         try? outbox()?.removeAccountData(scope: scope)
         if let keys {
             keys.keychain.delete(scope: scope)
@@ -244,6 +261,11 @@ final class InboxStore {
         keptByUndo = [:]
         suggestionsByAction = [:]
         lastError = nil
+        canChoose = false
+        levels = [:]
+        v2Missing = false
+        contract = 1
+        inFlight = []
         if account != "guest" { loadCache() }
         rebuild()
     }
@@ -279,7 +301,7 @@ final class InboxStore {
         var applyNeeded = false
         for _ in 0..<Self.maxPages {
             let reply: InboxStateReply
-            do { reply = try await api.state(since: cursor, limit: pageSize) }
+            do { reply = try await statePage(scope: account) }
             catch {
                 if scopeProvider() == account { lastError = InboxAPIError.from(thrown: error) }
                 break
@@ -294,7 +316,39 @@ final class InboxStore {
         saveCache()
         reconcileOutbox(scope: account)
         rebuild()
-        if applyNeeded { await applyApproved(scope: account) }
+        if applyNeeded {
+            await applyApproved(scope: account)
+            await resumeChoices(scope: account)
+            await readLevels(scope: account)
+        }
+    }
+
+    /// One page of the state: `inbox_state_v2` while ClearList V2 is on and the server has it, else `inbox_state`.
+    private func statePage(scope account: String) async throws -> InboxStateReply {
+        let wantsChoosing = destinationsOn() && !v2Missing
+        // Rows that haven't changed aren't sent again, so the other call starts from the beginning.
+        if (contract == 2) != wantsChoosing {
+            contract = wantsChoosing ? 2 : 1
+            cursor = nil
+        }
+        if wantsChoosing {
+            if let reply = try await api.stateV2(since: cursor, limit: pageSize) {
+                if scopeProvider() == account { canChoose = reply.destinations }
+                return reply
+            }
+            guard scopeProvider() == account else { throw InboxAPIError.cancelled }
+            v2Missing = true
+            contract = 1
+            cursor = nil
+        }
+        canChoose = false
+        return try await api.state(since: cursor, limit: pageSize)
+    }
+
+    private func readLevels(scope account: String) async {
+        guard canChoose else { levels = [:]; return }
+        guard let read = try? await api.autonomy(), scopeProvider() == account, scope == account else { return }
+        levels = Dictionary(read.compactMap { row in row.level.map { (row.type, $0) } }, uniquingKeysWith: { first, _ in first })
     }
 
     private func merge(_ reply: InboxStateReply, scope account: String) {
@@ -329,8 +383,18 @@ final class InboxStore {
     private func absorb(_ reply: InboxActionReply, scope account: String) {
         var action = reply.action
         action.accountScope = account
+        // The older writers don't send what `inbox_state_v2` adds: keep what is held.
+        if action.apply == nil, let old = actions[action.id] {
+            action.apply = old.apply
+            action.destination = old.destination
+            action.askedAgain = old.askedAgain
+            action.undo = old.undo
+        }
         actions[action.id] = action
-        if let row = reply.import { imports[row.id] = row }
+        if var row = reply.import {
+            if row.details == nil { row.details = imports[row.id]?.details }
+            imports[row.id] = row
+        }
         if let unresolved = reply.unresolved { serverUnresolved = unresolved }
     }
 
@@ -372,6 +436,7 @@ final class InboxStore {
         catch { return await failure(InboxAPIError.from(thrown: error)) }
         guard scopeProvider() == account else { return .failed(.cancelled) }
         absorb(result, scope: account)
+        forgetChoice(of: actions[action.id] ?? result.action, scope: account)
         _ = applier.compensate(actions[action.id] ?? result.action)
         if let report = applier.undoReports[action.id], !report.kept.isEmpty { keptByUndo[action.id] = report.kept }
         saveCache()
@@ -390,6 +455,236 @@ final class InboxStore {
             return .busy
         default:
             return .failed(error)
+        }
+    }
+
+    // MARK: Choosing a destination (§15)
+
+    /// How a choice ended: filed (with the calendar entries still to be shown to the person), or why not.
+    enum ChoiceOutcome: Equatable {
+        case done(calendar: [CalendarDraft])
+        case refused(String)
+    }
+
+    /// The person saved `action`, as they read it, to `destination`. `inGroup` is the list picked inside a chosen
+    /// group; `payload` carries their corrections. The choice is online only; only its acknowledgement waits.
+    func choose(_ action: InboxActionRow, _ destination: Destination, inGroup: UUID? = nil,
+                payload: InboxJSON? = nil) async -> ChoiceOutcome {
+        let account = scopeProvider()
+        guard account != "guest", action.accountScope == account else { return .refused(Self.sentence(.unauthorized)) }
+        // A second tap while the first is under way does nothing.
+        guard inFlight.insert(action.id).inserted else { return .done(calendar: []) }
+        defer { inFlight.remove(action.id) }
+        // The device's own targets are checked first, so nothing is claimed for one that can't take the item.
+        if destination.kind != nil, destination.kind != "newTrip",
+           case .unavailable(let reason) = places(scope: account).target(destination, inGroup: inGroup) {
+            return .refused(InboxDestinationText.askedAgain(reason))
+        }
+        var picked = inGroup
+        if destination.kind == "group", picked == nil, case .list(let list) = places(scope: account).target(destination) { picked = list.id }
+        let journal = InboxChoiceJournal(defaults: applier.defaults, scope: account)
+        journal.update(action.id) { $0.list = picked }
+        let reply: InboxActionReply
+        do {
+            reply = try await api.choose(action: action.id, version: action.version, device: applier.deviceID(),
+                                         destination: destination, payload: payload)
+        } catch {
+            let problem = InboxAPIError.from(thrown: error)
+            if scopeProvider() == account {
+                // Offline, the choice may still have landed: the entry stays, and the next refresh sorts it out.
+                if case .refused = problem { journal.clear(action.id); await refresh() }
+            }
+            if case .refused(.destinationUnavailable, _) = problem, let reason = problem.detailsObject?["reason"]?.string {
+                return .refused(InboxDestinationText.askedAgain(reason))
+            }
+            return .refused(Self.sentence(problem))
+        }
+        guard scopeProvider() == account else { return .refused(Self.sentence(.cancelled)) }
+        absorb(reply, scope: account)
+        return await file(action.id, scope: account)
+    }
+
+    /// Files a choice this device holds the claim for, and answers the calendar entries it still wants.
+    private func file(_ id: UUID, scope account: String) async -> ChoiceOutcome {
+        guard let row = actions[id], let destination = row.chosen else { return finishChoice(scope: account, .done(calendar: [])) }
+        if destination.kind != nil {
+            let result = await applier.fileChoice(row)
+            guard scopeProvider() == account, scope == account else { return .refused(Self.sentence(.cancelled)) }
+            if let reply = result.reply { absorb(reply, scope: account) }
+            switch result.outcome {
+            case .sentToReview:
+                return finishChoice(scope: account, .refused(InboxDestinationText.askedAgain(actions[id]?.handedBack?.reason ?? "failed")))
+            case .failed(let error):
+                return finishChoice(scope: account, .refused(Self.sentence(error)))
+            default:
+                break
+            }
+            if !destination.calendar { learn(row, destination, scope: account) }
+        }
+        let drafts = destination.calendar ? calendarDrafts(for: actions[id] ?? row) : []
+        return finishChoice(scope: account, .done(calendar: drafts))
+    }
+
+    private func finishChoice(scope account: String, _ outcome: ChoiceOutcome) -> ChoiceOutcome {
+        guard scopeProvider() == account, scope == account else { return outcome }
+        saveCache()
+        reconcileOutbox(scope: account)
+        rebuild()
+        return outcome
+    }
+
+    /// The calendar entries for an action, filled from what the item printed.
+    func calendarDrafts(for action: InboxActionRow) -> [CalendarDraft] {
+        guard action.isDatedItem else { return [] }
+        return InboxCalendarEntries.drafts(action, details: InboxDetails(imports[action.importID]?.details),
+                                           deviceZone: .autoupdatingCurrent)
+    }
+
+    /// What the calendar editor reported. It is written down first, then sent; offline it is sent later.
+    func calendarFinished(_ id: UUID, saved: Bool) async {
+        let account = scopeProvider()
+        guard account != "guest", let action = actions[id], action.accountScope == account, let destination = action.chosen
+        else { return }
+        let journal = InboxChoiceJournal(defaults: applier.defaults, scope: account)
+        let applied = InboxAppliedLedger(defaults: applier.defaults, scope: account).recorded(for: id)
+        journal.update(id) {
+            // Only ever surer (§15.4).
+            if $0.calendar != "saved" { $0.calendar = saved ? "saved" : "cancelled" }
+            if destination.kind != nil { $0.applied = $0.applied ?? applied }
+            $0.unsent = true
+        }
+        if saved { learn(action, destination, scope: account) }
+        else if destination.kind != nil { learn(action, Destination(calendar: false, kind: destination.kind, id: destination.id), scope: account) }
+        if let reply = await applier.sendAck(id), scopeProvider() == account, scope == account {
+            absorb(reply, scope: account)
+            _ = finishChoice(scope: account, .done(calendar: []))
+        }
+    }
+
+    /// "Not Now" on a calendar-only choice that was never saved: the item is asked again.
+    func giveUp(_ action: InboxActionRow) async -> ChoiceOutcome {
+        let account = scopeProvider()
+        guard account != "guest", action.accountScope == account, inFlight.insert(action.id).inserted else { return .done(calendar: []) }
+        defer { inFlight.remove(action.id) }
+        let result = await applier.release(action, reason: "cancelled")
+        guard scopeProvider() == account, scope == account else { return .refused(Self.sentence(.cancelled)) }
+        if let reply = result.reply { absorb(reply, scope: account) }
+        if case .failed(let error) = result.outcome { return .refused(Self.sentence(error)) }
+        return finishChoice(scope: account, .done(calendar: []))
+    }
+
+    /// Takes over a choice left unfinished, here or (once its claim has run out) on another device: the target is
+    /// checked again, then filed.
+    func resume(_ action: InboxActionRow) async -> ChoiceOutcome {
+        let account = scopeProvider()
+        guard account != "guest", action.accountScope == account, inFlight.insert(action.id).inserted else { return .done(calendar: []) }
+        defer { inFlight.remove(action.id) }
+        let reply: InboxActionReply
+        do { reply = try await api.resume(action: action.id, device: applier.deviceID()) }
+        catch {
+            let problem = InboxAPIError.from(thrown: error)
+            if case .refused = problem, scopeProvider() == account { await refresh() }
+            return .refused(Self.sentence(problem))
+        }
+        guard scopeProvider() == account, scope == account else { return .refused(Self.sentence(.cancelled)) }
+        absorb(reply, scope: account)
+        if let reason = actions[action.id]?.handedBack?.reason {
+            InboxChoiceJournal(defaults: applier.defaults, scope: account).clear(action.id)
+            return finishChoice(scope: account, .refused(InboxDestinationText.askedAgain(reason)))
+        }
+        return await file(action.id, scope: account)
+    }
+
+    /// After a refresh: sends what is still owed, finishes choices this device claimed but never filed (a kill in
+    /// between), and drops the journal entries that are done. A calendar editor is never opened by itself.
+    private func resumeChoices(scope account: String) async {
+        let journal = InboxChoiceJournal(defaults: applier.defaults, scope: account)
+        let device = applier.deviceID()
+        let mine = actions.values.filter {
+            $0.accountScope == account && $0.state == "applying" && $0.claimDevice == device && !inFlight.contains($0.id)
+                && ($0.chosen != nil ? $0.chosen?.kind != nil : journal.entry($0.id) != nil)
+        }
+        for action in mine {
+            if applier.hasMarker(action.id, scope: account) {
+                journal.update(action.id) {
+                    $0.applied = InboxAppliedLedger(defaults: applier.defaults, scope: account).recorded(for: action.id) ?? [:]
+                    $0.unsent = true
+                }
+            } else {
+                _ = await resume(action)
+            }
+            guard scopeProvider() == account, scope == account else { return }
+        }
+        var changed = false
+        for id in journal.actionIDs where !inFlight.contains(id) {
+            if let reply = await applier.sendAck(id) {
+                guard scopeProvider() == account, scope == account else { return }
+                absorb(reply, scope: account)
+                changed = true
+            }
+            // Done with: filed or handed back, and nothing left to say.
+            if let state = actions[id]?.state, state != "applying", state != "approved", journal.entry(id)?.unsent == false {
+                journal.clear(id)
+            }
+        }
+        if changed { _ = finishChoice(scope: account, .done(calendar: [])) }
+    }
+
+    /// The places the review screen offers, read now.
+    func places(scope account: String? = nil) -> InboxPlaces {
+        InboxPlaces.load(applier.contextProvider(), scope: account ?? scopeProvider(), canAdd: applier.canAdd)
+    }
+
+    /// What the person usually chooses, on this device.
+    var learning: InboxLearningStore { InboxLearningStore(defaults: applier.defaults, scope: scopeProvider()) }
+
+    /// Who an item is from, as the learner remembers it: the provider, else the site it was shared from.
+    func sender(of action: InboxActionRow) -> String? {
+        if let provider = InboxDetails(imports[action.importID]?.details)?.provider { return provider }
+        let row = imports[action.importID]
+        return (row?.url ?? row?.source?["url"]?.string).flatMap { URL(string: $0)?.host }
+    }
+
+    func itemType(of action: InboxActionRow) -> String {
+        if let type = InboxDetails(imports[action.importID]?.details)?.type, type != "notSure" { return type }
+        switch action.kind {
+        case "list.add_link": return "link"
+        case "list.add_items": return "shopping"
+        default: return "notSure"
+        }
+    }
+
+    private func learn(_ action: InboxActionRow, _ choice: Destination, scope account: String) {
+        let journal = InboxChoiceJournal(defaults: applier.defaults, scope: account)
+        guard journal.entry(action.id)?.learned != true else { return }
+        let store = InboxLearningStore(defaults: applier.defaults, scope: account)
+        store.save(DestinationLearning.record(store.state, type: itemType(of: action), sender: sender(of: action),
+                                              choice: choice, today: InboxLearningStore.today()))
+        journal.update(action.id) { $0.learned = true }
+    }
+
+    /// An undone save stops counting.
+    private func forgetChoice(of action: InboxActionRow, scope account: String) {
+        guard let choice = action.chosen else { return }
+        let store = InboxLearningStore(defaults: applier.defaults, scope: account)
+        var state = DestinationLearning.undo(store.state, type: itemType(of: action), sender: sender(of: action), choice: choice)
+        if choice.calendar {
+            state = DestinationLearning.undo(state, type: itemType(of: action), sender: sender(of: action),
+                                             choice: Destination(calendar: false, kind: choice.kind, id: choice.id))
+        }
+        store.save(state)
+    }
+
+    /// Settings ▸ Smart Inbox ▸ Forget What You've Learned.
+    func forgetLearning() { InboxLearningStore.removeAll(scope: scopeProvider(), defaults: applier.defaults) }
+
+    private static func sentence(_ error: InboxAPIError) -> String {
+        switch error {
+        case .refused(.unavailable, _): return "Choosing where to save isn't available just now."
+        case .refused(.claimed, _): return InboxSheetModel.message(for: .busy) ?? ""
+        case .refused(.staleVersion, _), .refused(.invalidState, _), .refused(.notChosen, _), .refused(.notFound, _):
+            return InboxSheetModel.message(for: .stale) ?? ""
+        default: return InboxSheetModel.message(for: .failed(error)) ?? "ClearList couldn't do that. Try again."
         }
     }
 
@@ -443,7 +738,7 @@ final class InboxStore {
                 title: row.source?["title"]?.string ?? item?.title ?? item?.fileName,
                 url: row.url ?? row.source?["url"]?.string, textPreview: row.textPreview,
                 capturedAt: row.capturedAt, lastError: row.lastError, original: Self.keptOriginal(row.original),
-                actions: live[row.id] ?? [])))
+                actions: live[row.id] ?? [], details: row.details)))
         }
         let known = Set(itemsByImport.values.map(\.id))
         var localUnresolved = 0
@@ -481,6 +776,7 @@ final class InboxStore {
     private struct Cache: Codable {
         var version = 1
         var cursor: String?
+        var contract: Int?
         var unresolved: Int
         var imports: [InboxImportRow]
         var actions: [InboxActionRow]
@@ -495,6 +791,7 @@ final class InboxStore {
         guard let data = try? Data(contentsOf: cacheURL(scope)), let cache = try? JSONDecoder().decode(Cache.self, from: data),
               cache.version == 1 else { return }
         cursor = cache.cursor
+        contract = cache.contract ?? 1
         serverUnresolved = cache.unresolved
         imports = Dictionary(cache.imports.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         for var row in cache.actions {
@@ -505,7 +802,7 @@ final class InboxStore {
 
     private func saveCache() {
         guard scope != "guest" else { return }
-        let cache = Cache(cursor: cursor, unresolved: serverUnresolved, imports: Array(imports.values), actions: Array(actions.values))
+        let cache = Cache(cursor: cursor, contract: contract, unresolved: serverUnresolved, imports: Array(imports.values), actions: Array(actions.values))
         guard let data = try? JSONEncoder().encode(cache) else { return }
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         try? data.write(to: cacheURL(scope), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
