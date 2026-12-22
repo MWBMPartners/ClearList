@@ -77,6 +77,18 @@ public class ListRepository(
     /** Whether this account may add to [list] (the list's rules on a shared one). */
     internal fun mayAdd(list: ClearList): Boolean = engine.canAddTo(list)
 
+    /** [old] is now [new], on another list: the plain rows that showed it show [new], so neither is kept twice. */
+    internal suspend fun moveShown(
+        old: UUID,
+        new: UUID,
+    ) {
+        val rows = store.placeRows(auth.accountScope).filter { it.second.sameItemId == old }
+        for ((list, row) in rows) {
+            store.edit(list.key) { _ -> item(row.id)?.let { saveItem(it.copy(sameItemId = new)) } }
+        }
+        handedOver(old, new)
+    }
+
     /**
      * Call just before [doomed] really go from [from] (ARCHITECTURE A12, UNI-04; iOS `ItemPlaces.handOver`): one that plain
      * rows show hands its details and photo to the first of the person's own rows, so removing it from one list never loses

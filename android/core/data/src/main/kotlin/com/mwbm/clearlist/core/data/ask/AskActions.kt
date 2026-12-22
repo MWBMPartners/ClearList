@@ -366,14 +366,14 @@ public class AskActions(
     ): AskProposalText.Subject? {
         when (bound.type) {
             "item" -> {
-                val (item, _) = records.item(bound.id) ?: return null
+                val (item, list) = records.item(bound.id) ?: return null
                 val current =
                     buildMap {
                         put("state", AskText(if (item.isChecked) AskWord.STATE_DONE else AskWord.STATE_NOT_DONE))
                         put("assignee", item.assignedTo?.let(AskText::plain) ?: AskText(AskWord.NOBODY))
                         item.dueDate?.let { put("reminder", AskText.of(AskWord.DUE_AT, AskMoment(it))) }
                     }
-                return AskProposalText.Subject(item.name, current)
+                return AskProposalText.Subject(item.name, current, list.name)
             }
             "recipe" -> return records.recipes.firstOrNull { id(it.id) == bound.id }?.let { AskProposalText.Subject(it.name) }
             "person" -> {

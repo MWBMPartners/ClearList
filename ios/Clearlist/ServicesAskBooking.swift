@@ -53,13 +53,55 @@ extension AskActions {
     /// What changes for other people, said before the tap.
     private func moveNotice(_ item: ListItem, from: ClearList, to: ClearList) -> String? {
         if to.isSharedRemotely {
-            var goes: [String] = []
-            if !(item.bookingRef ?? "").isEmpty { goes.append("booking reference") }
-            if !(item.notes ?? "").isEmpty { goes.append("note") }
-            if item.costMinor != nil || item.estimatedPrice != nil { goes.append("price") }
+            let goes = shown(item, person: people(for: to).contains { $0.id == item.assigneeKey })
             return "Others on \(to.name) will see it" + (goes.isEmpty ? "." : ", with its \(AskCommandText.list(goes)).")
         }
         return from.isSharedRemotely ? "Others on \(from.name) will no longer see it." : nil
+    }
+
+    /// The item as it goes to another list: what `moveBooking` copies, and so what the notice names, one description for
+    /// both. Everything a booking holds goes; only what belongs to the list it was on stays there.
+    static func travelling(_ item: ListItem) -> ListItem {
+        let new = ListTemplates.copy(of: item, keepChecked: true)
+        new.dueDate = item.dueDate
+        new.photoData = item.photoData
+        new.mealJSON = nil
+        new.mealShoppingJSON = nil
+        new.assignedTo = nil
+        new.assignedToUserID = nil
+        new.travelModeToNext = nil
+        return new
+    }
+
+    /// What of it the others on a shared list will see, in words. `person`: who has it goes too.
+    private func shown(_ item: ListItem, person: Bool) -> [String] {
+        let goes = Self.travelling(item)
+        let parts: [(Bool, String)] = [
+            (!(goes.bookingRef ?? "").isEmpty, "booking reference"),
+            (!(goes.notes ?? "").isEmpty, "note"),
+            (goes.costMinor != nil || goes.estimatedPrice != nil, "price"),
+            (goes.link != nil, "link"),
+            (ItemFactsWire.forList(goes.factsJSON) != nil, "details"),
+            (goes.startAt != nil || goes.endAt != nil || goes.dayDate != nil, "date and time"),
+            (goes.place != nil, "place"),
+            (!(goes.cancelByText ?? "").isEmpty, "cancel-by date"),
+            (goes.dueDate != nil, "reminder date"),
+            (!(goes.recipeSource ?? "").isEmpty, "recipe name"),
+            (person, "name of who has it"),
+        ]
+        return parts.filter(\.0).map(\.1)
+    }
+
+    /// The original exactly, for Undo: the copy that travels leaves some of it behind.
+    private static func exact(_ item: ListItem) -> ListItem {
+        let new = travelling(item)
+        (new.dayDate, new.travelModeToNext, new.sortOrder, new.createdAt) = (item.dayDate, item.travelModeToNext, item.sortOrder, item.createdAt)
+        (new.mealJSON, new.mealShoppingJSON) = (item.mealJSON, item.mealShoppingJSON)
+        (new.assignedTo, new.assignedToUserID) = (item.assignedTo, item.assignedToUserID)
+        (new.addedBy, new.addedByUserID, new.checkedByUserID) = (item.addedBy, item.addedByUserID, item.checkedByUserID)
+        (new.crossedOutAt, new.crossedOutBy) = (item.crossedOutAt, item.crossedOutBy)
+        new.sameItemID = item.sameItemID
+        return new
     }
 
     /// Moves the item as the person said. The same item isn't kept in both places.
@@ -76,7 +118,9 @@ extension AskActions {
         let inTrip = day.map { TripTree.tripDays(rootID: trip.id, in: lists).contains($0) } ?? false
         let moved = copy(item, from: source, to: trip, day: inTrip ? day : nil)
         let movedID = Self.id(moved.id), movedRevision = revision(ofItem: movedID)
-        let sourceID = Self.id(source.id), oldDay = item.dayDate
+        let sourceID = Self.id(source.id)
+        let original = Self.exact(item)
+        ItemPlaces.moveShown(from: item.id, to: moved.id, in: context)
         remove(item, from: source)
         try? context.save()
         var message = "Moved \(moved.name) into \(trip.name)"
@@ -87,7 +131,12 @@ extension AskActions {
             guard self.canEdit(back), self.canEdit(list), self.syncEngine.canRemove(item, from: list), self.syncEngine.canAdd(to: back) else {
                 return AskStep.undone(state: "refused", kept: 0)
             }
-            _ = self.copy(item, from: list, to: back, day: oldDay)
+            // Its own copy each time, as one that has been deleted again can't be inserted twice.
+            let restored = Self.exact(original)
+            self.context.insert(restored)
+            back.addItem(restored)
+            self.syncEngine.itemAdded(restored, in: back)
+            ItemPlaces.moveShown(from: item.id, to: restored.id, in: self.context)
             self.remove(item, from: list)
             try? self.context.save()
             return "Undone."
@@ -104,35 +153,9 @@ extension AskActions {
 
     /// The item with everything a booking holds. Who has it goes only between places that person is on.
     private func copy(_ item: ListItem, from source: ClearList, to target: ClearList, day: String?) -> ListItem {
-        let new = ListItem(name: item.name, emoji: item.emoji, quantity: item.quantity, unit: item.unit, category: item.category,
-                           sortOrder: target.nextSortOrder)
-        new.notes = item.notes
-        new.estimatedPrice = item.estimatedPrice
-        new.costMinor = item.costMinor
-        new.currency = item.currency
-        new.link = item.link
-        new.linkPriceMinor = item.linkPriceMinor
-        new.linkPriceCurrency = item.linkPriceCurrency
-        new.linkPriceAt = item.linkPriceAt
-        new.linkPriceKey = item.linkPriceKey
-        new.isChecked = item.isChecked
-        new.checkedBy = item.checkedBy
-        new.checkedAt = item.checkedAt
-        new.dueDate = item.dueDate
-        new.startAt = item.startAt
-        new.endAt = item.endAt
-        new.durationMinutes = item.durationMinutes
+        let new = Self.travelling(item)
+        new.sortOrder = target.nextSortOrder
         new.dayDate = day
-        new.placeName = item.placeName
-        new.placeAddress = item.placeAddress
-        new.placeLatitude = item.placeLatitude
-        new.placeLongitude = item.placeLongitude
-        new.placeMapsID = item.placeMapsID
-        new.placeTimeZoneID = item.placeTimeZoneID
-        new.bookingRef = item.bookingRef
-        new.cancelByText = item.cancelByText
-        new.bookingSaidJSON = item.bookingSaidJSON
-        new.photoData = item.photoData
         if let person = people(for: target).first(where: { $0.id == item.assigneeKey }) { new.assign(to: person) }
         context.insert(new)
         target.addItem(new)

@@ -329,6 +329,14 @@ private fun askResource(word: AskWord): Int =
         AskWord.BOOKING_REFERENCE -> R.string.ask_booking_reference
         AskWord.BOOKING_NOTE -> R.string.ask_booking_note
         AskWord.BOOKING_PRICE -> R.string.ask_booking_price
+        AskWord.BOOKING_LINK -> R.string.ask_booking_link
+        AskWord.BOOKING_DETAILS -> R.string.ask_booking_details
+        AskWord.BOOKING_TIMES -> R.string.ask_booking_times
+        AskWord.BOOKING_PLACE -> R.string.ask_booking_place
+        AskWord.BOOKING_CANCEL_BY -> R.string.ask_booking_cancel_by
+        AskWord.BOOKING_REMINDER -> R.string.ask_booking_reminder
+        AskWord.BOOKING_RECIPE -> R.string.ask_booking_recipe
+        AskWord.BOOKING_PERSON -> R.string.ask_booking_person
         AskWord.BOOKING_MOVED -> R.string.ask_booking_moved
         AskWord.BOOKING_MOVED_NO_DAY -> R.string.ask_booking_moved_no_day
         AskWord.SAVED_RECIPE -> R.string.ask_saved_recipe

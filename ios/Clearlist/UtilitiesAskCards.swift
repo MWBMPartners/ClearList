@@ -223,6 +223,8 @@ nonisolated struct AskProposalText: Equatable, Sendable {
     /// What the app knows about a record a proposal names.
     nonisolated struct Subject: Equatable, Sendable {
         var name: String
+        /// An item's list, named on the card: two lists can hold the same words.
+        var list: String?
         /// What it holds now, by the field a proposal would change.
         var current: [String: String] = [:]
     }
@@ -243,6 +245,7 @@ nonisolated struct AskProposalText: Equatable, Sendable {
         func quoted(_ text: String) -> String { "\u{201C}\(text)\u{201D}" }
         func bullets(_ lines: [String]) -> [String] { lines.map { "• \($0)" } }
         func now(_ key: String) -> [String] { target?.current[key].map { ["Now: \($0)"] } ?? [] }
+        let onList = target?.list.map { ["On \($0)"] } ?? []
         switch proposal.action {
         case "summary.read":
             return AskProposalText(title: "Look at \(name)", approve: "Open")
@@ -257,11 +260,11 @@ nonisolated struct AskProposalText: Equatable, Sendable {
             return AskProposalText(title: "Add \(items.count) \(items.count == 1 ? "item" : "items") to \(name)", lines: bullets(items), approve: "Add")
         case "item.mark":
             let done = proposal.text("state") == "done"
-            return AskProposalText(title: "\(done ? "Tick off" : "Untick") \(quoted(name))", lines: now("state"), approve: done ? "Tick Off" : "Untick")
+            return AskProposalText(title: "\(done ? "Tick off" : "Untick") \(quoted(name))", lines: onList + now("state"), approve: done ? "Tick Off" : "Untick")
         case "reminder.propose":
             let time = proposal.text("time").map { " at \(AskDays.time($0, locale: locale))" } ?? ""
             return AskProposalText(title: "Set a reminder for \(quoted(name))",
-                                   lines: [proposal.text("title") ?? "", "On \(AskDays.day(proposal.text("day") ?? "", locale: locale))\(time)"].filter { !$0.isEmpty } + now("reminder"),
+                                   lines: onList + [proposal.text("title") ?? "", "On \(AskDays.day(proposal.text("day") ?? "", locale: locale))\(time)"].filter { !$0.isEmpty } + now("reminder"),
                                    approve: "Set Reminder")
         case "trip.change":
             let field = proposal.text("field") ?? ""
@@ -294,7 +297,7 @@ nonisolated struct AskProposalText: Equatable, Sendable {
             return AskProposalText(title: "Dinner party: \(proposal.text("title") ?? "")", lines: lines, approve: "Review Project")
         case "assignment.propose":
             let person = proposal.ref("assignee").flatMap(subject)?.name ?? "someone"
-            return AskProposalText(title: "Give \(quoted(name)) to \(person)", lines: now("assignee"), approve: "Assign")
+            return AskProposalText(title: "Give \(quoted(name)) to \(person)", lines: onList + now("assignee"), approve: "Assign")
         case "filing.propose":
             return AskProposalText(title: "File \(name)", unsupported: "Filing is done in the Smart Inbox.")
         default:
@@ -367,6 +370,9 @@ nonisolated struct AskAppliedLedger {
         guard !contains(approval) else { return }
         defaults.set(Array((keys + [approval]).suffix(Self.limit)), forKey: key)
     }
+
+    /// The change wasn't made after all, so the approval can be used again.
+    func remove(_ approval: String) { defaults.set(keys.filter { $0 != approval }, forKey: key) }
 }
 
 // MARK: - Commands in words

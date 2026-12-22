@@ -22,9 +22,11 @@ import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -157,7 +159,7 @@ class SharedListSyncEngineTreeTest {
 
             engine.shareList(rome.id, InviteRole.EDITOR) // a stop shares its whole trip
 
-            assertEquals(listOf("listRow", "owner", "tree", "upsert", "invite"), backend.requests().take(5))
+            assertEquals(listOf("listRows", "listRow", "owner", "tree", "upsert", "invite"), backend.requests().take(6))
             assertEquals(
                 listOf(root.id, rome.id, trastevere.id).map { it.toString() },
                 backend.listRows.map { (it["id"] as JsonPrimitive).content },
@@ -481,5 +483,44 @@ class SharedListSyncEngineTreeTest {
             assertEquals(listOf("treeUpload", "upsert"), backend.requests().filter { it == "treeUpload" || it == "upsert" }.take(2))
             assertTrue(engine.treeUploadIntents.isEmpty())
             assertTrue(engine.metadataJournal.hasServerBaseline(rome.id))
+        }
+
+    /**
+     * Security review 2, F1: a backed-up list's server rows keep quoted words. Moved into a shared trip, its items are cut
+     * before its row moves, and while they don't land nothing moves, a patch of the list included.
+     */
+    @Test
+    fun `a backed-up list moved into a shared trip has its items cut before its row moves`() =
+        runTest {
+            val root = trip(ShareRole.OWNER)
+            store.put(root)
+            val engine = started()
+            val hotel = stop("Madrid", root)
+            val quoted = """{"v":1,"fields":[{"id":"f1","label":"Code","kind":"text","text":"4","said":"made-up door code"}]}"""
+            store.put(hotel, ListItem(name = "Hotel", factsJson = quoted))
+            backend.remoteLists[root.id] = treeRow(root.id, null, null, name = "Italy")
+            backend.remoteLists[hotel.id] = treeRow(hotel.id, null, null, name = "Madrid")
+            UniversalColumns.seen() // the server has the details column
+            backend.failAt = "upsert"
+            engine.treeListAdded(hotel)
+            runCurrent()
+            engine.listEdited(store.lists.getValue(hotel.id).copy(name = "Madrid weekend"))
+            advanceTimeBy(401)
+            runCurrent()
+            assertTrue(backend.treeUploads.isEmpty())
+            assertTrue(backend.metadataPatches.isEmpty())
+            assertTrue(hotel.id.toString() in engine.treeUploadIntents)
+
+            backend.failAt = null
+            backend.calls.clear()
+            engine.reconcileUnit(root.id)
+            runCurrent()
+            val order = backend.requests().filter { it == "treeUpload" || it == "upsert" }
+            assertEquals(listOf("upsert", "treeUpload"), order.take(2))
+            assertTrue(backend.upserted.isNotEmpty())
+            assertTrue(backend.upserted.any { "facts" in it && "Code" in it.toString() })
+            assertTrue(backend.upserted.none { "made-up door code" in it.toString() })
+            UniversalColumns.live = false
+            assertTrue(engine.treeUploadIntents.isEmpty())
         }
 }
