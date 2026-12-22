@@ -9,6 +9,8 @@ import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.data.inbox.InboxPlaces
 import com.mwbm.clearlist.core.featureslogic.CaptureContext
 import com.mwbm.clearlist.core.featureslogic.CaptureMeaning
+import com.mwbm.clearlist.core.featureslogic.CivilDate
+import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationInput
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
@@ -267,13 +269,24 @@ public class ListExtras(
         keep: Set<String> = emptySet(),
     ): Move? {
         if (from.id == to.id || !repository.mayAdd(to)) return null
-        if (to.isSharedRemotely) return showIn(item, to, keep)?.let { Move(item, from, to, it) }
+        if (to.isSharedRemotely) return showIn(item, to, keep)?.let { Move(item, from, to, it) }?.also(::learn)
         // The same item under the same id: it changes list, with its photo and its places.
         val added = repository.addItems(to, announce = false) { _, existing -> listOf(item.copy(sortOrder = next(existing))) }
-        return Move(item, from, to).takeIf { added.isNotEmpty() }
+        return Move(item, from, to).takeIf { added.isNotEmpty() }?.also(::learn)
+    }
+
+    private fun destination(list: ClearList) = Destination(false, InboxPlaces.kindOf(list), list.id.toString())
+
+    private fun meaning(item: ListItem) = CaptureMeaning.of(factsOf(item) ?: ItemFacts(), item.name)
+
+    /** The person placed it themselves: things like it are learned to go there, once (iOS `ListPurposeModel.done`). */
+    private fun learn(move: Move) {
+        val today = CivilDate.day(TripTime.localDate(Instant.now(), ZoneId.systemDefault())) ?: return
+        FilingMemory(prefs, account()).moved(meaning(move.item), move.item.id, destination(move.from), destination(move.to), today)
     }
 
     public suspend fun undo(move: Move) {
+        FilingMemory(prefs, account()).unmoved(meaning(move.item), destination(move.to))
         val copy = move.copy
         if (copy != null) {
             repository.deleteItem(move.to, copy.id)

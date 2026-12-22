@@ -160,18 +160,23 @@ nonisolated enum FilingLearningRunner {
         }
 
         /// The person moves a saved item to another list.
-        func move(_ label: String, to key: String) {
+        /// The person moves a saved item to another list, or (`back`) takes that move back with Undo.
+        func move(_ label: String, to key: String, back: Bool = false) {
             guard let was = filed[label], let from = index(was.list), let to = index(key), let item = lists[from].items.first(where: { $0.id == was.item }) else { return }
             lists[from].items.removeAll { $0.id == was.item }
             lists[to].items.insert(item, at: 0)
             let (old, new) = (Destination(calendar: false, kind: lists[from].kind, id: lists[from].spec.id), Destination(calendar: false, kind: lists[to].kind, id: lists[to].spec.id))
-            store.change { FilingLearningRunner.moved(&$0, CaptureMeaning(Self.facts(was.thing), title: was.thing.title), account: account, from: old, to: new, today: day) }
+            let meaning = CaptureMeaning(Self.facts(was.thing), title: was.thing.title)
+            store.change {
+                if back { $0.unmoved(meaning, account: account, to: old) }
+                else { $0.moved(meaning, account: account, item: was.item, from: old, to: new, today: day) }
+            }
             filed[label] = (was.item, was.thing, key)
         }
     }
 
     // MARK: What the app calls
-    // The three places where this runner has to say what the app does with a choice. They are the app's own calls, as
+    // The places where this runner has to say what the app does with a choice. They are the app's own calls, as
     // `InboxStore.learnItem`, `InboxChoiceModel.profiles` and a move between lists make them.
 
     static func record(_ memory: inout FilingMemory, _ meaning: CaptureMeaning, account: String, item: UUID, choice: Destination, today: Int,
@@ -181,7 +186,6 @@ nonisolated enum FilingLearningRunner {
 
     static func keptUnder(_ memory: FilingMemory, _ item: String) -> [String]? { memory.belongs?[item] }
 
-    static func moved(_ memory: inout FilingMemory, _ meaning: CaptureMeaning, account: String, from: Destination, to: Destination, today: Int) {}
 
     // MARK: The curve
 
@@ -254,6 +258,7 @@ nonisolated enum FilingLearningRunner {
             case "file": phone.file(step.thing!, to: step.list!, label: step.id!); phone.day += 2
             case "undo": phone.undo(step.filing!)
             case "move": phone.move(step.filing!, to: step.to!)
+            case "unmove": phone.move(step.filing!, to: step.to!, back: true)
             case "rename": if let at = phone.index(step.list!) { phone.lists[at].spec.name = step.name! }
             case "archive": if let at = phone.index(step.list!) { phone.lists[at].archived = step.archived! }
             case "delete": phone.lists.removeAll { $0.spec.key == step.list! }
@@ -270,6 +275,8 @@ nonisolated enum FilingLearningRunner {
             case "writeRule":
                 guard let at = phone.index(step.list!) else { break }
                 phone.store.change { $0.write(step.words!, target: Destination(calendar: false, kind: phone.lists[at].kind, id: phone.lists[at].spec.id)) }
+            case "expectNoRule":
+                if phone.store.memory.learned(today: phone.day).contains(where: { $0.choice.id == id(step.list!) }) { fail(step, "a habit for \(step.list!) is still in force") }
             case "expectEmpty":
                 if step.learned == true, !phone.store.memory.learned(today: phone.day).isEmpty { fail(step, "something learned is still in force") }
                 if step.chosen == true, !phone.store.memory.chosen.isEmpty || !(phone.store.memory.belongs ?? [:]).isEmpty { fail(step, "a choice is still remembered") }

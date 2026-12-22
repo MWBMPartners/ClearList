@@ -104,6 +104,33 @@ public class FilingMemory(
         }
     }
 
+    /**
+     * The person moved a saved item from one list to another themselves: it counts as one save there, and no longer as one
+     * where it was. What it is kept under stays with the item.
+     */
+    public fun moved(
+        meaning: CaptureMeaning,
+        item: UUID,
+        from: Destination,
+        to: Destination,
+        today: Int,
+    ) {
+        val under = keptUnder[item.toString()].orEmpty()
+        meanings.state = MeaningLearning.undo(meanings.state, account, meaning, from)
+        record(meaning, item, to, today, under)
+    }
+
+    /**
+     * The person took that move back: what it taught goes. A save it replaced is not counted again, so undoing can only
+     * leave less to choose by, never more.
+     */
+    public fun unmoved(
+        meaning: CaptureMeaning,
+        to: Destination,
+    ) {
+        meanings.state = MeaningLearning.undo(meanings.state, account, meaning, to)
+    }
+
     /** The person took that save back. */
     public fun forget(
         meaning: CaptureMeaning,
