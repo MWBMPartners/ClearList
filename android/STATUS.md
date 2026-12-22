@@ -374,6 +374,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 
 ## ClearList V2 (docs/clearlist-v2/PLAN.md), off by default and offered in debug builds only
 - [x] P1 shell and Home: Home, Lists and Groups tabs behind `clearlist.v2.shell`, Home and its cards, Groups, Insights, Customise Home, links and widgets landing as before. Shared ranking with iOS (`ios/ClearlistTests/HomeFeedVectors.json`). Not run on a device or emulator. The Android shell has no rail or wide layout, so V2 adds none.
+- [x] P6 recipes and meal plan (not cooking mode): library, recipe page (scaling), editor, import from a link, text or a photo/file read on the device, week plan, shopping preview, sharing to a project (contract §16.3-§16.5), Home's Recipes button and the inbox's Open. Room 14 (favourites, tags, notes). Cooking's button has a marked place on the recipe and plan pages (`COOKING ENTRY`). No photo from a recipe's web address. JVM and Robolectric tests only; not run on a device or emulator.
 - [ ] P7 trips: storage, sync and writers only (`TripHubRepository`; contract §18). No screens. "Pack for …" on Home counts the packing lists inside a trip.
 
 ## Unverified Android code

@@ -241,6 +241,8 @@ public data class InboxListOption(
 public class InboxOpeners(
     public val openList: (UUID) -> Unit = {},
     public val openReceipt: (UUID) -> Unit = {},
+    /** A filed recipe's page; null without ClearList V2, where there is nowhere to open. */
+    public val openRecipe: ((UUID) -> Unit)? = null,
 )
 
 /**
@@ -276,6 +278,13 @@ public fun InboxSheet(
                     close()
                     openers.openReceipt(id)
                 },
+                openRecipe =
+                    openers.openRecipe?.let { open ->
+                        { id ->
+                            close()
+                            open(id)
+                        }
+                    },
             ),
             onDone = close,
         )
@@ -336,13 +345,13 @@ public fun InboxSheetContent(
                     }
                     inboxHeadsUpItems(
                         headsUp,
-                        canOpen = host::canOpenHeadsUp,
+                        canOpen = { host.canOpenHeadsUp(it) || (openers.openRecipe != null && it.link.kind == "recipe") },
                         onOpen = { finding ->
                             val target = Ids.parse(finding.link.id)
                             if (target != null) {
                                 when (finding.link.kind) {
                                     "receipt" -> openers.openReceipt(target)
-                                    "recipe" -> Unit
+                                    "recipe" -> openers.openRecipe?.invoke(target)
                                     else -> openers.openList(target)
                                 }
                             }
@@ -1034,6 +1043,16 @@ private fun AppliedControls(
                         openers.openReceipt(destination.id)
                     },
                 )
+            is InboxApplier.Destination.RecipePage ->
+                openers.openRecipe?.let { open ->
+                    PillButton(
+                        stringResource(R.string.inbox_open),
+                        prominent = false,
+                        enabled = !ui.working,
+                        tag = inboxOpenTag(id),
+                        onClick = { open(destination.id) },
+                    )
+                }
             null -> Unit
         }
         if (onAlways != null && InboxRulesText.canOfferAlways(action) && ui.ruleSaved[action.id] == null) {

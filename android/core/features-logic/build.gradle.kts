@@ -48,11 +48,12 @@ tasks.withType<Test>().configureEach {
     inputs.files(recipeVectors).withPropertyName("recipeVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
-// RecipeDocumentVectorsTest and MealShoppingVectorsTest run iOS's recipe document and shopping vectors: an edit there reruns them.
+// RecipeDocumentVectorsTest, MealShoppingVectorsTest and RecipeScreensTest run iOS's recipe document, shopping and text vectors: an edit there reruns them.
 val recipeDocumentVectors =
     rootProject.layout.projectDirectory.files(
         "../ios/ClearlistTests/RecipeDocumentVectors.json",
         "../ios/ClearlistTests/MealShoppingVectors.json",
+        "../ios/ClearlistTests/RecipeTextVectors.json",
     )
 tasks.withType<Test>().configureEach {
     inputs.files(recipeDocumentVectors).withPropertyName("recipeDocumentVectors").withPathSensitivity(PathSensitivity.RELATIVE)

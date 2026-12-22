@@ -10,6 +10,8 @@ import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.ProjectError
 import com.mwbm.clearlist.core.network.ProjectWire
+import com.mwbm.clearlist.core.network.RecipeSharingError
+import com.mwbm.clearlist.core.network.RecipeWire
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.fitServerBounds
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +37,15 @@ public class ProjectLinkStore internal constructor(
     private val backend: SharedListBackend,
     private val store: SharedListStore,
     private val clock: () -> Instant,
+    /** What the shared plans' recipe links lead to (§16). */
+    public val recipes: RecipeShareStore,
 ) {
+    /**
+     * Rewrites the link ids held by a plan's meals and by what it put on [targetId] (§16.1), before the local links are
+     * dropped. The engine sets it: the items are its to edit and send.
+     */
+    internal var moveLinks: suspend (projectId: UUID, ids: Map<UUID, UUID>, targetId: UUID) -> Unit = { _, _, _ -> }
+
     private val byProject = MutableStateFlow<Map<UUID, ProjectWire.Links>>(emptyMap())
 
     /** The links of the shared projects on screen or seen this run. */
@@ -88,6 +98,7 @@ public class ProjectLinkStore internal constructor(
     internal fun reset() {
         byProject.value = emptyMap()
         unavailable.value = false
+        recipes.reset()
     }
 
     /**
@@ -112,7 +123,7 @@ public class ProjectLinkStore internal constructor(
         }
     }
 
-    /** A recipe saved on this device has no row on the server, so its link stays here. */
+    /** A personal project's link to a recipe on this device. A shared one's is made by [linkRecipe]. */
     public suspend fun addRecipe(
         recipeId: UUID,
         role: ProjectRole,
@@ -121,19 +132,82 @@ public class ProjectLinkStore internal constructor(
         keep(LocalProjectLink.Kind.RECIPE, recipeId, role, projectId)
     }
 
+    /**
+     * The project's link to the person's own recipe, made if there is none: what a meal holds. On a shared project the
+     * recipe goes to the server first, and linking shares nothing. Without the server's functions the link stays here,
+     * unless [serverOnly] asks for the refusal instead. [role] null: any link to it will do, else one is made for the menu.
+     */
+    public suspend fun linkRecipe(
+        recipeId: UUID,
+        projectId: UUID,
+        role: ProjectRole? = null,
+        serverOnly: Boolean = false,
+    ): UUID =
+        withContext(AccountOperation(auth.accountLease)) {
+            val project = store.list(projectId, scope) ?: throw ProjectError(ProjectWire.Refusal.TargetUnavailable)
+            val held = project.projectLinks.firstOrNull { it.target == recipeId && (role == null || it.role == role) }
+            if (held != null) return@withContext held.id
+            val made = role ?: ProjectRole.MENU
+            if (!isShared(project) || unavailable.value) {
+                if (serverOnly && isShared(project)) throw ProjectError(ProjectWire.Refusal.Unavailable)
+                return@withContext keep(LocalProjectLink.Kind.RECIPE, recipeId, made, projectId)
+            }
+            byProject.value[projectId]
+                ?.links
+                ?.firstOrNull { it.targetId == recipeId && (role == null || it.role == role) }
+                ?.let { return@withContext it.id }
+            try {
+                if (!recipes.publish(recipeId)) throw RecipeSharingError(RecipeWire.Refusal.Conflict)
+                val reply = write(ProjectWire.ADD_PATH, ProjectWire.addBody(projectId, made, null, recipeId))
+                refresh(projectId)
+                recipes.refresh(projectId)
+                ProjectWire.addedLink(reply.body) ?: throw ProjectError(ProjectWire.Refusal.Other(reply.status))
+            } catch (e: RecipeSharingError) {
+                if (e.refusal != RecipeWire.Refusal.Unavailable || serverOnly) throw e
+                keep(LocalProjectLink.Kind.RECIPE, recipeId, made, projectId)
+            }
+        }
+
+    /** The plan's link to a shopping list, made if there is none: what a shopping item holds. */
+    public suspend fun linkShoppingList(
+        listId: UUID,
+        projectId: UUID,
+    ): UUID =
+        withContext(AccountOperation(auth.accountLease)) {
+            val project = store.list(projectId, scope) ?: throw ProjectError(ProjectWire.Refusal.TargetUnavailable)
+            project.projectLinks.firstOrNull { it.target == listId }?.let { return@withContext it.id }
+            if (isShared(project)) {
+                byProject.value[projectId]
+                    ?.links
+                    ?.firstOrNull { it.targetId == listId && it.role == ProjectRole.SHOPPING }
+                    ?.let { return@withContext it.id }
+            }
+            if (!isShared(project) || unavailable.value) {
+                return@withContext keep(LocalProjectLink.Kind.LIST, listId, ProjectRole.SHOPPING, projectId)
+            }
+            val target = store.list(listId, scope) ?: throw ProjectError(ProjectWire.Refusal.TargetUnavailable)
+            upload(target)
+            val reply = write(ProjectWire.ADD_PATH, ProjectWire.addBody(projectId, ProjectRole.SHOPPING, listId, null))
+            refresh(projectId)
+            ProjectWire.addedLink(reply.body) ?: throw ProjectError(ProjectWire.Refusal.Other(reply.status))
+        }
+
     private suspend fun keep(
         kind: LocalProjectLink.Kind,
         target: UUID,
         role: ProjectRole,
         projectId: UUID,
         id: UUID = UUID.randomUUID(),
-    ) {
+    ): UUID {
         var full = false
+        var kept = id
         store.updateList(projectId, scope) { project ->
             val local = project.projectLinks
+            val held = local.firstOrNull { it.target == target && it.role == role }
             full = false
+            kept = held?.id ?: id
             when {
-                local.any { it.target == target && it.role == role } -> project
+                held != null -> project
                 local.size >= ProjectLayout.MAX_LINKS -> project.also { full = true }
                 else ->
                     project.copy(
@@ -143,6 +217,7 @@ public class ProjectLinkStore internal constructor(
             }
         }
         if (full) throw ProjectError(ProjectWire.Refusal.TooMany)
+        return kept
     }
 
     public suspend fun remove(
@@ -174,27 +249,56 @@ public class ProjectLinkStore internal constructor(
         withContext(AccountOperation(auth.accountLease)) {
             val project = store.list(projectId, scope) ?: return@withContext
             if (!isShared(project) || project.shareRole == ShareRole.VIEWER || unavailable.value) return@withContext
-            val pending = project.projectLinks.filter { it.kind == LocalProjectLink.Kind.LIST }
+            val pending = project.projectLinks
             if (pending.isEmpty() || !uploading.add(projectId)) return@withContext
             try {
                 for (link in pending) {
-                    val target = store.list(link.target, scope)
-                    var done = target == null
-                    if (target != null) {
-                        try {
-                            upload(target)
-                            write(ProjectWire.ADD_PATH, ProjectWire.addBody(projectId, link.role, link.target, null))
-                            done = true
-                        } catch (e: ProjectError) {
-                            // It can never go: drop it rather than ask again for good.
-                            done = e.refusal == ProjectWire.Refusal.TargetUnavailable || e.refusal == ProjectWire.Refusal.NotLinkable
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            // Offline: it stays for the next time.
+                    var newId: UUID? = null
+                    val done =
+                        when (link.kind) {
+                            LocalProjectLink.Kind.LIST -> {
+                                val target = store.list(link.target, scope)
+                                if (target == null) {
+                                    true
+                                } else {
+                                    try {
+                                        upload(target)
+                                        val reply =
+                                            write(ProjectWire.ADD_PATH, ProjectWire.addBody(projectId, link.role, link.target, null))
+                                        newId = ProjectWire.addedLink(reply.body)
+                                        true
+                                    } catch (e: ProjectError) {
+                                        // It can never go: drop it rather than ask again for good.
+                                        e.refusal == ProjectWire.Refusal.TargetUnavailable ||
+                                            e.refusal == ProjectWire.Refusal.NotLinkable
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        false // Offline: it stays for the next time.
+                                    }
+                                }
+                            }
+
+                            // The recipe goes up first. Anything that stops it leaves the link here, under its own id.
+                            LocalProjectLink.Kind.RECIPE -> {
+                                try {
+                                    if (recipes.publish(link.target)) {
+                                        val reply =
+                                            write(ProjectWire.ADD_PATH, ProjectWire.addBody(projectId, link.role, null, link.target))
+                                        newId = ProjectWire.addedLink(reply.body)
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // Offline, refused, or a server without the functions.
+                                }
+                                newId != null
+                            }
                         }
-                    }
-                    if (done) drop(link.id, projectId)
+                    if (!done) continue
+                    // Its meals and shopping items follow the link's new id in the same step (§16.1).
+                    newId?.let { moveLinks(projectId, mapOf(link.id to it), link.target) }
+                    drop(link.id, projectId)
                 }
             } finally {
                 uploading -= projectId
@@ -207,20 +311,28 @@ public class ProjectLinkStore internal constructor(
     internal suspend fun readBeforeUnsharing(projectId: UUID): Boolean {
         forget(projectId)
         refresh(projectId)
+        recipes.refresh(projectId)
         return projectId in byProject.value || unavailable.value
     }
 
     /**
      * Stop Sharing: the server forgets the links, so the ones this person can open stay on the device, under their own
-     * ids: a planned meal names its recipe by the link.
+     * ids: a planned meal names its recipe by the link, and shopping items name their list's. Someone else's recipe can't
+     * be opened without the link, so it isn't kept.
      */
     internal suspend fun keepOnDevice(projectId: UUID) {
         val open = byProject.value[projectId]?.links ?: return
+        val others =
+            recipes.linked.value[projectId]
+                .orEmpty()
+                .filterNot { it.mine }
+                .mapTo(HashSet()) { it.linkId }
         for (link in open) {
             val target = link.targetId ?: continue
-            if (link.state != ProjectWire.Link.State.OPEN || link.kind == "recipe") continue
+            if (link.state != ProjectWire.Link.State.OPEN || link.id in others) continue
+            val kind = if (link.kind == "recipe") LocalProjectLink.Kind.RECIPE else LocalProjectLink.Kind.LIST
             try {
-                keep(LocalProjectLink.Kind.LIST, target, link.role, projectId, link.id)
+                keep(kind, target, link.role, projectId, link.id)
             } catch (_: ProjectError) {
                 return // Full.
             }

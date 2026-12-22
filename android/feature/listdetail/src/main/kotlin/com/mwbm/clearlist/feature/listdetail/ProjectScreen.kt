@@ -68,6 +68,7 @@ import com.mwbm.clearlist.core.featureslogic.TickOutcome
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ProjectType
 import com.mwbm.clearlist.core.network.ProjectWire
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
@@ -88,6 +89,7 @@ public fun ProjectDestination(
     onOpenList: (UUID) -> Unit,
     onShare: (UUID) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenRecipe: (UUID, String?, Int?) -> Unit = { _, _, _ -> },
     content: @Composable () -> Unit,
 ) {
     val viewModel =
@@ -112,10 +114,29 @@ public fun ProjectDestination(
     val error by viewModel.error.collectAsStateWithLifecycle()
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var someoneElseFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // A meal plan shows its week; its tasks, people and budget are the project's page, one step in.
+    var details by rememberSaveable(listId.toString()) { mutableStateOf(false) }
+    val isMealPlan = page.list.projectKind == ProjectType.MEAL_PLAN
+    if (isMealPlan && !details) {
+        MealPlanDestination(
+            listId,
+            onBack = onBack,
+            onDetails = { details = true },
+            onEdit = { editing = true },
+            onShare = { onShare(listId) },
+            onOpenAsList = { asList = true },
+            onOpenList = onOpenList,
+            onOpenRecipe = onOpenRecipe,
+            modifier = modifier,
+        )
+        if (editing) ProjectSheet(projectSheetViewModel(listId), onDismiss = { editing = false })
+        return
+    }
+    BackHandler(enabled = isMealPlan && details) { details = false }
     ProjectPage(
         page,
         error,
-        onBack = onBack,
+        onBack = if (isMealPlan) ({ details = false }) else onBack,
         onEdit = { editing = true },
         onShare = { onShare(listId) },
         onOpenAsList = { asList = true },
@@ -128,6 +149,7 @@ public fun ProjectDestination(
         onHideSuggestions = viewModel::hideSuggestions,
         onAddLink = { linking = true },
         onOpenLink = onOpenList,
+        onOpenRecipe = { onOpenRecipe(it, null, null) },
         onRemoveLink = viewModel::removeLink,
         modifier = modifier,
     )
@@ -207,6 +229,7 @@ internal fun ProjectPage(
     onOpenLink: (UUID) -> Unit,
     onRemoveLink: (UUID) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenRecipe: (UUID) -> Unit = {},
 ) {
     val colors = ClearlistTheme.colors
     val list = page.list
@@ -251,7 +274,7 @@ internal fun ProjectPage(
                 suggestions(page.suggestions, onAddSuggestion, onHideSuggestions)
                 people(page.summary)
                 budget(page.summary)
-                links(page, onAddLink, onOpenLink, onRemoveLink)
+                links(page, onAddLink, onOpenLink, onOpenRecipe, onRemoveLink)
             }
         }
     }
@@ -600,10 +623,11 @@ private fun LazyListScope.links(
     page: ProjectUi,
     onAddLink: () -> Unit,
     onOpen: (UUID) -> Unit,
+    onOpenRecipe: (UUID) -> Unit,
     onRemove: (UUID) -> Unit,
 ) {
     section(R.string.project_linked)
-    items(page.links, key = { "link-${it.id}" }) { row -> LinkRow(row, page.canEditLinks, onOpen, onRemove) }
+    items(page.links, key = { "link-${it.id}" }) { row -> LinkRow(row, page.canEditLinks, onOpen, onOpenRecipe, onRemove) }
     if (page.linksUnavailable) {
         item {
             BasicText(ProjectWire.message(ProjectWire.Refusal.Unavailable), style = appText(13f, ClearlistTheme.colors.textSecondary))
@@ -618,6 +642,7 @@ private fun LinkRow(
     row: ProjectLinkRow,
     canEdit: Boolean,
     onOpen: (UUID) -> Unit,
+    onOpenRecipe: (UUID) -> Unit,
     onRemove: (UUID) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -640,11 +665,12 @@ private fun LinkRow(
     // A private link says nothing but that it is one.
     val detail = if (row.name == null) "" else listOfNotNull(row.role.title, kind, device).joinToString(" · ")
     Row(Modifier.fillMaxWidth().styledCard(), verticalAlignment = Alignment.CenterVertically) {
-        val open = row.listId
+        val open: (() -> Unit)? =
+            row.listId?.let { id -> { onOpen(id) } } ?: row.recipeId?.let { id -> { onOpenRecipe(id) } }
         Row(
             Modifier
                 .weight(1f)
-                .then(if (open == null) Modifier else Modifier.clickable(role = Role.Button) { onOpen(open) })
+                .then(if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClick = open))
                 .semantics(mergeDescendants = true) {}
                 .testTag(if (row.name == null) "project-link-private" else "project-link-$title")
                 .heightIn(min = 48.dp)

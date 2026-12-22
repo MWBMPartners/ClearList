@@ -61,6 +61,8 @@ public class ListRepository(
     private val engine: SharedListSyncEngine,
     private val auth: AuthClient,
     private val clock: () -> Instant = Instant::now,
+    /** Run before a list is deleted: V2 takes its recipes off it first ([RecipeAdoption]). */
+    private val beforeDelete: suspend () -> Unit = {},
 ) {
     /** Personal, or this account's own shared copy. */
     private fun isMine(list: ClearList): Boolean = list.isVisible(auth.accountScope)
@@ -232,6 +234,7 @@ public class ListRepository(
     public suspend fun deleteList(list: ClearList) {
         if (!isMine(list)) return
         val current = store.list(list.key)?.takeIf { !it.isPermanent } ?: return
+        beforeDelete()
         if (current.isSharedRemotely) {
             engine.deleteList(current.id)
         } else {

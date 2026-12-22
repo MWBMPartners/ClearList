@@ -31,6 +31,7 @@ MATERIAL_SYMBOLS_VERSION = "0.48.2"
 # library_books, call_split; checklist's mirror image is Material's checklist_rtl). Carts, clocks, charts and
 # up-and-down arrows stay as drawn. RightToLeftComponentsTest checks this list.
 MIRRORED = {
+    "chevron.backward",
     "chevron.forward",
     "chevron.right",
     "chevron.left",
@@ -135,6 +136,7 @@ SYMBOLS = {
     "checkmark.icloud.fill": "cloud_done:fill",
     "checkmark.seal.fill": "verified:fill",
     "checkmark.square": "check_box",
+    "chevron.backward": "chevron_left",
     "chevron.down": "keyboard_arrow_down",
     "chevron.forward": "chevron_right",
     "chevron.left": "chevron_left",
@@ -342,7 +344,9 @@ SYMBOLS = {
     "cloud.sun.fill": "partly_cloudy_day:fill",
     "cloud.sun.rain.fill": "weather_mix:fill",
     "drop.fill": "water_drop:fill",
+    "heart.fill": "favorite:fill",
     "hurricane": "cyclone",
+    "minus": "remove",
     "moon.stars.fill": "bedtime:fill",
     "smoke.fill": "blur_on:fill",
     "sun.dust.fill": "grain:fill",

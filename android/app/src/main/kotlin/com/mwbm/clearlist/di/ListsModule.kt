@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
+import com.mwbm.clearlist.core.data.RecipeAdoption
 import com.mwbm.clearlist.core.data.RecipeImports
 import com.mwbm.clearlist.core.data.RecipeLinkImports
 import com.mwbm.clearlist.core.data.RememberedEmoji
@@ -26,6 +27,8 @@ import com.mwbm.clearlist.core.data.SupabaseSharedRecipes
 import com.mwbm.clearlist.core.data.TripHubRepository
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.data.V2Switch
+import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomCustomEmojiStore
@@ -61,7 +64,16 @@ object ListsModule {
         engine: SharedListSyncEngine,
         auth: AuthClient,
         clock: Clock,
-    ): ListRepository = ListRepository(store, engine, auth, clock::instant)
+        adoption: RecipeAdoption,
+    ): ListRepository = ListRepository(store, engine, auth, clock::instant, adoption::run)
+
+    /** V2's recipes stay off lists. */
+    @Provides
+    @Singleton
+    fun recipeAdoption(
+        v2: V2Switch,
+        recipes: RecipeStore,
+    ): RecipeAdoption = RecipeAdoption(v2, recipes)
 
     /** Groups: creating, filling, sharing and deleting them, and the List Rules (docs/groups/DESIGN.md §5.2). */
     @Provides

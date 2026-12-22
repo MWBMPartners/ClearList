@@ -3240,7 +3240,7 @@ Those of the older device RPCs (`docs/universal-inbox/CONTRACT.md`), and:
 
 ## 16. Recipes, planned meals and cooking together (ClearList V2; migrations `20261226100000` and `20261226110000`, NOT applied to any database)
 
-Design: `docs/clearlist-v2/ARCHITECTURE.md` A6. Tests: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`. Release order: `supabase/ROLLOUT.md`. No released app calls or sends any of this. Both apps store and sync §16.1; neither calls the RPCs yet.
+Design: `docs/clearlist-v2/ARCHITECTURE.md` A6. Tests: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`. Release order: `supabase/ROLLOUT.md`. No released app calls or sends any of this. Both apps store and sync §16.1 and call §16.3-§16.5; neither calls the cooking functions (§16.6) from Android yet.
 
 A week's plan is a project (§14) with `project_type = 'meal_plan'`. Its planned meals are its items; its shopping list is a linked list (role `shopping`); its recipes are linked recipes (role `menu`).
 
