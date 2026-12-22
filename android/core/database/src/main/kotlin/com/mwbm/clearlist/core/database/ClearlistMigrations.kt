@@ -282,6 +282,22 @@ public object ClearlistMigrations {
         }
 
     /**
+     * Version 15 (ClearList V2 A12): what a list is for, and an item's details. Two nullable columns, each statement copied
+     * from the exported `schemas/.../15.json`. Every row reads as having neither.
+     */
+    public val MIGRATION_14_15: Migration =
+        object : Migration(14, 15) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (statement in listOf(
+                    "ALTER TABLE `lists` ADD COLUMN `purpose` TEXT",
+                    "ALTER TABLE `list_items` ADD COLUMN `factsJSON` TEXT",
+                )) {
+                    connection.execSQL(statement)
+                }
+            }
+        }
+
+    /**
      * Version 14 (ClearList V2 Phase 6, the recipe library): on `recipes` a favourite, the person's tags and their notes, each
      * statement copied from the exported `schemas/.../14.json`. They stay on this device. Every recipe reads as no favourite
      * with neither.
@@ -314,5 +330,6 @@ public object ClearlistMigrations {
             MIGRATION_11_12,
             MIGRATION_12_13,
             MIGRATION_13_14,
+            MIGRATION_14_15,
         )
 }

@@ -127,6 +127,37 @@ public class InboxCaptureModel(
             }
     }
 
+    /** Saves pasted words or a web address (V2; iOS `savePasted`). Refused while a capture runs. */
+    public fun savePasted(text: String) {
+        if (isSaving) return
+        mutable.value = InboxCaptureState.Saving
+        val capture = capture()
+        job =
+            scope.launch {
+                val result =
+                    try {
+                        capture.savePasted(text)
+                    } catch (e: CancellationException) {
+                        mutable.value = InboxCaptureState.Idle
+                        throw e
+                    } catch (_: Exception) {
+                        InboxAppResult(InboxShareReport(failed = 1))
+                    }
+                if (result.savedCount > 0) afterSave()
+                mutable.value = InboxCaptureState.Done(result.message)
+            }
+    }
+
+    /** Says why nothing was captured. */
+    public fun report(message: String) {
+        if (!isSaving) mutable.value = InboxCaptureState.Done(message)
+    }
+
+    /** Takes the confirmation away. */
+    public fun dismissStatus() {
+        if (!isSaving) mutable.value = InboxCaptureState.Idle
+    }
+
     public companion object {
         /** Lets go of what a capture that won't run was holding: the temporary copies. */
         public fun release(cleanup: List<File>) {

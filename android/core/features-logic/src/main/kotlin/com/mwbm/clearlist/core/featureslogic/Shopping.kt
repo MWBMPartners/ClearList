@@ -347,6 +347,8 @@ public object PermanentListCycle {
             mealShoppingJson = item.mealShoppingJson,
             // And what a booking needs besides its reference (V2).
             cancelByText = item.cancelByText,
+            // And its details (V2), a newer version's included.
+            factsJson = item.factsJson,
             bookingSaidJson = item.bookingSaidJson,
             createdAt = now,
         )

@@ -99,6 +99,7 @@ export function readAccounts(file) {
   }
   for (const p of people.values()) for (const l of p.lists ?? []) {
     if (l.in !== undefined && !p.listIds.has(l.in)) throw new Error(`${p.key}: ${l.key} is in an unknown list ${l.in}`);
+    if (l.by !== undefined && (!people.has(l.by) || l.by === p.key || l.in !== undefined || (p.lists ?? []).some((x) => x.in === l.key))) throw new Error(`${p.key}: ${l.key} belongs to somebody else, so it needs their key and can't be in, or hold, another list`);
     for (const s of l.shared ?? []) if (!people.has(s.with)) throw new Error(`${p.key}: ${l.key} is shared with an unknown person ${s.with}`);
   }
   return people;
@@ -123,16 +124,19 @@ async function seed(db, cat, people) {
     for (const l of lists) {
       const kind = l.kind ?? "list", holder = l.in === undefined ? null : p.lists.find((x) => x.key === l.in);
       const id = p.listIds.get(l.key), stop = holder?.kind === "trip";
-      await post(p.id, "grocery_lists", {
-        id, user_id: p.id, name: l.name, emoji: l.emoji ?? "📝", list_type: l.type ?? "general", is_archived: l.archived === true,
+      // Somebody else's list that this person was let into: its owner makes it.
+      const owner = l.by === undefined ? p : people.get(l.by), others = l.by === undefined ? l.shared ?? [] : [{ with: p.key, role: l.role }, ...l.shared ?? []];
+      await post(owner.id, "grocery_lists", {
+        id, user_id: owner.id, name: l.name, emoji: l.emoji ?? "📝", list_type: l.type ?? "general", is_archived: l.archived === true,
         layout: stop ? "itinerary" : LAYOUTS[kind], ...(stop ? { parent_list_id: p.listIds.get(l.in) } : {}),
         ...(kind === "project" ? { project_type: l.projectType ?? "general" } : {}), ...(l.purpose ? { purpose: l.purpose } : {}),
         ...(l.starts ? { event_at: l.starts, event_end_at: l.ends ?? null } : {}),
       });
       // A stop's members are its trip's.
       if (!stop) {
-        await post(p.id, "list_shares", { list_id: id, user_id: p.id, role: "owner", display_name: p.name ?? p.key });
-        for (const s of l.shared ?? []) {
+        await post(owner.id, "list_shares", { list_id: id, user_id: owner.id, role: "owner", display_name: owner.name ?? owner.key });
+        for (const s of others) {
+          if (s.with === owner.key) continue;
           const other = people.get(s.with);
           await db.query("INSERT INTO public.list_shares(list_id, user_id, role, display_name) VALUES ($1, $2, $3, $4)", [id, other.id, s.role ?? "editor", other.name ?? other.key]);
         }
@@ -140,10 +144,10 @@ async function seed(db, cat, people) {
       if (holder?.kind === "group") await post(p.id, "rpc/clearlist_group_add_list", { p_group: p.listIds.get(l.in), p_list: id });
       const rows = (l.items ?? []).map((item, i) => {
         const x = typeof item === "string" ? { name: item } : item;
-        return { id: idOf("item", p.key, l.key, x.key ?? String(i)), list_id: id, user_id: p.id, name: x.name, sort_order: i,
+        return { id: idOf("item", p.key, l.key, x.key ?? String(i)), list_id: id, user_id: owner.id, name: x.name, sort_order: i,
           ...Object.fromEntries(ITEM_COLUMNS.filter((c) => x[c] !== undefined).map((c) => [c, x[c]])) };
       });
-      for (const row of rows) await post(p.id, "list_items", row);
+      for (const row of rows) await post(owner.id, "list_items", row);
     }
   }
 }

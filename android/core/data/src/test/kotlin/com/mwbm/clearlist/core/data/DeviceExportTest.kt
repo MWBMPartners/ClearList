@@ -34,8 +34,15 @@ class DeviceExportTest {
                     tagsJson = "[\"british\"]",
                     notes = "Less salt",
                 )
-            val shop = ClearList(name = "Shop", createdAt = Instant.ofEpochSecond(1))
-            lists.put(shop, ListItem(name = "Leeks", mealShoppingJson = """{"key":"leek","link":"l","name":"Leeks"}"""))
+            val shop = ClearList(name = "Shop", createdAt = Instant.ofEpochSecond(1), purpose = "Lunches")
+            lists.put(
+                shop,
+                ListItem(
+                    name = "Leeks",
+                    mealShoppingJson = """{"key":"leek","link":"l","name":"Leeks"}""",
+                    factsJson = """{"v":1,"places":[{"id":"p1","role":"taken","lat":52.2,"lon":0.1}]}""",
+                ),
+            )
             val project =
                 ClearList(
                     name = "Party",
@@ -64,9 +71,22 @@ class DeviceExportTest {
             fun JsonElement?.text() = this?.jsonPrimitive?.content
 
             assertEquals(
-                setOf("v", "generated_at", "recipes", "projects", "planned_meals", "shopping_records", "stay_drafts"),
+                setOf(
+                    "v",
+                    "generated_at",
+                    "recipes",
+                    "projects",
+                    "planned_meals",
+                    "shopping_records",
+                    "stay_drafts",
+                    "item_details",
+                    "list_purposes",
+                ),
                 document.keys,
             )
+            // Where a photo was taken is only on the phone, so all of it goes out.
+            assertEquals("taken", first("item_details").getValue("facts").jsonObject.getValue("places").jsonArray.single().jsonObject["role"].text())
+            assertEquals("Lunches", first("list_purposes")["purpose"].text())
             assertEquals("true", first("recipes")["favourite"].text())
             assertEquals("british", first("recipes").getValue("tags").jsonArray.single().text())
             assertEquals("2 leeks", first("recipes").getValue("ingredients").jsonArray.single().text())

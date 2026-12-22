@@ -47,7 +47,7 @@ export function question(person, subject, { startedFrom = null, now, zone }) {
   const id = (key) => person.listIds.get(key);
   const lists = (person.lists ?? []).map((l) => ({
     id: id(l.key), name: l.name, purpose: l.purpose, kind: KIND[l.kind] ?? "list", groupId: person.lists.find((x) => x.key === l.in)?.kind === "group" ? id(l.in) : undefined,
-    archived: l.archived === true, shared: (l.shared ?? []).length > 0, items: (l.items ?? []).map((i) => ({ title: typeof i === "string" ? i : i.name })),
+    archived: l.archived === true, shared: l.by !== undefined || (l.shared ?? []).length > 0, editable: l.role !== "viewer", items: (l.items ?? []).map((i) => ({ title: typeof i === "string" ? i : i.name })),
   }));
   const from = person.lists?.find((l) => l.key === startedFrom);
   const today = now.slice(0, 10);

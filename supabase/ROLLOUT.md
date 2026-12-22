@@ -3058,9 +3058,9 @@ What applying it does:
   capture's text is), and `inbox_origins`, the list or item a capture was started from. Both go with the import and the account,
   and are in the export.
 - Lets a proposal be `item.save` or `item.set_details`, always reviewed, and a choice be `keep` or `item`.
-- Edits eleven functions where they stand: `inbox_state` (leaves both kinds out, so a released app reads what it reads today),
+- Edits twelve functions where they stand: `inbox_state` (leaves both kinds out, so a released app reads what it reads today),
   `inbox_state_v2`, `clearlist_inbox_import_v2`, `clearlist_inbox_action_v2`, `clearlist_inbox_target`, `inbox_claim_apply`,
-  `inbox_choose`, `inbox_action_payload_error`, `inbox_submit_core`, `clearlist_inbox_export` and `clearlist_scrub_items`. It
+  `inbox_decide`, `inbox_choose`, `inbox_action_payload_error`, `inbox_submit_core`, `clearlist_inbox_export` and `clearlist_scrub_items`. It
   stops with an error if one no longer has the text it looks for. **A later migration that writes any of them out again must
   keep the additions.** `clearlist_inbox_state_all` is a copy of `inbox_state` before the edit: a later change to one belongs in
   both.
@@ -3071,7 +3071,9 @@ Order of release:
 
 1. The migration. Released apps and the running worker carry on.
 2. Deploy `inbox-ingest` (it takes a capture's `origin`) and `inbox-worker`. With the flag off the worker reads and sends
-   exactly what it did (`ai-inbox-wire.test.mjs`). Either can also be deployed first: the flag is then absent, which is off,
+   exactly what it did (`ai-inbox-wire.test.mjs`), but for two repairs that are behind no flag and need no migration: a
+   picture still being stored when it is claimed is read at once instead of two minutes later, and a picture's location and
+   other details are blanked before it is stored. Either can also be deployed first: the flag is then absent, which is off,
    and a capture that names an `origin` is refused by the older `inbox_submit_core` until the migration is in.
 3. The app builds that send `facts`, `purpose` or `origin`. They need the migration: without it PostgREST answers `PGRST204`.
    `inbox_state_v2` says when to use the rest: its flag `universal` is true only when `destinations` is on too.
@@ -3098,7 +3100,7 @@ Evidence: `supabase/tests/universal-items.test.mjs`, `inbox-understand.test.mjs`
 ## Undoing the V2 migrations
 
 `20261223100000_projects` and `20261224100000_ai_gateway_ledger` replace functions, and both edit
-`clearlist_account_export`; `20261228100000_trip_hub` edits `clearlist_scrub_items`; `20261231100000_inbox_reviewed` edits eight inbox functions; `20270101100000_universal_items` edits eleven functions, `clearlist_scrub_items` among them. No migration file holds the version to go back to, so save each function just before it is
+`clearlist_account_export`; `20261228100000_trip_hub` edits `clearlist_scrub_items`; `20261231100000_inbox_reviewed` edits eight inbox functions; `20270101100000_universal_items` edits twelve functions, `clearlist_scrub_items` among them. No migration file holds the version to go back to, so save each function just before it is
 replaced. `supabase/tests/v2-rollback.test.mjs` runs the SQL blocks of this section as they are written here.
 
 Everything runs as `postgres` (the SQL editor). **Push these files separately**, with the save in between: leave
@@ -3180,6 +3182,7 @@ SELECT '20270101100000', f, pg_get_functiondef(f::regprocedure) FROM unnest(ARRA
   'public.clearlist_inbox_action_v2(uuid)',
   'public.clearlist_inbox_target(uuid, text, uuid)',
   'public.inbox_claim_apply(uuid, uuid)',
+  'public.inbox_decide(uuid, text, jsonb, integer)',
   'public.inbox_choose(uuid, integer, uuid, jsonb, jsonb)',
   'public.inbox_action_payload_error(text, jsonb)',
   'public.inbox_submit_core(uuid, text, jsonb, jsonb, uuid)',
@@ -3304,7 +3307,7 @@ older `inbox-worker` back first. It stops once anybody relies on it.
 DO $undo$
 DECLARE r record;
 BEGIN
-  IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20270101100000') <> 11 THEN
+  IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20270101100000') <> 12 THEN
     RAISE EXCEPTION 'No saved functions for universal items';
   END IF;
   IF EXISTS (SELECT 1 FROM public.list_items WHERE facts IS NOT NULL)

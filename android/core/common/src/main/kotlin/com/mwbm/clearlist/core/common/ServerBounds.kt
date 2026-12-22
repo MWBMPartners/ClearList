@@ -67,6 +67,9 @@ public object ServerBounds {
     /** `grocery_lists.stay_draft`'s CHECK (20261228100000), in Unicode scalars. */
     public const val STAY_DRAFT_LENGTH: Int = 16_000
 
+    /** `grocery_lists.purpose`'s CHECK (20270101100000): 1-280 characters. */
+    public const val PURPOSE_LENGTH: Int = 280
+
     private val CANCEL_BY = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})? [A-Za-z0-9_+/-]{1,64}( assumed)?")
 
     /**

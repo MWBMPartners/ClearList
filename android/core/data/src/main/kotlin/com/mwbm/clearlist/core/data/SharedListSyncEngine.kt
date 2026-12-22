@@ -64,6 +64,7 @@ import com.mwbm.clearlist.core.sync.SharedPullCursor
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
 import com.mwbm.clearlist.core.sync.SyncedItemFields
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import com.mwbm.clearlist.core.sync.fitServerBounds
 import kotlinx.coroutines.CompletableDeferred
@@ -3192,7 +3193,9 @@ public class SharedListSyncEngine(
         }
 
         val received = ItemAttribution.receive(remote, existing ?: ListItem(id = itemId, name = remote.name), isNew = existing == null)
-        val incoming = SyncedItemFields.from(remote, received)
+        var incoming = SyncedItemFields.from(remote, received)
+        // A row without `facts` says nothing about them: the server still holds what it last sent.
+        if (!remote.sendsFacts) serverFields[itemId]?.let { incoming = incoming.copy(facts = it.facts) }
         val local = SyncedItemFields.from(received)
         val pending = itemJournal.merge(incoming, itemId)
         val merged =
@@ -3586,6 +3589,7 @@ public class SharedListSyncEngine(
         val lease = configuredLease ?: return
         if (lease != auth.accountLease) return
         val prefix = "$QUEUE_PREFIX.${lease.scope}"
+        if (UniversalColumns.live) prefs.putString(UNIVERSAL_COLUMNS_KEY, "1")
         prefs.putString("$prefix.deletes", SyncJson.encodeToString(ListSerializer(QueuedDelete.serializer()), queuedDeletes))
         prefs.putString("$prefix.upserts", SyncJson.encodeToString(ListSerializer(String.serializer()), queuedUpsertItemIds))
         prefs.putString("$prefix.itemJournal", SyncJson.encodeToString(OfflineItemJournal.serializer(), itemJournal))
@@ -3597,6 +3601,8 @@ public class SharedListSyncEngine(
     /** Restores the queues and puts unsent edits back on the local copies (a crash may have lost the database write). */
     private suspend fun loadQueues() {
         val prefix = "$QUEUE_PREFIX.$accountScope"
+        // Before anything is read or sent: a server once seen to have the columns keeps them (API_CONTRACT §19.3).
+        if (prefs.getString(UNIVERSAL_COLUMNS_KEY) != null) UniversalColumns.seen()
         val metadata = decode(prefs.getString("$prefix.listMetadata"), ListMetadataJournal.serializer())
         val deletes = decode(prefs.getString("$prefix.deletes"), ListSerializer(QueuedDelete.serializer()))
         val upserts = decode(prefs.getString("$prefix.upserts"), ListSerializer(String.serializer()))
@@ -3834,6 +3840,9 @@ public class SharedListSyncEngine(
         }
 
         internal const val QUEUE_PREFIX: String = "clearlist.coopQueue"
+
+        /** Set once the server is seen to have the columns of 20270101100000; not per account. */
+        private const val UNIVERSAL_COLUMNS_KEY: String = "universal.columns"
         public val PUSH_DEBOUNCE: Duration = 400.milliseconds
         public val PULSE: Duration = 3.seconds
     }

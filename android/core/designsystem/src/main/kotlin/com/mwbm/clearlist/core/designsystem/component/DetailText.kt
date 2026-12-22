@@ -1,0 +1,206 @@
+package com.mwbm.clearlist.core.designsystem.component
+
+import android.text.format.DateFormat
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.mwbm.clearlist.core.common.MinorUnits
+import com.mwbm.clearlist.core.designsystem.R
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
+import java.util.Currency
+import java.util.Locale
+
+// The words and formats an item's details are shown with (ARCHITECTURE A12): money as money, a date with how far off it is.
+
+/** The mark on a value the person didn't set: never by colour alone. */
+public fun detailMark(basis: ItemFacts.Basis?): Int? =
+    when (basis) {
+        ItemFacts.Basis.YOU -> null
+        ItemFacts.Basis.PRINTED, ItemFacts.Basis.CHECKED -> R.string.details_mark_read
+        ItemFacts.Basis.SEEN -> R.string.details_mark_seen
+        ItemFacts.Basis.GUESSED, null -> R.string.details_mark_guess
+    }
+
+public fun detailStatus(status: ItemFacts.Status): Int =
+    when (status) {
+        ItemFacts.Status.SAVED -> R.string.details_status_saved
+        ItemFacts.Status.TODO -> R.string.details_status_todo
+        ItemFacts.Status.CONFIRMED -> R.string.details_status_confirmed
+        ItemFacts.Status.DONE -> R.string.details_status_done
+        ItemFacts.Status.CANCELLED -> R.string.details_status_cancelled
+    }
+
+public fun detailRole(role: ItemFacts.DateRole?): Int =
+    when (role) {
+        ItemFacts.DateRole.STARTS -> R.string.details_role_starts
+        ItemFacts.DateRole.ENDS -> R.string.details_role_ends
+        ItemFacts.DateRole.BOOK_BY -> R.string.details_role_book_by
+        ItemFacts.DateRole.CANCEL_BY -> R.string.details_role_cancel_by
+        ItemFacts.DateRole.EXPIRES -> R.string.details_role_expires
+        ItemFacts.DateRole.DELIVERY -> R.string.details_role_delivery
+        ItemFacts.DateRole.RENEWS -> R.string.details_role_renews
+        ItemFacts.DateRole.SERVICE_DUE -> R.string.details_role_service_due
+        ItemFacts.DateRole.ISSUED -> R.string.details_role_issued
+        ItemFacts.DateRole.MADE -> R.string.details_role_made
+        ItemFacts.DateRole.PAST -> R.string.details_role_past
+        ItemFacts.DateRole.UNKNOWN, null -> R.string.details_role_date
+    }
+
+private fun moneyText(
+    minor: Long,
+    currency: String,
+    locale: Locale,
+): String {
+    val digits = MinorUnits.exponent(currency)
+    val amount = BigDecimal.valueOf(minor).movePointLeft(digits)
+    val known = runCatching { Currency.getInstance(currency) }.getOrNull() ?: return "${amount.toPlainString()} $currency"
+    return NumberFormat
+        .getCurrencyInstance(locale)
+        .apply {
+            this.currency = known
+            minimumFractionDigits = digits
+            maximumFractionDigits = digits
+        }.format(amount)
+}
+
+private fun numberText(
+    number: String,
+    locale: Locale,
+): String =
+    number.toBigDecimalOrNull()?.let {
+        NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = MAX_DECIMALS }.format(it)
+    } ?: number
+
+private const val MAX_DECIMALS = 6
+
+/** As exact as it was written: a time, a day, a day with no year, a month or a year. */
+private fun momentText(
+    moment: ItemFacts.Moment,
+    locale: Locale,
+): String {
+    val year = moment.year
+    val month = moment.month
+    val day = moment.day
+    val minute = moment.minute
+
+    fun pattern(skeleton: String) = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+    return when {
+        month == null -> year?.toString().orEmpty()
+        day == null -> pattern("MMMMy").format(LocalDate.of(year ?: LEAP_YEAR, month, 1))
+        year == null -> pattern("dMMMM").format(LocalDate.of(LEAP_YEAR, month, day))
+        minute == null -> DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(LocalDate.of(year, month, day))
+        else ->
+            DateTimeFormatter
+                .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                .withLocale(locale)
+                .format(LocalDateTime.of(year, month, day, minute / MINUTES, minute % MINUTES))
+    }
+}
+
+private const val LEAP_YEAR = 2000
+private const val MINUTES = 60
+
+@Composable
+public fun detailDate(
+    date: ItemFacts.When,
+    locale: Locale,
+): String {
+    val shown = ItemFacts.shown(date) ?: return date.start
+    val start = momentText(shown.start, locale)
+    val range = shown.end?.let { stringResource(R.string.details_range, start, momentText(it, locale)) } ?: start
+    return listOfNotNull(range, shown.zone).joinToString(" · ")
+}
+
+/** "In 3 days", for a date whose day is known. */
+@Composable
+public fun detailHowFar(
+    date: ItemFacts.When,
+    today: LocalDate,
+): String? {
+    val first = date.first ?: return null
+    val year = first.year ?: return null
+    val month = first.month ?: return null
+    val day = first.day ?: return null
+    val days = ChronoUnit.DAYS.between(today, LocalDate.of(year, month, day)).toInt()
+    return when {
+        days == 0 -> stringResource(R.string.details_today)
+        days == 1 -> stringResource(R.string.details_tomorrow)
+        days == -1 -> stringResource(R.string.details_yesterday)
+        days > 0 -> pluralStringResource(R.plurals.details_in_days, days, days)
+        else -> pluralStringResource(R.plurals.details_days_ago, -days, -days)
+    }
+}
+
+/** A field's value as words; one of another version shows its own. */
+@Composable
+public fun detailValue(
+    field: ItemFacts.Field,
+    locale: Locale,
+): String =
+    when (val value = field.value) {
+        is ItemFacts.Value.Text -> value.text
+        is ItemFacts.Value.Choice -> value.text
+        is ItemFacts.Value.Place -> value.text
+        is ItemFacts.Value.Number -> listOfNotNull(numberText(value.number, locale), value.unit).joinToString(" ")
+        is ItemFacts.Value.Money -> {
+            val amount = moneyText(value.minor, value.currency, locale)
+            value.per?.let { stringResource(R.string.details_per, amount, it) } ?: amount
+        }
+        is ItemFacts.Value.Flag -> stringResource(if (value.flag) R.string.details_yes else R.string.details_no)
+        is ItemFacts.Value.Date -> detailDate(value.date, locale)
+        is ItemFacts.Value.Link -> ItemFacts.host(value.url) ?: value.url
+        null -> field.said.orEmpty()
+    }
+
+/** One part of an item's details as words. */
+public data class DetailWords(
+    val part: String,
+    val label: String,
+    val value: String,
+    /** How well it is known, when the person didn't set it. */
+    val mark: Int? = null,
+)
+
+/** Everything [facts] holds, in words, for a proposal to be read before it is accepted. */
+@Composable
+public fun detailWords(
+    facts: ItemFacts,
+    locale: Locale,
+): List<DetailWords> {
+    val words = mutableListOf<DetailWords>()
+    facts.type?.let { words += DetailWords("type", stringResource(R.string.details_type), it) }
+    facts.summary?.let { words += DetailWords("summary", stringResource(R.string.details_summary), it) }
+    facts.look?.let { words += DetailWords("look", stringResource(R.string.details_look), it.raw) }
+    if (facts.concepts.isNotEmpty()) {
+        words += DetailWords("concepts", stringResource(R.string.details_concepts), facts.concepts.joinToString(", "))
+    }
+    facts.status?.let {
+        words += DetailWords("status", stringResource(R.string.details_status), stringResource(detailStatus(it.value)), detailMark(it.basis))
+    }
+    for (field in facts.fields) {
+        words += DetailWords("fields:${field.id}", field.label, detailValue(field, locale), detailMark(field.basis))
+    }
+    for (date in facts.dates) {
+        words +=
+            DetailWords("dates:${date.id}", stringResource(detailRole(date.role)), detailDate(date.date, locale), detailMark(date.basis))
+    }
+    for (place in facts.places) {
+        words +=
+            DetailWords(
+                "places:${place.id}",
+                stringResource(R.string.details_place),
+                listOfNotNull(place.name, place.address).joinToString(", "),
+                detailMark(place.basis),
+            )
+    }
+    // The whole address, so the person sees where it goes before keeping it.
+    for (link in facts.links) words += DetailWords("links:${link.id}", stringResource(R.string.details_link), link.url)
+    return words
+}

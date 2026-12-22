@@ -72,6 +72,10 @@ public class InboxShareCapture(
     private val nanoTime: () -> Long = System::nanoTime,
     /** Reads the text of a PDF or image on the device, so the server can skip the image path (DEV-12); null sends none. */
     private val sidecars: InboxSidecarReader? = null,
+    /** Where the capture was started (V2), for each item it saves. */
+    private val origin: InboxEnvelope.Origin? = null,
+    /** V2: QR and bar codes are read from a photo, on the device, and go with its text. */
+    private val readCodes: Boolean = false,
 ) {
     private enum class Outcome { SAVED, DUPLICATE, UNSUPPORTED, TOO_LARGE, TIMED_OUT, FAILED }
 
@@ -160,6 +164,7 @@ public class InboxShareCapture(
                     captureId,
                     channel = channel,
                     sidecar = within(window, begun),
+                    origin = origin,
                 )
             saved += item.id
             return Outcome.SAVED
@@ -178,8 +183,21 @@ public class InboxShareCapture(
         return InboxSidecarReader { file, mime, timeoutMillis ->
             val left = window - (nanoTime() - begun).nanoseconds - SIDECAR_MARGIN
             val budget = minOf(timeoutMillis, left.inWholeMilliseconds)
-            if (budget < MIN_SIDECAR_MILLIS) InboxSidecar() else reader.read(file, mime, budget)
+            if (budget < MIN_SIDECAR_MILLIS) {
+                InboxSidecar()
+            } else {
+                val read = reader.read(file, mime, budget)
+                if (!readCodes || !mime.startsWith("image/")) read else read.copy(text = withCodes(reader.codes(file), read.text))
+            }
         }
+    }
+
+    private fun withCodes(
+        codes: List<String>,
+        text: String?,
+    ): String? {
+        outbox.noteCodeLinks(scope, InboxTextSidecar.webLinks(codes))
+        return InboxTextSidecar.adding(codes, text)
     }
 
     /** A text file (from Files): copied as a `text/plain` file, as iOS copies a text file URL. */
@@ -188,7 +206,7 @@ public class InboxShareCapture(
         input: InboxShareInput.Stream,
         saved: MutableList<UUID>,
     ): Outcome {
-        val item = outbox.enqueueFile(stream, input.name ?: "text.txt", "text/plain", scope, captureId, channel = channel)
+        val item = outbox.enqueueFile(stream, input.name ?: "text.txt", "text/plain", scope, captureId, channel = channel, origin = origin)
         saved += item.id
         return Outcome.SAVED
     }
@@ -201,7 +219,7 @@ public class InboxShareCapture(
     ): Outcome {
         val link = SwiftText.trimmed(text)
         if (!seenText.add(link)) return Outcome.DUPLICATE
-        saved += outbox.enqueueUrl(link, scope, captureId, title = title?.let(::clip), channel = channel).id
+        saved += outbox.enqueueUrl(link, scope, captureId, title = title?.let(::clip), channel = channel, origin = origin).id
         return Outcome.SAVED
     }
 
@@ -224,6 +242,7 @@ public class InboxShareCapture(
                     captureId,
                     title = title?.let(::clip),
                     channel = channel,
+                    origin = origin,
                 ).id
         return Outcome.SAVED
     }

@@ -50,7 +50,7 @@ export function spendingStop({ file = SPEND_FILE, limitMicroUsd = LIMIT_MICRO_US
   const total = (s) => s.spentMicroUsd + Object.values(s.held).reduce((a, b) => a + b, 0);
   return {
     file, limitMicroUsd,
-    /** Holds `microUsd`; the hold's id, or null when it would pass the limit. */
+    /** Holds `microUsd`; { id, number }, or null when it would pass the limit. The number counts the calls of every run: no two are the same. */
     hold: (microUsd) => locked(() => {
       if (!whole(microUsd) || microUsd < 1) throw new Error("a hold needs a whole amount");
       const s = read();
@@ -59,10 +59,10 @@ export function spendingStop({ file = SPEND_FILE, limitMicroUsd = LIMIT_MICRO_US
       s.held[id] = microUsd;
       s.calls++;
       write(s);
-      return id;
+      return { id, number: s.calls };
     }),
     /** The hold ended at `microUsd` (what it really cost). Without a call to this it stays at its maximum. */
-    settle: (id, microUsd) => locked(() => {
+    settle: ({ id }, microUsd) => locked(() => {
       const s = read();
       if (!Object.hasOwn(s.held, id) || !whole(microUsd)) throw new Error("no such hold");
       delete s.held[id];

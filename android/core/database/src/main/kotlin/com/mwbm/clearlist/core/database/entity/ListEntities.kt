@@ -111,6 +111,8 @@ public data class ClearListEntity(
      */
     val travellers: Int? = null,
     val stayDraftJSON: String? = null,
+    /** What the list is for (iOS `purpose`; ClearList V2 A12); version 15 (`ClearlistMigrations.MIGRATION_14_15`). */
+    val purpose: String? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     val isSharedRemotely: Boolean = false,
@@ -240,6 +242,8 @@ public data class ListItemEntity(
     /** A booking's cancel-by date and what its confirmation said (iOS the same names); version 13. */
     val cancelByText: String? = null,
     val bookingSaidJSON: String? = null,
+    /** An item's details (iOS `factsJSON`; ClearList V2 A12); version 15 (`ClearlistMigrations.MIGRATION_14_15`). */
+    val factsJSON: String? = null,
     /**
      * A plan's fields (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:61-89); version 5
      * (`ClearlistMigrations.MIGRATION_4_5`). The place is six flat columns, as the list's (M4 §1.3).
@@ -330,6 +334,7 @@ public fun ClearListEntity.toDomain(): ClearList =
         projectLinks = ProjectLinkCodec.decode(projectLinks),
         travellers = travellers,
         stayDraftJson = stayDraftJSON,
+        purpose = purpose,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -401,6 +406,7 @@ public fun ClearList.toEntity(): ClearListEntity =
         projectLinks = ProjectLinkCodec.encode(projectLinks),
         travellers = travellers,
         stayDraftJSON = stayDraftJson,
+        purpose = purpose,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -455,6 +461,7 @@ public fun ListItemEntity.toDomain(): ListItem =
         mealJson = mealJSON,
         mealShoppingJson = mealShoppingJSON,
         cancelByText = cancelByText,
+        factsJson = factsJSON,
         bookingSaidJson = bookingSaidJSON,
         startAt = startAt,
         endAt = endAt,
@@ -521,6 +528,7 @@ public fun ListItem.toEntity(
         mealJSON = mealJson,
         mealShoppingJSON = mealShoppingJson,
         cancelByText = cancelByText,
+        factsJSON = factsJson,
         bookingSaidJSON = bookingSaidJson,
         startAt = startAt,
         endAt = endAt,

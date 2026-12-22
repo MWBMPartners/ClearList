@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ClearList V2's camera and add button (ViewsSmartCapture.swift, A12). OWNER REVIEW. -->
+    <!-- ViewsSmartCapture.swift:74 -->
+    <string name="capture_add">Add from Photo or File</string>
+    <!-- ViewsSmartCapture.swift:47 -->
+    <string name="capture_take_photo">Take Photo</string>
+    <!-- ViewsSmartCapture.swift:50 -->
+    <string name="capture_choose_photos">Choose Photos</string>
+    <!-- ViewsSmartCapture.swift:51 -->
+    <string name="capture_choose_files">Choose Files</string>
+    <!-- ViewsSmartCapture.swift:56 -->
+    <string name="capture_paste">Paste</string>
+    <!-- ViewsSmartCapture.swift:101 -->
+    <string name="capture_nothing_to_paste">There is nothing to paste.</string>
+    <!-- ViewsSmartCapture.swift:165 -->
+    <string name="capture_refused_title">Turn on Smart filing to add from a photo or file</string>
+    <!-- ViewsSmartCapture.swift:166 -->
+    <string name="capture_open_settings">Open Settings</string>
+    <!-- ViewsSmartCapture.swift:167 -->
+    <string name="capture_not_now">Not Now</string>
+</resources>

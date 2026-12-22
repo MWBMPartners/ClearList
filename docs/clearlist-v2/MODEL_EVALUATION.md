@@ -138,11 +138,13 @@ Prices read on 2026-12-22. Model tokens only. Nothing here was measured.
 
 | Reader | 4 uses | 40 uses | 100 uses | 200 uses | 500 uses | 1000 uses | Fits in 31p | Fits in 25p | £20 covers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Sonnet reads everything | 5.2p / 7.7p | 54p / 63p | 135p / 152p | 269p / 300p | 667p / 750p | 1336p / 1481p | 21 uses | 16 uses | 1478 uses |
-| Haiku, 10% checked by Sonnet | 0.3p / 2.6p | 7.8p / 13p | 20p / 28p | 40p / 52p | 101p / 120p | 200p / 234p | 121 uses | 97 uses | 9988 uses |
-| Haiku, 20% checked by Sonnet | 1.1p / 3.3p | 13p / 20p | 33p / 44p | 66p / 84p | 168p / 198p | 335p / 380p | 74 uses | 59 uses | 5954 uses |
-| Haiku, 50% checked by Sonnet | 2.9p / 5.7p | 30p / 39p | 74p / 90p | 147p / 174p | 367p / 420p | 735p / 828p | 36 uses | 29 uses | 2690 uses |
-| Haiku reads everything | 0.3p / 0.4p | 2.7p / 3.1p | 6.7p / 7.6p | 13p / 15p | 34p / 37p | 67p / 74p | 421 uses | 338 uses | 29724 uses |
+| Sonnet reads everything | 5.2p / 7.8p | 55p / 64p | 136p / 153p | 272p / 303p | 675p / 758p | 1351p / 1497p | 20 uses | 16 uses | 1462 uses |
+| Haiku, 10% checked by Sonnet | 0.3p / 2.6p | 7.9p / 14p | 20p / 29p | 40p / 52p | 102p / 121p | 203p / 236p | 120 uses | 96 uses | 9876 uses |
+| Haiku, 20% checked by Sonnet | 1.1p / 3.3p | 13p / 20p | 34p / 45p | 67p / 85p | 170p / 201p | 339p / 385p | 73 uses | 59 uses | 5887 uses |
+| Haiku, 50% checked by Sonnet | 2.9p / 5.8p | 30p / 39p | 74p / 91p | 149p / 176p | 372p / 424p | 743p / 836p | 35 uses | 28 uses | 2660 uses |
+| Haiku reads everything | 0.3p / 0.4p | 2.7p / 3.2p | 6.8p / 7.7p | 14p / 15p | 34p / 38p | 67p / 75p | 417 uses | 334 uses | 29389 uses |
+| The same, described first, half with a reader | 0.4p / 0.6p | 3.7p / 4.4p | 9.5p / 11p | 19p / 21p | 47p / 51p | 94p / 103p | 301 uses | 241 uses | 21100 uses |
+| The same, described first, all with a reader | 0.4p / 0.7p | 4.3p / 5.1p | 11p / 12p | 22p / 24p | 54p / 59p | 110p / 119p | 262 uses | 210 uses | 18277 uses |
 
 Each cell is the middle person's month and the 95th percentile's.
 
@@ -155,9 +157,10 @@ Each cell is the middle person's month and the 95th percentile's.
 
 **What it says**
 - With Haiku reading everything, £1.99 pays for about 420 uses a month. **That is what V2 does** (the owner, 22 December 2026).
-- With Sonnet also checking one item in five, it pays for about 74. Whether one in five is right is unknown until B1.
-- With Sonnet reading everything, it pays for about 21, fewer than today's 40.
-- The £20 monthly cap is shared by everybody. Haiku alone reaches it at about 29,700 uses, or about 740 people using all 40. Sonnet alone reaches it at about 1,480, or 37 people. After that the inbox stops reading for everyone until the next month.
+- With the general reading on (the last two rows), it pays for about 260 to 300, depending on how often a specialist reader is needed as well.
+- With Sonnet also checking one item in five, it pays for about 73. Whether one in five is right is unknown until B1.
+- With Sonnet reading everything, it pays for about 20, fewer than today's 40.
+- The £20 monthly cap is shared by everybody. Haiku alone reaches it at about 29,400 uses, or about 730 people using all 40; with the general reading, at 18,300 to 21,100, or about 460 to 530 people. Sonnet alone reaches it at about 1,460, or 37 people. After that the inbox stops reading for everyone until the next month.
 - Someone who sends only the dearest items still can't pass their tier's own cap (70p for Pro). That is half of what £1.99 leaves, so it is safe but not a target.
 
 **Proposed for the owner, only after B1 shows how often Haiku is right**
@@ -184,7 +187,7 @@ Worked out on 22 December 2026 from `cost.ts`'s prices and size estimates. **Not
 
 - **Never more than two calls**, as today. No call when rules or markup settle the item, and none for the general part when the same capture was read before.
 - **What changes:** an item that a single combined reading covers today takes two calls when a reader is named, so it costs up to about twice as much. The dearest row is about an eighth of the ceiling for one item ($0.03125), which hasn't moved.
-- The £1.99 table above doesn't include this. Add it once real use shows how often a reader is named.
+- The £1.99 table above has two rows for this: a reader named for half the items, and for all of them. How often it really is, and how long the answers are (300 to 4,000 tokens there, usually about 700), are guesses until real use shows them.
 - **Not known until B1:** how well Haiku describes things, how long its answers are, and how often it names the right reader. The tests use made-up replies.
 
 Not counted: receipts and V1's trip AI (B19), maps, storage and tax outside the UK.

@@ -79,6 +79,8 @@ public data class InboxOutboxItem(
     val channel: String? = null,
     /** Page count of a PDF or scan, sent as the envelope's `pages`. Null when unknown (iOS `pages`). */
     val pages: Int? = null,
+    /** Where the capture was started, when it was from a list or item. Null in indexes written before it. */
+    val origin: InboxEnvelope.Origin? = null,
 ) {
     @Serializable
     public enum class Kind {
@@ -127,6 +129,7 @@ public class InboxOutbox(
         title: String? = null,
         itemId: UUID = UUID.randomUUID(),
         channel: String = InboxEnvelope.CHANNEL_SHARE,
+        origin: InboxEnvelope.Origin? = null,
     ): InboxOutboxItem {
         val data = text.encodeToByteArray()
         if (SwiftText.trimmed(text).isEmpty()) throw InboxOutboxException(InboxOutboxError.INVALID_INPUT)
@@ -150,6 +153,7 @@ public class InboxOutbox(
                 createdAt = now,
                 updatedAt = now,
                 channel = channel,
+                origin = origin,
             )
         return commit(item, part)
     }
@@ -165,6 +169,7 @@ public class InboxOutbox(
         title: String? = null,
         itemId: UUID = UUID.randomUUID(),
         channel: String = InboxEnvelope.CHANNEL_SHARE,
+        origin: InboxEnvelope.Origin? = null,
     ): InboxOutboxItem {
         val url = InboxUrlSanitizer.clean(link)
         val scheme = runCatching { URI(url).scheme?.lowercase() }.getOrNull()
@@ -182,6 +187,7 @@ public class InboxOutbox(
                 createdAt = now,
                 updatedAt = now,
                 channel = channel,
+                origin = origin,
             )
         return commit(item, null)
     }
@@ -216,6 +222,7 @@ public class InboxOutbox(
         itemId: UUID = UUID.randomUUID(),
         channel: String = InboxEnvelope.CHANNEL_SHARE,
         sidecar: InboxSidecarReader? = null,
+        origin: InboxEnvelope.Origin? = null,
     ): InboxOutboxItem {
         prepareDirectories()
         val part = File(filesDirectory, "$itemId.part")
@@ -272,6 +279,7 @@ public class InboxOutbox(
                 updatedAt = now,
                 channel = channel,
                 pages = read.pages,
+                origin = origin,
             )
         return try {
             commit(item, part)
@@ -407,8 +415,30 @@ public class InboxOutbox(
             true
         }
 
+    // MARK: Links read from codes
+
+    private fun codeLinksFile(scope: String): File = File(directory, "codes-${scope.filter { it.isLetterOrDigit() || it == '-' }}.txt")
+
+    /**
+     * Keeps the web addresses this device read from codes, so a detail that names one says it came from a code (API_CONTRACT
+     * §19: `from` `code`). The newest [MAX_CODE_LINKS], on this device only.
+     */
+    public fun noteCodeLinks(
+        scope: String,
+        urls: List<String>,
+    ) {
+        if (urls.isEmpty()) return
+        prepareDirectories()
+        val kept = (codeLinks(scope) - urls.toSet() + urls).takeLast(MAX_CODE_LINKS)
+        codeLinksFile(scope).writeText(kept.joinToString("\n"))
+    }
+
+    public fun codeLinks(scope: String): List<String> =
+        runCatching { codeLinksFile(scope).takeIf { it.exists() }?.readLines() }.getOrNull().orEmpty().filter { it.isNotEmpty() }
+
     /** Sign-out or account deletion: drops every item (and its bytes) for [scope]. */
     public fun removeAccountData(scope: String) {
+        codeLinksFile(scope).delete()
         access(write = true) { items ->
             items.filter { it.accountScope == scope }.forEach {
                 payloadFile(it.id).delete()
@@ -527,6 +557,8 @@ public class InboxOutbox(
     public companion object {
         public const val FOLDER_NAME: String = "InboxOutbox"
         public const val MAX_ITEMS: Int = 500
+        private const val MAX_CODE_LINKS = 200
+
         public const val MAX_FILE_BYTES: Long = 10L * 1024 * 1024
         public const val MAX_TEXT_BYTES: Int = 400 * 1024
         private const val MAX_URL = 2048

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The words an item's details are shown with (A12), on its page and in the inbox. The iPhone file is being written: ViewsItemDetailsSection.swift. OWNER REVIEW. -->
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_mark_read">Read by AI</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_mark_seen">Seen in the picture</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_mark_guess">A guess</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_mark_code">From a code</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_type">What it is</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_summary">Summary</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_status">Status</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_link">Link</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_place">Place</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_place_taken">Where the photo was taken</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_status_saved">Saved</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_status_todo">To do</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_status_confirmed">Confirmed</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_status_done">Done</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_status_cancelled">Cancelled</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_date">Date</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_starts">Starts</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_ends">Ends</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_book_by">Book by</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_cancel_by">Cancel by</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_expires">Expires</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_delivery">Delivery</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_renews">Renews</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_service_due">Service due</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_issued">Issued</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_made">Made</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_role_past">In the past</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_today">Today</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_tomorrow">Tomorrow</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_yesterday">Yesterday</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_yes">Yes</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_no">No</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_per">%1$s per %2$s</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_range">%1$s to %2$s</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <plurals name="details_in_days">
+        <item quantity="one">In %1$d day</item>
+        <item quantity="other">In %1$d days</item>
+    </plurals>
+    <!-- ViewsItemDetailsSection.swift -->
+    <plurals name="details_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_look">Looks like</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_concepts">Related words</string>
+    <!-- ViewsItemDetailsSection.swift -->
+    <string name="details_newer_version">Details from a newer version</string>
+</resources>

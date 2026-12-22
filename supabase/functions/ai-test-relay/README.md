@@ -2,78 +2,83 @@
 
 The project's Anthropic key exists only as a secret of the live Supabase project and can't be read back. This small function
 runs beside that secret and forwards the test bench's requests (`supabase/eval/live`). **It is not part of any release. It is
-deployed for a test and deleted straight after.** It touches the live project, so deploying it needs the owner's word.
+deployed for a test and deleted straight after.** It changes nothing else in the project: no database change, no new secret.
 
-If the owner can make a new key in Anthropic's console, in a workspace of its own with a £2 spend limit, use
-`--way key` instead and skip all of this: Anthropic then holds the limit and nothing is deployed.
+Who may use it is settled by a key pair made on the Mac that runs the bench. The function holds the public half, which can
+only check a signature. The private half stays in `~/.clearlist-live-test/relay-key.json`, readable by that user alone.
 
 ## Deploy
 
-Run from the root of the checkout whose prompts are to be tested (the list below is made from them). `$REF` is the project's ref.
+From the root of the checkout whose prompts are to be tested, because the list is made from them. `REF` is the project's ref.
 
-1. `node supabase/eval/live/relay-build.mjs --hours 24`
-   Writes the allowed prompts and the end date into `allowed.ts`, and three private files into `~/.clearlist-live-test`. Don't commit `allowed.ts`.
-2. Run `~/.clearlist-live-test/relay-counter.sql` in the project's SQL editor. It makes one schema (`ai_test_relay`) and two
-   functions (`ai_test_relay_take`, `ai_test_relay_settle`), and touches nothing else.
-3. `supabase secrets set --project-ref $REF --env-file ~/.clearlist-live-test/relay-secrets.env`
-4. `supabase functions deploy ai-test-relay --project-ref $REF`
+1. `node supabase/eval/live/relay-build.mjs`
+   Makes a new key pair and fills in `allowed.ts`: the public key, the end date (24 hours; `--hours` up to 72), 3,000 calls and
+   the prompts. **Don't commit `allowed.ts`.** Look at it: only the first line of the list is a key, and it is the public one.
+2. `supabase functions deploy ai-test-relay --project-ref $REF --use-api`
    Always with the name: without it the CLI deploys every function.
 
-## Check before using it
+## Check, before using it
 
-`URL=https://$REF.supabase.co/functions/v1/ai-test-relay`, `ANON` is the project's public anon key.
+```
+export CLEARLIST_RELAY_URL=https://$REF.supabase.co/functions/v1/ai-test-relay
+export CLEARLIST_RELAY_ANON_KEY=<the project's public anon key, as in ios/Clearlist/ServicesSupabaseManager.swift>
+```
 
 | Command | Must answer |
 | --- | --- |
-| `curl -s -o /dev/null -w '%{http_code}\n' -X POST $URL` | 401 (the gateway) |
-| `curl -s -w '%{http_code}\n' -X POST $URL -H "Authorization: Bearer $ANON" -d '{}'` | `{"error":"not_found"}` 404 |
-| SQL: `SELECT calls, micro_usd, until FROM ai_test_relay.counter` | 0, 0 and the right date |
+| `curl -s -o /dev/null -w '%{http_code}\n' -X POST $CLEARLIST_RELAY_URL` | 401, from the gateway |
+| `curl -s -w ' %{http_code}\n' -X POST $CLEARLIST_RELAY_URL -H "Authorization: Bearer $CLEARLIST_RELAY_ANON_KEY" -d '{}'` | `{"error":"not_found"} 404`: not signed |
 
-Then one case, and look at the counter again: one or a few calls, and a cost below £0.01.
+Then one case. It costs well under a penny, and must be recorded without an error and with a cost:
 
 ```
-export CLEARLIST_RELAY_URL=$URL CLEARLIST_RELAY_ANON_KEY=$ANON
-set -a; . ~/.clearlist-live-test/relay-runner.env; set +a
-node supabase/eval/live/run.mjs --images <folder> --way relay --limit 1
+node supabase/eval/live/run.mjs --images supabase/eval/live/sample --only s-letter --way relay --out <new folder>
 ```
+
+"The relay refused" means it was built from other prompts, its time is over, or the function is an older build.
 
 ## Delete, the same day
 
 1. `supabase functions delete ai-test-relay --project-ref $REF`
-2. `supabase secrets unset --project-ref $REF AI_TEST_RELAY_TOKEN AI_TEST_RELAY_COUNTER`
-3. Run `counter-drop.sql` in the SQL editor.
-4. `node supabase/eval/live/relay-build.mjs --off`
-5. Check: `supabase functions list --project-ref $REF` doesn't name it, `$URL` answers 404 from the gateway, and
-   `git status` shows no change to `allowed.ts`.
+2. `node supabase/eval/live/relay-build.mjs --off`
+   Empties `allowed.ts` and deletes the private key.
+3. Check: `supabase functions list --project-ref $REF` doesn't name it, the second `curl` above answers 404 with another text
+   than `not_found`, and `git status` shows no change to `allowed.ts`.
 
-To stop it at once, step 2 alone is enough: without its token it refuses everything.
+If it is ever forgotten, it refuses everything from its end date on. A new build makes a new key, so requests signed before it
+stop working once it is deployed.
 
 ## What it allows
 
-One POST with the token, before the end date (at most 72 hours after the build): one standard Messages call to the one
-address in the code, for Haiku 5.5 alone, with a system prompt and schema on the list, no more output than that prompt's
-limit (4,000 tokens for the general reading, 1,500 or less for every other; 4,000 is also fixed in the code), no tools, and
-exactly one picture (JPEG or PNG, 5 MB) or one text (60 KB), which must also pass the inbox's own check for personal
-details. Every refusal is the same empty 404. It logs nothing, and neither reads nor could read ClearList's data: it has no
-service key, only the public one.
+One signed POST: one standard Messages call to the one address in the code, for Haiku 5.5 alone, with a system prompt and
+schema on the list, no more output than that prompt's limit (4,000 tokens for the general reading, 1,500 or less for every
+other; 4,000 is also fixed in the code), no tools, and exactly one picture (JPEG or PNG, 5 MB) or one text (60 KB), which must
+also pass the inbox's own check for personal details.
 
-## What holds the limit
+The signature (Ed25519) covers the body's exact bytes, the run, the call's number and the time it ends at. It is checked first:
+until then the request has only been read, up to 7.2 MB. Then the time (at most 5 minutes ahead; the bench gives 3), the end
+date, the number (3,000 at most), and the body. Everything refused gets the same 404, and no call is made.
 
-`ai_test_relay.counter` is one row. Taking room for a call is one `UPDATE` of it that adds the call and the most it could
-cost, and only succeeds while both totals stay within their limits. Postgres locks the row, so any number of requests at the
-same moment are counted one after the other and **the limits can't be raced past**. The real cost replaces the maximum
-afterwards; if that never arrives, the maximum stays. If the counter doesn't answer, nothing is sent.
+It logs nothing. It can't reach ClearList's data: it uses no database and reads one secret, the Anthropic key, which goes only
+to Anthropic. Supabase's own log keeps each request's time, address and status, as for every function.
 
-What isn't guaranteed: the cost is worked out from the tokens Anthropic reports and the prices in `cost.ts`, so a price
-change since then would shift it; and £2.00 is $2.50 at the ledger's 1.25, whatever the day's rate. The bench's own stop
-(`spend.mjs`) counts separately, on the Mac, over every run and every way.
+## What holds the spending
 
-## The worst case if the token leaked
+**The bench does, not the relay.** Only the bench can sign, and it takes every call from its £2.00 stop first
+(`eval/live/spend.mjs`), over all runs. The number it signs is that file's own count of calls, so no two are the same and none
+passes 3,000. The relay itself keeps no count of money: it has nowhere to.
 
-Someone with the token and the public anon key could, until the end date or the deletion, send their own pictures and text
-through ClearList's inbox prompts and read the answers. They would spend at most what is left of **3,000 calls and £2.00 in
-all**, and could use that up so the test stops. They could not reach another model, prompt, address or feature of the API, see
-the key, read or change anything of ClearList's or its people's, or see what the test sent. What they send would be sent under
-ClearList's Anthropic account, so a picture against Anthropic's rules would count against it: that is the reason to keep it
-short-lived. The counter's secret alone lets nobody call the AI; it could only be used to spoil the count, and it never leaves
-the project and the private file.
+## The worst that can happen
+
+- **A captured request** (someone reads it on its way, which needs breaking HTTPS, or copies it off the Mac) can be sent again,
+  **unchanged**, until its time is over: 3 minutes. The answer would go to them, and each repeat costs what the first did,
+  about £0.001 and never more than £0.01. They can't change a byte of it. The relay refuses a repeat it remembers, but
+  only within one running copy of the function: Supabase may run several, and a new one remembers nothing. So this makes repeats
+  hard, not impossible, and the £2.00 stop doesn't see them.
+- **The private key** (someone has this user's files on this Mac) allows new requests until the end date or the deletion: their
+  own pictures and text, through ClearList's inbox prompts, at Haiku's price. **Nothing in the relay then limits the total**:
+  they could use any number again in another copy. Delete the function at once. What they sent would count as ClearList's with
+  Anthropic.
+- In neither case could they see the Anthropic key, use another model, prompt or feature, or see or change anything of
+  ClearList's or its people's.
+- An unsigned request costs a moment of the function's time and nothing else.

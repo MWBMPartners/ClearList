@@ -64,6 +64,7 @@ import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
+import com.mwbm.clearlist.core.data.inbox.InboxDetailTarget
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceModel
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
@@ -208,6 +209,12 @@ public interface InboxHost {
     ): InboxChoiceOutcome = InboxChoiceOutcome.Refused(InboxChoiceProblem.Unavailable)
 
     public suspend fun resume(action: InboxActionRow): InboxChoiceOutcome = InboxChoiceOutcome.Done()
+
+    /** The item `item.set_details` is for, as it is here now (§19.6). */
+    public suspend fun detailTarget(item: UUID): InboxDetailTarget? = null
+
+    /** The web addresses this device read from codes (§19). */
+    public fun codeLinks(): List<String> = emptyList()
 
     public suspend fun giveUp(action: InboxActionRow): InboxChoiceOutcome = InboxChoiceOutcome.Done()
 
@@ -732,6 +739,19 @@ internal fun InboxRowView(
             )
         }
         for (action in row.actions.filter { it.id !in paired && !InboxSheetModel.isHiddenAlternative(it) }) {
+            if (action.isItemAction) {
+                InboxItemCard(
+                    action,
+                    row,
+                    host,
+                    ui,
+                    choosing.canChoose,
+                    finishChoice,
+                    onDismiss = { scope.launch { finish(host.decide(action, InboxDecision.Dismiss), R.string.inbox_announce_dismissed) } },
+                    onUndo = { scope.launch { finish(host.undo(action), R.string.inbox_announce_undone) } },
+                )
+                continue
+            }
             ActionCard(
                 action,
                 ui,

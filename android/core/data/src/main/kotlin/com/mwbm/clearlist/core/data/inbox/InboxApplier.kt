@@ -446,6 +446,10 @@ public class InboxApplier(
     /** ClearList V2: the cancel-by date and what the message said, for the plan about to be made under this id. */
     internal var bookingStamp: (UUID) -> InboxBooking.Stamp? = { null }
 
+    /** ClearList V2: the web addresses this device read from codes (API_CONTRACT §19). */
+    internal var codeLinks: () -> List<String> = { emptyList() }
+    internal val now: () -> Instant get() = clock
+
     private val undone = LinkedHashMap<UUID, InboxUndoReport>()
     private val reconcile = InboxReconcileWriter(lists, repository, receipts, { zone() }, { clock() })
 
@@ -1475,14 +1479,22 @@ public class InboxApplier(
     public suspend fun compensate(row: InboxActionRow): InboxUndoReport? {
         val account = scope()
         val undoId = row.undoId?.let(Ids::parse)
+        val itemAction = row.kind == ITEM_SAVE_KIND || row.kind == ITEM_SET_DETAILS_KIND
         if (account == ClearList.GUEST_SCOPE ||
             row.accountScope != account ||
             undoId == null ||
             row.state != "undone" ||
-            !hasMarker(row.uuid, account) ||
+            // Details are undone on any device: each part only where the item still holds what was written.
+            (row.kind != ITEM_SET_DETAILS_KIND && !hasMarker(row.uuid, account)) ||
             hasMarker(undoId, account)
         ) {
             return null
+        }
+        if (itemAction) {
+            val report = undoItemAction(row.kind, row.applyPayload, row.uuid, account)
+            addMarker(undoId, account)
+            undone[row.uuid] = report
+            return report
         }
         val kind = InboxActionKind.fromRaw(row.kind)
         // Only what this device recorded for this action, and only ids the payload names (S1-L5). The server's `applied_ids` is read
