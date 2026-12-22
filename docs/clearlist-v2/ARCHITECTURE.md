@@ -244,6 +244,19 @@ From the owner's addendum (UNI-01 to UNI-10). One general path takes any capture
 
 **One reading, then a helper if it is worth it.** When the page's own markup, the provider or plain rules settle an item, nothing changes and no model is asked. Otherwise one `understand` call replaces today's "which of six kinds is it?" call. Its answer describes up to five subjects and may name a helper (booking, receipt, recipe, shopping list, invoice, link). Only then does the helper's own reading run, so the limit stays at two calls, as today. An answer that names no helper is saved from the description alone. The same capture, schema, model and policy version reuse the stored answer.
 
+As built (22 December, `_shared/inbox/understand.ts`, `router.ts`):
+
+- It runs only while both server flags, `universal` and `destinations`, are on: a saved item always needs a chosen place.
+- When rules already know the kind but still need a model to read it, that reader goes first, as today. If it finds nothing, the general reading is the second call.
+- When a reader succeeds, its proposal is the only one. The description is still there to show and to save by hand, so one booking never brings two proposals.
+- The second model's check runs only if one of the two calls is unused.
+- If the reader is paused or there is no money for it, the description stands.
+- A value whose quote is real but whose wording isn't in it is marked `guessed`. "Tomorrow" stays words, never a worked-out date.
+- Coordinates in the text are blanked before anything is sent on this path.
+- A link the phone read from a code is marked `code` by the phone; the server only says `printed` or `shared`.
+- Where a capture was started is kept in a table of its own, because released apps read every column of the imports table.
+- A capture started on an item proposes `item.set_details` for that item: each new detail beside the one it would replace. Nothing new gives an empty proposal that says so.
+
 **The answer is data and has no power.** It carries words, typed values, dates, places and quotes. It can't name an owner, a list, a permission or an approval, and its suggested actions are limited to the fixed list. Every printed value needs a quote found in the text. What was only seen in a picture is marked as seen, never as printed. The model's own confidence is not used.
 
 **Item details are one optional value on the item** (`facts`, at most 16 KB, versioned), like the cancel-by date. Unknown versions are left alone and never overwritten.

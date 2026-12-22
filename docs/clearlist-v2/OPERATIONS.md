@@ -10,6 +10,7 @@
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
 | `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the assistant reserve AI spending |
 | `destinations` | Server, `clearlist_inbox_flags` | Off | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
+| `universal` | Server, `clearlist_inbox_flags` | Off | Reads any capture in general terms, so it can be saved even when it is none of the six kinds. Works only while `destinations` is on too. How to apply, turn on and undo it: `supabase/ROLLOUT.md`, "Universal items" |
 
 Server flags are added with the features that need them, and refuse by default.
 

@@ -64,7 +64,7 @@ CREATE TABLE public.inbox_understandings (
   import_id uuid PRIMARY KEY,
   owner_id uuid NOT NULL,
   content_hash text NOT NULL CONSTRAINT inbox_understandings_hash_format CHECK (content_hash ~ '^[0-9a-f]{64}$'),
-  model text NOT NULL CONSTRAINT inbox_understandings_model_size CHECK (char_length(model) BETWEEN 1 AND 80),
+  model text NOT NULL CONSTRAINT inbox_understandings_model_format CHECK (model ~ '^[A-Za-z0-9._-]{1,80}$'),
   prompt_version text NOT NULL CONSTRAINT inbox_understandings_prompt_format CHECK (prompt_version ~ '^[A-Za-z0-9._-]{1,40}$'),
   schema_version text NOT NULL CONSTRAINT inbox_understandings_schema_format CHECK (schema_version ~ '^[A-Za-z0-9._-]{1,40}$'),
   policy_version text NOT NULL CONSTRAINT inbox_understandings_policy_format CHECK (policy_version ~ '^[A-Za-z0-9._-]{1,40}$'),

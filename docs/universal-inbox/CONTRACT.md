@@ -42,6 +42,8 @@ One request carries a whole capture, so a single background upload-from-file is 
 | text item | `text`, not blank, at most 100,000 characters (code points). |
 | any string | No U+0000 anywhere in the envelope, a key or a value (the server can't store it): `400 invalid_envelope`, not retryable (S1-15). Strip it before sending. |
 
+V2 adds one optional key to the envelope, `origin` (where the capture was started), and two kinds of action, `item.save` and `item.set_details`. Neither reaches a released app: `android/docs/API_CONTRACT.md` §19.
+
 Allowed `declared_mime` (parameters such as `; charset=utf-8` are ignored, case is ignored): `application/pdf`, `image/jpeg`, `image/png`, `image/heic`, `image/heif`, `text/plain`.
 
 ## 3. Auth boundary
