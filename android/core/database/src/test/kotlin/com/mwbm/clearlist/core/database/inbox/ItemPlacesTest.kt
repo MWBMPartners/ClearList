@@ -4,7 +4,8 @@ import com.mwbm.clearlist.core.model.TripLayout
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
-import com.mwbm.clearlist.core.data.countsElsewhere
+import com.mwbm.clearlist.core.data.isLinked
+import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -128,20 +129,27 @@ class ItemPlacesTest {
         }
 
     @Test
-    fun `a purchase shown in two grocery lists is recorded once`() =
+    fun `ticking one row ticks the item's own rows, records it once and Undo takes it back`() =
         runTest {
             val phone = phone()
             val shop = phone.list("Shop").copy(listType = ListType.GROCERY).also { phone.lists.edit(it.key) { _ -> saveList(it) } }
             val party = phone.list("Party").copy(listType = ListType.GROCERY).also { phone.lists.edit(it.key) { _ -> saveList(it) } }
             val original = ListItem(name = "Lemons")
             phone.repository.addItems(shop) { _, _ -> listOf(original) }
-            val row = phone.extras().showIn(original, party)!!
             val history = RoomPurchaseHistoryStore(phone.db)
-            val recorder = PurchaseHistoryRecorder(history, { phone.lists.countsElsewhere(it, phone.account) }, { phone.now })
+            val recorder = PurchaseHistoryRecorder(history, { phone.lists.isLinked(it, phone.account) }, { phone.now })
+            val repository =
+                ListRepository(phone.lists, phone.engine, phone.auth, clock = { phone.now }, purchased = recorder::record)
+            val row = ListExtras(phone.lists, repository, phone.prefs) { phone.account }.showIn(original, party)!!
 
-            recorder.toggled(party, row.copy(isChecked = true))
-            assertTrue(history.all().isEmpty())
-            recorder.toggled(shop, original.copy(isChecked = true))
+            val ticked = repository.toggle(party, row.id)!!
+            recorder.toggled(party, ticked)
+            assertTrue(phone.itemsOf(shop).single().isChecked)
             assertEquals(1, history.all().size)
+
+            val unticked = repository.toggle(shop, original.id)!!
+            recorder.toggled(shop, unticked)
+            assertTrue(!phone.itemsOf(party).single().isChecked)
+            assertTrue(history.all().isEmpty())
         }
 }

@@ -1,6 +1,6 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.featureslogic.ListAdd
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.Flow
 import com.mwbm.clearlist.core.data.inbox.FilingMemory
@@ -65,16 +65,11 @@ internal suspend fun ListStore.placeRows(scope: String): List<Pair<ClearList, Li
     return everyList(scope).flatMap { list -> items[list.key].orEmpty().filter { it.sameItemId != null }.map { list to it } }
 }
 
-/** A tick on a plain row whose own list records purchases is counted there, once (iOS `ItemPlaces.countsElsewhere`). */
-public suspend fun ListStore.countsElsewhere(
+/** Whether [item] shows, or is shown, in another list. */
+public suspend fun ListStore.isLinked(
     item: ListItem,
     scope: String,
-): Boolean {
-    val target = item.sameItemId ?: return false
-    val items = visibleItems(scope).first()
-    val list = everyList(scope).firstOrNull { list -> items[list.key].orEmpty().any { it.id == target } } ?: return false
-    return ListAdd.recordsPurchases(list)
-}
+): Boolean = item.sameItemId != null || visibleItems(scope).first().values.any { rows -> rows.any { it.sameItemId == item.id } }
 
 public class ListExtras(
     private val store: ListStore,
@@ -178,7 +173,9 @@ public class ListExtras(
     ): ListItem? {
         if (item.sameItemId != null || !repository.mayAdd(target)) return null
         val facts = if (target.isSharedRemotely) factsOf(item)?.sharedCopy(keep)?.takeUnless { it.isEmpty } else null
-        val row = ListItem(id = UUID.randomUUID(), name = item.name, emoji = item.emoji, sameItemId = item.id, factsJson = facts?.stored)
+        val row =
+            ListItem(id = UUID.randomUUID(), name = item.name, emoji = item.emoji, sameItemId = item.id, factsJson = facts?.stored)
+                .copy(isChecked = SameItem.startsDone(item.isChecked, target.isSharedRemotely))
         return repository
             .addItems(target) { _, existing -> listOf(row.copy(sortOrder = next(existing))) }
             .firstOrNull()

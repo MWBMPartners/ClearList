@@ -1,5 +1,9 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ClearList
+
 /**
  * One item shown in several lists, counted and done once (ClearList V2 A12, UNI-04). An item's identity is
  * `sameItemID ?? id`; its main row is the one whose id is that. iOS ports this; both run SameItemVectors.json.
@@ -130,5 +134,42 @@ public object SameItem {
         val main = all.firstOrNull { it.id == identity }
         if (main?.records == true) return main.id.takeIf { main.done }
         return all.firstOrNull { it.identity == identity && it.records && it.done }?.id
+    }
+
+    /** [lists] added together, over every row there is ([items]): [counts] leaves out what the count always leaves out. */
+    public fun across(
+        items: Map<ListKey, List<ListItem>>,
+        lists: List<ClearList>,
+        counts: (ListItem) -> Boolean = { true },
+    ): Combined {
+        val rows = LinkedHashMap<String, Row>()
+        for (row in items.values.flatten()) rows[row.id.toString()] = row(row, shared = false)
+        val counted = ArrayList<String>()
+        for (list in lists) {
+            for (item in items[list.key].orEmpty().filter(counts)) {
+                rows[item.id.toString()] = row(item, list.isSharedRemotely)
+                counted += item.id.toString()
+            }
+        }
+        return combined(rows.values.toList(), counted)
+    }
+
+    public fun row(
+        item: ListItem,
+        shared: Boolean,
+        records: Boolean = false,
+    ): Row = Row(item.id.toString(), item.sameItemId?.toString(), shared, item.isChecked, records, item.estimatedPrice)
+
+    /** [items] as each list's total reads them: a linked row on one's own list carries its item's price ([amount]). */
+    public fun withItemAmounts(items: Map<ListKey, List<ListItem>>): Map<ListKey, List<ListItem>> {
+        if (items.values.none { rows -> rows.any { it.sameItemId != null } }) return items
+        val byId = items.values.flatten().associateBy { it.id }
+        return items.mapValues { (key, rows) ->
+            if (key.accountScope != null) {
+                rows
+            } else {
+                rows.map { row -> row.sameItemId?.let(byId::get)?.let { row.copy(estimatedPrice = it.estimatedPrice) } ?: row }
+            }
+        }
     }
 }

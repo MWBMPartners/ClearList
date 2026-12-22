@@ -44,6 +44,8 @@ public data class WidgetItemSnapshot(
     val assignee: String? = null,
     /** Given to the person (encoded only when true). */
     val assignedToMe: Boolean? = null,
+    /** The item this row shows, when it is one shown in several lists ([SameItem]). */
+    val sameItem: String? = null,
     val dueAt: Instant? = null,
 ) {
     /** "" for one of something, else "2 kg" (iOS `quantityText`). */
@@ -258,6 +260,7 @@ public object WidgetSnapshots {
         actorOf: (ClearList) -> ItemActor,
         me: String?,
     ): WidgetData {
+        val priced = SameItem.withItemAmounts(items)
         val snapshots =
             lists.map { list ->
                 val listItems = items[list.key].orEmpty()
@@ -272,7 +275,7 @@ public object WidgetSnapshots {
                     accentColorHex = list.accentColorHex,
                     isPinned = list.isPinned,
                     budget = ServerBounds.amount(list.budget),
-                    estimatedSpend = ServerBounds.amount(ListStats(listItems, list.budget).estimatedTotal),
+                    estimatedSpend = ServerBounds.amount(ListStats(priced[list.key].orEmpty(), list.budget).estimatedTotal),
                     eventDate = list.eventDate,
                     items =
                         ListDetail.orderedItems(listItems).filter { !it.isCrossedOut }.map { item ->
@@ -280,6 +283,7 @@ public object WidgetSnapshots {
                             val mine = pending && me != null && item.tickPendingBy?.lowercase() == me
                             WidgetItemSnapshot(
                                 id = item.id.toString(),
+                                sameItem = item.sameItemId?.toString(),
                                 name = item.name,
                                 emoji = ItemEmoji.shown(item.emoji, item.name, remembered).orEmpty(),
                                 quantity = ServerBounds.quantity(item.quantity),

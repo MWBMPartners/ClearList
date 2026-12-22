@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.groups
 
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.asStateFlow
@@ -137,11 +138,7 @@ public class GroupsHomeViewModel
                             name = group.name,
                             emoji = group.emoji,
                             listCount = section.lists.size,
-                            left =
-                                section.lists.sumOf {
-                                    val stats = ListStats(items[it.key].orEmpty(), it.budget)
-                                    maxOf(0, stats.countedCount - stats.checkedCount)
-                                },
+                            left = SameItem.across(items, section.lists) { !it.isCrossedOut }.left,
                             listNames = section.lists.take(NAMED_LISTS).map { it.name },
                             people =
                                 if (group.isSharedRemotely) {
