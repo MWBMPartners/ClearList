@@ -113,7 +113,7 @@ const BASIS = enumOf(["printed", "seen", "guessed"]);
  *  floating-point number; "" is none. understand.ts reads it and sets the bounds. */
 export const UNDERSTAND_SCHEMA = objWith({
   sensitive: CLASS_FIELDS.sensitive, helper: enumOf(["none", ...EXTRACT_DOMAINS]),
-  subjects: { type: "array", items: obj({
+  subjects: { type: "array", items: objWith({
     title: STR, type: STR, look: enumOf(LOOKS), concepts: { type: "array", items: STR }, summary: STR,
     fields: { type: "array", items: obj({ label: STR, kind: enumOf(READ_KINDS), value: STR, unit: STR, per: STR, basis: BASIS, said: STR }) },
     dates: { type: "array", items: obj({ role: enumOf(DATE_ROLES), start: STR, end: STR, zone: STR, repeats: STR, basis: BASIS, said: STR }) },
@@ -121,6 +121,9 @@ export const UNDERSTAND_SCHEMA = objWith({
     links: { type: "array", items: STR },
     missing: { type: "array", items: STR }, contradictions: { type: "array", items: STR },
     actions: { type: "array", items: enumOf(SUBJECT_ACTIONS) },
+  }, {
+    // What a person would keep it under, to choose a list by. Not one of its details.
+    belongs: { type: "array", items: STR },
   }) },
 }, {
   // The country the content shows, and the words that show it: it settles a date's order and a sign several countries share.

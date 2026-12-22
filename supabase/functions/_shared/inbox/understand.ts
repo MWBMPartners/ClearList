@@ -17,14 +17,14 @@ import { norm } from "./prompts.ts";
 import { amountAt, clockIn, currencyIn, dayIn, monthOrYearIn, plainDigits, type Setting, signFits } from "./printed.ts";
 import { amountInQuote, ianaZone, SUBJECT_ACTIONS } from "./schemas.ts";
 
-export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][] };
+export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][]; belongs?: string[] };
 /** What `inbox_understandings` keeps and the apps read (API_CONTRACT §19.4). No subjects: nothing was recognised. */
 export type Understanding = { helper: ExtractDomain | null; subjects: Subject[] };
 
 /** API_CONTRACT §19.1 and §19.4. */
 export const BOUNDS = {
   subjects: 5, title: 200, type: 60, summary: 280, concepts: 12, concept: 40, fields: 24, label: 40, text: 500, unit: 20, dates: 8, places: 4, placeName: 200,
-  address: 300, links: 5, url: 2048, said: 200, missing: 6, contradictions: 4, contradiction: 160,
+  address: 300, links: 5, url: 2048, said: 200, missing: 6, contradictions: 4, contradiction: 160, belongs: 6,
   /** Compact JSON, in bytes: under the column's 16,384 as Postgres counts it, with room for what the person adds. */
   factsBytes: 12_000,
 } as const;
@@ -114,8 +114,10 @@ class Reader {
     if (!from) return null;
     const out: When = { start: from.start, exact: from.exact, ...(from.time ? { time: from.time } : {}) };
     let or = from.other === undefined ? undefined : { start: from.other } as NonNullable<When["or"]>;
+    let to: Moment | null = null;
     if (typeof end === "string" && end.trim() !== "") {
-      const to = moment(end, quote, setting), dated = from.exact !== "dayNoYear";
+      to = moment(end, quote, setting);
+      const dated = from.exact !== "dayNoYear";
       if (!to || to.exact !== from.exact || (dated && to.start < from.start)) return null;
       if (to.start !== from.start) out.end = to.start;
       if (from.time && to.time && (out.end || to.time !== from.time)) out.endTime = to.time;
@@ -124,6 +126,11 @@ class Reader {
         // Read the other way it would end before it begins: so it isn't.
         if (dated && or.end! < or.start) or = undefined;
       }
+    }
+    // The likelier reading first.
+    if (or && (from.rather || to?.rather)) {
+      [out.start, or.start] = [or.start, out.start];
+      if (out.end) [out.end, or.end] = [or.end!, out.end];
     }
     if (or) out.or = or;
     const tz = from.exact === "minute" || from.time ? ianaZone(zone) : null;
@@ -235,7 +242,7 @@ function httpUrl(text: string): string | null {
   } catch { return null; }
 }
 
-type Moment = { start: string; exact: (typeof EXACT)[number]; time?: string; other?: string };
+type Moment = { start: string; exact: (typeof EXACT)[number]; time?: string; other?: string; rather?: true };
 /** One moment as printed: how exact it is, and what else its words can mean; null when `quote` doesn't print it that exactly. */
 function moment(raw: unknown, quote: string, setting: Setting): Moment | null {
   if (typeof raw !== "string") return null;
@@ -289,11 +296,13 @@ function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | 
   // The last details go first when it is too much for one item.
   while (bytes(facts) > BOUNDS.factsBytes && facts.fields?.length) { facts.fields.pop(); if (!facts.fields.length) delete facts.fields; }
   while (bytes(facts) > BOUNDS.factsBytes && facts.links?.length) { facts.links.pop(); if (!facts.links.length) delete facts.links; }
+  const belongs = phrases(r, raw.belongs, BOUNDS.belongs, BOUNDS.concept);
   const coming = dates.some((d) => d.exact === "day" || d.exact === "minute");
   return {
     title, facts,
     missing: phrases(r, raw.missing, BOUNDS.missing, BOUNDS.label), contradictions: phrases(r, raw.contradictions, BOUNDS.contradictions, BOUNDS.contradiction),
     actions: SUBJECT_ACTIONS.filter((a) => strings(raw.actions).includes(a) && (a !== "calendar" || coming)),
+    ...(belongs.length ? { belongs } : {}),
   };
 }
 

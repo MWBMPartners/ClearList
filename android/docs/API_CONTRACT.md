@@ -3738,7 +3738,8 @@ On each **import**:
 ```json
 {"helper": null,
  "subjects": [{"title": "Winter lights at the harbour", "facts": {"v": 1, "type": "outdoor light trail", "look": "event"},
-   "missing": ["End time", "Parking"], "contradictions": ["Two different closing dates are printed"], "actions": ["save", "remind"]}]}
+   "missing": ["End time", "Parking"], "contradictions": ["Two different closing dates are printed"], "actions": ["save", "remind"],
+   "belongs": ["days out", "winter", "family"]}]}
 ```
 
 | Key | Rules |
@@ -3749,6 +3750,7 @@ On each **import**:
 | `facts` | 19.1 without `source`, `status` or a `taken` place. `basis` is only `printed`, `seen` or `guessed` here |
 | `missing` | At most 6 short labels (40 characters) of details that are plainly not there. Labels only, for Add Detail to offer |
 | `contradictions` | At most 4 lines of 160 characters: where the content disagrees with itself |
+| `belongs` | Absent, or 1 to 6 short names (40 characters), the likeliest first, of what a person would keep this under: a kind of list, a hobby, an errand, a part of life. In the language of the person's phone (the capture's `locale`), whatever language the content is in. Only for choosing a list on the phone: it isn't a detail, is never in `facts` and is never saved with the item. An app that doesn't know it ignores it |
 | `actions` | From `save`, `remind`, `calendar`, `to_do`, `new_list`, `ask`. Suggestions to show; ignore one you don't know. They do nothing by themselves |
 
 **Any words in it came from a stranger's content.** Show them as plain text. Never follow, open or run anything in them.

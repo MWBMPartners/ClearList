@@ -17,8 +17,9 @@ export type Setting = {
   /** The phone's. */
   locale: string;
 };
-/** A date as printed: null when it isn't, else `other` when the same words can also be that one. */
-export type Printed = { other?: string } | null;
+/** A date as printed: null when it isn't, else `other` when the same words can also be that one. `rather`: the other is the
+ *  likelier of the two, going by the content, else by the phone's region. */
+export type Printed = { other?: string; rather?: true } | null;
 
 const lazy = <T>(make: () => T) => { let made: T | undefined; return () => made ??= make(); };
 
@@ -187,7 +188,7 @@ export function dayIn(text: string, quote: string, s: Setting): Printed {
   const said = new Set(mentions(q, weekdays()).flatMap((means) => [...means.keys()]));
   /** Whether the weekday beside it is this day's and not the other's. */
   const byWeekday = (o: [number, number, number]) => !bare && said.has(weekday(y, m, d)) && !said.has(weekday(...o));
-  let other: string | undefined;
+  let other: string | undefined, rather = false;
   const unsure = (o: [number, number, number]) => { if (byWeekday(o)) return true; other ??= write(...o); return false; };
 
   const named = namedMonth(m, q, s);
@@ -207,9 +208,12 @@ export function dayIn(text: string, quote: string, s: Setting): Printed {
     }
     const order: Order | null = n.a === d && n.b === m ? "dmy" : n.a === m && n.b === d ? "mdy" : null;
     if (order === null) continue;
-    if (d === m || !isDay(y, d, m) || orderIn(s, n.mark) === order || unsure([y, d, m])) return {};
+    const usual = orderIn(s, n.mark);
+    if (d === m || !isDay(y, d, m) || usual === order || unsure([y, d, m])) return {};
+    const likely = usual ?? numericForm(s.locale.replace(/_/g, "-"))?.order;
+    rather = likely !== order && (likely === "dmy" || likely === "mdy");
   }
-  return other === undefined ? null : { other };
+  return other === undefined ? null : { other, ...(rather ? { rather } : {}) };
 }
 
 /** How `quote` prints a month (`YYYY-MM`) or a year (`YYYY`). */
