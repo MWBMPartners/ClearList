@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.runtime.produceState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
@@ -177,8 +178,14 @@ internal fun BottomBar(
         }
         ToastVisibility(pendingDelete != null) {
             val item = Latest(pendingDelete) ?: return@ToastVisibility
+            // Removed here only: say where else it still is (V2 A12).
+            val smart = LocalListSmart.current
+            val stillIn by produceState<String?>(null, item.id, smart) {
+                value = smart?.extras?.stillIn(item)?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+            }
+            val deleted = stringResource(DesignR.string.item_deleted, item.name)
             UndoBar(
-                stringResource(DesignR.string.item_deleted, item.name),
+                stillIn?.let { "$deleted. " + stringResource(R.string.places_still_in, it) } ?: deleted,
                 onUndo = actions.undoDelete,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
             )

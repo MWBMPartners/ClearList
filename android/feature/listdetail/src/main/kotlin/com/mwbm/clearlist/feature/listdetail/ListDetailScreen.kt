@@ -892,7 +892,7 @@ internal fun ListDetailScreen(
             val smart = LocalListSmart.current
             ListDetailHeader(content, actions.onShare?.takeIf { smart?.extras?.isKept(content.list) != true })
             if (smart != null && !content.isReadOnly && smart.extras.isKept(content.list)) {
-                ClusterCard(content.list, content.items, smart.extras)
+                KeptSection(content.list, content.items, smart.kept)
             }
             // iOS `AIHintBanner` (ViewsListDetailView.swift:436-442): Siri's words, Android's assistant (an owner decision). The
             // phrase adds to the grocery list, so only a grocery list this user can add to shows it.
@@ -1294,7 +1294,7 @@ private fun MoreMenu(
     val reminders =
         LocalListSmart.current?.editReminders.takeIf { !content.list.isTemplate && content.items.any { !it.factsJson.isNullOrEmpty() } }
     val remindersLabel = stringResource(R.string.menu_date_reminders)
-    val purpose = LocalListSmart.current?.editPurpose
+    val purpose = LocalListSmart.current?.takeIf { it.extras.offersPurpose(content.list) }?.editPurpose
     val purposeLabel = stringResource(R.string.purpose_menu)
     val entries =
         if (sorting) {
@@ -1456,7 +1456,7 @@ private fun MoreMenu(
                 }
                 // Each person's own, so someone who can only view may set them.
                 reminders?.let { add(MenuEntry(remindersLabel, "calendar.badge.clock", divided = true, onClick = it)) }
-                if (purpose != null && !content.isReadOnly && !content.list.isTemplate) {
+                if (purpose != null) {
                     add(MenuEntry(purposeLabel, "tag", divided = true, onClick = purpose))
                 }
                 if (content.offersEventDetails) {

@@ -2,7 +2,6 @@ package com.mwbm.clearlist.core.data.inbox
 
 import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.common.Ids
-import com.mwbm.clearlist.core.featureslogic.MeaningLearning
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.CaptureMeaning
 import com.mwbm.clearlist.core.featureslogic.CalendarDraft
@@ -43,6 +42,7 @@ import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.featureslogic.InboxLearnedCard
 import com.mwbm.clearlist.core.featureslogic.TripHubFacts
+import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.bookingSaid
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
@@ -1028,7 +1028,22 @@ public class InboxStore(
     }
 
     /** Settings ▸ Smart Inbox ▸ Forget What You've Learned. */
-    public fun forgetLearning(): Unit = InboxLearningStore.removeAll(scopeProvider(), applier.prefs)
+    public fun forgetLearning() {
+        InboxLearningStore.removeAll(scopeProvider(), applier.prefs)
+        filing().forgetLearning()
+    }
+
+    /** What this phone remembers about things of any kind, for the signed-in account. */
+    public fun filing(account: String = scopeProvider()): FilingMemory = FilingMemory(applier.prefs, account)
+
+    /** The lists a filing rule can point to, by name: groups and "Kept for later" aren't among them. */
+    public suspend fun rulePlaces(): List<DestinationContainer> =
+        DestinationSuggest
+            .eligible(places())
+            .filter { it.kind != "group" && it.id != keptListId(scopeProvider()).toString() }
+            .sortedBy { it.name.lowercase() }
+
+    public fun learnedToday(): Int = today()
 
     /** Who an item is from, as the learner remembers it: the provider, else the site it was shared from. */
     private fun sender(action: InboxActionRow): String? {
@@ -1069,8 +1084,8 @@ public class InboxStore(
         val choice = action.chosen ?: return
         if (action.kind.startsWith("item.")) {
             val meaning = meaningOf(action) ?: return
-            val meanings = InboxMeaningStore(applier.prefs, account)
-            meanings.state = MeaningLearning.undo(meanings.state, account, meaning, choice)
+            val item = InboxItemPayloads.save(action.payload)?.itemId ?: return
+            filing(account).forget(meaning, item, choice)
             return
         }
         val store = InboxLearningStore(applier.prefs, account)
@@ -1329,6 +1344,8 @@ public class InboxStore(
             TripTime.localDate(clock(), zone()),
             InboxLearningStore(applier.prefs, account).state,
             InboxMeaningStore(applier.prefs, account).state,
+            filing(account).rules.map { it.rule },
+            filing(account).chosen,
         ).copy(
             missing = missingLabels(understanding, save.facts),
             contradictions = subjectWords(understanding, save.facts, "contradictions"),
@@ -1363,9 +1380,8 @@ public class InboxStore(
         // "Kept for later" says nothing about where things go.
         if (save == null || choice.kind == "keep" || journal.entry(id)?.learned == true) return
         val meaning = meaningOf(action) ?: return
-        val store = InboxMeaningStore(applier.prefs, account)
         val today = CivilDate.day(TripTime.localDate(clock(), zone())) ?: return
-        store.state = MeaningLearning.record(store.state, account, meaning, choice, today)
+        filing(account).record(meaning, item, choice, today)
         journal.update(id) { it.copy(learned = true) }
     }
 

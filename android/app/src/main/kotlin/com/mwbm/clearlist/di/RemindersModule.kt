@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.data.remindingOnce
 import com.mwbm.clearlist.core.designsystem.component.dateReminderWords
 import com.mwbm.clearlist.core.data.ItemDateReminders
 import android.content.Context
@@ -104,6 +105,8 @@ object RemindersModule {
                             }
                         }
                     if (trees.isEmpty()) flowOf(emptyList()) else combine(trees) { it.toList().flatten() }
+                }.combine(store.visibleItems(scope)) { dated, all ->
+                    dated.remindingOnce(all.values.flatMapTo(HashSet()) { rows -> rows.map { it.id } })
                 }
         }
 

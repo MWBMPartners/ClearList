@@ -59,6 +59,7 @@ internal data class InboxLearnedState(
     val learnedFiling: Boolean? = null,
     val rules: List<DestinationRule> = emptyList(),
     val containers: List<DestinationContainer> = emptyList(),
+    val filing: FilingState = FilingState(),
 )
 
 @HiltViewModel
@@ -74,7 +75,28 @@ internal class InboxLearnedViewModel
         private val mutable = MutableStateFlow(InboxLearnedState())
         val state: StateFlow<InboxLearnedState> = mutable.asStateFlow()
         private var containers: List<DestinationContainer> = emptyList()
+        private var targets: List<DestinationContainer> = emptyList()
         private var saving = false
+
+        private fun filing(): FilingState {
+            val memory = store.filing()
+            return FilingState(
+                memory.learned(store.learnedToday()).map { it to memory.words(it) },
+                memory.rules,
+                containers,
+                targets,
+                !memory.isEmpty,
+            )
+        }
+
+        val filingActions =
+            FilingActions(
+                accept = { store.filing().accept(it).also { publish() } },
+                forget = { store.filing().forgetLearned(it).also { publish() } },
+                remove = { store.filing().remove(it).also { publish() } },
+                write = { words, target -> store.filing().write(words, target).also { publish() } },
+                reset = { store.filing().reset().also { publish() } },
+            )
 
         private fun publish() {
             mutable.value =
@@ -87,6 +109,7 @@ internal class InboxLearnedViewModel
                     learnedFiling = model.learnedFiling,
                     rules = store.learnedRules(),
                     containers = containers,
+                    filing = filing(),
                 )
         }
 
@@ -94,6 +117,7 @@ internal class InboxLearnedViewModel
             if (!v2.isOn) return
             viewModelScope.launch {
                 containers = store.places()
+                targets = store.rulePlaces()
                 publish()
                 model.loadWithLearned()
                 publish()
@@ -133,7 +157,8 @@ internal fun inboxLearnedSections(
     val viewModel = pageViewModel<InboxLearnedViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
-    return inboxLearnedSections(state, { viewModel.setFiling(it, changed) }, viewModel::forget)
+    val learned = inboxLearnedSections(state, { viewModel.setFiling(it, changed) }, viewModel::forget)
+    return if (state.shown) learned + filingSections(state.filing, viewModel.filingActions) else learned
 }
 
 @Composable

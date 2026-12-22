@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ClearList V2 A12, U4: learned rules for things of any kind. New words: OWNER REVIEW. -->
+<resources>
+    <!-- ViewsFilingRules.swift:53 -->
+    <string name="filing_usually">Where Things Usually Go</string>
+    <!-- ViewsFilingRules.swift:36 -->
+    <string name="filing_in_a_row">Chosen for things like it, in a row: %1$s</string>
+    <!-- ViewsFilingRules.swift:42 -->
+    <string name="filing_make_rule">Make It a Rule</string>
+    <!-- ViewsFilingRules.swift:89 -->
+    <string name="filing_your_rules">Your Rules</string>
+    <!-- ViewsFilingRules.swift:61 -->
+    <string name="filing_about">Things about %1$s</string>
+    <!-- ViewsFilingRules.swift:63 -->
+    <string name="filing_written">Written by you</string>
+    <!-- ViewsFilingRules.swift:63 -->
+    <string name="filing_accepted">Accepted by you</string>
+    <!-- ViewsFilingRules.swift:69 -->
+    <string name="filing_remove">Remove</string>
+    <!-- ViewsFilingRules.swift:73 -->
+    <string name="filing_remove_spoken">Remove the rule for %1$s</string>
+    <!-- ViewsFilingRules.swift:77 -->
+    <string name="filing_add">Add a Rule…</string>
+    <!-- ViewsFilingRules.swift:80 -->
+    <string name="filing_reset">Reset Rules and What Was Learned</string>
+    <!-- ViewsFilingRules.swift:83 -->
+    <string name="filing_reset_ask">Reset your rules and what was learned?</string>
+    <!-- ViewsFilingRules.swift:85 -->
+    <string name="filing_reset_confirm">Reset</string>
+    <!-- Android only: the iPhone's sentence names the iPhone. OWNER REVIEW. -->
+    <string name="filing_footer">Kept only on this phone. A rule suggests a list first; you still save it yourself.</string>
+    <!-- ViewsFilingRules.swift:133 -->
+    <string name="filing_things_about">Things About</string>
+    <!-- ViewsFilingRules.swift:135 -->
+    <string name="filing_words_note">One word or a short phrase.</string>
+    <!-- ViewsFilingRules.swift:139 -->
+    <string name="filing_suggest_list">Suggest This List</string>
+    <!-- ViewsFilingRules.swift:154 -->
+    <string name="filing_save">Save</string>
+    <!-- ViewsFilingRules.swift:152 -->
+    <string name="filing_cancel">Cancel</string>
+</resources>

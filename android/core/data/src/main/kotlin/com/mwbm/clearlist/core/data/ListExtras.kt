@@ -1,15 +1,26 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.data.inbox.keptListId
+import com.mwbm.clearlist.core.data.inbox.FilingMemory
+import com.mwbm.clearlist.core.data.inbox.InboxMeaningStore
+import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
+import com.mwbm.clearlist.core.data.inbox.InboxPlaces
+import com.mwbm.clearlist.core.featureslogic.CaptureContext
+import com.mwbm.clearlist.core.featureslogic.CaptureMeaning
+import com.mwbm.clearlist.core.featureslogic.DestinationInput
+import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.KeptItem
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.PurposeItem
 import com.mwbm.clearlist.core.featureslogic.RelatedCluster
+import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import kotlinx.coroutines.flow.first
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 
 // What a list is for, the list suggested for related things kept together, and one thing shown in several lists
@@ -18,18 +29,37 @@ import java.util.UUID
 /** What an item's facts say it is about. */
 private fun factsOf(item: ListItem): ItemFacts? = (ItemFacts.read(item.factsJson) as? ItemFacts.Reading.Facts)?.facts
 
-/** A purpose from what is in the list: the words most items share. Null when nothing is shared. */
-public fun suggestedPurpose(items: List<ListItem>): String? =
-    items
-        .flatMap { factsOf(it)?.concepts.orEmpty().distinct() }
-        .groupingBy { it.lowercase() }
+/** A purpose from what is in the list: the words most items share, at most three. Null when nothing is shared. */
+public fun suggestedPurpose(items: List<ListItem>): String? = purposeFrom(items.map { factsOf(it)?.concepts.orEmpty() })
+
+/** [suggestedPurpose] over each item's own concepts (iOS `ListPurpose.suggestedPurpose`, on ListPurposeSuggestionVectors.json). */
+internal fun purposeFrom(concepts: List<List<String>>): String? =
+    concepts
+        .flatMap { item -> item.distinct().map { it.lowercase() } }
+        .groupingBy { it }
         .eachCount()
         .filter { it.value >= 2 }
         .entries
-        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy(byBytes) { it.key })
         .take(3)
         .joinToString(", ") { it.key }
+        .take(MAX_PURPOSE)
         .ifEmpty { null }
+
+private val byBytes =
+    Comparator<String> { a, b -> java.util.Arrays.compareUnsigned(a.toByteArray(), b.toByteArray()) }
+
+private const val MAX_PURPOSE = 280
+
+/** Every list this account sees, archived ones too. */
+private suspend fun ListStore.everyList(scope: String): List<ClearList> = activeLists(scope).first() + archivedLists(scope).first()
+
+/** Every plain row that shows another item, with the list it is on. */
+internal suspend fun ListStore.placeRows(scope: String): List<Pair<ClearList, ListItem>> {
+    val items = visibleItems(scope).first()
+    if (items.values.none { rows -> rows.any { it.sameItemId != null } }) return emptyList()
+    return everyList(scope).flatMap { list -> items[list.key].orEmpty().filter { it.sameItemId != null }.map { list to it } }
+}
 
 public class ListExtras(
     private val store: ListStore,
@@ -37,10 +67,15 @@ public class ListExtras(
     private val prefs: PreferenceStore,
     private val account: () -> String,
 ) {
-    public fun isKept(list: ClearList): Boolean = list.id == keptListId(account())
+    public fun isKept(list: ClearList): Boolean = isKeptPrivate(list, account())
+
+    /** Whether "What This List Is For" is offered (iOS `ListPurposeSheet.offered`). */
+    public fun offersPurpose(list: ClearList): Boolean =
+        !list.isTemplate && !list.isGroup && !list.isTripNode && !isKept(list) && (!list.isSharedViewer || !list.purpose.isNullOrEmpty())
 
     /** Whether the purpose was accepted from a suggestion rather than written. */
-    public fun purposeWasSuggested(list: ClearList): Boolean = prefs.getString(purposeKey(list.id)) == list.purpose
+    public fun purposeWasSuggested(list: ClearList): Boolean =
+        !list.purpose.isNullOrEmpty() && prefs.getString(purposeKey(list.id)) == list.purpose
 
     public suspend fun setPurpose(
         list: ClearList,
@@ -53,6 +88,157 @@ public class ListExtras(
         repository.editList(list) { it.copy(purpose = clean) }
     }
 
+    // One thing in several lists (iOS `ItemPlaces`, ServicesItemPlaces.swift): it lives in one place, and another list holds a
+    // plain row that points to it.
+
+    /** Where else the item shows, or where its details are kept. */
+    public data class Places(
+        /** The lists with a plain row for this item. */
+        val alsoIn: List<String> = emptyList(),
+        /** For a plain row: the list the item's details are in. */
+        val keptIn: String? = null,
+    )
+
+    public suspend fun places(item: ListItem): Places {
+        val scope = account()
+        val target = item.sameItemId
+        if (target != null) {
+            val items = store.visibleItems(scope).first()
+            val holder = store.everyList(scope).firstOrNull { list -> items[list.key].orEmpty().any { it.id == target } }
+            return Places(keptIn = holder?.name)
+        }
+        return Places(alsoIn = store.placeRows(scope).filter { it.second.sameItemId == item.id }.map { it.first.name }.sorted())
+    }
+
+    /** The lists [item], on [from], can also be shown in or moved to: ordinary lists and projects, most recently used first. */
+    public suspend fun targets(
+        from: ClearList,
+        item: ListItem,
+    ): List<ClearList> {
+        val scope = account()
+        val holding = store.placeRows(scope).filter { it.second.sameItemId == item.id }.map { it.first.id }.toSet()
+        return store
+            .activeLists(scope)
+            .first()
+            .filter {
+                it.id != from.id && it.id !in holding && !it.isGroup && !it.isItinerary && !it.isTripNode && !it.isTemplate &&
+                    !it.isArchived && !isKept(it) && repository.mayAdd(it)
+            }.sortedByDescending { it.updatedAt }
+    }
+
+    /**
+     * Shows [item] in [target] too. A shared list gets only the parts in [keep], and never the notes, the photo, the price or
+     * where a photo was taken. Null when it can't be added there.
+     */
+    public suspend fun showIn(
+        item: ListItem,
+        target: ClearList,
+        keep: Set<String> = emptySet(),
+    ): ListItem? {
+        if (item.sameItemId != null || !repository.mayAdd(target)) return null
+        val facts = if (target.isSharedRemotely) factsOf(item)?.sharedCopy(keep)?.takeUnless { it.isEmpty } else null
+        val row = ListItem(id = UUID.randomUUID(), name = item.name, emoji = item.emoji, sameItemId = item.id, factsJson = facts?.stored)
+        return repository
+            .addItems(target) { _, existing -> listOf(row.copy(sortOrder = next(existing))) }
+            .firstOrNull()
+    }
+
+    /** What to say after removing [item] from its list, when it is still somewhere else: those lists' names. */
+    public suspend fun stillIn(item: ListItem): List<String> = places(item).let { it.keptIn?.let(::listOf) ?: it.alsoIn }
+
+    // Moving out of "Kept for later"
+
+    public data class Move(
+        val item: ListItem,
+        val from: ClearList,
+        val to: ClearList,
+        /** In a shared list: the copy that was made. The original stays until Undo can no longer be asked for. */
+        val copy: ListItem? = null,
+    )
+
+    /** A private list takes the item itself; a shared one a copy of the name and the parts in [keep]. */
+    public suspend fun move(
+        item: ListItem,
+        from: ClearList,
+        to: ClearList,
+        keep: Set<String> = emptySet(),
+    ): Move? {
+        if (from.id == to.id || !repository.mayAdd(to)) return null
+        if (to.isSharedRemotely) return showIn(item, to, keep)?.let { Move(item, from, to, it) }
+        // The same item under the same id: it changes list, with its photo and its places.
+        val added = repository.addItems(to, announce = false) { _, existing -> listOf(item.copy(sortOrder = next(existing))) }
+        return Move(item, from, to).takeIf { added.isNotEmpty() }
+    }
+
+    public suspend fun undo(move: Move) {
+        val copy = move.copy
+        if (copy != null) {
+            repository.deleteItem(move.to, copy.id)
+        } else {
+            repository.addItems(move.from, announce = false) { _, _ -> listOf(move.item) }
+        }
+    }
+
+    private fun next(items: List<ListItem>): Int = (items.maxOfOrNull { it.sortOrder } ?: -1) + 1
+
+    /** For each thing kept, where it most likely goes: only what the filing rules would preselect. Nothing is moved. */
+    public suspend fun best(kept: ClearList): Map<UUID, ClearList> {
+        if (!isKept(kept)) return emptyMap()
+        val scope = account()
+        val lists = store.activeLists(scope).first()
+        val items = store.visibleItems(scope).first()
+        val memory = FilingMemory(prefs, scope)
+        val places = InboxPlaces(lists, scope, repository::mayAdd)
+        val containers =
+            DestinationSuggest.eligible(places.containers).filter {
+                (it.kind == "list" || it.kind == "project") && it.id != kept.id.toString()
+            }
+        val profiles = profiles(lists.filter { list -> containers.any { it.id == list.id.toString() } }, items, memory.chosen)
+        val learned = InboxMeaningStore(prefs, scope).state
+        val rules = memory.rules.map { it.rule }
+        val today = TripTime.localDate(Instant.now(), ZoneId.systemDefault())
+        return items[kept.key]
+            .orEmpty()
+            .filter { !it.isChecked }
+            .mapNotNull { item ->
+                val result =
+                    DestinationSuggest.suggest(
+                        DestinationInput(
+                            type = "notSure",
+                            title = item.name,
+                            containers = containers,
+                            today = today,
+                            capture =
+                                CaptureContext(
+                                    meaning = CaptureMeaning.of(factsOf(item) ?: ItemFacts(), item.name),
+                                    rules = rules,
+                                    profiles = profiles,
+                                    account = scope,
+                                    learned = learned,
+                                ),
+                        ),
+                    )
+                val id = result.suggestions.firstOrNull()?.id.takeIf { result.preselect }
+                lists.firstOrNull { it.id.toString() == id }?.let { item.id to it }
+            }.toMap()
+    }
+
+    private fun profiles(
+        lists: List<ClearList>,
+        items: Map<ListKey, List<ListItem>>,
+        chosen: Set<String>,
+    ) = lists.map { list ->
+        ListPurpose.profile(
+            list.id.toString(),
+            list.name,
+            list.purpose,
+            items[list.key].orEmpty().sortedByDescending { it.createdAt }.map { item ->
+                val facts = factsOf(item)
+                PurposeItem(item.name, facts?.type, facts?.concepts.orEmpty(), chosen = item.id.toString() in chosen)
+            },
+        )
+    }
+
     // A list suggested for what is kept
 
     public data class Cluster(
@@ -62,23 +248,18 @@ public class ListExtras(
         val items: List<ListItem>,
     )
 
+    public data class Made(
+        val list: ClearList,
+        val moves: List<Move>,
+    )
+
     public suspend fun cluster(kept: ClearList): Cluster? {
         if (!isKept(kept)) return null
         val scope = account()
         val items = store.visibleItems(scope).first()
-        val own = items[kept.key].orEmpty()
-        val profiles =
-            store.activeLists(scope).first().filter { it.id != kept.id }.map { list ->
-                ListPurpose.profile(
-                    list.id.toString(),
-                    list.name,
-                    list.purpose,
-                    items[list.key].orEmpty().map { item ->
-                        val facts = factsOf(item)
-                        PurposeItem(item.name, facts?.type, facts?.concepts.orEmpty())
-                    },
-                )
-            }
+        val own = items[kept.key].orEmpty().filter { !it.isChecked }
+        val memory = FilingMemory(prefs, scope)
+        val profiles = profiles(store.activeLists(scope).first().filter { it.id != kept.id }, items, memory.chosen)
         val found =
             RelatedCluster.find(
                 own.map {
@@ -86,101 +267,31 @@ public class ListExtras(
                     KeptItem(it.id.toString(), it.name, facts?.type, facts?.concepts.orEmpty(), confirmed = true)
                 },
                 profiles,
-                dismissed(),
+                memory.refused,
             ) ?: return null
         val byId = own.associateBy { it.id.toString() }
         return Cluster(found.key, found.shared, found.items.mapNotNull(byId::get))
     }
 
-    private fun dismissed(): List<String> = prefs.getString(DISMISSED)?.split('\n').orEmpty()
+    public fun dismiss(cluster: Cluster): Unit = FilingMemory(prefs, account()).refuse(cluster.key)
 
-    public fun dismiss(cluster: Cluster): Unit = prefs.putString(DISMISSED, (dismissed() + cluster.key).takeLast(100).joinToString("\n"))
-
-    /** The new list with the cluster's things moved into it; [undoList] takes it back. */
+    /** The new list, with the cluster's things moved into it; [undoList] takes it back. */
     public suspend fun makeList(
         kept: ClearList,
         cluster: Cluster,
-    ): ClearList {
+    ): Made {
         val made =
             repository.createList(
                 ClearList(name = cluster.shared.replaceFirstChar { it.uppercase() }, emoji = "📌"),
             )
-        move(kept, made, cluster.items)
-        return made
+        return Made(made, cluster.items.mapNotNull { move(it, kept, made) })
     }
 
-    public suspend fun undoList(
-        kept: ClearList,
-        made: ClearList,
-    ) {
-        move(made, kept, store.visibleItems(account()).first()[made.key].orEmpty())
-        repository.deleteList(made)
-    }
-
-    private suspend fun move(
-        from: ClearList,
-        to: ClearList,
-        items: List<ListItem>,
-    ) {
-        repository.addItems(to, announce = false) { _, _ -> items }
-        items.forEach { repository.deleteItem(from, it.id) }
-    }
-
-    // One thing in several lists: it lives in one private place, and another list holds a plain row that points to it.
-
-    /** Where else the item shows, or where its details are kept. */
-    public data class Places(
-        /** The lists with a plain row for this item. */
-        val alsoIn: List<String> = emptyList(),
-        /** For a plain row: the list the item's details are in. */
-        val keptIn: String? = null,
-        /** The lists it can still be shown in. */
-        val others: List<ClearList> = emptyList(),
-    )
-
-    /** "plain row id" to "canonical item id", on this device. */
-    private fun links(): Map<String, String> =
-        prefs.getString(linksKey())?.split('\n')?.mapNotNull { line ->
-            line.split('=').takeIf { it.size == 2 }?.let { it[0] to it[1] }
-        }.orEmpty().toMap()
-
-    public suspend fun places(
-        list: ClearList,
-        item: ListItem,
-    ): Places {
-        val scope = account()
-        val lists = store.activeLists(scope).first()
-        val items = store.visibleItems(scope).first()
-
-        fun holder(id: String): ClearList? = lists.firstOrNull { l -> items[l.key].orEmpty().any { it.id.toString() == id } }
-        val links = links()
-        val canonical = links[item.id.toString()]
-        if (canonical != null) return Places(keptIn = holder(canonical)?.name)
-        val rows = links.filterValues { it == item.id.toString() }.keys.mapNotNull(::holder)
-        val others =
-            lists.filter {
-                it.id != list.id && it !in rows && !it.isGroup && !it.isItinerary && !it.isTemplate && !it.isSharedViewer && !isKept(it)
-            }
-        return Places(alsoIn = rows.map { it.name }, others = others)
-    }
-
-    /** A plain row in [target]: the name and nothing that could be counted twice or shared without being seen. */
-    public suspend fun showIn(
-        item: ListItem,
-        target: ClearList,
-    ) {
-        val row = ListItem(id = UUID.randomUUID(), name = item.name, emoji = item.emoji)
-        repository.addItems(target) { _, existing -> listOf(row.copy(sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1)) }
-        val all = links() + (row.id.toString() to item.id.toString())
-        prefs.putString(linksKey(), all.entries.joinToString("\n") { "${it.key}=${it.value}" })
+    public suspend fun undoList(made: Made) {
+        made.moves.forEach { undo(it) }
+        // Anything added to it since stays, and so does the list.
+        if (store.items(made.list.key).isEmpty()) repository.deleteList(made.list)
     }
 
     private fun purposeKey(list: UUID) = "clearlist.purpose.suggested.$list"
-
-    private fun linksKey() = "clearlist.itemPlaces.${account()}"
-
-    private companion object {
-        const val DISMISSED = "clearlist.cluster.dismissed"
-        const val MAX_PURPOSE = 280
-    }
 }
