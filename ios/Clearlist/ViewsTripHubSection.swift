@@ -1,0 +1,419 @@
+//
+//  ViewsTripHubSection.swift
+//  Clearlist
+//
+//  The trip hub (ClearList V2 P7-1, API_CONTRACT §18.5), shown only with the V2 shell on, at the top of the trip's own
+//  screen (its overview, or its agenda when it has no stops): the next step, travellers and budget, overlaps, bookings
+//  with their cancel-by dates, packing, where to stay and copying a finished trip. What it says is `TripHub`'s. A part
+//  with nothing to say is left out. Words are OWNER REVIEW.
+//
+//  Identifiers: `trip-hub`, `trip-hub-next`, `trip-hub-facts`, `trip-hub-edit-facts`, `trip-hub-overlap`,
+//  `trip-hub-booking-<name>`, `trip-hub-packing-<name>`, `trip-hub-add-packing`, `trip-hub-list-<name>`, `trip-hub-stay`,
+//  `trip-hub-copy`; in the facts sheet `trip-travellers`, `trip-budget`, `trip-budget-currency`, `trip-facts-save`.
+//
+
+import SwiftData
+import SwiftUI
+
+struct TripHubSection: View {
+    /// The screen's node: the hub shows only on the trip itself.
+    let node: ClearList
+    let lists: [ClearList]
+    let access: TripAccess
+    let actions: TripNodeActions
+
+    @AppStorage(V2Flags.shellKey) private var v2Stored = false
+
+    var body: some View {
+        if V2Flags.isShellOn(stored: v2Stored), node.parentListID == nil, node.isItinerary {
+            TripHubCards(root: node, lists: lists, access: access, actions: actions)
+        }
+    }
+}
+
+private enum TripHubSheet: String, Identifiable {
+    case facts, stay, copy
+    var id: String { rawValue }
+}
+
+private struct TripHubCards: View {
+    let root: ClearList
+    let lists: [ClearList]
+    let access: TripAccess
+    let actions: TripNodeActions
+
+    @Environment(\.modelContext) private var modelContext
+    /// Only so the budget follows a personal bill as it changes.
+    @Query private var localBills: [Bill]
+    @State private var sheet: TripHubSheet?
+    @State private var detailItem: ListItem?
+    @State private var errorText: String?
+
+    private var accent: Color { Theme.current.listBaseColor(root.accentColorHex) }
+
+    private var bills: [BillSnapshot] {
+        TripBills.scope(of: root, in: lists).flatMap { BillStores.store(for: $0, context: modelContext).bills(listID: $0.id) }
+    }
+
+    var body: some View {
+        let now = Date()
+        let input = TripHubFacts.input(root, in: lists, bills: bills, now: now)
+        let hub = TripHub.make(input)
+        let bookings = TripHubText.bookings(input.plans ?? [])
+        VStack(alignment: .leading, spacing: 10) {
+            if let errorText {
+                Text(errorText).appFont(size: 13).foregroundStyle(Color.warningText)
+            }
+            nextStep(hub, input: input)
+            facts(hub)
+            overlaps(hub)
+            bookingList(bookings, hub: hub, now: input.now)
+            packing()
+            planning(hub, days: TripTree.tripDays(rootID: root.id, in: lists))
+        }
+        .padding(.bottom, 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("trip-hub")
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .facts: TripFactsSheet(root: root)
+            case .stay: StaySheet(rootID: root.id, canEdit: access.canEdit)
+            case .copy: TripCopySheet(rootID: root.id)
+            }
+        }
+        .sheet(item: $detailItem) { item in
+            ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit)
+        }
+    }
+
+    // MARK: Parts
+
+    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            StyleSectionTitle(title: title)
+            content()
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .styledCard()
+    }
+
+    private func line(_ text: String, secondary: Bool = true) -> some View {
+        let theme = Theme.current
+        return Text(text)
+            .appFont(size: secondary ? 13 : 16)
+            .foregroundStyle(secondary ? theme.textSecondary : theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func actionLabel(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .appFont(size: 15, weight: .semibold)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+    }
+
+    private func item(_ id: String?) -> ListItem? {
+        guard let id else { return nil }
+        return TripTree.tree(rootID: root.id, in: lists).lazy.flatMap(TripPlanEdits.plans(of:))
+            .first { TripHubFacts.id($0.id) == id }
+    }
+
+    // MARK: Next step
+
+    @ViewBuilder private func nextStep(_ hub: TripHubResult, input: TripHubInput) -> some View {
+        if let next = hub.next {
+            let step = TripHubText.step(next, planName: input.plans?.first { $0.id == next.planID }?.name,
+                                        clash: hub.overlaps.first, missing: hub.bookings.first { $0.planID == next.planID }?.missing ?? [])
+            card("Next step") {
+                Button { take(next) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        line(step.title, secondary: false).fontWeight(.semibold)
+                        line(step.detail)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canTake(next))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("trip-hub-next")
+            }
+        }
+    }
+
+    private func canTake(_ step: TripHubStep) -> Bool {
+        switch step.kind {
+        case "copyTrip": true
+        case "addDates": access.canEdit
+        case "addPlan": false
+        case "pack": !TripHubFacts.packingLists(root, in: lists).isEmpty
+        default: step.planID != nil
+        }
+    }
+
+    private func take(_ step: TripHubStep) {
+        switch step.kind {
+        case "copyTrip": sheet = .copy
+        case "addDates": actions.editStop(root)
+        case "pack": detailItem = TripHubFacts.packingLists(root, in: lists).flatMap(TripPlanEdits.plans(of:)).first { $0.isOpen }
+        default: detailItem = item(step.planID)
+        }
+    }
+
+    // MARK: Travellers and budget
+
+    @ViewBuilder private func facts(_ hub: TripHubResult) -> some View {
+        let travellers = root.tripTravellers
+        if travellers != nil || !hub.spending.isEmpty || access.canEdit {
+            card("Travellers and budget") {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let travellers { line(TripHubText.travellers(travellers), secondary: false) }
+                    ForEach(hub.spending, id: \.currency) { spending in
+                        ForEach(TripHubText.spending(spending), id: \.self) { text in
+                            Text(text)
+                                .appFont(size: 13, weight: spending.over ? .semibold : .regular)
+                                .foregroundStyle(spending.over ? Color.warningText : Theme.current.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if let note = TripHubText.unknownAmounts(hub.unknownAmounts), !hub.spending.isEmpty { line(note) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("trip-hub-facts")
+                if access.canEdit {
+                    Button { sheet = .facts } label: {
+                        actionLabel(travellers == nil && root.tripBudget == nil ? "Add Travellers and Budget" : "Edit Travellers and Budget",
+                                    symbol: "person.2")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.current.accent)
+                    .accessibilityIdentifier("trip-hub-edit-facts")
+                }
+            }
+        }
+    }
+
+    // MARK: Overlaps
+
+    @ViewBuilder private func overlaps(_ hub: TripHubResult) -> some View {
+        if !hub.overlaps.isEmpty {
+            card("Overlapping plans") {
+                ForEach(hub.overlaps, id: \.planID) { clash in
+                    Button { detailItem = item(clash.planID) } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                line("\(clash.planName) and \(clash.otherName)", secondary: false)
+                                line(TripHubText.day(clash.day))
+                            }
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.warningText)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Overlap on \(TripHubText.day(clash.day)): \(clash.planName) and \(clash.otherName)")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("trip-hub-overlap")
+                }
+                if hub.moreOverlaps > 0 { line("And \(hub.moreOverlaps) more") }
+            }
+        }
+    }
+
+    // MARK: Bookings
+
+    @ViewBuilder private func bookingList(_ bookings: [TripHubText.Booking], hub: TripHubResult, now: Int) -> some View {
+        if !bookings.isEmpty {
+            card("Bookings") {
+                ForEach(bookings) { booking in
+                    let missing = TripHubText.missing(hub.bookings.first { $0.planID == booking.id }?.missing ?? [])
+                    let cancelBy = booking.cancelled ? nil : TripHubText.cancelBy(booking.cancelBy, now: now)
+                    let notes = [booking.cancelled ? "Cancelled" : nil, booking.day.map { TripHubText.day($0) }, cancelBy, missing]
+                        .compactMap { $0 }
+                    Button { detailItem = item(booking.id) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            line(booking.name, secondary: false).strikethrough(booking.cancelled)
+                            ForEach(notes, id: \.self) { line($0) }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(([booking.name] + notes).joined(separator: ", "))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("trip-hub-booking-\(booking.name)")
+                }
+            }
+        }
+    }
+
+    // MARK: Packing and other lists
+
+    @ViewBuilder private func packing() -> some View {
+        let checklists = TripTree.tree(rootID: root.id, in: lists).filter { TripHubFacts.isChecklist($0, of: root) }
+        let packingIDs = Set(TripHubFacts.packingLists(root, in: lists).map(\.id))
+        let canAdd = packingIDs.isEmpty && access.canShape && root.listType != .packing && TripTree.canAddChild(to: root, in: lists)
+        if !checklists.isEmpty || canAdd {
+            card("Packing and lists") {
+                if let progress = TripHubFacts.packing(root, in: lists) {
+                    line(TripHubText.packing(progress))
+                    if progress.total > 0 {
+                        ProgressView(value: Double(progress.total - progress.left), total: Double(progress.total))
+                            .tint(accent)
+                            .accessibilityHidden(true)
+                    }
+                }
+                ForEach(checklists, id: \.id) { list in
+                    NavigationLink {
+                        ListDetailView(list: list)
+                    } label: {
+                        actionLabel("\(list.emoji) \(list.name)", symbol: "list.bullet")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("trip-hub-\(packingIDs.contains(list.id) ? "packing" : "list")-\(list.name)")
+                }
+                if canAdd {
+                    if root.isSharedRemotely { line(TripHubText.sharedNote) }
+                    Button { addPacking() } label: { actionLabel("Add Packing List", symbol: "plus.circle") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.current.accent)
+                        .accessibilityIdentifier("trip-hub-add-packing")
+                }
+            }
+        }
+    }
+
+    private func addPacking() {
+        errorText = nil
+        do {
+            if try TripPacking.addList(to: root, in: lists, context: modelContext) == nil {
+                errorText = "Couldn't add a packing list to this trip."
+            }
+        } catch {
+            errorText = "Couldn't save the packing list."
+        }
+    }
+
+    // MARK: Where to stay, and copying
+
+    @ViewBuilder private func planning(_ hub: TripHubResult, days: [String]) -> some View {
+        let stay = hub.phase != "over" && days.count >= 2 && (access.canEdit || StayDrafts.read(root) != StayDraft.Reading.none)
+        if stay || hub.phase == "over" {
+            card("Planning") {
+                if stay {
+                    Button { sheet = .stay } label: { actionLabel("Where to Stay", symbol: "bed.double") }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("trip-hub-stay")
+                }
+                if hub.phase == "over" {
+                    Button { sheet = .copy } label: { actionLabel("Copy This Trip", symbol: "doc.on.doc") }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("trip-hub-copy")
+                }
+            }
+            .foregroundStyle(Theme.current.accent)
+        }
+    }
+}
+
+// MARK: - Travellers and budget
+
+private struct TripFactsSheet: View {
+    let root: ClearList
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @State private var travellers = ""
+    @State private var budget = ""
+    @State private var currency = CurrencyFormat.currencyCode
+    @State private var errorText: String?
+    @State private var loaded = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Group {
+                    if root.isSharedRemotely {
+                        Section { Text(TripHubText.sharedNote).appFont(size: 13) }
+                    }
+                    Section {
+                        TextField("Number of people", text: $travellers)
+                            #if canImport(UIKit)
+                            .keyboardType(.numberPad)
+                            #endif
+                            .accessibilityLabel("Number of people travelling")
+                            .accessibilityIdentifier("trip-travellers")
+                    } header: {
+                        Text("Travellers")
+                    } footer: {
+                        Text("Count everyone going, whether or not they use ClearList.")
+                    }
+                    Section("Budget") {
+                        TextField("No budget", text: $budget)
+                            #if canImport(UIKit)
+                            .keyboardType(.decimalPad)
+                            #endif
+                            .accessibilityLabel("Budget amount")
+                            .accessibilityIdentifier("trip-budget")
+                        NavigationLink {
+                            CurrencyPickerView(selection: $currency)
+                        } label: {
+                            LabeledContent("Currency", value: CurrencyCatalog.summary(for: currency))
+                        }
+                        .accessibilityIdentifier("trip-budget-currency")
+                    }
+                    if let errorText {
+                        Section { Text(errorText).foregroundStyle(Color.warningText) }
+                    }
+                }
+                .styledRow()
+            }
+            .styledList()
+            .navigationTitle("Travellers and Budget")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }.accessibilityIdentifier("trip-facts-save")
+                }
+            }
+        }
+        .appStyled()
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            travellers = root.tripTravellers.map(String.init) ?? ""
+            if let money = root.tripBudget, let minor = money.minor, let code = money.currency {
+                currency = code
+                budget = MinorUnits.plain(minor, code: code)
+            }
+        }
+    }
+
+    private func save() {
+        guard let people = TripHubText.typedTravellers(travellers) else { errorText = "Enter a number from 1 to 99."; return }
+        guard let money = TripHubText.typedBudget(budget, currency: currency) else { errorText = "Enter an amount above zero."; return }
+        // The budget first: nothing may be changed when it is refused.
+        if money != root.tripBudget {
+            root.tripBudget = money
+            // Out of bounds is refused: say so rather than keep quiet.
+            guard root.tripBudget == money else { errorText = "That amount is too large."; return }
+        }
+        if people != root.tripTravellers { root.tripTravellers = people }
+        root.markAsUpdated()
+        do {
+            try modelContext.save()
+            dismiss()
+        } catch {
+            modelContext.rollback()
+            errorText = "Couldn't save."
+        }
+    }
+}

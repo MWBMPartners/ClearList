@@ -130,6 +130,8 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:23 (M5): a seeded trip for XCUITest.
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedTripHub" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedTripOver" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:206 (AI trips I2): a seeded trip whose stops hold AI suggestions, for XCUITest; Android seeds the state in-process.
             "clearlist.uiTestSeedTripAI" to "iOS UI-test launch flag",
             // UtilitiesUITestSeeds.swift (M9b T7a): the seeded trip's stop in a far-away zone (or with none), for the iOS zone-note
