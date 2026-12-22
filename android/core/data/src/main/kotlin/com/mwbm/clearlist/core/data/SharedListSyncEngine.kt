@@ -429,6 +429,13 @@ public class SharedListSyncEngine(
      */
     public suspend fun removeDeletedAccountData(scope: String) {
         if (scope != accountScope || scope == ClearList.GUEST_SCOPE) throw CancellationException("Not the configured account")
+        // The account's lists that stay on the phone: their view choices and date reminders go with the account. The shared
+        // copies' go as each is deleted.
+        for (list in store.allLists()) {
+            if (!list.isSharedRemotely && list.backupAccountScope == scope) {
+                forgetListData(prefs, list.id, store.items(list.id, scope).map { it.id })
+            }
+        }
         for (list in store.sharedLists(scope)) {
             if (list.sharedAccountScope == scope) {
                 forgetList(list.id)

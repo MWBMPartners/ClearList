@@ -147,6 +147,9 @@ class AccountTransitionTest {
             SharedPullCursor(prefs, "user-a").advance(listA.id, Instant.parse("2026-10-27T12:00:00Z"))
             prefs.putString(PersonalBackup.ledgerKey("user-a"), "{}")
             prefs.putString("clearlist.backup.user-b.fingerprints", "{}")
+            // Kept beside the account's lists (one stays on the phone), and beside someone else's.
+            val viewKeys = listOf(listA.id, personal.id, listB.id).map { "clearlist.listDetails.$it" }
+            viewKeys.forEach { prefs.putString(it, "{}") }
 
             engine.removeDeletedAccountData("user-a")
             runCurrent()
@@ -158,6 +161,8 @@ class AccountTransitionTest {
             assertTrue(prefs.keys("clearlist.sharedSync.user-a.").isEmpty())
             assertTrue(prefs.keys("clearlist.backup.user-a.").isEmpty())
             assertNotNull(prefs.getString("clearlist.backup.user-b.fingerprints"))
+            // The in-memory store has no hook on deletion, as the Room stores do: the list that stays is the engine's to forget.
+            assertEquals(listOf(true, false, true), viewKeys.map { prefs.getString(it) != null })
             assertTrue(engine.pendingUpserts.isEmpty())
         }
 

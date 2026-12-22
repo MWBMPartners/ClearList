@@ -254,6 +254,8 @@ final class InboxStore {
         InboxChoiceJournal.removeAll(scope: scope, defaults: applier.defaults)
         InboxLearningStore.removeAll(scope: scope, defaults: applier.defaults)
         InboxBookingAnswers.removeAll(scope: scope, defaults: applier.defaults)
+        InboxDetailJournal.removeAll(scope: scope, defaults: applier.defaults)
+        CaptureLocationStore.forget(scope: scope, defaults: applier.defaults)
         try? outbox()?.removeAccountData(scope: scope)
         if let keys {
             keys.keychain.delete(scope: scope)

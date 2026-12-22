@@ -803,6 +803,10 @@ private func holdsNothing(_ value: Any?) -> Bool {
             let a = phone.user
             let teamID = phone.sharedCopy("Team shop", items: ["Milk"]).id
             let groceriesID = phone.personal("Groceries", backup: a, items: ["Eggs"]).id
+            let someoneElses = UUID()
+            let viewKeys = [teamID, groceriesID, someoneElses].map(ListDetailChoice.key)
+            for key in viewKeys { UserDefaults.standard.set(Data("x".utf8), forKey: key) }
+            defer { for key in viewKeys { UserDefaults.standard.removeObject(forKey: key) } }
             try await phone.start()
             #expect(phone.manager.isAuthenticated && phone.manager.accountScope == a && !phone.manager.hasPendingAccountDeletion)
 
@@ -853,6 +857,8 @@ private func holdsNothing(_ value: Any?) -> Bool {
             let lists = try ModelContext(phone.container).fetch(FetchDescriptor<ClearList>())
             #expect(lists.map(\.id) == [groceriesID] && !lists.contains { $0.id == teamID })
             #expect(try phone.itemNames() == ["Eggs"])
+            // What was kept beside the account's lists went with it, the list that stays included.
+            #expect(viewKeys.map { UserDefaults.standard.object(forKey: $0) != nil } == [false, false, true])
 
             // And after the next launch: signed out, nothing pending, nothing sent.
             try await phone.relaunch(online: true)

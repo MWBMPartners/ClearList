@@ -33,6 +33,7 @@ import java.util.UUID
  */
 public class RoomListStore(
     private val db: ClearlistDatabase,
+    private val listRemoved: ListRemoved = { _, _ -> },
 ) : ListStore {
     private val listDao = db.clearListDao()
     private val itemDao = db.listItemDao()
@@ -200,7 +201,7 @@ public class RoomListStore(
         }
 
         override suspend fun deleteList() {
-            listDao.delete(scope, key.id)
+            db.deleteList(scope, key.id, listRemoved)
         }
     }
 }

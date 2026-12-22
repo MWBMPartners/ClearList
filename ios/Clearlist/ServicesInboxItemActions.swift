@@ -235,6 +235,12 @@ struct InboxDetailJournal {
         else if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
     }
 
+    static func removeAll(scope: String, defaults: UserDefaults) {
+        let journal = InboxDetailJournal(defaults: defaults, scope: scope)
+        defaults.removeObject(forKey: journal.key)
+        defaults.removeObject(forKey: journal.seenKey)
+    }
+
     func entry(for action: UUID) -> Entry? { load()[action.uuidString.lowercased()] }
 
     func set(_ entry: Entry?, for action: UUID) {

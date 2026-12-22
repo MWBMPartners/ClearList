@@ -29,8 +29,15 @@ public class CaptureLocationStore(
 
     private val key = KEY_PREFIX + account
 
-    private fun load(): List<Record> =
-        prefs.getString(key)?.let { runCatching { JSON.decodeFromString(SERIALIZER, it) }.getOrNull() }.orEmpty()
+    /** Never one older than [KEPT_DAYS], whether or not another photo has been taken since. */
+    private fun load(now: Instant = Instant.now()): List<Record> {
+        val oldest = now.epochSecond - KEPT_DAYS * 86_400L
+        return prefs
+            .getString(key)
+            ?.let { runCatching { JSON.decodeFromString(SERIALIZER, it) }.getOrNull() }
+            .orEmpty()
+            .filter { it.takenAt > oldest }
+    }
 
     private fun save(records: List<Record>) {
         if (records.isEmpty()) prefs.remove(key) else prefs.putString(key, JSON.encodeToString(SERIALIZER, records))
@@ -40,25 +47,34 @@ public class CaptureLocationStore(
         record: Record,
         now: Instant = Instant.now(),
     ) {
-        val oldest = now.epochSecond - KEPT_DAYS * 86_400L
         val trimmed = record.copy(lines = record.lines.take(MAX_LINES).map { it.take(MAX_LINE) })
-        val kept = load().filter { it.captureId != record.captureId && it.takenAt > oldest }
+        val kept = load(now).filter { it.captureId != record.captureId }
         save((kept + trimmed).takeLast(LIMIT))
     }
 
-    public fun record(capture: String): Record? = load().firstOrNull { it.captureId.equals(capture, ignoreCase = true) }
+    public fun record(
+        capture: String,
+        now: Instant = Instant.now(),
+    ): Record? = load(now).firstOrNull { it.captureId.equals(capture, ignoreCase = true) }
 
-    public fun forItem(item: UUID): Record? = load().firstOrNull { it.itemId == item.toString() }
+    public fun forItem(
+        item: UUID,
+        now: Instant = Instant.now(),
+    ): Record? = load(now).firstOrNull { it.itemId == item.toString() }
 
     public fun link(
         capture: String,
         item: UUID,
+        now: Instant = Instant.now(),
     ) {
-        save(load().map { if (it.captureId.equals(capture, ignoreCase = true)) it.copy(itemId = item.toString()) else it })
+        save(load(now).map { if (it.captureId.equals(capture, ignoreCase = true)) it.copy(itemId = item.toString()) else it })
     }
 
-    public fun remove(capture: String) {
-        save(load().filterNot { it.captureId.equals(capture, ignoreCase = true) })
+    public fun remove(
+        capture: String,
+        now: Instant = Instant.now(),
+    ) {
+        save(load(now).filterNot { it.captureId.equals(capture, ignoreCase = true) })
     }
 
     public companion object {
@@ -79,6 +95,17 @@ public class CaptureLocationStore(
             on: Boolean,
         ) {
             if (on) prefs.putString(SETTING, "1") else prefs.remove(SETTING)
+        }
+
+        /** At launch: the old ones go from every account's store. */
+        public fun prune(
+            prefs: PreferenceStore,
+            now: Instant = Instant.now(),
+        ) {
+            for (key in prefs.keys(KEY_PREFIX)) {
+                val store = CaptureLocationStore(prefs, key.removePrefix(KEY_PREFIX))
+                store.save(store.load(now))
+            }
         }
 
         public fun forget(

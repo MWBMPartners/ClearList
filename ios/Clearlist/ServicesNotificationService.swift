@@ -24,10 +24,13 @@ protocol NotificationScheduling: Sendable {
     func schedule(_ request: UNNotificationRequest)
     func add(_ request: UNNotificationRequest) async throws
     func pendingNotificationRequests() async -> [UNNotificationRequest]
+    func deliveredIdentifiers() async -> [String]
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String])
 }
 
 extension UNUserNotificationCenter: NotificationScheduling {
     func schedule(_ request: UNNotificationRequest) { add(request, withCompletionHandler: nil) }
+    func deliveredIdentifiers() async -> [String] { await deliveredNotifications().map(\.request.identifier) }
 }
 
 @MainActor
@@ -163,6 +166,22 @@ final class NotificationService {
         }
         dueRefresh = task
         await task.value
+    }
+
+    /// Every item reminder, pending or delivered, goes; then those of the lists the new account sees are armed again.
+    @discardableResult
+    func accountSwitched(in context: ModelContext?, now: Date = Date()) -> Task<Void, Never> {
+        let previous = dueRefresh
+        let task = Task {
+            await previous?.value
+            let pending = await center.pendingNotificationRequests().map(\.identifier)
+            center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.hasPrefix(Self.duePrefix) })
+            let delivered = await center.deliveredIdentifiers()
+            center.removeDeliveredNotifications(withIdentifiers: delivered.filter { $0.hasPrefix(Self.duePrefix) })
+            if let context { await sweepDueReminders(in: context, now: now) }
+        }
+        dueRefresh = task
+        return task
     }
 
     private func sweepDueReminders(in context: ModelContext, now: Date) async {

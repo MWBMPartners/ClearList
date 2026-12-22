@@ -107,6 +107,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Duration
+import com.mwbm.clearlist.feature.groups.ShareChoice
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -176,9 +177,67 @@ public class ShareListActions(
  * with a grabber. Signed out, "Sign In" opens the sign-in sheet, which comes back to this list once signed in. Done, a
  * drag, the dim or Back close it ([onDismiss], once it has slid away); Stop Sharing closes it too and the list stays
  * open (under its new id); leaving the list, or the list going any other way, closes it and its screen ([onLeave]).
+ * A list in a group this person owns asks first which to share ([ShareEntrySheet]).
  */
 @Composable
 public fun ShareListSheet(
+    viewModel: ShareListViewModel,
+    onDismiss: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    val entry by viewModel.entry.collectAsStateWithLifecycle()
+    ShareEntrySheet(entry, onDismiss) { group ->
+        ListShareSheet(if (group == null) viewModel else shareListViewModel(group), onDismiss, onLeave)
+    }
+}
+
+/**
+ * The choice of [entry] (iOS `ShareEntrySheet`), then [sheet] for the group's id, or for the list itself (null); [sheet]
+ * straight away when there is nothing to choose. Cancel, a drag, the dim or Back close it ([onDismiss]).
+ */
+@Composable
+internal fun ShareEntrySheet(
+    entry: ShareEntry?,
+    onDismiss: () -> Unit,
+    sheet: @Composable (UUID?) -> Unit,
+) {
+    // The answer: the group (true) or this list only (false); null until asked.
+    var pickedGroup by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val choice = entry?.choice
+    when {
+        entry == null -> Unit
+        choice == null || pickedGroup == false -> sheet(null)
+        pickedGroup == true -> sheet(choice.groupId)
+        else -> {
+            val detents = rememberClearlistSheetState(DETENTS, SheetDetent.Medium)
+            val scope = rememberCoroutineScope()
+            val dismissed by rememberUpdatedState(onDismiss)
+            LocalSheetWindow.current.Show(
+                detents,
+                { dismissed() },
+                showsGrabber = true,
+                containerColor = ClearlistTheme.colors.canvas,
+            ) {
+                ShareChoice(
+                    choice.groupName,
+                    choice.listName,
+                    onShareGroup = { pickedGroup = true },
+                    onShareListOnly = { pickedGroup = false },
+                    onCancel = {
+                        scope.launch {
+                            detents.hide()
+                            dismissed()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Share List itself, for the list or group [viewModel] was made for. */
+@Composable
+private fun ListShareSheet(
     viewModel: ShareListViewModel,
     onDismiss: () -> Unit,
     onLeave: () -> Unit,

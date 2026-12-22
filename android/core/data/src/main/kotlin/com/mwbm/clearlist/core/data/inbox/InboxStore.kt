@@ -1229,8 +1229,8 @@ public class InboxStore(
     ): CaptureLocationStore.Record? {
         val capture = imports[action.importId]?.captureId ?: return null
         val places = CaptureLocationStore(applier.prefs, scopeProvider())
-        places.link(capture, item)
-        return places.record(capture)
+        places.link(capture, item, clock())
+        return places.record(capture, clock())
     }
 
     public fun keepCapturePlace(
@@ -1238,7 +1238,7 @@ public class InboxStore(
         keep: Boolean,
     ) {
         val places = CaptureLocationStore(applier.prefs, scopeProvider())
-        if (keep) places.add(record) else places.remove(record.captureId)
+        if (keep) places.add(record, clock()) else places.remove(record.captureId, clock())
     }
 
     public fun dismissFiled(): Unit = mutable.update { it.copy(filed = null) }
