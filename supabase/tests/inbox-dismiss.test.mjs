@@ -13,6 +13,9 @@ import { fileItem, flightLd, pageWith, recordedSimulator, workerFixture } from "
 import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
 import "./inbox-test-ref-key.mjs";
 
+/** The later file that replaces the same function (the last test here): left out where the earlier one is tested alone. */
+const DISMISS_UNSEEN_VERSION = "20270103100000";
+
 async function withQueue(fn, options) {
   const f = await queueFixture(options);
   try { await fn(f); } finally { await f.db.close(); }
@@ -197,7 +200,7 @@ test("on the live V1 schema (no task-based lanes, no V2) it applies alone and tw
   assert.equal((await f.importRow(imp.id)).status, "dismissed", "what was dismissed stays dismissed");
   const { imp: next } = await seed(f, "needs_review", null);
   assert.deepEqual(refused(await dismiss(f, owner, next.id)), INVALID);
-}, { skip: [...WAITING, DISMISS_REVIEW_VERSION] }));
+}, { skip: [...WAITING, DISMISS_REVIEW_VERSION, DISMISS_UNSEEN_VERSION] }));
 
 test("production's order, with the twelve older files after this one, ends in the same database as version order", async () => {
   assert.equal(WAITING.length, 12);
@@ -213,3 +216,52 @@ test("it holds no destructive statement and needs only the file that made the fu
   assert.doesNotMatch(sql, /^\s*(DROP|TRUNCATE|DELETE|ALTER|CREATE (TABLE|EXTENSION))\b/im);
   assert.ok(DISMISS_REVIEW_VERSION > S1_FIXES_VERSION);
 });
+
+// 20270103100000_inbox_dismiss_unseen: with `universal` on, a capture may wait with only a proposal that inbox_state, which
+// released apps read, never shows. Such an app must still be able to clear it.
+test("a released app can dismiss a capture whose only proposals it can't see; anything decided or shown is still refused", () => withQueue(async (f) => {
+  const UNSEEN = ["item.save", "item.set_details"];
+  let ordinal = 0;
+  const add = (imp, kind, state) => f.seedAction(imp, { kind, state, policy: "review", ordinal: ordinal++, payload: kind === "item.save" ? { new_ids: { item: randomUUID() }, title: "A thing", facts: { v: 1 } }
+      : { new_ids: {}, target: { item: randomUUID(), checked: true }, parts: [{ part: "summary", new: "One line", old: null }] } });
+  const waiting = async () => { ordinal = 0; const imp = await f.seedImport(owner, { status: "needs_review", text_body: `waits ${randomUUID()}` }); await f.seedExtraction(imp); return imp; };
+  const actionsOf = async (imp) => (await f.db.query("SELECT kind, state, version FROM inbox_actions WHERE import_id = $1 ORDER BY ordinal, id", [imp.id])).rows;
+
+  for (const kinds of [["item.save"], ["item.set_details"], UNSEEN, ["item.save", "item.save", "item.save"]]) {
+    const imp = await waiting();
+    const before = [];
+    for (const kind of kinds) before.push(await add(imp, kind, "proposed"));
+    // What a released app is shown: the capture, and none of these.
+    const shown = await f.call(owner, "inbox_state", {});
+    assert.equal(shown.ok, true, shown.message);
+    assert.ok(!JSON.stringify(shown.data).includes(before[0].id), "inbox_state hides the kind");
+    const r = await dismiss(f, owner, imp.id);
+    assert.equal(r.ok, true, `${kinds}: ${r.message}`);
+    assert.equal(r.data.import.status, "dismissed");
+    assert.deepEqual(await actionsOf(imp), before.map((a) => ({ kind: a.kind, state: "dismissed", version: a.version + 1 })), "each proposal is dismissed as inbox_decide would");
+    const events = (await f.db.query("SELECT event FROM inbox_events WHERE import_id = $1 AND actor = 'user' ORDER BY id", [imp.id])).rows.map((e) => e.event);
+    assert.deepEqual(events, [...kinds.map(() => "action.dismissed"), "import.dismissed"]);
+    assert.equal((await dismiss(f, owner, imp.id)).ok, true, "again is the same");
+    assert.deepEqual(refused(await dismiss(f, other, imp.id)), [false, "P0002", "not_found"], "never another person's");
+  }
+
+  // Never what the person already decided, what is being filed or was filed, or a proposal the app does show.
+  for (const [kind, state] of [...UNSEEN.flatMap((k) => ["approved", "applying", "applied"].map((s) => [k, s])), ["list.add_link", "proposed"], ["trip.add_plans", "proposed"]]) {
+    for (const withUnseen of [false, true]) {
+      const imp = await waiting();
+      if (withUnseen) await add(imp, "item.save", "proposed");
+      const row = kind.startsWith("item.") ? await add(imp, kind, state) : await f.seedAction(imp, { state, ordinal: ordinal++, ...(kind === "trip.add_plans" ? { kind, payload: { new_ids: { plans: [randomUUID()] }, plans: [{ kind: "flight", title: "LHR to FCO" }] } } : {}) });
+      assert.deepEqual(refused(await dismiss(f, owner, imp.id)), INVALID, `${kind} ${state}`);
+      assert.deepEqual((await actionsOf(imp)).map((a) => a.state).sort(), [state, ...(withUnseen ? ["proposed"] : [])].sort(), "nothing changed");
+      assert.equal(row.state, state);
+    }
+  }
+  // A capture that isn't waiting for review keeps the old rule, whatever its proposals are.
+  for (const status of ["consent_held", "quota_held", "failed", "duplicate", "ready", "filed"]) {
+    const imp = await f.seedImport(owner, { status, text_body: `${status} ${randomUUID()}` });
+    await f.seedExtraction(imp);
+    ordinal = 0;
+    await add(imp, "item.save", "proposed");
+    assert.deepEqual(refused(await dismiss(f, owner, imp.id)), INVALID, status);
+  }
+}));
