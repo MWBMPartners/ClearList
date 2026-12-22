@@ -3,7 +3,7 @@
 //  Clearlist
 //
 //  The two values ClearList V2 Phase 6 keeps on a list item, each one JSON text that merges whole
-//  (docs/clearlist-v2/ARCHITECTURE.md A6; android/docs/API_CONTRACT.md §15.1):
+//  (docs/clearlist-v2/ARCHITECTURE.md A6; android/docs/API_CONTRACT.md §16.1):
 //  - `PlannedMeal`, on an item of a meal plan: the day, the slot, the servings and which of the plan's links is its recipe;
 //  - `MealShoppingRecord`, on a shopping list's item: what the plan put there, so a changed plan can tell its own
 //    untouched line from one a person edited.

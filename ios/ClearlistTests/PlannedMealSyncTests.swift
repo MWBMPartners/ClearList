@@ -2,7 +2,7 @@
 //  PlannedMealSyncTests.swift
 //  ClearlistTests
 //
-//  `list_items.meal` and `meal_shopping` (20261226100000; android/docs/API_CONTRACT.md §15.1): V1's rows and patches are
+//  `list_items.meal` and `meal_shopping` (20261226100000; android/docs/API_CONTRACT.md §16.1): V1's rows and patches are
 //  the same requests as before, so a server without the columns takes them; a meal is sent, merged and cleared whole; and
 //  an older app's write leaves it. Android: `PlannedMealSyncTest`.
 //

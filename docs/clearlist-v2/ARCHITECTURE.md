@@ -48,7 +48,7 @@ This would change if a project ever needs members different from both its group'
 - **For V2 clients to handle:** a project looks like an everyday list to code that picks a default list (quick add, the inbox); and clearing ticked items removes finished tasks from its progress.
 
 ## A6. Meals and cooking
-CloudKit can't serve shared cooking, because Android has no access to it. The outline said that a week plan and a cooking session are both lists. **Tested on 22 December 2026: it holds for the week plan and fails for the session** (migrations `20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions`, not applied; contract: `android/docs/API_CONTRACT.md` §15).
+CloudKit can't serve shared cooking, because Android has no access to it. The outline said that a week plan and a cooking session are both lists. **Tested on 22 December 2026: it holds for the week plan and fails for the session** (migrations `20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions`, not applied; contract: `android/docs/API_CONTRACT.md` §16).
 
 **The week's plan is a project** of type `meal_plan` (A5), and a planned meal is one of its items. Two people editing a week is ordinary list editing: names, ticks, assignees, history, offline edits and merging already work. An item lacks two values, both optional JSON text that merges whole:
 

@@ -379,8 +379,8 @@ Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `2026
 | `link_price_currency` | text | null; CHECK `~ '^[A-Z]{3}$'` (`list_items_link_price_currency_format`). Client: iOS `ModelsListItem.swift:55`, `ServicesSupabaseManager.swift:477`; Android `ListEntities.kt:165`, `RemoteListItem.kt:59` | W/R |
 | `link_price_at` | timestamptz | null; CHECK `isfinite(link_price_at)` (`list_items_link_price_at_finite`); when the price was read. Client: iOS `ModelsListItem.swift:57`, `ServicesSupabaseManager.swift:478` (a string, `SupabaseTimestamp.parse`); Android `ListEntities.kt:166` (an `Instant`), `RemoteListItem.kt:60` | W/R (whole seconds) |
 | `link_price_key` | text | null; CHECK `~ '^[0-9a-f]{16}$'` (`list_items_link_price_key_format`): the first 16 lowercase hex digits of SHA-256 of the link's UTF-8 (`LinkPriceBaseline.key`; `ServerBounds.linkPriceKeyLength = 16`). The four are all set or all null (`list_items_link_price_whole`). Client: iOS `ModelsListItem.swift:59`, `ServicesSupabaseManager.swift:479`, bounds `ServicesSharedListItemMerge.swift:41-56`; Android `ListEntities.kt:167`, `RemoteListItem.kt:61`, bounds `ServerBounds.kt:314-330` and `LinkPriceBaseline.bounded` (`LinkPriceBaseline.kt:65-77`) | W/R |
-| `meal` | text | null; CHECK 1–1,000 characters (`list_items_meal_size`). A planned meal, as JSON text (§15.1; `20261226100000`, NOT applied). Client: iOS `ListItem.mealJSON`, Android `ListItem.mealJson` | W/R |
-| `meal_shopping` | text | null; CHECK 1–10,000 characters (`list_items_meal_shopping_size`). What a week's plan added to this shopping item, as JSON text (§15.1; `20261226100000`, NOT applied). Client: iOS `ListItem.mealShoppingJSON`, Android `ListItem.mealShoppingJson` | W/R |
+| `meal` | text | null; CHECK 1–1,000 characters (`list_items_meal_size`). A planned meal, as JSON text (§16.1; `20261226100000`, NOT applied). Client: iOS `ListItem.mealJSON`, Android `ListItem.mealJson` | W/R |
+| `meal_shopping` | text | null; CHECK 1–10,000 characters (`list_items_meal_shopping_size`). What a week's plan added to this shopping item, as JSON text (§16.1; `20261226100000`, NOT applied). Client: iOS `ListItem.mealShoppingJSON`, Android `ListItem.mealShoppingJson` | W/R |
 
 `link` has no trigger, and no function lists `list_items` columns, so the migration needs no other change (`20261107120000_item_links.sql:8-9`). Realtime sends whole rows, so the column arrives with no publication change. A server without the column answers `PGRST204` to a body that carries it, and every personal backup and first share from this release carries it (`null` when unset, §5.2), so the migration must be live before any build of this release ships, TestFlight included (`supabase/ROLLOUT.md`).
 
@@ -630,9 +630,9 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 | `clearlist_join_codes(code_hash bytea PK, invite_id → share_invites ON DELETE CASCADE, created_by → auth.users ON DELETE CASCADE, created_at, expires_at)` and `clearlist_join_code_attempts(id PK, user_id → auth.users ON DELETE CASCADE, at)` (join codes, `20261220100100`, applied 20 Dec 2026; docs/widgets/DESIGN.md §7.6) | a join code's SHA-256 (never the code), at most 15 minutes (CHECK) and never past its invite's expiry, deleted when redeemed; and one row per redemption attempt, kept an hour (the rate limit). They go with the invite and the account, and expired rows are swept by every create and redeem. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. Clients reach them only through §3.43–§3.44. | `20261220100100_join_codes` (applied 20 Dec 2026) |
 | `clearlist_watch_settings(id PK = true, standalone bool DEFAULT false, updated_at)` (join codes, `20261220100100`, applied 20 Dec 2026) | one row: the server's switch for standalone watches. **Off** until the owner decides on child accounts (DESIGN §13 question 1); while off, §3.43–§3.44 refuse with `0A000 join_codes_off`. Set by the owner with SQL, never by an app. | `20261220100100_join_codes` (applied 20 Dec 2026) |
 | `project_links(id PK, project_id → grocery_lists ON DELETE CASCADE, role, target_list_id → grocery_lists ON DELETE CASCADE, target_recipe_id → recipes ON DELETE CASCADE, created_by → auth.users ON DELETE SET NULL, created_at)` (projects, `20261223100000`, NOT applied) | what a project points to; exactly one target, one row per project, target and role. Read and written only through §14's RPCs, because a row carries a target's id | §14 |
-| `project_links.recipe_share` (recipes and meals, `20261226100000`, NOT applied) | what the recipe's author lets the project's members read: null, `recipe` or `with_dietary` | §15.5 |
-| `recipe_documents(recipe_id PK → recipes ON DELETE CASCADE, document text, revision, updated_at)` (`20261226100000`, NOT applied) | a recipe's structured document, exactly as its author's app wrote it (at most 1,000,000 bytes). Closed because it can hold dietary notes and `recipes` can be public | §15.3–§15.4 |
-| `cooking_sessions(id PK, project_id → grocery_lists ON DELETE CASCADE, started_by → auth.users ON DELETE CASCADE, plan text, created_at, expires_at, ended_at)`, `cooking_cooks(session_id, position, user_id → auth.users ON DELETE SET NULL)`, `cooking_events(session_id, seq, id, kind, step, at, by_user → auth.users ON DELETE SET NULL, created_at)` (`20261226110000`, NOT applied) | cooking together: the plan, who cooks, and the taps. At most one live session a project; deleted a day after it ends | §15.6 |
+| `project_links.recipe_share` (recipes and meals, `20261226100000`, NOT applied) | what the recipe's author lets the project's members read: null, `recipe` or `with_dietary` | §16.5 |
+| `recipe_documents(recipe_id PK → recipes ON DELETE CASCADE, document text, revision, updated_at)` (`20261226100000`, NOT applied) | a recipe's structured document, exactly as its author's app wrote it (at most 1,000,000 bytes). Closed because it can hold dietary notes and `recipes` can be public | §16.3–§16.4 |
+| `cooking_sessions(id PK, project_id → grocery_lists ON DELETE CASCADE, started_by → auth.users ON DELETE CASCADE, plan text, created_at, expires_at, ended_at)`, `cooking_cooks(session_id, position, user_id → auth.users ON DELETE SET NULL)`, `cooking_events(session_id, seq, id, kind, step, at, by_user → auth.users ON DELETE SET NULL, created_at)` (`20261226110000`, NOT applied) | cooking together: the plan, who cooks, and the taps. At most one live session a project; deleted a day after it ends | §16.6 |
 | `clearlist_notification_prefs(user_id PK, items_given, items_collected, updated_at)` | a missing row means both on | `20261018120000:25-30` |
 | `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor; `kind` in `collected`, `given`, `shopping`, `noted`, `bill` (and `pending`, `reviewed` since `20261219100100`, `progress` since `20261220100000`; applied 19 and 20 Dec 2026) | `20261018120000:34-40`, `20261107160000` (`bill`) |
 | `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview`, the Apple services and `fx` (endpoint `link-preview`, `places`, `eta`, `weather`, `weather-history`, `fx`, and the AI trip planner's `trip-ai` (its Apple calls) and `trip-ai-generation` (one per generation attempt, §2.16); one row per Apple call, or one for a cache hit; one per `fx` request; no URL, query, position or trip content). No CHECK on `endpoint`. | `public-schema.sql:583-594`, `20261107170000` (`fx`) |
@@ -2207,7 +2207,7 @@ The **link price** (M9e, `20261107200100`) is one more optional group: `link_pri
 - **A sole-writer row** (`SupabaseRows.item(…, soleWriter: true)`, `ServicesSupabaseManager.swift:407-417, :443-457`; `SyncedItemFields.soleWriterBodyFields` and `optionalColumns`, `ServicesSharedListItemMerge.swift:348-360, :385-392`) carries every one of them, `null` when unset. Only the first share (`ItemAttribution.firstPushRow(…, soleWriter: true)`, §9) and the personal backup (§8) send it. Those are the owner's own rows: nobody else writes them yet, and they are the same ids (a shared list keeps its personal ids). Without the nulls, a value cleared after a backup (a restored cross-out, a removed link, due date or assignee) survives on the server, and the sharer's first pull, whose baseline is the local copy it sent, brings it back to every member (M2 review item 2; `SoleWriterRowsTests.aCrossOutRestoredBeforeSharingIsNotCrossedOutOnTheServer` and `aLinkDueDateOrAssigneeClearedBeforeSharingIsClearedOnTheServer`).
 - Android: `SupabaseRows.item(soleWriter = true)` (`core/sync/…/SupabaseRows.kt:65-80`), `SyncedItemFields.soleWriterBodyFields` and `OPTIONAL_COLUMNS` (`core/sync/…/SyncedItemFields.kt:141-144`, `:227-235`), `ItemAttribution.firstPushRow(soleWriter = true)`; the first share (`SharedListSyncEngine.shareList`, `core/data/…/SharedListSyncEngine.kt:663-671`) and `PersonalBackup.Snapshot.of` (`core/data/…/PersonalBackup.kt:50-60`) pass it.
 
-**Planned meals** (`20261226100000`): `meal` and `meal_shopping` are deliberately **not** in `optionalColumns` / `OPTIONAL_COLUMNS`. An item that never had one sends neither key in any body, so its rows are V1's exactly and work on a server without the columns. Once an item has had one, its sole-writer row always carries the key, `null` when it was taken away (§15.2).
+**Planned meals** (`20261226100000`): `meal` and `meal_shopping` are deliberately **not** in `optionalColumns` / `OPTIONAL_COLUMNS`. An item that never had one sends neither key in any body, so its rows are V1's exactly and work on a server without the columns. Once an item has had one, its sole-writer row always carries the key, `null` when it was taken away (§16.2).
 
 **Why nulls, and the rollout order (the decision).** A body naming a column the server lacks is refused with `PGRST204`, and that fails the whole bulk upsert: with sole-writer rows, every first share and every backup on such a server, not only the rows that use the feature. So a column joins `optionalColumns` only once its migration is live in production or `supabase/ROLLOUT.md` requires it before the apps ship. Today `assignee_*` (20261017120000) and `due_at` (20261019120000) are live, and `link` (20261107120000) and `crossed_out_*` (20261107130000), like the list's end and place (20261107140000), must be pushed before any build of this release reaches anyone, TestFlight included. M5 adds the fourteen plan columns to `optionalColumns` (`ServicesSharedListItemMerge.swift:564-570`) and the four tree columns to every sole-writer list row, so `20261107150000` must be live before a build with trips ships (ROLLOUT). M9e adds the four `link_price_*` columns (`20261107200100`), so that migration must be live before any build of this release ships (ROLLOUT). The alternative, seeding the first share's baselines from the rows the server returns (`return=representation`) and PATCHing the differences, was rejected: it leaves the backup copy stale, costs a second request per stale item after every share (and shows the stale value to an early joiner until it lands), and adds a new step to the share path on both platforms, for a risk the rollout order already removes.
 
@@ -3126,13 +3126,13 @@ The account export (§12) gains a last section, `project_links`: links the user 
 
 Next step, progress, who has what, and the budget are pure functions of what the device already holds: `ios/Clearlist/UtilitiesProjectSummary.swift`, checked by `ios/ClearlistTests/ProjectVectors.json`. Android ports the code and runs the same file. The rules are in the Swift file's header.
 
-## 15. Recipes, planned meals and cooking together (ClearList V2; migrations `20261226100000` and `20261226110000`, NOT applied to any database)
+## 16. Recipes, planned meals and cooking together (ClearList V2; migrations `20261226100000` and `20261226110000`, NOT applied to any database)
 
-Design: `docs/clearlist-v2/ARCHITECTURE.md` A6. Tests: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`. Release order: `supabase/ROLLOUT.md`. No released app calls or sends any of this. Both apps store and sync §15.1; neither calls the RPCs yet.
+Design: `docs/clearlist-v2/ARCHITECTURE.md` A6. Tests: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`. Release order: `supabase/ROLLOUT.md`. No released app calls or sends any of this. Both apps store and sync §16.1; neither calls the RPCs yet.
 
 A week's plan is a project (§14) with `project_type = 'meal_plan'`. Its planned meals are its items; its shopping list is a linked list (role `shopping`); its recipes are linked recipes (role `menu`).
 
-### 15.1 Two values on an item
+### 16.1 Two values on an item
 
 Both are JSON **text**, written with sorted keys and no spaces, so the two apps produce the same bytes. Each is one value: it merges whole. Codecs: iOS `PlannedMeal` and `MealShoppingRecord` (`UtilitiesPlannedMeal.swift`), Android the same names (`core/features-logic` `PlannedMeal.kt`); shared cases: `MealShoppingVectors.json`, sections `planned` and `records`.
 
@@ -3158,11 +3158,11 @@ Both are JSON **text**, written with sorted keys and no spaces, so the two apps 
 `key`, `name`, `amount`, `unit` and `pack` (`{"amount","unit"}`) are what the plan gave the item; pass them to `MealShopping.propose` as `Added`. `link` is the plan's link to this shopping list: only offer to change items whose `link` is one of the plan's own.
 
 - Keep unknown keys. A value the app can't read stays as stored: show the item by its name, and treat its shopping as the person's own.
-- A `link` that `clearlist_plan_recipes` (§15.5) doesn't return is private or gone. Show the item's name; don't say which.
+- A `link` that `clearlist_project_recipes` (§16.5) doesn't return is private or gone. Show the item's name; don't say which.
 - A personal project uses its device-side link ids. When it is shared, `clearlist_project_add_link` gives new ids: rewrite each meal's `link`, and each shopping item's, in the same step.
 - **Don't put dietary or allergen notes in either value, nor in an item's name or note, without asking**: everyone on the list reads them.
 
-### 15.2 Syncing them
+### 16.2 Syncing them
 
 - **Full rows of a shared list** carry a key only when the value is set. **PATCHes** carry it only when it changed, `null` to clear. The merge is the usual three-way one, on the text.
 - **On the device** null means "never had one" and `""` means "taken away", so that a sole-writer row (first share, backup) can send the `null`. `""` is never sent, and reads as no value.
@@ -3170,7 +3170,7 @@ Both are JSON **text**, written with sorted keys and no spaces, so the two apps 
 - **A released app never erases them.** Its full rows are upserts without these keys, and its PATCHes hold only what it changed (`recipes-meals.test.mjs`).
 - **A server without the migration** answers `PGRST204` only to a row that has a meal. An item that never had one makes the same request as in V1 (`PlannedMealSyncTests.swift`, `PlannedMealSyncTest.kt`).
 
-### 15.3 `clearlist_save_recipe(p_recipe uuid, p_document text, p_revision integer DEFAULT 0) → json`
+### 16.3 `clearlist_save_recipe(p_recipe uuid, p_document text, p_revision integer DEFAULT 0) → json`
 
 Stores the caller's own recipe. Send it when its author first puts it on a shared project, and after each edit from then on; a recipe that was never shared stays on the device and in its owner's iCloud. `p_document` is `RecipeDocument`'s encoded JSON, version 1. `p_revision` is the last revision this device saw, `Recipe.sharedRevision` (none: 0).
 
@@ -3179,7 +3179,7 @@ Stores the caller's own recipe. Send it when its author first puts it on a share
 | `status` | Meaning | Do |
 |---|---|---|
 | `saved` | stored, or already stored as these exact bytes | keep `revision` in `sharedRevision` |
-| `conflict` | another device saved since, or the recipe was deleted (`revision` 0). Nothing stored | read it (§15.4), let the person choose, save with the new revision |
+| `conflict` | another device saved since, or the recipe was deleted (`revision` 0). Nothing stored | read it (§16.4), let the person choose, save with the new revision |
 
 - It writes the `recipes` row too: `title` from the document, never public.
 - A document holding `\u0000` is refused.
@@ -3187,19 +3187,19 @@ Stores the caller's own recipe. Send it when its author first puts it on a share
 - Limits: 120 changes an hour (`rate_limited`); 500 recipes and 20 MB an account (`too_many`).
 - **Deleting:** `DELETE /rest/v1/recipes?id=eq.<id>`, the author's own, as today. The document and every link go with it.
 
-### 15.4 `clearlist_read_recipe(p_recipe uuid) → json`
+### 16.4 `clearlist_read_recipe(p_recipe uuid) → json`
 
-`{"recipeId", "revision", "mine", "document", "dietaryWithheld"}`. The author; anyone it is shared with (§15.5); anyone, if public. `document` is null and `revision` 0 for a recipe with no structured document.
+`{"recipeId", "revision", "mine", "document", "dietaryWithheld"}`. The author; anyone it is shared with (§16.5); anyone, if public. `document` is null and `revision` 0 for a recipe with no structured document.
 
 **Dietary notes.** `document.dietary` holds notes with `from` `source` (what the recipe states) or `person` (what its author wrote). A member gets the `source` ones. The `person` ones come only with `with_dietary`; otherwise they are left out and `dietaryWithheld` is `true`. Then say that its author has notes they haven't shared. **Never show a recipe as free of an allergen because no note is there.**
 
 Don't write a recipe that isn't `mine` into the library: hold it only while the plan is open or as a cache cleared with the project.
 
-### 15.5 Sharing with a project
+### 16.5 Sharing with a project
 
 **`clearlist_share_recipe(p_project uuid, p_link uuid, p_share text) → json`**: the recipe's author only. `p_share` is `none`, `recipe` or `with_dietary`; it holds for every link of that recipe on that project. Replies `{"projectId", "linkId", "share"}`. Linking (§14.3) shares nothing by itself, so ask at that moment, and ask about dietary notes separately. It lasts while the link stands and both people are on the project. The author can take it back after leaving.
 
-**`clearlist_plan_recipes(p_project uuid) → json`**: anyone on the project.
+**`clearlist_project_recipes(p_project uuid) → json`**: anyone on the project.
 
 ```json
 {"projectId": "<uuid>", "recipes": [
@@ -3210,7 +3210,7 @@ Only what the caller can open. `share` is set on their own, null on others'. Rea
 
 A share given or taken back touches the project's row (§14.6). An edit of a recipe doesn't: fetch when the plan opens and at foreground. All five calls are online only; queue nothing.
 
-### 15.6 Cooking together
+### 16.6 Cooking together
 
 A session is a log of taps. The server stores no step state and no timer: each phone runs `CookPlan` over the same plan, cooks and events, and gets the same answer. A **personal** project cooks on the device with the same code and calls nothing.
 
@@ -3265,7 +3265,7 @@ What a client does:
 | Someone removed | their next call is refused, with whatever they had queued; earlier taps stay |
 | An account deleted | its name leaves the taps and the cooks; the session goes only if that person started it |
 
-### 15.7 Refusals
+### 16.7 Refusals
 
 | Code | `hint` | When |
 |---|---|---|
@@ -3281,7 +3281,7 @@ What a client does:
 
 No message holds any of the content. Anon answers `42501` without a hint. A server without the migrations answers `404 PGRST202`: hide sharing a recipe and cooking together; the plan and cooking on the device still work.
 
-### 15.8 Realtime, export and deletion
+### 16.8 Realtime, export and deletion
 
 - None of the new tables is published. `meal` and `meal_shopping` arrive with the item's row, as any column.
 - The account export (§12) gains, after `project_links`, the sections `recipe_documents` (the caller's own, whole), `cooking_sessions` (those they started, with the plan), `cooking_cooks` and `cooking_events` (their own rows). `meal` and `meal_shopping` come with `items`. Someone else's `recipe_share` isn't included.
