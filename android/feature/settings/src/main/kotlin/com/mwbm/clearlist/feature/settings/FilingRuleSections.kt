@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.settings
 
-import com.mwbm.clearlist.core.data.inbox.InboxStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +25,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.StoredFilingRule
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
@@ -68,7 +68,11 @@ internal fun filingSections(
     state: FilingState,
     actions: FilingActions,
 ): List<FormSection> {
-    fun name(id: String?): String = state.places.firstOrNull { it.id == id }?.name.orEmpty()
+    fun name(id: String?): String =
+        state.places
+            .firstOrNull { it.id == id }
+            ?.name
+            .orEmpty()
     val sections = mutableListOf<FormSection>()
     if (state.learned.isNotEmpty()) {
         sections +=

@@ -1,8 +1,7 @@
 package com.mwbm.clearlist.core.data.inbox
 
-import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.data.BuiltInNames
-import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.data.detailBuiltIns
 import com.mwbm.clearlist.core.data.holding
 import com.mwbm.clearlist.core.featureslogic.CaptureContext
@@ -23,6 +22,7 @@ import com.mwbm.clearlist.core.featureslogic.PurposeItem
 import com.mwbm.clearlist.core.featureslogic.everydayWords
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -192,7 +192,21 @@ private class Stored<T>(
         val all = load()
         val next = if (value == null) all - id else (all - id) + (id to value)
         // The newest few hundred are plenty.
-        if (next.isEmpty()) prefs.remove(key) else prefs.putString(key, LENIENT.encodeToString(serializer, next.entries.toList().takeLast(300).associate { it.toPair() }))
+        if (next.isEmpty()) {
+            prefs.remove(
+                key,
+            )
+        } else {
+            prefs.putString(
+                key,
+                LENIENT.encodeToString(
+                    serializer,
+                    next.entries.toList().takeLast(300).associate {
+                        it.toPair()
+                    },
+                ),
+            )
+        }
     }
 }
 

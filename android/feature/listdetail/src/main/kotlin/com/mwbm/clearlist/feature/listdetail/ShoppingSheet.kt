@@ -30,8 +30,8 @@ import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
-import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.Kitchen
+import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.featureslogic.MealWeek
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument

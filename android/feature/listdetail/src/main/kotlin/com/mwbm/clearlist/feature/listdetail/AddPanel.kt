@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import android.icu.text.ListFormatter
-import androidx.compose.runtime.produceState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
@@ -38,6 +37,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -183,7 +183,12 @@ internal fun BottomBar(
             val smart = LocalListSmart.current
             val locale = LocalConfiguration.current.locales[0]
             val stillIn by produceState<String?>(null, item.id, smart) {
-                value = smart?.extras?.stillIn(item)?.takeIf { it.isNotEmpty() }?.let { ListFormatter.getInstance(locale).format(it) }
+                value =
+                    smart
+                        ?.extras
+                        ?.stillIn(item)
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { ListFormatter.getInstance(locale).format(it) }
             }
             val deleted = stringResource(DesignR.string.item_deleted, item.name)
             UndoBar(

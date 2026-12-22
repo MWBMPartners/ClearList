@@ -117,7 +117,9 @@ internal fun ItemReminderRows(
         }
         if (on && notificationsOff) {
             ReminderNote(stringResource(R.string.reminder_off))
-            ReminderAction(R.string.reminder_open_settings, "gear", "reminder-settings", accent) { context.startActivity(ClearlistNotifications.settingsIntent(context)) }
+            ReminderAction(R.string.reminder_open_settings, "gear", "reminder-settings", accent) {
+                context.startActivity(ClearlistNotifications.settingsIntent(context))
+            }
         }
     }
     if (editing) {
@@ -154,7 +156,11 @@ private fun ReminderAction(
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag(tag),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(tag),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -44,7 +44,15 @@ public class WhenWhere(
                 isPoster = CapturePlace.isPoster(facts),
             )
         val answer =
-            PlaceMatch.match(sign, found.mapIndexed { i, place -> PlaceMatch.Found(i.toString(), place.name, lat = place.lat, lon = place.lon) })
+            PlaceMatch.match(
+                sign,
+                found.mapIndexed {
+                    i,
+                    place,
+                    ->
+                    PlaceMatch.Found(i.toString(), place.name, lat = place.lat, lon = place.lon)
+                },
+            )
         val ranked = answer.options.mapNotNull { it.id.toIntOrNull() }
         val order = ranked + found.indices.filterNot { it in ranked }
         return order.take(PlaceMatch.MAX_OPTIONS).map { Option(found[it], answer.verdict == "matched" && it == ranked.firstOrNull()) }

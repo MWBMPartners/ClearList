@@ -1,9 +1,8 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.featureslogic.SameItem
-import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.CompanionToggle
 import com.mwbm.clearlist.core.featureslogic.ListAdd
@@ -11,6 +10,7 @@ import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.ListSchedule
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.featureslogic.PermanentListCycle
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.featureslogic.TickOutcome
 import com.mwbm.clearlist.core.featureslogic.ToggleRequest
 import com.mwbm.clearlist.core.featureslogic.TripTreeEdits

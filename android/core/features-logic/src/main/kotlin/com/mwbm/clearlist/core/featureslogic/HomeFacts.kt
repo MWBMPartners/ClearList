@@ -98,7 +98,6 @@ public object HomeFacts {
         return HomeFeed.runningLow(facts, now, zone).filterNot { prefs.hides(it, now) }.take(RUNNING_LOW_LIMIT)
     }
 
-    /** The meals on [plans] (meal plan projects the account sees), crossed-out ones left out. */
     /**
      * The saved recipes cooked before (iOS `cookedRecipes`): by this device's own log, or a ticked meal of the same name on a
      * past day.
@@ -115,7 +114,12 @@ public object HomeFacts {
         for (meal in meals) {
             if (!meal.isDone || meal.date > today) continue
             // Noon, so the day is the same day here.
-            val date = MealWeek.date(meal.date)?.atTime(12, 0)?.atZone(zone)?.toInstant() ?: continue
+            val date =
+                MealWeek
+                    .date(meal.date)
+                    ?.atTime(12, 0)
+                    ?.atZone(zone)
+                    ?.toInstant() ?: continue
             val key = StockEstimate.key(meal.name)
             last[key] = maxOf(last[key] ?: date, date)
         }
@@ -124,6 +128,7 @@ public object HomeFacts {
             .sortedBy { it.id }
     }
 
+    /** The meals on [plans] (meal plan projects the account sees), crossed-out ones left out. */
     public fun meals(
         plans: List<ClearList>,
         items: Map<UUID, List<ListItem>>,

@@ -54,7 +54,8 @@ class ItemFactsEditingTest {
 
     @Test
     fun `a date with a role is a date that can remind, and a new day keeps its time and zone`() {
-        val added = checkNotNull(ItemFacts().saving(DetailDraft(kind = "date", day = "2027-01-02", role = ItemFacts.DateRole.EXPIRES), Locale.UK))
+        val added =
+            checkNotNull(ItemFacts().saving(DetailDraft(kind = "date", day = "2027-01-02", role = ItemFacts.DateRole.EXPIRES), Locale.UK))
         assertEquals(ItemFacts.DateRole.EXPIRES, added.dates.single().role)
         val timed =
             facts("""{"v":1,"dates":[{"id":"d1","role":"starts","start":"2027-01-02T19:30","zone":"Europe/Paris","basis":"printed"}]}""")
@@ -70,16 +71,35 @@ class ItemFactsEditingTest {
         val read = facts("""{"v":1,"dates":[{"id":"d1","role":"starts","start":"--08-07","time":"10:00","basis":"printed"}]}""")
         val draft = checkNotNull(draftFor("dates:d1", read, "GBP", Locale.UK))
         assertEquals("10:00", draft.time)
-        assertEquals("10:00", checkNotNull(read.saving(draft, Locale.UK)).dates.single().date.time)
+        assertEquals(
+            "10:00",
+            checkNotNull(read.saving(draft, Locale.UK))
+                .dates
+                .single()
+                .date.time,
+        )
         val later = checkNotNull(read.saving(draft.copy(time = "11:00"), Locale.UK)).dates.single().date
         assertEquals("--08-07" to "11:00", later.start to later.time)
-        assertEquals("2027-08-07T10:00", checkNotNull(read.saving(draft.copy(day = "2027-08-07"), Locale.UK)).dates.single().date.start)
+        assertEquals(
+            "2027-08-07T10:00",
+            checkNotNull(read.saving(draft.copy(day = "2027-08-07"), Locale.UK))
+                .dates
+                .single()
+                .date.start,
+        )
     }
 
     @Test
     fun `this is right and remove`() {
         val read = facts("""{"v":1,"fields":[{"id":"f1","label":"Size","kind":"text","text":"L","basis":"guessed"}]}""")
-        assertEquals(ItemFacts.Basis.YOU, read.changed("fields:f1", DetailChange.CONFIRM).fields.single().basis)
+        assertEquals(
+            ItemFacts.Basis.YOU,
+            read
+                .changed("fields:f1", DetailChange.CONFIRM)
+                .fields
+                .single()
+                .basis,
+        )
         assertEquals(Changed(null), changedFacts(read.stored) { it.changed("fields:f1", DetailChange.REMOVE) })
     }
 
@@ -129,7 +149,11 @@ class ItemFactsEditingTest {
                 id = UUID.randomUUID(),
                 name = "x",
                 factsJson =
-                    names.foldIndexed(ItemFacts()) { _, facts, name -> checkNotNull(facts.setField(name, ItemFacts.Value.Text("1"))) }.stored,
+                    names
+                        .foldIndexed(
+                            ItemFacts(),
+                        ) { _, facts, name -> checkNotNull(facts.setField(name, ItemFacts.Value.Text("1"))) }
+                        .stored,
             )
         val mine = with("Colour")
         val items = listOf(mine, with("Size", "colour"), with("Room", "Size"))

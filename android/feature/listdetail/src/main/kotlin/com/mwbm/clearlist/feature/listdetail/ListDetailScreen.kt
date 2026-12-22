@@ -1,8 +1,5 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import com.mwbm.clearlist.core.featureslogic.ItemFacts
-import com.mwbm.clearlist.core.model.CaptureOrigin
-import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -83,7 +79,9 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
 import com.mwbm.clearlist.core.designsystem.ListDetailMetrics
 import com.mwbm.clearlist.core.designsystem.component.AiHintBanner
+import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.glass
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -93,6 +91,7 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.EventForm
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
@@ -101,6 +100,7 @@ import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.featureslogic.TripStart
 import com.mwbm.clearlist.core.featureslogic.WeatherRequest
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.CaptureOrigin
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType

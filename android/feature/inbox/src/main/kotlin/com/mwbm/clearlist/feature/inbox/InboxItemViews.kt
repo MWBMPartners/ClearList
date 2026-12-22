@@ -1,34 +1,8 @@
 package com.mwbm.clearlist.feature.inbox
 
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.draw.drawBehind
-import java.util.UUID
-import kotlin.math.ceil
-import kotlinx.coroutines.delay
-import com.mwbm.clearlist.core.data.CaptureLocationStore
 import android.content.Context
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.platform.LocalContext
-import com.mwbm.clearlist.core.data.BuiltInNames
-import com.mwbm.clearlist.core.data.detailBuiltIns
-import com.mwbm.clearlist.core.data.inbox.InboxHome
-import com.mwbm.clearlist.core.data.inbox.InboxHomes
-import com.mwbm.clearlist.core.data.inbox.InboxItemSave
-import com.mwbm.clearlist.core.data.inbox.InboxSaveModel
-import com.mwbm.clearlist.core.designsystem.WarningText
-import com.mwbm.clearlist.core.designsystem.component.detailValue
-import com.mwbm.clearlist.core.designsystem.component.detailWriting
-import com.mwbm.clearlist.core.featureslogic.DestinationLearning
-import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
-import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
-import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
-import com.mwbm.clearlist.core.model.ListItem
-import java.util.Locale
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,8 +24,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,32 +39,52 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.BuiltInNames
+import com.mwbm.clearlist.core.data.CaptureLocationStore
+import com.mwbm.clearlist.core.data.detailBuiltIns
 import com.mwbm.clearlist.core.data.inbox.ITEM_SAVE_KIND
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxDetailPart
 import com.mwbm.clearlist.core.data.inbox.InboxDetailRules
 import com.mwbm.clearlist.core.data.inbox.InboxDetailTarget
+import com.mwbm.clearlist.core.data.inbox.InboxHome
+import com.mwbm.clearlist.core.data.inbox.InboxHomes
 import com.mwbm.clearlist.core.data.inbox.InboxItemPayloads
+import com.mwbm.clearlist.core.data.inbox.InboxItemSave
 import com.mwbm.clearlist.core.data.inbox.InboxReason
 import com.mwbm.clearlist.core.data.inbox.InboxRow
+import com.mwbm.clearlist.core.data.inbox.InboxSaveModel
 import com.mwbm.clearlist.core.data.inbox.handedBack
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.DetailWords
 import com.mwbm.clearlist.core.designsystem.component.PillChip
 import com.mwbm.clearlist.core.designsystem.component.ReadingOffers
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.detailValue
 import com.mwbm.clearlist.core.designsystem.component.detailWords
+import com.mwbm.clearlist.core.designsystem.component.detailWriting
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.DestinationLearning
+import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.ceil
 import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 /** Test tags of the two item proposals. */
@@ -155,7 +154,9 @@ internal fun InboxItemCard(
     }
 }
 
-private fun askedAgain(reason: String) = com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem.AskedAgain(reason)
+private fun askedAgain(reason: String) =
+    com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem
+        .AskedAgain(reason)
 
 @Composable
 private fun Note(text: String) {
@@ -312,13 +313,22 @@ private fun SaveProposal(
     val others = places.filter { place -> suggested.none { it.id == place.id } }
     if (showAll || suggested.isEmpty()) {
         for (place in if (showAll) others else others.take(PLACES_SHOWN)) {
-            PlaceRow(place.name, null, InboxItemTags.place(place.id)) { choose(Destination(false, place.kind, place.id), place.kind == "trip") }
+            PlaceRow(place.name, null, InboxItemTags.place(place.id)) {
+                choose(
+                    Destination(false, place.kind, place.id),
+                    place.kind == "trip",
+                )
+            }
         }
     }
     if (!showAll && (others.size > PLACES_SHOWN || (suggested.isNotEmpty() && others.isNotEmpty()))) {
         PillChip(stringResource(R.string.item_action_more), { showAll = true }, Modifier.heightIn(min = MinTouch))
     }
-    PlaceRow(keptName, stringResource(R.string.item_action_kept_why), InboxItemTags.KEEP) { choose(Destination(false, "keep", null), false) }
+    PlaceRow(
+        keptName,
+        stringResource(R.string.item_action_kept_why),
+        InboxItemTags.KEEP,
+    ) { choose(Destination(false, "keep", null), false) }
     DismissButton(action, ui, onDismiss)
 }
 
@@ -426,7 +436,13 @@ private fun EditableDetail(
             var text by remember(words.part) { mutableStateOf(words.value) }
             if (canRetype) TextBox(words.label, text, InboxItemTags.VALUE) { text = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (canRetype) PillChip(stringResource(R.string.item_action_keep_value), { onRetype(text) }, Modifier.heightIn(min = MinTouch))
+                if (canRetype) {
+                    PillChip(
+                        stringResource(R.string.item_action_keep_value),
+                        { onRetype(text) },
+                        Modifier.heightIn(min = MinTouch),
+                    )
+                }
                 PillChip(stringResource(R.string.item_action_remove), onRemove, Modifier.heightIn(min = MinTouch))
             }
         }
@@ -603,7 +619,14 @@ private fun DetailsProposal(
                 new.mark?.let { Mark(stringResource(it)) }
                 current?.let {
                     val label = builtIns.first { place -> place.slot == own.first }.label
-                    val words = ItemFacts().setField(label, it)?.fields?.firstOrNull()?.let { field -> detailValue(field, locale) }.orEmpty()
+                    val words =
+                        ItemFacts()
+                            .setField(label, it)
+                            ?.fields
+                            ?.firstOrNull()
+                            ?.let { field ->
+                                detailValue(field, locale)
+                            }.orEmpty()
                     BasicText(stringResource(R.string.item_action_now, words), style = appText(15f, colors.text))
                     BasicText(stringResource(R.string.item_action_yours), style = appText(12f, colors.textSecondary))
                 }

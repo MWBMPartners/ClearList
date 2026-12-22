@@ -1,12 +1,9 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.featureslogic.SameItem
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.Flow
 import com.mwbm.clearlist.core.data.inbox.FilingMemory
 import com.mwbm.clearlist.core.data.inbox.InboxMeaningStore
-import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.data.inbox.InboxPlaces
+import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.featureslogic.CaptureContext
 import com.mwbm.clearlist.core.featureslogic.CaptureMeaning
 import com.mwbm.clearlist.core.featureslogic.DestinationInput
@@ -17,12 +14,15 @@ import com.mwbm.clearlist.core.featureslogic.KeptItem
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.PurposeItem
 import com.mwbm.clearlist.core.featureslogic.RelatedCluster
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.everydayWords
 import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.ZoneId
@@ -84,7 +84,11 @@ public class ListExtras(
 
     /** The names of the details chosen for [list]'s rows, at most two; kept on this phone. */
     public fun detailRows(list: UUID): List<String> =
-        prefs.getString(detailsKey(list))?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+        prefs
+            .getString(detailsKey(list))
+            ?.split('\n')
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
 
     /** Chooses or drops a name; a third takes the oldest one's place. */
     public fun toggleDetailRow(
@@ -217,13 +221,25 @@ public class ListExtras(
         item: ListItem,
     ): List<ClearList> {
         val scope = account()
-        val holding = store.placeRows(scope).filter { it.second.sameItemId == item.id }.map { it.first.id }.toSet()
+        val holding =
+            store
+                .placeRows(scope)
+                .filter { it.second.sameItemId == item.id }
+                .map { it.first.id }
+                .toSet()
         return store
             .activeLists(scope)
             .first()
             .filter {
-                it.id != from.id && it.id !in holding && !it.isGroup && !it.isItinerary && !it.isTripNode && !it.isTemplate &&
-                    !it.isArchived && !isKept(it) && repository.mayAdd(it)
+                it.id != from.id &&
+                    it.id !in holding &&
+                    !it.isGroup &&
+                    !it.isItinerary &&
+                    !it.isTripNode &&
+                    !it.isTemplate &&
+                    !it.isArchived &&
+                    !isKept(it) &&
+                    repository.mayAdd(it)
             }.sortedByDescending { it.updatedAt }
     }
 
@@ -296,7 +312,15 @@ public class ListExtras(
             DestinationSuggest.eligible(places.containers).filter {
                 (it.kind == "list" || it.kind == "project") && it.id != kept.id.toString()
             }
-        val profiles = profiles(lists.filter { list -> containers.any { it.id == list.id.toString() } }, items, memory.chosen, memory.keptUnder)
+        val profiles =
+            profiles(
+                lists.filter { list ->
+                    containers.any { it.id == list.id.toString() }
+                },
+                items,
+                memory.chosen,
+                memory.keptUnder,
+            )
         val learned = InboxMeaningStore(prefs, scope).state
         val rules = memory.rules.map { it.rule }
         val today = TripTime.localDate(Instant.now(), ZoneId.systemDefault())
@@ -321,7 +345,11 @@ public class ListExtras(
                                 ),
                         ),
                     )
-                val id = result.suggestions.firstOrNull()?.id.takeIf { result.preselect }
+                val id =
+                    result.suggestions
+                        .firstOrNull()
+                        ?.id
+                        .takeIf { result.preselect }
                 lists.firstOrNull { it.id.toString() == id }?.let { item.id to it }
             }.toMap()
     }

@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.data.ask
 
-import com.mwbm.clearlist.core.featureslogic.AskNames
 import com.mwbm.clearlist.core.featureslogic.AskStep
 import com.mwbm.clearlist.core.featureslogic.AskText
 import com.mwbm.clearlist.core.featureslogic.AskWord

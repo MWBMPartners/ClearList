@@ -6,11 +6,11 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
 import com.mwbm.clearlist.core.featureslogic.CombineShopping
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.featureslogic.ShoppingChoice
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
-import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory

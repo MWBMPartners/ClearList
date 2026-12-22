@@ -56,7 +56,10 @@ class ItemFactsVectorsTest {
             "changes" to merge?.let { UniversalVectors.encode(it.changes) },
             "shown" to facts.fields.mapNotNull { ItemFacts.shown(it) }.map { UniversalVectors.encode(it) },
             "others" to
-                facts.fields.mapNotNull { ItemFacts.other(it) }.mapNotNull { ItemFacts.shown(it) }.map { UniversalVectors.encode(it) },
+                facts.fields
+                    .mapNotNull { ItemFacts.other(it) }
+                    .mapNotNull { ItemFacts.shown(it) }
+                    .map { UniversalVectors.encode(it) },
             "dates" to
                 facts.dates.map { date ->
                     json(

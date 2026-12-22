@@ -1,8 +1,8 @@
 package com.mwbm.clearlist.core.featureslogic
 
-import com.mwbm.clearlist.core.model.ListKey
-import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
 import java.util.UUID
 
 /**

@@ -1,15 +1,9 @@
 package com.mwbm.clearlist.feature.itemdetail
 
-import com.mwbm.clearlist.core.data.WhenWhere
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mwbm.clearlist.core.data.ListExtras
-import com.mwbm.clearlist.core.data.inbox.InboxMissing
-import com.mwbm.clearlist.core.sync.PreferenceStore
-import com.mwbm.clearlist.core.data.BuiltInNames
-import com.mwbm.clearlist.core.data.withPricesOf
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.common.CurrencyFormat
@@ -17,21 +11,26 @@ import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.LinkPriceCheckRecord
 import com.mwbm.clearlist.core.data.LinkPriceFetch
+import com.mwbm.clearlist.core.data.ListExtras
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
-import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
+import com.mwbm.clearlist.core.data.WhenWhere
+import com.mwbm.clearlist.core.data.inbox.InboxMissing
+import com.mwbm.clearlist.core.data.withPricesOf
 import com.mwbm.clearlist.core.featureslogic.Analytics
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.ItemDetail
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ItemStats
 import com.mwbm.clearlist.core.featureslogic.LinkPriceCheck
@@ -49,6 +48,7 @@ import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.LinkImageFetcher
 import com.mwbm.clearlist.core.network.LinkPreview
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -593,7 +593,11 @@ public class ItemDetailViewModel
             val (list, stored) = editable() ?: return
             val trip = state.value.trip ?: return
             val item = priced.value?.let { stored.withPricesOf(it.second) } ?: stored
-            val stopItems = trip.items[list.id].orEmpty().ifEmpty { listOf(item) }.map { if (it.id == item.id) item else it }
+            val stopItems =
+                trip.items[list.id]
+                    .orEmpty()
+                    .ifEmpty { listOf(item) }
+                    .map { if (it.id == item.id) item else it }
             val zone = planZone(list, trip)
             val editing =
                 PlanEditing(

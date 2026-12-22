@@ -546,42 +546,42 @@ public class TripHubRepository(
         val written =
             engine.localEdit {
                 val trip = facts(rootId)?.takeIf { !it.root.isSharedViewer } ?: return@localEdit null
-            val edit = Edit(trip)
-            val result = edit.change() ?: return@localEdit null
-            linked += edit.takeLinkedPrices()
-            val changed =
-                edit.items
-                    .mapValues { (list, plans) ->
-                        val before = edit.before.getValue(list).associateBy { it.id }
-                        plans.filter { before[it.id] != it }.map { if (trip.root.isSharedRemotely) it.fitServerBounds() else it }
-                    }.filterValues { it.isNotEmpty() }
-            val now = clock()
-            val lists =
-                trip.lists
-                    .map { if (it.id == rootId) edit.root else it }
-                    .filter { it.id in changed || (it.id == rootId && it != trip.root) }
-                    .map { it.copy(updatedAt = now).stored() }
-            if (lists.isEmpty()) return@localEdit result
-            store.saveTree(lists, changed, scope)
-            for (list in lists) {
-                val known =
-                    edit.before
-                        .getValue(list.id)
-                        .map { it.id }
-                        .toSet()
-                for (item in changed[list.id].orEmpty()) {
-                    if (item.id in
-                        known
-                    ) {
-                        engine.itemEdited(item, list)
-                    } else {
-                        engine.itemAdded(item, list)
+                val edit = Edit(trip)
+                val result = edit.change() ?: return@localEdit null
+                linked += edit.takeLinkedPrices()
+                val changed =
+                    edit.items
+                        .mapValues { (list, plans) ->
+                            val before = edit.before.getValue(list).associateBy { it.id }
+                            plans.filter { before[it.id] != it }.map { if (trip.root.isSharedRemotely) it.fitServerBounds() else it }
+                        }.filterValues { it.isNotEmpty() }
+                val now = clock()
+                val lists =
+                    trip.lists
+                        .map { if (it.id == rootId) edit.root else it }
+                        .filter { it.id in changed || (it.id == rootId && it != trip.root) }
+                        .map { it.copy(updatedAt = now).stored() }
+                if (lists.isEmpty()) return@localEdit result
+                store.saveTree(lists, changed, scope)
+                for (list in lists) {
+                    val known =
+                        edit.before
+                            .getValue(list.id)
+                            .map { it.id }
+                            .toSet()
+                    for (item in changed[list.id].orEmpty()) {
+                        if (item.id in
+                            known
+                        ) {
+                            engine.itemEdited(item, list)
+                        } else {
+                            engine.itemAdded(item, list)
+                        }
                     }
+                    engine.listEdited(list)
                 }
-                engine.listEdited(list)
+                result
             }
-            result
-        }
         // Outside that turn of the engine's: each takes its own.
         for ((list, row) in linked) price(list, row.id) { it.withPricesOf(row) }
         return written

@@ -93,7 +93,13 @@ class ListPurposeVectorsTest {
     private fun strings(json: JsonElement?): List<String>? = (json as? JsonArray)?.map { it.jsonPrimitive.content }
 
     private fun item(o: JsonObject) =
-        PurposeItem(o.text("title").orEmpty(), o.text("type"), strings(o["concepts"]).orEmpty(), o.flag("chosen") ?: false, strings(o["belongs"]).orEmpty())
+        PurposeItem(
+            o.text("title").orEmpty(),
+            o.text("type"),
+            strings(o["concepts"]).orEmpty(),
+            o.flag("chosen") ?: false,
+            strings(o["belongs"]).orEmpty(),
+        )
 
     /** `many`: [{"count", …item}], for big lists. "#" in a title is the number. */
     private fun many(list: JsonObject): List<PurposeItem> =

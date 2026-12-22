@@ -147,6 +147,8 @@ class RightToLeftComponentsTest {
                 "chevron.left",
                 "chevron.right.circle",
                 "arrow.right.circle",
+                "arrow.right.square",
+                "text.badge.checkmark",
                 "arrow.right.to.line",
                 "arrow.uturn.backward",
                 "arrow.uturn.backward.circle",

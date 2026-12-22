@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.network
 
-import com.mwbm.clearlist.core.sync.UniversalColumns
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
@@ -13,6 +12,7 @@ import com.mwbm.clearlist.core.sync.RemoteListShape
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -338,7 +338,6 @@ public class SupabaseRest(
 
     // Lists and items
 
-    /** The list row, or null when this account can't read it (revoked). */
     /**
      * Asks once whether the server has the columns of 20270101100000 ([UniversalColumns]): one row's `facts`. A server without
      * them refuses the column, and nothing is learned (iOS `probeUniversalColumns`).
@@ -355,6 +354,7 @@ public class SupabaseRest(
         UniversalColumns.seen()
     }
 
+    /** The list row, or null when this account can't read it (revoked). */
     public suspend fun fetchRemoteList(listId: UUID): RemoteList? =
         get("/rest/v1/grocery_lists?id=eq.${Ids.wire(listId)}&select=*", ListSerializer(RemoteList.serializer())).firstOrNull()
 

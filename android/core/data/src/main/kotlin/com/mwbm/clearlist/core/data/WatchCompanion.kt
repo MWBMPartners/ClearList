@@ -7,8 +7,8 @@ import com.mwbm.clearlist.core.featureslogic.ToggleRequest
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.core.model.AppStyle
-import com.mwbm.clearlist.core.wear.CookingGlance
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.wear.CookingGlance
 import com.mwbm.clearlist.core.wear.PhoneListsContext
 import com.mwbm.clearlist.core.wear.WatchInboxError
 import com.mwbm.clearlist.core.wear.WatchItemSnapshot

@@ -4,8 +4,8 @@ import androidx.room3.withWriteTransaction
 import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.ListRows
 import com.mwbm.clearlist.core.data.ListStore
-import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.MealRows
+import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.TripTreeRows
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.ListItemEntity

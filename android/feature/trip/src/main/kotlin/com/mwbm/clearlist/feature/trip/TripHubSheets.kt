@@ -71,10 +71,10 @@ import com.mwbm.clearlist.core.featureslogic.tripTravellers
 import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.EventDateDialog
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
-import kotlinx.coroutines.launch
 
 /**
  * A sheet of the trip hub: a bar with [leading] (closes) and, when given, [trailing], over a scrolling form. Back, the dim

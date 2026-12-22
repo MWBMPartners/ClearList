@@ -35,7 +35,10 @@ class UpgradeSafetyTest {
 
     private fun id(n: Int): UUID = UUID(0, n.toLong())
 
-    private fun SQLiteConnection.list(extra: String = "", values: String = "") {
+    private fun SQLiteConnection.list(
+        extra: String = "",
+        values: String = "",
+    ) {
         execSQL(
             "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
                 "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
@@ -46,7 +49,10 @@ class UpgradeSafetyTest {
         )
     }
 
-    private fun SQLiteConnection.recipe(extra: String = "", values: String = "") {
+    private fun SQLiteConnection.recipe(
+        extra: String = "",
+        values: String = "",
+    ) {
         execSQL(
             "INSERT INTO recipes (id, name, ingredientsJSON, instructionsJSON, createdAt, updatedAt, listAccountScope, listId$extra) " +
                 "VALUES ('${id(20)}', 'Pie', '[\"2 leeks\"]', '[]', '2026-12-18T09:15:30.000000000Z', " +
@@ -110,7 +116,14 @@ class UpgradeSafetyTest {
                 val list = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!
                 assertEquals("dinner_party 4000 GBP", "${list.projectType} ${list.projectBudgetMinor} ${list.projectBudgetCurrency}")
                 assertEquals(null, list.travellers)
-                assertEquals(2, db.recipeDao().all().single().sharedRevision)
+                assertEquals(
+                    2,
+                    db
+                        .recipeDao()
+                        .all()
+                        .single()
+                        .sharedRevision,
+                )
             } finally {
                 db.close()
             }

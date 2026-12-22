@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.testing.iossources.IosSources
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -14,7 +15,6 @@ import kotlinx.serialization.json.long
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.mwbm.clearlist.testing.iossources.IosSources
 
 /** ios/ClearlistTests/WhenWhereVectors.json through [ReminderPlan] and [CapturePlace]; WhenWhereTests.swift does the same. */
 class WhenWhereVectorsTest {
@@ -29,8 +29,7 @@ class WhenWhereVectorsTest {
 
     private fun longs(element: JsonElement) = element.jsonObject.mapValues { it.value.jsonPrimitive.long }
 
-    private fun facts(case: JsonObject) =
-        (ItemFacts.read(case.getValue("facts").toString()) as ItemFacts.Reading.Facts).facts
+    private fun facts(case: JsonObject) = (ItemFacts.read(case.getValue("facts").toString()) as ItemFacts.Reading.Facts).facts
 
     @Test
     fun `every shared case`() {
@@ -62,7 +61,12 @@ class WhenWhereVectorsTest {
             assertEquals(t.expected().jsonPrimitive.content, CapturePlace.degrees(t.getValue("value").jsonPrimitive.double))
         }
         for (t in cases("searchName")) {
-            val expected = t.expected().takeIf { it != JsonNull }?.jsonPrimitive?.content
+            val expected =
+                t
+                    .expected()
+                    .takeIf { it != JsonNull }
+                    ?.jsonPrimitive
+                    ?.content
             assertEquals(expected, CapturePlace.searchName(facts(t), t.getValue("title").jsonPrimitive.content), t["name"].toString())
         }
         for (t in cases("poster")) {

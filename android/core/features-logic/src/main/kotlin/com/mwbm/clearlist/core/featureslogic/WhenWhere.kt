@@ -29,7 +29,9 @@ public object ReminderPlan {
                     date.date.start,
                     date.date.end.orEmpty(),
                     date.date.zone.orEmpty(),
-                    date.date.repeats?.let { "${it.every}${it.unit}" }.orEmpty(),
+                    date.date.repeats
+                        ?.let { "${it.every}${it.unit}" }
+                        .orEmpty(),
                     date.basis?.raw.orEmpty(),
                 ).joinToString(",")
             }
@@ -84,8 +86,12 @@ public object CapturePlace {
         fix: PlaceMatch.Fix,
         takenAt: Long,
     ): Boolean =
-        abs(fix.lat) <= 90 && abs(fix.lon) <= 180 && (fix.lat != 0.0 || fix.lon != 0.0) && fix.accuracy > 0 &&
-            fix.accuracy <= MAX_ACCURACY && abs(takenAt - fix.at) <= PlaceMatch.MAX_AGE
+        abs(fix.lat) <= 90 &&
+            abs(fix.lon) <= 180 &&
+            (fix.lat != 0.0 || fix.lon != 0.0) &&
+            fix.accuracy > 0 &&
+            fix.accuracy <= MAX_ACCURACY &&
+            abs(takenAt - fix.at) <= PlaceMatch.MAX_AGE
 
     public fun taken(facts: ItemFacts): ItemFacts.Place? = facts.places.firstOrNull { it.role == ItemFacts.PlaceRole.TAKEN }
 

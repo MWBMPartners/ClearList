@@ -7,22 +7,22 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.designsystem.R
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import java.math.BigDecimal
+import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.Month
+import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Currency
 import java.util.Locale
-import java.time.format.TextStyle
-import java.time.format.DateTimeFormatterBuilder
-import java.time.chrono.IsoChronology
-import java.time.Month
-import java.text.DecimalFormatSymbols
-import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 
 // The words and formats an item's details are shown with (ARCHITECTURE A12): money as money, a date with how far off it is.
 
@@ -241,7 +241,8 @@ public fun detailWords(
         words += DetailWords("concepts", stringResource(R.string.details_concepts), facts.concepts.joinToString(", "))
     }
     facts.status?.let {
-        words += DetailWords("status", stringResource(R.string.details_status), stringResource(detailStatus(it.value)), detailMark(it.basis))
+        words +=
+            DetailWords("status", stringResource(R.string.details_status), stringResource(detailStatus(it.value)), detailMark(it.basis))
     }
     for (field in facts.fields) {
         val date = field.value as? ItemFacts.Value.Date
@@ -252,7 +253,12 @@ public fun detailWords(
     for (date in facts.dates) {
         val mark = if (ItemFacts.isDoubtful(date)) R.string.details_check_weekday else detailMark(date.basis)
         words +=
-            DetailWords("dates:${date.id}", stringResource(detailRole(date.role)), detailReadings(date.date, ItemFacts.other(date), locale), mark)
+            DetailWords(
+                "dates:${date.id}",
+                stringResource(detailRole(date.role)),
+                detailReadings(date.date, ItemFacts.other(date), locale),
+                mark,
+            )
     }
     for (place in facts.places) {
         words +=
@@ -294,7 +300,14 @@ public fun detailWriting(
         group = separators.groupingSeparator.toString(),
         currency = currency,
         currencies = currencies,
-        dateOrder = if (order.startsWith("y")) "ymd" else if (order.indexOf('d') < order.indexOf('M')) "dmy" else "mdy",
+        dateOrder =
+            if (order.startsWith("y")) {
+                "ymd"
+            } else if (order.indexOf('d') < order.indexOf('M')) {
+                "dmy"
+            } else {
+                "mdy"
+            },
         months = months,
         joins = listOf("de", "of", "the"),
         yes = listOf("yes", yes),
@@ -305,12 +318,44 @@ public fun detailWriting(
 
 private val CODES =
     listOf(
-        "GBP", "USD", "EUR", "JPY", "CHF", "CAD", "AUD", "NZD", "CNY", "INR", "SEK", "NOK", "DKK", "PLN", "ZAR", "BRL",
-        "MXN", "HKD", "SGD", "KRW", "AED", "THB", "TRY",
+        "GBP",
+        "USD",
+        "EUR",
+        "JPY",
+        "CHF",
+        "CAD",
+        "AUD",
+        "NZD",
+        "CNY",
+        "INR",
+        "SEK",
+        "NOK",
+        "DKK",
+        "PLN",
+        "ZAR",
+        "BRL",
+        "MXN",
+        "HKD",
+        "SGD",
+        "KRW",
+        "AED",
+        "THB",
+        "TRY",
     )
 
 private val BARE_SYMBOLS =
     mapOf(
-        "GBP" to "£", "USD" to "$", "EUR" to "€", "JPY" to "¥", "CNY" to "¥", "INR" to "₹", "KRW" to "₩", "CAD" to "$",
-        "AUD" to "$", "NZD" to "$", "HKD" to "$", "SGD" to "$", "MXN" to "$",
+        "GBP" to "£",
+        "USD" to "$",
+        "EUR" to "€",
+        "JPY" to "¥",
+        "CNY" to "¥",
+        "INR" to "₹",
+        "KRW" to "₩",
+        "CAD" to "$",
+        "AUD" to "$",
+        "NZD" to "$",
+        "HKD" to "$",
+        "SGD" to "$",
+        "MXN" to "$",
     )
