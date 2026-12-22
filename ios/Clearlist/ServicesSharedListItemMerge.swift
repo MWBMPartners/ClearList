@@ -522,7 +522,7 @@ struct SyncedItemFields: Equatable, Codable {
         setLinkPrice(item.linkPriceBaseline)
         setMeals(item.mealJSON, item.mealShoppingJSON)
         cancelBy = ServerBounds.cancelBy(item.cancelByText)
-        facts = ItemFactsWire.shared(item.factsJSON)
+        facts = ItemFactsWire.forList(item.factsJSON)
     }
 
     private mutating func setMeals(_ meal: String?, _ shopping: String?) {
@@ -596,7 +596,7 @@ struct SyncedItemFields: Equatable, Codable {
         setMeals(remote.meal, remote.mealShopping)
         cancelBy = ServerBounds.cancelBy(remote.cancelBy)
         // A realtime row can leave out a long value that didn't change: not sent is never "taken away".
-        facts = remote.sendsFacts ? ItemFactsWire.text(remote.facts) : ItemFactsWire.shared(item.factsJSON)
+        facts = remote.sendsFacts ? ItemFactsWire.text(remote.facts) : ItemFactsWire.forList(item.factsJSON)
     }
 
     /// Remote state with every field the user changed locally since `base`
@@ -891,8 +891,8 @@ struct SyncedItemFields: Equatable, Codable {
             item.mealShoppingJSON = mealShopping
         }
         if ServerBounds.cancelBy(item.cancelByText) != cancelBy { item.cancelByText = cancelBy }
-        // Likewise; this device's photo position and capture stay with the server's value.
-        if ItemFactsWire.shared(item.factsJSON) != facts {
+        // Likewise; what this device keeps to itself stays with the server's value.
+        if ItemFactsWire.forList(item.factsJSON) != facts {
             item.factsJSON = facts.map { ItemFactsWire.keepingLocal($0, from: item.factsJSON) }
         }
     }

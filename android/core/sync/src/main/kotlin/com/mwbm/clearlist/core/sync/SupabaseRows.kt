@@ -94,16 +94,20 @@ public object SupabaseRows {
      * matters on insert (the server freezes it). Optional columns
      * (`assignee_*`, `due_at`, `link`, `crossed_out_*`) are present only once
      * set, so rows can differ in keys: a bulk upsert sends them by [columnGroups].
-     * A [soleWriter] row sends all of them, null when unset.
+     * A [soleWriter] row sends all of them, null when unset. [backup] marks the personal backup, which only its owner
+     * reads: it keeps the details' quotes and the like.
      */
     public fun item(
         item: ListItem,
         listId: UUID,
         userId: String?,
         soleWriter: Boolean = false,
-    ): JsonObject =
-        JsonObject(
-            SyncedItemFields.from(item).let { if (soleWriter) it.soleWriterBodyFields() else it.fullBodyFields() } +
+        backup: Boolean = false,
+    ): JsonObject {
+        var fields = SyncedItemFields.from(item)
+        if (backup) fields = fields.copy(facts = ItemFactsWire.shared(item.factsJson))
+        return JsonObject(
+            (if (soleWriter) fields.soleWriterBodyFields() else fields.fullBodyFields()) +
                 buildMap {
                     put("id", JsonPrimitive(Ids.wire(item.id)))
                     put("list_id", JsonPrimitive(Ids.wire(listId)))
@@ -119,10 +123,13 @@ public object SupabaseRows {
                         if (item.mealJson == "") put("meal", JsonNull)
                         if (item.mealShoppingJson == "") put("meal_shopping", JsonNull)
                         if (item.cancelByText == "") put("cancel_by", JsonNull)
-                        if (item.factsJson == "" && UniversalColumns.live) put("facts", JsonNull)
+                        // A first share overwrites what a backup left, even when nothing of it can be sent now.
+                        val unsendable = !backup && item.factsJson != null && fields.facts == null
+                        if ((item.factsJson == "" || unsendable) && UniversalColumns.live) put("facts", JsonNull)
                     }
                 },
         )
+    }
 
     /**
      * List rows in layers by their parents within this batch (a row whose parent isn't here goes in layer 0), then each

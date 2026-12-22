@@ -83,12 +83,8 @@
     <string name="recipe_not_deleted">Not deleted. It\'s shared on a plan, so ClearList needs a connection to take it off. %1$s</string>
     <!-- ViewsRecipePage.swift:257. OWNER REVIEW -->
     <string name="recipe_by">By %1$s</string>
-    <!-- ViewsRecipePage.swift:259. OWNER REVIEW -->
-    <string name="recipe_original">Original recipe</string>
     <!-- ViewsRecipePage.swift:262. OWNER REVIEW -->
     <string name="recipe_original_on">Original recipe on %1$s</string>
-    <!-- ViewsRecipePage.swift:262. OWNER REVIEW -->
-    <string name="recipe_the_web">the web</string>
     <!-- ViewsRecipePage.swift:272. OWNER REVIEW -->
     <string name="recipe_servings" tools:ignore="PluralsCandidate">Servings: %1$d</string>
     <!-- ViewsRecipePage.swift:277. OWNER REVIEW -->

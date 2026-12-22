@@ -20,6 +20,7 @@ import java.util.UUID
  */
 public class RoomSharedListStore(
     private val db: ClearlistDatabase,
+    private val listRemoved: ListRemoved = { _, _ -> },
 ) : SharedListStore {
     private val lists = db.clearListDao()
     private val items = db.listItemDao()
@@ -150,7 +151,7 @@ public class RoomSharedListStore(
         scope: String,
     ) {
         val list = row(listId, scope) ?: return
-        lists.delete(list.accountScope, listId)
+        db.deleteList(list.accountScope, listId, listRemoved)
     }
 
     override suspend fun rekeyList(
