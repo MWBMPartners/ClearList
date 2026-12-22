@@ -18,6 +18,7 @@ If you don't answer one, the last column is what happens.
 | When someone asks a question about a shared list, may what other members wrote go to the AI if only the asker agrees? (B15) | Yes, and only for a list they pick for that question. Ask stays off until you turn it on |
 | Agree to the new wording when the app asks for location with the camera? It would show in V1 releases too (B20) | V2 can't be released with it until you agree |
 | Should each part of V2 have its own switch? (B18) | One switch on the phone for all of it |
+| Reading what your lists are for with Haiku, on phones that can't do it themselves: may a renamed list be read again (at most 3 times), and may a shared list's name be sent? | It stays off for everyone |
 | Set the monthly and daily limits for Ask | They are 0, so Ask can't run |
 | Also remove card numbers, phones and emails written in rarer ways before V1's inbox sends text? (B14) | V1 stays as it is |
 
@@ -43,4 +44,5 @@ V2 has all of these fixed. V1 needs an app update to get them.
 - Items deleted while a list was private can show to people the first time it is shared.
 - At the largest text sizes, the cards at the top of Lists leave almost no room for the lists.
 - After choosing a place, the search bar can stay on screen and hide Cancel and Add.
+- On a shared list, a tick can come undone on screen for a moment when an older download arrives late. Nothing is lost.
 - A recipe's picture is downloaded with no size limit, and a web page's limit is checked only after it is downloaded.
