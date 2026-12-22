@@ -3663,7 +3663,7 @@ CloudKit also makes a `CD_…_ckAsset` field for a long String when the developm
 
 ## 19. Item details of any kind (V2, off)
 
-The design is `docs/clearlist-v2/ARCHITECTURE.md` A12. The server and both apps read and write this one value. Shared cases: `ios/ClearlistTests/ItemFactsVectors.json`.
+The design is `docs/clearlist-v2/ARCHITECTURE.md` A12. The server and both apps read and write this one value. Shared cases: `ios/ClearlistTests/ItemFactsVectors.json` for the value, and `supabase/tests/inbox-item-action-vectors.json` for the two kinds of proposal (19.5, 19.6), which each app's payload check should answer as the server does.
 
 ### 19.1 `facts`, version 1
 
