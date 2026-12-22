@@ -68,6 +68,7 @@ SYMBOLS = {
     "arrow.down.right": "south_east",
     "arrow.triangle.2.circlepath": "sync",
     "arrow.triangle.branch": "call_split",
+    "arrow.triangle.swap": "swap_horiz",
     "arrow.triangle.turn.up.right.diamond": "directions",
     "arrow.triangle.turn.up.right.diamond.fill": "directions:fill",
     "arrow.right.circle": "arrow_circle_right",

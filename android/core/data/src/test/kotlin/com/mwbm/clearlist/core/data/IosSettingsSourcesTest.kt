@@ -62,6 +62,8 @@ class IosSettingsSourcesTest {
             "clearlist.cooking.open" to "none yet (V2 cooking)",
             // UtilitiesCookSession.swift: the start of a cooking timer's notification id, not a setting.
             "clearlist.cook." to "none yet (V2 cooking)",
+            // ServicesCookingEngine.swift: an in-app notification's name, not a setting.
+            "clearlist.cooking.projectChanged" to "none yet (V2 cooking)",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
