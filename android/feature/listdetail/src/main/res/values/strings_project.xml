@@ -9,6 +9,8 @@
     <string name="project_open_list">Open as List</string>
     <!-- ViewsProjectPage.swift:175. OWNER REVIEW -->
     <string name="project_more">More options</string>
+    <!-- ViewsProjectPage.swift:214. OWNER REVIEW -->
+    <string name="project_overview">Overview</string>
     <!-- ViewsProjectPage.swift:184. OWNER REVIEW -->
     <string name="project_next_step">Next step</string>
     <!-- ViewsProjectPage.swift:190. OWNER REVIEW -->
