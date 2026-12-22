@@ -576,8 +576,13 @@ public class HomeViewModel
         public suspend fun quickAdd(
             name: String,
             list: ClearList,
-        ): Boolean {
-            if (name.isBlank() || list.isSharedViewer) return false
+        ): Boolean = quickAddItem(name, list) != null
+
+        /** As [quickAdd], with the item added (V2's Home says which). */
+        public suspend fun quickAddItem(
+            name: String,
+            list: ClearList,
+        ): ListItem? {            if (name.isBlank() || list.isSharedViewer) return null
             val typed = ListAdd.typed(name, list)
             val itemName = typed?.name ?: name
             val amount = typed?.let { AmountDefault(it.quantity, it.unit) }
@@ -589,9 +594,9 @@ public class HomeViewModel
                 repository
                     .addItems(list) { current, items ->
                         listOfNotNull(ListAdd.newItem(itemName, current, items, remembered, history, smart, amount = amount, now = now))
-                    }.firstOrNull() ?: return false
+                    }.firstOrNull() ?: return null
             customItems.learn(added.name, added.emoji, added.category, list.listType, now)
-            return true
+            return added
         }
 
         private suspend fun clearOpenRequest() {

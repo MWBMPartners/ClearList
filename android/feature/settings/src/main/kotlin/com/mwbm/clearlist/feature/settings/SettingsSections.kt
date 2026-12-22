@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
@@ -91,18 +92,20 @@ internal fun settingsSections(
     inbox: FormSection? = null,
     /** Account ▸ Download My Data (signed in only), before Delete Account (iOS `AccountDownloadRows`, ViewsSettingsView.swift `accountActionsSection`). */
     download: AccountDownload = AccountDownload(),
+    onOpenInsights: () -> Unit = {},
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, onBackUpUnassigned, actions),
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
         payments,
         inbox,
+        v2Section(state.v2, actions).takeIf { state.v2.isOffered },
         appearanceSection(state, actions, onCurrency),
         listsSection(state, actions),
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
         travelSection(state, actions, calendarAccess, leaveRemindersRefused),
-        featuresSection(onLoyaltyCards, onHousehold, onStoreLocations),
+        featuresSection(onOpenInsights.takeIf { state.v2.isOn }, onLoyaltyCards, onHousehold, onStoreLocations),
         receiptAiSection(state, actions),
         aiSection(state, actions, onAiShortcuts),
         dataSection(state.data, actions, onClearHistory),
@@ -410,17 +413,72 @@ private fun shoppingSection(
         footer = stringResource(R.string.settings_shopping_footer),
     )
 
+// ClearList V2 (ViewsSettingsView.swift:426-444): the switch, and the start screen while it is on.
+@Composable
+private fun v2Section(
+    v2: V2Rows,
+    actions: SettingsActions,
+): FormSection {
+    val start: (@Composable (RowPosition) -> Unit)? =
+        if (v2.isOn) {
+            { position ->
+                MenuPickerRow(
+                    position,
+                    stringResource(R.string.settings_v2_start),
+                    "v2-start",
+                    null,
+                    StartScreen.entries,
+                    v2.start,
+                    { stringResource(if (it == StartScreen.HOME) R.string.settings_v2_start_home else R.string.settings_v2_start_lists) },
+                    actions.setStartScreen,
+                )
+            }
+        } else {
+            null
+        }
+    return FormSection(
+        stringResource(R.string.settings_v2_header),
+        listOfNotNull(
+            { position: RowPosition ->
+                FormToggleRow(
+                    position,
+                    stringResource(R.string.settings_v2_shell),
+                    v2.isOn,
+                    actions.setV2Shell,
+                    Modifier.testTag("v2-shell"),
+                )
+            },
+            start,
+        ),
+        footer = stringResource(R.string.settings_v2_footer),
+    )
+}
+
 // Features (:540-571): Loyalty Cards, Household and Store Locations push their pages.
 
 @Composable
 private fun featuresSection(
+    onOpenInsights: (() -> Unit)?,
     onLoyaltyCards: () -> Unit,
     onHousehold: () -> Unit,
     onStoreLocations: () -> Unit,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_features),
-        listOf(
+        listOfNotNull(
+            onOpenInsights?.let { open ->
+                { position: RowPosition ->
+                    // Analytics, once its tab has gone (ViewsSettingsView.swift:633-640).
+                    ActionRow(
+                        position,
+                        stringResource(R.string.settings_insights),
+                        open,
+                        symbol = "chart.bar.fill",
+                        chevron = true,
+                        modifier = Modifier.testTag("settings-insights"),
+                    )
+                }
+            },
             { position ->
                 ActionRow(position, stringResource(R.string.loyalty_title), onLoyaltyCards, symbol = "creditcard.fill", chevron = true)
             },

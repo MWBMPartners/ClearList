@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.settings
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AisleMemoryStore
@@ -16,6 +17,7 @@ import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SuggestionTallyStore
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.featureslogic.ListsTextExport
 import com.mwbm.clearlist.core.featureslogic.TravelMode
@@ -56,9 +58,18 @@ import javax.inject.Inject
  * What Settings shows (iOS `SettingsView`'s `@AppStorage` values and account state, ViewsSettingsView.swift:15-113):
  * every setting it binds, as [AppSettings] holds it now, and the account section.
  */
+/** ClearList V2 Preview: shown only in a build that offers it. */
+@Immutable
+public data class V2Rows(
+    val isOffered: Boolean = false,
+    val isOn: Boolean = false,
+    val start: StartScreen = StartScreen.LISTS,
+)
+
 @Immutable
 public data class SettingsState(
     val style: AppStyle = AppSetting.APP_STYLE.default,
+    val v2: V2Rows = V2Rows(),
     val colorScheme: AppColorScheme = AppSetting.COLOR_SCHEME.default,
     /** "" is Auto: a new list takes its kind's colour. */
     val defaultAccentHex: String = AppSetting.DEFAULT_ACCENT_HEX.default,
@@ -206,6 +217,7 @@ public class SettingsViewModel
         private val receiptAi: ReceiptAiSettings,
         private val unassignedLists: UnassignedListsBackup,
         private val travel: TravelDetectionService,
+        private val v2: V2Switch = V2Switch(settings, isOffered = false),
     ) : ViewModel() {
         public companion object {
             /** Every switch Settings shows, in its order (Shopping, Features, AI & Automation, Travel, Lists). */
@@ -245,7 +257,8 @@ public class SettingsViewModel
 
         init {
             viewModelScope.launch {
-                merge(*BOUND.map { settings.flow(it) }.toTypedArray()).collect { mutableState.update { it.withSettings() } }
+                val bound = BOUND + listOf(AppSetting.V2_SHELL, AppSetting.V2_START_SCREEN)
+                merge(*bound.map { settings.flow(it) }.toTypedArray()).collect { mutableState.update { it.withSettings() } }
             }
             // Receipt AI: the allowance as reported, asked again as Settings opens; the saved key into the field.
             viewModelScope.launch { receiptAi.balance.collect { balance -> updateReceiptAi { it.copy(balance = balance) } } }
@@ -315,7 +328,13 @@ public class SettingsViewModel
                 temperatureUnit = settings[AppSetting.TEMPERATURE_UNIT],
                 defaultTravelMode = settings[AppSetting.DEFAULT_TRAVEL_MODE],
                 switches = SWITCHES.associateWith { settings[it] },
+                v2 = V2Rows(v2.isOffered, v2.isOn, settings[AppSetting.V2_START_SCREEN]),
             )
+
+        /** ClearList V2 Preview ▸ New Home and Groups. */
+        public fun setV2Shell(on: Boolean): Unit = write(AppSetting.V2_SHELL, on)
+
+        public fun setStartScreen(screen: StartScreen): Unit = write(AppSetting.V2_START_SCREEN, screen)
 
         public fun setStyle(style: AppStyle): Unit = write(AppSetting.APP_STYLE, style)
 

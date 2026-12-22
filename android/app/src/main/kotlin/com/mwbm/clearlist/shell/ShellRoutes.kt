@@ -7,6 +7,7 @@ import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.mwbm.clearlist.R
+import com.mwbm.clearlist.core.featureslogic.ShellTab
 import kotlinx.serialization.Serializable
 
 // Type-safe routes. Each tab is a nested graph with its own back stack (iOS gives each tab its own NavigationStack).
@@ -59,40 +60,106 @@ data class BasketRoute(
     val basketId: String,
 )
 
-/** The two tabs (ContentView.swift:69-84), with iOS's titles. Their icons are the design system's (`styleTab`). */
-enum class ShellTab(
-    val graph: Any,
-    /** The tab's first screen. */
-    private val root: Any,
-    @param:StringRes val title: Int,
-) {
-    LISTS(ListsTab, HomeRoute, R.string.tab_lists),
-    ANALYTICS(AnalyticsTab, AnalyticsRoute, R.string.tab_analytics),
-    ;
+// ClearList V2's tabs (docs/clearlist-v2/ARCHITECTURE.md A2). A list or group opened from Home or Groups has routes of its own,
+// so it stays on that tab's back stack.
 
-    /** Whether [destination] is on this tab. */
-    fun contains(destination: NavDestination?): Boolean = destination?.hierarchy?.any { it.hasRoute(graph::class) } == true
+/** V2's Home tab (iOS `ShellTab.home`, `DashboardView`). */
+@Serializable
+data object DashboardTab
 
-    companion object {
-        /** The tab [destination] is on; Lists before anything is shown. */
-        fun of(destination: NavDestination?): ShellTab = entries.firstOrNull { it.contains(destination) } ?: LISTS
-    }
+@Serializable
+data object DashboardRoute
 
-    /**
-     * Shows this tab as it was left, saving the other's back stack (Navigation's multiple back stacks). Back from
-     * Analytics' first screen returns to Lists, Android's rule for a start destination; iOS has no back between tabs.
-     */
-    fun select(navController: NavHostController) {
-        if (contains(navController.currentDestination)) return
-        navController.navigate(graph) {
-            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
+@Serializable
+data class DashboardListRoute(
+    val listId: String,
+)
+
+@Serializable
+data class DashboardGroupRoute(
+    val groupId: String,
+)
+
+/** V2's Groups tab (iOS `ShellTab.groups`, `GroupsHomeView`). */
+@Serializable
+data object GroupsTab
+
+@Serializable
+data object GroupsRoute
+
+@Serializable
+data class GroupsListRoute(
+    val listId: String,
+)
+
+@Serializable
+data class GroupsGroupRoute(
+    val groupId: String,
+)
+
+/**
+ * Insights: the Analytics screen over the current tab, where V2 has no Analytics tab (iOS `InsightsSheet`). [section] is the
+ * section it opens on (`AnalyticsSection.raw`), "" for the overview.
+ */
+@Serializable
+data class InsightsRoute(
+    val section: String = "",
+)
+
+/** The tab's graph. */
+val ShellTab.graph: Any
+    get() =
+        when (this) {
+            ShellTab.LISTS -> ListsTab
+            ShellTab.ANALYTICS -> AnalyticsTab
+            ShellTab.HOME -> DashboardTab
+            ShellTab.GROUPS -> GroupsTab
         }
-    }
 
-    /** Back to this tab's first screen (the system tab bar does this when its selected tab is tapped again). */
-    fun popToRoot(navController: NavHostController) {
-        navController.popBackStack(root, inclusive = false)
+/** The tab's first screen. */
+val ShellTab.root: Any
+    get() =
+        when (this) {
+            ShellTab.LISTS -> HomeRoute
+            ShellTab.ANALYTICS -> AnalyticsRoute
+            ShellTab.HOME -> DashboardRoute
+            ShellTab.GROUPS -> GroupsRoute
+        }
+
+/** iOS's titles (`ShellTab.title`). The icons are the design system's (`styleTab`). */
+val ShellTab.title: Int
+    @StringRes get() =
+        when (this) {
+            ShellTab.LISTS -> R.string.tab_lists
+            ShellTab.ANALYTICS -> R.string.tab_analytics
+            ShellTab.HOME -> R.string.tab_home
+            ShellTab.GROUPS -> R.string.tab_groups
+        }
+
+/** Whether [destination] is on this tab. */
+fun ShellTab.contains(destination: NavDestination?): Boolean = destination?.hierarchy?.any { it.hasRoute(graph::class) } == true
+
+/** Whether [destination] is a list, which hides the system tab bar. */
+fun isList(destination: NavDestination?): Boolean =
+    destination != null &&
+        (destination.hasRoute<ListRoute>() || destination.hasRoute<DashboardListRoute>() || destination.hasRoute<GroupsListRoute>())
+
+/**
+ * Shows this tab as it was left, saving the others' back stacks (Navigation's multiple back stacks). Back from another tab's
+ * first screen returns to the first tab, Android's rule for a start destination; iOS has no back between tabs.
+ */
+fun ShellTab.select(navController: NavHostController) {
+    // Insights sits over a tab (iOS's sheet): whatever asks for a tab closes it first, so it isn't saved with the one left.
+    navController.popBackStack<InsightsRoute>(inclusive = true)
+    if (contains(navController.currentDestination)) return
+    navController.navigate(graph) {
+        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
+}
+
+/** Back to this tab's first screen (the system tab bar does this when its selected tab is tapped again). */
+fun ShellTab.popToRoot(navController: NavHostController) {
+    navController.popBackStack(root, inclusive = false)
 }

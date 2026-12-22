@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 
 /**
  * Every group screen and state in each of the five styles, light and dark
@@ -68,6 +69,27 @@ class GroupsScreenshotTest(
     }
 
     private val none = {}
+
+    @Test
+    fun groupsHome() =
+        shoot("groups-home") {
+            GroupsHomeFrame(
+                GroupsHomeState(
+                    groups =
+                        listOf(
+                            GroupsHomeRow(UUID(0, 1), "Holiday", "🏖️", 3, 12, listOf("Packing", "Tickets", "Food"), people = 3),
+                            GroupsHomeRow(UUID(0, 2), "Home", "🏠", 0, 0, emptyList(), people = null),
+                        ),
+                    loaded = true,
+                ),
+                onOpenGroup = {},
+                onNewGroup = {},
+                tabBar = {},
+            )
+        }
+
+    @Test
+    fun groupsHomeEmpty() = shoot("groups-home-empty") { GroupsHomeFrame(GroupsHomeState(loaded = true), {}, {}, {}) }
 
     @Test
     fun groupPage() =

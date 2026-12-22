@@ -193,4 +193,182 @@
     <string name="home_empty_title">No Lists Yet</string>
     <string name="home_empty_message">Make a list for your shopping, a trip or anything else.</string>
     <string name="home_create_list">New List</string>
+
+    <!-- V2's Home (UtilitiesHomeCardText.swift, ViewsDashboardView.swift). -->
+    <!-- UtilitiesHomeCardText.swift:14 -->
+    <string name="dashboard_section_attention">Needs Attention</string>
+    <!-- UtilitiesHomeCardText.swift:15 -->
+    <string name="dashboard_section_today">Today</string>
+    <!-- UtilitiesHomeCardText.swift:16 -->
+    <string name="dashboard_section_pinned">Pinned</string>
+    <!-- UtilitiesHomeCardText.swift:17 -->
+    <string name="dashboard_section_plans">Active Plans</string>
+    <!-- UtilitiesHomeCardText.swift:18 -->
+    <string name="dashboard_section_suggestions">Suggestions</string>
+    <!-- UtilitiesHomeCardText.swift:27 -->
+    <string name="dashboard_kind_clash">Overlapping Plans</string>
+    <!-- UtilitiesHomeCardText.swift:47 -->
+    <string name="dashboard_why_clash">Two plans on the same day of this trip have times that overlap.</string>
+    <!-- UtilitiesHomeCardText.swift:28 -->
+    <string name="dashboard_kind_overdue">Overdue Items</string>
+    <!-- UtilitiesHomeCardText.swift:48 -->
+    <string name="dashboard_why_overdue">This item\'s due date has passed and it isn\'t ticked.</string>
+    <!-- UtilitiesHomeCardText.swift:29 -->
+    <string name="dashboard_kind_approvals">Ticks to Approve</string>
+    <!-- UtilitiesHomeCardText.swift:49 -->
+    <string name="dashboard_why_approvals">You approve ticks on this list, and someone is waiting.</string>
+    <!-- UtilitiesHomeCardText.swift:30 -->
+    <string name="dashboard_kind_inbox">Inbox Reviews</string>
+    <!-- UtilitiesHomeCardText.swift:50 -->
+    <string name="dashboard_why_inbox">Smart Inbox needs your answer before it can file these.</string>
+    <!-- UtilitiesHomeCardText.swift:31 -->
+    <string name="dashboard_kind_over_budget">Lists over Budget</string>
+    <!-- UtilitiesHomeCardText.swift:51 -->
+    <string name="dashboard_why_over_budget">This list\'s estimated total is more than its budget.</string>
+    <!-- UtilitiesHomeCardText.swift:32 -->
+    <string name="dashboard_kind_next_plan">Next Plan</string>
+    <!-- UtilitiesHomeCardText.swift:52 -->
+    <string name="dashboard_why_next_plan">This is the next timed plan on your trip.</string>
+    <!-- UtilitiesHomeCardText.swift:33 -->
+    <string name="dashboard_kind_event_today">Events Today</string>
+    <!-- UtilitiesHomeCardText.swift:53 -->
+    <string name="dashboard_why_event_today">This list\'s date is today.</string>
+    <!-- UtilitiesHomeCardText.swift:34 -->
+    <string name="dashboard_kind_due_today">Items Due Today</string>
+    <!-- UtilitiesHomeCardText.swift:54 -->
+    <string name="dashboard_why_due_today">This item is due today.</string>
+    <!-- UtilitiesHomeCardText.swift:35 -->
+    <string name="dashboard_kind_yours">Items for You</string>
+    <!-- UtilitiesHomeCardText.swift:55 -->
+    <string name="dashboard_why_yours">These items are assigned to you.</string>
+    <!-- UtilitiesHomeCardText.swift:36 -->
+    <string name="dashboard_kind_pinned">Pinned Lists</string>
+    <!-- UtilitiesHomeCardText.swift:56 -->
+    <string name="dashboard_why_pinned">You pinned this list.</string>
+    <!-- UtilitiesHomeCardText.swift:37 -->
+    <string name="dashboard_kind_recent">Recent Lists</string>
+    <!-- UtilitiesHomeCardText.swift:57 -->
+    <string name="dashboard_why_recent">You haven\'t pinned any lists, so Home shows the ones you use most.</string>
+    <!-- UtilitiesHomeCardText.swift:38 -->
+    <string name="dashboard_kind_trip">Trips</string>
+    <!-- UtilitiesHomeCardText.swift:58 -->
+    <string name="dashboard_why_trip">This trip is under way or starts within 30 days.</string>
+    <!-- UtilitiesHomeCardText.swift:39 -->
+    <string name="dashboard_kind_event">Upcoming Events</string>
+    <!-- UtilitiesHomeCardText.swift:59 -->
+    <string name="dashboard_why_event">This list\'s date is within 30 days.</string>
+    <!-- UtilitiesHomeCardText.swift:40 -->
+    <string name="dashboard_kind_packing">Packing</string>
+    <!-- UtilitiesHomeCardText.swift:60 -->
+    <string name="dashboard_why_packing">This trip starts within 3 days and there is packing left.</string>
+    <!-- UtilitiesHomeCardText.swift:41 -->
+    <string name="dashboard_kind_low_stock">Running Low</string>
+    <!-- UtilitiesHomeCardText.swift:61 -->
+    <string name="dashboard_why_low_stock">You usually tick this off at a steady interval, and it\'s been at least that long. ClearList can\'t see what you have at home.</string>
+    <!-- UtilitiesHomeCardText.swift:87 -->
+    <string name="dashboard_overlaps">%1$s overlaps %2$s</string>
+    <!-- UtilitiesHomeCardText.swift:88 -->
+    <plurals name="dashboard_approvals">
+        <item quantity="one">%1$d tick to approve</item>
+        <item quantity="other">%1$d ticks to approve</item>
+    </plurals>
+    <!-- UtilitiesHomeCardText.swift:89 -->
+    <plurals name="dashboard_inbox">
+        <item quantity="one">%1$d item to review</item>
+        <item quantity="other">%1$d items to review</item>
+    </plurals>
+    <!-- UtilitiesHomeCardText.swift:90 -->
+    <string name="dashboard_pack_for">Pack for %1$s</string>
+    <!-- UtilitiesHomeCardText.swift:91 -->
+    <string name="dashboard_running_low">%1$s may be running low</string>
+    <!-- UtilitiesHomeCardText.swift:99 -->
+    <string name="dashboard_detail_join">%1$s · %2$s</string>
+    <!-- UtilitiesHomeCardText.swift:101 -->
+    <string name="dashboard_smart_inbox">Smart Inbox</string>
+    <!-- UtilitiesHomeCardText.swift:102 -->
+    <string name="dashboard_over_budget">Over budget</string>
+    <!-- UtilitiesHomeCardText.swift:104 -->
+    <string name="dashboard_today">Today</string>
+    <!-- UtilitiesHomeCardText.swift:105 -->
+    <string name="dashboard_due_today">%1$s · Due today</string>
+    <!-- UtilitiesHomeCardText.swift:106 -->
+    <string name="dashboard_for_you" tools:ignore="PluralsCandidate">%1$d for you</string>
+    <!-- UtilitiesHomeCardText.swift:108 -->
+    <string name="dashboard_under_way">Under way</string>
+    <!-- UtilitiesHomeCardText.swift:109 -->
+    <string name="dashboard_left" tools:ignore="PluralsCandidate">%1$d left</string>
+    <!-- UtilitiesHomeCardText.swift:110 -->
+    <string name="dashboard_left_to_pack" tools:ignore="PluralsCandidate">%1$d left to pack</string>
+    <!-- UtilitiesHomeCardText.swift:111 -->
+    <string name="dashboard_usual_pattern">Based on your usual shopping pattern</string>
+    <!-- UtilitiesHomeCardText.swift:118 -->
+    <string name="dashboard_tomorrow">Tomorrow</string>
+    <!-- UtilitiesHomeCardText.swift:119 -->
+    <string name="dashboard_in_days" tools:ignore="PluralsCandidate">In %1$d days</string>
+    <!-- UtilitiesHomeCardText.swift:125 -->
+    <string name="dashboard_starts_today">Starts today</string>
+    <!-- UtilitiesHomeCardText.swift:126 -->
+    <string name="dashboard_starts_tomorrow">Starts tomorrow</string>
+    <!-- UtilitiesHomeCardText.swift:127 -->
+    <string name="dashboard_starts_in_days" tools:ignore="PluralsCandidate">Starts in %1$d days</string>
+    <!-- UtilitiesHomeCardText.swift:133 -->
+    <string name="dashboard_due_yesterday">Due yesterday</string>
+    <!-- UtilitiesHomeCardText.swift:133 -->
+    <string name="dashboard_due_days_ago" tools:ignore="PluralsCandidate">Due %1$d days ago</string>
+    <!-- ViewsDashboardView.swift:60 -->
+    <string name="dashboard_title">Home</string>
+    <!-- ViewsDashboardView.swift:85 -->
+    <string name="dashboard_ok">OK</string>
+    <!-- ViewsDashboardView.swift:146 -->
+    <string name="dashboard_customise">Customise Home</string>
+    <!-- ViewsDashboardView.swift:173 -->
+    <string name="dashboard_added">Added %1$s to %2$s</string>
+    <!-- ViewsDashboardView.swift:177 -->
+    <string name="dashboard_open">Open</string>
+    <!-- ViewsDashboardView.swift:189 -->
+    <string name="dashboard_recent">Recent</string>
+    <!-- ViewsDashboardView.swift:200 -->
+    <string name="dashboard_more" tools:ignore="PluralsCandidate">%1$d more</string>
+    <!-- ViewsDashboardView.swift:208 -->
+    <string name="dashboard_more_in" tools:ignore="PluralsCandidate">%1$d more in %2$s</string>
+    <!-- ViewsDashboardView.swift:235 -->
+    <string name="dashboard_empty_title">Nothing needs you</string>
+    <!-- ViewsDashboardView.swift:236 -->
+    <string name="dashboard_empty_text">Pinned lists, plans and anything due will show here.</string>
+    <!-- ViewsDashboardView.swift:238 -->
+    <string name="dashboard_go_to_lists">Go to Lists</string>
+    <!-- ViewsDashboardView.swift:168 -->
+    <string name="dashboard_add_prompt">Add an item…</string>
+    <!-- ViewsDashboardView.swift:366 -->
+    <string name="dashboard_settings">Settings</string>
+    <!-- ViewsDashboardView.swift:426 -->
+    <string name="dashboard_add">Add</string>
+    <!-- ViewsDashboardView.swift:432 -->
+    <string name="dashboard_add_to">Add %1$s to %2$s</string>
+    <!-- ViewsDashboardView.swift:436 -->
+    <string name="dashboard_dismiss">Dismiss</string>
+    <!-- ViewsDashboardView.swift:437 -->
+    <string name="dashboard_snooze">Hide Until Tomorrow</string>
+    <!-- ViewsDashboardView.swift:438 -->
+    <string name="dashboard_mute">Stop Showing %1$s</string>
+    <!-- ViewsDashboardView.swift:440 -->
+    <string name="dashboard_why">Why Am I Seeing This?</string>
+    <!-- ViewsDashboardView.swift:448 -->
+    <string name="dashboard_more_for">More for %1$s</string>
+    <!-- ViewsDashboardView.swift:475 -->
+    <string name="dashboard_show_on_home">Show on Home</string>
+    <!-- ViewsDashboardView.swift:477 -->
+    <string name="dashboard_footer">Home is worked out on this device from your own lists. It doesn\'t use AI.</string>
+    <!-- ViewsDashboardView.swift:482 -->
+    <string name="dashboard_stopped">Stopped</string>
+    <!-- ViewsDashboardView.swift:485 -->
+    <string name="dashboard_show_again">Show Again</string>
+    <!-- ViewsDashboardView.swift:494 -->
+    <string name="dashboard_reset">Reset Home</string>
+    <!-- ViewsDashboardView.swift:497 -->
+    <string name="dashboard_reset_footer">Shows every section again, and anything you dismissed or stopped.</string>
+    <!-- Android only: the section screen's back button, which UIKit's navigation bar labels "Back" itself. -->
+    <string name="dashboard_back">Back</string>
+    <!-- ViewsDashboardView.swift:507 -->
+    <string name="dashboard_done">Done</string>
 </resources>

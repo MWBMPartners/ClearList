@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
@@ -89,6 +90,8 @@ import kotlinx.coroutines.launch
 @Immutable
 public class SettingsActions(
     public val setStyle: (AppStyle) -> Unit = {},
+    public val setV2Shell: (Boolean) -> Unit = {},
+    public val setStartScreen: (StartScreen) -> Unit = {},
     public val setColorScheme: (AppColorScheme) -> Unit = {},
     public val setDefaultAccent: (String) -> Unit = {},
     public val setCurrency: (String) -> Unit = {},
@@ -262,6 +265,8 @@ internal class SettingsSubpages(
 public fun SettingsSheet(
     viewModel: SettingsViewModel,
     onDismiss: () -> Unit,
+    /** Features ▸ Insights (V2): the app closes Settings and opens Insights. */
+    onOpenInsights: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -314,6 +319,8 @@ public fun SettingsSheet(
             SettingsActions(
                 forgetAiChoice = viewModel::forgetAiChoice,
                 setStyle = viewModel::setStyle,
+                setV2Shell = viewModel::setV2Shell,
+                setStartScreen = viewModel::setStartScreen,
                 setColorScheme = viewModel::setColorScheme,
                 setDefaultAccent = viewModel::setDefaultAccent,
                 setCurrency = viewModel::setCurrency,
@@ -374,6 +381,7 @@ public fun SettingsSheet(
         actions,
         appVersion(),
         onDismiss,
+        onOpenInsights = onOpenInsights,
         notificationAccess = access,
         calendarAccess = calendarAccess,
         leaveRemindersRefused = leaveRefused,
@@ -413,6 +421,7 @@ internal fun SettingsSheet(
     initialConfirmingDelete: Boolean = false,
     initialDeletingAccount: Boolean = false,
     initialConfirmingBackup: Boolean = false,
+    onOpenInsights: () -> Unit = {},
 ) {
     // The navigation stack, and the licence its licence page shows.
     var pages by rememberSaveable { mutableStateOf(initialPage.stack) }
@@ -461,6 +470,7 @@ internal fun SettingsSheet(
                         calendarAccess = calendarAccess,
                         leaveRemindersRefused = leaveRemindersRefused,
                         onDone = close,
+                        onOpenInsights = onOpenInsights,
                         onCurrency = {
                             query = ""
                             push(SettingsPage.CURRENCY)
@@ -629,6 +639,7 @@ private fun SettingsContent(
     onResetRoute: (LearnedRoutes.Row) -> Unit,
     onClearHistory: () -> Unit,
     onCredits: () -> Unit,
+    onOpenInsights: () -> Unit = {},
     onLoyaltyCards: () -> Unit,
     onHousehold: () -> Unit,
     onStoreLocations: () -> Unit,
@@ -672,6 +683,7 @@ private fun SettingsContent(
                     payments,
                     inbox,
                     download,
+                    onOpenInsights,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

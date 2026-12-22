@@ -112,6 +112,18 @@
 
     <!-- Features (ViewsSettingsView.swift:542-573). -->
     <string name="settings_features">Features</string>
+    <!-- ViewsSettingsView.swift:635 -->
+    <string name="settings_insights">Insights</string>
+
+    <!-- ClearList V2 (ViewsSettingsView.swift:431-442). -->
+    <string name="settings_v2_header">ClearList V2 Preview</string>
+    <string name="settings_v2_shell">New Home and Groups</string>
+    <string name="settings_v2_start">Open ClearList on</string>
+    <!-- UtilitiesShellTab.swift:59 -->
+    <string name="settings_v2_start_lists">Lists</string>
+    <!-- UtilitiesShellTab.swift:59 -->
+    <string name="settings_v2_start_home">Home</string>
+    <string name="settings_v2_footer">Adds Home and Groups tabs. Analytics moves to Insights, in Settings and on grocery lists. Your lists don\'t change, and you can turn this off at any time.</string>
 
     <!-- Receipt AI (ViewsSettingsView.swift:575-662). -->
     <string name="settings_receipt_ai">Receipt AI</string>

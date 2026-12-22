@@ -48,9 +48,11 @@
     <string name="chips_more">More</string>
     <!-- A seasonal chip's label, its orange dot in words (ViewsComponentsQuickAddChips.swift:133). -->
     <string name="chips_seasonal">%1$s, Seasonal</string>
-    <!-- StyleTabBar (ViewsComponentsStyleKit.swift:20, 56). -->
+    <!-- The tabs' titles (UtilitiesShellTab.swift title). -->
     <string name="tab_lists">Lists</string>
     <string name="tab_analytics">Analytics</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_groups">Groups</string>
     <string name="new_list">New List</string>
     <!-- AddItemBar (ViewsListDetailView.swift:3105, 2439-2440, 2505). -->
     <string name="add_bar_placeholder">Add an item…</string>

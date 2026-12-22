@@ -214,9 +214,13 @@ class ComponentSourcesTest {
         val kit = swift("ViewsComponentsStyleKit.swift")
         assertTrue(kit.contains(".accessibilityIdentifier(\"new-list\")"))
         assertTrue(kit.contains("HapticFeedback.impact(.light)"))
-        ClearlistTab.entries.forEach { tab -> assertTrue(kit.contains("\"${tab.symbol}\")")) }
-        val content = swift("ContentView.swift")
-        assertTrue(content.contains("Label(\"Lists\",     systemImage: \"${ClearlistTab.LISTS.systemSymbol}\")"))
-        assertTrue(content.contains("Label(\"Analytics\", systemImage: \"${ClearlistTab.ANALYTICS.systemSymbol}\")"))
+        // The tabs' words and icons are in one place for both bars (iOS `ShellTab`).
+        val tabs = swift("UtilitiesShellTab.swift")
+        ClearlistTab.entries.forEach { tab ->
+            val name = tab.name.lowercase()
+            assertTrue(name, tabs.contains("case .$name: \"${tab.symbol}\""))
+            assertTrue(name, tabs.contains("case .$name: \"${tab.systemSymbol}\""))
+        }
+        assertTrue(swift("ContentView.swift").contains("Label(tab.title, systemImage: tab.systemBarIcon)"))
     }
 }
