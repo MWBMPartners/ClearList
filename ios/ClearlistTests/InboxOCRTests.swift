@@ -116,6 +116,7 @@ struct InboxOCRTests {
     }
 
     /// Two cards side by side: V1's text is every line by its height, to the byte; read in blocks, one card and then the other.
+    /// Their larger titles tell them from a table: plain lines that line up row by row are read as labels and values.
     @Test func blocksAreOnlyReadWhenAskedFor() async throws {
         let size = CGSize(width: 1800, height: 700)
         let cards = ["Pottery evening\nThe Old Kiln\nBring an apron", "Rowing taster\nWest Boathouse\nWear soft shoes"]
@@ -123,9 +124,10 @@ struct InboxOCRTests {
             UIColor.white.setFill()
             context.fill(CGRect(origin: .zero, size: size))
             for (i, card) in cards.enumerated() {
-                (card as NSString).draw(in: CGRect(x: 60 + i * 950, y: 80, width: 800, height: 560), withAttributes: [
-                    .font: UIFont.systemFont(ofSize: 80, weight: .semibold), .foregroundColor: UIColor.black,
-                ])
+                let text = NSMutableAttributedString(string: card, attributes: [.font: UIFont.systemFont(ofSize: 60), .foregroundColor: UIColor.black])
+                let title = (card as NSString).range(of: card.components(separatedBy: "\n")[0])
+                text.addAttribute(.font, value: UIFont.systemFont(ofSize: 96, weight: .bold), range: title)
+                text.draw(in: CGRect(x: 60 + i * 950, y: 80, width: 800, height: 560))
             }
         }
         let url = temp("png")
