@@ -185,6 +185,7 @@ struct TripPlanOps {
             stop.markAsUpdated()
         }
         engine.itemToggled(item, in: stop)
+        ItemPlaces.ticked([item], in: context)
     }
 
     func toggleCrossOut(_ item: ListItem) {
@@ -764,7 +765,9 @@ private struct TripNodeContent: View {
         let subtree = TripTreeEdits.subtree(of: stop, in: lists)
         engine.treeListsWillBeDeleted(stop)
         let deletingNode = subtree.contains { $0.id == node.id }
+        let handOn = ItemPlaces.handingOver(subtree.flatMap(\.items), in: modelContext)
         withAnimation { for list in subtree { modelContext.delete(list) } }
+        handOn()
         try? modelContext.save()
         if deletingNode { dismiss() }
     }

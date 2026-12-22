@@ -68,7 +68,7 @@ struct CombineShoppingSheet: View {
     }
 
     private var totalUnchecked: Int {
-        selectedLists.reduce(0) { $0 + $1.uncheckedCount }
+        ItemPlaces.combined(selectedLists.flatMap { $0.items.filter(\.isOpen) }).left
     }
 
     var body: some View {

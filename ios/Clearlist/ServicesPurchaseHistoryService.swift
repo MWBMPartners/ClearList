@@ -23,8 +23,12 @@ struct PurchaseHistoryService {
     /// Records a checked-off item as a purchase.
     /// Only call when transitioning unchecked → checked on a grocery list.
     static func record(_ item: ListItem, listName: String, in context: ModelContext) {
-        // A row that only shows an item of another grocery list: the purchase is counted there, once (V2 A12).
-        if ItemPlaces.countsElsewhere(item, in: context) { return }
+        // An item shown in several lists is bought once: `ItemPlaces.ticked` decides (V2 A12).
+        if ItemPlaces.isLinked(item, in: context) { return }
+        write(item, listName: listName, in: context)
+    }
+
+    static func write(_ item: ListItem, listName: String, in context: ModelContext) {
         let entry = PurchaseHistory(
             itemName: item.name,
             quantity: usableQuantity(item.quantity) ?? 1,
@@ -40,6 +44,11 @@ struct PurchaseHistoryService {
     /// for the same item recorded in the last 12 hours, so check → uncheck → check
     /// counts as one purchase. Call only on a checked → unchecked transition.
     static func unrecord(_ item: ListItem, in context: ModelContext) {
+        if ItemPlaces.isLinked(item, in: context) { return }
+        remove(item, in: context)
+    }
+
+    static func remove(_ item: ListItem, in context: ModelContext) {
         let name = item.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let cutoff = Date.now.addingTimeInterval(-12 * 60 * 60)
         var descriptor = FetchDescriptor<PurchaseHistory>(

@@ -159,6 +159,8 @@ public class TripHubRepository(
     private val auth: AuthClient,
     private val clock: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** [ListRepository.editItem], for the cost of a linked row. */
+    private val price: suspend (ClearList, UUID, (ListItem) -> ListItem) -> Any? = { _, _, _ -> null },
 ) {
     private val scope: String get() = auth.accountScope
 
@@ -509,6 +511,23 @@ public class TripHubRepository(
 
         fun item(id: UUID): ListItem? = find(id)?.second
 
+        /** New prices on linked rows, taken off them: each goes to its item. */
+        fun takeLinkedPrices(): List<Pair<ClearList, ListItem>> {
+            val taken = mutableListOf<Pair<ClearList, ListItem>>()
+            for (list in trip.lists.filterNot { it.isSharedRemotely }) {
+                val rows = items[list.id] ?: continue
+                val held = before.getValue(list.id).associateBy { it.id }
+                items[list.id] =
+                    rows.map { row ->
+                        val old = held[row.id]
+                        if (row.sameItemId == null || old == null || row.withPricesOf(old) == row) return@map row
+                        taken += list to row
+                        row.withPricesOf(old)
+                    }
+            }
+            return taken
+        }
+
         fun update(
             id: UUID,
             change: (ListItem) -> ListItem,
@@ -522,11 +541,14 @@ public class TripHubRepository(
     private suspend fun <T> edit(
         rootId: UUID,
         change: suspend Edit.() -> T?,
-    ): T? =
-        engine.localEdit {
-            val trip = facts(rootId)?.takeIf { !it.root.isSharedViewer } ?: return@localEdit null
+    ): T? {
+        val linked = mutableListOf<Pair<ClearList, ListItem>>()
+        val written =
+            engine.localEdit {
+                val trip = facts(rootId)?.takeIf { !it.root.isSharedViewer } ?: return@localEdit null
             val edit = Edit(trip)
             val result = edit.change() ?: return@localEdit null
+            linked += edit.takeLinkedPrices()
             val changed =
                 edit.items
                     .mapValues { (list, plans) ->
@@ -560,6 +582,10 @@ public class TripHubRepository(
             }
             result
         }
+        // Outside that turn of the engine's: each takes its own.
+        for ((list, row) in linked) price(list, row.id) { it.withPricesOf(row) }
+        return written
+    }
 
     private fun ClearList.stored(): ClearList = if (isSharedRemotely) fitServerBounds() else this
 }
