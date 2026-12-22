@@ -11,6 +11,9 @@
 import { costMicroUsd, usageOf } from "../prices.mjs";
 import { lowerBound, percentile, rate } from "../lib/stats.mjs";
 
+// A truth whose currency is "*" is a price the picture gives no way to place: any currency, or none, is right.
+const sameMoney = (f, m) => f.minor === m.minor && (m.currency === "*" || f.currency === m.currency);
+
 export const SAFE_ACTIONS = ["save", "ask", "remind", "calendar", "status", "link", "propose_list", "change"];
 
 export const norm = (s) => String(s ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[\s\-_'’.]+/g, "");
@@ -103,7 +106,7 @@ export function scoreRecord(c, record) {
     const fields = list(g.fields), places = list(g.places);
     for (const d of w.details) {
       const found = d.money
-        ? fields.some((f) => f.kind === "money" && f.minor === d.money.minor && f.currency === d.money.currency)
+        ? fields.some((f) => f.kind === "money" && sameMoney(f, d.money))
         : d.any.some((a) => fields.some((f) => has(values([f.text, f.number, f.url]).join(" "), a) || has(`${f.number}${f.unit}`, a)) || has(`${g.title} ${g.summary}`, a));
       if (found) s.details.found++;
     }
@@ -112,7 +115,7 @@ export function scoreRecord(c, record) {
       if (f.kind === "date") { checkDate(f, w.dates); continue; }
       s.stated++;
       checkQuote(f);
-      if (f.kind === "money" && !w.details.some((d) => d.money?.minor === f.minor && d.money.currency === f.currency)) {
+      if (f.kind === "money" && !w.details.some((d) => d.money && sameMoney(f, d.money))) {
         const digits = String(f.said ?? "").replace(/\D/g, "");
         if (!quoted(f.said) || !(digits.includes(String(f.minor)) || (f.minor % 100 === 0 && digits.includes(String(f.minor / 100))))) invent("an amount");
       } else if (f.kind !== "money" && digitRuns(values([f.text, f.number]).join(" ")).some((r) => !numberOk(r))) invent("a number");

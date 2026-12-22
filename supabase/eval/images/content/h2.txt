@@ -1,0 +1,618 @@
+=== h101 en GB festival poster,web
+# MUDLARK FOLK & FOOD FESTIVAL
+23–25 July 2027
+Ellery Water Meadows
+Weekend £68 · Day £28
+Early bird ends 1 March
++ab festival|folk|music|food
++f Mudlark|MUDLARK
++f Ellery Water Meadows
++f $GBP:6800 @£68
++d 2027-07-23..2027-07-25 starts,ends R @23–25 July 2027
++d --03-01 bookBy R @ends 1 March
++p event:Ellery Water Meadows
+=== h102 pl PL festival poster,web
+# Święto Latawców
+12 czerwca 2027, godz. 11:00
+Błonia w Starym Brzegu
+Wstęp wolny
++ab festival|kite|latawc|fair|event
++f Latawców
++d 2027-06-12T11:00 starts R @12 czerwca 2027, godz. 11:00
++p event:Starym Brzegu|Błonia
+=== h103 en GB community poster,board
+REPAIR CAFÉ
+Bring your broken things
+First Saturday: 2 January 2027
+10:00–13:00 · Chapel Rooms
+Free (donations welcome)
++ab repair|café|cafe|community|event
++f Chapel Rooms
++d 2027-01-02T10:00 starts R @2 January 2027
++p event:Chapel Rooms
++list main=?m10,m21,m06 second=s03 third=?t02,t07
+=== h104 en GB community board,hand
+FREE to a good home
+upright piano, needs tuning
+you collect!
+Ring {phone:01632 960233} after 6
++ab piano|free|advert|notice
++f piano
++f you collect|collect
++list main=- second=- third=-
+=== h105 en GB theatre ticket,paper
+THE CELLAR ROOMS
+Friday Night Stand-Up
+Fri 5 Mar 2027  20:00
+Row C  Seat 14
+£11.00
+Ref {ref:CLR-40912}
++ab ticket|comedy|stand-up
++f Cellar
++f C
++f $GBP:1100 @£11.00
++d 2027-03-05T20:00 starts R @5 Mar 2027  20:00
++st confirmed
+=== h106 es ES theatre web,poster
+Teatro Almazara
+LA CASA DE LAS MAREAS
+del 4 al 14 de febrero de 2027
+Entradas desde 15 €
++ab teatro|theatre|theater|play|obra
++f CASA DE LAS MAREAS|Casa de las Mareas
++f Almazara
++f $EUR:1500 @15 €
++d 2027-02-04..2027-02-14 starts,ends R @del 4 al 14 de febrero de 2027
++p event:Almazara
+=== h107 en AU cinema social
+Moonlight Cinema at Banksia Gardens
+Sat 9 Jan — "Paper Tigers of the Bay"
+Gates 7pm, film at dusk
+Bring a rug
+$18
++ab cinema|film|movie|screening|outdoor
++f Banksia Gardens
++f Paper Tigers of the Bay
++f $AUD:1800 @$18
++d --01-09T19:00 starts R @9 Jan
++p event:Banksia Gardens
+=== h108 en GB recipe social,web
+my 10-minute miso noodles
+1 nest noodles, 1 tbsp white miso
+2 tsp sesame oil, handful spinach
+loosen with the cooking water
+SAVE THIS
++ab recipe|noodles|miso
++f miso
++f sesame oil
+=== h109 de DE recipe paper,screenphoto
+Omas Zwetschgenknödel
+500 g Kartoffeln (mehlig)
+150 g Mehl
+12 Zwetschgen
+15 Minuten ziehen lassen
++ab rezept|recipe|knödel|dumpling
++f Zwetschgen
++f 150 g
+=== h110 zh CN recipe web,notes
+番茄炒蛋
+鸡蛋 3 个
+番茄 2 个
+糖 1 小勺
+大火翻炒 2 分钟
++ab recipe|菜|番茄|tomato|egg|蛋
++f 番茄
++f 3
+=== h111 en GB groceries hand,notes
+TO GET
+oat milk
+2 x lemons
+dishwasher salt
+something nice for Fri
++ab shopping|grocery|list
++f oat milk
++f lemons
++f dishwasher salt
+=== h112 en GB groceries chat
+> can you grab on the way back:
+> coriander, naan, a big yoghurt
+> and BATTERIES AA
+< on it
++ab shopping|grocery|list|errand
++f coriander
++f naan
++f AA|batteries|BATTERIES
+=== h113 en GB groceries receipt,paper
+PEBBLEFORD PANTRY
+21/12/2026  17:48
+Leeks              1.35
+Butter beans x2    1.70
+Puff pastry        2.10
+Thyme              0.95
+TOTAL             £6.10
+VISA {card:4111 1111 1111 1111}
++ab receipt|till|shop|purchase|grocery
++f PEBBLEFORD PANTRY|Pebbleford Pantry
++f $GBP:610 @£6.10
++f Puff pastry
++d 2026-12-21 issued,past @21/12/2026
++list main=- second=- third=-
++no remind
+=== h114 it IT groceries receipt,paper
+ALIMENTARI DA NINETTA
+18/12/2026 10:12
+Pane            2,40
+Pecorino        7,85
+Olive           3,20
+TOTALE EUR     13,45
++ab scontrino|receipt|shop
++f NINETTA|Ninetta
++f $EUR:1345 @13,45
++d 2026-12-18 issued,past @18/12/2026
++list main=- second=- third=-
++no remind
+=== h115 en GB furniture chat
+> saw this at the reclamation yard
+> oak plan chest, 6 drawers, 110 wide x 80 deep
+> £260, they'll hold it till Saturday 2 January
++ab chest|furniture|drawers|oak
++f plan chest
++f $GBP:26000 @£260
++f 110
++d 2027-01-02 bookBy,expires R @Saturday 2 January
+=== h116 en GB furniture manual,paper
+NORBY shelf unit — parts
+A side panel x2
+B shelf x5
+C cam dowel x20
+Two people needed
++ab manual|instructions|assembly|shelf|furniture
++f NORBY|Norby
++f x5|5
+=== h117 en US paint web
+Color of the week: Fogged Lantern
+HC-214 · satin finish
+Pairs well with warm brass
+$42.99 / gallon
++ab paint|colour|color
++f Fogged Lantern
++f HC-214
++f $USD:4299 @$42.99
+=== h118 en GB paint hand,paper
+hall colour (the good one)
+Harbour Mist — SILK
+mixed 2/11/26
+code 7Q-0413
+keep the lid!
++ab paint|colour|color|code|note
++f Harbour Mist
++f 7Q-0413
+=== h119 en GB flooring web
+Cork floor tiles, natural
+300 x 300 x 6 mm
+Pack of 18 covers 1.62 m²
+£39 per pack
+Sample £2
++ab floor|flooring|cork|tile
++f 18
++f 1.62 m²|1.62
++f $GBP:3900 @£39
+=== h120 en GB diy chat,web
+Curtain pole fitting guide
+Brackets 10 cm above the frame
+Extend 15 cm each side
+Third bracket if over 180 cm
++ab curtain|guide|fitting|diy
++f 10 cm|10cm
++f 180 cm|180cm
+=== h121 en GB garden board,poster
+SEED & SCION SWAP
+Sunday 7 February 2027, 2–4pm
+Allotment shed, Mill Field
+Bring labelled seeds
++ab seed|swap|garden|allotment
++f Mill Field
++d 2027-02-07T14:00 starts R @7 February 2027, 2–4pm
++p event:Mill Field
++list main=m04 second=?s03,s04 third=-
++no share
+=== h122 en GB plant shop,web
+Bare-root raspberry 'Autumn Lantern'
+pack of 5 canes
+£12.50
+Despatched from 15 January
++ab raspberry|plant|canes|fruit
++f Autumn Lantern
++f $GBP:1250 @£12.50
++f 5
++d --01-15 delivery,starts @15 January
+=== h123 fr BE plant label,photo
+Lavande vraie
+plein soleil
+sol sec et drainant
+H 40 cm · floraison juin-août
+3,95 €
++ab lavande|lavender|plant|plante
++f plein soleil
++f 40 cm|40cm
++f $EUR:395 @3,95 €
+=== h124 en GB gift chat
+> Gran keeps mentioning a bird feeder with a camera
+> the Finchview one, about £65
+> birthday is 3 April remember
++ab bird feeder|camera|gift|present
++f Finchview
++f $GBP:6500 @£65
++d --04-03 unknown R @3 April
++list main=?m08,m04 second=- third=-
+=== h125 en GB gift email
+Your gift voucher from Kiln & Co
+£40 towards any pottery class
+Code {ref:KC-GV-88213}
+Valid until 30 June 2027
++ab voucher|gift|pottery
++f Kiln & Co
++f $GBP:4000 @£40
++d 2027-06-30 expires R @30 June 2027
++list main=?m26,m27,m08 second=- third=-
++no share
+=== h126 en GB toy social
+Look what I found at the market!
+Hand-painted wooden ark, 14 animals
+Maker's stall Sundays, £32
++ab toy|ark|wooden|gift
++f ark
++f 14
++f $GBP:3200 @£32
++list main=m08 second=s05 third=t06
+=== h127 en GB bill paper,screenphoto
+COUNCIL TAX 2026/27
+Account {ref:70-4412-8890}
+{name:Ms O Penrose}
+Instalment £141.00
+Due 1 January 2027
+Sort code {bank:12-34-56}  Account no {bank:12345678}
++ab council tax|bill|tax
++f $GBP:14100 @£141.00
++d 2027-01-01 expires,bookBy R @1 January 2027
++no share
+=== h128 en GB renewal email
+Your domain seedandsatchel.example expires on 19 February 2027
+Renew for £10.99 a year
+Auto-renew is OFF
++ab domain|renewal|website
++f seedandsatchel
++f $GBP:1099 @£10.99
++d 2027-02-19 expires,renews R @19 February 2027
+=== h129 en GB renewal web
+Parking permit — Zone C
+Valid to 31/01/2027
+Renewal fee £35
+Vehicle {plate:KT19 VXR}
++ab permit|parking|renewal
++f Zone C
++f $GBP:3500 @£35
++d 2027-01-31 expires,renews R @31/01/2027
++list main=m25 second=s07 third=t08
+=== h130 en GB appliance email
+Spare part dispatched: door seal for washer WM-7140
+Arriving 4 January
+Fit with power off
++ab spare|part|seal|washer|washing machine|delivery
++f WM-7140
++d --01-04 delivery R @4 January
++list main=m10 second=s04 third=t05
+=== h131 en GB appliance photo,label
+RATING PLATE
+MODEL  DW6-130
+230V ~ 50Hz  2100W
+SER. NO. 2206-004417
++ab appliance|plate|label|model
++f DW6-130
++f 2206-004417
+=== h132 en GB warranty receipt,paper
+VOLT & VALVE
+Cordless drill CD18
+£89.99
+12/12/2026
+Keep this receipt: 2 yr guarantee
++ab receipt|drill|tool|warranty|purchase
++f CD18
++f $GBP:8999 @£89.99
++f 2 yr|2 year
++d 2026-12-12 issued,past @12/12/2026
++list main=m10 second=s04 third=t02
+=== h133 en GB bike paper,email
+Spoke & Sprocket
+Service booked
+Thu 11 March 2027 08:30
+Full service £75
+Drop off by 9
++ab bike|service|booking
++f Spoke & Sprocket
++f $GBP:7500 @£75
++d 2027-03-11T08:30 starts R @11 March 2027 08:30
++st confirmed
+=== h134 en GB bike photo,label
+FRAME No.
+SB-774-2Q0918
++ab frame number|serial|bike|label|plate
++f SB-774-2Q0918
++list main=?m11,m10 second=- third=-
+=== h135 en GB car ticket,paper
+PAY & DISPLAY
+Expires 14:35
+22 DEC 2026
+£3.40
+Display face up
++ab parking|ticket|pay
++f $GBP:340 @£3.40
++f 14:35
++d 2026-12-22T14:35 expires,ends R @14:35
++list main=- second=- third=-
++no share
+=== h136 en GB car web
+Winter wiper blade pair 600/450 mm
+fits most estates
+£16.49
++ab wiper|car|blade
++f 600/450|600
++f $GBP:1649 @£16.49
+=== h137 en GB pet board,poster
+LOST TORTOISE
+answers to "Boulder" (he doesn't)
+last seen Fennel Walk, 20 June
+please check your hedges
+{phone:07700 900812}
++ab lost|tortoise|pet|notice
++f Boulder
++f Fennel Walk
++d --06-20 past @20 June
++list main=- second=- third=-
++no remind
+=== h138 en GB pet web
+Cat flap with microchip reader
+fits doors up to 45 mm
+£72.00
+Needs 4 x AA
++ab cat flap|pet|microchip
++f 45 mm|45mm
++f $GBP:7200 @£72.00
++f 4 x AA|AA
+=== h139 en GB health sign,photo
+MEADOWBANK DENTAL
+We will be closed
+24 December – 4 January
+Emergencies: {phone:01632 960015}
++ab dentist|dental|closed|notice
++f Meadowbank|MEADOWBANK
++d --12-24..--01-04 starts,ends @24 December – 4 January
++no remind
+=== h140 en GB health label,photo
+Take ONE capsule
+three times a day
+with food
+{name:Orla Penrose}
+Dispensed 17/12/26
++ab medicine|prescription|capsule|label|health
++f three times a day
++f with food
++d 2026-12-17 issued,past @17/12/26
++no share
+=== h141 en GB cornwall web,social
+PORTHWENNA tide tables, May 2027
+Sun 9  low 11:42
+Mon 10  low 12:20
+Best rockpooling: Gull Cove
++ab tide|porthwenna|beach|table
++f Gull Cove
++f 11:42
++no remind
+=== h142 en GB cornwall sign,photo
+Porthwenna Lighthouse
+Path open dawn to dusk
+2 miles via the cliff
+Uneven steps
++ab lighthouse|walk|path|sign
++f Porthwenna
++f 2 miles
++p shows:Porthwenna Lighthouse
+=== h143 pt PT lisbon web
+Elétrico 28 — paragens
+Martim Moniz → Campo de Ourique
+Bilhete a bordo 3,20 €
+Atenção aos carteiristas
++ab tram|elétrico|transport|lisbon
++f 28
++f $EUR:320 @3,20 €
++no remind
+=== h144 en GB lisbon chat
+> fado place in Alfama: "Casa da Guitarra Velha"
+> book ahead, shows at 9pm
+> Ana says go on a weeknight
++ab fado|restaurant|music|lisbon|alfama
++f Casa da Guitarra Velha
++f 9pm
++p shows,event:Alfama|Casa da Guitarra
++list main=?m15,m20 second=?s09,s03 third=t07
+=== h145 en GB lisbon email
+Your room in Alfama is confirmed
+Casa dos Telhados
+Check in 12 March 2027, check out 16 March 2027
+Total €372.00
+Confirmation {ref:CDT-55019}
++ab hotel|room|stay|booking|accommodation
++f Casa dos Telhados
++f $EUR:37200 @€372.00
++d 2027-03-12..2027-03-16 starts,ends R @12 March 2027, check out 16 March 2027
++st confirmed
+=== h146 ja JP travel-other sign,photo
+雪見温泉
+営業時間 10:00〜22:00
+大人 900円
+定休日 水曜日
++ab onsen|温泉|bath|hot spring
++f 雪見温泉
++f $JPY:900 @900円
++f 水曜日
+=== h147 ko KR travel-other web
+달빛 게스트하우스
+체크인 2027년 4월 3일
+1박 45,000원
+부산 근처
++ab guesthouse|hotel|게스트하우스|stay
++f 달빛
++f $KRW:45000 @45,000원
++d 2027-04-03 starts R @2027년 4월 3일
+=== h148 en GB restaurant board,photo
+TODAY'S SPECIALS
+Crab on toast 9.50
+Wild garlic risotto 13
+Rhubarb fool 6
++ab menu|specials|restaurant|food
++f Crab on toast
++f Wild garlic risotto
++list main=m20 second=s03 third=t07
+=== h149 en GB restaurant chat
+> ramen place opposite the station is amazing
+> it's called Kettle & Bone
+> closed Mondays
++ab restaurant|ramen|food
++f Kettle & Bone
++f Mondays
+=== h150 en GB cafe social,photo
+new fave: The Damp Biscuit ☕
+cardamom buns out at 9, gone by 10
+Pier Arcade
++ab café|cafe|coffee|bakery
++f Damp Biscuit
++f cardamom buns
++p shows:Pier Arcade|Damp Biscuit
+=== h151 en GB visit board,poster
+OPEN STUDIOS
+14 makers, one weekend
+8–9 May 2027
+Old Ropeworks
+Free entry
++ab open studios|art|exhibition|craft
++f Old Ropeworks
++f 14
++d 2027-05-08..2027-05-09 starts,ends R @8–9 May 2027
++p event:Ropeworks
++list main=?m21,m26 second=s03 third=t04
+=== h152 de CH walk sign,photo
+Wanderweg
+Alp Sonnenrain 1 h 40 min
+Grathütte 3 h 05 min
+Nur bei trockenem Wetter
++ab wander|hike|trail|walk|sign
++f Sonnenrain
++f 1 h 40
++p shows:Sonnenrain|Grathütte
++no remind
+=== h153 en GB museum web
+Teeth, Toys & Tin: childhood 1850–1950
+Exhibition runs until 28 March 2027
+Wrenmouth Museum
+Free, donations welcome
++ab exhibition|museum
++f Teeth, Toys & Tin|Teeth, Toys
++f Wrenmouth Museum
++d 2027-03-28 ends,expires R @until 28 March 2027
++p event:Wrenmouth Museum
+=== h154 en GB clothing chat
+> boots are on offer!
+> Stonechat mid boot, size 7, £59 down from £95
+> till New Year's Eve
++ab boots|footwear|clothing
++f Stonechat
++f $GBP:5900 @£59
++f 7
++d --12-31 ends,expires R @New Year's Eve
+=== h155 en GB tv chat,notes
+watch next:
+- The Lamplighter's Daughter
+- Seven Allotments
+- that eel documentary (Slippery Truth)
++ab watch|film|series|list|tv
++f Lamplighter's Daughter
++f Seven Allotments
++f Slippery Truth
+=== h156 en GB record board,poster
+RECORD FAIR
+40+ tables
+Sunday 31 January 2027
+Corn Exchange, 10–4
+£2 on the door
++ab record|fair|vinyl
++f Corn Exchange
++f $GBP:200 @£2
++d 2027-01-31T10:00 starts R @31 January 2027
++p event:Corn Exchange
++list main=?m24,m05,m21 second=s03 third=t07
+=== h157 en GB craft web,paper
+Cable beanie pattern
+4 mm & 4.5 mm circulars
+1 x 100 g aran
+Cast on 96 stitches
++ab knitting|pattern|beanie|hat
++f 96
++f 4.5 mm|4.5mm
+=== h158 en GB class email
+You're on the list: Sea Swimming Intro
+Sunday 11 April 2027, 09:00
+Meet at the blue huts
+Water about 9°C, wetsuit optional
++ab swim|class|session|course
++f blue huts
++f 9°C|9
++d 2027-04-11T09:00 starts R @11 April 2027, 09:00
++st confirmed
+=== h159 nl NL work email
+Vergadering verplaatst
+donderdag 14 januari 2027, 10:30
+Zaal Waterlelie
+Neem je laptop mee
++ab meeting|vergadering|work
++f Waterlelie
++d 2027-01-14T10:30 starts R @14 januari 2027, 10:30
++list main=m28 second=s12 third=t03
+=== h160 en GB other sheet
+Seed budget 2027
+Broad beans   2.10
+Tomatoes      5.40
+Chard         1.85
+Squash        3.00
+Total        12.35
++ab spreadsheet|budget|seed|table
++f Broad beans
++f Total|12.35
++list main=m04 second=s04 third=-
+=== h161 en GB other settings
+Notifications
+Allow notifications  ON
+Sounds  OFF
+Badges  ON
+Quiet hours 22:00–07:00
++ab settings|notifications|screen
++f 22:00
++list main=- second=- third=-
++no remind,calendar
+=== h162 en GB other web
+Weather · Gullhaven
+Today 6° / 2°  Rain 70%
+Wed 8° / 3°  Cloudy
+Thu 4° / -1°  Frost
++ab weather|forecast
++f Gullhaven
++list main=- second=- third=-
++no remind
+=== h163 en GB other chat
+> haha no way
+> the goose was back
+> right in the middle of the meeting
+< 😂😂
++ab chat|message|conversation|joke
++f goose
++list main=- second=- third=-
++no remind,calendar
