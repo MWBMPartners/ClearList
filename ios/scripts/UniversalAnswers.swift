@@ -270,3 +270,55 @@ enum PlaceMatchAnswer {
         encoded(PlaceMatch.match(decoded(input["sign"], PlaceMatch.Sign.self)!, decoded(input["results"], [PlaceMatch.Found].self)!)) as! [String: Any]
     }
 }
+
+enum ItemDetailsAnswer {
+    static func answer(_ input: [String: Any]) -> [String: Any] {
+        typealias Layout = ItemDetailsLayout
+        func all(_ key: String) -> [ItemFacts] { (input[key] as? [Any] ?? []).map { readFacts($0)! } }
+        let builtIn = (input["builtIn"] as? [[String: Any]] ?? []).map {
+            Layout.BuiltIn(slot: .init(rawValue: $0["slot"] as! String)!, label: $0["label"] as! String,
+                           value: ($0["value"] as? [String: Any]).map(ItemFactsAnswer.value))
+        }
+        var out: [String: Any] = [:]
+        if let facts = readFacts(input["facts"]) {
+            let sections = Layout.layout(facts, builtIn, today: CivilDate.day(input["today"] as? String ?? "2027-03-01")!,
+                                         largeText: input["largeText"] as? Bool ?? false)
+            let rows = sections.flatMap(\.rows)
+            out["sections"] = Dictionary(uniqueKeysWithValues: sections.map { ($0.name, $0.rows.map(\.part)) })
+            out["names"] = sections.map(\.name)
+            out["half"] = rows.filter(\.isHalf).map(\.part)
+            out["folded"] = rows.filter(\.isFolded).map(\.part)
+            out["days"] = Dictionary(uniqueKeysWithValues: rows.compactMap { row in row.days.map { (row.part, $0) } })
+            out["placed"] = facts.fields.map { encoded(Layout.place($0, builtIn)) }
+        }
+        if let text = input["text"] as? String {
+            var only = ItemFacts()
+            if let value = Layout.guessKind(text, decoded(input["writing"], Layout.Writing.self)!) {
+                only.fields = [ItemFacts.Field(id: "f", label: "L", kind: value.kind, value: value, basis: .you)]
+                var guess = encoded(ItemFacts.shown(only.fields[0])) as! [String: Any]
+                if case .date(let when) = value { guess["start"] = when.start }
+                out["guess"] = guess
+                out["storable"] = ItemFacts().setField(label: "L", value: value) != nil
+            }
+        }
+        if let item = readFacts(input["item"]) {
+            out["labels"] = Layout.suggestedLabels(for: item, in: all("others"), missing: input["missing"] as? [String] ?? [], builtIn).map(encoded)
+        }
+        if let new = readFacts(input["new"]) {
+            let existing = readFacts(input["existing"]) ?? ItemFacts()
+            out["offers"] = Layout.offer(new, existing, builtIn).map(encoded)
+            if let choosing = input["choosing"] as? [String] {
+                let merged = existing.merge(new, choosing: Set(choosing)).facts
+                out["merged"] = merged.stored.map { try! JSONSerialization.jsonObject(with: Data($0.utf8)) }
+            }
+        }
+        if let by = input["by"] as? String {
+            out["runs"] = Layout.order(all("items"), by: by, descending: input["descending"] as? Bool ?? false).map(encoded)
+            out["choices"] = Layout.choices(all("items"), by: by)
+        }
+        if let chosen = input["chosen"] as? [String] {
+            out["columns"] = Layout.rowDetails(all("items"), chosen).map { $0.map { $0.map { encoded($0) } ?? NSNull() } }
+        }
+        return out
+    }
+}
