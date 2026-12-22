@@ -14,6 +14,8 @@
 
 **New estimate, given at 12:00:** ready to test about 3am on 23 December, range midnight to 10am. It was 9pm before the addendum.
 
+The merged iPhone app with the Ask, recipe and where-to-stay extras (G3 to G6, G9) builds, and 173 unit tests in 25 suites passed (12:00). G1 and G8 on iPhone are merged and building.
+
 Android's G4 and G5 are merged into `v2/integrate` (compiled and unit tested on their branch; no screen was looked at).
 
 **22 Dec, 10:30.** Phase 1 is done on both phones. Servers and storage for phases 2 to 7 are merged, all off. Finished and waiting to merge: Ask (both phones), recipes (both), cooking on Android, inbox destinations on Android. In their last tests: inbox destinations on iPhone, trips (both), the Home gaps (G2).
