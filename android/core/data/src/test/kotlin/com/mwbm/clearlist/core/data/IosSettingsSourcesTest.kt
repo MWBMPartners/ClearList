@@ -65,6 +65,8 @@ class IosSettingsSourcesTest {
             CookingLauncher.OPEN_KEY to "CookingLauncher.OPEN_KEY, the timer alert's intent extra",
             // UtilitiesCookSession.swift: the start of a cooking timer's notification id, not a setting.
             CookAlert.PREFIX to "CookAlert.PREFIX (alarm id, notification tag)",
+            // ServicesCookingEngine.swift: an in-app notification's name, not a setting; Android's is a flow.
+            "clearlist.cooking.projectChanged" to "SharedListSyncEngine.listRowChanges",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm

@@ -66,7 +66,7 @@ internal object CookingSamples {
 
     /** Two cooking: Sam has the second step going. */
     fun together(canTap: Boolean = true): CookSessionState {
-        val free = pasta.copy(document = pasta.document.copy(steps = pasta.document.steps.map { it.copy(after = emptyList()) }))
+        val free = pasta.copy(document = pasta.document.copy(steps = pasta.document.steps.map { it.copy(after = emptyList(), handsOn = true) }))
         return alone(listOf(free)).copy(
             cooks = listOf("me", "sam"),
             names = mapOf("sam" to "Sam"),
