@@ -1,0 +1,6954 @@
+{
+ "about": "Where to stay (docs/clearlist-v2 BRIEF 2.8; UtilitiesStayPlanner.swift, StayPlanner.kt). A case's expected names what must hold: an object lists only the keys it checks (null: the key is absent), an array gives every element in order. Every number is worked out from the rules in the engine's header. Weights default to unknown leg 240, transfer 90, left out 600 a priority.",
+ "cases": [
+  {
+   "name": "one place, one night",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "method": "exact",
+    "priceScored": false,
+    "priceNote": "noWeight",
+    "derivedBases": false,
+    "weights": {
+     "unknownLegMinutes": 240,
+     "transferMinutes": 90,
+     "leftOutMinutes": 600,
+     "minorPerMinute": null
+    },
+    "limits": {
+     "searchLimit": 20000,
+     "shortlist": 8,
+     "dayVisitMinutes": 480,
+     "maxNights": 30,
+     "maxPlaces": 60,
+     "maxBases": 60,
+     "maxBookings": 6
+    },
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 40,
+        "travel": 40,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "travel": {
+        "knownMinutes": 40,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       },
+       "missing": [],
+       "transfers": 0,
+       "cost": {
+        "totals": [],
+        "unpricedNights": 1
+       },
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "p"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": []
+          }
+         ]
+        }
+       ],
+       "leftOut": [],
+       "flags": [
+        "unpricedNights"
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ],
+    "suggested": {
+     "stays": 1,
+     "reasons": [
+      "onlyPossible"
+     ]
+    }
+   }
+  },
+  {
+   "name": "two close areas: one base",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p1",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "p2",
+      "lat": 1,
+      "lng": 2,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "q1",
+      "lat": 5,
+      "lng": 5,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "q2",
+      "lat": 5,
+      "lng": 6,
+      "visitMinutes": 240,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "A",
+      "lat": 1,
+      "lng": 0
+     },
+     {
+      "id": "B",
+      "lat": 5,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "A",
+      "to": "p1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "B",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "p2",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "B",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "q1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "A",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q2",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "q2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "A",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "p2",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "p1",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "q2",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "q1",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "B",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "A",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "q1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "p1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "q2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "p1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "q1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "p2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "q2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "p2",
+      "minutes": 60,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "method": "exact",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 150,
+        "travel": 150,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "travel": {
+        "knownMinutes": 150,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       },
+       "stays": [
+        {
+         "baseId": "A",
+         "from": "2027-05-01",
+         "nights": 2,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "p2",
+            "p1"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": [
+            "q2",
+            "q1"
+           ]
+          },
+          {
+           "date": "2027-05-03",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "score": {
+        "total": 200,
+        "travel": 110,
+        "unknown": 0,
+        "transfers": 90,
+        "leftOut": 0,
+        "price": 0
+       },
+       "travel": {
+        "knownMinutes": 110,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       },
+       "transfers": 1,
+       "stays": [
+        {
+         "baseId": "A",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "p2",
+            "p1"
+           ]
+          }
+         ]
+        },
+        {
+         "baseId": "B",
+         "from": "2027-05-02",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-02",
+           "places": [
+            "q2",
+            "q1"
+           ]
+          },
+          {
+           "date": "2027-05-03",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ],
+    "suggested": {
+     "stays": 1,
+     "reasons": [
+      "lowestScore",
+      "fewerTransfers"
+     ]
+    }
+   }
+  },
+  {
+   "name": "two far areas: two bases",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p1",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "p2",
+      "lat": 1,
+      "lng": 2,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "q1",
+      "lat": 5,
+      "lng": 5,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "q2",
+      "lat": 5,
+      "lng": 6,
+      "visitMinutes": 240,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "A",
+      "lat": 1,
+      "lng": 0
+     },
+     {
+      "id": "B",
+      "lat": 5,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "A",
+      "to": "p1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p1",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "B",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "p2",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p2",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "B",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "q1",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "A",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q2",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "q2",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "A",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "p2",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "p1",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "q2",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "q1",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "B",
+      "minutes": 90,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "A",
+      "minutes": 90,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "q1",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "p1",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "q2",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "p1",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "q1",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "p2",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "q2",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "p2",
+      "minutes": 150,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 330,
+        "travel": 330,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "travel": {
+        "knownMinutes": 330,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "score": {
+        "total": 230,
+        "travel": 140,
+        "unknown": 0,
+        "transfers": 90,
+        "leftOut": 0,
+        "price": 0
+       },
+       "transfers": 1
+      }
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ],
+    "suggested": {
+     "stays": 2,
+     "reasons": [
+      "lowestScore",
+      "lessTravel"
+     ]
+    }
+   }
+  },
+  {
+   "name": "no transfer penalty favours moving",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p1",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "p2",
+      "lat": 1,
+      "lng": 2,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "q1",
+      "lat": 5,
+      "lng": 5,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "q2",
+      "lat": 5,
+      "lng": 6,
+      "visitMinutes": 240,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "A",
+      "lat": 1,
+      "lng": 0
+     },
+     {
+      "id": "B",
+      "lat": 5,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "A",
+      "to": "p1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "B",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "p2",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "B",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "q1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "A",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q2",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "q2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "A",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "p2",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "p1",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "q2",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "q1",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "B",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "A",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "q1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "p1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "q2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "p1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "q1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "p2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "q2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "p2",
+      "minutes": 60,
+      "kind": "known"
+     }
+    ],
+    "weights": {
+     "unknownLegMinutes": 240,
+     "transferMinutes": 0,
+     "leftOutMinutes": 600
+    }
+   },
+   "expected": {
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 150,
+        "travel": 150,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "score": {
+        "total": 110,
+        "travel": 110,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       }
+      }
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ],
+    "suggested": {
+     "stays": 2,
+     "reasons": [
+      "lowestScore",
+      "lessTravel"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a tie goes to fewer stays",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p1",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "p2",
+      "lat": 1,
+      "lng": 2,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "q1",
+      "lat": 5,
+      "lng": 5,
+      "visitMinutes": 240,
+      "priority": 2
+     },
+     {
+      "id": "q2",
+      "lat": 5,
+      "lng": 6,
+      "visitMinutes": 240,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "A",
+      "lat": 1,
+      "lng": 0
+     },
+     {
+      "id": "B",
+      "lat": 5,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "A",
+      "to": "p1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "B",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "p2",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "B",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "q1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "A",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q2",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "q2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "A",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "p2",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "p1",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "q2",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "q1",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "B",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "A",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "q1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "p1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "q2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "p1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "q1",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "p2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p2",
+      "to": "q2",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "q2",
+      "to": "p2",
+      "minutes": 60,
+      "kind": "known"
+     }
+    ],
+    "weights": {
+     "unknownLegMinutes": 240,
+     "transferMinutes": 40,
+     "leftOutMinutes": 600
+    }
+   },
+   "expected": {
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 150,
+        "travel": 150,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "score": {
+        "total": 150,
+        "travel": 110,
+        "unknown": 0,
+        "transfers": 40,
+        "leftOut": 0,
+        "price": 0
+       }
+      }
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ],
+    "suggested": {
+     "stays": 1,
+     "reasons": [
+      "tieFewerStays",
+      "fewerTransfers"
+     ]
+    }
+   }
+  },
+  {
+   "name": "three areas: three bases",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03",
+     "2027-05-04"
+    ],
+    "places": [
+     {
+      "id": "p1",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 480,
+      "priority": 2
+     },
+     {
+      "id": "q1",
+      "lat": 5,
+      "lng": 5,
+      "visitMinutes": 480,
+      "priority": 2
+     },
+     {
+      "id": "r1",
+      "lat": 9,
+      "lng": 9,
+      "visitMinutes": 480,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "C",
+      "lat": 9,
+      "lng": 0
+     },
+     {
+      "id": "B",
+      "lat": 5,
+      "lng": 0
+     },
+     {
+      "id": "A",
+      "lat": 1,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "A",
+      "to": "p1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "q1",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "A",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "r1",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "r1",
+      "to": "A",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p1",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "B",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "r1",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "r1",
+      "to": "B",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "C",
+      "to": "p1",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "p1",
+      "to": "C",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "C",
+      "to": "q1",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "q1",
+      "to": "C",
+      "minutes": 200,
+      "kind": "known"
+     },
+     {
+      "from": "C",
+      "to": "r1",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "r1",
+      "to": "C",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "B",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "A",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "C",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "C",
+      "to": "A",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "C",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "C",
+      "to": "B",
+      "minutes": 100,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "method": "exact",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 820,
+        "travel": 820,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "stays": [
+        {
+         "baseId": "A",
+         "from": "2027-05-01",
+         "nights": 3,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "p1"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": [
+            "q1"
+           ]
+          },
+          {
+           "date": "2027-05-03",
+           "places": [
+            "r1"
+           ]
+          },
+          {
+           "date": "2027-05-04",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "score": {
+        "total": 630,
+        "travel": 540,
+        "unknown": 0,
+        "transfers": 90,
+        "leftOut": 0,
+        "price": 0
+       },
+       "stays": [
+        {
+         "baseId": "A",
+         "from": "2027-05-01",
+         "nights": 2,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "p1"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": [
+            "r1"
+           ]
+          }
+         ]
+        },
+        {
+         "baseId": "B",
+         "from": "2027-05-03",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-03",
+           "places": [
+            "q1"
+           ]
+          },
+          {
+           "date": "2027-05-04",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 3,
+      "plan": {
+       "score": {
+        "total": 440,
+        "travel": 260,
+        "unknown": 0,
+        "transfers": 180,
+        "leftOut": 0,
+        "price": 0
+       },
+       "transfers": 2,
+       "stays": [
+        {
+         "baseId": "A",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "p1"
+           ]
+          }
+         ]
+        },
+        {
+         "baseId": "B",
+         "from": "2027-05-02",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-02",
+           "places": [
+            "q1"
+           ]
+          }
+         ]
+        },
+        {
+         "baseId": "C",
+         "from": "2027-05-03",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-03",
+           "places": [
+            "r1"
+           ]
+          },
+          {
+           "date": "2027-05-04",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "suggested": {
+     "stays": 3,
+     "reasons": [
+      "lowestScore",
+      "lessTravel"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a missing time is unknown, never zero",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "q",
+      "lat": 2,
+      "lng": 2,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 500,
+        "travel": 20,
+        "unknown": 480,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "travel": {
+        "knownMinutes": 20,
+        "estimatedMinutes": 0,
+        "unknownLegs": 2
+       },
+       "missing": [
+        {
+         "from": "H",
+         "to": "q"
+        },
+        {
+         "from": "q",
+         "to": "p"
+        }
+       ],
+       "flags": [
+        "unknownTimes",
+        "unpricedNights"
+       ],
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "q",
+            "p"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "estimates are counted apart",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 15,
+      "kind": "estimated"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 15,
+      "kind": "estimated"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 30,
+        "travel": 30,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "travel": {
+        "knownMinutes": 0,
+        "estimatedMinutes": 30,
+        "unknownLegs": 0
+       },
+       "flags": [
+        "estimatedTimes",
+        "unpricedNights"
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a one-way time is read one way",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 30,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "travel": {
+        "knownMinutes": 40,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       },
+       "score": {
+        "total": 40,
+        "travel": 40,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the way back is not assumed",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 10,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "travel": {
+        "knownMinutes": 10,
+        "estimatedMinutes": 0,
+        "unknownLegs": 1
+       },
+       "score": {
+        "total": 250,
+        "travel": 10,
+        "unknown": 240,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "missing": [
+        {
+         "from": "p",
+         "to": "H"
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a missing entry is no entry",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "kind": "missing"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "travel": {
+        "knownMinutes": 10,
+        "estimatedMinutes": 0,
+        "unknownLegs": 1
+       },
+       "missing": [
+        {
+         "from": "p",
+         "to": "H"
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a known time beats an estimate",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 5,
+      "kind": "estimated"
+     },
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 25,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 25,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 90,
+      "kind": "estimated"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "travel": {
+        "knownMinutes": 50,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       },
+       "score": {
+        "total": 50,
+        "travel": 50,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "of two known times the longer counts",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 30,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "travel": {
+        "knownMinutes": 60,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "times naming nothing are ignored",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "H",
+      "to": "zz",
+      "minutes": 1,
+      "kind": "known"
+     },
+     {
+      "from": "zz",
+      "to": "H",
+      "minutes": 1,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "travel": {
+        "knownMinutes": 40,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a zero time in the table is a time",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 0,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 0,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "travel": {
+        "knownMinutes": 0,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       },
+       "score": {
+        "total": 0,
+        "travel": 0,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "missing": []
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "refuse: one day",
+   "input": {
+    "days": [
+     "2027-05-01"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "tooFewDays",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: no days",
+   "input": {
+    "days": [],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "tooFewDays",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: a day is skipped",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "daysNotConsecutive",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: days out of order",
+   "input": {
+    "days": [
+     "2027-05-02",
+     "2027-05-01"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "daysNotConsecutive",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: a date that does not exist",
+   "input": {
+    "days": [
+     "2027-02-29",
+     "2027-03-01"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: 32 days",
+   "input": {
+    "days": [
+     "2027-07-01",
+     "2027-07-02",
+     "2027-07-03",
+     "2027-07-04",
+     "2027-07-05",
+     "2027-07-06",
+     "2027-07-07",
+     "2027-07-08",
+     "2027-07-09",
+     "2027-07-10",
+     "2027-07-11",
+     "2027-07-12",
+     "2027-07-13",
+     "2027-07-14",
+     "2027-07-15",
+     "2027-07-16",
+     "2027-07-17",
+     "2027-07-18",
+     "2027-07-19",
+     "2027-07-20",
+     "2027-07-21",
+     "2027-07-22",
+     "2027-07-23",
+     "2027-07-24",
+     "2027-07-25",
+     "2027-07-26",
+     "2027-07-27",
+     "2027-07-28",
+     "2027-07-29",
+     "2027-07-30",
+     "2027-07-31",
+     "2027-08-01"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "tooLarge",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: no places",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "noPlaces",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: 61 places",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p0",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p1",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p2",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p3",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p4",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p5",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p6",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p7",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p8",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p9",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p10",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p11",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p12",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p13",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p14",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p15",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p16",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p17",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p18",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p19",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p20",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p21",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p22",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p23",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p24",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p25",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p26",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p27",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p28",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p29",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p30",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p31",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p32",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p33",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p34",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p35",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p36",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p37",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p38",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p39",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p40",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p41",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p42",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p43",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p44",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p45",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p46",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p47",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p48",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p49",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p50",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p51",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p52",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p53",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p54",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p55",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p56",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p57",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p58",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p59",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p60",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "tooLarge",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: 7 bookings",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ],
+    "bookings": [
+     {
+      "id": "b0",
+      "lat": 0,
+      "lng": 0,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     },
+     {
+      "id": "b1",
+      "lat": 0,
+      "lng": 0,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     },
+     {
+      "id": "b2",
+      "lat": 0,
+      "lng": 0,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     },
+     {
+      "id": "b3",
+      "lat": 0,
+      "lng": 0,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     },
+     {
+      "id": "b4",
+      "lat": 0,
+      "lng": 0,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     },
+     {
+      "id": "b5",
+      "lat": 0,
+      "lng": 0,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     },
+     {
+      "id": "b6",
+      "lat": 0,
+      "lng": 0,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "tooLarge",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: no travel times at all",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": []
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "noTravelTimes",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: latitude 91",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 91,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: longitude 181",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 181
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: priority 4",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 4
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: negative visit",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": -1,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: the same place id twice",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "p",
+      "lat": 2,
+      "lng": 2,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: a base with a place's id",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "p",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: an unknown kind of time",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 5,
+      "kind": "guess"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: negative minutes",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": -5,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: an enormous time",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 100001,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: a currency that is not one",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0,
+      "price": {
+       "minor": 100,
+       "currency": "gbp"
+      }
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: a negative price",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0,
+      "price": {
+       "minor": -1,
+       "currency": "GBP"
+      }
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: a zero price rate",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ],
+    "weights": {
+     "unknownLegMinutes": 240,
+     "transferMinutes": 90,
+     "leftOutMinutes": 600,
+     "minorPerMinute": 0
+    }
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: a fixed day that is not a date",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2,
+      "fixedDay": "Friday"
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: check-out before check-in",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ],
+    "bookings": [
+     {
+      "id": "X",
+      "lat": 0,
+      "lng": 0,
+      "checkIn": "2027-05-02",
+      "checkOut": "2027-05-01"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: two hotels on one night",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ],
+    "bookings": [
+     {
+      "id": "X",
+      "lat": 0,
+      "lng": 0,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     },
+     {
+      "id": "Y",
+      "lat": 3,
+      "lng": 3,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "conflictingBookings",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "refuse: a booking that moves a base",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ],
+    "bookings": [
+     {
+      "id": "H",
+      "lat": 9,
+      "lng": 9,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "invalidInput",
+    "options": null,
+    "suggested": null
+   }
+  },
+  {
+   "name": "across a clock change",
+   "input": {
+    "days": [
+     "2027-03-27",
+     "2027-03-28"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2027-03-27",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-03-27",
+           "places": [
+            "p"
+           ]
+          },
+          {
+           "date": "2027-03-28",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "across the new year",
+   "input": {
+    "days": [
+     "2026-12-31",
+     "2027-01-01"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2026-12-31",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2026-12-31",
+           "places": [
+            "p"
+           ]
+          },
+          {
+           "date": "2027-01-01",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a leap day",
+   "input": {
+    "days": [
+     "2028-02-29",
+     "2028-03-01"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2028-02-29",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2028-02-29",
+           "places": [
+            "p"
+           ]
+          },
+          {
+           "date": "2028-03-01",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "180 and -180 are one spot",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "a",
+      "lat": 10,
+      "lng": 180,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "b",
+      "lat": 10,
+      "lng": -180,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "derivedBases": true,
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 0,
+        "travel": 0,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "travel": {
+        "knownMinutes": 0,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       },
+       "missing": [],
+       "stays": [
+        {
+         "baseId": "near:a",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "a"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": [
+            "b"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "either side of the antimeridian",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "a",
+      "lat": -17,
+      "lng": 179.9,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "b",
+      "lat": -17,
+      "lng": -179.9,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "travel": [
+     {
+      "from": "a",
+      "to": "b",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "b",
+      "to": "a",
+      "minutes": 30,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "derivedBases": true,
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 60,
+        "travel": 60,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "stays": [
+        {
+         "baseId": "near:a",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "a"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": [
+            "b"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "every longitude is one spot at a pole",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "a",
+      "lat": 90,
+      "lng": 10,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "b",
+      "lat": 90,
+      "lng": -50,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 0,
+        "travel": 0,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "stays": [
+        {
+         "baseId": "near:a",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "a"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": [
+            "b"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "places at one spot share their times",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "a",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "b",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "c",
+      "lat": 2,
+      "lng": 2,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "travel": [
+     {
+      "from": "a",
+      "to": "c",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "c",
+      "to": "a",
+      "minutes": 30,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "derivedBases": true,
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 60,
+        "travel": 60,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "travel": {
+        "knownMinutes": 60,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       },
+       "missing": [],
+       "stays": [
+        {
+         "baseId": "near:a",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "c",
+            "a"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": [
+            "b"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "derived bases refuse without a table",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "a",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     },
+     {
+      "id": "b",
+      "lat": 2,
+      "lng": 2,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ]
+   },
+   "expected": {
+    "status": "refused",
+    "refusal": "noTravelTimes"
+   }
+  },
+  {
+   "name": "a hotel for every night is the only base",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bookings": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-03",
+      "price": {
+       "minor": 10000,
+       "currency": "GBP"
+      }
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "derivedBases": false,
+    "priceScored": false,
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 40,
+        "travel": 40,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "cost": {
+        "totals": [
+         {
+          "currency": "GBP",
+          "minor": 20000,
+          "nights": 2
+         }
+        ],
+        "unpricedNights": 0
+       },
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2027-05-01",
+         "nights": 2,
+         "bookedNights": 2,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "p"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": []
+          },
+          {
+           "date": "2027-05-03",
+           "places": []
+          }
+         ]
+        }
+       ],
+       "flags": []
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "bookings"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ],
+    "suggested": {
+     "stays": 1,
+     "reasons": [
+      "onlyPossible"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a booked first night stays fixed",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03",
+     "2027-05-04"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 480,
+      "priority": 2
+     },
+     {
+      "id": "q",
+      "lat": 5,
+      "lng": 5,
+      "visitMinutes": 480,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "B",
+      "lat": 1,
+      "lng": 0,
+      "price": {
+       "minor": 8000,
+       "currency": "GBP"
+      }
+     }
+    ],
+    "bookings": [
+     {
+      "id": "H",
+      "lat": 5,
+      "lng": 0,
+      "checkIn": "2027-05-01",
+      "checkOut": "2027-05-02"
+     }
+    ],
+    "travel": [
+     {
+      "from": "B",
+      "to": "p",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "H",
+      "to": "q",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q",
+      "to": "H",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "q",
+      "to": "B",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "H",
+      "to": "B",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "H",
+      "minutes": 60,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "q",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "q",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "method": "exact",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 220,
+        "travel": 220,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2027-05-01",
+         "nights": 3,
+         "bookedNights": 1,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "p"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": [
+            "q"
+           ]
+          },
+          {
+           "date": "2027-05-03",
+           "places": []
+          },
+          {
+           "date": "2027-05-04",
+           "places": []
+          }
+         ]
+        }
+       ],
+       "cost": {
+        "totals": [],
+        "unpricedNights": 3
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "score": {
+        "total": 190,
+        "travel": 100,
+        "unknown": 0,
+        "transfers": 90,
+        "leftOut": 0,
+        "price": 0
+       },
+       "cost": {
+        "totals": [
+         {
+          "currency": "GBP",
+          "minor": 16000,
+          "nights": 2
+         }
+        ],
+        "unpricedNights": 1
+       },
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 1,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "q"
+           ]
+          }
+         ]
+        },
+        {
+         "baseId": "B",
+         "from": "2027-05-02",
+         "nights": 2,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-02",
+           "places": [
+            "p"
+           ]
+          },
+          {
+           "date": "2027-05-03",
+           "places": []
+          },
+          {
+           "date": "2027-05-04",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 3,
+      "plan": {
+       "score": {
+        "total": 340,
+        "travel": 160,
+        "unknown": 0,
+        "transfers": 180,
+        "leftOut": 0,
+        "price": 0
+       },
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 1,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "q"
+           ]
+          }
+         ]
+        },
+        {
+         "baseId": "B",
+         "from": "2027-05-02",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-02",
+           "places": [
+            "p"
+           ]
+          }
+         ]
+        },
+        {
+         "baseId": "H",
+         "from": "2027-05-03",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-03",
+           "places": []
+          },
+          {
+           "date": "2027-05-04",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "suggested": {
+     "stays": 2,
+     "reasons": [
+      "lowestScore",
+      "lessTravel"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a booking outside the trip is ignored",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ],
+    "bookings": [
+     {
+      "id": "Z",
+      "lat": 3,
+      "lng": 3,
+      "checkIn": "2027-06-01",
+      "checkOut": "2027-06-02"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "p"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "price weighs against travel",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "A",
+      "lat": 1,
+      "lng": 0,
+      "price": {
+       "minor": 20000,
+       "currency": "GBP"
+      }
+     },
+     {
+      "id": "B",
+      "lat": 5,
+      "lng": 0,
+      "price": {
+       "minor": 5000,
+       "currency": "GBP"
+      }
+     }
+    ],
+    "travel": [
+     {
+      "from": "A",
+      "to": "p",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "B",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "B",
+      "minutes": 40,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "A",
+      "minutes": 40,
+      "kind": "known"
+     }
+    ],
+    "weights": {
+     "unknownLegMinutes": 240,
+     "transferMinutes": 90,
+     "leftOutMinutes": 600,
+     "minorPerMinute": 100
+    }
+   },
+   "expected": {
+    "priceScored": true,
+    "priceNote": null,
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 160,
+        "travel": 60,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 100
+       },
+       "cost": {
+        "totals": [
+         {
+          "currency": "GBP",
+          "minor": 10000,
+          "nights": 2
+         }
+        ],
+        "unpricedNights": 0
+       },
+       "stays": [
+        {
+         "baseId": "B",
+         "from": "2027-05-01",
+         "nights": 2,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "p"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": []
+          },
+          {
+           "date": "2027-05-03",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "score": {
+        "total": 400,
+        "travel": 60,
+        "unknown": 0,
+        "transfers": 90,
+        "leftOut": 0,
+        "price": 250
+       }
+      }
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ],
+    "suggested": {
+     "stays": 1,
+     "reasons": [
+      "lowestScore",
+      "fewerTransfers",
+      "cheaper"
+     ]
+    }
+   }
+  },
+  {
+   "name": "without a rate price is only reported",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "A",
+      "lat": 1,
+      "lng": 0,
+      "price": {
+       "minor": 20000,
+       "currency": "GBP"
+      }
+     },
+     {
+      "id": "B",
+      "lat": 5,
+      "lng": 0,
+      "price": {
+       "minor": 5000,
+       "currency": "GBP"
+      }
+     }
+    ],
+    "travel": [
+     {
+      "from": "A",
+      "to": "p",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "B",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "B",
+      "minutes": 40,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "A",
+      "minutes": 40,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "priceScored": false,
+    "priceNote": "noWeight",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 20,
+        "travel": 20,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "cost": {
+        "totals": [
+         {
+          "currency": "GBP",
+          "minor": 40000,
+          "nights": 2
+         }
+        ]
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "score": {
+        "total": 150,
+        "travel": 60,
+        "unknown": 0,
+        "transfers": 90,
+        "leftOut": 0,
+        "price": 0
+       }
+      }
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "two currencies are never added",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "A",
+      "lat": 1,
+      "lng": 0,
+      "price": {
+       "minor": 20000,
+       "currency": "GBP"
+      }
+     },
+     {
+      "id": "B",
+      "lat": 5,
+      "lng": 0,
+      "price": {
+       "minor": 5000,
+       "currency": "EUR"
+      }
+     }
+    ],
+    "travel": [
+     {
+      "from": "A",
+      "to": "p",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "B",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "B",
+      "minutes": 40,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "A",
+      "minutes": 40,
+      "kind": "known"
+     }
+    ],
+    "weights": {
+     "unknownLegMinutes": 240,
+     "transferMinutes": 90,
+     "leftOutMinutes": 600,
+     "minorPerMinute": 100
+    }
+   },
+   "expected": {
+    "priceScored": false,
+    "priceNote": "mixedCurrencies",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 20,
+        "travel": 20,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "score": {
+        "total": 150,
+        "travel": 60,
+        "unknown": 0,
+        "transfers": 90,
+        "leftOut": 0,
+        "price": 0
+       },
+       "cost": {
+        "totals": [
+         {
+          "currency": "EUR",
+          "minor": 5000,
+          "nights": 1
+         },
+         {
+          "currency": "GBP",
+          "minor": 20000,
+          "nights": 1
+         }
+        ],
+        "unpricedNights": 0
+       },
+       "flags": [
+        "mixedCurrencies"
+       ]
+      }
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "one unpriced base leaves price unscored",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "A",
+      "lat": 1,
+      "lng": 0,
+      "price": {
+       "minor": 20000,
+       "currency": "GBP"
+      }
+     },
+     {
+      "id": "B",
+      "lat": 5,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "A",
+      "to": "p",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "B",
+      "minutes": 30,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "B",
+      "minutes": 40,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "A",
+      "minutes": 40,
+      "kind": "known"
+     }
+    ],
+    "weights": {
+     "unknownLegMinutes": 240,
+     "transferMinutes": 90,
+     "leftOutMinutes": 600,
+     "minorPerMinute": 100
+    }
+   },
+   "expected": {
+    "priceScored": false,
+    "priceNote": "unpriced",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 20,
+        "travel": 20,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "cost": {
+        "totals": [
+         {
+          "currency": "GBP",
+          "minor": 20000,
+          "nights": 1
+         }
+        ],
+        "unpricedNights": 1
+       },
+       "flags": [
+        "unpricedNights"
+       ]
+      }
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a visit longer than a day is left out",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 600,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 1200,
+        "travel": 0,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 1200,
+        "price": 0
+       },
+       "travel": {
+        "knownMinutes": 0,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       },
+       "leftOut": [
+        {
+         "id": "p",
+         "reason": "tooLong"
+        }
+       ],
+       "flags": [
+        "placesLeftOut",
+        "unpricedNights"
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the day's minutes can be set",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 120,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ],
+    "dayVisitMinutes": 100
+   },
+   "expected": {
+    "limits": {
+     "dayVisitMinutes": 100
+    },
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "leftOut": [
+        {
+         "id": "p",
+         "reason": "tooLong"
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the lowest priority misses out",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02"
+    ],
+    "places": [
+     {
+      "id": "c",
+      "lat": 3,
+      "lng": 3,
+      "visitMinutes": 480,
+      "priority": 1
+     },
+     {
+      "id": "a",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 480,
+      "priority": 3
+     },
+     {
+      "id": "b",
+      "lat": 2,
+      "lng": 2,
+      "visitMinutes": 480,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "a",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "a",
+      "to": "H",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "H",
+      "to": "b",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "b",
+      "to": "H",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "H",
+      "to": "c",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "c",
+      "to": "H",
+      "minutes": 10,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 640,
+        "travel": 40,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 600,
+        "price": 0
+       },
+       "leftOut": [
+        {
+         "id": "c",
+         "reason": "noRoom"
+        }
+       ],
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "a"
+           ]
+          },
+          {
+           "date": "2027-05-02",
+           "places": [
+            "b"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a fixed day is kept",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 1,
+      "fixedDay": "2027-05-02"
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "stays": [
+        {
+         "baseId": "H",
+         "from": "2027-05-01",
+         "nights": 2,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": []
+          },
+          {
+           "date": "2027-05-02",
+           "places": [
+            "p"
+           ]
+          },
+          {
+           "date": "2027-05-03",
+           "places": []
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewBases"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a fixed day outside the trip",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 1,
+      "fixedDay": "2027-06-01"
+     }
+    ],
+    "bases": [
+     {
+      "id": "H",
+      "lat": 0,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "H",
+      "to": "p",
+      "minutes": 20,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "H",
+      "minutes": 20,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 600,
+        "travel": 0,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 600,
+        "price": 0
+       },
+       "leftOut": [
+        {
+         "id": "p",
+         "reason": "outsideTrip"
+        }
+       ]
+      }
+     },
+     {
+      "stays": 2,
+      "plan": null,
+      "unavailable": "tooFewBases"
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ]
+   }
+  },
+  {
+   "name": "fixed days set the order of stays",
+   "input": {
+    "days": [
+     "2027-05-01",
+     "2027-05-02",
+     "2027-05-03"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2,
+      "fixedDay": "2027-05-03"
+     },
+     {
+      "id": "q",
+      "lat": 5,
+      "lng": 5,
+      "visitMinutes": 60,
+      "priority": 2,
+      "fixedDay": "2027-05-01"
+     }
+    ],
+    "bases": [
+     {
+      "id": "A",
+      "lat": 1,
+      "lng": 0
+     },
+     {
+      "id": "B",
+      "lat": 5,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "A",
+      "to": "p",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "A",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "q",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "q",
+      "to": "B",
+      "minutes": 10,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "q",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "q",
+      "to": "A",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "p",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "B",
+      "minutes": 150,
+      "kind": "known"
+     },
+     {
+      "from": "A",
+      "to": "B",
+      "minutes": 90,
+      "kind": "known"
+     },
+     {
+      "from": "B",
+      "to": "A",
+      "minutes": 90,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 320,
+        "travel": 320,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       }
+      }
+     },
+     {
+      "stays": 2,
+      "plan": {
+       "score": {
+        "total": 220,
+        "travel": 130,
+        "unknown": 0,
+        "transfers": 90,
+        "leftOut": 0,
+        "price": 0
+       },
+       "stays": [
+        {
+         "baseId": "B",
+         "from": "2027-05-01",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-01",
+           "places": [
+            "q"
+           ]
+          }
+         ]
+        },
+        {
+         "baseId": "A",
+         "from": "2027-05-02",
+         "nights": 1,
+         "bookedNights": 0,
+         "days": [
+          {
+           "date": "2027-05-02",
+           "places": []
+          },
+          {
+           "date": "2027-05-03",
+           "places": [
+            "p"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "stays": 3,
+      "plan": null,
+      "unavailable": "tooFewNights"
+     }
+    ],
+    "suggested": {
+     "stays": 2,
+     "reasons": [
+      "lowestScore",
+      "lessTravel"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a long trip with many bases uses the shortlist",
+   "input": {
+    "days": [
+     "2027-06-01",
+     "2027-06-02",
+     "2027-06-03",
+     "2027-06-04",
+     "2027-06-05",
+     "2027-06-06",
+     "2027-06-07",
+     "2027-06-08",
+     "2027-06-09",
+     "2027-06-10",
+     "2027-06-11",
+     "2027-06-12",
+     "2027-06-13",
+     "2027-06-14",
+     "2027-06-15"
+    ],
+    "places": [
+     {
+      "id": "p",
+      "lat": 1,
+      "lng": 1,
+      "visitMinutes": 60,
+      "priority": 2
+     }
+    ],
+    "bases": [
+     {
+      "id": "b00",
+      "lat": 10.0,
+      "lng": 0
+     },
+     {
+      "id": "b01",
+      "lat": 10.01,
+      "lng": 0
+     },
+     {
+      "id": "b02",
+      "lat": 10.02,
+      "lng": 0
+     },
+     {
+      "id": "b03",
+      "lat": 10.03,
+      "lng": 0
+     },
+     {
+      "id": "b04",
+      "lat": 10.04,
+      "lng": 0
+     },
+     {
+      "id": "b05",
+      "lat": 10.05,
+      "lng": 0
+     },
+     {
+      "id": "b06",
+      "lat": 10.06,
+      "lng": 0
+     },
+     {
+      "id": "b07",
+      "lat": 10.07,
+      "lng": 0
+     },
+     {
+      "id": "b08",
+      "lat": 10.08,
+      "lng": 0
+     },
+     {
+      "id": "b09",
+      "lat": 10.09,
+      "lng": 0
+     },
+     {
+      "id": "b10",
+      "lat": 10.1,
+      "lng": 0
+     },
+     {
+      "id": "b11",
+      "lat": 10.11,
+      "lng": 0
+     },
+     {
+      "id": "b12",
+      "lat": 10.12,
+      "lng": 0
+     },
+     {
+      "id": "b13",
+      "lat": 10.13,
+      "lng": 0
+     },
+     {
+      "id": "b14",
+      "lat": 10.14,
+      "lng": 0
+     },
+     {
+      "id": "b15",
+      "lat": 10.15,
+      "lng": 0
+     },
+     {
+      "id": "b16",
+      "lat": 10.16,
+      "lng": 0
+     },
+     {
+      "id": "b17",
+      "lat": 10.17,
+      "lng": 0
+     },
+     {
+      "id": "b18",
+      "lat": 10.18,
+      "lng": 0
+     },
+     {
+      "id": "b19",
+      "lat": 10.19,
+      "lng": 0
+     },
+     {
+      "id": "b20",
+      "lat": 10.2,
+      "lng": 0
+     },
+     {
+      "id": "b21",
+      "lat": 10.21,
+      "lng": 0
+     },
+     {
+      "id": "b22",
+      "lat": 10.22,
+      "lng": 0
+     },
+     {
+      "id": "b23",
+      "lat": 10.23,
+      "lng": 0
+     },
+     {
+      "id": "b24",
+      "lat": 10.24,
+      "lng": 0
+     },
+     {
+      "id": "b25",
+      "lat": 10.25,
+      "lng": 0
+     },
+     {
+      "id": "b26",
+      "lat": 10.26,
+      "lng": 0
+     },
+     {
+      "id": "b27",
+      "lat": 10.27,
+      "lng": 0
+     },
+     {
+      "id": "b28",
+      "lat": 10.28,
+      "lng": 0
+     },
+     {
+      "id": "b29",
+      "lat": 10.29,
+      "lng": 0
+     }
+    ],
+    "travel": [
+     {
+      "from": "b00",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b00",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b01",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b01",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b02",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b02",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b03",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b03",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b04",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b04",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b05",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b05",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b06",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b06",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b07",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b07",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b08",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b08",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b09",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b09",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b10",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b10",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b11",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b11",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b12",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b12",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b13",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b13",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b14",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b14",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b15",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b15",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b16",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b16",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b17",
+      "to": "p",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b17",
+      "minutes": 5,
+      "kind": "known"
+     },
+     {
+      "from": "b18",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b18",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b19",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b19",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b20",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b20",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b21",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b21",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b22",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b22",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b23",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b23",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b24",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b24",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b25",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b25",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b26",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b26",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b27",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b27",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b28",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b28",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "b29",
+      "to": "p",
+      "minutes": 100,
+      "kind": "known"
+     },
+     {
+      "from": "p",
+      "to": "b29",
+      "minutes": 100,
+      "kind": "known"
+     }
+    ]
+   },
+   "expected": {
+    "status": "ok",
+    "method": "heuristic",
+    "options": [
+     {
+      "stays": 1,
+      "plan": {
+       "score": {
+        "total": 10,
+        "travel": 10,
+        "unknown": 0,
+        "transfers": 0,
+        "leftOut": 0,
+        "price": 0
+       },
+       "travel": {
+        "knownMinutes": 10,
+        "estimatedMinutes": 0,
+        "unknownLegs": 0
+       }
+      }
+     },
+     {
+      "stays": 2
+     },
+     {
+      "stays": 3,
+      "plan": {
+       "transfers": 2
+      }
+     }
+    ],
+    "suggested": {
+     "stays": 1
+    }
+   }
+  }
+ ]
+}
