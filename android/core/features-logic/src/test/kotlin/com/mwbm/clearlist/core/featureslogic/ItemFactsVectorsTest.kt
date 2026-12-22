@@ -136,7 +136,11 @@ class ItemFactsVectorsTest {
 /** What the tests of the rules for things of any kind share. */
 @OptIn(ExperimentalSerializationApi::class)
 internal object UniversalVectors {
-    val lean = Json { explicitNulls = false }
+    val lean =
+        Json {
+            explicitNulls = false
+            encodeDefaults = true
+        }
 
     inline fun <reified T> encode(value: T): JsonElement = lean.encodeToJsonElement(value)
 

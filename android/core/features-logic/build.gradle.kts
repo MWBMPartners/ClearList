@@ -45,6 +45,7 @@ val universalVectors =
     rootProject.layout.projectDirectory.files(
         "../ios/ClearlistTests/ItemFactsVectors.json",
         "../ios/ClearlistTests/ItemDatesVectors.json",
+        "../ios/ClearlistTests/ListPurposeVectors.json",
     )
 tasks.withType<Test>().configureEach {
     inputs.files(universalVectors).withPropertyName("universalVectors").withPathSensitivity(PathSensitivity.RELATIVE)

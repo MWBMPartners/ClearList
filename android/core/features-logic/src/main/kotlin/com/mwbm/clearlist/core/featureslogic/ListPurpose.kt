@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import kotlinx.serialization.Serializable
+
 // What each of a person's lists is for, worked out on the device from its name, a purpose they may write, what is in it and
 // what they chose it for; and which lists a capture of any kind fits (ClearList V2 A12). iOS UtilitiesListPurpose.swift, with
 // the same answers on ios/ClearlistTests/ListPurposeVectors.json. No name of a list or kind of thing is written here: a list
@@ -16,6 +18,7 @@ package com.mwbm.clearlist.core.featureslogic
 // suggestion O(L × 80 + T), since a profile has at most MAX_TERMS words and its name and purpose; clusters O(words in I).
 
 /** An item as far as filing cares. */
+@Serializable
 public data class PurposeItem(
     val title: String,
     val type: String? = null,
@@ -25,6 +28,7 @@ public data class PurposeItem(
 )
 
 /** What one list is about. Bounded, and only for this device. */
+@Serializable
 public data class ListProfile(
     /** The list's id, as in [DestinationContainer]. */
     val id: String,
@@ -33,6 +37,7 @@ public data class ListProfile(
     /** The words most items share first, at most [ListPurpose.MAX_TERMS]. */
     val terms: List<Term>,
 ) {
+    @Serializable
     public data class Term(
         val word: String,
         /** How many items have it, and how many of those the person chose the list for. */
@@ -42,6 +47,7 @@ public data class ListProfile(
 }
 
 /** What was understood of a capture. Each part is judged by itself and never averaged with another. */
+@Serializable
 public data class CaptureMeaning(
     val title: String? = null,
     val type: String? = null,
@@ -140,6 +146,7 @@ public object ListPurpose {
     }
 
     /** How a list fits a capture. */
+    @Serializable
     public data class Match(
         val id: String,
         /**
@@ -355,6 +362,7 @@ public object MeaningLearning {
 // A list that isn't there yet
 
 /** One item kept with no list of its own. */
+@Serializable
 public data class KeptItem(
     val id: String,
     val title: String,
@@ -368,6 +376,7 @@ public object RelatedCluster {
     private const val LEAST = 3
     private const val MOST = 12
 
+    @Serializable
     public data class Suggestion(
         /** Remember it when the person says no: it isn't offered again. */
         val key: String,

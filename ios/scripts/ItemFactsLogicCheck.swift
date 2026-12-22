@@ -17,6 +17,7 @@ struct ItemFactsLogicCheck {
         for (file, answer) in [
             ("ItemFactsVectors", ItemFactsAnswer.answer),
             ("ItemDatesVectors", ItemDatesAnswer.answer),
+            ("ListPurposeVectors", ListPurposeAnswer.answer),
         ] {
             let data = try Data(contentsOf: URL(fileURLWithPath: "\(folder)/\(file).json"))
             let cases = (try JSONSerialization.jsonObject(with: data) as! [String: Any])["cases"] as! [[String: Any]]
@@ -26,6 +27,9 @@ struct ItemFactsLogicCheck {
             }
             print("\(file): \(cases.count) cases, \(failures.count - before) differences")
         }
+        let speed = ListPurposeSpeed.seconds()
+        print("2,000 lists, 20,000 items: \(speed)")
+        if max(speed.profiles, speed.suggest, speed.cluster) > 5 { failures.append("filing is too slow") }
         failures.forEach { print($0) }
         if !failures.isEmpty { exit(1) }
     }

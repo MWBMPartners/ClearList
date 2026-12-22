@@ -145,3 +145,122 @@ enum ItemDatesAnswer {
         return "\(CivilDate.text(day))T\(minute / 600)\(minute / 60 % 10):\(minute % 60 / 10)\(minute % 10)Z"
     }
 }
+
+enum ListPurposeAnswer {
+    /// `lists` are both the containers and what is in them; the rest of `input` is what each rule asks for.
+    static func answer(_ input: [String: Any]) -> [String: Any] {
+        let lists = input["lists"] as? [[String: Any]] ?? []
+        let profiles = lists.map { list in
+            ListPurpose.profile(id: list["id"] as! String, name: list["name"] as? String ?? "", purpose: list["purpose"] as? String,
+                                items: many(list) + (list["items"] as? [[String: Any]] ?? []).map(item))
+        }
+        let learned = (input["learn"] as? [[String: Any]]).map(learn)
+        var out: [String: Any] = ["profiles": profiles.map(encoded)]
+        if let texts = input["words"] as? [String] { out["words"] = texts.map(ListPurpose.words) }
+        if input["meaning"] != nil || input["facts"] != nil {
+            let meaning = readFacts(input["facts"]).map { CaptureMeaning($0, title: input["title"] as? String) } ?? meaning(input["meaning"])
+            out["meaning"] = encoded(meaning)
+            out["clear"] = meaning.isClear
+            out["rank"] = ListPurpose.rank(meaning, profiles).map(encoded)
+            let result = DestinationSuggest.suggest(suggestInput(input, lists, meaning, profiles, learned))
+            out["suggestions"] = result.suggestions.map(encoded)
+            out["first"] = result.suggestions.first.map { $0.id ?? $0.kind ?? "calendar" }
+            out["reasons"] = result.suggestions.map(\.reason)
+            out["preselect"] = result.preselect
+            out["check"] = encoded(result.check)
+        }
+        if let learned { out["learned"] = learned.state.entries.map(\.key) }
+        if let kept = input["kept"] as? [[String: Any]] {
+            let items = kept.map {
+                KeptItem(id: $0["id"] as! String, title: $0["title"] as? String ?? "", type: $0["type"] as? String,
+                         concepts: $0["concepts"] as? [String] ?? [], confirmed: $0["confirmed"] as? Bool ?? true)
+            }
+            out["cluster"] = RelatedCluster.find(items, profiles: profiles, dismissed: input["dismissed"] as? [String] ?? []).map(encoded)
+        }
+        return out
+    }
+
+    private static func item(_ json: [String: Any]) -> PurposeItem {
+        PurposeItem(title: json["title"] as? String ?? "", type: json["type"] as? String, concepts: json["concepts"] as? [String],
+                    chosen: json["chosen"] as? Bool)
+    }
+
+    /// `many`: [{"count", …item}], for big lists. "#" in a title is the number.
+    private static func many(_ list: [String: Any]) -> [PurposeItem] {
+        (list["many"] as? [[String: Any]] ?? []).flatMap { group in
+            (0..<(group["count"] as! Int)).map { index in
+                var one = item(group)
+                one.title = one.title.replacingOccurrences(of: "#", with: String(index))
+                return one
+            }
+        }
+    }
+
+    private static func meaning(_ json: Any?) -> CaptureMeaning {
+        let json = json as? [String: Any] ?? [:]
+        return CaptureMeaning(title: json["title"] as? String, type: json["type"] as? String, concepts: json["concepts"] as? [String] ?? [],
+                              evidence: json["evidence"] as? String ?? "printed", confirmed: json["confirmed"] as? Bool ?? false)
+    }
+
+    private static func learn(_ steps: [[String: Any]]) -> MeaningLearningState {
+        var state: MeaningLearningState?
+        for step in steps {
+            let account = step["account"] as? String ?? "me", what = meaning(step["meaning"])
+            let choice = decoded(step["choice"], Destination.self)!, day = CivilDate.day(step["day"] as! String)!
+            for _ in 0..<(step["times"] as? Int ?? 1) {
+                switch step["op"] as? String ?? "record" {
+                case "record": state = MeaningLearning.record(state, account: account, what, choice: choice, today: day)
+                case "undo": state = MeaningLearning.undo(state, account: account, what, choice: choice)
+                default:
+                    state = MeaningLearning.correct(state, account: account, what, from: choice, to: decoded(step["to"], Destination.self)!, today: day)
+                }
+            }
+        }
+        return state!
+    }
+
+    static func suggestInput(_ input: [String: Any], _ lists: [[String: Any]], _ meaning: CaptureMeaning, _ profiles: [ListProfile],
+                             _ learned: MeaningLearningState?) -> DestinationInput {
+        DestinationInput(
+            type: input["type"] as? String ?? "notSure", title: meaning.title, place: input["place"] as? String,
+            sender: input["sender"] as? String, startDate: input["startDate"] as? String, shape: decoded(input["shape"], ShapeResult.self),
+            containers: lists.map {
+                DestinationContainer(id: $0["id"] as! String, name: $0["name"] as? String ?? "", kind: $0["kind"] as? String ?? "list",
+                                     groupId: $0["groupId"] as? String, editable: $0["editable"] as? Bool ?? true,
+                                     archived: $0["archived"] as? Bool ?? false, shared: $0["shared"] as? Bool,
+                                     lastUsed: $0["lastUsed"] as? Int)
+            },
+            learning: decoded(input["learning"], DestinationLearningState.self), today: input["today"] as? String ?? "2027-03-01",
+            capture: CaptureContext(meaning: meaning, startedIn: decoded(input["startedIn"], Destination.self),
+                                    rules: decoded(input["rules"], [FilingRule].self), related: decoded(input["related"], Destination.self),
+                                    profiles: profiles, account: input["account"] as? String ?? "me", learned: learned))
+    }
+}
+
+/// Filing at the size the app must stand: 2,000 lists with 20,000 items. The bound is generous; the point is that nothing
+/// here grows with the square of either.
+enum ListPurposeSpeed {
+    static func seconds() -> (profiles: Double, suggest: Double, cluster: Double) {
+        func concept(_ n: Int) -> String { "kind\(String(UnicodeScalar(UInt8(97 + n % 26))))\(n)x" }
+        var profiles: [ListProfile] = []
+        var containers: [DestinationContainer] = []
+        // The processor's time, not the wall's: another build on the machine changes nothing.
+        func measure(_ work: () -> Void) -> Double { let from = clock(); work(); return Double(clock() - from) / Double(CLOCKS_PER_SEC) }
+        let build = measure {
+            for list in 0..<2000 {
+                let items = (0..<10).map { PurposeItem(title: "Thing \(concept(list * 10 + $0)) here", type: concept(list % 97), concepts: [concept(list), "shared word", concept($0)]) }
+                profiles.append(ListPurpose.profile(id: "l\(list)", name: "List \(concept(list))", items: items))
+                containers.append(DestinationContainer(id: "l\(list)", name: "List \(concept(list))", kind: "list", editable: true, archived: false, lastUsed: list))
+            }
+        }
+        let meaning = CaptureMeaning(title: "Thing", type: concept(5), concepts: [concept(1234), "shared word", concept(3)], evidence: "printed")
+        let input = DestinationInput(type: "notSure", title: "Thing", containers: containers, today: "2027-03-01",
+                                     capture: CaptureContext(meaning: meaning, profiles: profiles))
+        var first: String?
+        let suggest = measure { first = DestinationSuggest.suggest(input).suggestions.first?.id }
+        precondition(first == "l1234", "the big suggestion went to \(first ?? "nowhere")")
+        let kept = (0..<20_000).map { KeptItem(id: "k\($0)", title: "Thing", concepts: ["shared word", concept($0 / 5), concept($0 % 40)], confirmed: true) }
+        let cluster = measure { _ = RelatedCluster.find(kept, profiles: profiles) }
+        return (build, suggest, cluster)
+    }
+}

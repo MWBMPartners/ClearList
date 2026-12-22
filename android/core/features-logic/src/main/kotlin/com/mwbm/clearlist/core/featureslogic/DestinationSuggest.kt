@@ -192,6 +192,7 @@ public object DestinationSuggest {
         val dated = shape?.calendar != null || input.startDate?.let(CivilDate::day) != null
         // Being interested in something isn't having it in the calendar.
         val calendar = dated && type.goesInCalendar && meaning.confirmed
+        val evidence = ItemFacts.Basis.entries.firstOrNull { it.raw == meaning.evidence } ?: ItemFacts.Basis.GUESSED
 
         fun usable(target: Destination): Destination? {
             val able = target.copy(calendar = target.calendar && dated)
@@ -244,8 +245,7 @@ public object DestinationSuggest {
             if (targets.size < rules.size && out.isEmpty()) risk = "gone"
             targets.forEach { offer("rule", it, "rule", choose = targets.size == 1 && meaning.isClear, by = origin) }
         }
-        val basis = ItemFacts.Basis.entries.firstOrNull { it.raw == meaning.evidence }
-        capture.related?.let(::usable)?.let { offer("related", it, "related", choose = basis?.isFirm == true) }
+        capture.related?.let(::usable)?.let { offer("related", it, "related", choose = evidence.isFirm) }
         if (joined != null && joined == trips.firstOrNull()) {
             offer("datesInTrip", Destination(calendar, "trip", joined), "related", choose = shape.reason == "daysAndPlace")
         }
@@ -299,7 +299,7 @@ public object DestinationSuggest {
             purpose(
                 best,
                 if (rival) "close" else "strong",
-                !rival && meaning.isClear && meaning.evidence != ItemFacts.Basis.GUESSED.raw,
+                !rival && meaning.isClear && evidence != ItemFacts.Basis.GUESSED,
             )
             strong.getOrNull(1)?.let { purpose(it, "strong") }
         }
