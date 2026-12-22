@@ -259,7 +259,7 @@ As built (22 December, `_shared/inbox/understand.ts`, `router.ts`):
 - A sign several countries share is settled the same way, else by the phone's own country. When nothing settles it the amount stays as printed with no currency.
 - A long number or code is replaced by a placeholder for its shape alone (seven digits, or six with letters), whatever its label says, and put back in the answer. Dates, times, prices, seats, sizes and short references go as they are.
 - The person's language is all the model is told about them. It is for `belongs`: the few words by which the phone chooses a list.
-- Nothing recognised means nothing described: a name the model made up for a blurred picture isn't a subject.
+- Nothing recognised means nothing described: a name the model made up for a blurred picture isn't a subject. Anything it can recognise and name is one, drawn or photographed, with or without words, and words about no one thing are one subject as a whole.
 - Coordinates in the text are blanked before anything is sent on this path: pairs, map-link markers, degrees and minutes, plus codes and three-word addresses. What a picture or a PDF shows can't be blanked, nor can a national grid reference or a pair with only two decimals and no label.
 - A link the phone read from a code is marked `code` by the phone; the server only says `printed` or `shared`.
 - Where a capture was started is kept in a table of its own, because released apps read every column of the imports table.

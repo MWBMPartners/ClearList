@@ -25,6 +25,8 @@ export async function serve(handle, port = 0) {
       res.end(r.body ? Buffer.from(await r.arrayBuffer()) : undefined);
     } catch { if (!res.headersSent) res.writeHead(500); res.end(); }
   });
+  // A connection stays open until `close`: one timed out while the caller was about to use it again would end the run.
+  server.keepAliveTimeout = 0;
   await new Promise((ok, no) => { server.once("error", no); server.listen(port, "127.0.0.1", ok); });
   return { url: `http://127.0.0.1:${server.address().port}`, port: server.address().port, close: () => new Promise((ok) => { server.close(ok); server.closeAllConnections(); }) };
 }
