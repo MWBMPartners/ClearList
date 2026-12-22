@@ -115,6 +115,7 @@ import com.mwbm.clearlist.feature.cooking.CookingViewModel
 import com.mwbm.clearlist.feature.groups.GroupScreen
 import com.mwbm.clearlist.feature.groups.GroupsHomeScreen
 import com.mwbm.clearlist.feature.groups.GroupsHomeViewModel
+import com.mwbm.clearlist.feature.home.AskPresenter
 import com.mwbm.clearlist.feature.home.AskViewModel
 import com.mwbm.clearlist.feature.home.DashboardScreen
 import com.mwbm.clearlist.feature.home.DashboardViewModel
@@ -125,13 +126,15 @@ import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
 import com.mwbm.clearlist.feature.inbox.InboxChromeViewModel
 import com.mwbm.clearlist.feature.inbox.InboxOpeners
 import com.mwbm.clearlist.feature.inbox.InboxSheetHost
+import com.mwbm.clearlist.feature.listdetail.AskReviewSheet
 import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
-import com.mwbm.clearlist.feature.listdetail.RunningLowHints
 import com.mwbm.clearlist.feature.listdetail.ProjectDestination
 import com.mwbm.clearlist.feature.listdetail.ProjectSheet
+import com.mwbm.clearlist.feature.listdetail.R as ListDetailR
 import com.mwbm.clearlist.feature.listdetail.RecipeLibraryScreen
 import com.mwbm.clearlist.feature.listdetail.RecipeScreen
+import com.mwbm.clearlist.feature.listdetail.RunningLowHints
 import com.mwbm.clearlist.feature.listdetail.projectSheetViewModel
 import com.mwbm.clearlist.feature.newlist.NewListSheet
 import com.mwbm.clearlist.feature.newlist.NewListViewModel
@@ -152,7 +155,6 @@ import com.mwbm.clearlist.feature.trip.BookingImportTarget
 import com.mwbm.clearlist.feature.trip.ListOrTrip
 import com.mwbm.clearlist.feature.trip.TripRoot
 import java.util.UUID
-import com.mwbm.clearlist.feature.listdetail.R as ListDetailR
 
 /**
  * The whole app (iOS `ClearlistApp`'s window): the chosen style and Light & Dark, then the sign-in screen or the
@@ -300,6 +302,30 @@ fun ClearlistAppShell(
                             viewModel.opened(id)
                             navController.navigate(route) { launchSingleTop = true }
                         }
+                        // V2: "Ask ClearList…" from a list, a project or a launcher shortcut. Nothing here sends a question. V1 never
+                        // makes the view model, so it never asks the server whether Ask is there.
+                        val ask = if (v2) hiltViewModel<AskViewModel>(key = "shell-ask") else null
+                        // Where "Add as Item Instead" goes: the list or project Ask was opened on; "" for a shortcut.
+                        var askTarget by rememberSaveable { mutableStateOf("") }
+                        val askOffered = ask?.offered?.collectAsStateWithLifecycle()?.value == true
+                        val openAsk: (UUID) -> (() -> Unit)? = { id ->
+                            ask?.takeIf { askOffered }?.let { model ->
+                                {
+                                    askTarget = id.toString()
+                                    model.openOn(id)
+                                }
+                            }
+                        }
+                        val askLink by viewModel.askLink.collectAsStateWithLifecycle()
+                        LaunchedEffect(askLink, ask) {
+                            val words = askLink ?: return@LaunchedEffect
+                            if (ask != null) {
+                                closeSheets()
+                                askTarget = ""
+                                ask.openShortcut(words)
+                            }
+                            viewModel.askLinkHandled()
+                        }
                         // Cooking covers the app (iOS's full-screen cover): nothing under it is read or touched.
                         val cookingRequest by viewModel.cooking.collectAsStateWithLifecycle()
                         val cooking = cookingRequest.takeIf { v2 }
@@ -331,6 +357,7 @@ fun ClearlistAppShell(
                                     balancesSheet = { id, shared, onDismiss ->
                                         BalancesSheet(BalanceScope.list(id, shared), onDismiss)
                                     },
+                                    askReview = { review, onSaved, onDismiss -> AskReviewSheet(review, onSaved, onDismiss) },
                                 )
                             },
                             groups = { tabBar ->
@@ -444,6 +471,7 @@ fun ClearlistAppShell(
                                                     onViewInsights =
                                                         { navController.navigate(InsightsRoute(AnalyticsSection.SPENDING.raw)) }
                                                             .takeIf { v2 },
+                                                    onAsk = openAsk(listId),
                                                     // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
                                                     callerPresenting = templateStartId == listId.toString(),
                                                     runningLow = { id, add -> if (v2) RunningLowHints(id, add) },
@@ -481,6 +509,8 @@ fun ClearlistAppShell(
                                             },
                                             onShare = { shareGroupId = it },
                                             onOpenRecipe = openRecipe,
+                                            reviewsDinner = true,
+                                            onAsk = openAsk(listId),
                                             content = listOrTrip,
                                         )
                                     } else {
@@ -709,6 +739,16 @@ fun ClearlistAppShell(
                         ShortcutReplies(viewModel)
                         DisplayNamePromptHost(viewModel.joinNamePrompter)
                         SharedBookingHost(viewModel)
+                        if (ask != null) {
+                            ShellAsk(
+                                ask,
+                                target = Ids.parse(askTarget),
+                                onOpenList = {
+                                    viewModel.opened(it)
+                                    navController.openList(it)
+                                },
+                            )
+                        }
                         if (cooking != null) {
                             CookingHost(hiltViewModel<CookingViewModel>(), cooking, viewModel::closeCooking)
                         }
@@ -716,6 +756,24 @@ fun ClearlistAppShell(
                 }
         }
     }
+}
+
+/** Ask ClearList opened from outside Home: its sheet, and the card's review screens. */
+@Composable
+private fun ShellAsk(
+    ask: AskViewModel,
+    target: UUID?,
+    onOpenList: (UUID) -> Unit,
+) {
+    val home = hiltViewModel<HomeViewModel>()
+    val state by home.state.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { ask.refresh() }
+    AskPresenter(
+        ask,
+        onOpenList = onOpenList,
+        onAddAsItem = { text -> (target ?: state.content.primaryWritableList?.id)?.let { ask.add(text, it) } },
+        review = { review, onSaved, onDismiss -> AskReviewSheet(review, onSaved, onDismiss) },
+    )
 }
 
 /**

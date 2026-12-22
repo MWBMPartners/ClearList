@@ -143,7 +143,7 @@ public object AskContext {
     private const val MAX_RECORDS = 30
     private const val MAX_LINES = 100
     private const val MAX_LINE = 300
-    private const val MAX_QUESTION = 2_000
+    internal const val MAX_QUESTION = 2_000
     private const val MAX_CHARACTERS = 16_000
     private const val MAX_ITEMS = 10
     private const val MAX_PEOPLE = 5

@@ -46,6 +46,7 @@ private fun askArgument(
         is AskTime -> askTime(context, value.wire)
         is AskMoment -> askMoment(context, value.instant, value.withTime)
         is AskNames -> askNames(context, if (value.quoted) value.names.map { context.getString(R.string.ask_quoted, it) } else value.names)
+        is List<*> -> askNames(context, value.map { askArgument(context, checkNotNull(it)) as String })
         else -> value.toString()
     }
 
@@ -219,11 +220,20 @@ private fun askResource(word: AskWord): Int =
         AskWord.CHANGE -> R.string.ask_change
         AskWord.TRIP_NO_NOTE -> R.string.ask_trip_no_note
         AskWord.RECIPE -> R.string.ask_recipe
-        AskWord.RECIPE_UNSUPPORTED -> R.string.ask_recipe_unsupported
+        AskWord.REVIEW_RECIPE -> R.string.ask_review_recipe
         AskWord.MEAL -> R.string.ask_meal
         AskWord.MEAL_ON -> R.string.ask_meal_on
         AskWord.RECIPE_NAMED -> R.string.ask_recipe_named
-        AskWord.MEAL_UNSUPPORTED -> R.string.ask_meal_unsupported
+        AskWord.REVIEW_MEAL -> R.string.ask_review_meal
+        AskWord.DINNER -> R.string.ask_dinner
+        AskWord.DINNER_ON -> R.string.ask_dinner_on
+        AskWord.DINNER_ON_AT -> R.string.ask_dinner_on_at
+        AskWord.DINNER_FOR -> R.string.ask_dinner_for
+        AskWord.DINNER_BUDGET -> R.string.ask_dinner_budget
+        AskWord.DINNER_MENU -> R.string.ask_dinner_menu
+        AskWord.DINNER_SHOPPING -> R.string.ask_dinner_shopping
+        AskWord.DINNER_PREPARATION -> R.string.ask_dinner_preparation
+        AskWord.REVIEW_PROJECT -> R.string.ask_review_project
         AskWord.GIVE_TO -> R.string.ask_give_to
         AskWord.SOMEONE -> R.string.ask_someone
         AskWord.ASSIGN -> R.string.ask_assign
@@ -305,4 +315,23 @@ private fun askResource(word: AskWord): Int =
         AskWord.REFUSE_PAY -> R.string.ask_refuse_pay
         AskWord.REFUSE_MESSAGE -> R.string.ask_refuse_message
         AskWord.REFUSE_READ_ONLY -> R.string.ask_refuse_read_only
+        AskWord.BOOKING_NOW_ON -> R.string.ask_booking_now_on
+        AskWord.BOOKING_OTHERS_SEE -> R.string.ask_booking_others_see
+        AskWord.BOOKING_OTHERS_SEE_WITH -> R.string.ask_booking_others_see_with
+        AskWord.BOOKING_OTHERS_STOP -> R.string.ask_booking_others_stop
+        AskWord.BOOKING_MOVE -> R.string.ask_booking_move
+        AskWord.BOOKING_FROM -> R.string.ask_booking_from
+        AskWord.BOOKING_TO -> R.string.ask_booking_to
+        AskWord.BOOKING_SHARED -> R.string.ask_booking_shared
+        AskWord.BOOKING_TITLE -> R.string.ask_booking_title
+        AskWord.BOOKING_THE_TRIP -> R.string.ask_booking_the_trip
+        AskWord.BOOKING_WHICH -> R.string.ask_booking_which
+        AskWord.BOOKING_REFERENCE -> R.string.ask_booking_reference
+        AskWord.BOOKING_NOTE -> R.string.ask_booking_note
+        AskWord.BOOKING_PRICE -> R.string.ask_booking_price
+        AskWord.BOOKING_MOVED -> R.string.ask_booking_moved
+        AskWord.BOOKING_MOVED_NO_DAY -> R.string.ask_booking_moved_no_day
+        AskWord.SAVED_RECIPE -> R.string.ask_saved_recipe
+        AskWord.ADDED_TO -> R.string.ask_added_to
+        AskWord.SAVED -> R.string.ask_saved
     }

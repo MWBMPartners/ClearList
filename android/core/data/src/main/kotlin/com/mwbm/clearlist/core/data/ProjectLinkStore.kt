@@ -103,25 +103,22 @@ public class ProjectLinkStore internal constructor(
 
     /**
      * A shared project: added on the server now, or not at all. A personal one: kept on the device. Throws [ProjectError],
-     * or [IOException] offline.
+     * or [IOException] offline. Returns the new link's id, so it can be taken back even when the links can't be re-read.
      */
     public suspend fun add(
         listId: UUID,
         role: ProjectRole,
         projectId: UUID,
-    ) {
+    ): UUID? =
         withContext(AccountOperation(auth.accountLease)) {
-            val project = store.list(projectId, scope) ?: return@withContext
-            if (!isShared(project)) {
-                keep(LocalProjectLink.Kind.LIST, listId, role, projectId)
-                return@withContext
-            }
+            val project = store.list(projectId, scope) ?: return@withContext null
+            if (!isShared(project)) return@withContext keep(LocalProjectLink.Kind.LIST, listId, role, projectId)
             val target = store.list(listId, scope) ?: throw ProjectError(ProjectWire.Refusal.TargetUnavailable)
             upload(target)
-            write(ProjectWire.ADD_PATH, ProjectWire.addBody(projectId, role, listId, null))
+            val reply = write(ProjectWire.ADD_PATH, ProjectWire.addBody(projectId, role, listId, null))
             refresh(projectId)
+            ProjectWire.addedLink(reply.body)
         }
-    }
 
     /** A personal project's link to a recipe on this device. A shared one's is made by [linkRecipe]. */
     public suspend fun addRecipe(

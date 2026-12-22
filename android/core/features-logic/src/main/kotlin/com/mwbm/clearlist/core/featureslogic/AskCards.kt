@@ -367,7 +367,7 @@ public data class AskProposalText(
                         text(AskWord.RECIPE, title),
                         bullets(proposal.lines("ingredients")) +
                             proposal.lines("steps").mapIndexed { index, step -> text(AskWord.NUMBERED, index + 1, step) },
-                        unsupported = text(AskWord.RECIPE_UNSUPPORTED),
+                        text(AskWord.REVIEW_RECIPE),
                     )
                 "meal_plan.propose" -> {
                     val recipe = proposal.ref("recipe")?.let(subject)?.let { text(AskWord.RECIPE_NAMED, it.name) }
@@ -375,8 +375,30 @@ public data class AskProposalText(
                     AskProposalText(
                         text(AskWord.MEAL, title),
                         listOfNotNull(text(AskWord.MEAL_ON, meal, AskDay(day)), recipe),
-                        unsupported = text(AskWord.MEAL_UNSUPPORTED),
+                        text(AskWord.REVIEW_MEAL),
                     )
+                }
+                "dinner.propose" -> {
+                    val lines = mutableListOf<AskText>()
+                    proposal.text("day")?.let { on ->
+                        lines +=
+                            proposal.text("time")?.let { text(AskWord.DINNER_ON_AT, AskDay(on), AskTime(it)) }
+                                ?: text(AskWord.DINNER_ON, AskDay(on))
+                    }
+                    proposal.text("guests")?.let { lines += text(AskWord.DINNER_FOR, it) }
+                    proposal.text("budget")?.let { lines += text(AskWord.DINNER_BUDGET, it) }
+                    val sections =
+                        listOf(
+                            AskWord.DINNER_MENU to "menu",
+                            AskWord.DINNER_SHOPPING to "shopping",
+                            AskWord.DINNER_PREPARATION to "preparation",
+                        )
+                    for ((label, key) in sections) {
+                        if (proposal.lines(key).isEmpty()) continue
+                        lines += text(label)
+                        lines += bullets(proposal.lines(key))
+                    }
+                    AskProposalText(text(AskWord.DINNER, title), lines, text(AskWord.REVIEW_PROJECT))
                 }
                 "assignment.propose" -> {
                     val person: Any = proposal.ref("assignee")?.let(subject)?.name ?: text(AskWord.SOMEONE)
