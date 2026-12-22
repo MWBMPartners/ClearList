@@ -69,7 +69,13 @@ class DashboardKeptTest {
     @Test
     fun theRowIsTheKeptListOnceSomethingIsInIt() {
         val state = HomeSamples.state()
-        val list = state.content.lists.first { state.content.stats(it).items.isNotEmpty() }
+        val list =
+            state.content.lists.first {
+                state.content
+                    .stats(it)
+                    .items
+                    .isNotEmpty()
+            }
         val unticked =
             state.content
                 .stats(list)

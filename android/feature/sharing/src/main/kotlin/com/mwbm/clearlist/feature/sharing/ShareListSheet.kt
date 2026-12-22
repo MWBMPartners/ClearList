@@ -103,11 +103,11 @@ import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.TripAiText
 import com.mwbm.clearlist.feature.auth.SignInSheet
+import com.mwbm.clearlist.feature.groups.ShareChoice
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Duration
-import com.mwbm.clearlist.feature.groups.ShareChoice
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID

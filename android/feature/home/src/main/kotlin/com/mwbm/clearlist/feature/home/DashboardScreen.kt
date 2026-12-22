@@ -90,9 +90,9 @@ import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
 import com.mwbm.clearlist.core.featureslogic.HomeNews
 import com.mwbm.clearlist.core.featureslogic.HomeSection
 import com.mwbm.clearlist.core.featureslogic.WidgetTimelines
+import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.mwbm.clearlist.core.model.ClearList
 import java.time.Duration
 import java.time.ZoneId
 import java.util.UUID
