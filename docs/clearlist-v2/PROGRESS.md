@@ -10,7 +10,9 @@
 | U1 Server and contract | Running: `v2/uni-server`. The details format is API_CONTRACT §19 |
 | U7 Open-ended holdout | Merged 22 Dec, 12:25: 120 development and 310 held-out captures, scorer and guard; 45 of 45 evaluation tests. No adapter to the real reading yet (U8), so nothing is measured |
 | U2 Shared rules | Running: `v2/uni-rules` |
-| U3 to U6 iPhone, UA Android, U8 review | After U1 and U2 |
+| U3 iPhone details and capture | Running: `v2/uni-ios` |
+| U9 Image test with the real AI | Images and account running: `v2/uni-images`. The live run waits for U1 to U4 and for a sign-in or key on this Mac (B1) |
+| U4 to U6 iPhone, UA Android, U8 review | After U1 to U3 |
 
 **The owner, 22 Dec, 12:15:** an item's page must adapt and make room for whatever a screenshot holds, clearly laid out; details exist only where they are needed and can be added by hand or by the Smart Inbox. Decided in A12 ("The item's page makes room"), built in U1 to U3 and UA.
 
