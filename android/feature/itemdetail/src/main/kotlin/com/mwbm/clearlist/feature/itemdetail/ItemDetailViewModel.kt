@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.featureslogic.Analytics
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.ItemDetail
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ItemStats
 import com.mwbm.clearlist.core.featureslogic.LinkPriceCheck
 import com.mwbm.clearlist.core.featureslogic.LinkPriceRules
@@ -124,6 +125,8 @@ public data class ItemDetailState(
     val linkPrice: LinkPriceUi? = null,
     /** The item shows but can't be changed (an archived trip, a trip the person can't edit; iOS `forceReadOnly`). */
     val forceReadOnly: Boolean = false,
+    /** The names other items of the list give their details, which "Add Detail" suggests (V2 A12). */
+    val detailNames: List<String> = emptyList(),
 ) {
     /** iOS `ListItem.isPlan` (ModelsTrip.swift:68): the item is in a trip's list, so Item Details shows the Plan section. */
     val isPlan: Boolean get() = list?.isTripNode == true && trip != null
@@ -382,6 +385,7 @@ public class ItemDetailViewModel
                     linkPicture = linkImage.takeIf { current?.item != null },
                     trip = planTrip.takeIf { current?.item != null },
                     linkPrice = current?.item?.let { linkPriceUi(it, prices) },
+                    detailNames = current?.item?.let { detailNames(current.items, it) }.orEmpty(),
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ItemDetailState.LOADING)
 
@@ -707,6 +711,47 @@ public class ItemDetailViewModel
                     }
                 if (saved) savedStartingPriceAt.value = linkPreviews.lastCheck(link)?.at
             }
+        }
+
+        // Details (V2 A12)
+
+        /**
+         * Keeps the editor's draft as the person's own. A new one the item already has a place for (its link, price or
+         * notes; [link], [price] and [notes] are the sheet's names for them) goes there. False when it can't be kept.
+         */
+        internal fun saveDetail(
+            draft: DetailDraft,
+            locale: Locale,
+            link: String,
+            price: String,
+            notes: String,
+        ): Boolean {
+            val (_, item) = editable() ?: return false
+            val currency = state.value.currencyCode
+            ownPlace(draft, item, currency, locale, link, price, notes)?.let {
+                edit(it)
+                return true
+            }
+            return changeFacts(item) { it.saving(draft, locale) }
+        }
+
+        /** "Remove Detail" or "This is right". */
+        internal fun changeDetail(
+            part: String,
+            change: DetailChange,
+        ) {
+            val (_, item) = editable() ?: return
+            changeFacts(item) { it.changed(part, change) }
+        }
+
+        private fun changeFacts(
+            item: ListItem,
+            change: (ItemFacts) -> ItemFacts?,
+        ): Boolean {
+            if (changedFacts(item.factsJson, change) == null) return false
+            // Made again from what is stored when it is written, so a change that arrived meanwhile is kept.
+            edit { latest -> changedFacts(latest.factsJson, change)?.let { latest.copy(factsJson = it.text) } ?: latest }
+            return true
         }
 
         // Delete and closing

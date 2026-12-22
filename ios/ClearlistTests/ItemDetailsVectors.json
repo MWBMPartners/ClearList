@@ -1,0 +1,212 @@
+{
+ "about": "The order and shape of the Details section on an item's page (ARCHITECTURE A12). parts: the entries in order; rows: the same, two short neighbours sharing a row, joined by +.",
+ "cases": [
+  {
+   "name": "nothing extra shows nothing",
+   "input": {
+    "facts": {
+     "v": 1
+    }
+   },
+   "expected": {
+    "parts": [],
+    "rows": []
+   }
+  },
+  {
+   "name": "the coming date, the status and a place come first, then details in order, then links",
+   "input": {
+    "facts": {
+     "v": 1,
+     "status": {
+      "value": "todo",
+      "basis": "you"
+     },
+     "fields": [
+      {
+       "id": "f1",
+       "label": "Size",
+       "kind": "text",
+       "text": "Large",
+       "basis": "printed"
+      },
+      {
+       "id": "f2",
+       "label": "Where it came from",
+       "kind": "text",
+       "text": "The market by the old harbour",
+       "basis": "seen"
+      }
+     ],
+     "dates": [
+      {
+       "id": "d1",
+       "role": "issued",
+       "start": "2026-01-05",
+       "basis": "printed"
+      },
+      {
+       "id": "d2",
+       "role": "expires",
+       "start": "2027-06-01",
+       "basis": "printed"
+      },
+      {
+       "id": "d3",
+       "role": "starts",
+       "start": "2027-02-10",
+       "basis": "printed"
+      }
+     ],
+     "places": [
+      {
+       "id": "p1",
+       "role": "event",
+       "name": "Town hall"
+      }
+     ],
+     "links": [
+      {
+       "id": "k1",
+       "url": "https://example.com/a",
+       "from": "printed"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "parts": [
+     "dates:d3",
+     "status",
+     "places:p1",
+     "fields:f1",
+     "fields:f2",
+     "dates:d1",
+     "dates:d2",
+     "links:k1"
+    ],
+    "rows": [
+     "dates:d3+status",
+     "places:p1",
+     "fields:f1",
+     "fields:f2",
+     "dates:d1+dates:d2",
+     "links:k1"
+    ]
+   }
+  },
+  {
+   "name": "a date that has passed is not what matters next",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "start": "2026-12-01",
+       "basis": "printed"
+      }
+     ],
+     "fields": [
+      {
+       "id": "f1",
+       "label": "Row",
+       "kind": "number",
+       "number": "4",
+       "basis": "you"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "parts": [
+     "fields:f1",
+     "dates:d1"
+    ],
+    "rows": [
+     "fields:f1+dates:d1"
+    ]
+   }
+  },
+  {
+   "name": "the link the item already shows is not shown twice, and where the photo was taken never leads",
+   "input": {
+    "facts": {
+     "v": 1,
+     "places": [
+      {
+       "id": "p1",
+       "role": "taken",
+       "lat": 1,
+       "lon": 2
+      }
+     ],
+     "links": [
+      {
+       "id": "k1",
+       "url": "https://example.com/a",
+       "from": "you"
+      },
+      {
+       "id": "k2",
+       "url": "https://example.com/b",
+       "from": "code"
+      }
+     ]
+    },
+    "itemLink": "https://example.com/a"
+   },
+   "expected": {
+    "parts": [
+     "places:p1",
+     "links:k2"
+    ],
+    "rows": [
+     "places:p1",
+     "links:k2"
+    ]
+   }
+  },
+  {
+   "name": "what it is comes before the fields; a summary takes the full width",
+   "input": {
+    "facts": {
+     "v": 1,
+     "type": "Lamp",
+     "summary": "A brass desk lamp",
+     "fields": [
+      {
+       "id": "f1",
+       "label": "Price",
+       "kind": "money",
+       "minor": 1250,
+       "currency": "GBP",
+       "basis": "printed"
+      },
+      {
+       "id": "f2",
+       "label": "Fits",
+       "kind": "flag",
+       "flag": true,
+       "basis": "you"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "parts": [
+     "type",
+     "summary",
+     "fields:f1",
+     "fields:f2"
+    ],
+    "rows": [
+     "type",
+     "summary",
+     "fields:f1+fields:f2"
+    ]
+   }
+  }
+ ]
+}

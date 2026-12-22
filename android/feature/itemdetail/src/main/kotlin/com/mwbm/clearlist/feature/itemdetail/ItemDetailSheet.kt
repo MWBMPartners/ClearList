@@ -120,10 +120,12 @@ import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
@@ -136,6 +138,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemDetail
 import com.mwbm.clearlist.core.featureslogic.ItemStats
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.CaptureOrigin
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
 import kotlinx.coroutines.delay
@@ -179,6 +182,9 @@ internal class ItemDetailActions(
     val dismissed: () -> Unit = {},
     /** The Plan section's writes (holiday plan M5), for an item in a trip. */
     val plan: PlanActions = PlanActions(),
+    /** The detail editor's Save (V2 A12), with the sheet's names for a link, a price and notes. */
+    val saveDetail: (DetailDraft, Locale, String, String, String) -> Boolean = { _, _, _, _, _ -> false },
+    val changeDetail: (String, DetailChange) -> Unit = { _, _ -> },
 )
 
 /**
@@ -235,6 +241,8 @@ public fun ItemDetailSheet(
                 setDueTime = viewModel::setDueTime,
                 delete = viewModel::delete,
                 dismissed = viewModel::dismissed,
+                saveDetail = viewModel::saveDetail,
+                changeDetail = viewModel::changeDetail,
                 plan =
                     PlanActions(
                         setDay = viewModel::setPlanDay,
@@ -415,6 +423,23 @@ private fun ItemDetailContent(
         } else {
             DetailsSection(item, state.people, state.currencyCode, accent, readOnly, locale, actions)
             state.stats?.let { PurchaseIntelligence(it, state.currencyCode, locale) }
+        }
+        // ClearList V2's details, the same for every item (A12); the app fills the capture slot only while V2 is on.
+        if (LocalSmartCapture.current != null) {
+            val link = stringResource(R.string.details_link)
+            val price = stringResource(R.string.details_price_name)
+            val notes = stringResource(R.string.details_notes_name)
+            ItemFactsSection(
+                item,
+                state.detailNames,
+                state.currencyCode,
+                accent,
+                readOnly,
+                locale,
+                save = { actions.saveDetail(it, locale, link, price, notes) },
+                change = actions.changeDetail,
+            )
+            if (!readOnly) SmartCapture(CaptureOrigin.of(item), Modifier.fillMaxWidth(), titled = true)
         }
         NotesSection(item.notes, readOnly, actions.setNotes)
         InfoSection(item, locale)
