@@ -76,6 +76,7 @@ final class ProjectUITests: XCTestCase {
             tab.tap()
             let row = styled.descendants(matching: .any)["groups-project-\(name)"].firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 5), "\(style): the project is on Groups")
+            XCTAssertTrue(styled.buttons["New Project"].firstMatch.exists, "\(style): a project can be made from Groups")
             styled.reveal(row)
             row.tap()
             XCTAssertTrue(styled.descendants(matching: .any)["project-progress"].firstMatch.waitForExistence(timeout: 10), style)

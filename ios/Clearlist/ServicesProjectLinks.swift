@@ -254,8 +254,8 @@ final class ProjectLinkStore {
     }
 
     @discardableResult
-    private func keep(_ kind: LocalProjectLink.Kind, _ target: UUID, role: ProjectRole, on project: ClearList,
-                      id: UUID = UUID()) throws -> UUID {
+    private func keep(_ kind: LocalProjectLink.Kind, _ target: UUID, role: ProjectRole, id: UUID = UUID(),
+                      on project: ClearList) throws -> UUID {
         var local = project.localProjectLinks
         if let held = local.first(where: { $0.target == target && $0.role == role }) { return held.id }
         guard local.count < ProjectLayout.maxLinks else { throw ProjectError(refusal: .tooMany) }
@@ -284,13 +284,12 @@ final class ProjectLinkStore {
         guard !pending.isEmpty else { return }
         for link in pending {
             let id = link.target
-            var done = false
+            var done = false   // No target: it may not have come from iCloud yet, so the link waits.
             var newID: UUID?
             var target: ClearList?
             switch link.kind {
             case .list:
                 target = try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id })).first
-                done = target == nil
                 if let target {
                     do {
                         try await upload(target)
@@ -301,7 +300,7 @@ final class ProjectLinkStore {
                     } catch {}
                 }
             case .recipe:
-                // Kept when it can't go: the recipe may still be arriving from iCloud, or the server has no functions.
+                // The same waiting: the recipe goes up first, and a server without the functions leaves the link here.
                 if let recipe = Recipe.find(id, in: context), (try? await recipes.publish(recipe)) == true {
                     newID = (try? await supabase.addProjectLink(project: project.id, role: link.role, recipe: id)) ?? nil
                     done = newID != nil
@@ -331,17 +330,22 @@ final class ProjectLinkStore {
         if moved { target.markAsUpdated() }
     }
 
-    /// Stop Sharing: the server forgets the links, so the ones this person can open stay on the device, under the same
-    /// ids, which their meals and shopping items hold.
+    /// Before Stop Sharing: the links as the server has them now. False when they can't be read, so nothing is lost.
+    func readBeforeUnsharing(_ project: ClearList) async -> Bool {
+        forget(project.id)
+        await refresh(project.id)
+        return links[project.id] != nil || isUnavailable
+    }
+
+    /// Stop Sharing: the server forgets the links, so the ones this person can open stay on the device, under their own
+    /// ids: a planned meal names its recipe by the link, and shopping items name their list's. Someone else's recipe
+    /// can't be opened without the link, so it isn't kept.
     func keepOnDevice(_ project: ClearList) {
         guard let open = links[project.id]?.links else { return }
-        for link in open where link.state == .open {
+        let others = Set((recipes.linked[project.id] ?? []).filter { !$0.mine }.map(\.linkID))
+        for link in open where link.state == .open && !others.contains(link.id) {
             guard let target = link.targetID else { continue }
-            if link.kind != "recipe" {
-                _ = try? keep(.list, target, role: link.role, on: project, id: link.id)
-            } else if let context = project.modelContext, Recipe.find(target, in: context) != nil {
-                _ = try? keep(.recipe, target, role: link.role, on: project, id: link.id)
-            }
+            _ = try? keep(link.kind == "recipe" ? .recipe : .list, target, role: link.role, id: link.id, on: project)
         }
     }
 

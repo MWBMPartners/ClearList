@@ -307,6 +307,53 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
         #expect(list.localProjectLinks.isEmpty && !shopping.isSharedRemotely, "an upload shares nothing")
     }
 
+    /// The target may not have come from iCloud yet: its link waits, and nothing is asked of the server.
+    @Test func aLinkWhoseTargetIsNotHereYetIsKept() async throws {
+        let list = project()
+        add(list, shared: true)
+        list.localProjectLinks = [LocalProjectLink(role: .shopping, kind: .list, target: UUID())]
+        try await device.start()
+        await device.engine.projectLinks.uploadPending(list)
+        #expect(list.localProjectLinks.count == 1)
+        #expect(!server.writes.contains { $0.path == ProjectWire.addPath })
+    }
+
+    /// Stopping from the share sheet, without the project page having been opened, keeps the links under their own ids,
+    /// and a personal project's link to a list that takes a new id follows it.
+    @Test func stopSharingKeepsTheLinksAndFollowsNewIDs() async throws {
+        let list = project(), shopping = ClearList(name: "Shop"), other = project("Picnic")
+        add(list, shared: true)
+        add(shopping, shared: false)
+        add(other, shared: false)
+        other.localProjectLinks = [LocalProjectLink(role: .other, kind: .list, target: shopping.id)]
+        try await device.start()
+        let link = UUID(), target = shopping.id
+        server.intercept = { request in
+            if request.url!.path == ProjectWire.linksPath {
+                return answer(200, ["projectId": "", "canEdit": true, "links": [
+                    ["id": lower(link), "role": "shopping", "state": "open", "kind": "list", "targetId": lower(target), "name": "Shop", "emoji": "🛒"],
+                    ["id": lower(UUID()), "role": "other", "state": "private"]]])
+            }
+            return request.httpMethod == "DELETE" ? answer(200, [Any]()) : nil
+        }
+        try await device.engine.stopSharing(list)
+        #expect(!list.isSharedRemotely)
+        #expect(list.localProjectLinks == [LocalProjectLink(id: link, role: .shopping, kind: .list, target: target)])
+
+        TripTreeEdits.reidentify([shopping])
+        #expect(shopping.id != target)
+        #expect(list.localProjectLinks.map(\.target) == [shopping.id] && other.localProjectLinks.map(\.target) == [shopping.id])
+    }
+
+    @Test func aProjectWhoseLinksCannotBeReadStaysShared() async throws {
+        let list = project()
+        add(list, shared: true)
+        try await device.start()
+        server.intercept = { request in request.url!.path == ProjectWire.linksPath ? answer(503, [String: Any]()) : nil }
+        await #expect(throws: SharedListError.self) { try await device.engine.stopSharing(list) }
+        #expect(list.isSharedRemotely)
+    }
+
     @Test func aLinkThatCannotBeAddedOfflineIsNotQueued() async throws {
         let list = project(), shopping = ClearList(name: "Shop")
         add(list, shared: true)

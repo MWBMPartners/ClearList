@@ -221,7 +221,7 @@ struct ProjectPage: View {
             .accessibilityLabel("Progress, \(text)")
             .accessibilityIdentifier("project-progress")
         } header: {
-            StyleSectionTitle(title: project.projectKind.title,
+            StyleSectionTitle(title: project.projectKind == .general ? "Overview" : project.projectKind.title,   // OWNER REVIEW
                               detail: project.eventDate?.formatted(date: .abbreviated, time: .shortened))
         }
         .styledRow()

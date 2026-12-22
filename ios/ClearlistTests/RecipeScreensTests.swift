@@ -303,6 +303,29 @@ private func carbonara() -> RecipeDocument {
         #expect(item.mealShopping?.link == lower(newShopping))
     }
 
+    /// Stop Sharing keeps the recipe links this person can open under their own ids; not someone else's recipe.
+    @Test func stoppingSharingKeepsTheRecipeLinksUnderTheirIDs() async throws {
+        let list = plan(shared: true)
+        try await device.start()
+        let mine = UUID(), mineRecipe = UUID(), theirs = UUID()
+        server.intercept = { request in
+            switch request.url!.path {
+            case ProjectWire.linksPath:
+                return answer(200, ["canEdit": true, "links": [mine, theirs].map { link in
+                    ["id": lower(link), "role": "menu", "state": "open", "kind": "recipe",
+                     "targetId": lower(link == mine ? mineRecipe : UUID()), "name": "Pie"] }])
+            case RecipeWire.linkedPath:
+                return answer(200, ["recipes": [["linkId": lower(theirs), "recipeId": lower(UUID()), "name": "Pie",
+                                                 "revision": 1, "mine": false]]])
+            default: return nil
+            }
+        }
+        await store.recipes.refresh(list.id)
+        #expect(await store.readBeforeUnsharing(list))
+        store.keepOnDevice(list)
+        #expect(list.localProjectLinks == [LocalProjectLink(id: mine, role: .menu, kind: .recipe, target: mineRecipe)])
+    }
+
     @Test func theShoppingListIsASuggestionAndKeepsAPersonsOwnItems() throws {
         let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let container = try ModelContainer(for: ClearList.self, ListItem.self, CustomEmojiMapping.self, configurations: config)

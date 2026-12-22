@@ -987,6 +987,10 @@ final class SharedListSyncEngine: ObservableObject {
             let root = channelRoot(of: list)
             let listID = root.id
             let tree = unitLists(root)
+            for member in tree where member.isProject {
+                guard await projectLinks.readBeforeUnsharing(member) else { throw SharedListError.stopSharingFailed }
+            }
+            try requireAvailableList(root, id: listID)
             do {
                 try await supabase.unshareList(listId: listID.uuidString)
             } catch is CancellationError {
