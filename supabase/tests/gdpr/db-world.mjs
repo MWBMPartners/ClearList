@@ -242,6 +242,11 @@ async function seedInbox(w, ids, { retentionDays, endedImports }) {
     match: { trip: ids.trip, hint: cv("address") }, question: { ask: `Is this ${name}?` }, applied_ids: { [plan]: "sha256:0f3a9c" } });
   await put("inbox_typed_drafts", { import_id: text.id, owner_id: a, extraction_version: 1, ordinal: 0, kind: "place.save", flag: "domain:places", draft: { name: name, address: cv("address"), city: cv("postcode"), url: `https://example.test/?e=${email}` }, state: "held" }).catch(e => w.skipped.push(e.message));
   await put("inbox_jobs", { import_id: text.id, stage: "process", lane: "instant", state: "done", last_error: null, carry: { name, email } }).catch(e => w.skipped.push(e.message));
+  await put("inbox_import_details", { import_id: text.id, owner_id: a, item_type: "travel", subtype: "other", cancel_by: "2027-02-27 Europe/London",
+    reading: { facts: [{ plan, type: "other", title: `Taxi for ${name}`, reference: cv("booking_ref"), place: cv("address") }], shape: { input: { title: name }, result: { decision: "event" } } } });
+  await put("inbox_destinations", { action_id: act.id, import_id: text.id, owner_id: a, calendar: true, kind: "trip", target_id: ids.trip, checked: true, device: AVA.deviceId,
+    calendar_outcome: "saved", calendar_at: new Date().toISOString() });
+  await put("inbox_autonomy", { owner_id: a, item_type: "travel", level: "ask" });
   const ent = await put("inbox_entities", { owner_id: a, kind: "booking", origin_import: text.id, origin_action: act.id });
   await put("inbox_entity_versions", { owner_id: a, entity_id: ent.id, import_id: text.id, extraction_version: 1, relation: "origin", version: 1, action_id: act.id,
     snapshot: { v: 1, kind: "booking", provider: ["Addison Lee"], price: null,

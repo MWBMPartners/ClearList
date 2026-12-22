@@ -310,7 +310,9 @@ struct ContentView: View {
 
     // MARK: - Tabs
 
-    private func tabLabel(_ tab: ShellTab) -> some View { Label(tab.title, systemImage: tab.systemBarIcon) }
+    private func tabLabel(_ tab: ShellTab) -> some View {
+        Label(tab.title, systemImage: tab.systemBarIcon).symbolRenderingMode(.monochrome)
+    }
 
     /// Any request for a tab goes through here, so one for a tab this shell doesn't show still lands (V2 opens Insights
     /// for Analytics).

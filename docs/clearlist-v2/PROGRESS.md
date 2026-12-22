@@ -20,13 +20,16 @@ Phase 1 on iOS works on the simulator: 6 of 6 tab tests pass in all five styles,
 | `v2/stay-planner` | Phase 7 and P4-2 engines: `StayPlanner`, `BookingShape` | Merged `e54deb2b8`. 63 and 102 shared cases pass on Swift and Kotlin; 102 on the server. No screens yet |
 | `v2/recipe-engines` | P6-2 and P6-4 engines: `RecipeMath`, `CookPlan` | Merged `4b684433d`. 289, 50 and 29 shared cases pass on Swift and Kotlin. No screens yet. A step marked done can't be undone yet: the cooking screens need a "reopened" event |
 | `v2/gateway` | P3-1, P3-2, P3-3, P3-5 | Merged after a full read of the code. 422 of 422 affected backend tests pass on the merged branch; Deno check passes; full suite to be rerun. The inbox's outgoing requests are unchanged (894 recorded). The assistant is off with limits of 0. Migration `20261224100000` not applied anywhere |
-| `v2/ask-server` | P5-1 server and what the device sends | Running |
-| `v2/inbox-destinations` | P4-1, P4-4, P4-5 server and contract | Migration read in full and sound. The full suite is finishing, with failures to explain before merging |
+| `v2/ask-server` | P5-1 server and what the device sends | Merged `ed2aafdaf` after a full read. Off and not deployed. 160 affected tests pass on the merged branch, after correcting one test that compared two lines written at the same instant. B15 is a question for the owner |
+| `v2/ask-ios` | P5-1 on iOS: ask, consent, cards, approve, undo | Running |
+| `v2/projects-android` | Phase 2 on Android: rules and storage first, then screens once the Android shell is merged | Running |
+| `v2/inbox-destinations` | P4-1, P4-4, P4-5 server and contract | Merged after a full read. On its own branch 2,117 of 2,120 passed; the other three were lists of migrations and tables that didn't know the new file, since fixed. Behind the flag `destinations`, off. The 28 provider domains were written from memory: check them before the flag goes on. With the flag on, released apps with auto-filing also stop making trips by themselves |
 | `v2/inbox-ios` | P4-1 to P4-5 on iOS: choosing where an item is saved | Running, on top of `v2/inbox-destinations` |
 | `v2/projects` | P2-1 to P2-4 server, contract and `ProjectSummary` | Merged. 21 new server tests; full suite 2,009 of 2,009 run one at a time. 39 shared cases pass on Swift. Migration `20261223100000` not applied anywhere. Screens, sync and the Kotlin twin are left |
-| `v2/projects-ios` | Phase 2 on iOS: storage, sync, screens | Running |
+| `v2/projects-ios` | Phase 2 on iOS: storage, sync, screens | Code and screens read, sound. Waiting for its UI test |
 | `v2/eval-bank` | P8-1 cases | Merged. 1,357 made-up cases, 405 held out; 30 of 30 tests pass and every deliberately wrong mock is caught. Text only, one author, not checked case by case. No model has run (B1) |
-| `v2/android-shell` | Phase 1 on Android | Running |
+| `v2/android-shell` | Phase 1 on Android | Merged after review. All affected tests pass on the merged branch. The merge restored three icon entries the branch had dropped and removed the double card in Tint. Not run on an emulator or phone |
+| `v2/android-shell-2` | Phase 1 on Android, what is left: wide layouts, largest text, right to left, TalkBack, an emulator run | Running |
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
 | `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Merged `1d05de674`. 238 checks pass on Swift, and a step marked done can now be reopened. 1,302 of 1,302 Kotlin rule tests pass on the merged branch. No screens or storage yet |
 | `v2/meals` | P6-1 to P6-4 storage, sync and server | Running |
@@ -55,3 +58,8 @@ Seen in the Phase 1 screenshots and kept for the Phase 8 accessibility pass:
 Found on `main` too: with Native in dark mode, iOS 27's glass bars draw our icons black on black (`AppStyledModifier`). Fix written on this branch, being tested.
 
 Phases 2 to 8: servers and rules under way (the table above). No screens yet except projects on iOS.
+
+**22 Dec, 04:35 (iPhone 18 Pro simulator).** `testDark`, `testLargestText`, `testRightToLeft` and the quick add test pass in all five styles, and the screenshots were read. Fixed since the last run: Native's bar icons were black on black in dark mode (V1 has this too, so `main` needs the fix), Tint's list rows sat in a second card, and at the largest text size the quick add's list picker had no room. Still open for Phase 8, in V1's shared list row: long words split at the largest text sizes, and the chevron isn't mirrored right to left. The folding iPhone run is next.
+
+## To do in Phase 7
+- "Pack for …" cards never show on Home, on either platform: `HomeTripFact.unpacked` is never set, because nothing says which list is a trip's packing list. Set it on both when the trip hub gets its packing list.

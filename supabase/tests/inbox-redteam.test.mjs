@@ -244,6 +244,9 @@ const CLIENT_SURFACE = [
   "inbox_revoke_capture_key(uuid)", "inbox_revoke_consent()", "inbox_rule_disable(uuid,integer,boolean)", "inbox_rule_edit(uuid,integer,jsonb)",
   "inbox_rule_from_action(uuid,text,jsonb)", "inbox_rule_reset(uuid,integer)", "inbox_rules()", "inbox_rules_reset()", "inbox_set_notify_prefs(jsonb)",
   "inbox_set_settings(jsonb)", "inbox_state(text,integer)", "inbox_undo(uuid,integer)",
+  // V2 P4 (20261225100000): choosing a destination.
+  "inbox_ack_choice(uuid,uuid,jsonb,text)", "inbox_autonomy()", "inbox_choose(uuid,integer,uuid,jsonb,jsonb)", "inbox_release(uuid,uuid,text)",
+  "inbox_resume(uuid,uuid)", "inbox_set_autonomy(text,text)", "inbox_state_v2(text,integer,integer)",
 ];
 const INBOX_NAMES = "(p.proname LIKE 'inbox%' OR p.proname LIKE 'clearlist_inbox%' OR p.proname LIKE 'clearlist_ai%' OR p.proname LIKE 'clearlist_plan%')";
 const INBOX_TABLE_NAMES = "(c.relname LIKE 'inbox%' OR c.relname LIKE 'clearlist_inbox%' OR c.relname LIKE 'clearlist_ai%' OR c.relname LIKE 'clearlist_plan%')";

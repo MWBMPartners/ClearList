@@ -348,6 +348,20 @@ class ComponentScreenshotTest(
             }
         }
 
+    /** V2's three tabs. */
+    @Test
+    fun tabBarV2() =
+        capture("tab-bar-v2") {
+            ComponentFrame {
+                Caption("home selected")
+                StyleTabBar(ClearlistTab.HOME, onSelect = {}, tabs = ClearlistTab.V2)
+                Caption("lists selected, with new list")
+                StyleTabBar(ClearlistTab.LISTS, onSelect = {}, onNewList = {}, tabs = ClearlistTab.V2)
+                Caption("groups selected")
+                StyleTabBar(ClearlistTab.GROUPS, onSelect = {}, tabs = ClearlistTab.V2)
+            }
+        }
+
     @Test
     fun swipeRows() =
         capture("swipe") {
