@@ -1,0 +1,512 @@
+//
+//  ViewsDashboardView.swift
+//  Clearlist
+//
+//  V2's Home (docs/clearlist-v2/ARCHITECTURE.md A2, A3; BRIEF §2.2): quick add, then what `HomeFeed` works out from this
+//  device's lists. It never calls a model. Lists open here, so Back returns to Home.
+//
+//  Identifiers: `dashboard`, `home-card-<card id>`, `home-menu-<card id>`, `home-more-<section>`, `home-add-<card id>`,
+//  `home-customise`, `home-settings`, `inbox-button`. Words are OWNER REVIEW.
+//
+
+import Combine
+import SwiftData
+import SwiftUI
+
+/// A screen pushed over Home or Groups.
+enum ShellRoute: Hashable {
+    case list(UUID)
+    case section(HomeSection)
+}
+
+struct DashboardView: View {
+    @Binding var selectedTab: ShellTab
+    let tabs: [ShellTab]
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
+    @Query private var everyList: [ClearList]
+    @AppStorage("clearlist.nativeGroceryListID") private var nativeGroceryListID = ""
+    @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
+    @AppStorage(InboxSmartFiling.defaultsKey, store: UserDefaults(suiteName: AppGroup.identifier)) private var smartFilingOn = false
+
+    @State private var path: [ShellRoute] = []
+    @State private var facts = HomeFeedFacts()
+    @State private var now = Date()
+    @State private var hasLoaded = false
+    @State private var isOnScreen = false
+    @State private var refreshTask: Task<Void, Never>?
+    @State private var quickAddListID: UUID?
+    @State private var added: AddedNote?
+    @State private var explained: HomeCard?
+    @State private var showSettings = false
+    @State private var showCustomise = false
+    @State private var showInbox = false
+    @State private var launchInboxScanner = false
+    /// The list the inbox sheet asked for, opened once the sheet has gone.
+    @State private var listAfterInbox: UUID?
+
+    private struct AddedNote: Equatable {
+        var item: String, list: String, listID: UUID
+    }
+
+    private var accountScope: String { SupabaseManager.shared.accountLease.scope }
+    private var feed: HomeFeed { HomeFeed.make(facts, prefs: HomeFeedStore.shared.prefs, now: now) }
+
+    var body: some View {
+        let theme = Theme.current
+        NavigationStack(path: $path) {
+            content(theme)
+                .navigationTitle("Home")
+                #if canImport(UIKit)
+                .navigationBarTitleDisplayMode(theme.style == .native ? .large : .inline)
+                #endif
+                .toolbar { headerButtons(theme) }
+                .styleTabBarVisibility()
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !theme.usesSystemTabBar { StyleTabBar(selection: $selectedTab, tabs: tabs) }
+                }
+                .styleRail(tabs: StyleRailTabs(selection: $selectedTab, tabs: tabs)) {
+                    if inboxShown { inboxButton(theme) }
+                    settingsButton(theme)
+                }
+                .navigationDestination(for: ShellRoute.self) { route in
+                    destination(route).styleTabBarVisibility()
+                }
+        }
+        .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showCustomise) { CustomiseHomeSheet() }
+        .sheet(isPresented: $showInbox, onDismiss: openListAfterInbox) {
+            InboxSheet(store: InboxStore.shared, openList: { listAfterInbox = $0 }, launchScanner: $launchInboxScanner)
+        }
+        .alert(explained.map { HomeCardText.title($0) } ?? "", isPresented: .init(
+            get: { explained != nil }, set: { if !$0 { explained = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(explained?.kind.why ?? "")
+        }
+        .onAppear { isOnScreen = true; refresh() }
+        .onDisappear { isOnScreen = false }
+        .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
+        .onChange(of: InboxStore.shared.unresolvedCount) { scheduleRefresh() }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { _ in scheduleRefresh() }
+        // The next plan, midnight and a snooze ending all change Home without a save.
+        .task(id: now) {
+            let next = WidgetTimelines.todayDates(nowNext: facts.nowNext, now: now).first { $0 > now }
+            guard let next else { return }
+            try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSince(.now))))
+            if !Task.isCancelled { refresh() }
+        }
+    }
+
+    // MARK: Data
+
+    private func refresh() {
+        refreshTask?.cancel()
+        guard isOnScreen else { return }
+        now = .now
+        facts = HomeFactsCollector.collect(in: modelContext, accountScope: accountScope, preferredGroceryID: nativeGroceryListID,
+                                           smartSuggestions: smartSuggestions, now: now)
+        hasLoaded = true
+    }
+
+    /// Saves come in bursts (sync, a shopping trip): Home settles once they stop, so cards don't jump about.
+    private func scheduleRefresh() {
+        refreshTask?.cancel()
+        refreshTask = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { refresh() }
+        }
+    }
+
+    private func list(_ id: String?) -> ClearList? {
+        id.flatMap(UUID.init(uuidString:)).flatMap(list)
+    }
+
+    private func list(_ id: UUID) -> ClearList? {
+        everyList.first { $0.id == id && ListViewSafety.isAvailable($0, in: modelContext) && $0.isVisibleToCurrentAccount }
+    }
+
+    private var writableLists: [ClearList] {
+        CompanionInboxApplier.activeLists(in: modelContext, accountScope: accountScope).filter { CompanionInboxApplier.mayFile(into: $0) }
+    }
+
+    // MARK: Content
+
+    private func content(_ theme: Theme) -> some View {
+        let feed = feed
+        let writable = writableLists
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 24) {
+                if !writable.isEmpty { quickAdd(theme, writable) }
+                ForEach(feed.blocks) { block in section(block, theme) }
+                if feed.blocks.isEmpty && hasLoaded { emptyState(theme) }
+                Button { showCustomise = true } label: {
+                    Label("Customise Home", systemImage: "slider.horizontal.below.rectangle")
+                        .appFont(size: 15, weight: .medium)
+                        .foregroundStyle(theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("home-customise")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+        }
+        .styledCanvas()
+        .accessibilityIdentifier("dashboard")
+    }
+
+    private func quickAdd(_ theme: Theme, _ writable: [ClearList]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CompactQuickAdd(lists: writable, targetID: $quickAddListID,
+                            fallback: CompanionInboxApplier.primaryWritableList(in: writable, preferredID: nativeGroceryListID),
+                            prompt: "Add an item…") { name, list in
+                add(name, to: list)
+            }
+            if let added {
+                HStack(spacing: 4) {
+                    Text("Added \(added.item) to \(added.list)")
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(2)
+                    Spacer(minLength: 8)
+                    Button("Open") { open(added.listID) }
+                        .foregroundStyle(theme.accent)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .appFont(size: 13)
+                .padding(.horizontal, 14)
+            }
+        }
+    }
+
+    private func section(_ block: HomeFeed.Block, _ theme: Theme) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            StyleSectionTitle(title: block.section == .pinned && block.cards.first?.kind == .recent ? "Recent" : block.section.title)
+                .padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                ForEach(block.cards) { card in
+                    row(card, theme)
+                    if card.id != block.cards.last?.id || block.more > 0 {
+                        Rectangle().fill(theme.separator).frame(height: 1).padding(.leading, 14)
+                    }
+                }
+                if block.more > 0 {
+                    Button { path.append(.section(block.section)) } label: {
+                        Text("\(block.more) more")
+                            .appFont(size: 14, weight: .medium)
+                            .foregroundStyle(theme.accent)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(block.more) more in \(block.section.title)")
+                    .accessibilityIdentifier("home-more-\(block.section.rawValue)")
+                }
+            }
+            .styledCard()
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ card: HomeCard, _ theme: Theme) -> some View {
+        if card.kind == .pinned || card.kind == .recent {
+            if let list = list(card.listID) {
+                Button { open(card) } label: { HomeListRow(list: list).padding(.horizontal, 14).padding(.vertical, 6) }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("home-card-\(card.id)")
+            }
+        } else {
+            HomeCardRow(card: card, now: now, onOpen: { open(card) }, onAdd: card.kind == .lowStock ? { accept(card) } : nil,
+                        onDismiss: { change { $0.dismiss(card, now: .now) } },
+                        onSnooze: { change { $0.snooze(card, now: .now, calendar: .current) } },
+                        onMute: { change { $0.mute(card.kind) } },
+                        onExplain: { explained = card })
+        }
+    }
+
+    private func emptyState(_ theme: Theme) -> some View {
+        VStack(spacing: 8) {
+            Text("Nothing needs you").appFont(size: 20, weight: .semibold).foregroundStyle(theme.text)
+            Text("Pinned lists, plans and anything due will show here.")
+                .appFont(size: 15).foregroundStyle(theme.textSecondary).multilineTextAlignment(.center)
+            Button("Go to Lists") { selectedTab = .lists }
+                .appFont(size: 15, weight: .medium)
+                .foregroundStyle(theme.accent)
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+
+    @ViewBuilder
+    private func destination(_ route: ShellRoute) -> some View {
+        switch route {
+        case .list(let id):
+            if let list = list(id) {
+                ListDestination(list: list) { open($0.id) }
+            } else {
+                ContentUnavailableView("List Not Available", systemImage: "list.bullet",
+                                       description: Text("It was deleted, archived or is no longer shared with you."))
+            }
+        case .section(let section):
+            let cards = HomeFeed.make(facts, prefs: HomeFeedStore.shared.prefs, now: now, limited: false).blocks.first { $0.section == section }?.cards ?? []
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(cards) { card in
+                        row(card, Theme.current)
+                        if card.id != cards.last?.id {
+                            Rectangle().fill(Theme.current.separator).frame(height: 1).padding(.leading, 14)
+                        }
+                    }
+                }
+                .styledCard()
+                .padding(16)
+            }
+            .styledCanvas()
+            .navigationTitle(section.title)
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+        }
+    }
+
+    // MARK: Actions
+
+    private func change(_ edit: (inout HomeFeedPrefs) -> Void) {
+        withAnimation(.easeInOut(duration: 0.2)) { HomeFeedStore.shared.change(edit) }
+    }
+
+    private func open(_ id: UUID) {
+        HomeFeedStore.shared.recordOpen(id)
+        path.append(.list(id))
+    }
+
+    private func open(_ card: HomeCard) {
+        if card.kind == .inbox { showInbox = true; return }
+        guard let list = list(card.listID) else { return }
+        if card.kind == .approvals {
+            ListOpenAction.request(.review)
+            ListOpenAction.handOff(listID: list.id)
+        }
+        // A plan's card opens its trip on that day.
+        if let stop = card.stopID, let day = card.day { _ = TripDayLink.record(stop: stop, day: day) }
+        open(list.id)
+    }
+
+    private func openListAfterInbox() {
+        guard let id = listAfterInbox else { return }
+        listAfterInbox = nil
+        open(id)
+    }
+
+    private func add(_ name: String, to list: ClearList) -> Bool {
+        guard let item = ListDetailView.addItem(named: name, to: list, smartSuggestions: smartSuggestions, in: modelContext) else { return false }
+        added = AddedNote(item: item.name, list: list.name, listID: list.id)
+        AccessibilityNotification.Announcement("Added \(item.name) to \(list.name)").post()
+        return true
+    }
+
+    private func accept(_ card: HomeCard) {
+        guard let list = list(card.listID), add(HomeCardText.capitalised(card.name), to: list) else { return }
+        #if canImport(UIKit)
+        HapticFeedback.notification(.success)
+        #endif
+        refresh()
+    }
+
+    // MARK: Header
+
+    private var inboxShown: Bool {
+        InboxSheetModel.showsToolbarButton(smartFilingEnabled: smartFilingOn, rowCount: InboxStore.shared.rows.count)
+    }
+
+    @ToolbarContentBuilder
+    private func headerButtons(_ theme: Theme) -> some ToolbarContent {
+        #if canImport(UIKit)
+        if theme.style == .native {
+            if inboxShown { ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) } }
+            ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
+        } else if StyleBarPlacement.resolve(style: theme.style, verticalEdge: verticalBarEdge) == .bottom {
+            if inboxShown {
+                ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }.sharedBackgroundVisibility(.hidden)
+            }
+            ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }.sharedBackgroundVisibility(.hidden)
+        }
+        #else
+        ToolbarItem(placement: .automatic) { settingsButton(theme) }
+        #endif
+    }
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
+
+    private func inboxButton(_ theme: Theme) -> some View {
+        let unresolved = InboxStore.shared.unresolvedCount
+        return Group {
+            if theme.style == .native {
+                Button { showInbox = true } label: { BarIcon("Inbox", systemImage: "tray") }
+                    .tint(theme.accent)
+                    .accessibilityLabel(InboxSheetModel.buttonLabel)
+            } else {
+                StyleIconButton(systemName: "tray", label: InboxSheetModel.buttonLabel) { showInbox = true }
+            }
+        }
+        .accessibilityValue(InboxSheetModel.buttonValue(unresolved: unresolved) ?? "")
+        .accessibilityIdentifier("inbox-button")
+        .overlay(alignment: .topTrailing) { InboxBadge(count: unresolved) }
+    }
+
+    private func settingsButton(_ theme: Theme) -> some View {
+        Group {
+            if theme.style == .native {
+                Button { showSettings = true } label: { BarIcon("Settings", systemImage: "slider.horizontal.3") }
+                    .tint(theme.accent)
+                    .accessibilityLabel("Settings")
+            } else {
+                StyleIconButton(systemName: "slider.horizontal.3", label: "Settings") { showSettings = true }
+            }
+        }
+        .accessibilityIdentifier("home-settings")
+    }
+}
+
+// MARK: - A card's row
+
+/// One card: what it is, why now, and a menu to put it off or stop it. A suggestion has its own Add button.
+private struct HomeCardRow: View {
+    let card: HomeCard
+    let now: Date
+    let onOpen: () -> Void
+    var onAdd: (() -> Void)?
+    let onDismiss: () -> Void
+    let onSnooze: () -> Void
+    let onMute: () -> Void
+    let onExplain: () -> Void
+
+    var body: some View {
+        let theme = Theme.current
+        let detail = HomeCardText.detail(card, now: now)
+        HStack(spacing: 0) {
+            Button(action: onOpen) {
+                HStack(spacing: 12) {
+                    Image(systemName: card.kind.symbol)
+                        .appFont(size: 17)
+                        .foregroundStyle(isUrgent ? Color.warningText : theme.textSecondary)
+                        .frame(width: 26)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(HomeCardText.title(card))
+                            .appFont(size: 16, weight: .medium)
+                            .foregroundStyle(theme.text)
+                            .lineLimit(2)
+                        if !detail.isEmpty {
+                            HStack(spacing: 4) {
+                                if card.kind == .nextPlan, let date = card.date { Text(date, style: .time) }
+                                Text(detail).lineLimit(2)
+                            }
+                            .appFont(size: 13)
+                            .foregroundStyle(theme.textSecondary)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 6)
+                }
+                .padding(.vertical, 8)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("home-card-\(card.id)")
+            if let onAdd {
+                Button("Add", action: onAdd)
+                    .appFont(size: 15, weight: .semibold)
+                    .foregroundStyle(theme.accent)
+                    .frame(minWidth: 52, minHeight: 44)
+                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add \(card.name) to \(card.otherName ?? "")")
+                    .accessibilityIdentifier("home-add-\(card.id)")
+            }
+            Menu {
+                Button(action: onDismiss) { Label("Dismiss", systemImage: "xmark") }
+                Button(action: onSnooze) { Label("Hide Until Tomorrow", systemImage: "moon.zzz") }
+                Button(action: onMute) { Label("Stop Showing \(card.kind.name)", systemImage: "eye.slash") }
+                Divider()
+                Button(action: onExplain) { Label("Why Am I Seeing This?", systemImage: "questionmark.circle") }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .appFont(size: 15, weight: .semibold)
+                    .foregroundStyle(theme.textTertiary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("More for \(HomeCardText.title(card))")
+            .accessibilityIdentifier("home-menu-\(card.id)")
+        }
+        .padding(.leading, 14)
+    }
+
+    private var isUrgent: Bool { card.kind == .clash || card.kind == .overdue || card.kind == .overBudget }
+}
+
+// MARK: - Customise Home
+
+struct CustomiseHomeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let store = HomeFeedStore.shared
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(HomeSection.allCases, id: \.self) { section in
+                        Toggle(section.title, isOn: Binding(
+                            get: { !store.prefs.hiddenSections.contains(section) },
+                            set: { on in store.change { if on { $0.hiddenSections.remove(section) } else { $0.hiddenSections.insert(section) } } }
+                        ))
+                        .accessibilityIdentifier("customise-\(section.rawValue)")
+                    }
+                } header: {
+                    Text("Show on Home")
+                } footer: {
+                    Text("Home is worked out on this device from your own lists. It doesn't use AI.")
+                }
+                .styledRow()
+                let muted = HomeCardKind.allCases.filter { store.prefs.mutedKinds.contains($0) }
+                if !muted.isEmpty {
+                    Section("Stopped") {
+                        ForEach(muted, id: \.self) { kind in
+                            Button { store.change { $0.mutedKinds.remove(kind) } } label: {
+                                LabeledContent(kind.name) { Text("Show Again").foregroundStyle(Theme.current.accent) }
+                            }
+                            .buttonStyle(.plain)
+                            .frame(minHeight: 44)
+                        }
+                    }
+                    .styledRow()
+                }
+                Section {
+                    Button("Reset Home", role: .destructive) { store.reset() }
+                        .accessibilityIdentifier("home-reset")
+                } footer: {
+                    Text("Shows every section again, and anything you dismissed or stopped.")
+                }
+                .styledRow()
+            }
+            .styledList()
+            .navigationTitle("Customise Home")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { BarButton("Done", systemImage: "checkmark") { dismiss() } }
+            }
+        }
+        .appStyled()
+    }
+}

@@ -136,9 +136,11 @@ struct BarIcon: View {
 
 // MARK: - The rail
 
-/// The Lists/Analytics switch and New list, for a rail.
+/// The tab switch and New list, for a rail.
 struct StyleRailTabs {
-    let selection: Binding<Int>
+    let selection: Binding<ShellTab>
+    /// V1's two unless the V2 shell passes its own.
+    var tabs: [ShellTab] = ShellTab.v1
     /// Nil where the screen offers no New list there (Analytics; Compact keeps
     /// it among its header buttons).
     var onNewList: (() -> Void)?
@@ -209,7 +211,7 @@ struct StyleRail<Header: View>: View {
     static var width: CGFloat { 60 }
 
     /// The same tabs, words and icons as `StyleTabBar`.
-    private static var tabItems: [(title: String, icon: String)] { [("Lists", "list.bullet"), ("Analytics", "chart.bar")] }
+    private var tabItems: [ShellTab] { tabs?.tabs ?? ShellTab.v1 }
 
     /// How far down the header buttons start: level with the first item in
     /// Apple's strip beside the rail (see `RailLayout.headerTop`).
@@ -256,7 +258,7 @@ struct StyleRail<Header: View>: View {
     // MARK: Tab switch
 
     @ViewBuilder
-    private func tabSwitch(_ selection: Binding<Int>, _ theme: Theme) -> some View {
+    private func tabSwitch(_ selection: Binding<ShellTab>, _ theme: Theme) -> some View {
         switch theme.style {
         case .native: EmptyView()
         case .ledger: ledgerTabs(selection, theme)
@@ -267,13 +269,13 @@ struct StyleRail<Header: View>: View {
     }
 
     /// Ledger's underlined words, set along the rail like a spine.
-    private func ledgerTabs(_ selection: Binding<Int>, _ theme: Theme) -> some View {
+    private func ledgerTabs(_ selection: Binding<ShellTab>, _ theme: Theme) -> some View {
         VStack(spacing: 22) {
-            ForEach(0..<2, id: \.self) { index in
-                let selected = selection.wrappedValue == index
-                tab(index, selection) {
+            ForEach(tabItems) { item in
+                let selected = selection.wrappedValue == item
+                tab(item, selection) {
                     SpineText(clockwise: edge == .trailing) {
-                        Text(Self.tabItems[index].title)
+                        Text(item.title)
                             .font(.app(size: 15, weight: selected ? .medium : .regular))
                             .foregroundStyle(selected ? theme.text : theme.textSecondary)
                             .padding(.vertical, 6)
@@ -290,12 +292,12 @@ struct StyleRail<Header: View>: View {
     }
 
     /// Tint's small icon-and-word tabs, one above the other.
-    private func tintTabs(_ selection: Binding<Int>, _ theme: Theme) -> some View {
+    private func tintTabs(_ selection: Binding<ShellTab>, _ theme: Theme) -> some View {
         VStack(spacing: 6) {
-            ForEach(0..<2, id: \.self) { index in
-                let selected = selection.wrappedValue == index
-                tab(index, selection) {
-                    iconTab(index, color: selected ? theme.text : theme.textSecondary,
+            ForEach(tabItems) { item in
+                let selected = selection.wrappedValue == item
+                tab(item, selection) {
+                    iconTab(item, color: selected ? theme.text : theme.textSecondary,
                             weight: selected ? .semibold : .medium)
                         .frame(width: 56, height: 52)
                 }
@@ -304,13 +306,13 @@ struct StyleRail<Header: View>: View {
     }
 
     /// Soft's white pill, stood on end, the chosen word on its selection colour.
-    private func softTabs(_ selection: Binding<Int>, _ theme: Theme) -> some View {
+    private func softTabs(_ selection: Binding<ShellTab>, _ theme: Theme) -> some View {
         VStack(spacing: 0) {
-            ForEach(0..<2, id: \.self) { index in
-                let selected = selection.wrappedValue == index
-                tab(index, selection) {
+            ForEach(tabItems) { item in
+                let selected = selection.wrappedValue == item
+                tab(item, selection) {
                     SpineText(clockwise: edge == .trailing) {
-                        Text(Self.tabItems[index].title)
+                        Text(item.title)
                             .font(.app(size: 15, weight: selected ? .semibold : .regular))
                             .foregroundStyle(selected ? theme.onSelection : theme.textSecondary)
                             // Along the rail once turned: the segment's length.
@@ -326,12 +328,12 @@ struct StyleRail<Header: View>: View {
     }
 
     /// Compact's segmented track, stood on end.
-    private func compactTabs(_ selection: Binding<Int>, _ theme: Theme) -> some View {
+    private func compactTabs(_ selection: Binding<ShellTab>, _ theme: Theme) -> some View {
         VStack(spacing: 0) {
-            ForEach(0..<2, id: \.self) { index in
-                let selected = selection.wrappedValue == index
-                tab(index, selection) {
-                    iconTab(index, color: selected ? theme.onSelection : theme.textTertiary, weight: .semibold)
+            ForEach(tabItems) { item in
+                let selected = selection.wrappedValue == item
+                tab(item, selection) {
+                    iconTab(item, color: selected ? theme.onSelection : theme.textTertiary, weight: .semibold)
                         .frame(width: 52, height: 52)
                         .background {
                             if selected {
@@ -347,11 +349,11 @@ struct StyleRail<Header: View>: View {
         .background(theme.field, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
     }
 
-    private func iconTab(_ index: Int, color: Color, weight: Font.Weight) -> some View {
+    private func iconTab(_ item: ShellTab, color: Color, weight: Font.Weight) -> some View {
         VStack(spacing: 3) {
-            Image(systemName: Self.tabItems[index].icon)
+            Image(systemName: item.icon)
                 .font(.app(size: 17, weight: weight))
-            Text(Self.tabItems[index].title)
+            Text(item.title)
                 .font(.app(size: 10, weight: weight))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -359,19 +361,19 @@ struct StyleRail<Header: View>: View {
         .foregroundStyle(color)
     }
 
-    private func tab(_ index: Int, _ selection: Binding<Int>, @ViewBuilder label: () -> some View) -> some View {
+    private func tab(_ item: ShellTab, _ selection: Binding<ShellTab>, @ViewBuilder label: () -> some View) -> some View {
         Button {
-            guard selection.wrappedValue != index else { return }
+            guard selection.wrappedValue != item else { return }
             #if canImport(UIKit)
             HapticFeedback.impact(.light)
             #endif
-            selection.wrappedValue = index
+            selection.wrappedValue = item
         } label: {
             label().contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Self.tabItems[index].title)
-        .accessibilityAddTraits(selection.wrappedValue == index ? .isSelected : [])
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(selection.wrappedValue == item ? .isSelected : [])
     }
 
     // MARK: New list

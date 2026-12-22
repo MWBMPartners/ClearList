@@ -29,6 +29,8 @@ struct ListDetailView: View {
     @Environment(\.dismiss) private var dismiss
     /// Open beside Lists (a wide layout) rather than pushed over it.
     @Environment(\.listsBesideList) private var isBesideLists
+    @AppStorage(V2Flags.shellKey) private var v2Shell = false
+    @State private var showInsights = false
     /// The edge the system's bars stand on (iPhone Duo), nil across the top.
     @Environment(\.verticalBarEdge) private var verticalBarEdge
     /// The Lists/Analytics switch, for the rail while this list is beside Lists.
@@ -136,7 +138,7 @@ struct ListDetailView: View {
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
             showMicPermissionAlert, showBudgetEdit, showRename, showLookSheet,
-            showBillScanner, showBills, openBill != nil, showExpense, showBalances,
+            showBillScanner, showBills, openBill != nil, showExpense, showBalances, showInsights,
         ].contains(true)
     }
 
@@ -699,6 +701,7 @@ struct ListDetailView: View {
         .sheet(isPresented: $showReceiptScanner) {
             ReceiptScannerView(targetList: list)
         }
+        .sheet(isPresented: $showInsights) { InsightsSheet(section: .spending) }
         .sheet(isPresented: $showRecipeImport) {
             RecipeImportSheet(list: list)
         }
@@ -1293,6 +1296,14 @@ struct ListDetailView: View {
                         Label(list.budget == nil ? "Set Budget…" : "Edit Budget…", systemImage: CurrencyFormat.symbolName)
                     }
                 }
+            }
+
+            // V2: spending is reached from the list it is about. Receipts don't say which list they were for, so Insights
+            // shows all grocery spending (docs/clearlist-v2/ARCHITECTURE.md A4).
+            if V2Flags.isShellOn(stored: v2Shell) && list.listType == .grocery && !list.isTemplate {
+                Divider()
+                Button { showInsights = true } label: { Label("View Insights", systemImage: "chart.bar") }
+                    .accessibilityIdentifier("list-insights")
             }
 
             if (billScanShown || billCount > 0 || hasSettlements) && !list.isTemplate {
