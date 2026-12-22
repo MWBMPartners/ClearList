@@ -244,6 +244,11 @@ test("the report's marks: a new trip's own days and a row's id aren't read off t
     plans: [{ title: "Ferry", start: "2027-04-02T09:10" }], target: { trip: "0d9b7c64-1f52-4d0e-8a7b-2c3d4e5f6071" } } };
   const [s] = JSON.parse(answerOf({ status: "ready", understanding: null }, [plan], () => null).raw).subjects;
   assert.deepEqual([s.dates.map((d) => d.start), s.fields.map((f) => f.text)], [["2027-04-02T09:10"], ["Marrow Quay", "Ferry"]]);
+  // The price travels beside the plans, in the details the app is sent.
+  const sailing = { title: "Ferry", costMinor: 4150, currency: "GBP" }, priced = (imported) => JSON.parse(answerOf(imported, [plan], () => null).raw).subjects.map((x) => x.fields.filter((f) => f.kind === "money").map((f) => f.minor));
+  assert.deepEqual(priced({ status: "ready", understanding: null, details: { facts: [sailing] } }), [[4150]]);
+  const both = [["Packing", "Bring gloves"], ["Ferry", "The ferry to Marrow Quay"]].map(([title, summary]) => ({ title, facts: { v: 1, summary, fields: [] } }));
+  assert.deepEqual(priced({ status: "ready", understanding: { subjects: both }, details: { facts: [sailing] } }), [[], [4150]]);
 
   const people = readAccounts(accounts), dated = { about: [["surgery"]], dates: [{ start: "2027-04-02" }] };
   const made = (over) => readCases({ v: 1, cases: [{ id: "x", person: "ben", image: "x.png", text: "Surgery", expected: { subjects: [dated] }, ...over }] }, people)[0];

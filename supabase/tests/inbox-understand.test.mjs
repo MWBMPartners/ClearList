@@ -223,6 +223,10 @@ test("an amount is never lost for want of its currency, and nobody guesses whose
   assert.equal(price("", "Now $31.80", perth), "3180 AUD");
   assert.equal(price("$", "Now $31.80", { locale: "en-CA" }), "3180 CAD");
   assert.deepEqual(price("kr", "318 kr", { value: "318", more: "420 SEK, 300 DKK" }), ["text", "318 kr", "318", "printed"]);
+  // One letter beside a number is as often a unit or a page: it is money only when a code or a country says so.
+  for (const quote of ["31.80 p", "P 31.80", "R 31.80", "31.80 L"]) for (const unit of [quote.replace(/[\d. ]/g, ""), ""]) assert.deepEqual(price(unit, quote)?.slice(0, 1), ["text"], quote);
+  assert.equal(price("P", "P 31.80", { country: { code: "BW", said: "Gaborone, Botswana" }, more: "Gaborone, Botswana" }), "3180 BWP");
+  assert.equal(price("ZAR", "R 31.80", { locale: "en-ZA" }), "3180 ZAR");
   // A sign with one meaning needs nothing else; another currency than the sign's, or another amount, is no reading at all.
   assert.equal(price("€", "31,80 €"), "3180 EUR");
   assert.equal(price("EUR", "٣١٫٨٠ €"), "3180 EUR");
