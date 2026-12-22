@@ -3147,6 +3147,7 @@ final class SharedListSyncEngine: ObservableObject {
         // V2's meals, as they are sent: likewise.
         hasher.combine(ServerBounds.stored(item.mealJSON, limit: PlannedMeal.maxLength))
         hasher.combine(ServerBounds.stored(item.mealShoppingJSON, limit: MealShoppingRecord.maxLength))
+        hasher.combine(ServerBounds.cancelBy(item.cancelByText))
         return hasher.finalize()
     }
 

@@ -493,6 +493,8 @@ struct RemoteListItem: Decodable {
     /// A planned meal, and what a meal plan put on the item (servers before 20261226100000 send neither).
     var meal:              String? = nil
     var mealShopping:      String? = nil
+    /// A booking's cancel-by date (servers before 20261228100000 don't send it).
+    var cancelBy:          String? = nil
     /// Who added it and who ticked it (account ids; servers before 20261219100100 send neither), and a tick that
     /// waits for an admin (all three or none; never with `is_checked`). Server-stamped: a client never writes them.
     var userId:            String? = nil
@@ -509,6 +511,7 @@ struct RemoteListItem: Decodable {
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, quantity, unit, category, notes, price, link, currency, meal
         case mealShopping    = "meal_shopping"
+        case cancelBy        = "cancel_by"
         case userId          = "user_id"
         case checkedById     = "checked_by_id"
         case tickPendingBy   = "tick_pending_by"
@@ -554,6 +557,29 @@ struct RemoteListItem: Decodable {
     }
 }
 
+/// A column that remembers whether the row had it: null and "this server has no such column" decode differently.
+@propertyWrapper nonisolated struct ColumnPresence<Value: Decodable>: Decodable {
+    var wrappedValue: Value?
+    private(set) var isSent: Bool
+
+    init(wrappedValue: Value?) {
+        self.wrappedValue = wrappedValue
+        isSent = wrappedValue != nil
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        wrappedValue = container.decodeNil() ? nil : try container.decode(Value.self)
+        isSent = true
+    }
+}
+
+extension KeyedDecodingContainer {
+    nonisolated func decode<Value>(_ type: ColumnPresence<Value>.Type, forKey key: Key) throws -> ColumnPresence<Value> {
+        contains(key) ? try ColumnPresence(from: superDecoder(forKey: key)) : ColumnPresence(wrappedValue: nil)
+    }
+}
+
 /// A `grocery_lists` row as fetched for reconcile / received over realtime.
 nonisolated struct RemoteList: Decodable {
     let id:             String
@@ -591,9 +617,21 @@ nonisolated struct RemoteList: Decodable {
     var ruleMembersDeleteOwn: Bool? = nil
     var rulesFollowGroup:  Bool?   = nil
     var rulesRev:          Int?    = nil
+    /// The budget of a project or a trip (servers before 20261223100000 send neither).
+    var projectBudgetMinor:     Int?    = nil
+    var projectBudgetCurrency:  String? = nil
+    /// The trip hub's (servers before 20261228100000 send neither). Realtime also leaves a long draft out of a row whose
+    /// other columns changed: not sent is never "taken away".
+    @ColumnPresence var travellers: Int? = nil
+    @ColumnPresence var stayDraft: String? = nil
+    var sendsTripColumns: Bool { _travellers.isSent }
+    var sendsStayDraft: Bool { _stayDraft.isSent }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, emoji, budget, layout
+        case id, name, emoji, budget, layout, travellers
+        case projectBudgetMinor    = "project_budget_minor"
+        case projectBudgetCurrency = "project_budget_currency"
+        case stayDraft         = "stay_draft"
         case groupID           = "group_id"
         case ruleMembersAdd    = "rule_members_add"
         case ruleMembersTick   = "rule_members_tick"
@@ -691,6 +729,13 @@ enum SupabaseRows {
             for (column, value) in structure { row[column] = value }
         }
         for (column, value) in soleWriter ? metadata.soleWriterEventFields : metadata.eventFields { row[column] = value }
+        // Only what the trip has, or had and a sole writer clears: every other list's row is as it always was.
+        for (column, value) in metadata.trip?.columns ?? [:] { row[column] = value }
+        if soleWriter, metadata.trip != nil {
+            if list.travellers == 0 { row["travellers"] = NSNull() }
+            if list.stayDraftJSON == "" { row["stay_draft"] = NSNull() }
+            if list.projectBudgetMinor == 0 { row["project_budget_minor"] = NSNull(); row["project_budget_currency"] = NSNull() }
+        }
         if let userID { row["user_id"] = userID }
         return row
     }
@@ -707,11 +752,12 @@ enum SupabaseRows {
         row["list_id"] = listID.uuidString
         row["source"] = "manual"
         row["added_by"] = item.addedBy.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) as Any } ?? NSNull()
-        // Not in `optionalColumns`: only an item that had a meal names the columns, so a server without
-        // 20261226100000 takes every other row. One taken away ("") is cleared, as those columns are.
+        // Not in `optionalColumns`: only an item that had one names the column, so a server without
+        // 20261226100000 or 20261228100000 takes every other row. One taken away ("") is cleared, as those columns are.
         if soleWriter {
             if item.mealJSON == "" { row["meal"] = NSNull() }
             if item.mealShoppingJSON == "" { row["meal_shopping"] = NSNull() }
+            if item.cancelByText == "" { row["cancel_by"] = NSNull() }
         }
         if let userID { row["user_id"] = userID }
         return row
