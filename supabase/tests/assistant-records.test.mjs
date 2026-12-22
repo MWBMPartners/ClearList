@@ -232,7 +232,7 @@ test("assignment: only someone on the list, with the app's feed row, and undo pu
   const first = await apply(O, "assignment.propose", a1, "1", { assignee: LE });
   assert.deepEqual(first, { state: "done", undo: { version: 2, assignee_id: null, assignee_name: null } });
   const second = await apply(O, "assignment.propose", a1, "2", { assignee: O });
-  assert.deepEqual((await f.feed(A, ["assigned", "claimed"])).map(r => [r.action, r.target_name]), [["assigned", "Leo"], ["claimed", "Olive"]].sort());
+  assert.deepEqual((await f.feed(A, ["assigned", "claimed"])).map(r => [r.action, r.target_name]).sort(), [["assigned", "Leo"], ["claimed", "Olive"]].sort());
   assert.equal((await apply(O, "assignment.propose", a1, "2", { assignee: O })).state, "done", "the lost reply, asked again");
   assert.equal((await undo(O, "assignment.propose", a1, second.undo)).state, "undone");
   assert.equal((await undo(O, "assignment.propose", a1, second.undo)).state, "undone");
