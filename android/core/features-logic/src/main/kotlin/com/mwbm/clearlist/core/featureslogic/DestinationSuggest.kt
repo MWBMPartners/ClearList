@@ -314,7 +314,8 @@ public object DestinationSuggest {
         if (calendar && shape?.decision == "newTrip") offer("newTrip", Destination(true, "newTrip"), "weak")
         val lead = ranked.takeWhile { it.strong }.take(2)
         lead.firstOrNull()?.let { best ->
-            val rival = (ranked.size > 1 && ListPurpose.isClose(best, ranked[1])) || whole.any { it.container.id != best.id }
+            // Another list fits about as well, or the capture names another list in its own words: then the person says which.
+            val rival = (ranked.size > 1 && ListPurpose.isClose(best, ranked[1])) || named.any { it.container.id != best.id }
             purpose(
                 best,
                 if (rival) "close" else "strong",
