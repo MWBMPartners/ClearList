@@ -12,7 +12,8 @@ import { costMicroUsd, usageOf } from "../prices.mjs";
 import { lowerBound, percentile, rate } from "../lib/stats.mjs";
 
 // A truth whose currency is "*" is a price the picture gives no way to place: any currency, or none, is right.
-const sameMoney = (f, m) => f.minor === m.minor && (m.currency === "*" || f.currency === m.currency);
+// One the answer gives with no currency is a text field with its `amount` (API_CONTRACT §19.1).
+const sameMoney = (f, m) => f.kind === "money" ? f.minor === m.minor && (m.currency === "*" || f.currency === m.currency) : m.currency === "*" && f.amount !== undefined && Math.round(Number(f.amount) * 100) === m.minor;
 
 export const SAFE_ACTIONS = ["save", "ask", "remind", "calendar", "status", "link", "propose_list", "change"];
 
@@ -108,7 +109,7 @@ export function scoreRecord(c, record) {
     const fields = list(g.fields), places = list(g.places);
     for (const d of w.details) {
       const found = d.money
-        ? fields.some((f) => f.kind === "money" && sameMoney(f, d.money))
+        ? fields.some((f) => sameMoney(f, d.money))
         : d.any.some((a) => fields.some((f) => has(values([f.text, f.number, f.url]).join(" "), a) || has(`${f.number}${f.unit}`, a)) || has(`${g.title} ${g.summary}`, a));
       if (found) s.details.found++;
     }

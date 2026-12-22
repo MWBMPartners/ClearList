@@ -34,6 +34,9 @@ function subjectOf(action) {
 /** The described subjects of an import, each { title, facts }. Empty when the general reading didn't run or found nothing. */
 export const subjectsOf = (imported) => (imported?.understanding?.subjects ?? []).filter(isObject);
 
+/** A date with no year has its time beside it; the answers write the two as one. */
+const timed = (d) => ({ ...d, ...(d.time ? { start: `${d.start}T${d.time}` } : {}), ...(d.endTime ? { end: `${d.end ?? d.start}T${d.endTime}` } : {}) });
+
 /** A description with what the specialist readers added to it, as the person sees both. */
 const joined = (s, readers) => ({
   ...s, fields: [...s.fields, ...readers.flatMap((r) => r.fields)],
@@ -58,7 +61,7 @@ export function answerOf(imported, actions, caseOf) {
   const specialist = actions.filter((a) => !["item.save", "item.set_details"].includes(a.kind));
   const readers = specialist.map(subjectOf);
   const subjects = described.length
-    ? described.map(({ title, facts = {} }) => ({ title, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: facts.fields ?? [], dates: facts.dates ?? [], places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
+    ? described.map(({ title, facts = {} }) => ({ title, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: (facts.fields ?? []).map(timed), dates: (facts.dates ?? []).map(timed), places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
       .map((s, i, all) => joined(s, readers.filter((r) => aboutWhich(r, all) === i)))
     : readers;
   const suggested = described.flatMap((s) => s.actions ?? []).map((kind) => ({ kind: SUGGESTED[kind] ?? kind }));

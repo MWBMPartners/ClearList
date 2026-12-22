@@ -9,7 +9,7 @@
 import { copyFile, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { dateInQuote } from "../../functions/_shared/inbox/schemas.ts";
+import { dayIn } from "../../functions/_shared/inbox/printed.ts";
 import { exponent } from "../../functions/_shared/money.ts";
 import { readCases } from "./cases.mjs";
 import { HARD } from "./run.mjs";
@@ -42,12 +42,11 @@ const difficulty = (l) => [
   ...l.dateKinds.filter((k) => !["none", "day"].includes(k)).map((k) => `date: ${k}`), ...(l.listAnswer === "ask" ? ["should ask where"] : []),
 ];
 
-/** A printed date as the reading may give it: with no year it has no time, and each end of a range has its own words when they
+/** A printed date as the reading may give it: each end of a range has its own words when they
  *  aren't printed together. */
 function datesFor(c, d) {
-  const plain = (t) => t.startsWith("--") ? t.split("T")[0] : t;
-  const one = (start, end, role, said) => ({ role, start: plain(start), end: end ? plain(end) : "", zone: "", repeats: "", basis: "printed", said: said ?? "" });
-  const shown = (t, line) => !t || dateInQuote(t.startsWith("--") ? `2027${t.slice(1, 7)}` : t.slice(0, 10), line, c.input.locale);
+  const one = (start, end, role, said) => ({ role, start, end: end ?? "", zone: "", repeats: "", basis: "printed", said: said ?? "" });
+  const shown = (t, line) => !t || dayIn(t.split("T")[0], line, { text: c.input.text, country: c.country ?? null, locale: c.input.locale }) !== null;
   if (shown(d.end, d.said ?? "")) return [one(d.start, d.end, d.roles[0], d.said)];
   return [one(d.start, null, "starts", d.said), one(d.end, null, "ends", c.input.text.split("\n").find((l) => shown(d.end, l)))];
 }
