@@ -68,6 +68,7 @@ import com.mwbm.clearlist.core.featureslogic.TickOutcome
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ProjectType
 import com.mwbm.clearlist.core.network.ProjectWire
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
@@ -321,7 +322,7 @@ private fun LazyListScope.overview(page: ProjectUi) {
     item(key = "next") {
         val colors = ClearlistTheme.colors
         StyleSectionTitle(
-            page.list.projectKind.title,
+            if (page.list.projectKind == ProjectType.GENERAL) stringResource(R.string.project_overview) else page.list.projectKind.title,
             Modifier.padding(bottom = 8.dp),
             detail = page.list.eventDate?.let { dateTimeText(it) },
         )

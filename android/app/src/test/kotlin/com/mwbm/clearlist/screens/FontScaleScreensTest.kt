@@ -59,4 +59,19 @@ class FontScaleScreensTest : MainScreensTest() {
 
     @Test
     fun analytics() = check(Screen.ANALYTICS)
+
+    @Test
+    fun `v2 home`() = check(Screen.V2_HOME)
+
+    @Test
+    fun `v2 home section`() = check(Screen.V2_SECTION)
+
+    @Test
+    fun `v2 customise home`() = check(Screen.V2_CUSTOMISE)
+
+    @Test
+    fun `v2 groups`() = check(Screen.V2_GROUPS)
+
+    @Test
+    fun `v2 insights`() = check(Screen.V2_INSIGHTS)
 }

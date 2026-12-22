@@ -66,3 +66,9 @@ final class Recipe {
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 }
+
+extension Recipe {
+    /// Whether this account may see it: a recipe still on another account's shared list may not be (ClearList V2 lists
+    /// recipes away from their lists).
+    @MainActor var isVisibleToCurrentAccount: Bool { !isDeleted && (list?.isVisibleToCurrentAccount ?? true) }
+}

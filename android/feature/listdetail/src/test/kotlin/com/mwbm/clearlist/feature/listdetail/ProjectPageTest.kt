@@ -3,8 +3,10 @@ package com.mwbm.clearlist.feature.listdetail
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,11 +38,12 @@ class ProjectPageTest {
         canEdit: Boolean = true,
         links: List<ProjectLinkRow> = emptyList(),
         suggestions: List<String> = emptyList(),
+        type: String = "dinner_party",
     ) {
         val summary = ProjectSummary.make(null, 0, 86_400, emptyList(), emptyList(), null, emptyList())
         val page =
             ProjectUi(
-                list = ClearList(name = "Party", layout = ProjectLayout.PROJECT, projectType = "dinner_party"),
+                list = ClearList(name = "Party", layout = ProjectLayout.PROJECT, projectType = type),
                 tasks = emptyList(),
                 people = emptyList(),
                 summary = summary,
@@ -105,5 +108,12 @@ class ProjectPageTest {
         scrollTo("project-suggestions-hide")
         compose.onNodeWithTag("project-suggestions-hide").performClick()
         assertEquals(listOf("add Cook", "hide"), calls)
+    }
+
+    @Test
+    fun `a general project's card is called Overview, as on iOS`() {
+        show(type = "general")
+        compose.onNodeWithContentDescription("Overview").assertExists()
+        assertEquals(0, compose.onAllNodesWithContentDescription("General").fetchSemanticsNodes().size)
     }
 }

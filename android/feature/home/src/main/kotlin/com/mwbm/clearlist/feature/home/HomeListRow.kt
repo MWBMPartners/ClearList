@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -191,14 +192,20 @@ private fun SoftRow(
             }.padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Marker(summary.list)
-            Name(summary.list, 17f, FontWeight.SemiBold, Modifier.weight(1f).padding(end = spacerGap(10)))
+        val count: @Composable () -> Unit = {
             BasicText(
                 if (summary.total == 0) stringResource(R.string.home_empty_list) else "${summary.checked}/${summary.total}",
                 style = numberText(14f, tokens.colors.textSecondary),
             )
         }
+        // At the largest text the count beside the name left it too little width and split its words ("Generi / c").
+        val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Marker(summary.list)
+            Name(summary.list, 17f, FontWeight.SemiBold, Modifier.weight(1f).padding(end = if (stacked) 0.dp else spacerGap(10)))
+            if (!stacked) count()
+        }
+        if (stacked) count()
         if (summary.total > 0) {
             StyleProgressBar(
                 summary.progress.toFloat(),
@@ -383,6 +390,8 @@ internal fun relativeText(
  * and safe to share between threads (it guards its own number format and break iterator).
  */
 private val relativeFormatters = ConcurrentHashMap<Locale, RelativeDateTimeFormatter>()
+
+private const val STACKED_FONT_SCALE = 1.5f
 
 /**
  * What SwiftUI's `Spacer(minLength: 8)` adds after a row's name, beyond the stack's [spacing] the Row already puts

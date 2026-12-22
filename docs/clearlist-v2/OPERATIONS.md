@@ -8,7 +8,6 @@
 | --- | --- | --- | --- |
 | `clearlist.v2.shell` | On the device | Off | Home, Lists and Groups tabs, and Insights |
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
-
 | `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the assistant reserve AI spending |
 | `destinations` | Server, `clearlist_inbox_flags` | Off | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
 
@@ -80,3 +79,71 @@ Turning `destinations` off stops new choices at once. Items already chosen can s
 `bash scripts/release-check.sh <output dir>` runs every check a release needs, on this Mac, and ends with "All of the above passed" or "NOT READY". It needs a clean checkout, and `CODEQL_SCAN` set to the CodeQL script. A step that can't run counts as failed. `ONLY="backend web"` runs some of them and says that the result is partial. It deploys nothing and calls no live service.
 
 The single commands are in the repository's CLAUDE.md. Build output goes outside the repository.
+
+## CloudKit fields to deploy (B6)
+
+Before V2 is turned on for anyone, deploy these from Development to Production in the CloudKit console. This is every stored field added since V1 (`83d935562`), read from the model files; no record types were added. Without them, iCloud refuses the records that carry them.
+
+| Record type | Fields |
+| --- | --- |
+| `CD_ClearList` | `CD_projectType`, `CD_projectBudgetMinor`, `CD_projectBudgetCurrency`, `CD_projectLinksData` (with its `_ckAsset` field if the console shows one), `CD_travellers`, `CD_stayDraftJSON` |
+| `CD_ListItem` | `CD_mealJSON`, `CD_mealShoppingJSON`, `CD_cancelByText`, `CD_bookingSaidJSON` |
+| `CD_Recipe` | `CD_documentJSON`, `CD_sharedRevision` |
+
+A field exists in Development only after a debug build has saved a record that uses it. Repeat the list when a branch adds a stored field.
+
+## A staging copy
+There isn't one: V2 has run only on this Mac, against a database started inside the tests. Making one needs the owner, because a second Supabase project may cost money.
+
+1. Create a separate Supabase project, or a branch of the current one, in the same region. Never copy production data into it.
+2. Apply every migration in order (`supabase/ROLLOUT.md`), leaving out the file it says to leave out.
+3. Set its own secrets: new values, never production's. Leave out the Anthropic key until B1 is settled. AI then stays off, and everything else works.
+4. Deploy the functions from the same commit.
+5. Point a debug build of each app at it, with made-up accounts. Run journeys A to F ([ACCEPTANCE.md](ACCEPTANCE.md)).
+6. Rehearse the undo steps in `supabase/ROLLOUT.md` there, then a restore, before production.
+
+## What to watch
+| Question | Where | Look when |
+| --- | --- | --- |
+| Is AI spending near its limits? | `inbox_ops_alerts()` warns at 80% of the monthly cap; the daily cost report counts every feature | Daily while a feature is new |
+| Is the inbox behind or failing? | `inbox_ops_alerts()`: waiting, dead and stuck jobs | Daily |
+| Is Ask refusing or silent? | The function's logs: `cannot_send` and `no_answer` | After each release |
+| Are people refused by access rules? | Database logs, code `42501`. A few are normal after someone is removed | After each migration |
+| Did cooking sessions get cleaned up? | `cron.job_run_details` for `purge-cooking` | Weekly |
+| Do the apps crash? | App Store Connect and Play Console | After each release |
+
+Not measured yet: speed at the 50th and 95th percentile, how often a suggestion is corrected or undone, and cost for each success (PROGRESS, G11).
+
+## Backup and recovery
+- Supabase makes a daily backup; those on record finished at 03:22 UTC. How long they are kept, and whether files are included, is not written down: check the dashboard.
+- Before applying any V2 migration, wait for that day's backup to finish and note its time in ROLLOUT.
+- V2's migrations only add. If one goes wrong, first turn the feature off and use its undo steps. A restore loses everything written since the backup, for everyone.
+- After a restore: keep the apps' writes stopped, delete again every account and item deleted since the backup, check that the row access rules are on, then open it up. Phones hold newer data than the server at that point and will send it again.
+- **No restore has been rehearsed.** Do it on staging first.
+- Personal lists also live in each person's iCloud or on their Android phone. A server restore doesn't change those.
+
+## When something goes wrong
+**1. Stop it.** Pick the narrowest switch that works.
+
+| What is wrong | Do this |
+| --- | --- |
+| Ask gives harmful or wrong answers | Turn `purpose:assistant` off |
+| Items filed in the wrong place | Turn `destinations` off; for the inbox's own filing, `docs/universal-inbox/RUNBOOKS.md` §4 |
+| AI spending jumps, or private data may have been sent | Trip the breaker (`RUNBOOKS.md` §3). It stops the inbox and Ask. Receipts and trip AI need their own functions disabled (B19) |
+| Someone can read what they shouldn't | Revoke the function or table involved, or take the function down. Don't wait to understand it |
+| A secret may have leaked | Replace it at its provider first, then in Supabase; `ASSISTANT_APPROVAL_KEY` as above, the worker's as in `RUNBOOKS.md` §9 |
+| V2's screens misbehave on phones | There is no remote switch: `clearlist.v2.shell` is on the phone. Release a build with it off |
+
+**2. Write down** when it started, when it was seen, who and what is affected, and every step taken. Keep logs before they expire. Never copy people's content into the notes.
+
+**3. Judge it.** If personal data was seen, lost or changed by someone who shouldn't have, UK GDPR may require telling the Information Commissioner's Office within 72 hours of becoming aware, and the people affected if the risk to them is high. The clock starts at step 1. The owner decides, with legal advice.
+
+**4. Mend it** on a branch, with a test that fails first. Read the change again before deploying.
+
+**5. Afterwards,** record the cause and what now prevents it in SECURITY_PRIVACY, "What reviews found".
+
+## Helping people
+- Ask for the app version, the phone and what they tapped. Never ask for a password, a code or a screenshot of a booking.
+- "My item is stuck": Settings, Smart Inbox shows its state; see "An item stuck on being filed" above.
+- "ClearList stopped reading my items": they or everyone has reached a limit. The item is saved and can be filled in by hand.
+- "I want my data" or "delete everything": Settings, Account, Download My Data or Delete Account. Both cover V2's records.

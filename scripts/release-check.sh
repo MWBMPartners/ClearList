@@ -43,7 +43,9 @@ wait
 # The Swift and Kotlin rules give the same answers to random questions; a new seed each day.
 run parity parity bash ios/scripts/parity/run.sh "$out/parity" "$(date +%Y%m%d)" 1
 run ios ios env CHECK_OUTPUT_DIR="$out/ios" bash ios/scripts/check.sh
-run android android bash -c 'cd android && ./gradlew check --continue'
+# The style check runs on its own first, from scratch: a Gradle process shared between worktrees was seen reporting another
+# worktree's result.
+run android android bash -c 'cd android && ./gradlew --no-daemon --no-build-cache --rerun-tasks ktlintCheck --continue && ./gradlew check --continue'
 run codeql codeql bash -c '"${CODEQL_SCAN:?set CODEQL_SCAN to the CodeQL script}" "$1" "$2"' _ "$root" "$out/codeql"
 
 [[ "$only" == " repo backend edge web parity ios android codeql " ]] || echo "PARTIAL: only$only" | tee -a "$summary"

@@ -12,7 +12,6 @@ This is a working record. It is not a compliance certificate, and no independent
 | 5 Ask ClearList | The question, and the records shown to the person first. Built, off, not deployed | Anthropic, once the owner turns it on and the person agrees |
 | 6 Recipes, meals, cooking | A recipe, once its author puts it on a shared plan; planned meals; a cooking session's plan, cooks and taps | Supabase, as for shared lists. Nothing goes to Anthropic |
 | 7 Trips | A trip's number of travellers and its draft of where to stay (places, dates, prices the person typed); a booking's cancel-by date. For a shared trip, everyone on it reads them. What a confirmation said stays with the person who added it | Supabase, as for shared lists. Nothing new goes to Anthropic |
-| Later phases | Recorded here before each feature is built | Anthropic only, once approved |
 
 ## Threats and controls
 
@@ -35,7 +34,55 @@ This is a working record. It is not a compliance certificate, and no independent
 | Oversized text ties up the server | The body is capped before parsing. Flag, consent, rate and size are checked before any text work | `ai-gateway.test.mjs`, `assistant.test.mjs` |
 | A code path sends more than its purpose allows | The check reads the finished body just before it leaves, on every call, retry, count and batch | `ai-egress.test.mjs` reads the raw outgoing body |
 | Runaway spending | Reserve the worst case before each call; refuse when the price, model or purpose is unknown; limits start at 0 | `ai-ledger.test.mjs`, `ai-gateway.test.mjs` |
+| An invitation reaches the wrong person, or is guessed | Codes are random, stored only as hashes and expire seven days after the server made them. The owner can revoke one. The join preview comes before joining (V1) | `supabase/tests` for invites and `groups-rls` |
+| A compromised dependency | Versions are pinned: npm and Deno lock files, fixed Gradle versions. The iPhone app uses no packages. V2 added no dependency to any app. CodeQL runs locally before a merge to main | `scripts/release-check.sh`. **Gap:** Gradle's own download and Android's libraries aren't checked against recorded checksums |
+| Someone's account is taken over | V2 adds no way in and no secret on the device. The server decides access on every call, so signing out everywhere ends it. Nothing in V2 can pay, invite or delete for good through AI | Access tests per feature |
+| A restore from backup brings back deleted data | Not solved: see "How long data is kept". After a restore, deletions made since the backup must be run again before the app is let back in | None. No restore has been rehearsed |
+| Deleting an account leaves V2 data behind | Every V2 table with a person in it goes with the account or is unlinked | The account deletion and export tests in each V2 migration's test file |
 | Home shows private details on the Lock Screen | Home adds no notifications or widgets | Phase 1 review |
+
+## Who processes what
+| Processor | For | Region | V2 adds |
+| --- | --- | --- | --- |
+| Supabase | Database, sign-in, live updates, files, server functions | Ireland (West EU) | More kinds of shared record; no new processor |
+| Anthropic | Reading inbox items, receipts, trip drafts; Ask once it is on | United States | Ask (off) |
+| Apple | iCloud for personal data, push, Maps on iPhone, speech and Siri as the person set them | Apple's | New fields in the person's own iCloud |
+| Google | Push and on-device text recognition on Android | Google's | Nothing |
+| OpenAI | Nothing. No code calls it (B3) | - | - |
+
+The contracts, transfer terms and the privacy notice are the owner's to check (B9). `docs/gdpr/` holds V1's fuller record.
+
+## How long data is kept
+| Data | Kept | Leaves with |
+| --- | --- | --- |
+| Projects, links, meals, trip details | Until deleted. A deleted shared list leaves a marker, so every member's device removes it | The list, or its owner's account |
+| A shared recipe | Until its author deletes it. Taking it off a plan stops others reading it at once | The recipe, or the author's account |
+| A cooking session | At most a day after it ends, then an hourly job removes it | The plan, or the account of whoever started it |
+| Inbox items, type and chosen place | As V1: the person picks 0, 30 or 90 days for the content | Delete Smart Inbox Data, or the account |
+| A question to Ask, and its answer | Not stored | - |
+| AI consent | Until withdrawn or changed; then the record of it stays | The account |
+| AI usage (model, tokens, cost, time; no content) | **No limit while the account exists.** V1's general usage records go after 90 days; the inbox's and Ask's do not | Tasks go with the account. Spending rows stay, linked to nobody |
+| Home's hidden cards and use counts, learned places, drafts of where to stay | On the device (a trip's draft syncs with the trip) | An account change, Forget, Reset Home, or the app |
+| Server backups | Supabase's window, which nobody has written down yet | When the backup expires. Deleted data stays in it until then |
+| What Anthropic keeps | Under its commercial terms; the owner should confirm the period | Not in our control |
+
+## What reviews found
+| When | What was read | Result |
+| --- | --- | --- |
+| 22 Dec | Projects and the AI boundary (separate agent) | Nothing critical or high; one medium, five low. All fixed |
+| 22 Dec | Every V2 branch, before its merge (coordinator) | Two account-switch faults in Ask on iPhone and a missing account check in cooking's chooser: fixed. One inbox item that can stay stuck: to fix (PROGRESS) |
+| Open | The later servers together, and both apps | Phase 8 |
+
+Reviews were done by AI agents. No outside person has reviewed V2, and the brief's reviews by other companies' models are blocked by B3.
+
+## For the owner to review before release
+1. The privacy notice for Ask, trips, recipes, calendar and dietary notes; whether an impact assessment is needed (B9).
+2. Anthropic's current terms: how long it keeps requests, where, and whether zero retention applies.
+3. How long to keep AI usage rows. Thirteen months would allow a comparison with the year before; 90 days would match V1's other usage records.
+4. Supabase's backup window, and a rehearsed restore.
+5. Other members' words in Ask (B15), people's allergies (B17), money limits on receipts and trips (B19).
+6. App Store privacy labels and Google Play data safety, for the new data.
+7. Every text marked OWNER REVIEW.
 
 ## Dietary and allergen notes
 They can say something about a person's health, so they have their own rule (`20261226100000`, `20261226110000`; neither is applied).

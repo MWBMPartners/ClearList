@@ -3,9 +3,42 @@
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
 ## Now
-Phase 1 is done on iOS and merged on Android, where wide layouts, largest text and an emulator run are left. Servers and storage for phases 2, 3, 4, 5 and 6 are merged, all off. Projects are merged on both platforms. Screens in progress: inbox destinations (both), Ask, recipes and cooking (iOS). Phase 7 storage in progress. Not started: Ask, recipes and cooking on Android; the Phase 7 screens.
+Phase 1 is done on iOS and merged on Android. Servers and storage for phases 2 to 7 are merged, all off. Projects are merged on both platforms. Screens in progress: inbox destinations, Ask and recipes (both), cooking and trips (iOS). Not started: cooking and trips on Android; P4-5's weekly card and rule list on both.
 
-Android database versions: 11 meals and 12 projects (merged), 13 trip hub. The full backend suite is to be rerun once the trip hub is merged.
+Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 is the next free one. The full backend suite passes with every V2 migration to date, trip hub included: 2,229 of 2,229, one file at a time, and the Deno check (22 Dec, 07:18).
+
+iPhone on the merged projects branch (before the trip hub): 2,524 of 2,528 unit tests passed in the full run. The four that failed measure elapsed time and ran while the Mac was overloaded (load up to 88); their four suites passed alone, 70 of 70 in 0.9 seconds. 14 of 14 UI tests passed (`ProjectUITests`, `V2ShellUITests`, `CrossOutUITests`).
+
+## What the audit against the brief found (22 Dec, 09:14)
+Every line of BRIEF.md was checked against the code and the running branches: [audit/brief-gaps.md](audit/brief-gaps.md). Of 320 lines, 190 are done, 66 partly, 41 missing, 15 blocked and 8 deliberately different. Many "done" rows were judged from this file and not reopened (marked † there). The unblocked ones, as packages:
+
+| Package | What | Waits for | State |
+| --- | --- | --- | --- |
+| G1 | A cancel-by date and a changed booking, end to end. Today neither can appear: `BookingChangeSheet` is the only writer of `cancelByText` and `bookingSaid`, and it opens only when `bookingSaid` is already set. The inbox reads `cancel_by` and drops it. Needed: the inbox writes both to the plan, a changed confirmation opens the sheet, a field to type the date, a reminder; also a missing travel leg and arrival against check-in | Inbox and trips on both phones | Not started |
+| G2 | Home: a cancel-by card, today's meals, projects without a date and meal plans, next step and progress, tasks nobody has taken, tomorrow's meal; "may be running low" on a grocery list | - | Running, `v2/home-gaps` |
+| G3 | Recipes: Start cooking from the recipe and plan pages, what is probably at home, reusing an ingredient, price estimates, Ask's recipe and meal-plan cards, reusing a recipe on Home | Recipes and cooking on both phones, Ask | Not started |
+| G4 | Ask: from a list or project, a shortcut, dictation, suggestions for the screen, a follow-up, a check for off-topic questions before a paid call; moving a booking into a trip | Ask on both phones | Not started |
+| G5 | Review project: a dinner party's menu, shopping, preparation, budget and who does what, saved together or not at all | G3, G4 | Not started |
+| G6 | Where to stay: a map, typed journey times, check-in and check-out, minimum stay, mobility, transport, opening hours | Trips on both phones | Not started |
+| G7 | Groups and Insights: colour, rename, archive and leave from Groups; View insights on the budget card; insights in search; a microphone on Home's quick add | Ask on both phones (quick add) | Not started |
+| G8 | Smart Inbox: the words a suggestion is based on, "Added to … · Undo" outside the inbox, learned places and the weekly card, turning learned automation off | Inbox on both phones | Not started |
+| G9 | Native: Show today and Open a list as intents, timer control, the current cooking step on the Watch and widget | Cooking on both phones | Not started |
+| G10 | Costs: the £1.99 simulation, spread of cost at 40 to 1,000 uses, proposed limits, fair-use wording | - | Done: [MODEL_EVALUATION.md](MODEL_EVALUATION.md), "What it would cost at £1.99". 8 of 8 tests |
+| G11 | Measures of speed, success and corrections for live AI use | - | Not started |
+| G12 | Tests: an interrupted upgrade, a restore, queued changes after leaving a project; export of recipes, projects and meals | Recipes on both phones | Not started |
+| G13 | Records: incident response, backup and recovery, staging, retention, findings, owner review, acceptance by journey | - | Written 22 Dec: OPERATIONS, SECURITY_PRIVACY and ACCEPTANCE. Journeys to be filled in as they are run |
+
+Questions this raised for the owner are B17 to B19 in [BLOCKERS.md](BLOCKERS.md).
+
+## Android on an emulator (22 Dec)
+A debug build of the merged branch with V2 on, on a Pixel 9 emulator, Android API 37, as a separate test user. An emulator result, not a device result (B5).
+
+- **Works:** the three tabs, quick add from Home, New Project, and an added item still there after a force stop. No app crash.
+- **Looks right:** light and dark, portrait and landscape (the rail), and font scale 2.0 in dark in both directions, on Lists and Groups. Home was not looked at with font scale 2.0.
+- **Upgrade:** opening a V1 database (version 5) with 7 lists and 54 items in the V2 build moved it to version 13 with every value kept.
+- **Start-up:** V2 median 2.27 s (2.1 to 6.6), V1 median about 3.3 s (2.8 to 6.0), taken in turns on the same emulator while the Mac was busy. V2 is no slower; the figures are too noisy to claim it is faster.
+- **Checked and not a bug:** letters went missing in early typing tests. The test's taps overlapped. With taps one after another, 8 of 8 entries were complete in ClearList and 8 of 8 in the Settings app.
+- **Seen once, not explained for certain:** "ClearList isn't responding" when the emulator had 2 GB and 2 cores; Google's own apps froze at the same time. Not seen again with 4 GB and 4 cores.
 
 ## Phase 0
 | Task | Status | Evidence |
@@ -25,16 +58,16 @@ Android database versions: 11 meals and 12 projects (merged), 13 trip hub. The f
 | `v2/ask-server` | P5-1 server and what the device sends | Merged `ed2aafdaf` after a full read. Off and not deployed. 160 affected tests pass on the merged branch, after correcting one test that compared two lines written at the same instant. B15 is a question for the owner |
 | `v2/ask-ios` | P5-1 on iOS: ask, consent, cards, approve, undo | Running |
 | `v2/projects-android` | Phase 2 on Android: rules, storage, sync, screens | Merged. 5,164 of 5,164 tests in the affected modules and ktlint pass on the merged branch. Not run on an emulator; the project page has no screenshot tests yet. Database version 12 |
-| `v2/cooking-ios` | P6-4, P6-5 on iOS: cooking alone and together, timers | Running |
-| `v2/inbox-android` | P4-1 to P4-5 on Android: choosing where an item is saved | Running, with `v2/inbox-ios` as the reference |
+| `v2/cooking-ios` | P6-4 and P6-5 on iOS: cook alone with timers, cook together on a shared project | Merged after review. 26 of 26 unit and 3 of 3 UI tests on the branch. Runs against fakes only: no real server, Siri, notification delivery or VoiceOver. Fixed after the merge: alerts stop when V2 is turned off, and the chooser lists only this account's recipes. Left: open it from the recipe and plan pages once recipes merge |
+| `v2/cooking-android` | P6-4 and P6-5 on Android | Running |
+| `v2/inbox-android` | P4-1 to P4-5 on Android: choosing where an item is saved | Finished on its branch; merges after `v2/inbox-ios`, whose text its string check reads. Not built on either phone: P4-5's weekly card and list of learned rules |
 | `v2/inbox-destinations` | P4-1, P4-4, P4-5 server and contract | Merged after a full read. On its own branch 2,117 of 2,120 passed; the other three were lists of migrations and tables that didn't know the new file, since fixed. Behind the flag `destinations`, off. The 28 provider domains were written from memory: check them before the flag goes on. With the flag on, released apps with auto-filing also stop making trips by themselves |
 | `v2/inbox-ios` | P4-1 to P4-5 on iOS: choosing where an item is saved | Running, on top of `v2/inbox-destinations` |
 | `v2/projects` | P2-1 to P2-4 server, contract and `ProjectSummary` | Merged. 21 new server tests; full suite 2,009 of 2,009 run one at a time. 39 shared cases pass on Swift. Migration `20261223100000` not applied anywhere. Screens, sync and the Kotlin twin are left |
 | `v2/projects-ios` | Phase 2 on iOS: storage, sync, screens | Merged. On its own branch 1,286 of 1,287 unit tests passed; the other, a push-alert test it doesn't touch, ran out of time once and passed alone. 1 project UI test and 6 tab tests passed. Three ways to lose a project's links were found while porting and fixed in the merge; the merged branch's tests are running |
 | `v2/eval-bank` | P8-1 cases | Merged. 1,357 made-up cases, 405 held out; 30 of 30 tests pass and every deliberately wrong mock is caught. Text only, one author, not checked case by case. No model has run (B1) |
 | `v2/android-shell` | Phase 1 on Android | Merged after review. All affected tests pass on the merged branch. The merge restored three icon entries the branch had dropped and removed the double card in Tint. Not run on an emulator or phone |
-| `v2/trip-hub` | Phase 7 storage, contract §18 and writers, on the server and both phones | Running |
-| `v2/android-shell-2` | Phase 1 on Android, what is left: wide layouts, largest text, right to left, TalkBack, an emulator run | Running |
+| `v2/android-shell-2` | Phase 1 on Android, what is left: wide layouts, largest text, right to left, TalkBack, an emulator run | Merged. From 600dp the three tabs are a rail in every style. 2,140 tests in five modules and ktlint pass on the merged branch. Found and fixed: an invisible Back button on Home's section screen, and the missing \"Add Link\" icon from the projects merge. Changes V1 in one place: at font scale 1.5 and more, a Soft list row's count moves under its name so words don't split. Run on an emulator since (see "Android on an emulator"); not with real TalkBack |
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
 | `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Merged `1d05de674`. 238 checks pass on Swift, and a step marked done can now be reopened. 1,302 of 1,302 Kotlin rule tests pass on the merged branch. No screens or storage yet |
 | `v2/meals` | P6-1 to P6-5 storage, sync and server, contract §16 | Merged after a full read. On the merged branch 456 of 456 affected backend tests, the Android database, sync, data and rules tests, and 295, 50, 40 and 281 shared recipe checks pass. 154 iPhone tests passed on its own branch. Migrations `20261226100000` and `20261226110000` not applied anywhere. The undo steps for projects and the AI ledger refuse while these are applied. Android's database is now version 11 |
@@ -43,20 +76,24 @@ Android database versions: 11 meals and 12 projects (merged), 13 trip hub. The f
 | (read only) | Security review of the projects and AI gateway backend | Done 22 Dec: nothing critical or high; one medium and five low. Four fixed on `v2/gateway`, merged (full suite there 2,097 of 2,097), with a real deadlock between linking and deleting a target. Two being fixed on `v2/ask-server`: work done before the size and consent checks, and approvals usable twice |
 | `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
-| `v2/trip-hub` | P7-1 to P7-4 storage, sync and writers (A11) | On its branch. With projects merged in: 94 affected backend, 505 Android and 107 iPhone tests pass. Room 12 to 13. Migration `20261228100000` not applied anywhere. No screens yet; what they call is `API_CONTRACT.md` §18.5 |
+| `v2/trip-hub` | P7-1 to P7-4 storage, sync and writers (A11) | Merged after reading the migration and the iPhone code. On its branch with projects merged in: 94 affected backend, 505 Android and 107 iPhone tests pass. Room 12 to 13. Migration `20261228100000` not applied anywhere. What the screens call is `API_CONTRACT.md` §18.5 |
+| `v2/ask-android` | P5-1 on Android, with `v2/ask-ios` as the reference | Finished, waiting for `v2/ask-ios` to merge first. 5,191 tests in eight modules; one fails, `ClearlistIconsTest`, which is already fixed on this branch. Not run on an emulator; opening the sheet from Home and the Settings withdraw row have no UI test |
+| `v2/recipes-android` | P6-1 and P6-3 screens on Android, with `v2/recipes-ios` as the reference; Room 14 | Finished, waiting for `v2/recipes-ios` to merge first. 5,221 tests in nine modules and ktlint pass. No view-model tests for the recipe page, editor, import or week plan; not run on an emulator |
+| `v2/trips-android` | P7-1 to P7-4 screens on Android, with `v2/trips-ios` as the reference | Running |
+| `v2/trips-ios` | P7-1 to P7-4 on iOS: trip hub, booking changes, copy, where to stay | Running |
 
 ## Phase 1
 | ID | iOS | Android | Evidence |
 | --- | --- | --- | --- |
-| P1-1 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-2 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-3 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-4 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-5 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-6 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-7 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-8 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
-| P1-9 | Done | Merged; not yet run on an emulator | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-1 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-2 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-3 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-4 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-5 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-6 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-7 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-8 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
+| P1-9 | Done | Merged; run on an emulator 22 Dec | `V2ShellUITests`, 10 tests; Android unit and screenshot tests |
 
 Seen in the Phase 1 screenshots and kept for the Phase 8 accessibility pass:
 - `HomeListRow` (also V1's Lists): at the largest text size the count sits beside the name and splits words ("Grocerie s"). It should move under the name at accessibility sizes, in every style and on Android.
@@ -69,7 +106,24 @@ Phases 2 to 8: servers and rules under way (the table above). Screens: see the t
 **22 Dec, 04:35 (iPhone 18 Pro simulator).** `testDark`, `testLargestText`, `testRightToLeft` and the quick add test pass in all five styles, and the screenshots were read. Fixed since the last run: Native's bar icons were black on black in dark mode (V1 has this too, so `main` needs the fix), Tint's list rows sat in a second card, and at the largest text size the quick add's list picker had no room. Still open for Phase 8, in V1's shared list row: long words split at the largest text sizes, and the chevron isn't mirrored right to left. The folding iPhone simulator passes all 10 `V2ShellUITests`, with the tabs in the side rail.
 
 ## Time
-Started 22 Dec 01:45. Phase 1 finished on iOS at 04:57. Estimate then: 14 to 22 more hours to staging-ready, so between the evening of 22 Dec and the early hours of 23 Dec, not counting anything in BLOCKERS.md. Only one iOS build or test runs at a time on this Mac, and that decides the pace.
+Started 22 Dec 01:45. Phase 1 finished on iOS at 04:57. Estimate then: 14 to 22 more hours to staging-ready, so between the evening of 22 Dec and the early hours of 23 Dec, not counting anything in BLOCKERS.md. Only one iOS build or test runs at a time on this Mac, and that decides the pace. 09:30: the audit added G1 to G13, so the estimate is now midday to the evening of 23 Dec. 08:18: the iPhone build folders were on the USB drive (500 small files took 8.9 s to write, 200 MB took 6.7 s against 0.5 s on the internal drive); they are now links to `~/Library/Caches/ClearList-v2-builds`, to be deleted at the end with the `*.old` folders beside them.
+
+## To do in Phase 4 (P4-5), after both inbox branches merge
+V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the server's rules, and `DestinationLearning.rules` / `reset` already list and forget the places learned on the device. Left, on both phones:
+- List the learned places on that screen, each with its reason and its own Forget.
+- The "What I learned" card in the inbox: at most weekly, only when there is a new rule, dismissable, worked out on the device with no request.
+
+## To fix after both inbox branches merge
+- **An item that can never be filed (both phones, rare).** A choice that fails offline leaves an entry in the choice journal. The older applier skips every `approved` row that has one (`InboxApplier.process`), but the server never puts a choice in `approved`, so if the item is then confirmed another way this phone skips it for good. Fix: for an `approved` row with no destination, drop an entry with nothing left to send and file the row as usual. Test on both phones.
+
+## To do when recipes merge
+- **Missing from P6-3 on both phones (BRIEF 2.7):** what is probably at home, with where that comes from and how sure it is; suggestions for reusing an ingredient across the week; labelled price estimates. Hints only: a row stays ticked as it would be without one.
+- The library (`ViewsRecipeLibrary.swift` `shown`) must use `Recipe.isVisibleToCurrentAccount`, and `RecipeLibrary.adopt` must leave a recipe on a list this account can't see; otherwise a recipe imported to one account's shared list shows for the next account on the same phone. Android already filters by account.
+- `CookPayload.line` repeats `RecipeLineText.line`: use the latter.
+- Add `CD_isFavourite`, `CD_tagsJSON` and `CD_notes` on `CD_Recipe` to the CloudKit list in OPERATIONS.md.
+
+## Seen in V1, not changed
+- Steppers fill with dark grey behind black signs (about 3:1), because the app's text style also colours the control. Cooking's is corrected; V1's six are as they were.
 
 ## To do in Phase 7
 - "Pack for …" cards now have their count on both platforms (`v2/trip-hub`), from packing lists inside the trip. Trips have no button yet to add one: the trip hub's screen calls `TripPacking.addList` / `addPackingList`.
