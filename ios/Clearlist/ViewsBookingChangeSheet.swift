@@ -303,12 +303,13 @@ struct BookingPlanRows: View {
 
     var body: some View {
         let offered = item.bookingSaid.flatMap { offer($0) }
-        if let stop = item.list {
+        let canEdit = item.list.flatMap { stop in lists.first { $0.id == stop.treeRootID } }
+            .map { TripAccess(isShared: $0.isSharedRemotely, role: $0.shareRole).canEdit } ?? false
+        // Nothing to draw, not even the divider, on a view-only trip with no date and nothing to compare.
+        if let stop = item.list, canEdit || offered != nil || TripHubText.cancelBy(item.cancelByText, now: TripTime.epoch(Date())) != nil {
             VStack(alignment: .leading, spacing: 4) {
                 Divider()
-                CancelByRow(item: item, zone: TripTree.zone(of: stop, in: lists),
-                            canEdit: lists.first { $0.id == stop.treeRootID }
-                                .map { TripAccess(isShared: $0.isSharedRemotely, role: $0.shareRole).canEdit } ?? false)
+                CancelByRow(item: item, zone: TripTree.zone(of: stop, in: lists), canEdit: canEdit)
                 if let offered {
                     Button { request = offered } label: {
                         Label("Compare with Its Confirmation", systemImage: "doc.on.doc")
