@@ -140,6 +140,9 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
   await put("project_links", { project_id: ids.shared, target_list_id: ids.mine, role: "shopping", created_by: a });
   await put("project_links", { project_id: ids.shared, target_list_id: ids.trip, role: "itinerary", created_by: a });
   await q("INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES ($1,$2,'owner',$3)", [ids.mine, a, name]);
+  // What the trip hub stores (20261228100000): on the shared trip, which stays, and on a plan there.
+  await q("UPDATE grocery_lists SET travellers = 2, stay_draft = $2 WHERE id = $1", [ids.trip, JSON.stringify({ v: 1, bases: [{ name: `Near ${cv("address")}` }] })]);
+  await q("UPDATE list_items SET cancel_by = '2027-05-01 18:00 Europe/Rome' WHERE id = $1", [planA]);
   await put("list_items", { list_id: ids.mine, user_id: a, name: cv("loyalty"), notes: cv("dob"), last_modified_by: a });
 
   // Recipes: Ava authors a public recipe, Kai imports it into G.

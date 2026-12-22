@@ -55,11 +55,19 @@ public data class ClearList(
     val rulesRev: Int = 0,
     /** [ProjectType] raw value. Set on anything that is or was a project. */
     val projectType: String? = null,
-    /** The project's budget in minor units, with its ISO 4217 currency: both or neither. */
+    /** The budget of a project or a trip in minor units, with its ISO 4217 currency: both or neither (0: see [travellers]). */
     val projectBudgetMinor: Long? = null,
     val projectBudgetCurrency: String? = null,
     /** A project's links while they can't be on the server (ids only, no names). */
     val projectLinks: List<LocalProjectLink> = emptyList(),
+    /**
+     * The trip hub (ClearList V2, docs/clearlist-v2/ARCHITECTURE.md A11), on a trip (its top list) only: how many people go,
+     * not the members. For this, the draft and the budget, 0 and "" read as null: there was one and it was taken away, which
+     * a personal list's next backup clears on the server.
+     */
+    val travellers: Int? = null,
+    /** The choice of where to stay while it is worked out (`StayDraft.text`, `grocery_lists.stay_draft`). */
+    val stayDraftJson: String? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     /** Lives in Supabase as a shared list; this is the local working copy. */

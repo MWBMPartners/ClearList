@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.TripLayout
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -68,6 +69,16 @@ public object SupabaseRows {
                 putAll(if (soleWriter) metadata.soleWriterEventFields() else metadata.eventFields())
                 // Only a list that is or was a project: every other row is as it always was. A backup never nulls them.
                 putAll(if (soleWriter && !backup) metadata.soleWriterProjectFields() else metadata.projectFields())
+                // Only what the trip has, or had and a sole writer clears: every other list's row is as it always was.
+                putAll(metadata.trip.changes(SyncedTrip()))
+                if (soleWriter && metadata.layout == TripLayout.ITINERARY) {
+                    if (list.travellers == 0) put("travellers", JsonNull)
+                    if (list.stayDraftJson == "") put("stay_draft", JsonNull)
+                    if (list.projectBudgetMinor == 0L) {
+                        put("project_budget_minor", JsonNull)
+                        put("project_budget_currency", JsonNull)
+                    }
+                }
                 if (userId != null) put("user_id", JsonPrimitive(userId))
             },
         )
@@ -99,11 +110,12 @@ public object SupabaseRows {
                         item.addedBy?.let { JsonPrimitive(ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH)) } ?: JsonNull,
                     )
                     if (userId != null) put("user_id", JsonPrimitive(userId))
-                    // Not in `OPTIONAL_COLUMNS`: only an item that had a meal names the columns, so a server without
-                    // 20261226100000 takes every other row. One taken away ("") is cleared, as those columns are.
+                    // Not in `OPTIONAL_COLUMNS`: only an item that had one names the column, so a server without
+                    // 20261226100000 or 20261228100000 takes every other row. One taken away ("") is cleared, as those columns are.
                     if (soleWriter) {
                         if (item.mealJson == "") put("meal", JsonNull)
                         if (item.mealShoppingJson == "") put("meal_shopping", JsonNull)
+                        if (item.cancelByText == "") put("cancel_by", JsonNull)
                     }
                 },
         )

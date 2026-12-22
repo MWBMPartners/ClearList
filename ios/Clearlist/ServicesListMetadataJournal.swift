@@ -21,6 +21,76 @@ struct SyncedProject: Codable, Equatable {
     }
 }
 
+/// What the trip hub keeps on a trip's row (API_CONTRACT §18.1). Only an itinerary has one, so no other list's writes
+/// change.
+struct SyncedTrip: Codable, Equatable {
+    var travellers: Int? = nil
+    /// `StayDraft.text`, whether or not this version can read it. One value: the last editor's, whole.
+    var stayDraft: String? = nil
+    /// The budget pair: both or neither.
+    var budgetMinor: Int? = nil
+    var budgetCurrency: String? = nil
+    /// The row didn't say what the draft is (`RemoteList.sendsStayDraft`); `ListMetadataJournal.receive` fills it in.
+    var lacksDraft: Bool? = nil
+
+    init() {}
+
+    init(travellers: Int?, stayDraft: String?, budgetMinor: Int?, budgetCurrency: String?) {
+        self.travellers = travellers.flatMap { (1...99).contains($0) ? $0 : nil }
+        self.stayDraft = ServerBounds.stored(stayDraft, limit: StayDraft.maxLength)
+        if budgetMinor != 0, let budget = ServerBounds.cost(budgetMinor, budgetCurrency) {
+            self.budgetMinor = budget.minor
+            self.budgetCurrency = budget.currency
+        }
+    }
+
+    init(_ list: ClearList) {
+        self.init(travellers: list.travellers, stayDraft: list.stayDraftJSON,
+                  budgetMinor: list.projectBudgetMinor, budgetCurrency: list.projectBudgetCurrency)
+    }
+
+    func hasSameBudget(_ other: Self) -> Bool {
+        budgetMinor == other.budgetMinor && budgetCurrency == other.budgetCurrency
+    }
+
+    /// The columns that are set.
+    var columns: [String: Any] { changes(since: Self()) }
+
+    /// Each column that differs; clearing one sends null.
+    func changes(since baseline: Self) -> [String: Any] {
+        var result: [String: Any] = [:]
+        if travellers != baseline.travellers { result["travellers"] = travellers.map { $0 as Any } ?? NSNull() }
+        if stayDraft != baseline.stayDraft { result["stay_draft"] = stayDraft.map { $0 as Any } ?? NSNull() }
+        if !hasSameBudget(baseline) {
+            result["project_budget_minor"] = budgetMinor.map { $0 as Any } ?? NSNull()
+            result["project_budget_currency"] = budgetCurrency.map { $0 as Any } ?? NSNull()
+        }
+        return result
+    }
+
+    func merging(local: Self, baseline: Self) -> Self {
+        var result = self
+        if local.travellers != baseline.travellers { result.travellers = local.travellers }
+        if local.stayDraft != baseline.stayDraft { result.stayDraft = local.stayDraft }
+        if !local.hasSameBudget(baseline) {
+            result.budgetMinor = local.budgetMinor
+            result.budgetCurrency = local.budgetCurrency
+        }
+        return result
+    }
+
+    /// Compared as sent, so one taken away here (0 or "") stays marked.
+    func apply(to list: ClearList) {
+        let held = Self(list)
+        if held.travellers != travellers { list.travellers = travellers }
+        if held.stayDraft != stayDraft { list.stayDraftJSON = stayDraft }
+        if !held.hasSameBudget(self) {
+            list.projectBudgetMinor = budgetMinor
+            list.projectBudgetCurrency = budgetCurrency
+        }
+    }
+}
+
 struct SyncedListMetadata: Codable, Equatable {
     var name: String
     var emoji: String
@@ -49,6 +119,9 @@ struct SyncedListMetadata: Codable, Equatable {
     /// Nil for a list that is no project, and for a server that doesn't say (before 20261223100000): never a
     /// reason to clear what the device holds. Journals written before projects decode it as nil.
     var project: SyncedProject? = nil
+    /// Nil for a list that is no trip, and for a server that doesn't say (before 20261228100000): never a reason to clear
+    /// what the device holds. Journals written before it decode it as nil.
+    var trip: SyncedTrip? = nil
 
     init(name: String, emoji: String, accentColorHex: String, budget: Double?,
          eventAt: Int? = nil, eventPlace: String? = nil, eventEndAt: Int? = nil, place: Place? = nil,
@@ -80,6 +153,7 @@ struct SyncedListMetadata: Codable, Equatable {
         if list.layout == ProjectLayout.project || list.projectType != nil {
             project = SyncedProject(type: list.projectType, budgetMinor: list.projectBudgetMinor, budgetCurrency: list.projectBudgetCurrency)
         }
+        if list.isItinerary { trip = SyncedTrip(list) }
     }
 
     /// Remote places are re-bounded (unlike `event_place`): rounding is idempotent,
@@ -101,6 +175,12 @@ struct SyncedListMetadata: Codable, Equatable {
         if list.sendsProjectColumns, list.layout == ProjectLayout.project || list.projectType != nil {
             project = SyncedProject(type: list.projectType, budgetMinor: list.projectBudgetMinor, budgetCurrency: list.projectBudgetCurrency)
         }
+        if list.sendsTripColumns, list.layout == TripLayout.itinerary {
+            var trip = SyncedTrip(travellers: list.travellers, stayDraft: list.stayDraft,
+                                  budgetMinor: list.projectBudgetMinor, budgetCurrency: list.projectBudgetCurrency)
+            trip.lacksDraft = list.sendsStayDraft ? nil : true
+            self.trip = trip
+        }
     }
 
     /// Field by field; `eventPlace` scalar by scalar (`ClearList.sameText`), not by Swift's canonical equivalence,
@@ -109,6 +189,7 @@ struct SyncedListMetadata: Codable, Equatable {
         a.name == b.name && a.emoji == b.emoji && a.accentColorHex == b.accentColorHex && a.budget == b.budget
             && a.eventAt == b.eventAt && ClearList.sameText(a.eventPlace, b.eventPlace)
             && a.eventEndAt == b.eventEndAt && a.place == b.place && a.hasSameStructure(as: b) && a.project == b.project
+            && a.trip ?? SyncedTrip() == b.trip ?? SyncedTrip()
     }
 
     // MARK: Structure (M5)
@@ -225,6 +306,8 @@ struct SyncedListMetadata: Codable, Equatable {
         var result = self
         // A server that says nothing about the project leaves the device's.
         if result.project == nil { result.project = local.project }
+        // A server that says nothing about the trip leaves the device's.
+        if result.trip == nil { result.trip = local.trip }
         guard let baseline else { return result }
         if local.name != baseline.name { result.name = local.name }
         if local.emoji != baseline.emoji { result.emoji = local.emoji }
@@ -252,6 +335,7 @@ struct SyncedListMetadata: Codable, Equatable {
                 result.project?.budgetCurrency = mine.budgetCurrency
             }
         }
+        if let trip, let mine = local.trip { result.trip = trip.merging(local: mine, baseline: baseline.trip ?? SyncedTrip()) }
         return result
     }
 
@@ -300,6 +384,7 @@ struct SyncedListMetadata: Codable, Equatable {
                 result["project_budget_currency"] = project.budgetCurrency.map { $0 as Any } ?? NSNull()
             }
         }
+        if let trip { result.merge(trip.changes(since: baseline?.trip ?? SyncedTrip())) { _, new in new } }
         return result
     }
 
@@ -321,6 +406,7 @@ struct SyncedListMetadata: Codable, Equatable {
             if list.projectBudgetMinor != project.budgetMinor { list.projectBudgetMinor = project.budgetMinor }
             if list.projectBudgetCurrency != project.budgetCurrency { list.projectBudgetCurrency = project.budgetCurrency }
         }
+        trip?.apply(to: list)
     }
 
     /// The four structure fields, each only when it differs. A parent or root id that isn't a uuid reads as nil.
@@ -372,6 +458,11 @@ struct ListMetadataJournal: Codable {
 
     mutating func receive(_ remote: SyncedListMetadata, local: SyncedListMetadata, listID: UUID) -> SyncedListMetadata {
         let key = listID.uuidString
+        var remote = remote
+        if remote.trip?.lacksDraft == true {
+            remote.trip?.lacksDraft = nil
+            remote.trip?.stayDraft = (acknowledged[key] ?? local).trip?.stayDraft
+        }
         let merged: SyncedListMetadata
         if let entry = pending[key] {
             merged = remote.merging(local: local, baseline: entry.baseline)

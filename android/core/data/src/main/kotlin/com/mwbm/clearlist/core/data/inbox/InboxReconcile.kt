@@ -464,7 +464,7 @@ public class InboxReconcileReports(
 public object InboxPlanRecord {
     private const val UNTIL = "Until "
 
-    private fun untilDay(line: String?): String? {
+    internal fun untilDay(line: String?): String? {
         if (line == null || !line.startsWith(UNTIL)) return null
         val day = line.drop(UNTIL.length)
         return day.takeIf { InboxPayloads.isValidDay(it) }

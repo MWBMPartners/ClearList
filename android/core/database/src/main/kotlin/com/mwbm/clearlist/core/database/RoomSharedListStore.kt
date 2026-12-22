@@ -188,6 +188,20 @@ public class RoomSharedListStore(
         }
     }
 
+    override suspend fun saveTree(
+        lists: List<ClearList>,
+        items: Map<UUID, List<ListItem>>,
+        scope: String,
+    ) {
+        db.withWriteTransaction {
+            saveLists(lists)
+            for ((listId, changed) in items) {
+                val list = checkNotNull(row(listId, scope)) { "The list has gone" }
+                this@RoomSharedListStore.items.upsertAll(changed.map { it.toEntity(listId, list.accountScope) })
+            }
+        }
+    }
+
     override suspend fun deleteSubtree(
         listIds: List<UUID>,
         scope: String,

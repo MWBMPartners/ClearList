@@ -5,13 +5,13 @@ import { A, ACTORS, existingLists, I, L, LISTS, observe } from "./existing-lists
 import { editor, id, other, owner, p1, p2, pending, PLANS, pR, pT, px, R, S1, S2, stranger, T1, token, TREE, TRIPS, tripFixture, viewer, XR, XS } from "./trips-fixture.mjs";
 
 // Later files whose triggers or policies need the tree columns (plan votes, AI trips, membership succession, list
-// groups and item rules, recipes and meals, cooking) are left out with it.
+// groups and item rules, recipes and meals, cooking, the trip hub) are left out with it.
 const WITHOUT_TRIPS = [TRIPS, "20261107190000", "20261216150000", "20261217120000", "20261219100000", "20261219100100",
-  "20261226100000", "20261226110000"];
+  "20261226100000", "20261226110000", "20261228100000"];
 // What trips changed is measured without the later list groups files, which narrow the hard DELETE of items on
 // shared lists on purpose; groups-rls.test.mjs measures theirs the same way.
-// 20261226100000 (recipes and meals) edits a function of theirs, so it goes with them.
-const GROUPS_FILES = ["20261219100000", "20261219100100", "20261226100000"];
+// 20261226100000 (recipes and meals) and 20261228100000 (the trip hub) edit a function of theirs, so they go with them.
+const GROUPS_FILES = ["20261219100000", "20261219100100", "20261226100000", "20261228100000"];
 
 // Trips (20261107150000) against the recovered live schema and every pending
 // migration: access to a stop or sub-stop and their plans comes from the

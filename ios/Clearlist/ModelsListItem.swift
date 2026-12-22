@@ -64,6 +64,13 @@ final class ListItem {
     /// CloudKit: deploy `CD_mealJSON` and `CD_mealShoppingJSON` on `CD_ListItem` to Production before V2 is on.
     var mealJSON: String? = nil
     var mealShoppingJSON: String? = nil
+    /// ClearList V2 (`list_items.cancel_by`, 20261228100000): a booked plan's last moment to cancel, as
+    /// `StoredCancelBy.text`. Read and written through `cancelBy`; nil, "" and older builds as `mealJSON`.
+    /// CloudKit: deploy `CD_cancelByText` and `CD_bookingSaidJSON` on `CD_ListItem` to Production before V2 is on.
+    var cancelByText: String? = nil
+    /// What the booking's last confirmation said (`BookingSaid.text`), when it wasn't filed from the inbox, which keeps
+    /// its own. On this person's devices only: never sent to the server, so nobody else on the trip has it.
+    var bookingSaidJSON: String? = nil
 
     // MARK: Plan fields (holiday plan M5; ModelsTrip.swift). Optional with nil defaults, never in `init`, so
     // older builds keep decoding. CloudKit: deploy `CD_startAt`, `CD_endAt`, `CD_durationMinutes`, `CD_dayDate`,
@@ -197,6 +204,22 @@ extension ListItem {
         guard let text = record.map({ $0.encoded() }) ?? "" else { return false }
         if text != mealShoppingJSON ?? "" { mealShoppingJSON = text }
         return true
+    }
+
+    /// The last moment to cancel this booking. Nil for none, or for one this device can't read (a zone it doesn't know):
+    /// `cancelByText` then still holds it.
+    var cancelBy: StoredCancelBy? {
+        get { StoredCancelBy(cancelByText) }
+        set {
+            let text = newValue?.text ?? ""
+            if text != cancelByText ?? "" { cancelByText = text }
+        }
+    }
+
+    /// What the last confirmation said, kept here only when the inbox doesn't.
+    var bookingSaid: BookingSaid? {
+        get { bookingSaidJSON.flatMap(BookingSaid.init) }
+        set { if newValue != bookingSaid { bookingSaidJSON = newValue?.text } }
     }
 
     /// The link's starting price (M9e §2.3): the four fields through `LinkPriceBaseline.bounded`, nil unless all

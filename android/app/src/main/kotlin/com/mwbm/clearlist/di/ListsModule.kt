@@ -23,6 +23,7 @@ import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SupabaseSharedRecipes
+import com.mwbm.clearlist.core.data.TripHubRepository
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
@@ -86,6 +87,18 @@ object ListsModule {
         clock: Clock,
         deviceZone: DeviceZone,
     ): TripRepository = TripRepository(store, engine, auth, clock::instant, deviceZone::current)
+
+    /** What a trip's V2 screens read and write (API_CONTRACT §18). */
+    @Provides
+    @Singleton
+    fun tripHubRepository(
+        store: SharedListStore,
+        lists: ListStore,
+        engine: SharedListSyncEngine,
+        auth: AuthClient,
+        clock: Clock,
+        deviceZone: DeviceZone,
+    ): TripHubRepository = TripHubRepository(store, lists::observeItemIdsWithPhotos, engine, auth, clock::instant, deviceZone::current)
 
     @Provides
     @Singleton

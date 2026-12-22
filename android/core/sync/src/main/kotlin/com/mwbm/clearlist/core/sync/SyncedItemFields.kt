@@ -81,6 +81,8 @@ public data class SyncedItemFields(
     /** V2's meals (20261226100000): each one text that merges whole. Journals written before them decode them as null. */
     val meal: String? = null,
     val mealShopping: String? = null,
+    /** A booking's cancel-by date (20261228100000), one text that merges whole. Null in journals written before it. */
+    val cancelBy: String? = null,
 ) {
     /**
      * Remote state with every field the user changed locally since [base] kept.
@@ -108,6 +110,7 @@ public data class SyncedItemFields(
                 link = if (local.link != base.link) local.link else link,
                 meal = if (local.meal != base.meal) local.meal else meal,
                 mealShopping = if (local.mealShopping != base.mealShopping) local.mealShopping else mealShopping,
+                cancelBy = if (local.cancelBy != base.cancelBy) local.cancelBy else cancelBy,
             )
         // Checked state, who and when travel together, so a local re-attribution is carried forward too.
         val localCheckEdit = local.isChecked != base.isChecked || local.checkedBy != base.checkedBy || local.checkedAt != base.checkedAt
@@ -256,6 +259,7 @@ public data class SyncedItemFields(
                 putAll(planBodyFields())
                 if (meal != null) put("meal", JsonPrimitive(meal))
                 if (mealShopping != null) put("meal_shopping", JsonPrimitive(mealShopping))
+                if (cancelBy != null) put("cancel_by", JsonPrimitive(cancelBy))
             },
         )
 
@@ -311,6 +315,7 @@ public data class SyncedItemFields(
                 if (travelModeToNext != base.travelModeToNext) put("travel_mode_to_next", text(travelModeToNext))
                 if (meal != base.meal) put("meal", text(meal))
                 if (mealShopping != base.mealShopping) put("meal_shopping", text(mealShopping))
+                if (cancelBy != base.cancelBy) put("cancel_by", text(cancelBy))
             },
         )
     }
@@ -371,6 +376,7 @@ public data class SyncedItemFields(
                 } else {
                     mealShopping
                 },
+            cancelByText = if (ServerBounds.cancelBy(item.cancelByText) == cancelBy) item.cancelByText else cancelBy,
         )
 
     public companion object {
@@ -380,9 +386,9 @@ public data class SyncedItemFields(
          * own rows (the first share and the personal backup: API_CONTRACT §5.2, §8), sends every one of them, null when
          * unset: those rows have the same ids, so a value cleared after a backup must be cleared on the server before the
          * list is shared, or the next pull brings it back. A server without a column answers PGRST204 to every such row,
-         * so a column joins this list only once its migration is live or ROLLOUT requires it before the apps ship. `meal` and
-         * `meal_shopping` (20261226100000) aren't in it: V1 must back up to a server without them, so `SupabaseRows.item` names
-         * them only for an item that had one.
+         * so a column joins this list only once its migration is live or ROLLOUT requires it before the apps ship. `meal`,
+         * `meal_shopping` (20261226100000) and `cancel_by` (20261228100000) aren't in it: V1 must back up to a server without
+         * them, so `SupabaseRows.item` names them only for an item that had one.
          */
         public val OPTIONAL_COLUMNS: List<String> =
             listOf(
@@ -449,6 +455,7 @@ public data class SyncedItemFields(
                     crossedOutBy = item.crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
                     meal = ServerBounds.stored(item.mealJson, ServerBounds.MEAL_LENGTH),
                     mealShopping = ServerBounds.stored(item.mealShoppingJson, ServerBounds.MEAL_SHOPPING_LENGTH),
+                    cancelBy = ServerBounds.cancelBy(item.cancelByText),
                 )
             }.withLinkPrice(item.linkPrice?.let { ServerBounds.linkPrice(it.amountMinor, it.currency, it.at, it.key) })
 
@@ -495,6 +502,7 @@ public data class SyncedItemFields(
                     crossedOutBy = remote.crossedOutBy,
                     meal = ServerBounds.stored(remote.meal, ServerBounds.MEAL_LENGTH),
                     mealShopping = ServerBounds.stored(remote.mealShopping, ServerBounds.MEAL_SHOPPING_LENGTH),
+                    cancelBy = ServerBounds.cancelBy(remote.cancelBy),
                 )
             }.withLinkPrice(
                 // Re-bounded, so another writer's value can't look like a local edit (M9e §3.1).

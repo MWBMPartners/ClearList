@@ -3531,3 +3531,85 @@ Only what is named, picked or on screen goes. Notes, booking references, prices,
 ### 17.8 RPCs behind it
 
 `clearlist_assistant_look_up`, `clearlist_assistant_apply` and `clearlist_assistant_undo` run as the caller and are the function's; apps don't call them. `clearlist_ai_feature_status` and `clearlist_assistant_names` are the service role's. No table, column or export section is added: questions, answers and approvals aren't stored. The use record and the consent are in §12's export (`ai_consents`, `ai_spend`).
+
+## 18. The trip hub (ClearList V2; migration `20261228100000`, NOT applied to any database)
+
+Design: `docs/clearlist-v2/ARCHITECTURE.md` A11. Tests: `supabase/tests/trip-hub.test.mjs`. Release order: `supabase/ROLLOUT.md`. No RPC, table or function is added: these are ordinary fields of lists and items, so the List Rules, the export, deletion and realtime cover them. **The migration must be live before a build that offers V2's trips.**
+
+### 18.1 Columns
+
+| Column | Value | Bounds |
+|---|---|---|
+| `list_items.cancel_by` | a booked plan's last moment to cancel: `yyyy-MM-dd[ HH:mm] <zone>[ assumed]`. ` assumed`: the message printed no zone, so one was taken for it; say so | the CHECK's pattern |
+| `grocery_lists.travellers` | how many people go. Not the members | 1 to 99 |
+| `grocery_lists.stay_draft` | the choice of where to stay while it is worked out: JSON text (§18.3) | 1 to 16,000 characters |
+| `grocery_lists.project_budget_minor`, `project_budget_currency` | the trip's budget: §14.1's columns, on the trip's own row | as §14.1; the apps store more than 0 |
+
+The three on `grocery_lists` are read and sent only for a list with `layout = 'itinerary'`, and mean something only on the trip itself (its top list).
+
+**A packing list has no column.** It is a list of type `packing` inside a trip whose own type isn't `packing`. Crossed-out items don't count. A private list outside the trip isn't counted.
+
+### 18.2 Syncing them
+
+As §16.2, with two additions:
+
+- **Full rows of a shared list** carry a key only when it is set; **PATCHes** only when it changed, `null` to clear. `travellers`, `stay_draft` and the budget pair each merge whole.
+- **On the device** null means "never had one"; `""` and, for the numbers, `0` mean "taken away", so that a sole-writer row (first share, backup) can send the `null`. Neither mark is ever sent.
+- **A column that isn't in a row means "keep"**, not "cleared". Realtime leaves a long `stay_draft` out of a row whose other columns changed, and a server without the migration sends none. (iOS `ColumnPresence`, Android `RemoteList.NO_DRAFT`.)
+- A value outside the bounds isn't sent and isn't cut. A `cancel_by` in a zone the phone doesn't know is kept and shown as none.
+- **A released app never erases them.** A server without the migration answers `PGRST204` only to a row that has one.
+
+### 18.3 `stay_draft`, version 1
+
+Sorted keys, no spaces, empty lists left out. Codec: iOS and Android `StayDraft`; shared cases: `StayDraftVectors.json`.
+
+```json
+{"activities":[{"day":"2027-05-02","item":"<item id>","minutes":120,"priority":3}],
+ "bases":[{"address":"…","currency":"EUR","id":"b1","lat6":41900000,"lng6":12500000,"name":"Hotel Roma","price":9000,"zone":"Europe/Rome"}],
+ "dayMinutes":480,"id":"<uuid>","legs":[{"from":"<id>","minutes":25,"to":"<id>"}],"stays":[{"base":"b1","from":"2027-05-01","nights":3}],"v":1}
+```
+
+- `lat6` and `lng6` are millionths of a degree. `price` is what the person typed for a night, in minor units. `legs` are travel times the person typed: **never store an estimate, and show a missing one as unknown.**
+- A higher `v`: show nothing of it and don't write. Anything else that can't be read may be replaced.
+- Everyone on a shared trip can read it. The last editor's wins whole.
+
+### 18.4 What the last confirmation said
+
+`BookingChange` compares three things: the new message, the plan, and what the last message said. The last is **not** in the columns above.
+
+| The booking was | Read it from | On accept |
+|---|---|---|
+| filed from the inbox | the item's `booking` and `sent_at` (§15.1); only the person who filed it has them | `remembers: false` |
+| added another way | `bookingSaidJSON` / `bookingSaidJson`, on this device (iOS: and the person's iCloud). **Never sent to the server** | `remembers: true` |
+
+With neither, a difference may be the person's own edit: the comparison says so, and the app asks.
+
+### 18.5 What the screens call
+
+Only V2 screens, and nothing else writes these fields. Each write is one save, or nothing.
+
+| For | iOS (`ServicesTripHub.swift`) | Android (`TripHubRepository`, `TripHubFacts`, `TripBookings`) |
+|---|---|---|
+| The hub | `TripHub.make(TripHubFacts.input(root, in:, bills:, now:))` | `TripHub.make(facts(rootId).input(now, bills))` |
+| Travellers, budget | `root.tripTravellers`, `root.tripBudget` | `tripTravellers`, `tripBudget`; `setTravellers`, `setBudget` |
+| Packing | `TripHubFacts.packingLists`, `packing`; `TripPacking.addList` | `facts.packingLists`, `packing`; `addPackingList` |
+| A new message | `TripBookingEdits.checkIn(for:)`, `input`, then `BookingPlan.compare`; `accept` or `cancel` | `TripBookings.checkIn`, `input`, then `BookingPlan.compare`; `acceptBooking` or `cancelBooking` |
+| Copying a trip | `TripCopyWriter.preview`, `write` | `copyPreview`, `copy` |
+| Where to stay | `StayDrafts.read`, `trip`, `save`, `accept`; `StayDraft.setup`, `choosing` with `StayPlanner` | `StayDraft.read`, `facts.stayTrip()`, `saveStayDraft`, `acceptStay`; the same rules |
+
+- **A changed booking:** show each change with its old and new value and let the person accept them one by one. Then show `applied`, `kept` (edited since, so left alone) and `cleared`. `unplacedNumber` is a new number with nowhere to go: say it.
+- **A new place** should be looked up and passed as `place`. Without it, iOS keeps only the name, on that device; Android can't hold a place without its position, so it returns `place` in `kept`.
+- **A stay** is two plans, `Check in: …` and `Check out: …`: its end is the check-out plan. A cancellation crosses out both.
+- **A copy:** make one token when the preview opens and keep it while it is open. Show `leftOut`, and point out `namesWithReferences` before Copy is tapped. Photos, costs, people, references, cancel-by dates, travellers and the stay draft stay behind. The copy is always personal.
+- **Accepting where to stay** adds a check-in and a check-out plan per stay, without a price or a reference. Say that nothing has been booked. `leftAlone` are activities that already have a day.
+
+### 18.6 CloudKit
+
+Deploy to Production before a build with V2 on, or iCloud drops them:
+
+| Record type | Fields |
+|---|---|
+| `CD_ListItem` | `CD_cancelByText`, `CD_bookingSaidJSON` (String) |
+| `CD_ClearList` | `CD_stayDraftJSON`, `CD_projectBudgetCurrency` (String); `CD_travellers`, `CD_projectBudgetMinor` (Int64) |
+
+CloudKit also makes a `CD_…_ckAsset` field for a long String when the development schema is initialised; deploy those with them.

@@ -136,6 +136,21 @@ nonisolated struct BookingChangeResult: Codable, Equatable, Sendable {
 
 nonisolated enum BookingChange {
     static let minReference = 5
+    /// The fields a change can name, in the order they are compared.
+    static let fields = ["number", "start", "end", "place", "cost", "cancelBy"]
+
+    /// What `facts` holds for `field`, written as a change's `old` is.
+    static func value(_ field: String, of facts: BookingFacts) -> String? {
+        switch field {
+        case "number": facts.number
+        case "start": start(facts).text
+        case "end": end(facts).text
+        case "place": facts.place
+        case "cost": cost(facts)
+        case "cancelBy": CancelBy(facts.cancelBy)?.text
+        default: nil
+        }
+    }
 
     static func compare(_ input: BookingChangeInput) -> BookingChangeResult {
         let old = input.existing, new = input.captured
@@ -243,6 +258,10 @@ nonisolated enum BookingChange {
         Moment(date: filled(f.endDate), time: filled(f.endTime), zone: filled(f.endZone))
     }
 
+    private static func cost(_ f: BookingFacts) -> String? {
+        f.costMinor.map { minor in f.currency.flatMap { $0.isEmpty ? nil : "\(minor) \($0)" } ?? "\(minor)" }
+    }
+
     private static func differences(_ old: BookingFacts, _ new: BookingFacts, _ said: BookingFacts?) -> [BookingFieldChange] {
         var changes: [BookingFieldChange] = []
         func add(_ field: String, _ was: String?, _ now: String, asSaid: Bool?) {
@@ -255,13 +274,10 @@ nonisolated enum BookingChange {
         }
         /// A new cost needs its currency. An amount filed without one is still a value, not a blank to fill, unless it
         /// is the same amount now naming its currency.
-        func cost() {
-            func read(_ f: BookingFacts) -> String? {
-                f.costMinor.map { minor in f.currency.flatMap { $0.isEmpty ? nil : "\(minor) \($0)" } ?? "\(minor)" }
-            }
-            guard let minor = new.costMinor, new.currency?.isEmpty == false, let value = read(new), value != read(old) else { return }
-            let was = old.currency?.isEmpty != false && old.costMinor == minor ? nil : read(old)
-            add("cost", was, value, asSaid: said.flatMap(read).map { $0 == read(old) })
+        func money() {
+            guard let minor = new.costMinor, new.currency?.isEmpty == false, let value = Self.cost(new), value != Self.cost(old) else { return }
+            let was = old.currency?.isEmpty != false && old.costMinor == minor ? nil : Self.cost(old)
+            add("cost", was, value, asSaid: said.flatMap(Self.cost).map { $0 == Self.cost(old) })
         }
         func moment(_ field: String, _ read: (BookingFacts) -> Moment) {
             let was = read(old), printed = read(new)
@@ -276,7 +292,7 @@ nonisolated enum BookingChange {
         moment("start", start)
         moment("end", end)
         text("place", { $0.place }, key)
-        cost()
+        money()
         text("cancelBy", { CancelBy($0.cancelBy)?.text }, { $0 })
         return changes
     }

@@ -62,7 +62,7 @@ public data class CancelBy private constructor(
             return CancelBy(parts[0], parts[1].takeIf { parts.size == 3 }, zone)
         }
 
-        private fun minute(time: String): Int? =
+        internal fun minute(time: String): Int? =
             TIME.matchEntire(time)?.destructured?.let { (hour, minute) -> hour.toInt() * 60 + minute.toInt() }
 
         private fun daysBetween(
@@ -134,6 +134,24 @@ public data class BookingChangeResult(
 public object BookingChange {
     public const val MIN_REFERENCE: Int = 5
 
+    /** The fields a change can name, in the order they are compared. */
+    internal val FIELDS = listOf("number", "start", "end", "place", "cost", "cancelBy")
+
+    /** What [facts] holds for [field], written as a change's `old` is. */
+    internal fun value(
+        field: String,
+        facts: BookingFacts,
+    ): String? =
+        when (field) {
+            "number" -> facts.number
+            "start" -> start(facts).text
+            "end" -> end(facts).text
+            "place" -> facts.place
+            "cost" -> cost(facts)
+            "cancelBy" -> CancelBy.parse(facts.cancelBy)?.text
+            else -> null
+        }
+
     public fun compare(input: BookingChangeInput): BookingChangeResult {
         val old = input.existing
         val new = input.captured
@@ -169,7 +187,7 @@ public object BookingChange {
      * Letters and digits, upper case: "wt-71204" and "WT 71204" read the same. A letter keeps its marks, which tell
      * "का" from "कि".
      */
-    private fun key(text: String?): String? =
+    internal fun key(text: String?): String? =
         WORDS
             .findAll(Normalizer.normalize(text.orEmpty().uppercase(), Normalizer.Form.NFC))
             .joinToString("") { it.value }
@@ -227,6 +245,13 @@ public object BookingChange {
         fun reads(other: Moment) = date == other.date && time == other.time && (zone == null || other.zone == null || zone == other.zone)
     }
 
+    private fun start(f: BookingFacts) = Moment(filled(f.startDate), filled(f.startTime), filled(f.startZone))
+
+    private fun end(f: BookingFacts) = Moment(filled(f.endDate), filled(f.endTime), filled(f.endZone))
+
+    private fun cost(f: BookingFacts): String? =
+        f.costMinor?.let { minor -> f.currency?.takeIf { it.isNotEmpty() }?.let { "$minor $it" } ?: "$minor" }
+
     private fun differences(
         old: BookingFacts,
         new: BookingFacts,
@@ -261,14 +286,12 @@ public object BookingChange {
 
         // A new cost needs its currency. An amount filed without one is still a value, not a blank to fill, unless it
         // is the same amount now naming its currency.
-        fun cost() {
-            fun read(f: BookingFacts): String? =
-                f.costMinor?.let { minor -> f.currency?.takeIf { it.isNotEmpty() }?.let { "$minor $it" } ?: "$minor" }
+        fun money() {
             val minor = new.costMinor
-            val value = read(new)
-            if (minor == null || new.currency.isNullOrEmpty() || value == null || value == read(old)) return
-            val was = if (old.currency.isNullOrEmpty() && old.costMinor == minor) null else read(old)
-            add("cost", was, value, said?.let(::read)?.let { it == read(old) })
+            val value = cost(new)
+            if (minor == null || new.currency.isNullOrEmpty() || value == null || value == cost(old)) return
+            val was = if (old.currency.isNullOrEmpty() && old.costMinor == minor) null else cost(old)
+            add("cost", was, value, said?.let(::cost)?.let { it == cost(old) })
         }
 
         fun moment(
@@ -286,10 +309,10 @@ public object BookingChange {
             add(field, was.text, value, before?.reads(was))
         }
         text("number", { it.number }, ::key)
-        moment("start") { Moment(filled(it.startDate), filled(it.startTime), filled(it.startZone)) }
-        moment("end") { Moment(filled(it.endDate), filled(it.endTime), filled(it.endZone)) }
+        moment("start", ::start)
+        moment("end", ::end)
         text("place", { it.place }, ::key)
-        cost()
+        money()
         text("cancelBy", { CancelBy.parse(it.cancelBy)?.text }, { it })
         return changes
     }

@@ -105,6 +105,12 @@ public data class ClearListEntity(
     val projectBudgetCurrency: String? = null,
     /** [LocalProjectLink]s as JSON (ids only, no names); read and written with [ProjectLinkCodec]. */
     val projectLinks: String? = null,
+    /**
+     * The trip hub (iOS `travellers`, `stayDraftJSON`; ClearList V2 A11); version 13 (`ClearlistMigrations.MIGRATION_12_13`).
+     * A trip's budget is the two columns above. Null for every other list.
+     */
+    val travellers: Int? = null,
+    val stayDraftJSON: String? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     val isSharedRemotely: Boolean = false,
@@ -231,6 +237,9 @@ public data class ListItemEntity(
     /** V2's meals (iOS `ListItem.mealJSON`, `mealShoppingJSON`); version 11 (`ClearlistMigrations.MIGRATION_10_11`). */
     val mealJSON: String? = null,
     val mealShoppingJSON: String? = null,
+    /** A booking's cancel-by date and what its confirmation said (iOS the same names); version 13. */
+    val cancelByText: String? = null,
+    val bookingSaidJSON: String? = null,
     /**
      * A plan's fields (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:61-89); version 5
      * (`ClearlistMigrations.MIGRATION_4_5`). The place is six flat columns, as the list's (M4 §1.3).
@@ -319,6 +328,8 @@ public fun ClearListEntity.toDomain(): ClearList =
         projectBudgetMinor = projectBudgetMinor,
         projectBudgetCurrency = projectBudgetCurrency,
         projectLinks = ProjectLinkCodec.decode(projectLinks),
+        travellers = travellers,
+        stayDraftJson = stayDraftJSON,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -388,6 +399,8 @@ public fun ClearList.toEntity(): ClearListEntity =
         projectBudgetMinor = projectBudgetMinor,
         projectBudgetCurrency = projectBudgetCurrency,
         projectLinks = ProjectLinkCodec.encode(projectLinks),
+        travellers = travellers,
+        stayDraftJSON = stayDraftJson,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -441,6 +454,8 @@ public fun ListItemEntity.toDomain(): ListItem =
         linkPrice = LinkPriceBaseline.bounded(linkPriceMinor, linkPriceCurrency, linkPriceAt, linkPriceKey),
         mealJson = mealJSON,
         mealShoppingJson = mealShoppingJSON,
+        cancelByText = cancelByText,
+        bookingSaidJson = bookingSaidJSON,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,
@@ -505,6 +520,8 @@ public fun ListItem.toEntity(
         linkPriceKey = price?.key,
         mealJSON = mealJson,
         mealShoppingJSON = mealShoppingJson,
+        cancelByText = cancelByText,
+        bookingSaidJSON = bookingSaidJson,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,

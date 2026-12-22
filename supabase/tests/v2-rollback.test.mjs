@@ -1,10 +1,10 @@
-// Undoing the two V2 migrations (supabase/ROLLOUT.md, "Undoing the two V2 migrations"): the SQL blocks are read from that
+// Undoing the V2 migrations (supabase/ROLLOUT.md, "Undoing the V2 migrations"): the SQL blocks are read from that
 // file and run as written.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { AI_GATEWAY_VERSION } from "./inbox-fixture.mjs";
-import { J, O, P, PROJECTS, projectsFixture } from "./projects-fixture.mjs";
+import { A, a1, J, O, P, PROJECTS, projectsFixture, R } from "./projects-fixture.mjs";
 import { patch, sqlForPglite } from "./schema-fixture.mjs";
 
 const rollout = await readFile(new URL("../ROLLOUT.md", import.meta.url), "utf8");
@@ -13,6 +13,8 @@ const block = name => {
   assert.equal(found.length, 1, name);
   return found[0];
 };
+const TRIP_HUB = "20261228100000";
+// Recipes and meals, and cooking, need the projects file.
 const MEALS = "20261226100000", COOKING = "20261226110000";
 const COLUMNS = "('project_type','project_budget_minor','project_budget_currency')";
 /** Every function with its text and grants, table, column, constraint, index, trigger and policy in public; [without] the columns an undo leaves. */
@@ -90,6 +92,37 @@ test("an undo out of order, or with something to lose, stops and changes nothing
     assert.ok((await f.link(O, J, "other", { list: P })).ok);
     await refuses(f, "undo: projects", /Projects are in use/);
     assert.equal((await f.stored(J)).length, 1);
+  } finally { await f.db.close(); }
+});
+
+test("the trip hub's undo gives the scrub back, alone or with the others applied, and stops once a trip uses it", async () => {
+  const f = await projectsFixture({ skip: [TRIP_HUB] });
+  try {
+    const scrub = async () => (await f.db.query("SELECT pg_get_functiondef(oid) AS d, proacl::text AS a FROM pg_proc WHERE proname='clearlist_scrub_items'")).rows;
+    const before = await scrub(), others = await shape(f.db);
+    await refuses(f, "undo: trip hub", /relation .* does not exist|No saved functions/);
+    await f.db.exec(block("save: trip hub"));
+    await apply(f, TRIP_HUB);
+    await assert.rejects(f.db.exec(block("save: trip hub")), /duplicate key/);
+    const applied = await shape(f.db);
+    assert.match((await scrub())[0].d, /cancel_by = NULL/);
+    for (const [use, clear] of [[`UPDATE list_items SET cancel_by='2027-05-01 UTC' WHERE id='${a1}'`, `UPDATE list_items SET cancel_by=NULL WHERE id='${a1}'`],
+      [`UPDATE grocery_lists SET travellers=2 WHERE id='${R}'`, `UPDATE grocery_lists SET travellers=NULL WHERE id='${R}'`],
+      [`UPDATE grocery_lists SET stay_draft='{}' WHERE id='${A}'`, `UPDATE grocery_lists SET stay_draft=NULL WHERE id='${A}'`]]) {
+      await f.db.exec(use);
+      await refuses(f, "undo: trip hub", /The trip hub is in use/);
+      assert.deepEqual(await shape(f.db), applied);
+      await f.db.exec(clear);
+    }
+    await f.db.exec(block("undo: trip hub"));
+    assert.deepEqual(await scrub(), before);
+    const left = new Set(others.map(x => x.k + x.v));
+    assert.deepEqual((await shape(f.db)).map(x => x.k + x.v).filter(v => !left.has(v)).map(v => v.split(" ")[0]).sort(),
+      ["cgrocery_lists.stay_draft", "cgrocery_lists.travellers", "clist_items.cancel_by", "kgrocery_lists", "kgrocery_lists", "klist_items"]);
+    await refuses(f, "undo: trip hub", /No saved functions/);
+    await f.db.exec(block("save: trip hub"));
+    await apply(f, TRIP_HUB);
+    assert.deepEqual(await shape(f.db), applied);
   } finally { await f.db.close(); }
 });
 

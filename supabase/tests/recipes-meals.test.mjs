@@ -301,7 +301,8 @@ test("account deletion and export: the recipes, documents and shares go with the
 });
 
 test("upgrade: today's rows are untouched, a second run changes nothing, and the result is the schema built from nothing", async () => {
-  const f = await mealsFixture({ skip: [MEALS, COOKING] });
+  // Later files are left out on both sides: they are applied after these two, never before.
+  const LATER = ["20261228100000"], f = await mealsFixture({ skip: [MEALS, COOKING, ...LATER] });
   try {
     await f.link(O, J, "menu", { recipe: RO });
     await f.link(GE, J, "shopping", { list: A });
@@ -325,7 +326,7 @@ test("upgrade: today's rows are untouched, a second run changes nothing, and the
       UNION ALL SELECT 'j', jobname || schedule || command FROM cron.job
       UNION ALL SELECT 'f', proname || ' ' || md5(pg_get_functiondef(oid)) || ' ' || COALESCE(proacl::text,'') FROM pg_proc
         WHERE proname IN ('clearlist_account_export','clearlist_scrub_items','clearlist_project_links') OR proname ~ '(recipe|cook)' ORDER BY 1, 2`)).rows;
-    const fresh = await baseDb();
+    const fresh = await baseDb({ skip: LATER });
     try { assert.deepEqual(await shape(f.db), await shape(fresh.db)); } finally { await fresh.db.close(); }
   } finally { await f.db.close(); }
 });

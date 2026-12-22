@@ -72,7 +72,7 @@ Migration `20261225100000_inbox_destinations.sql`. How to apply, check and undo 
 ## Rollback
 Turning `clearlist.v2.shell` off restores V1's tabs at once. Phase 1 stores only preferences, so there is no data to roll back.
 
-Turning `purpose:assistant` off stops new assistant calls at once. The inbox carries on. To undo the inbox's move behind the boundary, redeploy the previous `inbox-worker`; it needs no database change, and the migration can stay. To undo the two migrations as well, follow `supabase/ROLLOUT.md`, "Undoing the two V2 migrations". Its first steps run before the migrations are applied.
+Turning `purpose:assistant` off stops new assistant calls at once. The inbox carries on. To undo the inbox's move behind the boundary, redeploy the previous `inbox-worker`; it needs no database change, and the migration can stay. To undo the two migrations as well, follow `supabase/ROLLOUT.md`, "Undoing the V2 migrations". Its first steps run before the migrations are applied.
 
 Turning `destinations` off stops new choices at once. Items already chosen can still be finished, so leave its migration in place.
 

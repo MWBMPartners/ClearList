@@ -80,17 +80,8 @@ enum HomeFactsCollector {
             guard let first = days.first, let last = days.last else { return nil }
             var fact = HomeTripFact(id: root.id.uuidString.lowercased(), name: root.name, emoji: root.emoji, accentColorHex: root.accentColorHex,
                                     startDay: first, endDay: last, zoneID: TripTree.zone(of: root, in: all).identifier)
-            for stop in TripTree.tree(rootID: root.id, in: all) {
-                let today = TripTime.localDate(now, zone: TripTree.zone(of: stop, in: all))
-                for day in TripTree.days(of: stop, in: all) where day >= today {
-                    let plans = TripPlanEdits.plans(of: stop, on: day).filter { !$0.isChecked }
-                    let names = Dictionary(plans.map { ($0.id.uuidString, $0.name) }, uniquingKeysWith: { first, _ in first })
-                    for (id, other) in TripDayRows.overlapping(plans.map(TripPlanEdits.rowPlan)) {
-                        fact.clashes.append(.init(stopID: stop.id.uuidString.lowercased(), day: day, planID: id.lowercased(),
-                                                  planName: names[id] ?? "", otherName: other))
-                    }
-                }
-            }
+            fact.clashes = TripHubFacts.clashes(root, in: all, now: now)
+            fact.unpacked = TripHubFacts.packing(root, in: all)?.left ?? 0
             return fact
         }
     }

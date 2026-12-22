@@ -97,6 +97,8 @@ object Fixtures {
             dueDate = Instant.EPOCH,
             mealJson = "{}",
             mealShoppingJson = "",
+            cancelByText = "2027-03-01 18:00 Europe/Lisbon assumed",
+            bookingSaidJson = "{}",
             sortOrder = -3,
             createdAt = T0.plusNanos(7),
             extensionToggleSequences = mapOf("watch-1" to Long.MAX_VALUE, "widget" to 3L),

@@ -43,6 +43,7 @@ Android database versions: 11 meals and 12 projects (merged), 13 trip hub. The f
 | (read only) | Security review of the projects and AI gateway backend | Done 22 Dec: nothing critical or high; one medium and five low. Four fixed on `v2/gateway`, merged (full suite there 2,097 of 2,097), with a real deadlock between linking and deleting a target. Two being fixed on `v2/ask-server`: work done before the size and consent checks, and approvals usable twice |
 | `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
+| `v2/trip-hub` | P7-1 to P7-4 storage, sync and writers (A11) | On its branch. With projects merged in: 94 affected backend, 505 Android and 107 iPhone tests pass. Room 12 to 13. Migration `20261228100000` not applied anywhere. No screens yet; what they call is `API_CONTRACT.md` §18.5 |
 
 ## Phase 1
 | ID | iOS | Android | Evidence |
@@ -71,4 +72,4 @@ Phases 2 to 8: servers and rules under way (the table above). Screens: see the t
 Started 22 Dec 01:45. Phase 1 finished on iOS at 04:57. Estimate then: 14 to 22 more hours to staging-ready, so between the evening of 22 Dec and the early hours of 23 Dec, not counting anything in BLOCKERS.md. Only one iOS build or test runs at a time on this Mac, and that decides the pace.
 
 ## To do in Phase 7
-- "Pack for …" cards never show on Home, on either platform: `HomeTripFact.unpacked` is never set, because nothing says which list is a trip's packing list. Set it on both when the trip hub gets its packing list.
+- "Pack for …" cards now have their count on both platforms (`v2/trip-hub`), from packing lists inside the trip. Trips have no button yet to add one: the trip hub's screen calls `TripPacking.addList` / `addPackingList`.

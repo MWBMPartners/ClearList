@@ -62,6 +62,8 @@ public data class RemoteListItem(
     /** A planned meal, and what a meal plan put on the item: servers before 20261226100000 send neither. */
     val meal: String? = null,
     @SerialName("meal_shopping") val mealShopping: String? = null,
+    /** A booking's cancel-by date (servers before 20261228100000 don't send it). */
+    @SerialName("cancel_by") val cancelBy: String? = null,
     // Item rules and history (docs/groups/DESIGN.md §4): servers before 20261219100100 send none of them. `user_id` is the
     // author (D20), `checked_by_id` the server-stamped ticker (D25), `tick_pending_*` an unconfirmed tick (D33), and
     // `removed_*` stamp a removal (D19), the 30-day history.

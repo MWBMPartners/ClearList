@@ -59,6 +59,16 @@ public data class ListItem(
     val mealJson: String? = null,
     val mealShoppingJson: String? = null,
     /**
+     * ClearList V2 (`list_items.cancel_by`, 20261228100000): a booked plan's last moment to cancel, as `StoredCancelBy.text`.
+     * Read through `cancelBy`; null and "" as [mealJson] (iOS `ListItem.cancelByText`).
+     */
+    val cancelByText: String? = null,
+    /**
+     * What the booking's last confirmation said (`BookingSaid.text`), when it wasn't filed from the inbox, which keeps its
+     * own. On this device only: never sent to the server, so nobody else on the trip has it (iOS `bookingSaidJSON`).
+     */
+    val bookingSaidJson: String? = null,
+    /**
      * When the plan starts: an instant, shown in its stop's zone (`list_items.start_at`). This and the fields below are a
      * plan's (holiday plan M5; iOS ModelsListItem.swift:61-89; design §1.2): null on every plain list's items.
      */

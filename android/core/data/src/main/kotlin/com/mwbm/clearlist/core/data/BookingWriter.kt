@@ -114,7 +114,7 @@ public class BookingWriter(
                 var all = existing
                 val made = ArrayList<ListItem>()
                 for (draft in drafts) {
-                    val item = item(draft, all) ?: continue
+                    val item = importedPlan(draft, all, clock()) ?: continue
                     all = all + item
                     made += item
                     item.dayDate?.let { all = TripPlanEdits.normalize(all, it) }
@@ -132,36 +132,6 @@ public class BookingWriter(
         return written.size
     }
 
-    private fun item(
-        draft: BookingDraft,
-        existing: List<ListItem>,
-    ): ListItem? {
-        val name = SwiftText.trimmed(ServerBounds.text(SwiftText.trimmed(draft.name), ServerBounds.NAME_LENGTH))
-        if (name.isEmpty()) return null
-        val day = ServerBounds.dayDate(draft.dayDate)
-        val times = ServerBounds.planTimes(draft.start, draft.end, null)
-        val cost = ServerBounds.cost(draft.costMinor, draft.currency)
-        val notes =
-            draft.notes?.let { ServerBounds.text(it, ServerBounds.NOTES_LENGTH) }?.takeIf { SwiftText.trimmed(it).isNotEmpty() }
-        var order = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
-        if (day != null) order = (existing.filter { it.dayDate == day }.maxOfOrNull { it.sortOrder } ?: -1) + 1
-        return ListItem(
-            name = name,
-            emoji = "",
-            sortOrder = order,
-            dayDate = day,
-            startAt = times.first?.let(Instant::ofEpochSecond),
-            endAt = times.second?.let(Instant::ofEpochSecond),
-            place = ServerBounds.place(draft.place),
-            bookingRef = ServerBounds.bookingRef(draft.bookingRef),
-            costMinor = cost?.first,
-            currency = cost?.second,
-            notes = notes,
-            travelModeToNext = draft.travelModeToNext,
-            createdAt = clock(),
-        )
-    }
-
     /** A new trip, as the New List sheet's Trip kind makes it (M5 §6.2; iOS `TripTreeEdits.newTrip`): the itinerary layout. */
     private fun newTrip(name: String): ClearList {
         val kind = ListKind.all.first { it.id == "trip" }
@@ -176,4 +146,38 @@ public class BookingWriter(
             updatedAt = now,
         )
     }
+}
+
+/** [draft] as a plan of a stop that holds [existing]: null for a blank name. Its place in the day's order is the last. */
+internal fun importedPlan(
+    draft: BookingDraft,
+    existing: List<ListItem>,
+    now: Instant,
+    id: UUID = UUID.randomUUID(),
+): ListItem? {
+    val name = SwiftText.trimmed(ServerBounds.text(SwiftText.trimmed(draft.name), ServerBounds.NAME_LENGTH))
+    if (name.isEmpty()) return null
+    val day = ServerBounds.dayDate(draft.dayDate)
+    val times = ServerBounds.planTimes(draft.start, draft.end, null)
+    val cost = ServerBounds.cost(draft.costMinor, draft.currency)
+    val notes =
+        draft.notes?.let { ServerBounds.text(it, ServerBounds.NOTES_LENGTH) }?.takeIf { SwiftText.trimmed(it).isNotEmpty() }
+    var order = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+    if (day != null) order = (existing.filter { it.dayDate == day }.maxOfOrNull { it.sortOrder } ?: -1) + 1
+    return ListItem(
+        id = id,
+        name = name,
+        emoji = "",
+        sortOrder = order,
+        dayDate = day,
+        startAt = times.first?.let(Instant::ofEpochSecond),
+        endAt = times.second?.let(Instant::ofEpochSecond),
+        place = ServerBounds.place(draft.place),
+        bookingRef = ServerBounds.bookingRef(draft.bookingRef),
+        costMinor = cost?.first,
+        currency = cost?.second,
+        notes = notes,
+        travelModeToNext = draft.travelModeToNext,
+        createdAt = now,
+    )
 }
