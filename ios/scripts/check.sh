@@ -59,6 +59,9 @@ run_check() {
 # The widget logic on macOS, with no simulator (docs/widgets/DESIGN.md W43): every case in ClearlistTests/WidgetVectors.json.
 run_check widget-logic bash "$ios_root/scripts/check-widgets.sh"
 
+# V2's Home feed on macOS (docs/clearlist-v2/ARCHITECTURE.md A3): every case in ClearlistTests/HomeFeedVectors.json.
+run_check home-feed-logic bash "$ios_root/scripts/check-homefeed.sh"
+
 # Every widget and Live Activity #Preview, and the in-app gallery, compile; no simulator is booted.
 run_check widget-debug-build xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
@@ -92,6 +95,7 @@ run_check ios-tests xcodebuild \
     -only-testing:ClearlistUITests/MembershipUITests \
     -only-testing:ClearlistUITests/InboxUITests \
     -only-testing:ClearlistUITests/WidgetGalleryUITests \
+    -only-testing:ClearlistUITests/V2ShellUITests \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownShowsInEveryStyleAndAtLargeText \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testFlipClockCountdownInDarkModeAndRightToLeft \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testEveryStyleRunsTheCoreListFlow \
