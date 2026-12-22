@@ -117,7 +117,8 @@ nonisolated struct RecipeTextDraft: Codable, Equatable, Sendable {
             let heading = line.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ":# "))
             if ingredientHeadings.contains(heading) { section = .ingredients; continue }
             if stepHeadings.contains(heading) { section = .steps; continue }
-            if let servings = servingsLine(line) { draft.servings = servings; continue }
+            // A servings line is never an ingredient or a step, even when its number isn't one ("Serves 4-6").
+            if isServings(line) { draft.servings = RecipeReading.servings([String(line.drop { !$0.isNumber })]); continue }
             for bullet in bullets where line.hasPrefix(bullet) { line.removeFirst(bullet.count) }
             if draft.title.isEmpty, section == .unknown {
                 draft.title = RecipeDocument.prefix(line.trimmingCharacters(in: CharacterSet(charactersIn: "# ")), RecipeDocument.maxTitle)
@@ -139,10 +140,9 @@ nonisolated struct RecipeTextDraft: Codable, Equatable, Sendable {
     }
 
     /// "Serves 4", "Servings: 4".
-    private static func servingsLine(_ line: String) -> Int? {
+    private static func isServings(_ line: String) -> Bool {
         let lower = line.lowercased()
-        guard line.count <= 30, ["serves", "servings", "makes"].contains(where: lower.hasPrefix) else { return nil }
-        return RecipeReading.servings([String(line.drop { !$0.isNumber })])
+        return line.count <= 30 && ["serves", "servings", "makes"].contains(where: lower.hasPrefix) && line.contains(where: \.isNumber)
     }
 
     /// "2. Stir" → "Stir". Nil when the line isn't numbered.
