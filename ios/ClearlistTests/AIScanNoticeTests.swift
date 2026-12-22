@@ -115,7 +115,7 @@ struct AIScanNoticeTests {
         #expect(AIScanNotice.cancelButton == "Cancel")
     }
 
-    @Test func deletingAccountAClearsOnlyThatAccountsConsent() {
+    @MainActor @Test func deletingAccountAClearsOnlyThatAccountsConsent() {
         let d = defaults()
         AIScanNotice.accept(accountID: "a", defaults: d)
         AIScanNotice.accept(accountID: "b", defaults: d)
