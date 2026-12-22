@@ -382,7 +382,7 @@ class IosSettingsSourcesTest {
         swift("ViewsTravelGap.swift", "static let key = \"clearlist.trip.defaultTravelMode\"")
         swift("ViewsTravelGap.swift", "TravelMode.effective(UserDefaults.standard.string(forKey: key), fallback: .walk)")
         swift("ViewsSettingsView.swift", "@AppStorage(TravelDefaults.key) private var defaultTravelMode = TravelMode.walk.rawValue")
-        swift("UtilitiesTravel.swift", "case walk, drive, transit")
+        swift("UtilitiesTravelPoint.swift", "case walk, drive, transit")
         assertEquals("walk", AppSetting.DEFAULT_TRAVEL_MODE.default.raw)
         assertEquals(TravelMode.DRIVE, AppSetting.DEFAULT_TRAVEL_MODE.decode("drive"))
         assertEquals(TravelMode.WALK, AppSetting.DEFAULT_TRAVEL_MODE.decode("hover"))

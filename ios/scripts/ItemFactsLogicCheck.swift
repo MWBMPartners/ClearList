@@ -18,6 +18,8 @@ struct ItemFactsLogicCheck {
             ("ItemFactsVectors", ItemFactsAnswer.answer),
             ("ItemDatesVectors", ItemDatesAnswer.answer),
             ("ListPurposeVectors", ListPurposeAnswer.answer),
+            ("PlaceMatchVectors", PlaceMatchAnswer.answer),
+            ("ItemDetailsVectors", ItemDetailsAnswer.answer),
         ] {
             let data = try Data(contentsOf: URL(fileURLWithPath: "\(folder)/\(file).json"))
             let cases = (try JSONSerialization.jsonObject(with: data) as! [String: Any])["cases"] as! [[String: Any]]

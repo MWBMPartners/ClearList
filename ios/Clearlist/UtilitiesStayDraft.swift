@@ -305,7 +305,7 @@ nonisolated extension StayDraft {
         return points.flatMap { from in
             points.filter { $0.id != from.id }.map { to in
                 StayLeg(from: from.id, to: to.id,
-                        minutes: StayPlanner.estimatedMinutes(meters: BookingPlans.meters(from.at, to.at), mode: mode), kind: "estimated")
+                        minutes: StayPlanner.estimatedMinutes(meters: TravelEstimate.distance(from: from.at, to: to.at), mode: mode), kind: "estimated")
             }
         }
     }

@@ -17,28 +17,7 @@
 
 import Foundation
 
-// MARK: - Modes and points
-
-/// How to get to the next plan. Stored on the earlier plan as `travelModeToNext` (`walk`, `drive`, `transit`);
-/// anything else reads as the default.
-nonisolated enum TravelMode: String, CaseIterable, Sendable {
-    case walk, drive, transit
-
-    /// The stored word for "the trip continues somewhere else: no travel gap after this plan" (a flight's
-    /// departure, M9b). It isn't a mode: `effective` reads it as `fallback`, and no request is made for it.
-    static let noGap = "none"
-
-    /// The mode a plan's stored word means, else `fallback`.
-    static func effective(_ stored: String?, fallback: TravelMode) -> TravelMode {
-        stored.flatMap(TravelMode.init(rawValue:)) ?? fallback
-    }
-}
-
-/// A place's coordinates.
-nonisolated struct TravelPoint: Equatable, Hashable, Sendable {
-    var lat: Double
-    var lng: Double
-}
+// MARK: - Plans
 
 /// A plan reduced to what the gap rules read. Times are whole seconds since 1970; `end` is the plan's end
 /// (end, else start + duration, else start).

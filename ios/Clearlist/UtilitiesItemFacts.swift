@@ -9,7 +9,8 @@
 //  How to call it:
 //    ItemFacts.read(item.facts)            what is stored; show `.newer` as "Details from a newer version", never write it
 //    facts.setField(…), setDate(…), …      what the person did: the new value, marked `you`; nil when it can't be kept
-//    facts.merge(reading)                  a new reading of the same thing. Offer its `changes`; don't apply them unseen
+//    facts.merge(reading, choosing:)       a new reading of the same thing. Offer it with `ItemDetailsLayout.offer`, then merge the
+//                                          parts the person chose; don't apply it unseen
 //    facts.shown(field), facts.when(…)     which kind and which parts to show. The words and formats are the view's
 //    facts.searchText, facts.matches(…)    search; facts.sortKey(…), facts.fits(filter) for sorting and filtering
 //    facts.sharedCopy(keep:)               for a shared list: only the parts the person kept (`shareableParts`)
@@ -513,6 +514,8 @@ nonisolated struct ItemFacts: Equatable, Sendable {
         var part: String
         /// added, replaced, kept (the item's own value stands: the person set it, or it is better known) or leftOut (no room).
         var what: String
+        /// The part's name in the reading.
+        var from: String
     }
 
     nonisolated struct Merge: Equatable, Sendable {
@@ -523,28 +526,30 @@ nonisolated struct ItemFacts: Equatable, Sendable {
     /// The item with what `reading` adds. A value the person set is never replaced, nor one by a weaker one. One value takes
     /// another's place only when it is plain which: the same label or role, once on each side. A date inside a range the item
     /// has (one evening of a run) is added beside it. What the item is, its summary and its concepts are only filled in.
-    func merge(_ reading: ItemFacts) -> Merge {
+    /// With `choosing`, only those of the reading's parts are taken, each in place of the item's own value if there is one: the
+    /// person chose them (`ItemDetailsLayout.offer`).
+    func merge(_ reading: ItemFacts, choosing: Set<String>? = nil) -> Merge {
         var out = self
         var changes: [Change] = []
         func fill<V>(_ part: String, _ mine: inout V?, _ theirs: V?) {
-            guard mine == nil, let theirs else { return }
+            guard mine == nil, let theirs, choosing?.contains(part) ?? true else { return }
             mine = theirs
-            changes.append(Change(part: part, what: "added"))
+            changes.append(Change(part: part, what: "added", from: part))
         }
         fill("type", &out.type, reading.type)
         fill("look", &out.look, reading.look)
         fill("summary", &out.summary, reading.summary)
-        if out.concepts.isEmpty && !reading.concepts.isEmpty {
+        if out.concepts.isEmpty && !reading.concepts.isEmpty && choosing?.contains("concepts") ?? true {
             out.concepts = reading.concepts
-            changes.append(Change(part: "concepts", what: "added"))
+            changes.append(Change(part: "concepts", what: "added", from: "concepts"))
         }
         if let theirs = reading.status {
             let new = StatusFact(value: theirs.value, basis: Self.asRead(theirs.basis), extra: theirs.extra)
             if let mine = out.status {
                 if mine.value != new.value {
-                    let wins = Self.wins(new.basis, over: mine.basis)
-                    if wins { out.status = new }
-                    changes.append(Change(part: "status", what: wins ? "replaced" : "kept"))
+                    let wins = choosing?.contains("status") ?? Self.wins(new.basis, over: mine.basis)
+                    if wins { out.status = StatusFact(value: new.value, basis: mine.basis == .you ? .you : new.basis, extra: new.extra) }
+                    changes.append(Change(part: "status", what: wins ? "replaced" : "kept", from: "status"))
                 } else if Self.wins(new.basis, over: mine.basis) {
                     out.status?.basis = new.basis
                 }
@@ -552,14 +557,14 @@ nonisolated struct ItemFacts: Equatable, Sendable {
                 fill("status", &out.status, new)
             }
         }
-        mergeRows(&out.fields, reading.fields, &changes)
-        mergeRows(&out.dates, reading.dates, &changes)
-        mergeRows(&out.places, reading.places, &changes)
-        mergeRows(&out.links, reading.links, &changes)
+        mergeRows(&out.fields, reading.fields, choosing, &changes)
+        mergeRows(&out.dates, reading.dates, choosing, &changes)
+        mergeRows(&out.places, reading.places, choosing, &changes)
+        mergeRows(&out.links, reading.links, choosing, &changes)
         if out.source == nil { out.source = reading.source }
         for (key, value) in reading.extra.sorted where out.extra[key] == nil { out.extra[key] = value }
         // Too much for one item: it stays as it was.
-        guard out.stored != nil else { return Merge(facts: self, changes: [Change(part: "all", what: "leftOut")]) }
+        guard out.stored != nil else { return Merge(facts: self, changes: [Change(part: "all", what: "leftOut", from: "all")]) }
         return Merge(facts: out, changes: changes)
     }
 
@@ -570,7 +575,7 @@ nonisolated struct ItemFacts: Equatable, Sendable {
         old != .you && (new ?? .guessed).strength >= (old ?? .guessed).strength
     }
 
-    private func mergeRows<T: FactRow>(_ mine: inout [T], _ theirs: [T], _ changes: inout [Change]) {
+    private func mergeRows<T: FactRow>(_ mine: inout [T], _ theirs: [T], _ choosing: Set<String>?, _ changes: inout [Change]) {
         let limit = T.limit - (unread[T.list]?.count ?? 0)
         let theirs = theirs.map(\.asReading)
         let count = mine.count
@@ -586,24 +591,30 @@ nonisolated struct ItemFacts: Equatable, Sendable {
             if mine[same].basis != row.basis && Self.wins(row.basis, over: mine[same].basis) { mine[same].basis = row.basis }
         }
         for row in waiting {
+            let from = "\(T.list):\(row.id)"
+            let chosen = choosing?.contains(from)
             let rivals = waiting.filter { $0.group == row.group }.count
             let olds = free.filter { mine[$0].group == row.group }
             if rivals == 1, olds.count == 1, let old = olds.first, row.group != nil, !row.isInside(mine[old]) {
                 free.remove(old)
-                let id = mine[old].id
-                let replaces = Self.wins(row.basis, over: mine[old].basis)
+                let (id, basis) = (mine[old].id, mine[old].basis)
+                let replaces = chosen ?? Self.wins(row.basis, over: basis)
                 if replaces {
                     mine[old] = row
                     mine[old].id = id
+                    // What the person set, they changed: it is still theirs.
+                    if basis == .you { mine[old].basis = .you }
                 }
-                changes.append(Change(part: "\(T.list):\(id)", what: replaces ? "replaced" : "kept"))
+                changes.append(Change(part: "\(T.list):\(id)", what: replaces ? "replaced" : "kept", from: from))
+            } else if chosen == false {
+                continue
             } else if mine.count < limit {
                 var new = row
                 new.id = Self.free(T.prefix, Set(mine.map(\.id)))
                 mine.append(new)
-                changes.append(Change(part: "\(T.list):\(new.id)", what: "added"))
+                changes.append(Change(part: "\(T.list):\(new.id)", what: "added", from: from))
             } else {
-                changes.append(Change(part: "\(T.list):\(row.id)", what: "leftOut"))
+                changes.append(Change(part: from, what: "leftOut", from: from))
             }
         }
     }
@@ -722,16 +733,19 @@ nonisolated struct ItemFacts: Equatable, Sendable {
                 .min { $0.utf8.lexicographicallyPrecedes($1.utf8) }
         case .field(let name):
             let label = Self.plain(name)
-            guard let field = fields.first(where: { Self.plain($0.label) == label }) else { return nil }
-            switch field.value {
-            case .number(let number, let unit): return "0 \(unit.map(Self.plain) ?? "") \(Self.sortKey(number))"
-            case .money(let minor, let currency, _): return "1 \(currency) \(Self.sortKey(String(minor)))"
-            case .date(let when): return Self.sortKey(when).map { "2 \($0)" }
-            case .flag(let flag): return flag ? "3 0" : "3 1"
-            case .text(let text), .place(let text), .choice(let text): return "4 \(Self.plain(text))"
-            case .link(let url): return "4 \(Self.host(url) ?? "")"
-            case nil: return field.said.map { "4 \(Self.plain($0))" }
-            }
+            return fields.first { Self.plain($0.label) == label }.flatMap(Self.sortKey)
+        }
+    }
+
+    static func sortKey(_ field: Field) -> String? {
+        switch field.value {
+        case .number(let number, let unit): "0 \(unit.map(plain) ?? "") \(sortKey(number))"
+        case .money(let minor, let currency, _): "1 \(currency) \(sortKey(String(minor)))"
+        case .date(let when): sortKey(when).map { "2 \($0)" }
+        case .flag(let flag): flag ? "3 0" : "3 1"
+        case .text(let text), .place(let text), .choice(let text): "4 \(plain(text))"
+        case .link(let url): "4 \(host(url) ?? "")"
+        case nil: field.said.map { "4 \(plain($0))" }
         }
     }
 
