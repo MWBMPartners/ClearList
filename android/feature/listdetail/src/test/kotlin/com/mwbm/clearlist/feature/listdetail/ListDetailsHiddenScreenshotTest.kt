@@ -1,11 +1,13 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.mwbm.clearlist.core.data.WhenWhere
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -47,7 +49,8 @@ abstract class ListDetailsHiddenShots(
     private fun tap(text: String) = compose.onNodeWithText(text).performClick()
 
     private fun menu() {
-        compose.onNodeWithContentDescription("More options").performClick()
+        // Pressed by its action, not by a touch: a touch leaves a ripple that fades in real time, so no two runs draw it alike.
+        compose.onNodeWithContentDescription("More options").performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithTag("list-details").performClick()
     }
 

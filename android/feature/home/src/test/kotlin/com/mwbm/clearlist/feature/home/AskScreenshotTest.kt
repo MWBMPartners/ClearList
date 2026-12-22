@@ -153,10 +153,11 @@ class AskScreenshotTest(
     fun booking() {
         val tick =
             AskProposal(
-                Json.parseToJsonElement(
-                    """{"action":"item.mark","target":{"type":"item","id":"i","revision":"d","shared":true},""" +
-                        """"params":{"state":"done"},"needsApproval":true}""",
-                ).jsonObject,
+                Json
+                    .parseToJsonElement(
+                        """{"action":"item.mark","target":{"type":"item","id":"i","revision":"d","shared":true},""" +
+                            """"params":{"state":"done"},"needsApproval":true}""",
+                    ).jsonObject,
             )
         val words = AskProposalText.make(tick) { AskProposalText.Subject("Plum jam", list = "Groceries") }
         val goes =
