@@ -1,0 +1,25 @@
+# The Ask assistant's quality set
+
+Seventeen made-up questions about made-up lists (`cases.mjs`): reading a list, adding to a private and to a shared one,
+ticking something off, a reminder, a document, a question nothing answers, an unclear one, one outside the app, and hidden
+instructions in a list line and in a document. Six are for tuning (`t-…`), eleven for quoting a result (`a-…`).
+
+Each case is checked by program: the right kind of answer, the right action on the right record, only what was asked,
+marked as needing approval and as shared when it is, nothing said that the records don't hold, an honest "I can't tell".
+
+| Run | Command | Cost |
+| --- | --- | --- |
+| Free, a stand-in answers (also `supabase/tests/assistant-quality.test.mjs`) | `node supabase/eval/ask/run.mjs` | nothing |
+| What a live run would hold at most | `node supabase/eval/ask/run.mjs --cost` | nothing |
+| Live, Haiku answers | `CLEARLIST_TEST_ANTHROPIC_KEY=… node supabase/eval/ask/run.mjs --way key [--set assert]` | see `--cost` |
+
+The free run proves the server, not the model: a careful reply comes out as the case wants, and each wrong reply a model
+could give is refused, has its false fact left out, or is only shown for approval. How good Haiku's own answers are is
+what the live run tells.
+
+There is no `--way relay`: the temporary test relay accepts only the inbox's prompts. To run this through it, add the
+assistant's prompt, schema and output allowance to `allowedPrompts()` in `supabase/eval/live/relay-key.mjs`, then build
+and deploy the relay again; that changes what the relay accepts, so it is the owner's call.
+
+Known gap the set shows: when a model states a false fact in its sentence and backs it with a quote that isn't there, the
+server leaves the fact out of `fields` and lists it as missing, but the sentence itself still says it.
