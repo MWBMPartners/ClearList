@@ -19,7 +19,7 @@
 
 **Reading, 22 Dec, 16:35.** First run: 74% of 327 tuning pictures read correctly. Then, all general: the words of one thing are kept together (`UtilitiesTextBlocks.swift`, `TextBlocks.kt`; before, things were mixed on 52 of 74 pictures that hold several); prompts v3 to v5 (backgrounds, what can't be made out, who a published thing is by, what a list holds); a shared sign (`kr`, `$`) takes the currency printed beside it or the country's. On the 61 pictures with several things or lots of words, the hardest group: 31 right with the old order, 36 with the new, 42 with the currency rule (replayed free). A full run with everything together is still to come.
 
-**21:50, 22 Dec (`1347e3c0e`):**
+**21:20, 22 Dec (`1347e3c0e`):**
 - **The hidden set was read once, 328 pictures, real Haiku:** 83% read correctly, right list first 68% before any learning, 21 of 21 sensitive items held, nothing filed unasked, none of 26 hidden instructions obeyed. All numbers, and what the flags were: [MODEL_EVALUATION](MODEL_EVALUATION.md), "The hidden set, read once". £1.85 of £2 spent. Weakest: asking which list when two fit (7 of 22).
 - A weekday printed beside a day with no year settles the year (`a90d7b244`).
 - The whole server suite passed on `33fde4e78`: 2,461 tests, none failed. The type check failed there on a missing type in the worker (`69a75fe91` fixes it): run `deno check` after every server merge, the tests don't show this.
