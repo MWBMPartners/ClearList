@@ -42,6 +42,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
@@ -70,10 +71,10 @@ import com.mwbm.clearlist.core.featureslogic.tripTravellers
 import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.EventDateDialog
 import com.mwbm.clearlist.feature.listdetail.MenuEntry
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.coroutines.launch
 
 /**
  * A sheet of the trip hub: a bar with [leading] (closes) and, when given, [trailing], over a scrolling form. Back, the dim
@@ -351,6 +352,8 @@ internal fun BookingChangeSheet(
     actions: TripHubActions,
     /** A new message from the Smart Inbox to compare; null compares what was kept of the plan's own. */
     request: InboxBookingRequest? = null,
+    /** With [request]: what was answered of its action, and where to keep an answer. */
+    answering: InboxBookingAnswering? = null,
     /** On closing: whether the person accepted anything. */
     onClosed: (acted: Boolean) -> Unit = {},
     onDismiss: () -> Unit,
@@ -358,7 +361,7 @@ internal fun BookingChangeSheet(
     val facts = ui.facts ?: return
     val words = rememberHubText()
     val item = bookingPlan(facts, itemId)
-    val review = remember(item?.id, request) { item?.let { actions.review(it.id, request) } }
+    val review = remember(item?.id, request) { item?.let { actions.review(it.id, request, answering) } }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val done = {
@@ -384,6 +387,7 @@ internal fun BookingChangeSheet(
         val first = review.first
         val verdict = first.result.verdict
         val input = input(facts, item, review.said, review.request)
+        val plan = item.id.toString()
         val summary =
             stringResource(
                 when (verdict) {
@@ -416,8 +420,11 @@ internal fun BookingChangeSheet(
             val rows: List<@Composable (FormRowPosition) -> Unit> =
                 if (review.cancelled) {
                     listOf { position -> StatusRow(position, "checkmark.circle.fill", crossed) }
-                } else if (canEdit) {
-                    listOf { position ->
+                } else if (review.declinedCancel) {
+                    val declined = words.status(ChangeState.DECLINED)
+                    listOf { position -> StatusRow(position, "minus.circle", declined) }
+                } else {
+                    val crossRow: @Composable (FormRowPosition) -> Unit = { position ->
                         FormActionRow(
                             position,
                             crossOut,
@@ -428,6 +435,7 @@ internal fun BookingChangeSheet(
                                         val written = actions.cancelBooking(item.id)
                                         review.cancelled = written
                                         review.failed = !written
+                                        if (written) review.answering?.record?.invoke(cancelPart(plan), true)
                                         busy = false
                                     }
                                 }
@@ -437,23 +445,46 @@ internal fun BookingChangeSheet(
                             titleStyle = formBody(ClearlistTheme.tokens.system.red),
                         )
                     }
-                } else {
-                    emptyList()
+                    val keep = stringResource(R.string.booking_change_keep_booking)
+                    val keepRow: @Composable (FormRowPosition) -> Unit = { position ->
+                        HubButtonRow(position, keep, "booking-keep-booking", {
+                            review.answering?.record?.invoke(cancelPart(plan), false)
+                            review.declinedCancel = true
+                        })
+                    }
+                    listOfNotNull(crossRow.takeIf { canEdit }, keepRow.takeIf { review.answering != null })
                 }
             FormSections(listOf(FormSection(null, rows, footer = stringResource(R.string.booking_change_cross_out_footer))))
         } else if (verdict != "unrelated") {
             val current = BookingPlan.compare(input).result.changes
             FormSections(
                 TripHubText.rows(first.result.changes, current, review.done).map { row ->
-                    changeSection(row, words, canEdit) {
+                    val decline: (() -> Unit)? =
+                        review.answering?.let { answering ->
+                            {
+                                if (!busy) {
+                                    busy = true
+                                    answering.record(changePart(plan, row.change), false)
+                                    review.done = review.done + (row.change.field to ChangeState.DECLINED)
+                                    scope.launch {
+                                        actions.rememberBooking(item.id, review)
+                                        busy = false
+                                    }
+                                }
+                            }
+                        }
+                    changeSection(row, words, canEdit, decline) {
                         if (!busy) {
                             busy = true
                             scope.launch {
-                                val edit = actions.acceptBooking(item.id, row.change, input)
+                                val edit = actions.acceptBooking(item.id, row.change, input, remembers = review.answering == null)
                                 review.failed = edit == null
                                 if (edit != null) {
-                                    review.done = review.done + (row.change.field to TripHubText.state(row.change.field, edit))
+                                    val state = TripHubText.state(row.change.field, edit)
+                                    review.done = review.done + (row.change.field to state)
                                     if ("end" in edit.cleared) review.cleared = true
+                                    review.answering?.record?.invoke(changePart(plan, row.change), state != ChangeState.KEPT)
+                                    actions.rememberBooking(item.id, review)
                                 }
                                 busy = false
                             }
@@ -485,6 +516,7 @@ private fun changeSection(
     row: ChangeRow,
     words: TripHubText,
     canEdit: Boolean,
+    decline: (() -> Unit)?,
     accept: () -> Unit,
 ): FormSection {
     val change = row.change
@@ -496,6 +528,8 @@ private fun changeSection(
     val message = stringResource(R.string.booking_change_message, new)
     val use = stringResource(R.string.booking_change_use, new)
     val spoken = stringResource(R.string.booking_change_accept_spoken, name.lowercase(), new)
+    val keep = stringResource(R.string.booking_change_keep)
+    val keepSpoken = stringResource(R.string.booking_change_keep_spoken, name.lowercase())
     val rows = mutableListOf<@Composable (FormRowPosition) -> Unit>()
     rows += { position ->
         HubTextRow(position, "booking-change-${change.field}") {
@@ -506,10 +540,18 @@ private fun changeSection(
     }
     if (row.state != ChangeState.OFFERED) {
         val status = words.status(row.state)
-        val symbol = if (row.state == ChangeState.KEPT) "exclamationmark.triangle" else "checkmark.circle.fill"
+        val symbol =
+            when (row.state) {
+                ChangeState.KEPT -> "exclamationmark.triangle"
+                ChangeState.DECLINED -> "minus.circle"
+                else -> "checkmark.circle.fill"
+            }
         rows += { position -> StatusRow(position, symbol, status) }
-    } else if (canEdit) {
-        rows += { position -> HubButtonRow(position, use, "booking-accept-${change.field}", accept, spoken) }
+    } else {
+        if (canEdit) rows += { position -> HubButtonRow(position, use, "booking-accept-${change.field}", accept, spoken) }
+        if (decline != null) {
+            rows += { position -> HubButtonRow(position, keep, "booking-keep-${change.field}", decline, keepSpoken) }
+        }
     }
     return FormSection(name, rows)
 }

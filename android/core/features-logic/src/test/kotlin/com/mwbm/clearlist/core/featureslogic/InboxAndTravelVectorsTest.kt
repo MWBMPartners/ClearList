@@ -163,12 +163,68 @@ class InboxAndTravelVectorsTest {
     }
 
     @Test
-    fun `when a confirmation asks`() {
-        val cases = VectorCases.read("InboxBookingVectors.json", "offer")
+    fun `what reviewing an action asks, adds and closes`() {
+        val cases = VectorCases.read("InboxBookingVectors.json", "review")
         assertTrue(cases.isNotEmpty())
         for (case in cases) {
-            val inputs = case.objects("inputs").map(booking::planInput)
-            assertEquals(case["offer"]?.jsonPrimitive?.intOrNull, InboxBooking.offer(inputs), case.text("name"))
+            val review =
+                InboxBooking.review(
+                    case.flag("adds"),
+                    case.flag("cancels"),
+                    case.texts("messages"),
+                    case.objects("pairs").map {
+                        InboxBooking.Pairing(it.text("message"), it.text("plan")!!, booking.planInput(it.obj("input")!!))
+                    },
+                    case.obj("answers")!!.mapValues { it.value.jsonPrimitive.booleanOrNull == true },
+                )
+            val expected = case.obj("review")!!
+            assertEquals(
+                InboxBooking.Review(
+                    expected["next"]?.jsonPrimitive?.intOrNull,
+                    expected.texts("open"),
+                    expected.texts("add"),
+                    expected.flag("holdsConfirm"),
+                    expected.text("closes"),
+                ),
+                review,
+                case.text("name"),
+            )
         }
     }
+
+    @Test
+    fun `only the new plans of a message`() {
+        for (case in VectorCases.read("InboxBookingVectors.json", "narrowed")) {
+            assertEquals(case.obj("narrowed"), InboxBooking.narrowed(case.obj("payload")!!, case.texts("ids")), case.text("name"))
+        }
+        for (case in VectorCases.read("InboxBookingVectors.json", "isNarrowed")) {
+            assertEquals(case.flag("isNarrowed"), InboxBooking.isNarrowed(case.texts("planIDs"), case.texts("described")), case.text("name"))
+        }
+    }
+
+    @Test
+    fun `when what was said is kept on the plan`() {
+        val cases = VectorCases.read("InboxBookingVectors.json", "remembers")
+        assertTrue(cases.isNotEmpty())
+        for (case in cases) {
+            val result = case.obj("result")!!
+            val changes =
+                result.objects("changes").map {
+                    BookingFieldChange(it.text("field")!!, it.text("old"), it.text("new")!!, it.text("byHand")!!)
+                }
+            assertEquals(
+                case.flag("remembers"),
+                InboxBooking.remembers(
+                    case.text("plan")!!,
+                    BookingChangeResult(result.text("verdict")!!, result.texts("reasons"), changes, result.flag("ask")),
+                    case.obj("answers")!!.mapValues { it.value.jsonPrimitive.booleanOrNull == true },
+                ),
+                case.text("name"),
+            )
+        }
+    }
+
+    private fun JsonObject.flag(key: String): Boolean = getValue(key).jsonPrimitive.booleanOrNull == true
+
+    private fun JsonObject.texts(key: String): List<String> = getValue(key).jsonArray.map { it.jsonPrimitive.content }
 }

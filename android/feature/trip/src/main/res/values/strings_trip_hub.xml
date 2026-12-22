@@ -230,6 +230,14 @@
     <string name="booking_change_already">Already matches</string>
     <!-- UtilitiesTripHubText.swift:218. OWNER REVIEW -->
     <string name="booking_change_kept">Kept as it is: the plan was edited since, or can\'t hold this</string>
+    <!-- UtilitiesTripHubText.swift:221. OWNER REVIEW -->
+    <string name="booking_change_declined">Kept as it was</string>
+    <!-- ViewsBookingChangeSheet.swift:167. OWNER REVIEW -->
+    <string name="booking_change_keep_booking">Keep the Booking</string>
+    <!-- ViewsBookingChangeSheet.swift:231. OWNER REVIEW -->
+    <string name="booking_change_keep">Keep as It Is</string>
+    <!-- ViewsBookingChangeSheet.swift:233. OWNER REVIEW -->
+    <string name="booking_change_keep_spoken">Keep the %1$s as it is</string>
 
     <!-- Copying a trip (ViewsTripCopySheet.swift, UtilitiesTripHubText.swift TripCopyText). OWNER REVIEW -->
     <!-- ViewsTripCopySheet.swift:79. OWNER REVIEW -->

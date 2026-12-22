@@ -451,6 +451,66 @@ class InboxDestinationTest {
             assertNull(rig.store.bookingRequest(rig.action(id)))
         }
 
+    @Test
+    fun whileAChangeIsUnansweredTheOthersStayOpenAndConfirmingAddsOnlyWhatIsNotOnTheTrip() =
+        runTest {
+            val rig = Rig(this)
+            rig.phone.makeTrip("Lisbon", "Lisbon", "2026-12-20", "2026-12-23", plan = "Hotel Avenida" to "HTL-99")
+            val fixture = tripAction(listOf(hotelPlan, flightPlan))
+            val id = rig.server.add("trip.add_plans", fixture.payload, details = hotelAndFlight(fixture.planIds)).id
+            rig.store.refresh()
+
+            val asked = assertNotNull(rig.store.bookingReview(rig.action(id)))
+            assertNotNull(asked.request)
+            assertTrue(asked.review.holdsConfirm)
+            assertNull(asked.review.closes)
+
+            for (part in asked.review.open) rig.store.answerBooking("$id", part, false)
+            val left = assertNotNull(rig.store.bookingReview(rig.action(id)))
+            assertNull(left.request)
+            assertFalse(left.review.holdsConfirm)
+            assertNull(left.review.closes)
+            assertEquals(listOf(fixture.planIds[1].toString()), left.review.add)
+
+            rig.store.decide(rig.action(id), InboxDecision.Confirm)
+            val body = assertNotNull(rig.server.body("inbox_decide"))
+            assertEquals("correct", (body["p_decision"] as JsonPrimitive).contentOrNull)
+            val sent = body.getValue("p_payload").jsonObject
+            assertEquals(1, sent.getValue("plans").jsonArray.size)
+            assertEquals(flightPlan, sent.getValue("plans").jsonArray.single())
+        }
+
+    @Test
+    fun dismissingAfterAnAcceptedPartClosesTheActionAsReviewed() =
+        runTest {
+            val rig = Rig(this)
+            rig.phone.makeTrip("Lisbon", "Lisbon", "2026-12-20", "2026-12-23", plan = "Hotel Avenida" to "HTL-99")
+            val fixture = tripAction(listOf(hotelPlan, flightPlan))
+            val id = rig.server.add("trip.add_plans", fixture.payload, details = hotelAndFlight(fixture.planIds)).id
+            rig.store.refresh()
+            val part = assertNotNull(rig.store.bookingReview(rig.action(id))).review.open.first()
+            rig.store.answerBooking("$id", part, true)
+            // Answered once: asking again, or answering the other way, changes nothing.
+            rig.store.answerBooking("$id", part, false)
+            assertEquals(true, rig.store.bookingAnswers("$id")[part])
+            assertFalse(part in assertNotNull(rig.store.bookingReview(rig.action(id))).review.open)
+
+            rig.store.decide(rig.action(id), InboxDecision.Dismiss)
+            assertEquals(1, rig.server.count("inbox_mark_reviewed"))
+            assertEquals(0, rig.server.count("inbox_decide"))
+            assertTrue(rig.store.bookingAnswers("$id").isEmpty())
+        }
+
+    private fun hotelAndFlight(plans: List<UUID>) =
+        Json
+            .parseToJsonElement(
+                """
+                {"type":"travel","facts":[
+                  {"plan":"${plans[0]}","type":"hotel","title":"Hotel Avenida","startDate":"2026-12-21","reference":"HTL-99"},
+                  {"plan":"${plans[1]}","type":"flight","title":"BA 501","number":"BA501","startDate":"2026-12-20","reference":"QX7RTZ"}]}
+                """,
+            ).jsonObject
+
     // MARK: Reading
 
     @Test

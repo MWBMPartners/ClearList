@@ -125,6 +125,7 @@ import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
 import com.mwbm.clearlist.feature.inbox.InboxChromeViewModel
+import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.feature.inbox.InboxFiledNoticeHost
 import com.mwbm.clearlist.feature.inbox.InboxOpeners
@@ -890,8 +891,8 @@ private fun NavHostController.pushList(id: UUID) {
 /** Clear of the tab bar. */
 private val FILED_NOTICE_BOTTOM = 88.dp
 
-private val inboxBookingSheet: @Composable (InboxBookingRequest, (Boolean) -> Unit) -> Unit =
-    { request, closed -> InboxBookingChangeSheet(request, closed) }
+private val inboxBookingSheet: @Composable (InboxBookingRequest, InboxBookingAnswering, (Boolean) -> Unit) -> Unit =
+    { request, answering, closed -> InboxBookingChangeSheet(request, answering, closed) }
 
 private val inboxLearnedRules: @Composable (() -> Unit) -> Unit = { onBack -> LearnedRulesPage(onBack) }
 

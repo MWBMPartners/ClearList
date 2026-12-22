@@ -179,7 +179,9 @@ public class InboxViewModel
 
                 override suspend fun placeName(id: String) = store.placeName(id)
 
-                override suspend fun bookingRequest(action: InboxActionRow) = store.bookingRequest(action)
+                override suspend fun bookingReview(action: InboxActionRow) = store.bookingReview(action)
+
+                override fun bookingAnswering(action: InboxActionRow) = store.bookingAnswering(action.id)
 
                 override suspend fun undoFiled() = store.undoFiled()
 

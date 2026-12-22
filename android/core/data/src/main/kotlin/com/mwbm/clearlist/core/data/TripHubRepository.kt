@@ -227,6 +227,17 @@ public class TripHubRepository(
             edit
         }
 
+    /** Keeps what a message said on the plan, once everything it asked about that plan is answered. */
+    public suspend fun rememberBooking(
+        rootId: UUID,
+        itemId: UUID,
+        said: BookingSaid,
+    ): Boolean =
+        edit(rootId) {
+            item(itemId) ?: return@edit null
+            update(itemId) { it.copy(bookingSaidJson = said.text) }
+        } != null
+
     /** A booking's cancel-by date as the person typed it; null takes it away. */
     public suspend fun setCancelBy(
         rootId: UUID,

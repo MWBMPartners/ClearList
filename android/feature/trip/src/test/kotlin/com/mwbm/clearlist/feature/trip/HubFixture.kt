@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TripCopyPreview
+import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.data.TripHubRepository
 import com.mwbm.clearlist.core.featureslogic.BookingEdit
@@ -190,6 +191,7 @@ internal class HubFixture(
     override fun review(
         itemId: UUID,
         request: InboxBookingRequest?,
+        answering: InboxBookingAnswering?,
     ): BookingReview? =
         reviews[itemId]
             ?: bookingPlan(facts, itemId)
@@ -205,9 +207,10 @@ internal class HubFixture(
         itemId: UUID,
         change: BookingFieldChange,
         input: BookingPlanInput,
+        remembers: Boolean,
     ): BookingEdit? =
         did("accept ${change.field}") {
-            repository.acceptBooking(harness.root.id, itemId, listOf(change), input, null, remembers = true)
+            repository.acceptBooking(harness.root.id, itemId, listOf(change), input, null, remembers)
         }
 
     override suspend fun cancelBooking(itemId: UUID): Boolean = did("cancel") { repository.cancelBooking(harness.root.id, itemId) }
