@@ -151,6 +151,8 @@ class RecipeScreenshotTest(
                     target = list,
                     rows = entries.map { ShoppingRow(it, if (it.kind == MealShopping.Kind.ADD) true else null) },
                     unknown = listOf("Lemon lentil soup"),
+                    // From a recipe onto a shared list: the longer of the two notices.
+                    fromRecipe = true,
                 )
             RecipeSheetContent("Shopping List", "shopping-cancel", {}, "shopping-sheet", bottom = { ShoppingButton(ui) {} }) {
                 ShoppingContent(ui, "Shopping", {}, {})
