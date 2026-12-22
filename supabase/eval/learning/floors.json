@@ -1,0 +1,6 @@
+{
+  "first": { "5": 65, "10": 78, "20": 78, "50": 78 },
+  "gain": 35,
+  "wrongMarksPerHundred": 2,
+  "wrongMarks": 3
+}

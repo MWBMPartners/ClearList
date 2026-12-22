@@ -102,4 +102,11 @@ nonisolated struct FilingMemoryStore: @unchecked Sendable {
     }
 
     static func removeAll(scope: String, defaults: UserDefaults) { defaults.removeObject(forKey: key(scope)) }
+
+    /// "Forget What You've Learned": everything goes but the rules the person wrote, which aren't something learned.
+    func forgetLearned() {
+        let written = memory.rules.filter { $0.rule.origin == "written" }
+        Self.removeAll(scope: scope, defaults: defaults)
+        if !written.isEmpty { change { $0.rules = written } }
+    }
 }

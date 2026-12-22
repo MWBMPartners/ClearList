@@ -163,9 +163,14 @@ nonisolated struct InboxLearningStore: @unchecked Sendable {
 
     static func today(_ now: Date = Date()) -> Int { CivilDate.day(TripTime.localDate(now, zone: .autoupdatingCurrent)) ?? 0 }
 
-    static func removeAll(scope: String, defaults: UserDefaults) {
+    /// What is learned of bookings and the card that tells of it; `FilingMemoryStore` has the rest.
+    static func removeOwn(scope: String, defaults: UserDefaults) {
         defaults.removeObject(forKey: "clearlist.inbox.learning.\(scope)")
         defaults.removeObject(forKey: "clearlist.inbox.learnedCard.\(scope)")
+    }
+
+    static func removeAll(scope: String, defaults: UserDefaults) {
+        removeOwn(scope: scope, defaults: defaults)
         FilingMemoryStore.removeAll(scope: scope, defaults: defaults)
     }
 }

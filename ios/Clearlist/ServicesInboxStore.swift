@@ -817,9 +817,8 @@ final class InboxStore {
     /// Settings ▸ Smart Inbox ▸ Forget What You've Learned.
     func forgetLearning() {
         // A rule the person wrote isn't something learned: it stays until they remove it.
-        let written = filingMemory.memory.rules.filter { $0.rule.origin == "written" }
-        InboxLearningStore.removeAll(scope: scopeProvider(), defaults: applier.defaults)
-        if !written.isEmpty { filingMemory.change { $0.rules = written } }
+        InboxLearningStore.removeOwn(scope: scopeProvider(), defaults: applier.defaults)
+        filingMemory.forgetLearned()
     }
 
     private static func sentence(_ error: InboxAPIError) -> String {
