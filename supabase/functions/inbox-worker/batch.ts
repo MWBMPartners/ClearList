@@ -133,8 +133,14 @@ async function resolve(job: Job & { carry: Carry | null }, result: ModelResult, 
     if (p.ctx.loaded.extraction) return finalize(p.ctx, routeFromStored(p.ctx.loaded), deps, true);
     const step = await resumeOvernight(p.ctx.input, carry.state as OvernightState, result, p.ctx.routerDeps);
     if (step.kind === "batch") {
-      // An escalation: its own request, in its own batch, read at a later poll.
-      const spendId = await beginBatch(deps, await p.ctx.meter.ensureTask(), step.body, step.state.worstMicroUsd);
+      // A second reading: its own request, in its own batch, read at a later poll. If the money or a pause stops it, the first
+      // reading stands and a person reviews it, rather than waiting for a later day.
+      let spendId: number;
+      try { spendId = await beginBatch(deps, await p.ctx.meter.ensureTask(), step.body, step.state.worstMicroUsd); }
+      catch (e) {
+        if (step.otherwise && (e instanceof AiHeld || e instanceof OverCeiling)) return finalize(p.ctx, step.otherwise, deps, false);
+        throw e;
+      }
       const sent = emptySummary("batch-submit");
       sent.batched = 1;
       await submitEntries(deps, [{ job, spendId, state: step.state, body: step.body }], sent);

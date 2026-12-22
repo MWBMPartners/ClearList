@@ -31,9 +31,9 @@ test("booking mode: one reservation, the booking prompt, schema and document blo
   const [{ url, init, body: sent }] = h.requests;
   assert.equal(url, "https://api.anthropic.com/v1/messages");
   assert.deepEqual(init.headers, { "x-api-key": "test-only", "anthropic-version": "2023-06-01",
-    "anthropic-beta": "server-side-fallback-2026-07-01", "content-type": "application/json" });
-  assert.deepEqual(Object.keys(sent).sort(), ["fallbacks", "max_tokens", "messages", "model", "output_config", "system"]);
-  assert.deepEqual([sent.model, sent.max_tokens, sent.fallbacks], ["claude-sonnet-5-5", 8000, "default"]);
+    "content-type": "application/json" });
+  assert.deepEqual(Object.keys(sent).sort(), ["max_tokens", "messages", "model", "output_config", "system"]);
+  assert.deepEqual([sent.model, sent.max_tokens], ["claude-haiku-5-5", 8000]);
   assert.deepEqual(sent.output_config, { effort: "low", format: { type: "json_schema", schema: BOOKING_SCHEMA } });
   for (const key of ["thinking", "temperature", "top_p", "top_k", "tool_choice", "tools"]) assert.equal(key in sent, false, key);
   assert.equal(sent.system, BOOKING_PARSING_PROMPT);
@@ -238,7 +238,7 @@ test("S3: a PDF is counted first; over 100,000 input tokens is a 413 PDF_TOO_LON
   assert.equal(init.method, "POST");
   assert.deepEqual(init.headers, { "x-api-key": "test-only", "anthropic-version": "2023-06-01", "content-type": "application/json" });
   assert.deepEqual(Object.keys(sent).sort(), ["messages", "model", "system"]);
-  assert.equal(sent.model, "claude-sonnet-5-5");
+  assert.equal(sent.model, "claude-haiku-5-5");
   assert.equal(sent.system, BOOKING_PARSING_PROMPT);
   assert.equal(sent.messages[0].content[0].source.data, pdfB64);
   assert.ok(init.signal);

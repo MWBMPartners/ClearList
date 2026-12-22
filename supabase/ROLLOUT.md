@@ -83,6 +83,8 @@
 > **`20261228100000_trip_hub` is NOT applied to any database.** ClearList V2 phase 7 (branch `v2/trip-hub`, 22 December 2026):
 > a plan's cancel-by date, how many people go on a trip, and the draft of where to stay. See "Trip hub" below.
 >
+> **`20261229100000_haiku_first` is NOT applied to any database.** It moves the live inbox from Sonnet to Haiku. See "Haiku" below.
+>
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
 > - Before the push:
@@ -330,9 +332,9 @@ and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_liv
 `20261223100000_projects` (see "Projects"), the fifty-eighth, `20261224100000_ai_gateway_ledger` (see "AI gateway ledger"),
 the fifty-ninth, `20261225100000_inbox_destinations` (see "Smart Inbox destinations"), the sixtieth and
 sixty-first, `20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions` (see "Recipes, meals and cooking"),
-the sixty-second, `20261227100000_assistant_records` (see "Ask ClearList"), and the sixty-third,
-`20261228100000_trip_hub` (see "Trip hub").
-Step B, the one destructive file, waits for the legacy-table export. Fifty-four step A files sort after the drop
+the sixty-second, `20261227100000_assistant_records` (see "Ask ClearList"), the sixty-third,
+`20261228100000_trip_hub` (see "Trip hub"), and the sixty-fourth, `20261229100000_haiku_first` (see "Haiku").
+Step B, the one destructive file, waits for the legacy-table export. Fifty-five step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -348,7 +350,8 @@ Step B, the one destructive file, waits for the legacy-table export. Fifty-four 
 `20261226100000`,
 `20261226110000`,
 `20261227100000`,
-`20261228100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20261228100000`,
+`20261229100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -387,7 +390,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261226110000_cooking_sessions: "Recipes, meals and cooking"
 #   20261227100000_assistant_records: "Ask ClearList"
 #   20261228100000_trip_hub: "Trip hub"
-# Earlier: all but the last twenty-two were live (membership_succession
+#   20261229100000_haiku_first: "Haiku"
+# Earlier: all but the last twenty-three were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
 # see "List groups" below), the Smart Inbox files
@@ -466,6 +470,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261226110000_cooking_sessions
 #   20261227100000_assistant_records
 #   20261228100000_trip_hub
+#   20261229100000_haiku_first
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2911,6 +2916,43 @@ After apply: `select count(*) from information_schema.columns where table_schema
 Rollback: "Undoing the V2 migrations" below, whose save must run **before** this file is applied. Once people use it, keep it:
 an app that holds a cancel-by date would get `PGRST204`. Turn V2 off instead. Evidence: `supabase/tests/trip-hub.test.mjs`,
 `history-purge.test.mjs` and the GDPR erasure and export tests.
+
+## Haiku (`20261229100000_haiku_first`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 (the owner's decision that day). It
+changes which model the live Smart Inbox uses, so it needs the owner's own yes, apart from any other V2 step (B2).
+
+What applying it does: `clearlist_inbox_ops` names Claude Haiku 5.5 to classify and extract, unless the owner has already
+set other models there. Nothing reads an item a second time. No limit, cap or price changes.
+
+Order:
+
+1. Deploy `inbox-worker` from this release. With the row unchanged it reads with Sonnet 5.5, as today.
+2. Apply the file.
+3. Share one test item to each lane. Its calls in `clearlist_ai_spend` name `claude-haiku-5-5`.
+
+**To turn the Sonnet check on** (Sonnet reads again only what Haiku isn't sure about; no deploy). It needs the worker from
+step 1: an older one doesn't know Sonnet 5.6, makes no call, and waiting items fail.
+
+```sql
+UPDATE public.clearlist_inbox_ops SET model_escalate = 'claude-sonnet-5-6';
+```
+
+Set it to `NULL` to turn it off again. For Ask, the same switch is the function secret `ASSISTANT_SECOND_READING=on`.
+
+Rollback, in one step:
+
+```sql
+UPDATE public.clearlist_inbox_ops SET model_classify = 'claude-sonnet-5-5', model_extract = 'claude-sonnet-5-5', model_escalate = NULL;
+ALTER TABLE public.clearlist_inbox_ops ALTER COLUMN model_classify SET DEFAULT 'claude-sonnet-5-5',
+  ALTER COLUMN model_extract SET DEFAULT 'claude-sonnet-5-5';
+```
+
+For the newest Sonnet alone, use `'claude-sonnet-5-6'` in the first line instead.
+
+`parse-receipt` and `trip-ai` name their model in code: deploying them from this release moves them to Haiku, and
+redeploying the version before moves them back. The apps' own-key receipt reading uses Haiku from the next app build.
+Evidence: `supabase/tests/haiku-first.test.mjs`, `inbox-confidence.test.mjs`, `ai-models.test.mjs`.
 
 ## Undoing the V2 migrations
 

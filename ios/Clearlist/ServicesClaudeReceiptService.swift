@@ -63,7 +63,7 @@ import UIKit
 extension ClaudeReceiptService {
 
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
-    private static let model    = "claude-sonnet-5-5"
+    private static let model    = "claude-haiku-5-5"
 
     // MARK: - Parse Receipt Image
 
@@ -139,7 +139,6 @@ extension ClaudeReceiptService {
         request.httpMethod = "POST"
         request.setValue(key,                forHTTPHeaderField: "x-api-key")
         request.setValue("2023-06-01",       forHTTPHeaderField: "anthropic-version")
-        request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = bodyData
         request.timeoutInterval = 90   // receipts can be large; give Claude time
@@ -278,10 +277,10 @@ extension ClaudeReceiptService {
 
         let requestBody: [String: Any] = [
             "model": model,
-            // Sonnet 5.5 thinks adaptively; thinking counts toward max_tokens, so leave room.
+            // Haiku 5.5 thinks adaptively; thinking counts toward max_tokens, so leave room. It has no refusal
+            // fallback: sending `fallbacks` is an error.
             "max_tokens": 8000,
             "output_config": ["effort": "low"],
-            "fallbacks": "default",
             "messages": [
                 [
                     "role": "user",

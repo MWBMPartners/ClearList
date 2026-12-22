@@ -8,7 +8,7 @@
  *  and every text is plain, bounded text. Raw fetch as parse-receipt does (SDK-free, so node tests stub fetch). Logs
  *  carry an HTTP status or a run error code, never content; usage holds counts only. */
 
-import { ANTHROPIC_URL, FALLBACK_BETA, type ProviderReply, readReply } from "../parse-receipt/anthropic.ts";
+import { ANTHROPIC_URL, FALLBACK_BETA, hasFallback, type ProviderReply, readReply } from "../parse-receipt/anthropic.ts";
 import { isObject, modelJson } from "../_shared/json.ts";
 import { type Candidate, GenerationError, type Generator, type RunInput } from "./generate.ts";
 import {
@@ -174,13 +174,13 @@ export function promptOf(input: RunInput): { data: PromptData; listIds: string[]
 }
 
 /** The Messages body (plan §2.5 A8 as parse-receipt sends it): adaptive thinking (no `thinking` field) at EFFORT, no
- *  sampling parameters, server-side fallback, the reply constrained to CANDIDATE_SCHEMA. The fixed task and the
+ *  sampling parameters, server-side fallback when MODEL has one, the reply constrained to CANDIDATE_SCHEMA. The fixed task and the
  *  trip's JSON document are separate blocks of the one user turn. */
 export function candidatePayload(data: PromptData) {
   return {
     model: MODEL,
     max_tokens: MAX_TOKENS,
-    fallbacks: "default",
+    ...(hasFallback(MODEL) ? { fallbacks: "default" } : {}),
     output_config: { effort: EFFORT, format: { type: "json_schema", schema: CANDIDATE_SCHEMA } },
     system: TRIP_AI_SYSTEM,
     messages: [{ role: "user", content: [{ type: "text", text: TRIP_AI_TASK }, { type: "text", text: JSON.stringify(data) }] }],
@@ -308,7 +308,7 @@ export function anthropicGenerator(options: AnthropicOptions): Generator {
             res = await fetcher(ANTHROPIC_URL, {
               method: "POST",
               signal: stage,
-              headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "anthropic-beta": FALLBACK_BETA, "content-type": "application/json" },
+              headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", ...(hasFallback(MODEL) ? { "anthropic-beta": FALLBACK_BETA } : {}), "content-type": "application/json" },
               body,
             });
           } catch {

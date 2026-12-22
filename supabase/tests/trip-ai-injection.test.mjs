@@ -80,7 +80,7 @@ test("instructions hidden in trip, stop, plan and place names reach the model on
     const [call] = stub.calls;
     assert.equal(call.url, ANTHROPIC_URL);
     // The request is the fixed shape: no tools, no sampling, the constant instructions, the constant schema.
-    assert.deepEqual(Object.keys(call.body).sort(), ["fallbacks", "max_tokens", "messages", "model", "output_config", "system"]);
+    assert.deepEqual(Object.keys(call.body).sort(), ["max_tokens", "messages", "model", "output_config", "system"]);
     assert.equal(call.body.system, TRIP_AI_SYSTEM);
     assert.deepEqual(call.body.output_config, { effort: "medium", format: { type: "json_schema", schema: CANDIDATE_SCHEMA } });
     assert.equal(call.body.messages.length, 1);

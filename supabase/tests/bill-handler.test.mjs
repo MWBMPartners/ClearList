@@ -86,9 +86,9 @@ test("bill mode: one reservation, the bill prompt and schema, the reply in minor
   const [{ url, init, body: sent }] = h.requests;
   assert.equal(url, "https://api.anthropic.com/v1/messages");
   assert.deepEqual(init.headers, { "x-api-key": "test-only", "anthropic-version": "2023-06-01",
-    "anthropic-beta": "server-side-fallback-2026-07-01", "content-type": "application/json" });
-  assert.deepEqual(Object.keys(sent).sort(), ["fallbacks", "max_tokens", "messages", "model", "output_config", "system"]);
-  assert.deepEqual([sent.model, sent.max_tokens, sent.fallbacks], ["claude-sonnet-5-5", 8000, "default"]);
+    "content-type": "application/json" });
+  assert.deepEqual(Object.keys(sent).sort(), ["max_tokens", "messages", "model", "output_config", "system"]);
+  assert.deepEqual([sent.model, sent.max_tokens], ["claude-haiku-5-5", 8000]);
   assert.deepEqual(sent.output_config, { effort: "low", format: { type: "json_schema", schema: BILL_SCHEMA } });
   assert.match(sent.system, /^You are a restaurant and bar bill parser\./);
   assert.match(sent.system, /11\. Amounts are numbers in the bill's currency as printed/);

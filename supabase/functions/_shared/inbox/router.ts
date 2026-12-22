@@ -8,7 +8,9 @@
 //      read, and paid for, once. So is a text the rules saw domain words in but couldn't settle (S2-09), when the whole
 //      text fits the ceiling in that one call; otherwise, and for a text with no domain word at all, the model first
 //      classifies a minimal excerpt, then the domain's own prompt extracts it (trimmed to fit);
-//   5. on a validation failure only, one escalation to the `escalate` model, if one is configured and it still fits.
+//   5. when that reading isn't sure enough (confidence.ts), couldn't name what the item is, or was refused, one more by the
+//      `escalate` model, if one is configured and it still fits. If it can't be made, the first reading stands. A sensitive
+//      item is never sent on.
 // Everything the model returns is validated (schemas.ts) and stays a draft: the router calls no tool, writes nothing
 // and logs nothing. S1-08 calls `routeImport` on the instant lane, and `routeOvernight` then `resumeOvernight` around
 // a Message Batches round trip on the overnight lane.
@@ -18,9 +20,10 @@ import {
   type InboxDomain, type SensitiveClass, SLICE_DOMAINS, type Validated, type Validation,
 } from "./adapter.ts";
 import { type Classification, classifyByRules, readClassification, ruleGuess, scanSensitive, sensitiveGate } from "./classify.ts";
+import { changeDoubtsOf, doubtsOf } from "./confidence.ts";
 import {
   type CallMode, callCostMicroUsd, type CostPolicy, estimateInputTokens, guardCall, type InboxModelConfig, type Lane,
-  maxInputTokens, modelConfigFrom, type ModelRole,
+  maxInputTokens, maxOutputTokens, modelConfigFrom, type ModelRole,
 } from "./cost.ts";
 import { messagesBody, type MessagesBody, type ModelClient, type ModelFailure, type ModelResult } from "./model.ts";
 import {
@@ -188,6 +191,9 @@ function extractionContent(run: Run): PromptContent | null {
   return null;
 }
 
+/** The least of a task's output budget a second reading is still worth making with. */
+const ESCALATION_MIN_OUTPUT = 0.8;
+
 /** Cut at a line boundary to at most `chars` characters. */
 const cutText = (text: string, chars: number) => { const cut = text.slice(0, Math.max(0, chars)); const nl = cut.lastIndexOf("\n"); return nl > 0 && cut.length < text.length ? cut.slice(0, nl) : cut; };
 
@@ -195,11 +201,13 @@ const cutText = (text: string, chars: number) => { const cut = text.slice(0, Mat
  * Plans one call under the lane's ceiling, or returns null when it can't fit. The local lower bound of what can't be
  * cut (a file, or the prompt around a text) refuses an oversize task before any call, even the free count; then the
  * count decides. Text that doesn't fit is cut at a line boundary (PLAN §5: fewer pages). A server-side fallback is
- * added only when its second attempt fits too.
+ * added only when its second attempt fits too. A second reading has what the first one left of the ceiling: it may ask for a
+ * little less output (thinking included) before any text is cut.
  */
 async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, mode: CallMode, content: PromptContent): Promise<Planned | null> {
   const { policy, client } = run.deps;
-  const maxTokens = MAX_OUTPUT_TOKENS[task];
+  let maxTokens = MAX_OUTPUT_TOKENS[task];
+  const leastTokens = role === "escalate" ? Math.ceil(maxTokens * ESCALATION_MIN_OUTPUT) : maxTokens;
   const hint = { pdfPages: run.input.file?.pages ?? null };
   const ctx = { capturedAt: run.input.capturedAt, timeZone: run.input.timeZone, locale: run.input.locale };
   const build = (c: PromptContent, fallback: boolean) => messagesBody(buildPrompt(task, c, ctx), SCHEMAS[task], model, maxTokens, fallback);
@@ -208,9 +216,13 @@ async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, 
   // A one-pass read is never cut: what doesn't fit whole is classified first, then read by the domain's smaller prompt.
   const cuttable = content.kind === "text" && task !== "classify" && !onePassTask(task);
   let body = build(content, false);
-  if (!fits(estimateInputTokens(cuttable ? build({ kind: "text", text: "" }, false) : body, "lower", hint)).ok) return null;
+  if (!guardCall(policy, run.lane, run.spent, { model, mode, maxTokens: leastTokens, fallback: false, inputTokens: estimateInputTokens(cuttable ? build({ kind: "text", text: "" }, false) : body, "lower", hint) }).ok) return null;
   let count = await client.countTokens(body, hint);
   let trimmed = false;
+  if (!fits(count).ok) {
+    const room = maxOutputTokens(policy, run.lane, run.spent, { model, mode, inputTokens: count });
+    if (room >= leastTokens && room < maxTokens) { maxTokens = room; body = build(content, false); }
+  }
   if (!fits(count).ok) {
     if (!cuttable || content.kind !== "text") return null;
     const budget = maxInputTokens(policy, run.lane, run.spent, { model, mode, maxTokens, fallback: false });
@@ -293,16 +305,30 @@ function interpret(run: Run, task: ExtractTask, p: Planned, r: ModelResult): Att
   return { kind: "reply", model: reply.model, domain, validated };
 }
 
-/** A validation failure: the reply was rejected whole or a hard check failed. Abstaining is not a failure. */
-const failedValidation = (a: Attempt) => a.kind === "reply" && a.validated.validation.issues.length > 0;
+/** Whether another model should read the item too: a reading that isn't sure enough, one that couldn't say what the item is,
+ *  or a refusal (the first model has no server-side fallback of its own). Never a sensitive item, and not a failed call,
+ *  which is retried. */
+const unsure = (a: Attempt): boolean =>
+  a.kind === "refused" || (a.kind === "classified" && a.reason === "unknown_domain") || (a.kind === "reply" && doubtsOf(a.domain, a.validated).length > 0);
 
-/** The better of two replies: fewer issues, then the stronger model's. */
+/** The better of two readings: one that read something, then fewer failed checks, then fewer doubts, then the stronger
+ *  model's. A sensitive one wins. */
 function better(first: Attempt, second: Attempt): Attempt {
   for (const a of [first, second]) if (a.kind === "classified" && a.reason === "sensitive") return a;
+  if (second.kind === "failed") return first;
   if (second.kind !== "reply") return first.kind === "reply" ? first : second;
   if (first.kind !== "reply") return second;
-  return second.validated.validation.issues.length <= first.validated.validation.issues.length ? second : first;
+  const score = (x: typeof first) => [x.validated.draft === null ? 1 : 0, x.validated.validation.issues.length, doubtsOf(x.domain, x.validated).length];
+  const a = score(first), b = score(second), i = b.findIndex((n, at) => n !== a[at]);
+  return i === -1 || b[i] < a[i] ? second : first;
 }
+
+/** Whether a second reading was refused by the worker for want of money or a pause, so the first one stands. Running out
+ *  of time is not: the job is tried again, with time for both. Nor is a withdrawn consent or anything unexpected. */
+const heldBack = (e: unknown): boolean => {
+  const { name, reason } = (e ?? {}) as { name?: unknown; reason?: unknown };
+  return name === "OverCeiling" || (name === "AiHeld" && reason !== "deadline");
+};
 
 function settle(run: Run, a: Attempt): RouteResult {
   if (a.kind === "failed") return done(run, "failed", "model_error", { failure: a.failure });
@@ -352,17 +378,27 @@ async function classify(run: Run): Promise<Classified> {
 async function classifyByModel(run: Run, content: PromptContent | null): Promise<Classified> {
   const excerpt = minimalText(run.source, run.pii);
   if (!excerpt) return { ok: false, result: done(run, "review", "unknown_domain") };
-  const p = await plan(run, "classify", "classify", run.models.classify, "standard", { kind: "text", text: excerpt });
-  if (!p) return { ok: false, result: done(run, "review", "over_ceiling") };
+  const first = await classifyWith(run, excerpt, "classify", run.models.classify);
+  if ("status" in first) return { ok: false, result: first };
+  if (first.domain !== "unknown" || first.sensitive || !run.models.escalate) return classified(run, first, content);
+  // It couldn't say what this is: the stronger model looks once, if it can.
+  let second: Classification | RouteResult | null = null;
+  try { second = await classifyWith(run, excerpt, "escalate", run.models.escalate); } catch (e) { if (!heldBack(e)) throw e; }
+  return classified(run, second && !("status" in second) ? second : first, content);
+}
+
+async function classifyWith(run: Run, excerpt: string, role: ModelRole, model: string): Promise<Classification | RouteResult> {
+  const p = await plan(run, "classify", role, model, "standard", { kind: "text", text: excerpt });
+  if (!p) return done(run, "review", "over_ceiling");
   const r = await run.deps.client.send(p.body);
-  if (!r.ok) { record(run, p, r, "failed"); return { ok: false, result: done(run, "failed", "model_error", { failure: r }) }; }
+  if (!r.ok) { record(run, p, r, "failed"); return done(run, "failed", "model_error", { failure: r }); }
   const usable = !r.reply.toolUse && r.reply.stopReason === "end_turn";
   // The quote is checked against the excerpt with its placeholders restored, as a draft's quotes are (G-D1).
   const cls: Classification = usable
     ? readClassification(restoreJson(r.reply.text, run.pii.map), restore(excerpt, run.pii.map))
     : { domain: "unknown", bookingKind: null, sensitive: null, by: "model", evidence: [] };
   record(run, p, r, r.reply.stopReason === "refusal" ? "refused" : usable && parseReply("classify", r.reply.text).ok ? "ok" : "invalid");
-  return classified(run, cls, content);
+  return cls;
 }
 
 function classified(run: Run, cls: Classification, content: PromptContent | null): Classified {
@@ -382,7 +418,7 @@ function classified(run: Run, cls: Classification, content: PromptContent | null
 
 /**
  * The instant lane: deterministic parse, sensitive scan, classification and extraction with standard calls, then one
- * escalation on a validation failure when it fits. The worker (S1-08) stores `extraction`, records `calls`, settles
+ * more reading by the stronger model when the first isn't sure enough and it fits. The worker (S1-08) stores `extraction`, records `calls`, settles
  * or releases the task by `charge`, and backs off on a retryable failure.
  */
 export async function routeImport(input: ExtractionInput, deps: RouterDeps): Promise<RouteResult> {
@@ -408,12 +444,22 @@ export async function routeImport(input: ExtractionInput, deps: RouterDeps): Pro
     first = await attemptExtraction(run, c.task, c.content, "extract", run.models.extract);
     if (first === null) return done(run, "review", "over_ceiling");
   }
-  let best = first;
-  if (failedValidation(first) && run.models.escalate) {
-    const second = await attemptExtraction(run, c.task, c.content, "escalate", run.models.escalate);
-    if (second) best = better(first, second);
-  }
-  return settle(run, best);
+  return settle(run, await checked(run, c.task, c.content, first));
+}
+
+/** `first`, or the stronger model's reading of the same item when `first` isn't sure enough and that one is better. */
+async function checked(run: Run, task: ExtractTask, content: PromptContent, first: Attempt): Promise<Attempt> {
+  const model = run.models.escalate;
+  if (!model || !unsure(first)) return first;
+  const { domain, bookingKind } = run;
+  let second: Attempt | null = null;
+  try {
+    second = await attemptExtraction(run, task, content, "escalate", model);
+    if (second?.kind === "routed" && hasExtractor(run, second.domain)) second = await attemptExtraction(run, second.domain, content, "escalate", model);
+  } catch (e) { if (!heldBack(e)) throw e; }
+  const best = second ? better(first, second) : first;
+  if (best === first) { run.domain = domain; run.bookingKind = bookingKind; }
+  return best;
 }
 
 async function attemptExtraction(run: Run, task: ExtractTask, content: PromptContent, role: ModelRole, model: string): Promise<Attempt | null> {
@@ -446,7 +492,8 @@ export type OvernightState = {
 /** `calls` on a batch step are the calls this invocation made before it (a model classification), for the ledger. */
 export type OvernightStep =
   | { kind: "done"; result: RouteResult }
-  | { kind: "batch"; state: OvernightState; body: MessagesBody; calls: CallRecord[] };
+  /** `otherwise`: on a second reading, the first one's result, which stands if this request can't be made. */
+  | { kind: "batch"; state: OvernightState; body: MessagesBody; calls: CallRecord[]; otherwise?: RouteResult };
 
 /**
  * The overnight lane, first half: everything up to the extraction call, which comes back as a Message Batches request
@@ -470,10 +517,12 @@ export async function routeOvernight(input: ExtractionInput, deps: RouterDeps): 
   return batchStep(run, c.task, c.content, "extract", run.models.extract, null);
 }
 
-async function batchStep(run: Run, task: ExtractTask, content: PromptContent, role: "extract" | "escalate", model: string, previous: OvernightState["previous"]): Promise<OvernightStep> {
+async function batchStep(run: Run, task: ExtractTask, content: PromptContent, role: "extract" | "escalate", model: string, first: Attempt | null): Promise<OvernightStep> {
   const p = await plan(run, task, role, model, "batch", content);
-  if (!p) return { kind: "done", result: previous ? settle(run, { kind: "reply", ...previous }) : done(run, "review", "over_ceiling") };
-  return batchOf(run, p, task, role, previous);
+  if (!p) return { kind: "done", result: first ? settle(run, first) : done(run, "review", "over_ceiling") };
+  const previous = first?.kind === "reply" ? { model: first.model, domain: first.domain, validated: first.validated } : null;
+  const step = batchOf(run, p, task, role, previous);
+  return first && step.kind === "batch" ? { ...step, otherwise: settle(run, first) } : step;
 }
 
 function batchOf(run: Run, p: Planned, task: ExtractTask, role: "extract" | "escalate", previous: OvernightState["previous"]): OvernightStep {
@@ -485,7 +534,7 @@ function batchOf(run: Run, p: Planned, task: ExtractTask, role: "extract" | "esc
 
 /**
  * The overnight lane, second half: the batch result for the request `routeOvernight` (or an earlier resume) returned.
- * On a validation failure with an `escalate` model that still fits, the escalation comes back as the next batch
+ * When that reading isn't sure enough and an `escalate` model still fits, the second reading comes back as the next batch
  * request; otherwise the result is final.
  */
 export async function resumeOvernight(input: ExtractionInput, state: OvernightState, result: ModelResult, deps: RouterDeps): Promise<OvernightStep> {
@@ -513,13 +562,11 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
   run.pii = now;
   if (attempt.kind === "routed") {
     // A shopping list or an invoice, named in one pass: the next batch request reads it with its own prompt.
-    if (!hasExtractor(run, attempt.domain)) return { kind: "done", result: done(run, "review", "no_extractor") };
-    return batchStep(run, attempt.domain, content, "extract", run.models.extract, null);
+    if (hasExtractor(run, attempt.domain)) return batchStep(run, attempt.domain, content, state.role, model, state.previous && { kind: "reply", ...state.previous });
+    if (!state.previous) return { kind: "done", result: done(run, "review", "no_extractor") };
   }
   const best = state.previous ? better({ kind: "reply", ...state.previous }, attempt) : attempt;
-  if (state.role === "extract" && failedValidation(attempt) && run.models.escalate && attempt.kind === "reply") {
-    return batchStep(run, state.task, content, "escalate", run.models.escalate, { model: attempt.model, domain: attempt.domain, validated: attempt.validated });
-  }
+  if (state.role === "extract" && run.models.escalate && unsure(attempt)) return batchStep(run, state.task, content, "escalate", run.models.escalate, attempt);
   return { kind: "done", result: settle(run, best) };
 }
 
@@ -548,8 +595,8 @@ export type ChangeRoute = {
 /**
  * Reads a change notice (an amendment, a cancellation or a refund) with the typed `change` schema, for reconcile.ts:
  * the worker calls it only when `reconcile` answers `next: "read_change"` (a cue and a matching reference were found,
- * but the rules couldn't read the notice). Text only, one standard call under the lane's ceiling, no escalation; the
- * reply is validated against the source like any draft (schemas.ts `validateChange`). A sensitive item is never sent.
+ * but the rules couldn't read the notice). Text only, one standard call under the lane's ceiling, and one more by the
+ * stronger model when that isn't sure enough; the reply is validated against the source like any draft (schemas.ts `validateChange`). A sensitive item is never sent.
  */
 export async function routeChange(input: ExtractionInput, deps: RouterDeps, lane: Lane = "instant"): Promise<ChangeRoute> {
   const opened = open(input, deps, lane);
@@ -564,21 +611,35 @@ export async function routeChange(input: ExtractionInput, deps: RouterDeps, lane
   const run = opened;
   if (sensitiveGate(run.source.text, run.pii.text)) return result(run, "review", "sensitive");
   if (!run.source.hasText) return result(run, "review", "unreadable");
-  const p = await plan(run, "change", "extract", run.models.extract, "standard", { kind: "text", text: run.pii.text });
-  if (!p) return result(run, "review", "over_ceiling");
-  const r = await run.deps.client.send(p.body);
-  if (!r.ok) { record(run, p, r, "failed"); return result(run, "failed", "model_error", null, null, r); }
-  if (r.reply.stopReason === "refusal") { record(run, p, r, "refused"); return result(run, "review", "model_refused"); }
-  const ctx = validationContext(run, run.source.evidence);
-  if (p.trimmed) ctx.flags.push("truncated");
-  let v: Validated<ChangeDraft>;
-  if (r.reply.toolUse) v = rejected(ctx, { code: "unexpected_field", path: "tool_use" });
-  else if (r.reply.stopReason !== "end_turn") v = rejected(ctx, { code: "shape", path: "stop_reason" });
-  else {
-    const parsed = parseReply("change", r.reply.text);
-    v = parsed.ok ? validateChange(restore(parsed.raw, run.pii.map), ctx) : rejected(ctx, parsed.issue);
+  type Read = { reason: "refused" } | { v: Validated<ChangeDraft>; model: string };
+  const read = async (role: ModelRole, model: string): Promise<Read | ModelFailure | null> => {
+    const p = await plan(run, "change", role, model, "standard", { kind: "text", text: run.pii.text });
+    if (!p) return null;
+    const r = await run.deps.client.send(p.body);
+    if (!r.ok) { record(run, p, r, "failed"); return r; }
+    if (r.reply.stopReason === "refusal") { record(run, p, r, "refused"); return { reason: "refused" }; }
+    const ctx = validationContext(run, run.source.evidence);
+    if (p.trimmed) ctx.flags.push("truncated");
+    let v: Validated<ChangeDraft>;
+    if (r.reply.toolUse) v = rejected(ctx, { code: "unexpected_field", path: "tool_use" });
+    else if (r.reply.stopReason !== "end_turn") v = rejected(ctx, { code: "shape", path: "stop_reason" });
+    else {
+      const parsed = parseReply("change", r.reply.text);
+      v = parsed.ok ? validateChange(restore(parsed.raw, run.pii.map), ctx) : rejected(ctx, parsed.issue);
+    }
+    record(run, p, r, v.validation.issues.length ? (r.reply.stopReason === "max_tokens" ? "truncated" : "invalid") : "ok");
+    return { v, model: r.reply.model };
+  };
+  let best = await read("extract", run.models.extract);
+  if (best === null) return result(run, "review", "over_ceiling");
+  if ("ok" in best) return result(run, "failed", "model_error", null, null, best);
+  if (run.models.escalate && ("reason" in best || changeDoubtsOf(best.v).length > 0)) {
+    let second: Read | ModelFailure | null = null;
+    try { second = await read("escalate", run.models.escalate); } catch (e) { if (!heldBack(e)) throw e; }
+    if (second && "v" in second && ("reason" in best || changeDoubtsOf(second.v).length <= changeDoubtsOf(best.v).length)) best = second;
   }
-  record(run, p, r, v.validation.issues.length ? (r.reply.stopReason === "max_tokens" ? "truncated" : "invalid") : "ok");
-  if (v.draft === null) return result(run, "review", v.validation.issues.length ? "validation_failed" : "no_change", v, r.reply.model);
-  return result(run, "read", "extracted", v, r.reply.model);
+  if ("reason" in best) return result(run, "review", "model_refused");
+  const { v, model } = best;
+  if (v.draft === null) return result(run, "review", v.validation.issues.length ? "validation_failed" : "no_change", v, model);
+  return result(run, "read", "extracted", v, model);
 }

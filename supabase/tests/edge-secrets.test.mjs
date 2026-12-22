@@ -70,7 +70,7 @@ const SECRETS = {
     all: ["APPLE_CLIENT_ID", "APPLE_SERVICES_ID", "GOOGLE_CLIENT_IDS", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY", "APPLE_CLIENT_SECRET"],
   },
   // The platform sets the two SUPABASE_ names; the caller's own client is built from them.
-  assistant: { required: ["ANTHROPIC_API_KEY", "ASSISTANT_APPROVAL_KEY", "SUPABASE_ANON_KEY", "SUPABASE_URL"], optional: [] },
+  assistant: { required: ["ANTHROPIC_API_KEY", "ASSISTANT_APPROVAL_KEY", "SUPABASE_ANON_KEY", "SUPABASE_URL"], optional: ["ASSISTANT_SECOND_READING"] },
 };
 const named = s => [...s.required, ...s.optional, ...(s.apns ?? []), ...(s.fcm ?? []), ...(s.all ?? [])].sort();
 

@@ -20,7 +20,7 @@ before(async () => {
   for (const p_user of [owner, other]) await f.must("clearlist_ai_set_consent", { p_user, p_feature: "assistant", p_version: 1 });
 });
 after(() => f.db.close());
-const LIMITS = { monthly_tasks: 100, task_ceiling_pence: 1, monthly_spend_cap_pence: 100, daily_cap_pence: 1000, max_concurrent: 5, tasks_per_minute: 50, calls_per_task: 2 };
+const LIMITS = { monthly_tasks: 100, task_ceiling_pence: 4, monthly_spend_cap_pence: 400, daily_cap_pence: 1000, max_concurrent: 5, tasks_per_minute: 50, calls_per_task: 3 };
 const limits = row => f.service(`UPDATE clearlist_ai_feature_limits SET ${Object.keys(row).map((k, i) => `${k} = $${i + 1}`).join(", ")}`, Object.values(row));
 beforeEach(async () => {
   await f.db.exec("DELETE FROM clearlist_ai_spend; DELETE FROM clearlist_ai_tasks");
@@ -32,6 +32,7 @@ const calls = async () => (await f.db.query("SELECT state, model, mode, max_cost
 
 const L1 = { ref: "L1", type: "list", id: "list-1", revision: "7", shared: false, title: "Weekly shop", lines: ["Oat milk", "Bread"] };
 const L2 = { ref: "L2", type: "list", id: "list-2", revision: "3", shared: true, title: "Flat shop", lines: ["Bin bags"] };
+const HAIKU = "claude-haiku-5-5", SONNET = "claude-sonnet-5-6";
 const request = (over = {}) => ({ schemaVersion: 1, requestId: randomUUID(), commandId: randomUUID(), purpose: "assistant.command", command: "Add eggs to my weekly shop",
   context: [L1, L2], evidence: [], day: "2026-12-22", timeZone: "Europe/London", locale: "en-GB", ...over });
 const reply = (over = {}) => ({ kind: "answer", text: "You have two things left.", fields: [], proposals: [], missing: [], contradictions: [], ...over });
@@ -41,7 +42,10 @@ const message = (payload, over = {}) => ({ id: "m", type: "message", role: "assi
   content: [{ type: "text", text: typeof payload === "string" ? payload : JSON.stringify(payload) }], usage: { input_tokens: 1000, output_tokens: 100 }, ...over });
 
 /** The gateway over a provider that answers with [answers] in turn (a payload, a Response, or a function of the body). */
-function world(...answers) {
+const world = (...answers) => gateway(undefined, answers);
+/** The same with the second reading turned on, which it isn't as shipped. */
+const checked = (...answers) => gateway(SONNET, answers);
+function gateway(second, answers) {
   const sent = [], logs = [], slept = [];
   let at = 1_000_000, looked = 0;
   const fetch = async (url, init) => {
@@ -55,7 +59,7 @@ function world(...answers) {
     ledger: ledgerOver(f.must),
     providers: { anthropic: anthropicAdapter(purposeOf => anthropicClient({ apiKey: "sk-ant-test", fetch }, purposeOf)), openai: openaiAdapter },
     lookUp: async (_scope, context) => { looked++; return [...context]; },
-    now: () => at, sleep: async ms => { slept.push(ms); at += ms; }, log: line => logs.push(line),
+    second, now: () => at, sleep: async ms => { slept.push(ms); at += ms; }, log: line => logs.push(line),
   };
   return { sent, logs, slept, deps, tick: ms => { at += ms; }, looked: () => looked, ask: (raw, over = {}, userId = owner) => ask(raw, { userId }, { ...deps, ...over }) };
 }
@@ -77,7 +81,7 @@ test("a request is answered: one bounded call, its cost recorded, one task charg
   assert.deepEqual([c.state, c.model, c.mode, c.cost, c.tokens_in, c.tokens_out], ["done", "claude-haiku-5-5", "standard", 150, 1000, 100]);
   assert.ok(c.max > c.cost);
   assert.deepEqual(await tasks(), [{ user_id: owner, state: "settled", release_reason: null, cost: 150 }]);
-  assert.deepEqual(w.logs, [{ event: "ai_request", purpose: "assistant.command", policy: "ai-policy-v1", outcome: "action_proposals", calls: 1, ms: 0 }]);
+  assert.deepEqual(w.logs, [{ event: "ai_request", purpose: "assistant.command", policy: "ai-policy-v2", outcome: "action_proposals", calls: 1, ms: 0 }]);
 });
 
 test("a malformed or over-long request, an unknown purpose, or a claim about who is asking is refused before anything happens", async () => {
@@ -211,7 +215,7 @@ test("malformed provider output is never an answer: not JSON, another shape, cut
   for (const [error, bodies] of Object.entries(cases)) for (const [i, b] of bodies.entries()) {
     const w = world(() => Response.json(b));
     assert.deepEqual(await w.ask(request()), refused(error), `${error} ${i}`);
-    assert.equal(w.sent.length, 1, "never asked again: the same request would be paid for twice");
+    assert.deepEqual(w.sent.map(b => JSON.parse(b).model), [HAIKU], `${error} ${i}: never asked the same thing twice`);
   }
   assert.ok((await tasks()).every(t => t.state === "released" && t.cost > 0));
   const c = await calls();
@@ -219,6 +223,47 @@ test("malformed provider output is never an answer: not JSON, another shape, cut
   const w = world(() => Response.json(message(reply(), { usage: {} })));
   assert.equal((await w.ask(request())).ok, true);
   assert.ok((x => x.cost === x.max)((await calls()).at(-1)), "nor is a reply that reports no usage free");
+});
+
+test("with the second reading on, the strong model answers once when the small one abstains, quotes words that aren't there or gives nothing usable; off, the small one's answer stands", async () => {
+  const raw = () => request({ evidence: [{ ref: "E1", text: "Invoice INV-7\nTotal due £48.20 by 9 January" }] });
+  const fact = { name: "total", value: "£48.20", source: "E1", quote: "Total due £48.20" };
+  const good = reply({ text: "£48.20 is due.", fields: [fact] });
+  const invented = reply({ text: "£99 is due.", fields: [{ ...fact, value: "£99", quote: "Total due £99" }] });
+  const abstain = reply({ kind: "abstain", text: "The document doesn't say." });
+  const models = w => w.sent.map(b => JSON.parse(b).model);
+  const cases = [
+    ["sure", [good], [HAIKU], "£48.20 is due."],
+    ["a question back is an answer", [reply({ kind: "clarification", text: "Which list?" })], [HAIKU], "Which list?"],
+    ["abstains", [abstain, good], [HAIKU, SONNET], "£48.20 is due."],
+    ["false quote", [invented, good], [HAIKU, SONNET], "£48.20 is due."],
+    ["unusable", ["not json", good], [HAIKU, SONNET], "£48.20 is due."],
+    ["refused", [() => Response.json(message("", { stop_reason: "refusal", content: [] })), good], [HAIKU, SONNET], "£48.20 is due."],
+    ["neither knows", [abstain, abstain], [HAIKU, SONNET], abstain.text],
+    ["the second fails, the first stands", [abstain, new Response("", { status: 503 })], [HAIKU, SONNET], abstain.text],
+    ["the second is worse, the first stands", [invented, abstain], [HAIKU, SONNET], "£99 is due."],
+    ["after a retry", [new Response("", { status: 503 }), abstain, good], [HAIKU, HAIKU, SONNET], "£48.20 is due."],
+  ];
+  for (const [name, answers, asked, text] of cases) {
+    const w = checked(...answers);
+    const r = await w.ask(raw());
+    assert.deepEqual([r.ok && r.result.text, models(w)], [text, asked], name);
+    // The second request is the first one, word for word, to the other model.
+    if (asked.at(-1) === SONNET) assert.deepEqual({ ...JSON.parse(w.sent.at(-1)), model: HAIKU }, JSON.parse(w.sent[0]), name);
+  }
+  const alone = world(abstain, good);
+  assert.deepEqual([(await alone.ask(raw())).result.text, models(alone)], [abstain.text, [HAIKU]], "as shipped");
+  // Every call is in the ledger under its own model, and one task is charged for both.
+  assert.ok((await tasks()).every(t => t.state === "settled"));
+  assert.deepEqual([...new Set((await calls()).map(c => c.model))].sort(), [HAIKU, SONNET]);
+
+  // No money or no time for a second answer: the first stands.
+  const [{ max }] = await calls();
+  await limits({ task_ceiling_pence: (max * 1.5 / PENNY).toFixed(4) });
+  const poor = checked(abstain, good);
+  assert.deepEqual([(await poor.ask(raw())).result.text, models(poor)], [abstain.text, [HAIKU]]);
+  const late = checked(() => { late.tick(20_000); return Response.json(message(abstain)); }, good);
+  assert.deepEqual([(await late.ask(raw())).result.text, models(late)], [abstain.text, [HAIKU]]);
 });
 
 test("a timeout isn't retried, and what it may have cost stays counted; a passing failure is retried once, within the deadline", async () => {

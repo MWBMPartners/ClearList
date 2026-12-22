@@ -126,8 +126,8 @@ The server can't read personal lists (they live on the device and in the person'
 Neither has moved. For both:
 1. **A recorded baseline first**, as for the inbox: hash the raw requests of every mode and retry from today's code, then compare after the move.
 2. **A purpose per prompt.** `receipt.grocery`, `receipt.bill`, `receipt.booking` and `trip.plan`, each with its prompt, schema, instruction pattern and content classes. The egress check compares the whole prompt, so none can share an entry.
-3. **Their real limits.** Both use Sonnet 5.5 with a server-side fallback. Receipts allow 8,000 output tokens and 75 seconds. Trips allow 16,000 at medium effort, 90 seconds for the model and 140 for the whole run.
-4. **Money as well as counts.** Both are limited by number of uses. They need the feature added to the ledger's CHECK, a worst case that includes the fallback model's price, and a reservation beside today's count. Today's counts, messages and refusal codes must not change.
+3. **Their real limits.** Both use Haiku 5.5, which has no server-side refusal fallback. Receipts allow 8,000 output tokens and 75 seconds. Trips allow 16,000 at medium effort, 90 seconds for the model and 140 for the whole run.
+4. **Money as well as counts.** Both are limited by number of uses. They need the feature added to the ledger's CHECK, a worst case, and a reservation beside today's count. Today's counts, messages and refusal codes must not change.
 5. **A decision from the owner.** Once in the ledger, they would share the global caps and the breaker. Today neither stops a receipt scan. After the move, a low global cap would.
 
 Receipts also need:

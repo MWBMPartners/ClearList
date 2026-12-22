@@ -33,7 +33,7 @@ test("the stages run in the brief's order, and a model extraction is stored once
     assert.deepEqual([imp.status, imp.domain], ["needs_review", "booking"]);
     const [x, ...more] = await w.extractions(e.import_id);
     assert.equal(more.length, 0);
-    assert.deepEqual([x.version, x.kind, x.domain, x.model], [1, "model", "booking", "claude-sonnet-5-5"]);
+    assert.deepEqual([x.version, x.kind, x.domain, x.model], [1, "model", "booking", "claude-haiku-5-5"]);
     assert.ok(x.tokens_in > 0 && x.tokens_out > 0 && Number(x.cost_micro_usd) > 0);
     assert.equal(x.draft.bookings.length, 2);
     const acts = await w.actions(e.import_id);
@@ -315,6 +315,8 @@ for (const [name, canned, error, retryable] of [
 test("a timeout may have billed, so its maximum stays held: the retry can't fit under the ceiling and the import goes to review, uncharged", async () => {
   const w = await workerFixture({ simulator: () => ({ timeout: true }) });
   try {
+    // Sonnet: two of its calls don't fit under one ceiling. Two of Haiku's do, and it is tried again.
+    await w.setOps({ model_classify: "claude-sonnet-5-6", model_extract: "claude-sonnet-5-6" });
     const e = await w.submitFixture(owner, "flight");
     const s = await w.run();
     assert.deepEqual([s.retried, (await w.job(e.import_id)).last_error], [1, "model_timeout"]);

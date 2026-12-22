@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ANTHROPIC_URL, FALLBACK_BETA } from "../functions/parse-receipt/anthropic.ts";
+import { ANTHROPIC_URL } from "../functions/parse-receipt/anthropic.ts";
 import { promptOf } from "../functions/trip-ai/anthropic.ts";
 import { GenerationError } from "../functions/trip-ai/generate.ts";
 import { MAX_CANDIDATES, MODEL } from "../functions/trip-ai/limits.ts";
@@ -48,18 +48,17 @@ async function rejection(promise) {
   assert.fail("no GenerationError");
 }
 
-test("the request is the documented Messages call: model, effort, output budget, fallback, headers; no sampling, thinking or tools", async () => {
+test("the request is the documented Messages call: model, effort, output budget, headers; no refusal fallback (Haiku has none), sampling, thinking or tools", async () => {
   const stub = anthropicStub(GOOD);
   const h = await edgeFixture({ generator: stubbedGenerator(stub) });
   try {
     assert.equal((await generate(h)).status, "ready");
     const [call] = stub.calls;
     assert.equal(call.url, ANTHROPIC_URL);
-    assert.deepEqual(call.headers, { "x-api-key": "test-only", "anthropic-version": "2023-06-01", "anthropic-beta": FALLBACK_BETA,
-      "content-type": "application/json" });
+    assert.deepEqual(call.headers, { "x-api-key": "test-only", "anthropic-version": "2023-06-01", "content-type": "application/json" });
     const { model, max_tokens, fallbacks, output_config } = call.body;
-    assert.deepEqual([model, max_tokens, fallbacks, output_config.effort, output_config.format.type], [MODEL, 16000, "default", "medium", "json_schema"]);
-    assert.equal(MODEL, "claude-sonnet-5-5");
+    assert.deepEqual([model, max_tokens, fallbacks, output_config.effort, output_config.format.type], [MODEL, 16000, undefined, "medium", "json_schema"]);
+    assert.equal(MODEL, "claude-haiku-5-5");
     for (const k of ["temperature", "top_p", "top_k", "thinking", "tools", "tool_choice", "stream", "metadata", "stop_sequences"]) assert.ok(!(k in call.body), k);
     // The data document asks for at most MAX_CANDIDATES: two stop-days at a balanced pace, one spare each.
     assert.deepEqual(JSON.parse(call.body.messages[0].content[1].text).request, { activities: 8 });

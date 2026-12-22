@@ -39,6 +39,8 @@ export type GatewayDeps = {
   lookUp(scope: Scope, context: readonly ContextItem[]): Promise<ContextItem[] | null>;
   now(): number;
   sleep?(ms: number): Promise<void>;
+  /** The model that answers again when the first isn't sure enough, instead of the purpose's own: null for none. */
+  second?: string | null;
   /** Codes, counts and times only. */
   log?(line: Record<string, string | number | boolean>): void;
 };
@@ -113,6 +115,23 @@ type Reply = { kind: ResultKind; text: string; fields: SourcedField[]; proposals
 /** The model's JSON as a result, or null when any of it can't be trusted. A fact whose quote isn't in the text it names is
  *  left out and listed as missing; anything else out of place rejects the whole reply. */
 export function readReply(raw: string | null, requestId: string, sent: Sent, context: readonly ContextItem[]): IntelligenceResult | null {
+  return readAnswer(raw, requestId, sent, context)?.result ?? null;
+}
+
+/** A usable reply, and how many of its facts were left out for quoting words that aren't there. */
+type Answer = { result: IntelligenceResult; unsupported: number };
+
+/** Whether another model should answer too: the first one abstained, or claimed facts its sources don't hold. */
+const unsure = (a: Answer) => a.result.kind === "abstain" || a.unsupported > 0;
+
+/** The better of two answers: a usable one, then one that doesn't abstain, then fewer false quotes, then the second. */
+function better(first: Answer | null, second: Answer | null): Answer | null {
+  if (!first || !second) return second ?? first;
+  if ((first.result.kind === "abstain") !== (second.result.kind === "abstain")) return first.result.kind === "abstain" ? second : first;
+  return second.unsupported <= first.unsupported ? second : first;
+}
+
+function readAnswer(raw: string | null, requestId: string, sent: Sent, context: readonly ContextItem[]): Answer | null {
   let parsed: unknown;
   try { parsed = modelJson(raw, LIMITS.reply, "reply"); } catch { return null; }
   if (conforms(parsed, ASSISTANT_SCHEMA) !== null) return null;
@@ -132,20 +151,22 @@ export function readReply(raw: string | null, requestId: string, sent: Sent, con
 
   const said = new Map([...sent.records, ...sent.documents].map((s) => [s.ref, norm(s.text)]));
   const fields: SourcedField[] = [];
+  let unsupported = 0;
   for (const f of r.fields) {
     const name = shown(f.name, LIMITS.name), source = said.get(f.source);
     if (name === null || source === undefined) return null;
     const value = shown(f.value, LIMITS.value), quote = norm(f.quote);
-    if (value === null || quote === "" || f.quote.length > LIMITS.quote || !source.includes(quote)) { missing.push(name); continue; }
+    if (value === null || quote === "" || f.quote.length > LIMITS.quote || !source.includes(quote)) { missing.push(name); unsupported++; continue; }
     fields.push({ name, value, source: f.source, quote: cleanText(restore(f.quote, sent.map)) });
   }
   const proposals = readProposals(r.proposals, { targets: context, sources: sent.documents.map((d) => d.ref), map: sent.map });
   if (!proposals.ok) return null;
-  return {
+  const result: IntelligenceResult = {
     schemaVersion: SCHEMA_VERSION, requestId, kind: r.kind, text, fields, proposals: proposals.value,
     missing: missing as string[], contradictions: contradictions as string[],
     sources: [...new Set([...fields.map((f) => f.source), ...proposals.value.flatMap((p) => p.sources)])],
   };
+  return { result, unsupported };
 }
 
 // ---------------------------------------------------------------- the gateway
@@ -185,10 +206,14 @@ export async function ask(raw: unknown, scope: Scope, deps: GatewayDeps): Promis
       ],
       instruction: assistantInstruction(request.day, request.timeZone, request.locale),
     };
+    /** The most `c` can cost, or null when it can't be priced. */
+    const worstOf = (c: ModelCall): number | null => {
+      const inputTokens = provider.maxInputTokens(c);
+      return inputTokens === null ? null : worstCaseMicroUsd({ model: c.model, mode: "standard", inputTokens, maxTokens: c.maxTokens, fallback: false });
+    };
     const refused = provider.refusal(call);
     if (refused) return done(no(refused === "egress_size" ? "too_large" : "egress_refused"), purpose);
-    const inputTokens = provider.maxInputTokens(call);
-    const worst = inputTokens === null ? null : worstCaseMicroUsd({ model: call.model, mode: "standard", inputTokens, maxTokens: call.maxTokens, fallback: false });
+    const worst = worstOf(call);
     if (worst === null) return done(no("provider_not_implemented"), purpose);
 
     const reservation = await deps.ledger.reserve(scope.userId, policy.feature, request.commandId);
@@ -200,38 +225,64 @@ export async function ask(raw: unknown, scope: Scope, deps: GatewayDeps): Promis
     async function run(task: string, call: ModelCall, worst: number): Promise<GatewayOutcome> {
       // Whatever happens, the unit ends. If that write fails, it lapses in the database and its money stays held.
       const release = async (reason: string, outcome: GatewayOutcome) => { await deps.ledger.release(task, reason).catch(() => undefined); return outcome; };
-      let failure: ModelFailure | null = null;
-      while (calls < policy!.calls.max) {
-        const left = policy!.calls.deadlineMs - (deps.now() - started);
-        if (left < policy!.calls.timeoutMs && calls > 0) break;
+      const left = () => policy!.calls.deadlineMs - (deps.now() - started);
+      /** One call, its cost recorded; or why it wasn't made. */
+      const send = async (c: ModelCall, most: number): Promise<{ r: ModelResult } | { blocked: "ledger" | string | null }> => {
         let begun;
-        try { begun = await deps.ledger.begin(task, call.model, worst); }
-        catch { return release("ledger_failed", no("unavailable")); }
-        if (!begun.allowed || begun.spend_id === null) {
-          // A second call that no longer fits: the first one's failure is the answer.
-          return failure ? release("call_failed", failed(failure)) : release("not_allowed", no(refusedBy(begun.reason)));
-        }
+        try { begun = await deps.ledger.begin(task, c.model, most); }
+        catch { return { blocked: "ledger" }; }
+        if (!begun.allowed || begun.spend_id === null) return { blocked: begun.reason };
         calls++;
         let r: ModelResult;
-        try { r = await provider!.send(call, Math.min(policy!.calls.timeoutMs, Math.max(1, left))); }
+        try { r = await provider!.send(c, Math.min(policy!.calls.timeoutMs, Math.max(1, left()))); }
         catch { r = { ok: false, error: "unavailable", retryable: false, retryAfterS: null }; }
         const { usage, cost } = costOf(r);
         // If the cost can't be written, the maximum stays held: the money is over-counted, never under-counted.
         await deps.ledger.end(begun.spend_id, usage, cost).catch(() => undefined);
+        return { r };
+      };
+      const read = (r: ModelResult & { ok: true }): Answer | null =>
+        r.reply.stopReason === "end_turn" && !r.reply.toolUse ? readAnswer(r.reply.text, request!.requestId, sent, context!) : null;
+
+      let failure: ModelFailure | null = null;
+      const own = policy!.calls.max;
+      while (calls < own) {
+        if (left() < policy!.calls.timeoutMs && calls > 0) break;
+        const got = await send(call, worst);
+        if ("blocked" in got) {
+          if (got.blocked === "ledger") return release("ledger_failed", no("unavailable"));
+          // A second call that no longer fits: the first one's failure is the answer.
+          return failure ? release("call_failed", failed(failure)) : release("not_allowed", no(refusedBy(got.blocked)));
+        }
+        const { r } = got;
         if (r.ok) {
-          if (r.reply.stopReason === "refusal") return release("model_refused", no("model_refused"));
-          const result = r.reply.stopReason === "end_turn" && !r.reply.toolUse ? readReply(r.reply.text, request!.requestId, sent, context!) : null;
-          if (!result) return release("invalid_output", no("invalid_output"));
-          await deps.ledger.settle(task).catch(() => undefined);
-          return { ok: true, result };
+          const first = r.reply.stopReason === "refusal" ? null : read(r);
+          const best = first && !unsure(first) ? first : better(first, await second());
+          if (best) {
+            await deps.ledger.settle(task).catch(() => undefined);
+            return { ok: true, result: best.result };
+          }
+          return r.reply.stopReason === "refusal" ? release("model_refused", no("model_refused")) : release("invalid_output", no("invalid_output"));
         }
         failure = r;
         if (!r.retryable || r.error === "timeout") break;
         const wait = (r.retryAfterS ?? 1) * 1000;
-        if (calls >= policy!.calls.max || policy!.calls.deadlineMs - (deps.now() - started) - wait < policy!.calls.timeoutMs) break;
+        if (calls >= own || left() - wait < policy!.calls.timeoutMs) break;
         await (deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms))))(wait);
       }
       return release("call_failed", failed(failure));
+
+      /** The stronger model's answer to the same request, once, when the first wasn't sure enough: null when the purpose has
+       *  no second model, or time or money doesn't allow it, and the first answer then stands. */
+      async function second(): Promise<Answer | null> {
+        const model = deps.second === undefined ? policy!.second : deps.second;
+        if (model === null || left() < policy!.calls.timeoutMs) return null;
+        const again: ModelCall = { ...call, model };
+        const most = provider!.refusal(again) ? null : worstOf(again);
+        if (most === null) return null;
+        const got = await send(again, most);
+        return "r" in got && got.r.ok && got.r.reply.stopReason !== "refusal" ? read(got.r) : null;
+      }
     }
   } catch {
     // The lookup or the reservation failed, before anything was sent.

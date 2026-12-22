@@ -1,6 +1,8 @@
 /** The trip-ai function's constants (AI trips plan §2.6; every one flagged for the owner). The quotas, consent
  *  windows and retention live in SQL (20261216150000_trip_ai); these are the Edge function's own. */
 
+import { SMALL_MODEL } from "../_shared/inbox/cost.ts";
+
 /** The largest request body (a local trip's snapshot is the big part). */
 export const MAX_BODY_BYTES = 262_144;
 
@@ -10,7 +12,7 @@ export const RUN_DEADLINE_MS = 140_000;
 /** The model stage (B4): its deadline (every attempt and the wait between them), the model, effort, output budget,
  *  and retries (429, 529 and 5xx only) with the wait before each. */
 export const ANTHROPIC_TIMEOUT_MS = 90_000;
-export const MODEL = "claude-sonnet-5-5";
+export const MODEL: string = SMALL_MODEL;
 export const EFFORT = "medium";
 export const MAX_TOKENS = 16_000;
 export const PROVIDER_RETRIES = 1;

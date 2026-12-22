@@ -5,10 +5,10 @@
 
 /** Where the prices come from, and when they were read. S2-15 confirms them on the live pricing page. */
 export const PRICE_SOURCE =
-  "claude-api skill, 'Current Models' table (cached 2026-10-06) and shared/models.md; Message Batches bill 50% of every token " +
-  "(shared/cost-optimization.md §2.5); Sonnet 5.5's server-side fallback re-runs cyber and frontier_llm refusals on Claude Sonnet 5 " +
-  "(shared/model-migration.md, Migrating to Claude Sonnet 5.5)";
-export const PRICE_READ_ON = "2026-12-17";
+  "claude-api skill, 'Current Models' table (cached 2026-12-10); Message Batches bill 50% of every token " +
+  "(shared/cost-optimization.md §2.5); Sonnet 5.6's server-side fallback re-runs a refusal on Claude Sonnet 5.5 or Claude Sonnet 5, " +
+  "which cost the same (shared/model-migration.md, Migrating to Claude Sonnet 5.6)";
+export const PRICE_READ_ON = "2026-12-22";
 
 export type CallMode = "standard" | "batch";
 export type Lane = "instant" | "overnight";
@@ -18,7 +18,8 @@ export type ModelEntry = {
   id: string;
   /** Capability order. Escalation must go to a higher rank. */
   rank: number;
-  /** Whether an operator may give it a role (Sonnet 5 is listed only to price Sonnet 5.5's fallback attempt). */
+  /** Whether an operator may give it a role. Sonnet 5 is listed only to price a fallback attempt; Sonnet 5.5 stays selectable
+   *  because the live ops row names it until 20261229100000 is applied, and to go back to. */
   selectable: boolean;
   /** Nano-USD per token. */
   standard: Rates;
@@ -29,12 +30,15 @@ export type ModelEntry = {
   serverFallback: string | null;
 };
 
+const SONNET_5_6 = "claude-sonnet-5-6";
 const SONNET_5_5 = "claude-sonnet-5-5";
 const SONNET_5 = "claude-sonnet-5";
 const HAIKU_5_5 = "claude-haiku-5-5";
 
 export const MODEL_CATALOG: Readonly<Record<string, ModelEntry>> = {
-  // $2 / $10 per MTok; batch $1 / $5. Cache reads $0.20 (not used by the inbox).
+  // $2 / $10 per MTok; batch $1 / $5. Cache reads $0.10 (not used by the inbox).
+  [SONNET_5_6]: { id: SONNET_5_6, rank: 3, selectable: true, standard: { input: 2000, output: 10000 }, batch: { input: 1000, output: 5000 }, longContext: null, serverFallback: SONNET_5_5 },
+  // $2 / $10 per MTok; batch $1 / $5.
   [SONNET_5_5]: { id: SONNET_5_5, rank: 2, selectable: true, standard: { input: 2000, output: 10000 }, batch: { input: 1000, output: 5000 }, longContext: null, serverFallback: SONNET_5 },
   // $2 / $10 per MTok; batch $1 / $5.
   [SONNET_5]: { id: SONNET_5, rank: 2, selectable: false, standard: { input: 2000, output: 10000 }, batch: { input: 1000, output: 5000 }, longContext: null, serverFallback: null },
@@ -47,13 +51,20 @@ export const MODEL_CATALOG: Readonly<Record<string, ModelEntry>> = {
 
 /** The models an operator may choose, and the cheapest of them (V2's bounded, high-volume purposes: `_shared/ai/purposes.ts`). */
 export const SELECTABLE_MODELS: readonly string[] = Object.values(MODEL_CATALOG).filter((m) => m.selectable).map((m) => m.id);
+/** The newest Haiku and the newest Sonnet. Everything that calls a model names one of these two, so a new version is one edit
+ *  here, with its price, and tests/ai-models.test.mjs fails if another file names a model of its own. */
 export const SMALL_MODEL = HAIKU_5_5;
+export const STRONG_MODEL = SONNET_5_6;
+/** What reads an answer again when Haiku's isn't sure enough (confidence.ts, ai/gateway.ts): STRONG_MODEL, or null for no
+ *  second reading. Null for now, so Haiku does everything while it is tested (the owner, 22 December 2026). To turn it on
+ *  without a deploy: the inbox's ops row (`model_escalate`); the assistant's secret ASSISTANT_SECOND_READING. */
+export const SECOND_MODEL: string | null = null;
 
-/** The roles a model plays, and the default (owner decision D5: Sonnet 5.5 only, no escalation). The alternative is
- *  Haiku 5.5 for `extract` with Sonnet 5.5 for `escalate`. */
+/** The roles a model plays, and the default: Haiku classifies and extracts. `escalate` reads the item again when the result
+ *  isn't sure enough. The ops row can name others. */
 export type ModelRole = "classify" | "extract" | "escalate";
 export type InboxModelConfig = { classify: string; extract: string; escalate: string | null };
-export const DEFAULT_MODEL_CONFIG: Readonly<InboxModelConfig> = { classify: SONNET_5_5, extract: SONNET_5_5, escalate: null };
+export const DEFAULT_MODEL_CONFIG: Readonly<InboxModelConfig> = { classify: SMALL_MODEL, extract: SMALL_MODEL, escalate: SECOND_MODEL };
 
 /** A role's model from the ops row, checked against the catalog. Unknown ids are refused: no price, no call (§4.28). */
 export function modelConfigFrom(value: unknown): { ok: true; value: InboxModelConfig } | { ok: false; reason: string } {
@@ -141,6 +152,13 @@ export function guardCall(policy: CostPolicy, lane: Lane, spentMicroUsd: number,
   const spent = Math.max(0, Math.ceil(Number.isFinite(spentMicroUsd) ? spentMicroUsd : Infinity));
   if (!Number.isFinite(spent) || spent + worst > ceiling) return { ok: false, reason: "over_ceiling" };
   return { ok: true, worstCaseMicroUsd: worst, remainingMicroUsd: ceiling - spent - worst };
+}
+
+/** The most output (in tokens) a call without a fallback can ask for and still fit, or 0 when nothing fits. */
+export function maxOutputTokens(policy: CostPolicy, lane: Lane, spentMicroUsd: number, call: Omit<CallShape, "maxTokens" | "fallback">): number {
+  const one = guardCall(policy, lane, spentMicroUsd, { ...call, maxTokens: 1, fallback: false });
+  if (!one.ok) return 0;
+  return 1 + Math.floor(one.remainingMicroUsd * 1000 / rates(MODEL_CATALOG[call.model], call.mode, call.inputTokens).output);
 }
 
 /** The largest input (in tokens) a call can send and still fit, or 0 when nothing fits. */

@@ -1,16 +1,20 @@
 /** Claude request/response shape for receipt parsing (raw HTTP, no SDK). */
+import { MODEL_CATALOG, SMALL_MODEL } from "../_shared/inbox/cost.ts";
 import type { GroceryBody } from "./validation.ts";
 
 export const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 export const COUNT_TOKENS_URL = "https://api.anthropic.com/v1/messages/count_tokens";
-export const MODEL = "claude-sonnet-5-5";
+/** Haiku, while it is tested (the owner, 22 December 2026). STRONG_MODEL is the one word to change for Sonnet. */
+export const MODEL: string = SMALL_MODEL;
 // Thinking counts toward max_tokens even when its text is not returned; a
 // 300-item receipt fits with room to spare at low effort.
 export const MAX_TOKENS = 8_000;
 export const ANTHROPIC_TIMEOUT_MS = 75_000; // under the client's 90 s request timeout
 // Server-side fallback (`fallbacks: "default"`, Claude API only): a declined
 // request is re-run on Anthropic's recommended fallback model in the same call.
+// Only a model that has one accepts it: Haiku's refusals have none, and the scan is given back.
 export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
+export const hasFallback = (model: string): boolean => MODEL_CATALOG[model]?.serverFallback != null;
 
 const RECEIPT_PARSING_PROMPT = `You are a receipt parser. Look at the receipt image (or OCR text if no image) and extract all purchased items with their prices.
 
@@ -104,14 +108,14 @@ export function photoOrOcr(body: { imageBase64?: string; ocrText?: string; redac
 }
 
 /**
- * The Messages body every mode sends. Claude Sonnet 5.5: adaptive thinking (no
+ * The Messages body every mode sends. Claude Sonnet 5.6: adaptive thinking (no
  * `thinking` field) at low effort, the recommended setting for extraction. Never
  * `thinking: {type: "disabled"}` or a non-default `temperature` (both 400 on this model).
  */
 export const claudePayload = (system: string, schema: unknown, content: unknown) => ({
   model: MODEL,
   max_tokens: MAX_TOKENS,
-  fallbacks: "default",
+  ...(hasFallback(MODEL) ? { fallbacks: "default" } : {}),
   output_config: { effort: "low", format: { type: "json_schema", schema } },
   system,
   messages: [{ role: "user", content }],
@@ -123,7 +127,7 @@ export const claudeRequest = (apiKey: string, payload: ReturnType<typeof claudeP
   headers: {
     "x-api-key": apiKey,
     "anthropic-version": "2023-06-01",
-    "anthropic-beta": FALLBACK_BETA,
+    ...(hasFallback(MODEL) ? { "anthropic-beta": FALLBACK_BETA } : {}),
     "content-type": "application/json",
   },
   body: JSON.stringify(payload),

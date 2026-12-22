@@ -45,6 +45,8 @@ UPDATE public.clearlist_ai_feature_limits SET monthly_tasks = MONTHLY, task_ceil
 SELECT public.inbox_set_flag('purpose:assistant', 'beta', 'operator', 'ask_beta');
 ```
 
+Haiku answers alone. To let Sonnet answer again when Haiku isn't sure enough, set the function secret `ASSISTANT_SECOND_READING=on` (remove it to stop); no deploy is needed. `CALLS` must then be at least 2, or 3 to leave room for one retry, and `CEILING` must hold both models' worst case: about 2.5p for a question about a list and 3.3p with a long document, at 1.25 dollars to the pound.
+
 `beta` means the accounts in `clearlist_inbox_beta_users`, the inbox's testers too. `on` means everyone. Each person still has to agree.
 
 ### Turn it off

@@ -404,8 +404,8 @@ test("flags: all start off, beta admits only listed accounts, an unknown key is 
 
   const ops = await f.ops();
   assert.deepEqual({ ...ops, updated_at: undefined }, { id: true, consent_policy_version: 1, usd_per_gbp: "1.2500", global_daily_cap_pence: 0,
-    global_monthly_cap_pence: 0, breaker_open: false, breaker_reason: null, breaker_changed_at: null, model_classify: "claude-sonnet-5-5",
-    model_extract: "claude-sonnet-5-5", model_escalate: null, items_per_hour: 60, items_per_day: 300, failed_tasks_per_day: 20, quota_hold_days: 45,
+    global_monthly_cap_pence: 0, breaker_open: false, breaker_reason: null, breaker_changed_at: null, model_classify: "claude-haiku-5-5",
+    model_extract: "claude-haiku-5-5", model_escalate: null, items_per_hour: 60, items_per_day: 300, failed_tasks_per_day: 20, quota_hold_days: 45,
     updated_at: undefined });
   await assert.rejects(f.service("INSERT INTO clearlist_inbox_ops(id) VALUES (false)"), e => e.code === "23514");
   await assert.rejects(f.service("INSERT INTO clearlist_inbox_ops DEFAULT VALUES"), e => e.code === "23505");

@@ -21,7 +21,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { ALL_ADAPTERS, proposeFor } from "../functions/_shared/inbox/adapters/index.ts";
 import {
-  callCostMicroUsd, DEFAULT_MODEL_CONFIG, laneCeilingMicroUsd, MODEL_CATALOG, PRICE_READ_ON, PRICE_SOURCE, TOKEN_ESTIMATE,
+  callCostMicroUsd, DEFAULT_MODEL_CONFIG, laneCeilingMicroUsd, MODEL_CATALOG, PRICE_READ_ON, PRICE_SOURCE, SMALL_MODEL, STRONG_MODEL, TOKEN_ESTIMATE,
   worstCaseMicroUsd,
 } from "../functions/_shared/inbox/cost.ts";
 import { policyDomainOf } from "../functions/_shared/inbox/adapter.ts";
@@ -36,11 +36,12 @@ export const SIMULATED_LABEL = "SIMULATED, not measured: needs the live run (B4)
 
 /** The plan tier's ceiling and an illustrative exchange rate (PLAN §5; owner decision D4 sets the real rate). */
 export const POLICY = { taskCeilingPence: 2.5, usdPerGbp: 1.25 };
-const SONNET = DEFAULT_MODEL_CONFIG.extract;
-const HAIKU = Object.values(MODEL_CATALOG).find((m) => m.selectable && m.rank === 1).id;
+const SONNET = STRONG_MODEL;
+const HAIKU = SMALL_MODEL;
 export const MODEL_SETS = {
   sonnet: { classify: SONNET, extract: SONNET, escalate: null },
-  "haiku-first": { classify: SONNET, extract: HAIKU, escalate: SONNET },
+  haiku: { ...DEFAULT_MODEL_CONFIG },
+  "haiku-first": { ...DEFAULT_MODEL_CONFIG, escalate: STRONG_MODEL },
 };
 /** The owner's numbers (PLAN §5): Pro at 99p leaves about 70p; a typical month is 20 tasks, the worst 40 (10 instant, 30 overnight). */
 export const OWNER = { budgetPence: 70, typicalTasks: 20, worst: { instant: 10, overnight: 30 } };

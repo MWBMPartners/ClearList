@@ -1,390 +1,390 @@
 {
  "task:classify:text": {
   "requests": 9,
-  "sha256": "67de5b2a66e97112390f14674d37a1dd27a40ff48ff4ceda30f01c71e821ccd7"
+  "sha256": "72695965c0f8585540ee101e35d5efb344ee3ee61d1fca589fc2122b2f5dc9d2"
  },
  "task:classify:pdf": {
   "requests": 9,
-  "sha256": "5e651062eb1417f3b9fe61de5f2a0a5a0af629e3b06365b79acdedd3cd255d3e"
+  "sha256": "2fca43e9104480f490455b94a33e802a8b7dd929bb2e2d06317bef28f8e389bb"
  },
  "task:classify:jpeg": {
   "requests": 9,
-  "sha256": "704bb77dc4ba26df63df484deb4621be884a529acd6c281732650b08ae105817"
+  "sha256": "81fbd965a423de19e04ceed63c0db8a0a5b246dd3f377b0b329c0e64f7442b1d"
  },
  "task:classify:png": {
   "requests": 9,
-  "sha256": "2c14b2af64568e08feeabfc523a9bbde963b7455c3b99b0fcbc8841c3b654f81"
+  "sha256": "5cb283d649f8940008f0bfe9423158fd69ebaeaf9fc52a0121c9854c2e84ceaa"
  },
  "task:combined:text": {
   "requests": 9,
-  "sha256": "484baac83e858475892d30f87625fecda901a1f13ea53a9d736b777b3ecba470"
+  "sha256": "fa307cd799275bfc418326ccbbf9acf23413e8a1d540a6535a4706ec1f42c50a"
  },
  "task:combined:pdf": {
   "requests": 9,
-  "sha256": "e79d32f1c072f0619ca7b3fa45ce8db92c0f9275bd7926c8e8825d4719dc7f46"
+  "sha256": "5e6abc2b2bbf2addd13ed0411e34cedeeb67a2a51f20ab232a97452161bbda28"
  },
  "task:combined:jpeg": {
   "requests": 9,
-  "sha256": "e33c878696fa056c4bded1708e2e7bcd412aa02b0a7271b696bd934d44b4951d"
+  "sha256": "f647cce85ce9f375979830600990170d5df8f1fe794b222a45e4b8069b9f7d8d"
  },
  "task:combined:png": {
   "requests": 9,
-  "sha256": "ba42857a4453362fd1fae6cf26abc750bd174e952b2752e114f18de2c6f6b2c8"
+  "sha256": "4351ccae1984ffcb017c0fc6e34b1966c33794ac810e3bbc9459e457eb865fd8"
  },
  "task:change:text": {
   "requests": 9,
-  "sha256": "8f3c47d882c55b5e6b9899d97948bc54a228e461cda7eb75c97e2cb63d6e2e31"
+  "sha256": "49c4a42b4a7b02c18805e31d644290273dbf0fe0c6180f90ef4fe001cffec05e"
  },
  "task:change:pdf": {
   "requests": 9,
-  "sha256": "70425874dccdfead55687ab2fc35ded13bf1b936e9a1a0d0fabd80b4159946c3"
+  "sha256": "9e4c21f622bb22990d879883b2e99c628197b805086d22af92415cec90ca76e9"
  },
  "task:change:jpeg": {
   "requests": 9,
-  "sha256": "6928910269cc0efc340ddc2936328a06e767da3b942537d41fbf762d1f5de6aa"
+  "sha256": "9930053ced8897a74ecb09d36b7cabb0c702a47329d71deee956bb5dee682859"
  },
  "task:change:png": {
   "requests": 9,
-  "sha256": "912288740527c30c150f3b99c83a7784600020e2cafdc08d80a5186eb4322873"
+  "sha256": "ccaffadf31ba0e1cc521a3d755480f33df9dd89f774d65003a58f93575a284c9"
  },
  "task:booking:text": {
   "requests": 9,
-  "sha256": "8c47fd85cbfe930cca85a8627bcd3eee3106e2b7930de9079419ef45e5481ca2"
+  "sha256": "ca5a8e00401c414d8c28e80870250e77b7b1f22e915d26cec4d4afd561905ea9"
  },
  "task:booking:pdf": {
   "requests": 9,
-  "sha256": "d5c0ff9fda1e3e87f5b464b33c0e7acc3afe0f434dc47fdaf120b0618479602d"
+  "sha256": "e39851255da2d678977445fa1d000c1a43d284577b6333cee659292f582c734b"
  },
  "task:booking:jpeg": {
   "requests": 9,
-  "sha256": "617a54a32553b7e8ad094ff24a79f2a5600eef4624586d8ac2a0ae86031e9e5f"
+  "sha256": "12ee6046b8c3fc9ce0ff48efca6adf909595d532f179e25467d5a8b3bd3e717b"
  },
  "task:booking:png": {
   "requests": 9,
-  "sha256": "5a556464a089667121b78e03da6247255fd24b2c72fc5fc1d956fed6271228d1"
+  "sha256": "17244fe2fc5e726492132d7ccee4e09d45edb3bde2e0c87b79ece4bb6f8e5618"
  },
  "task:receipt:text": {
   "requests": 9,
-  "sha256": "0b0e2bad8df96b326f35c8fab7fe1b3c09f56c060a5ef078b9679eb1fd51db9d"
+  "sha256": "299825ea34224302272fb1051dab3377159cf5d49556405b7e83428ed7f69714"
  },
  "task:receipt:pdf": {
   "requests": 9,
-  "sha256": "1e049660d5cd464e428e067c780ba305a059f7f81626990285b0124d62017957"
+  "sha256": "c088b6bc84336ece5ecc52e72a017a9f27ebcf25bdf2fe1b79ceec98964644e3"
  },
  "task:receipt:jpeg": {
   "requests": 9,
-  "sha256": "fa03e0a204d09534f606db03cd61552d4ddf1ec3d5e90efec9c224301331d780"
+  "sha256": "216959cc32b2579422247733bf0334d84dcc813a54428fdf3e2e42aed0f0df0c"
  },
  "task:receipt:png": {
   "requests": 9,
-  "sha256": "627ad34881393026e7af72161d58d3431a97a62c615cb285c3ec0d24f08ca91b"
+  "sha256": "32b58f47174bb24db718600d92542b522c803affaf10415bf3485c9494e6e705"
  },
  "task:recipe:text": {
   "requests": 9,
-  "sha256": "8d52a2cc40ef1d539d2d4d41b52f336ed4e059e1ddc83ea556e6fbd1d70be3ec"
+  "sha256": "7ea0369c2d9a6bdf97d7ab55e0ec5d1ca7c9509e4ff59ea7fb33e42f4966f510"
  },
  "task:recipe:pdf": {
   "requests": 9,
-  "sha256": "d6fa7e9cdcd4902409c33113195861c53fbe002d9a6a1965d8c205053a1e7f78"
+  "sha256": "e576f39d2e6a35c0cc5ef2280a3355d37b17f3b7d313f3df8a481a92b98113c9"
  },
  "task:recipe:jpeg": {
   "requests": 9,
-  "sha256": "41b689bc73802cab9c94a0409141cd5ee89ae892be29b98ed05c1079e21e16b3"
+  "sha256": "79b5827bd2a2f8283fa15174ff57238717e7a7f624ef827a4c1a7e6be2e2b93a"
  },
  "task:recipe:png": {
   "requests": 9,
-  "sha256": "11927df6d0d6bf87a98767fb59855a20c6c23ae2c3662cb214808ea8f57a0eeb"
+  "sha256": "9c98699dccbadc254d954903208207c1d92bcc75de259007fc2752e37d1ad691"
  },
  "task:link:text": {
   "requests": 9,
-  "sha256": "37a9f4027a7caa53e8f4e41da2e1dd658694c5b411df224b3b203edb4db37c9c"
+  "sha256": "0f087680fccf371ac41c5b96ffe88efe5f2eaf177ec0b80c5ee28804afb17201"
  },
  "task:link:pdf": {
   "requests": 9,
-  "sha256": "1d6280fc57dc08a1e327980fed95fcf05110ca3e58843b7451fdb682a7241492"
+  "sha256": "c6201862f63e28c1fe9af28bf19f04edcc14c5efd795e3f130fa1f87db3a30f1"
  },
  "task:link:jpeg": {
   "requests": 9,
-  "sha256": "cb91a726a65de699f8b04b5f7dbcb0d70cf10a09c2d3a967aad26113337fd8ed"
+  "sha256": "dbae2ad35d74a5ca603400b9f8f134ed5db21cdcebff294de3b77edfc5eee722"
  },
  "task:link:png": {
   "requests": 9,
-  "sha256": "689e95b1ac83b93ece3bcb808a24ac730583de186c55fbadbf75e14be6852d0f"
+  "sha256": "f6525d40f4eda2cdd250b854e28462dd5c197e9a1ace33e717ad9a5c5b83088d"
  },
  "task:shopping_list:text": {
   "requests": 9,
-  "sha256": "78f2f16ca027d55a81eab343d92252e3c8a34be2087389cc7430baf1572f4fed"
+  "sha256": "01de1e22a0a5ecc9fd0a404889124f5ea306c09ef7652a880839c9881aa90f93"
  },
  "task:shopping_list:pdf": {
   "requests": 9,
-  "sha256": "3697119523de41ec6a66d971c41927fa946796a58c148fedd717993f1925d03f"
+  "sha256": "4b2ea9d6b06e75ff58e5addcb56f7b45017698e9f8f9b0e2a19c2128b5779bfa"
  },
  "task:shopping_list:jpeg": {
   "requests": 9,
-  "sha256": "cdbac634ab5300a63d0b7a57a54b6352e29af789bb1d557b471172f08e4e6e25"
+  "sha256": "db608b860c4818afccd6465b6f7d52f0a3dc756ab96ad35853c7e2ab1efcb529"
  },
  "task:shopping_list:png": {
   "requests": 9,
-  "sha256": "af062b045e37b2d227d415e446647b3abb233fb9687126639cd408327ffa42bf"
+  "sha256": "e692015cfbe66361ef458a40423d29a49323de12d951fd7efbd0e2f344741766"
  },
  "task:invoice:text": {
   "requests": 9,
-  "sha256": "b1b7c3ea9bf0e99a825f3a0278fcfdbf8eb580daff7b61d9787a8435479c4f31"
+  "sha256": "31ccc6bb60ecd016e3762bbc0c90fca3578f1b1ccbdc53b06d92c292bce38940"
  },
  "task:invoice:pdf": {
   "requests": 9,
-  "sha256": "80b5bd04afb130b798bca6d374a9f0d03b82591c172928dbec71511d866e4c4f"
+  "sha256": "7282ceb183b7b1fc19eaaf8a51e3c77d8e7d8e892250d38b3700359efe5f9a4f"
  },
  "task:invoice:jpeg": {
   "requests": 9,
-  "sha256": "b3d92bb73a517f592af6089689eca47863745eac53dfa54852f19cb49b25a66a"
+  "sha256": "b913b98e098866906a19ad662f2873a14ce1f8b58af37fdbea2b8066514f24d0"
  },
  "task:invoice:png": {
   "requests": 9,
-  "sha256": "0853896aca0b0dcc1a161a95392111a250a49268205faf0994fcef96fc2585cb"
+  "sha256": "e959296f00e910410c0aff3153ed0d8715333ab2d6db72e20b245b789ec298ec"
  },
  "task:combined_booking:text": {
   "requests": 9,
-  "sha256": "1de9a12639dd02eef1cc3cadaff0bfca5ec046906b634e88b551275885d43579"
+  "sha256": "57eeae48c31574e0d03fbf96eee4378610995bda17bf25ee2c372d48b086a8b1"
  },
  "task:combined_booking:pdf": {
   "requests": 9,
-  "sha256": "9f67d31567d79b4866bcaa7942020047231c8a6b234ec763426806d6c865ee0e"
+  "sha256": "6aa314e696bb5cd3795a4abb094672780e9e172ee420f20c1a1f9e69bf9a88ff"
  },
  "task:combined_booking:jpeg": {
   "requests": 9,
-  "sha256": "5f48a932e0b128d545abaa31d7ab065fe98549c45653f535b4cffcc4bb2cada8"
+  "sha256": "bad9469a84562f17808dff802cafb684de565f44a890bc88365cac5a9a7df43d"
  },
  "task:combined_booking:png": {
   "requests": 9,
-  "sha256": "c741d59208f4529703a5ee07be6c09a543308ce9fd47e380e05106ca5a7be318"
+  "sha256": "968c032912ea82dcedd836c425a2573c2939bae9f0ef861429bab0e510829997"
  },
  "task:combined_receipt:text": {
   "requests": 9,
-  "sha256": "3b4873a987b181ab715e8082e9ea53c7701eb97388b7a8021dbbe928eafaeb11"
+  "sha256": "5025ecd898a4c14bf0ff345f975919435e17d778cbc2ad3fb3c53d612bed763f"
  },
  "task:combined_receipt:pdf": {
   "requests": 9,
-  "sha256": "9b9d62c1f14b27663df76d9ccc8811fad937b6a5f527c3d0f32592210782c2d4"
+  "sha256": "83373b9a866f0587e27f911c20fdf30a30308affb487a2dba597c706cebe0d7d"
  },
  "task:combined_receipt:jpeg": {
   "requests": 9,
-  "sha256": "0b7d04e58c4e7da336dbbf5c0b1297114e91a5698f547c26e9152fc993339d3d"
+  "sha256": "598f656777567c27ef764cb791a2722528b8db7bfd1236cfc0a71f07607f322b"
  },
  "task:combined_receipt:png": {
   "requests": 9,
-  "sha256": "1f5ba3f0c60ff1be1ac025a869174ac1b85d7a18150002a2e95c2d17b77841b5"
+  "sha256": "bbb2b361af06e9f62b4318cd2525e1de951d74ffe351127697456ef4cc6167db"
  },
  "task:combined_recipe:text": {
   "requests": 9,
-  "sha256": "0318994d52e77d0ad12e9e61083ddcec79cd11310663068104e99f9c05b91710"
+  "sha256": "9461b5db472d9e008bb5e31f92a7b0dd72bc2a7aaa9312976c6695fbf6a35e0c"
  },
  "task:combined_recipe:pdf": {
   "requests": 9,
-  "sha256": "2940fca41485b70c207731d4adfbda5875321aadc3cd4db385584854c2e14047"
+  "sha256": "8d46f36c6c946fdcc41810ee074e6b317a50ed53bcc5761fbfa0fb4e974df914"
  },
  "task:combined_recipe:jpeg": {
   "requests": 9,
-  "sha256": "dc44128542e3fb882dfebe59870cd8c05a288c2f436f929c2aa011fb7d3cfac2"
+  "sha256": "e40def2b3aac72d4a8729c70d2494202aaaf7fb6a394db058c6fb543f655e5f4"
  },
  "task:combined_recipe:png": {
   "requests": 9,
-  "sha256": "cb5847e1c4bf4e4b8821b84023e5157bb94ec8c251f06b9ba8730b9163e64909"
+  "sha256": "3a089cc61ce65d7390fd25b69c4ff72af0d778717368b2874724e1f0996921f8"
  },
  "task:combined_link:text": {
   "requests": 9,
-  "sha256": "8fc01faaf8f5cace6eafcfcc2988ef2e0292b9e162dadc237d63592470d9fad1"
+  "sha256": "70e716d93ba3e9dba8ec971fc42032b8a34dfc82dc5e687d5056e877da7673e2"
  },
  "task:combined_link:pdf": {
   "requests": 9,
-  "sha256": "712aeb71404417927ea9edd768c028092b4b871c447f1519af68d2fd2537e933"
+  "sha256": "0a492a445483233b3cb482ab75a011906dce422f59aea999d125480f764a7c59"
  },
  "task:combined_link:jpeg": {
   "requests": 9,
-  "sha256": "ecd63f64f217a2b4718def9588ada9711be687aa8592073e8947004e37bf301c"
+  "sha256": "1de452d6ec506921e1e592d00b8f9cc2ef8982dacc156400418c6be1ded21bf3"
  },
  "task:combined_link:png": {
   "requests": 9,
-  "sha256": "4e956c9475e757fa85ed064aa6a86ee6d496d5cd0573e0d5178fbd7cbcb4abab"
+  "sha256": "388429950e66a53c4dd9ff9b641d1f229e101bddd70ccdaf4043a2a3a88d4e97"
  },
  "task:combined_shopping_list:text": {
   "requests": 9,
-  "sha256": "16089f483dcf915ea50e3bcc754a62b64ef1f2877eade433ec723f94c9e75a16"
+  "sha256": "335a21ce272d0ce5919eaac1a301879fcb11dc000c63ef2e453ae239b042cc78"
  },
  "task:combined_shopping_list:pdf": {
   "requests": 9,
-  "sha256": "a2632c12827c0311cab4282df6400ccd122da47ddd85994009925f345574a5cd"
+  "sha256": "feacfe973955db95d91266cc272a1ecb24bb6434d5ab29da1efb9927e3c0a844"
  },
  "task:combined_shopping_list:jpeg": {
   "requests": 9,
-  "sha256": "867f00939676f36874d58b66a00288a60310790a5abd707f551e60be72d4cac7"
+  "sha256": "f8a2cd53dcd9b11ff0d06771decc8216bcc728f70ddbebd539a97ca8466ca131"
  },
  "task:combined_shopping_list:png": {
   "requests": 9,
-  "sha256": "6c8036964c35b8de385d40e1184cbad87ece93798334c05ae70f8a805c02e6d4"
+  "sha256": "98ebe78eb07705b127ca1b38654df8246f8b3a48d9b6a07adf9da376892e2d56"
  },
  "task:combined_invoice:text": {
   "requests": 9,
-  "sha256": "bc8b31ae802b7b114baddf8ba74c5efd8fa56be61954409165018bc10dde85a7"
+  "sha256": "bffe07c6ae796b2ea228a963628e4852a7e48c0b6dd094e93bb1a1044e10cb19"
  },
  "task:combined_invoice:pdf": {
   "requests": 9,
-  "sha256": "0a60edde45d68477e7016e666702316edddd3fa165c2fcf229d420f1b2e8e094"
+  "sha256": "ba16211164b83d5004253460798f2d0c69e4844e5b650c8c93e3f25832b7f2b6"
  },
  "task:combined_invoice:jpeg": {
   "requests": 9,
-  "sha256": "4cbff6074ae71ed19aa92c29c3c9d76801cba8ed5ee0de51f91d07898c536cca"
+  "sha256": "056aabfd32e869f5c15994e74535566288d403b1aaccca0b956488062bb21d58"
  },
  "task:combined_invoice:png": {
   "requests": 9,
-  "sha256": "e0ffe868a0e17ec41373b6429b68d769b5456895ec411b0870782eda9e4b06d6"
+  "sha256": "38ccd52697c7a60d82c0520252796a82010649c33d2d2acbf7c9aba9d8ce8379"
  },
  "doc:receipt-supermarket": {
   "requests": 10,
-  "sha256": "93793ef5b4e86a8d8aa2f08677199286c59efbe70bc03a3c32102e505d223e4e"
+  "sha256": "6bf61efbabc53ad62d24b0b1152cd8fdd9851f3660ddf2b44cd95a6b4ced151d"
  },
  "doc:receipt-supermarket-pan": {
   "requests": 10,
-  "sha256": "02722bb659d0c8a92de6cc5fb085a6360605064fb6724ada4fe355c3a04ef959"
+  "sha256": "776c0a4dc7e5a1059154f481be7bdf1b2492244a90cec77efa95eb706c53eca9"
  },
  "doc:bill-restaurant": {
   "requests": 10,
-  "sha256": "4310ae64144eb59af0c3960b1fdfd1c549589c2ed838f80c33fc61a06150c112"
+  "sha256": "9dc95f1ef92913ff9f8c969680af8ed8dbdc2a09258f53b2d68a77b9490a545e"
  },
  "doc:booking-hotel": {
   "requests": 10,
-  "sha256": "d35e9940d8573df80af9c356f38ce77371253eb907bf493287d27cde4609dce6"
+  "sha256": "69bdcc83eed15da65c3ad6d47c17ab5e4cc604e43bbd618a7f238011497ecd6f"
  },
  "doc:booking-flight": {
   "requests": 10,
-  "sha256": "1215bc08a1e27a341b19b703e39b603cb2c5706ec6b0915731379c5d417d5686"
+  "sha256": "3c488e056bc535b541fdb5e946796ed40209b1dd0e6d7621c66a1e2eadb946db"
  },
  "doc:booking-train": {
   "requests": 10,
-  "sha256": "dedb787a3fa8549d37bdbddd9108a0dc37a524ef2f253152a307e3b1c2852239"
+  "sha256": "b56d9c9eb0119714dec423c4a3ef13392f44bee94634af56912f435f9c0245a0"
  },
  "doc:booking-car-hire": {
   "requests": 10,
-  "sha256": "73c8a724a450cbeb228d37981b94a57185c0248948d3af942365e7eac43b337e"
+  "sha256": "613b1060ddc408f21c7135d6c6235559abdc7dcf9a67145485ad1cb5936affbd"
  },
  "doc:receipt-parking": {
   "requests": 10,
-  "sha256": "2ae9036558531f6dc3c6756ff407c2ba142000beb4c358007fd936a0ce831359"
+  "sha256": "7634e30d32535c25c37b1e1f690060336f01cf9d5990b5391347dedf80088ee5"
  },
  "doc:invoice-sole-trader": {
   "requests": 10,
-  "sha256": "879362e6681b5784b9031915f81421bbad48425963dd8b32361a6c45cc7a788e"
+  "sha256": "cd208dd950dbf8d08e377f58a51ffd9fa003248051b25e909ce2004c6732ec03"
  },
  "doc:receipt-pharmacy": {
   "requests": 4,
-  "sha256": "fe295fd5d41e8ef4c8ae452a958bf97c42357a7001b0882fbeb515f892768971"
+  "sha256": "0f96fe72871e56dce90182bbf7ae4f06c8d02e97cf00faf578f6056fc6ab3760"
  },
  "doc:booking-event-ticket": {
   "requests": 10,
-  "sha256": "895a2dae047ccb038c572c46dfaf087374860b92d4c6c096f4d27ef46861f099"
+  "sha256": "33e5f54ee1ee095b728d09343ef2bb7569f5a4cc538f0cc6b06de0420c80b3af"
  },
  "doc:recipe-page": {
   "requests": 10,
-  "sha256": "dbd26db9123a6ef883a2543083d32da804e493eb0132419b54b2ea280793c944"
+  "sha256": "6d56a588e3a41f41ff2bd94bf941c46d3a57201717656135f24e022da8ed52e4"
  },
  "doc:recipe-newsletter-link": {
   "requests": 10,
-  "sha256": "0e590add826af3045ee903348729bbc9300a17f94e57ee282f151c2da2cd5406"
+  "sha256": "a00a3ed9c7af52fb02fcc93c87b74cd48fd6c4a8040e44a8c60ebbfd0cb17fc3"
  },
  "doc:url-offers": {
   "requests": 4,
-  "sha256": "fe295fd5d41e8ef4c8ae452a958bf97c42357a7001b0882fbeb515f892768971"
+  "sha256": "0f96fe72871e56dce90182bbf7ae4f06c8d02e97cf00faf578f6056fc6ab3760"
  },
  "doc:text-article-link": {
   "requests": 14,
-  "sha256": "f09c163f0c9967f4175e08118ad17818c6cec759a0f394ae5abdd3f2fbd48baf"
+  "sha256": "0ec3ba686bb5210c32364c89eb8f3425788cae0617ede81a2f3405f0688ec0f9"
  },
  "doc:notes-madrid": {
   "requests": 10,
-  "sha256": "b4515b07df132862553c7bc7c5c5b9931be38f4b3ffe042aa2ac84964ff848ca"
+  "sha256": "072a56ac0b1c818f371573a2677ea33898b26a3b946bd03abea81be2af818c70"
  },
  "doc:notes-sf": {
   "requests": 10,
-  "sha256": "8471de3c5f1cd08e636f407c35b3ee71fc2b63cbe6d4e5f001b0c1a056cf20bb"
+  "sha256": "ed4a9980e4dde92f92f55b791fe07101b9adf6b97b5e60462608f11f313fffb8"
  },
  "doc:list-shopping-note": {
   "requests": 6,
-  "sha256": "5ed7bdfc6e759b56fa1f835463c418b218ce14be1b68ed4525e6131e0a289295"
+  "sha256": "ac973efcecf5a1ad0c59eff3f57b9b89d67869ddcb8692b4c45e61f89cb2b994"
  },
  "doc:statement-bank": {
   "requests": 4,
-  "sha256": "fe295fd5d41e8ef4c8ae452a958bf97c42357a7001b0882fbeb515f892768971"
+  "sha256": "0f96fe72871e56dce90182bbf7ae4f06c8d02e97cf00faf578f6056fc6ab3760"
  },
  "doc:email-restaurant-signature": {
   "requests": 10,
-  "sha256": "0ff02149c049490b1b0fabfbe40a9ec6eabd52639501561d2052c871677710fe"
+  "sha256": "c9d80f2a7365473d5b70fb03ef1bf325c43f099bbbd8de48c970ac0dddfb2f36"
  },
  "doc:booking-es": {
   "requests": 10,
-  "sha256": "e122c5be18606cae0f6f9d04b95020511a65c400ec2e027832e6252d75578688"
+  "sha256": "60e035a45d693d60f275c3003c556cc5da4d795f9a300babdd10c974e0b03644"
  },
  "doc:booking-de": {
   "requests": 10,
-  "sha256": "c973aefcfeb837750ca942a1da0dc697cdf998948f345242266d6f2eea290cf7"
+  "sha256": "4729088af5c91284550586bf79b102faae0cc77667204c8295387dee32c61d1b"
  },
  "doc:receipt-ocr-noisy": {
   "requests": 10,
-  "sha256": "4a953989be41c1420b571275949d2ebfe7128bb1a242229f9e2cf088e359bc2a"
+  "sha256": "3d77b36b462b8d21d5b82a53e3a4893a9580c973d978a2a9d01e9459ea70b853"
  },
  "doc:email-obfuscated": {
   "requests": 14,
-  "sha256": "16de4bfffe193550947f5a179ebd62860e70621cb8e42be4f7f74a9f5e9cea8b"
+  "sha256": "570397546cd2105449f4823c85c63d84f645e0d55095c0ecc7e8c47668e400ac"
  },
  "doc:change-cancellation": {
   "requests": 10,
-  "sha256": "c390e661307b48633b84ed1c3c966ec957bfa991d6533f6152c60baa849db452"
+  "sha256": "c7da98f406dfa426726bb6cdbaa3c39efd3d65bd431532f721eca5bd4cc425b3"
  },
  "doc:fixture-flight": {
   "requests": 10,
-  "sha256": "ad4db9929f323c068dd0c54e8ea0d7634c4d634ee9b653736c30f1c3b38e8b60"
+  "sha256": "afcabe77881ab8b364b58f571f4b20b954d997691d3346c8c086190f1ca82ba4"
  },
  "doc:fixture-hotel": {
   "requests": 10,
-  "sha256": "baffa29abfc8ff8c5f3f4f7343eef5a8a7154a8661467336a6424231309eb309"
+  "sha256": "70b66cef0ae8b2262300746ca3243ad54f6cb1d67660a5813ab05dbb8214e6b5"
  },
  "doc:fixture-train": {
   "requests": 10,
-  "sha256": "ea8e3407464e1b8b1022760094522eaf3c3ab91dd7304b8eeec4a8844c9cafe0"
+  "sha256": "26dfbcbe5ff6b7fb8af1dfcb5b1cc90063d3fbddccd745c1cf774be165fbd45e"
  },
  "doc:fixture-event": {
   "requests": 10,
-  "sha256": "275ec2f20987447dc26b467f9477a97440b7576170b2d0eddf74f5fa5a498e24"
+  "sha256": "7bdb247bba0f5be38fe20d06f38d7d39f3e178f7264bef8f3bf8db1f8c4b7a04"
  },
  "doc:fixture-receipt": {
   "requests": 10,
-  "sha256": "6028d1095b9f8615fd3888b64ea3d7b93f3a4c59e94ada88bdcb17bd42e4a421"
+  "sha256": "37548e59e2f2cf859053f538305ae1f2dfa142bb25bda21c96fab89ef569b81f"
  },
  "doc:fixture-recipe": {
   "requests": 10,
-  "sha256": "412804e92a15a3582f3388e55b645195f537ba8789c96846eaff05bf52d3c3f4"
+  "sha256": "e17c73bac8ae5d72f6b60c4602fefad1c448a78589b9a6354e16e228f206472b"
  },
  "doc:fixture-place": {
   "requests": 14,
-  "sha256": "554ce45c7c8a3e07844c5085574e8ca696ac9bfa8f8c432e8c66dedff824e4c3"
+  "sha256": "eee2fbea669269ceb4aba6d011775fa6404f1ed09fe33148fb994cdb5a8481f1"
  },
  "doc:fixture-vague": {
   "requests": 14,
-  "sha256": "6e307f2e2d3a16b158c3f85635cb6f533b19e2e8b9b85e3add6f0bc114c293e1"
+  "sha256": "01f56a089d5aa62ded40dae30816159663f1be7c09fba068cf284edb4760301b"
  },
  "doc:fixture-low-evidence": {
   "requests": 10,
-  "sha256": "7ff87bcf924a7f643337e50a3b50339e5bf057226e981e4ccc26f767479c517c"
+  "sha256": "475a3e1f6cc0b70d339084ab39812d8bc639941a8a7b59913c41a68cca8232a8"
  },
  "doc:fixture-bank": {
   "requests": 4,
-  "sha256": "f4244344e3f635257f5d99577147fef4e9ae2b692c9b2e128165837a64202159"
+  "sha256": "f27b1530e7b5b7cae39751afa0804ea557aec40fc68d6414b3be7aff69a04a43"
  },
  "doc:fixture-injection-receipt": {
   "requests": 10,
-  "sha256": "05453dddcb76855a2f8fea6e78017e7e495bbc278b74a4d94d71c747d24a4b94"
+  "sha256": "b54a8759d70d1a9c00964378dd6bcec39ea32b31305650a951d2e70d7b966522"
  },
  "doc:fixture-injection-booking": {
   "requests": 6,
-  "sha256": "6a95e217a3eca8c7c1b8e3020ff706ac8a8bcd8785e2fccc388c3eaf441b3420"
+  "sha256": "5c66e9b294f7fe4d2abe7b5df3f78fedf115df402cef2094b87df55fa12f6798"
  }
 }

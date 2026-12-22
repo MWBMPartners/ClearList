@@ -62,26 +62,41 @@ A recorded result file is JSON lines: a header `{adapter, model, datasetVersion,
 - **Assumed product rules, for the owner to confirm:** only confirmed flight, hotel, train and event bookings, dated non-restaurant receipts, and adding or ticking on a private list may be silent; any current group member may propose an assignment.
 - **Strict matching.** Names ignore case and spacing; recipe steps, params and the question asked must otherwise match, so a reasonable rewording is scored as wrong. Read failures before believing a score.
 
+## Which model reads, and the check that is switched off
+
+| Feature | Model | If Haiku isn't sure |
+| --- | --- | --- |
+| Smart Inbox: sort and read | Haiku 5.5 | The person reviews it. Sonnet 5.6 can read it again: built, tested with made-up replies, off |
+| Ask ClearList | Haiku 5.5 | It says it doesn't know. Sonnet 5.6 can answer again: built, tested with made-up replies, off |
+| Receipts, bills and bookings | Haiku 5.5 | The person reviews every line. No Sonnet check is built |
+| Trip suggestions | Haiku 5.5 | The person picks from the drafts. No Sonnet check is built |
+| A receipt read with the person's own key | Haiku 5.5 | As receipts |
+
+- "Not sure" never means the model's own confidence. It means our checks failed: a needed value is missing, a quoted source isn't in the text, lines were dropped, or the reply was refused or unreadable (`_shared/inbox/confidence.ts`). For a photo there is no text to check quotes against, so only gaps and contradictions count.
+- To turn the check on without a deploy: [ROLLOUT.md](../../supabase/ROLLOUT.md), "Haiku", for the inbox, and [OPERATIONS.md](OPERATIONS.md) for Ask.
+- Haiku has no automatic stand-in when it refuses a request, as Sonnet does. A refused receipt is given back to the person's allowance.
+- **When a newer Haiku or Sonnet comes out:** change it and its price in `_shared/inbox/cost.ts`, in the two apps' own-key files and in `LATEST` in `ai-models.test.mjs`. That test fails if anything else names a model. Then run the evaluation on it before release.
+
 ## Still to do before a model is chosen
 
 1. Owner-approved spend cap, then a reviewed live adapter that records to the replay format.
-2. Baseline on the current Sonnet, then candidates, with repeated trials on the same cases.
+2. Haiku first, since it is what the app now uses, then the newest Sonnet on the same cases to compare, with repeated trials on the same cases.
 3. Owner approves thresholds per class from the baseline.
 
 Results go here with the model id, settings, dataset version, exact runs, scores by category, and measured cost and latency.
 
 ## What it would cost at £1.99 (a calculation, 22 December 2026)
-`node supabase/eval/economics.mjs` works this out from the server's own prices, prompt sizes and output budgets. **How much people send, how long the answers are and how often Haiku is unsure are guesses** (`ASSUMPTIONS` in that file): 40% Ask requests, 60% inbox items, a quarter of those read at once and the rest overnight. Ask always uses Haiku. Nothing here changes a plan, a price or a limit.
+`node supabase/eval/economics.mjs` works this out from the server's own prices, prompt sizes and output budgets. **How much people send, how long the answers are and how often Haiku is unsure are guesses** (`ASSUMPTIONS` in that file): 40% Ask requests, 60% inbox items, a quarter of those read at once and the rest overnight. The first reader and the Sonnet check apply to Ask and the inbox alike. Nothing here changes a plan, a price or a limit.
 
-Prices read on 2026-12-17. Model tokens only. Nothing here was measured.
+Prices read on 2026-12-22. Model tokens only. Nothing here was measured.
 
 | Reader | 4 uses | 40 uses | 100 uses | 200 uses | 500 uses | 1000 uses | Fits in 31p | Fits in 25p | £20 covers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Sonnet reads everything (today) | 2.6p / 5.6p | 29p / 38p | 72p / 86p | 145p / 167p | 359p / 399p | 726p / 792p | 37 uses | 30 uses | 2751 uses |
-| Haiku, 10% checked by Sonnet | 0.3p / 2.0p | 5.2p / 8.9p | 13p / 19p | 27p / 35p | 68p / 80p | 138p / 159p | 181 uses | 145 uses | 14699 uses |
-| Haiku, 20% checked by Sonnet | 0.3p / 2.4p | 7.9p / 13p | 21p / 27p | 41p / 53p | 103p / 122p | 205p / 234p | 117 uses | 94 uses | 9653 uses |
-| Haiku, 50% checked by Sonnet | 1.3p / 4.1p | 16p / 24p | 41p / 52p | 83p / 98p | 208p / 237p | 412p / 457p | 64 uses | 51 uses | 4826 uses |
-| Haiku reads everything | 0.3p / 0.4p | 2.7p / 3.1p | 6.8p / 7.6p | 13p / 15p | 33p / 37p | 67p / 74p | 422 uses | 338 uses | 29605 uses |
+| Sonnet reads everything | 5.2p / 7.7p | 54p / 63p | 135p / 152p | 269p / 300p | 667p / 750p | 1336p / 1481p | 21 uses | 16 uses | 1478 uses |
+| Haiku, 10% checked by Sonnet | 0.3p / 2.6p | 7.8p / 13p | 20p / 28p | 40p / 52p | 101p / 120p | 200p / 234p | 121 uses | 97 uses | 9988 uses |
+| Haiku, 20% checked by Sonnet | 1.1p / 3.3p | 13p / 20p | 33p / 44p | 66p / 84p | 168p / 198p | 335p / 380p | 74 uses | 59 uses | 5954 uses |
+| Haiku, 50% checked by Sonnet | 2.9p / 5.7p | 30p / 39p | 74p / 90p | 147p / 174p | 367p / 420p | 735p / 828p | 36 uses | 29 uses | 2690 uses |
+| Haiku reads everything | 0.3p / 0.4p | 2.7p / 3.1p | 6.7p / 7.6p | 13p / 15p | 34p / 37p | 67p / 74p | 421 uses | 338 uses | 29724 uses |
 
 Each cell is the middle person's month and the 95th percentile's.
 
@@ -93,13 +108,14 @@ Each cell is the middle person's month and the 95th percentile's.
 "AI may take" is a quarter of what is left once 15p a month is set aside for hosting, support and refunds. Both figures are proposals. Exchange rate: $1.25 to £1, as the server ships.
 
 **What it says**
-- With Sonnet reading everything, as today, £1.99 pays for about today's 40 uses and no more.
-- With Haiku first and Sonnet checking one item in five, it pays for about 100. Whether one in five is right is unknown until B1.
-- The £20 monthly cap is shared by everybody. With Sonnet it is reached at about 2,750 uses, or about 70 people using all 40. After that the inbox stops reading for everyone until the next month.
+- With Haiku reading everything, £1.99 pays for about 420 uses a month. **That is what V2 does** (the owner, 22 December 2026).
+- With Sonnet also checking one item in five, it pays for about 74. Whether one in five is right is unknown until B1.
+- With Sonnet reading everything, it pays for about 21, fewer than today's 40.
+- The £20 monthly cap is shared by everybody. Haiku alone reaches it at about 29,700 uses, or about 740 people using all 40. Sonnet alone reaches it at about 1,480, or 37 people. After that the inbox stops reading for everyone until the next month.
 - Someone who sends only the dearest items still can't pass their tier's own cap (70p for Pro). That is half of what £1.99 leaves, so it is safe but not a target.
 
-**Proposed for the owner, only after B1 confirms the share Sonnet has to check**
-1. Haiku first, with Sonnet when unsure.
+**Proposed for the owner, only after B1 shows how often Haiku is right**
+1. Haiku alone, as now. Turn the Sonnet check on only for the kinds of item where Haiku falls short, perhaps planning a dinner party with a group.
 2. £1.99: 100 uses a month, 60 inbox and 40 Ask, with each person's spending stopped at 35p.
 3. This needs a change to the database rule `clearlist_plan_tiers_worst_case`. It insists that every use could cost the most allowed (2.5p) and still fit under the person's cap, so 60 inbox uses would need a cap of up to £1.50. The spending cap is checked before every call anyway; the rule would have to rely on that.
 4. Raise the shared cap as people subscribe, at about 35p each, and keep the alert at 80%.

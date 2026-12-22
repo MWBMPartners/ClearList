@@ -11,7 +11,7 @@
  * here. Never logs a request, a trip, a model reply or a place. Handler: ./handler.ts; pipeline: ./generate.ts.
  *
  * Batch B3 is the frame: consent, questions, generate and cancel. Batch B4 is the model stage (./anthropic.ts, text
- * rules in ./sanitize.ts): one Anthropic Messages call (claude-sonnet-5-5, flagged for the owner) with fixed
+ * rules in ./sanitize.ts): one Anthropic Messages call (limits.ts MODEL) with fixed
  * instructions and the trip as a cleaned JSON document without ids, its reply schema-constrained and validated again.
  * Batch B5a is the scheduler (./schedule.ts). Batch B5b is Apple (./apple.ts, ./planner.ts): each candidate's place
  * searched near its stop and the routes between places, on the `trip-ai` Apple service's own budget (at most 48 calls

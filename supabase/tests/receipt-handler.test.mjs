@@ -81,13 +81,13 @@ test("Edge wiring rejects invalid input before reservation and invalid provider 
   assert.equal(body.receipt.items[0].quantity, 1);
   assert.deepEqual({ ...body, receipt: null }, { receipt: null, scansUsedToday: 1, scansRemaining: 3, freeScansRemaining: 3,
     freeScansPerMonth: 4, resetsAt: "2026-11-01T00:00:00Z" });
-  assert.deepEqual({ ...h.outcomes.at(-1), latencyMs: 0 }, { success: true, errorCode: null, model: "claude-sonnet-5-5", inputTokens: 900, outputTokens: 120, latencyMs: 0 });
+  assert.deepEqual({ ...h.outcomes.at(-1), latencyMs: 0 }, { success: true, errorCode: null, model: "claude-haiku-5-5", inputTokens: 900, outputTokens: 120, latencyMs: 0 });
   // A store outage while recording success does not lose the parsed receipt.
   h.failFinish = true;
   assert.equal((await h.handler(h.request({ ocrText: "Milk 1.75" }))).status, 200);
 });
 
-test("Anthropic request: Sonnet 5.5, adaptive thinking at low effort, structured output, server-side fallback", async () => {
+test("Anthropic request: Haiku 5.5, adaptive thinking at low effort, structured output, no refusal fallback", async () => {
   const h = harness();
   h.providerBody = reply();
   assert.equal((await h.handler(h.request({ imageBase64: "/9j/AA==", ocrText: "Milk 1.75" }))).status, 200);
@@ -98,16 +98,17 @@ test("Anthropic request: Sonnet 5.5, adaptive thinking at low effort, structured
     assert.ok(init.signal instanceof AbortSignal);
     assert.deepEqual(init.headers, {
       "x-api-key": "test-only", "anthropic-version": "2023-06-01",
-      "anthropic-beta": "server-side-fallback-2026-07-01", "content-type": "application/json",
+      "content-type": "application/json",
     });
-    assert.equal(body.model, "claude-sonnet-5-5");
+    assert.equal(body.model, "claude-haiku-5-5");
     assert.equal(body.max_tokens, 8000);
     assert.deepEqual(body.output_config, { effort: "low", format: { type: "json_schema", schema: RECEIPT_SCHEMA } });
-    assert.equal(body.fallbacks, "default");
-    // Never disabled thinking or a sampling override (both 400 on Sonnet 5.5).
+    // Haiku has no refusal fallback, and the API rejects a request that asks for one.
+    assert.equal(body.fallbacks, undefined);
+    // Never disabled thinking or a sampling override (a sampling override is a 400 on Haiku 5.5).
     for (const key of ["thinking", "temperature", "top_p", "top_k", "tool_choice", "tools"]) assert.equal(key in body, false, key);
     assert.match(body.system, /^You are a receipt parser/);
-    assert.deepEqual(Object.keys(body).sort(), ["fallbacks", "max_tokens", "messages", "model", "output_config", "system"]);
+    assert.deepEqual(Object.keys(body).sort(), ["max_tokens", "messages", "model", "output_config", "system"]);
   }
   const [image, text] = h.requests.map(r => r.body.messages);
   assert.deepEqual(image[0].content[0], { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "/9j/AA==" } });

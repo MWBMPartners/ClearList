@@ -38,9 +38,13 @@ test("a call made again is billed again, and no answer passes its budget", () =>
   }
 });
 
-test("Ask never uses the larger model", () => {
-  const r = rng("ask");
-  for (let i = 0; i < 200; i++) assert.deepEqual([...new Set(drawCalls(r, sonnet, 1, { ...ASSUMPTIONS, askShare: 1 }).map((c) => c.model))], [HAIKU]);
+test("Ask uses the strategy's reader, and Sonnet as well only when a second reading is due", () => {
+  const r = rng("ask"), ask = { ...ASSUMPTIONS, askShare: 1, retry: 0 };
+  for (let i = 0; i < 200; i++) {
+    assert.deepEqual(drawCalls(r, sonnet, 1, ask).map((c) => c.model), [SONNET]);
+    assert.deepEqual(drawCalls(r, haiku, 1, ask).map((c) => c.model), [HAIKU]);
+    assert.deepEqual(drawCalls(r, { inbox: HAIKU, escalate: 1 }, 1, ask).map((c) => c.model), [HAIKU, SONNET]);
+  }
 });
 
 test("Sonnet costs twenty times Haiku for the same reading, and an overnight reading half", () => {

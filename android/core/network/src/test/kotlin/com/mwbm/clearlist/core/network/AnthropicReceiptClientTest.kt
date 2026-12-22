@@ -50,7 +50,7 @@ class AnthropicReceiptClientTest {
     private fun take(): RecordedRequest = server.takeRequest(5, TimeUnit.SECONDS)!!
 
     private fun finished(text: String): String =
-        """{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5-5","stop_reason":"end_turn",""" +
+        """{"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5","stop_reason":"end_turn",""" +
             """"content":[{"type":"thinking","thinking":"","signature":"s"},{"type":"text","text":${Json.encodeToString(text)}}]}"""
 
     @Test
@@ -63,14 +63,14 @@ class AnthropicReceiptClientTest {
             assertEquals("/v1/messages", request.target)
             assertEquals("sk-ant-test-key", request.headers["x-api-key"])
             assertEquals("2023-06-01", request.headers["anthropic-version"])
-            assertEquals("server-side-fallback-2026-07-01", request.headers["anthropic-beta"])
+            assertEquals(null, request.headers["anthropic-beta"])
             assertTrue(request.headers["content-type"]!!.startsWith("application/json"))
             assertEquals(null, request.headers["Authorization"])
             val body = Json.parseToJsonElement(request.body!!.utf8())
             val expected =
                 Json.parseToJsonElement(
                     """
-                    {"model":"claude-sonnet-5-5","max_tokens":8000,"output_config":{"effort":"low"},"fallbacks":"default",
+                    {"model":"claude-haiku-5-5","max_tokens":8000,"output_config":{"effort":"low"},
                      "messages":[{"role":"user","content":[
                        {"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"/9j/AAAA"}},
                        {"type":"text","text":${Json.encodeToString(AnthropicReceiptClient.PROMPT)}}]}]}

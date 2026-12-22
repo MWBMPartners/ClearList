@@ -204,10 +204,13 @@ struct GroupsHomeView: View {
             }
             .buttonStyle(.tactile)
             .padding(.top, 12)
-            Button("New Project") { showNewProject = true }
-                .appFont(size: 15, weight: .medium)
-                .foregroundStyle(theme.accent)
-                .frame(minWidth: 44, minHeight: 44)
+            Button { showNewProject = true } label: {
+                Text("New Project")
+                    .appFont(size: 15, weight: .medium)
+                    .foregroundStyle(theme.accent)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
                 .accessibilityIdentifier("groups-empty-new-project")
         }
         .padding(.horizontal, 40)

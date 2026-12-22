@@ -67,11 +67,8 @@ public class AnthropicReceiptClient(
 
     public companion object {
         public const val ENDPOINT: String = "https://api.anthropic.com/v1/messages"
-        public const val MODEL: String = "claude-sonnet-5-5"
+        public const val MODEL: String = "claude-haiku-5-5"
         public const val ANTHROPIC_VERSION: String = "2023-06-01"
-
-        /** The server-side fallback beta that `fallbacks: "default"` needs. */
-        public const val ANTHROPIC_BETA: String = "server-side-fallback-2026-07-01"
 
         /** iOS `request.timeoutInterval = 90`: receipts can be large; give Claude time. */
         public val TIMEOUT: Duration = 90.seconds
@@ -125,15 +122,14 @@ public class AnthropicReceiptClient(
             """.trimIndent()
 
         /**
-         * The request body (iOS `buildRequestBody`): Sonnet 5.5 thinks adaptively and thinking counts toward
-         * `max_tokens`, so 8000 leaves room; low effort; the server-side refusal fallback; the photo, then the prompt.
+         * The request body (iOS `buildRequestBody`): Haiku 5.5 thinks adaptively and thinking counts toward
+         * `max_tokens`, so 8000 leaves room; low effort; no refusal fallback, which Haiku rejects; the photo, then the prompt.
          */
         public fun requestBody(base64: String): JsonObject =
             buildJsonObject {
                 put("model", MODEL)
                 put("max_tokens", MAX_TOKENS)
                 putJsonObject("output_config") { put("effort", "low") }
-                put("fallbacks", "default")
                 putJsonArray("messages") {
                     addJsonObject {
                         put("role", "user")
@@ -166,7 +162,6 @@ public class AnthropicReceiptClient(
                 .url(endpoint)
                 .header("x-api-key", key)
                 .header("anthropic-version", ANTHROPIC_VERSION)
-                .header("anthropic-beta", ANTHROPIC_BETA)
                 .header("content-type", "application/json")
                 .post(requestBody(base64).toString().toRequestBody("application/json".toMediaType()))
                 .build()

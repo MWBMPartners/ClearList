@@ -13,6 +13,7 @@
  *
  * Secrets: ANTHROPIC_API_KEY (as parse-receipt) and ASSISTANT_APPROVAL_KEY (at least 32 random characters: it signs
  * approvals and undos; changing it cancels the ones given out). SUPABASE_URL and SUPABASE_ANON_KEY are the platform's.
+ * Optional: ASSISTANT_SECOND_READING=on lets Sonnet answer again when Haiku isn't sure enough. Unset, Haiku answers alone.
  *
  * REQUEST  (POST /functions/v1/assistant, a JSON object of at most 262144 bytes; unknown keys anywhere are refused)
  *   Authorization: Bearer <supabase_jwt>
@@ -28,6 +29,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { liveAdapter } from "../_shared/ai/anthropic.ts";
+import { STRONG_MODEL } from "../_shared/inbox/cost.ts";
 import { serviceAdapter } from "../_shared/supabase.ts";
 import { createAssistantHandler } from "./handler.ts";
 
@@ -42,5 +44,6 @@ Deno.serve(createAssistantHandler({
   },
   providers: apiKey && url && anonKey ? { anthropic: liveAdapter({ apiKey, fetch }) } : null,
   approvalKey: env("ASSISTANT_APPROVAL_KEY"),
+  second: env("ASSISTANT_SECOND_READING") === "on" ? STRONG_MODEL : undefined,
   now: () => Date.now(),
 }));

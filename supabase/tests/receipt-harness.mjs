@@ -8,7 +8,7 @@ export const allowedQuota = (overrides = {}) => ({ allowed: true, reason: null, 
 
 /** A finished structured-output Messages reply carrying [payload] (an object or raw text); [overrides] replace its top-level fields. */
 export const claudeMessage = (payload, overrides = {}) => ({
-  id: "msg_test", type: "message", role: "assistant", model: "claude-sonnet-5-5", stop_reason: "end_turn",
+  id: "msg_test", type: "message", role: "assistant", model: "claude-haiku-5-5", stop_reason: "end_turn",
   content: [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: typeof payload === "string" ? payload : JSON.stringify(payload) }],
   usage: { input_tokens: 1200, output_tokens: 300 }, ...overrides,
 });

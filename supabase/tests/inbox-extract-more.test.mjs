@@ -26,7 +26,7 @@ const BENCH = new URL("../bench/fixtures/", import.meta.url);
 const benchReplies = JSON.parse(await readFile(new URL("replies.json", BENCH), "utf8"));
 const vectors = JSON.parse(await readFile(new URL("./inbox-contract-vectors.json", import.meta.url), "utf8"));
 const POLICY = { taskCeilingPence: 2.5, usdPerGbp: 1.25 };
-const SONNET = "claude-sonnet-5-5";
+const SONNET = "claude-sonnet-5-6";
 const MODELS = { classify: SONNET, extract: SONNET, escalate: null };
 const OPEN_GATES = { consent: true, quota: "ok", autoFile: true, flagsOn: ["auto_file"], thresholdMet: true, match: null, duplicate: false };
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

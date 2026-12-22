@@ -3,9 +3,11 @@
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
 ## Now
-Phase 1 is done on iOS and merged on Android. Servers and storage for phases 2 to 7 are merged, all off. Projects are merged on both platforms. Screens in progress: inbox destinations, Ask and recipes (both), cooking and trips (iOS). Not started: cooking and trips on Android; P4-5's weekly card and rule list on both.
+**22 Dec, 10:30.** Phase 1 is done on both phones. Servers and storage for phases 2 to 7 are merged, all off. Finished and waiting to merge: Ask (both phones), recipes (both), cooking on Android, inbox destinations on Android. In their last tests: inbox destinations on iPhone, trips (both), the Home gaps (G2).
 
-Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 is the next free one. The full backend suite passes with every V2 migration to date, trip hub included: 2,229 of 2,229, one file at a time, and the Deno check (22 Dec, 07:18).
+**Owner's decisions, 22 Dec.** (1) Haiku reads everything for now, with the newest Haiku and Sonnet only. Sonnet's second reading is built and off; it may later be kept only for planning something with a group. See [MODEL_EVALUATION.md](MODEL_EVALUATION.md). The live app still uses Sonnet 5.5 until the owner approves a deployment. (2) Every page on both phones must match all five styles: package G14.
+
+Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 is the next free one. The full backend suite has 2,250 tests. With the Haiku change 2,247 passed and three needed updating for it; those three files then passed. The Deno check passes (22 Dec, 10:30).
 
 iPhone on the merged projects branch (before the trip hub): 2,524 of 2,528 unit tests passed in the full run. The four that failed measure elapsed time and ran while the Mac was overloaded (load up to 88); their four suites passed alone, 70 of 70 in 0.9 seconds. 14 of 14 UI tests passed (`ProjectUITests`, `V2ShellUITests`, `CrossOutUITests`).
 
@@ -27,6 +29,7 @@ Every line of BRIEF.md was checked against the code and the running branches: [a
 | G11 | Measures of speed, success and corrections for live AI use | - | Not started |
 | G12 | Tests: an interrupted upgrade, a restore, queued changes after leaving a project; export of recipes, projects and meals | Recipes on both phones | Not started |
 | G13 | Records: incident response, backup and recovery, staging, retention, findings, owner review, acceptance by journey | - | Written 22 Dec: OPERATIONS, SECURITY_PRIVACY and ACCEPTANCE. Journeys to be filled in as they are run |
+| G14 | Every V2 page in all five styles (Native, Ledger, Tint, Soft, Compact), light and dark, on both phones: rows added to [STYLE_COVERAGE.md](../STYLE_COVERAGE.md) with a screenshot looked at for each, and what doesn't match fixed | All screens merged | Not started |
 
 Questions this raised for the owner are B17 to B19 in [BLOCKERS.md](BLOCKERS.md).
 

@@ -24,7 +24,7 @@ const text = (name) => readFile(new URL(name, BENCH), "utf8");
 const benchReplies = JSON.parse(await text("replies.json"));
 const icsVectors = JSON.parse(await readFile(new URL("./ics-import-vectors.json", import.meta.url), "utf8"));
 const contractVectors = JSON.parse(await readFile(new URL("./inbox-contract-vectors.json", import.meta.url), "utf8"));
-const SONNET = "claude-sonnet-5-5";
+const SONNET = "claude-sonnet-5-6";
 const MODELS = { classify: SONNET, extract: SONNET, escalate: null };
 const POLICY = { taskCeilingPence: 2.5, usdPerGbp: 1.25 };
 const NO_MODEL = { countTokens() { throw new Error("no model call expected"); }, send() { throw new Error("no model call expected"); } };

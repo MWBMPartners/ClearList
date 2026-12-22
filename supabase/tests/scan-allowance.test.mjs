@@ -195,7 +195,7 @@ test("parse-receipt: every failure gives the scan back, and the 402 contract onc
     assert.deepEqual({ ...body, receipt: undefined }, {
       receipt: undefined, scansUsedToday: 3, scansRemaining: 1, freeScansRemaining: 1, freeScansPerMonth: 4, resetsAt,
     });
-    assert.deepEqual(await lastUsage(alice), { success: true, error_code: null, model: "claude-sonnet-5-5", input_tokens: 1200, output_tokens: 300 });
+    assert.deepEqual(await lastUsage(alice), { success: true, error_code: null, model: "claude-haiku-5-5", input_tokens: 1200, output_tokens: 300 });
 
     // A fallback model that served the reply is the one logged.
     provider = () => Response.json(reply({ model: "claude-sonnet-5", content: [{ type: "fallback", from: { model: "claude-sonnet-5-5" }, to: { model: "claude-sonnet-5" } }, { type: "text", text: receiptText }] }));

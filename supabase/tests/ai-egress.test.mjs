@@ -41,7 +41,7 @@ test("the allowlist: every purpose names a provider, a priced model and bounded 
     assert.ok(p.maxOutputTokens > 0 && p.maxOutputTokens <= 2000, name);
     for (const limit of Object.values(p.content)) assert.ok(limit.parts > 0 && limit.chars > 0, name);
   }
-  assert.deepEqual(PURPOSES["assistant.command"].models, [HAIKU], "the cheapest model only");
+  assert.deepEqual(PURPOSES["assistant.command"].models, [HAIKU, SONNET], "the small model answers first, the strong one when that isn't sure enough");
   for (const x of ["inbox.change", "assistant", "toString", "__proto__", "", null, undefined, {}]) {
     assert.equal(purposeOf(x), null);
     assert.equal(refusal(x, bodyOf()), "egress_purpose");

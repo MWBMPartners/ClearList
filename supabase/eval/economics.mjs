@@ -8,13 +8,13 @@
 import { pathToFileURL } from "node:url";
 import { ASSISTANT_SCHEMA, ASSISTANT_SYSTEM } from "../functions/_shared/ai/assistant.ts";
 import { PURPOSES } from "../functions/_shared/ai/purposes.ts";
-import { callCostMicroUsd, estimateInputTokens, PRICE_READ_ON, SMALL_MODEL, TOKEN_ESTIMATE } from "../functions/_shared/inbox/cost.ts";
+import { callCostMicroUsd, estimateInputTokens, PRICE_READ_ON, SMALL_MODEL, STRONG_MODEL, TOKEN_ESTIMATE } from "../functions/_shared/inbox/cost.ts";
 import { MAX_OUTPUT_TOKENS, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 import { percentile } from "./lib/stats.mjs";
 import { rng } from "./lib/util.mjs";
 
-export const SONNET = PURPOSES["inbox.extract"].models[0];
+export const SONNET = STRONG_MODEL;
 export const HAIKU = SMALL_MODEL;
 
 export const ASSUMPTIONS = {
@@ -46,9 +46,10 @@ export const ASSUMPTIONS = {
   personal: [0.6, 1, 1.8],
 };
 
-/** Who reads the item, and how often the first reader isn't sure enough. */
+/** Who reads the item, and how often the first reader isn't sure enough: V2 has Haiku first (the owner, 22 December 2026);
+ *  how often Sonnet is then needed is unknown until it is measured. */
 export const STRATEGIES = [
-  { name: "Sonnet reads everything (today)", inbox: SONNET, escalate: 0 },
+  { name: "Sonnet reads everything", inbox: SONNET, escalate: 0 },
   { name: "Haiku, 10% checked by Sonnet", inbox: HAIKU, escalate: 0.1 },
   { name: "Haiku, 20% checked by Sonnet", inbox: HAIKU, escalate: 0.2 },
   { name: "Haiku, 50% checked by Sonnet", inbox: HAIKU, escalate: 0.5 },
@@ -77,7 +78,9 @@ export function drawCalls(r, strategy, personal, a = ASSUMPTIONS) {
     if (r.next() < a.retry) calls.push({ model, mode, usage, maxTokens: budget });
   };
   if (r.next() < a.askShare) {
-    add(PURPOSES["assistant.command"].models[0], "standard", ASK_PROMPT + personal * between(r, a.askContext), PURPOSES["assistant.command"].maxOutputTokens);
+    const { maxOutputTokens } = PURPOSES["assistant.command"], input = ASK_PROMPT + personal * between(r, a.askContext);
+    add(strategy.inbox, "standard", input, maxOutputTokens);
+    if (r.next() < strategy.escalate) add(SONNET, "standard", input, maxOutputTokens);
     return calls;
   }
   const mode = r.next() < a.instantShare ? "standard" : "batch";

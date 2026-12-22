@@ -2,7 +2,7 @@
 // synthetic fixtures in inbox-fixtures/; each reply is what a careful model returns for that document, so a recorded
 // client (model.ts, mode "recorded") answers the exact request the router builds. Nothing here calls the network.
 import { readFile } from "node:fs/promises";
-import { DEFAULT_MODEL_CONFIG, MODEL_CATALOG } from "../functions/_shared/inbox/cost.ts";
+import { DEFAULT_MODEL_CONFIG, SMALL_MODEL, STRONG_MODEL } from "../functions/_shared/inbox/cost.ts";
 import { cannedMessage, createModelClient, messagesBody, requestKey } from "../functions/_shared/inbox/model.ts";
 import { buildPrompt, MAX_OUTPUT_TOKENS, minimalText, placeholdered, prepareSource } from "../functions/_shared/inbox/prompts.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
@@ -12,10 +12,10 @@ export const manifest = JSON.parse(await readFile(new URL("fixtures.json", dir),
 
 /** The plan tier's ceiling and an illustrative rate (PLAN §5): 2.5p at 1.25 $/£ is 31,250 micro-USD. */
 export const POLICY = { taskCeilingPence: 2.5, usdPerGbp: 1.25 };
-export const SONNET = DEFAULT_MODEL_CONFIG.extract;
-export const HAIKU = Object.values(MODEL_CATALOG).find((m) => m.selectable && m.rank === 1).id;
-/** D5's alternative: Haiku first, Sonnet on a validation failure. */
-export const HAIKU_FIRST = { classify: SONNET, extract: HAIKU, escalate: SONNET };
+export const SONNET = STRONG_MODEL;
+export const HAIKU = SMALL_MODEL;
+/** The default: Haiku first, Sonnet when that reading isn't sure enough. */
+export const HAIKU_FIRST = { ...DEFAULT_MODEL_CONFIG, escalate: STRONG_MODEL };
 
 /** The extraction input for fixture `id` (as inputFromItem builds it), with `over` replacing fields. */
 export async function fixture(id, over = {}) {

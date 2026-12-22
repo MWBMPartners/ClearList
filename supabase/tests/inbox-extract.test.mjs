@@ -50,7 +50,7 @@ test("the catalog holds the current Sonnet and Haiku ids with standard and batch
     assert.deepEqual(m.batch, { input: m.standard.input / 2, output: m.standard.output / 2 }, `${m.id}: batches bill half`);
     if (m.serverFallback) assert.ok(MODEL_CATALOG[m.serverFallback], `${m.id}'s fallback is priced`);
   }
-  assert.deepEqual(DEFAULT_MODEL_CONFIG, { classify: SONNET, extract: SONNET, escalate: null }, "D5 default: Sonnet only");
+  assert.deepEqual(DEFAULT_MODEL_CONFIG, { classify: HAIKU, extract: HAIKU, escalate: null }, "Haiku alone, for now");
 });
 
 test("no inbox module other than cost.ts names a model id or a price", async () => {
@@ -66,7 +66,8 @@ test("a model config names only catalog models, and escalation must be stronger"
   assert.deepEqual(modelConfigFrom(undefined), { ok: true, value: { ...DEFAULT_MODEL_CONFIG } });
   assert.deepEqual(modelConfigFrom(HAIKU_FIRST), { ok: true, value: HAIKU_FIRST });
   assert.equal(modelConfigFrom({ extract: "claude-unknown-9" }).ok, false);
-  assert.equal(modelConfigFrom({ extract: MODEL_CATALOG[SONNET].serverFallback }).ok, false, "listed only to price a fallback");
+  assert.equal(modelConfigFrom({ extract: "claude-sonnet-5", escalate: null }).ok, false, "listed only to price a fallback");
+  assert.equal(modelConfigFrom({ classify: "claude-sonnet-5-5", extract: "claude-sonnet-5-5", escalate: null }).ok, true, "the live ops row, until the migration");
   assert.equal(modelConfigFrom({ extract: SONNET, escalate: HAIKU }).ok, false);
   assert.equal(modelConfigFrom({ extract: SONNET, escalate: SONNET }).ok, false);
   assert.equal(modelConfigFrom({ owner: SONNET }).ok, false);
@@ -462,12 +463,12 @@ test("escalation: a validation failure on Haiku escalates once to Sonnet, within
   assert.ok(r.costMicroUsd <= laneCeilingMicroUsd(POLICY, "instant"));
 });
 
-test("escalation is skipped when it no longer fits, and never happens without a validation failure", async () => {
+test("escalation is skipped when it no longer fits, and never happens when the first reading is sure enough", async () => {
   const wrong = { ...structuredClone(REPLIES.receipt), savings: { amount: null, quote: "" } };
   const input = await fixture("receipt");
   const client = spy(createModelClient({ mode: "recorded", recordings: await record([{ input, task: "receipt", model: HAIKU, payload: wrong }]) }));
-  const r = await routeImport(input, deps(client, { models: HAIKU_FIRST, spentMicroUsd: 15_000 }));
-  assert.equal(client.sends.length, 1, "Sonnet's worst case no longer fits after 15,000 spent");
+  const r = await routeImport(input, deps(client, { models: HAIKU_FIRST, spentMicroUsd: 20_000 }));
+  assert.equal(client.sends.length, 1, "Sonnet's worst case no longer fits after 20,000 spent");
   assert.deepEqual(r.extraction.validation.issues, [{ code: "totals_mismatch", path: "total_minor" }]);
   assert.equal(r.mustReview, true);
 

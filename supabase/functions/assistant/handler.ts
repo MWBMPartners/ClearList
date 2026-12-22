@@ -21,6 +21,8 @@ export interface AssistantDeps {
   person(jwt: string): Pick<ServiceClient, "rpc">;
   /** Null until the provider's key is set. */
   providers: GatewayDeps["providers"] | null;
+  /** As GatewayDeps.second. */
+  second?: string | null;
   /** Signs approvals and undos; at least 32 characters. */
   approvalKey: string;
   now(): number;
@@ -114,7 +116,7 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     const knownNames = namesIn([...user.names, ...known as string[]], records.context, [request.command, ...request.evidence.map((e) => e.text)]);
     if (knownNames === null) return refused("too_large", null);
     const outcome = await ask(body.request, { userId: user.userId, knownNames }, {
-      ledger: ledgerOver(service), providers: deps.providers!, lookUp: () => Promise.resolve(records.context), now: deps.now, sleep: deps.sleep,
+      ledger: ledgerOver(service), providers: deps.providers!, lookUp: () => Promise.resolve(records.context), now: deps.now, sleep: deps.sleep, second: deps.second,
       log: (line) => console.log(JSON.stringify({ fn: "assistant", ...line })),
     });
     if (!outcome.ok) return refused(outcome.error, outcome.retryAfterS);
