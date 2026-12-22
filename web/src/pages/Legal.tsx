@@ -64,6 +64,10 @@ export function PrivacyPage() {
     <p>A shared-list alert can show another member an item's name and its note. Members never see your email address, your personal lists, your receipts or your location.</p>
     <p>Invitation links contain a secret code. Anyone with a valid, unused link can join with the permissions the owner chose, so share links only with people you trust. Our server stores only a scrambled (hashed) form of the code, and links expire after seven days. Invitation pages on this website never show a list's contents.</p>
     {showDraftPolicy ? draft(<>
+    {/* CLEARLIST V2, NOT IN THE APPS YET: publish it with the V2 apps, not before (docs/clearlist-v2/SECURITY_PRIVACY.md, what is kept). */}
+    <p>Details you add to an item on a shared list, and what you write about what a shared list is for, are part of that list. The other members can see them, and they stay on the list after you leave it or delete your account. Remove them first if you don't want them to stay.</p>
+    </>) : null}
+    {showDraftPolicy ? draft(<>
     {/* DRAFT FOR THE OWNER, NOT APPROVED: the paragraph below is not yet published wording. Remove this comment and the paragraph's draft status once the owner approves it. */}
     <p>On a shared trip, members can vote for ideas. Your votes are visible to the trip's members and are deleted when you leave the trip or delete your account.</p>
     </>) : null}
@@ -134,6 +138,11 @@ export function PrivacyPage() {
     {showDraftPolicy ? draft(<>
     {/* DRAFT, NOT YET APPROVED */}
     <p>Location for arrival reminders is processed on your device. It is collected in the background only while those reminders are on and the phone is allowed to use location all the time: the system watches the saved stores and wakes {appName} when you arrive, even if you are not using the app. To turn it off, tap Not Now on the “Location in the Background” disclosure, turn arrival alerts off in Settings › Features › Store Locations, delete the saved stores, or set {appName}'s location permission to anything other than “Allow all the time” (Android) or “Always” (iPhone) in your phone's settings. You can also delete saved stores in the app.</p>
+    </>) : null}
+
+    {showDraftPolicy ? draft(<>
+    {/* CLEARLIST V2, NOT IN THE APPS YET. The owner agreed on 22 Dec 2026 that this page must say it; publish it with the V2 apps, not before. Sources: AndroidPhotoPlaces.kt (the name, and the area within 500 m), the iPhone's ServicesPlaceSearch. */}
+    <p><strong>Where a photo was taken.</strong> When you take a photo in {appName}, you can choose to keep where you were with the item. This is off until you turn it on for that photo, and you can remove it from the item at any time. It is your position when you took the photo, not the position of what is in it. If you then ask {appName} to find the place, the name you search for and the area around that position, within about 500 metres, go to a map service: Apple Maps on iPhone, and on Android your phone's own map service, which is normally Google's. They receive them under their own terms. Without that search, nothing goes to a map service. On your own lists the position is stored with the item and is backed up with it. On a shared list, other members can see it if you choose to include it.</p>
     </>) : null}
 
     <h2 id="calendar">Calendar scanning</h2>
