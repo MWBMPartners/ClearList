@@ -23,7 +23,7 @@ Every line of BRIEF.md was checked against the code and the running branches: [a
 | G7 | Groups and Insights: colour, rename, archive and leave from Groups; View insights on the budget card; insights in search; a microphone on Home's quick add | Ask on both phones (quick add) | Not started |
 | G8 | Smart Inbox: the words a suggestion is based on, "Added to … · Undo" outside the inbox, learned places and the weekly card, turning learned automation off | Inbox on both phones | Not started |
 | G9 | Native: Show today and Open a list as intents, timer control, the current cooking step on the Watch and widget | Cooking on both phones | Not started |
-| G10 | Costs: the £1.99 simulation, spread of cost at 40 to 1,000 uses, proposed limits, fair-use wording | - | Running |
+| G10 | Costs: the £1.99 simulation, spread of cost at 40 to 1,000 uses, proposed limits, fair-use wording | - | Done: [MODEL_EVALUATION.md](MODEL_EVALUATION.md), "What it would cost at £1.99". 8 of 8 tests |
 | G11 | Measures of speed, success and corrections for live AI use | - | Not started |
 | G12 | Tests: an interrupted upgrade, a restore, queued changes after leaving a project; export of recipes, projects and meals | Recipes on both phones | Not started |
 | G13 | Records: incident response, backup and recovery, staging, retention, findings, owner review, acceptance by journey | - | Not started |
