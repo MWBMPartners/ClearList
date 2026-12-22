@@ -21,7 +21,8 @@ enum InboxItemReview {
         guard !title.isEmpty else { throw InboxEditError.empty(String(localized: "The name")) }
         guard title.unicodeScalars.count <= 200 else { throw InboxEditError.tooLong(String(localized: "The name")) }
         guard note.unicodeScalars.count <= 2000 else { throw InboxEditError.tooLong(String(localized: "The note")) }
-        let detailsChanged = draft.factsJSON != InboxFacts.text(payload.facts)
+        // As values: the same object can be written with its keys in any order.
+        let detailsChanged = InboxFacts.json(draft.factsJSON) != payload.facts
         guard title != payload.title || note != (payload.note ?? "") || detailsChanged else { return nil }
         var facts = payload.facts
         if detailsChanged, draft.detailReading != .newer {
