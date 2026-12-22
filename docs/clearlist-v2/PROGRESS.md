@@ -19,6 +19,15 @@
 
 **Reading, 22 Dec, 16:35.** First run: 74% of 327 tuning pictures read correctly. Then, all general: the words of one thing are kept together (`UtilitiesTextBlocks.swift`, `TextBlocks.kt`; before, things were mixed on 52 of 74 pictures that hold several); prompts v3 to v5 (backgrounds, what can't be made out, who a published thing is by, what a list holds); a shared sign (`kr`, `$`) takes the currency printed beside it or the country's. On the 61 pictures with several things or lots of words, the hardest group: 31 right with the old order, 36 with the new, 42 with the currency rule (replayed free). A full run with everything together is still to come.
 
+**21:50, 22 Dec (`1347e3c0e`):**
+- **The hidden set was read once, 328 pictures, real Haiku:** 83% read correctly, right list first 68% before any learning, 21 of 21 sensitive items held, nothing filed unasked, none of 26 hidden instructions obeyed. All numbers, and what the flags were: [MODEL_EVALUATION](MODEL_EVALUATION.md), "The hidden set, read once". £1.85 of £2 spent. Weakest: asking which list when two fit (7 of 22).
+- A weekday printed beside a day with no year settles the year (`a90d7b244`).
+- The whole server suite passed on `33fde4e78`: 2,461 tests, none failed. The type check failed there on a missing type in the worker (`69a75fe91` fixes it): run `deno check` after every server merge, the tests don't show this.
+- Android with Fable's second round: build, data, logic and wording tests pass.
+- Merged: items deleted while a list was private are removed from the server before anyone can join it (`v2/review-fixes-2`; 1,295 Android and 178 iPhone tests on the branch). V1 has this fault too.
+- The relay's own guard of 3,000 calls was reached and raised to 3,500 to finish the set; the £2 stop is separate and unchanged.
+- To merge: `v2/android-pictures`, `v2/journeys`, `v2/list-about`.
+
 **20:55, 22 Dec (`12ef135b2`):**
 - **The owner said yes to two things (20:39).** (1) V2 reads ordinary bills instead of holding them like bank papers. (2) An optional setting, off by default, where Haiku reads each list's name and up to 12 item names once, to learn what the list is for.
 - **Bills are done (prompt v7, `f3c2db9e3`).** 15 new made-up papers with real Haiku, 2p: 8 of 9 bills and invoices read with the right amount, and all 6 private papers (statements, a balance screen, a card, sign-in details, a hospital letter) held. A payslip is held too; left so. V1's readers are unchanged. Spent so far £1.57 of £2.
