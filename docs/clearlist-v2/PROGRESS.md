@@ -3,9 +3,9 @@
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
 ## Now
-Phase 1 is done on iOS and merged on Android, where wide layouts, largest text and an emulator run are left. Servers and storage for phases 2, 3, 4, 5 and 6 are merged, all off. Screens in progress: projects (both platforms), inbox destinations, Ask and recipes (iOS). Phase 7 storage in progress.
+Phase 1 is done on iOS and merged on Android, where wide layouts, largest text and an emulator run are left. Servers and storage for phases 2, 3, 4, 5 and 6 are merged, all off. Projects are merged on both platforms. Screens in progress: inbox destinations (both), Ask, recipes and cooking (iOS). Phase 7 storage in progress. Not started: Ask, recipes and cooking on Android; the Phase 7 screens.
 
-Android database versions: 11 meals (merged), 12 projects, 13 trip hub. The full backend suite is to be rerun once the trip hub is merged.
+Android database versions: 11 meals and 12 projects (merged), 13 trip hub. The full backend suite is to be rerun once the trip hub is merged.
 
 ## Phase 0
 | Task | Status | Evidence |
@@ -24,11 +24,13 @@ Android database versions: 11 meals (merged), 12 projects, 13 trip hub. The full
 | `v2/gateway` | P3-1, P3-2, P3-3, P3-5 | Merged after a full read of the code. 422 of 422 affected backend tests pass on the merged branch; Deno check passes; full suite to be rerun. The inbox's outgoing requests are unchanged (894 recorded). The assistant is off with limits of 0. Migration `20261224100000` not applied anywhere |
 | `v2/ask-server` | P5-1 server and what the device sends | Merged `ed2aafdaf` after a full read. Off and not deployed. 160 affected tests pass on the merged branch, after correcting one test that compared two lines written at the same instant. B15 is a question for the owner |
 | `v2/ask-ios` | P5-1 on iOS: ask, consent, cards, approve, undo | Running |
-| `v2/projects-android` | Phase 2 on Android: rules and storage first, then screens once the Android shell is merged | Running |
+| `v2/projects-android` | Phase 2 on Android: rules, storage, sync, screens | Merged. 5,164 of 5,164 tests in the affected modules and ktlint pass on the merged branch. Not run on an emulator; the project page has no screenshot tests yet. Database version 12 |
+| `v2/cooking-ios` | P6-4, P6-5 on iOS: cooking alone and together, timers | Running |
+| `v2/inbox-android` | P4-1 to P4-5 on Android: choosing where an item is saved | Running, with `v2/inbox-ios` as the reference |
 | `v2/inbox-destinations` | P4-1, P4-4, P4-5 server and contract | Merged after a full read. On its own branch 2,117 of 2,120 passed; the other three were lists of migrations and tables that didn't know the new file, since fixed. Behind the flag `destinations`, off. The 28 provider domains were written from memory: check them before the flag goes on. With the flag on, released apps with auto-filing also stop making trips by themselves |
 | `v2/inbox-ios` | P4-1 to P4-5 on iOS: choosing where an item is saved | Running, on top of `v2/inbox-destinations` |
 | `v2/projects` | P2-1 to P2-4 server, contract and `ProjectSummary` | Merged. 21 new server tests; full suite 2,009 of 2,009 run one at a time. 39 shared cases pass on Swift. Migration `20261223100000` not applied anywhere. Screens, sync and the Kotlin twin are left |
-| `v2/projects-ios` | Phase 2 on iOS: storage, sync, screens | Code and screens read, sound. Waiting for its UI test |
+| `v2/projects-ios` | Phase 2 on iOS: storage, sync, screens | Merged. On its own branch 1,286 of 1,287 unit tests passed; the other, a push-alert test it doesn't touch, ran out of time once and passed alone. 1 project UI test and 6 tab tests passed. Three ways to lose a project's links were found while porting and fixed in the merge; the merged branch's tests are running |
 | `v2/eval-bank` | P8-1 cases | Merged. 1,357 made-up cases, 405 held out; 30 of 30 tests pass and every deliberately wrong mock is caught. Text only, one author, not checked case by case. No model has run (B1) |
 | `v2/android-shell` | Phase 1 on Android | Merged after review. All affected tests pass on the merged branch. The merge restored three icon entries the branch had dropped and removed the double card in Tint. Not run on an emulator or phone |
 | `v2/trip-hub` | Phase 7 storage, contract §18 and writers, on the server and both phones | Running |
@@ -36,7 +38,7 @@ Android database versions: 11 meals (merged), 12 projects, 13 trip hub. The full
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
 | `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Merged `1d05de674`. 238 checks pass on Swift, and a step marked done can now be reopened. 1,302 of 1,302 Kotlin rule tests pass on the merged branch. No screens or storage yet |
 | `v2/meals` | P6-1 to P6-5 storage, sync and server, contract §16 | Merged after a full read. On the merged branch 456 of 456 affected backend tests, the Android database, sync, data and rules tests, and 295, 50, 40 and 281 shared recipe checks pass. 154 iPhone tests passed on its own branch. Migrations `20261226100000` and `20261226110000` not applied anywhere. The undo steps for projects and the AI ledger refuse while these are applied. Android's database is now version 11 |
-| `v2/recipes-ios` | P6-1 to P6-3 on iOS: library, recipe page, editor, week plan, shopping list | Running, on top of `v2/meals` and `v2/projects-ios`. Cooking screens (P6-4, P6-5) come next |
+| `v2/recipes-ios` | P6-1 to P6-3 on iOS: library, recipe page, editor, week plan, shopping list | Running, on top of `v2/meals` and `v2/projects-ios`. |
 | `v2/parity` | Random comparison of the Swift and Kotlin rules (`ios/scripts/parity/run.sh`) | Merged. Crashes on extreme values, letter case and ordering differences fixed. On the merged branch, a new seed over about 96,500 cases: 41 differences, all in time zones where Apple's and Java's data disagree (Havana, Nuuk, Asuncion); no crashes. A booking there can be an hour apart between platforms. A reference typed into a copied item's name is still copied: the copy preview must point it out |
 | (read only) | Security review of the projects and AI gateway backend | Done 22 Dec: nothing critical or high; one medium and five low. Four fixed on `v2/gateway`, merged (full suite there 2,097 of 2,097), with a real deadlock between linking and deleting a target. Two being fixed on `v2/ask-server`: work done before the size and consent checks, and approvals usable twice |
 | `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
