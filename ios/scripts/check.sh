@@ -62,6 +62,12 @@ run_check widget-logic bash "$ios_root/scripts/check-widgets.sh"
 # V2's Home feed on macOS (docs/clearlist-v2/ARCHITECTURE.md A3): every case in ClearlistTests/HomeFeedVectors.json.
 run_check home-feed-logic bash "$ios_root/scripts/check-homefeed.sh"
 
+# Recipe scaling and the cooking schedule on macOS: ClearlistTests/RecipeVectors.json and CookPlanVectors.json.
+run_check recipe-logic bash "$ios_root/scripts/check-recipes.sh"
+
+# Where to stay, and what kind of thing a booking is: StayVectors.json and BookingShapeVectors.json.
+run_check stay-logic bash "$ios_root/scripts/check-stay.sh"
+
 # Every widget and Live Activity #Preview, and the in-app gallery, compile; no simulator is booted.
 run_check widget-debug-build xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
