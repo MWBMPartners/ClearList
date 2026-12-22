@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.common.SwiftText
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -28,7 +29,30 @@ public data class HomeTripFact(
     /** Unticked items on the trip's packing lists. */
     val unpacked: Int = 0,
     val clashes: List<Clash> = emptyList(),
+    /** Bookings not ticked or crossed out that carry a cancel-by. */
+    val deadlines: List<Deadline> = emptyList(),
+    /** Ticks in the trip, crossed-out items aside. */
+    val done: Int? = null,
+    val total: Int? = null,
+    /** The trip hub's next step ([TripHub.make]). */
+    val step: Step? = null,
 ) {
+    public data class Deadline(
+        val planID: String,
+        val name: String,
+        val stopID: String,
+        /** `list_items.cancel_by` as stored ([StoredCancelBy.text]). */
+        val cancelBy: String,
+        val day: String? = null,
+    )
+
+    public data class Step(
+        /** [TripHubStep.kind]. */
+        val kind: String,
+        /** The plan it is about. */
+        val name: String? = null,
+    )
+
     /** Two plans on one day whose times overlap. */
     public data class Clash(
         val stopID: String,
@@ -47,6 +71,20 @@ public data class HomeStockFact(
     val purchases: List<Instant>,
 )
 
+/** A meal on a meal plan, crossed-out ones left out (iOS `HomeMealFact`). */
+public data class HomeMealFact(
+    /** The plan. */
+    val listID: String,
+    val itemID: String,
+    val name: String,
+    /** yyyy-MM-dd, the plan's local day. */
+    val date: String,
+    /** [MealShopping.Slot]'s order: breakfast 0, lunch, dinner, snack, other. */
+    val slot: Int,
+    /** Ticked. */
+    val isDone: Boolean = false,
+)
+
 public data class HomeFeedFacts(
     val lists: List<WidgetListSnapshot> = emptyList(),
     val nowNext: List<NowNextEntry> = emptyList(),
@@ -55,6 +93,9 @@ public data class HomeFeedFacts(
     val groceryID: String? = null,
     val inboxToReview: Int = 0,
     val stock: List<HomeStockFact> = emptyList(),
+    val meals: List<HomeMealFact> = emptyList(),
+    /** By meal plan id (lowercase): unticked items the plan put on its shopping lists. */
+    val mealShopping: Map<String, Int> = emptyMap(),
 )
 
 // Cards
@@ -79,20 +120,26 @@ public enum class HomeSection(
 public enum class HomeCardKind(
     public val raw: String,
 ) {
+    CANCEL_BY("cancelBy"),
     CLASH("clash"),
     OVERDUE("overdue"),
+    UNASSIGNED("unassigned"),
     APPROVALS("approvals"),
     INBOX("inbox"),
     OVER_BUDGET("overBudget"),
     NEXT_PLAN("nextPlan"),
     EVENT_TODAY("eventToday"),
     DUE_TODAY("dueToday"),
+    MEAL_TODAY("mealToday"),
     YOURS("yours"),
     PINNED("pinned"),
     RECENT("recent"),
     TRIP("trip"),
     EVENT("event"),
+    PROJECT("project"),
+    MEAL_PLAN("mealPlan"),
     PACKING("packing"),
+    MEAL_PREP("mealPrep"),
     LOW_STOCK("lowStock"),
     ;
 
@@ -123,6 +170,16 @@ public data class HomeCard(
     /** Whole days from today; 0 is today and a trip under way is negative. */
     val days: Int? = null,
     val isShared: Boolean? = null,
+    /** A meal's [HomeMealFact.slot]. */
+    val slot: Int? = null,
+    /** A plan's progress. */
+    val done: Int? = null,
+    val total: Int? = null,
+    /** A plan's next step: "item", or a trip hub step's kind; with the item or plan it is about. */
+    val step: String? = null,
+    val stepName: String? = null,
+    /** [StoredCancelBy.text]. */
+    val cancelBy: String? = null,
 )
 
 /** Home as it shows: the [blocks] in [HomeSection] order, empty sections left out (iOS `HomeFeed`). */
@@ -140,6 +197,12 @@ public data class HomeFeed(
         public const val PLAN_HORIZON_DAYS: Int = 30
         public const val PACKING_HORIZON_DAYS: Int = 3
 
+        public const val UNASSIGNED_HORIZON_DAYS: Int = 3
+
+        /** A cancel-by is shown this long before its moment, and ranked first this close to it. */
+        public val CANCEL_BY_WINDOW: Duration = Duration.ofDays(3)
+        public val CANCEL_BY_URGENT: Duration = Duration.ofDays(1)
+
         /** One kind can't fill Needs attention. */
         public const val ATTENTION_PER_KIND: Int = 2
 
@@ -153,12 +216,16 @@ public data class HomeFeed(
             zone: ZoneId,
             limited: Boolean = true,
         ): HomeFeed {
+            // Items a shown "nobody assigned" card counts, so Today doesn't list them again. [HomeSection] puts attention first.
+            val counted = HashSet<String>()
             val blocks =
                 HomeSection.entries.mapNotNull { section ->
                     if (section in prefs.hiddenSections) return@mapNotNull null
-                    val cards = cards(section, facts, prefs, now, zone).filter { !prefs.hides(it, now) }
+                    val cards =
+                        cards(section, facts, prefs, now, zone).filter {
+                            !prefs.hides(it, now) && !(it.kind == HomeCardKind.DUE_TODAY && "${it.listID}/${it.itemID}" in counted)
+                        }
                     if (cards.isEmpty()) return@mapNotNull null
-                    if (!limited) return@mapNotNull Block(section, cards, 0)
                     val shown = mutableListOf<HomeCard>()
                     val perKind = HashMap<HomeCardKind, Int>()
                     for (card in cards) {
@@ -168,7 +235,13 @@ public data class HomeFeed(
                         perKind[card.kind] = ofKind + 1
                         shown += card
                     }
-                    Block(section, shown, cards.size - shown.size)
+                    // Only what is on screen stands in for an item: a card behind "more", dismissed or stopped hides nothing.
+                    for (card in shown.filter { it.kind == HomeCardKind.UNASSIGNED }) {
+                        for (list in facts.lists.filter { it.id == card.listID }) {
+                            unassigned(list, now, zone).forEach { counted += "${list.id}/${it.id}" }
+                        }
+                    }
+                    if (!limited) Block(section, cards, 0) else Block(section, shown, cards.size - shown.size)
                 }
             return HomeFeed(blocks)
         }
@@ -204,6 +277,31 @@ public data class HomeFeed(
             val ranked = mutableListOf<Ranked>()
             for (trip in facts.trips) {
                 val today = HomeDays.text(now, trip.zoneID, zone)
+                val over = HomeDays.between(today, trip.endDay)?.let { it < 0 } == true
+                for (deadline in if (over) emptyList() else trip.deadlines) {
+                    val moment = moment(deadline.cancelBy) ?: continue
+                    val left = Duration.between(now, moment)
+                    if (left <= Duration.ZERO || left > CANCEL_BY_WINDOW) continue
+                    ranked +=
+                        Ranked(
+                            if (left <= CANCEL_BY_URGENT) -1 else 2,
+                            moment,
+                            HomeCard(
+                                id = "cancelBy:${deadline.planID}",
+                                kind = HomeCardKind.CANCEL_BY,
+                                fingerprint = HomeDays.stamp(moment),
+                                listID = trip.id,
+                                stopID = deadline.stopID,
+                                day = deadline.day,
+                                name = deadline.name,
+                                otherName = trip.name,
+                                emoji = trip.emoji,
+                                accentColorHex = trip.accentColorHex,
+                                date = moment,
+                                cancelBy = deadline.cancelBy,
+                            ),
+                        )
+                }
                 for (clash in trip.clashes) {
                     val days = HomeDays.between(today, clash.day)?.takeIf { it >= 0 } ?: continue
                     ranked +=
@@ -229,6 +327,25 @@ public data class HomeFeed(
             val startOfToday = startOfDay(now, zone)
             for (due in dueEntries(facts.lists)) {
                 if (due.due < startOfToday) ranked += Ranked(1, due.due, itemCard(HomeCardKind.OVERDUE, due))
+            }
+            for (list in facts.lists) {
+                val items = unassigned(list, now, zone)
+                val first = items.mapNotNull { it.dueAt }.minOrNull() ?: continue
+                ranked +=
+                    Ranked(
+                        3,
+                        first,
+                        HomeCard(
+                            id = "unassigned:${list.id}",
+                            kind = HomeCardKind.UNASSIGNED,
+                            fingerprint = items.size.toString(),
+                            listID = list.id,
+                            name = list.name,
+                            emoji = list.emoji,
+                            accentColorHex = list.accentColorHex,
+                            count = items.size,
+                        ),
+                    )
             }
             val approvals = ChoresModel.make(facts.lists, ChoresModel.Mode.TO_APPROVE).approvals
             approvals.firstOrNull()?.let { first ->
@@ -284,6 +401,46 @@ public data class HomeFeed(
             return ranked.sortedWith(compareBy({ it.rank }, { it.date }, { it.card.id })).map { it.card }
         }
 
+        /** The moment a stored cancel-by ends: its time, or the end of its day when none is printed. */
+        public fun moment(stored: String): Instant? {
+            val by = StoredCancelBy.parse(stored)?.by ?: return null
+            val at = TripTree.zoneOf(by.zone) ?: return null
+            val minute = by.time?.let(CancelBy::minute)
+            if (minute != null) return TripTime.instant(by.date, minute, at)
+            val day = TripTime.parseDay(by.date) ?: return null
+            return TripTime.instant(day.plusDays(1).toString(), 0, at)
+        }
+
+        /** The next time a cancel-by card appears, moves up or goes, so Home can be worked out again then. */
+        public fun nextChange(
+            facts: HomeFeedFacts,
+            now: Instant,
+        ): Instant? =
+            facts.trips
+                .flatMap { it.deadlines }
+                .mapNotNull { moment(it.cancelBy) }
+                .flatMap { listOf(it - CANCEL_BY_WINDOW, it - CANCEL_BY_URGENT, it) }
+                .filter { it > now }
+                .minOrNull()
+
+        /**
+         * A shared project's or dated list's unticked items, due from today to the horizon, that nobody has. Overdue ones
+         * have their own card. Not for someone who can only view: there is nothing they can do.
+         */
+        private fun unassigned(
+            list: WidgetListSnapshot,
+            now: Instant,
+            zone: ZoneId,
+        ): List<WidgetItemSnapshot> {
+            if (list.isShared != true || (list.isProject != true && list.eventDate == null) || list.isReadOnly == true) return emptyList()
+            val today = now.atZone(zone).toLocalDate()
+            return list.items.filter { item ->
+                val due = item.dueAt
+                !item.isChecked && !item.isPending && item.assignee == null && item.assignedToMe != true && due != null &&
+                    ChronoUnit.DAYS.between(today, due.atZone(zone).toLocalDate()) in 0..UNASSIGNED_HORIZON_DAYS
+            }
+        }
+
         // Today
 
         private fun today(
@@ -321,6 +478,21 @@ public data class HomeFeed(
                     .filter { it.due >= startOfToday && it.due < startOfTomorrow }
                     .sortedWith(compareBy({ it.due }, { it.entry.key }))
                     .map { itemCard(HomeCardKind.DUE_TODAY, it) }
+            cards +=
+                meals(facts, 0, now, zone).map { (meal, plan) ->
+                    HomeCard(
+                        id = "mealToday:${meal.itemID}",
+                        kind = HomeCardKind.MEAL_TODAY,
+                        fingerprint = "${meal.date}|${meal.slot}|${meal.name}",
+                        listID = plan.id,
+                        itemID = meal.itemID,
+                        name = meal.name,
+                        otherName = plan.name,
+                        emoji = plan.emoji,
+                        accentColorHex = plan.accentColorHex,
+                        slot = meal.slot,
+                    )
+                }
             for (list in facts.lists) {
                 val mine =
                     list.items.count { item ->
@@ -386,6 +558,7 @@ public data class HomeFeed(
 
         // Active plans
 
+        /** Dated plans by date, then the undated in the lists' own order. */
         private fun plans(
             facts: HomeFeedFacts,
             now: Instant,
@@ -408,10 +581,102 @@ public data class HomeFeed(
                         emoji = trip.emoji,
                         accentColorHex = trip.accentColorHex,
                         days = start,
+                        done = trip.done,
+                        total = trip.total,
+                        step = trip.step?.kind,
+                        stepName = trip.step?.name,
                     )
                 }
             val events = events(facts, now, zone).filter { (it.days ?: 0) > 0 && it.listID.orEmpty().lowercase() !in pinned }
-            return (trips + events).sortedWith(compareBy({ maxOf(it.days ?: 0, 0) }, { it.id }))
+            val dated = (trips + events).sortedWith(compareBy({ maxOf(it.days ?: 0, 0) }, { it.id }))
+            return dated + undated(facts, now, zone).filter { it.listID.orEmpty().lowercase() !in pinned }
+        }
+
+        /** Meal plans with a meal today or later, and other projects with something left, without a date of their own. */
+        private fun undated(
+            facts: HomeFeedFacts,
+            now: Instant,
+            zone: ZoneId,
+        ): List<HomeCard> {
+            val trips = facts.trips.mapTo(HashSet()) { it.id.lowercase() }
+            val today = HomeDays.text(now, zone)
+            val meals = facts.meals.groupBy { it.listID.lowercase() }
+            return facts.lists.mapNotNull { list ->
+                if (list.eventDate != null || list.id.lowercase() in trips) return@mapNotNull null
+                val planned = meals[list.id.lowercase()]
+                val kind =
+                    if (planned != null) {
+                        val current = planned.any { meal -> HomeDays.between(today, meal.date)?.let { it in 0..PLAN_HORIZON_DAYS } == true }
+                        if (!current) return@mapNotNull null
+                        HomeCardKind.MEAL_PLAN
+                    } else {
+                        if (list.isProject != true || list.items.all { it.isChecked }) return@mapNotNull null
+                        HomeCardKind.PROJECT
+                    }
+                val card =
+                    withProgress(
+                        HomeCard(
+                            id = "${kind.raw}:${list.id}",
+                            kind = kind,
+                            fingerprint = "",
+                            listID = list.id,
+                            name = list.name,
+                            emoji = list.emoji,
+                            accentColorHex = list.accentColorHex,
+                        ),
+                        list,
+                    )
+                // Dismissed until something is ticked, added or becomes the next step.
+                card.copy(fingerprint = "${card.done ?: 0}/${card.total ?: 0}|${card.stepName.orEmpty()}")
+            }
+        }
+
+        /**
+         * Done of total, and the next step by the project's own rule ([ProjectSummary]): the earliest due unticked item, else
+         * the first, someone else's only when there is nothing else, never one waiting for approval.
+         */
+        private fun withProgress(
+            card: HomeCard,
+            list: WidgetListSnapshot,
+        ): HomeCard {
+            val tasks =
+                list.items.mapIndexed { index, item ->
+                    ProjectTask(
+                        id = item.id,
+                        isDone = item.isChecked,
+                        isWaiting = item.isPending,
+                        assigneeId = if (item.assignedToMe == true) "me" else item.assignee,
+                        assigneeName = item.assignee,
+                        due = item.dueAt?.epochSecond,
+                        sortOrder = index,
+                    )
+                }
+            val summary = ProjectSummary.make("me", 0, 0, tasks, emptyList(), null, emptyList())
+            val next = summary.nextStep?.let { step -> list.items.firstOrNull { it.id == step.taskId } }
+            return card.copy(
+                done = summary.progress.done,
+                total = summary.progress.total,
+                step = next?.let { "item" },
+                stepName = next?.name,
+            )
+        }
+
+        // Meals
+
+        /** Unticked meals [days] from today on a plan in the facts' lists, in the order of the day. */
+        private fun meals(
+            facts: HomeFeedFacts,
+            days: Int,
+            now: Instant,
+            zone: ZoneId,
+        ): List<Pair<HomeMealFact, WidgetListSnapshot>> {
+            val today = HomeDays.text(now, zone)
+            val plans = facts.lists.associateBy { it.id.lowercase() }
+            return facts.meals
+                .mapNotNull { meal ->
+                    if (meal.isDone || HomeDays.between(today, meal.date) != days) return@mapNotNull null
+                    plans[meal.listID.lowercase()]?.let { meal to it }
+                }.sortedWith(compareBy({ it.first.slot }, { it.second.id }, { it.first.itemID }))
         }
 
         /** Lists with a date from today to the horizon. Trips have their own card. */
@@ -427,18 +692,20 @@ public data class HomeFeed(
                 val date = list.eventDate?.takeIf { EventPhase.of(it, now) != EventPhase.OVER } ?: return@mapNotNull null
                 val days = ChronoUnit.DAYS.between(today, date.atZone(zone).toLocalDate())
                 if (days < 0 || days > PLAN_HORIZON_DAYS) return@mapNotNull null
-                HomeCard(
-                    id = "event:${list.id}",
-                    kind = HomeCardKind.EVENT,
-                    fingerprint = HomeDays.stamp(date),
-                    listID = list.id,
-                    name = list.name,
-                    emoji = list.emoji,
-                    accentColorHex = list.accentColorHex,
-                    count = ListWidgetModel.left(list),
-                    date = date,
-                    days = days.toInt(),
-                )
+                val card =
+                    HomeCard(
+                        id = "event:${list.id}",
+                        kind = HomeCardKind.EVENT,
+                        fingerprint = HomeDays.stamp(date),
+                        listID = list.id,
+                        name = list.name,
+                        emoji = list.emoji,
+                        accentColorHex = list.accentColorHex,
+                        count = ListWidgetModel.left(list),
+                        date = date,
+                        days = days.toInt(),
+                    )
+                withProgress(card, list)
             }
         }
 
@@ -468,8 +735,36 @@ public data class HomeFeed(
                             days = days,
                         )
                     }.sortedWith(compareBy({ it.days ?: 0 }, { it.id }))
+            val prep =
+                meals(facts, 1, now, zone)
+                    .distinctBy { it.second.id }
+                    .mapNotNull { (meal, plan) ->
+                        val left = facts.mealShopping[plan.id.lowercase()]?.takeIf { it > 0 } ?: return@mapNotNull null
+                        HomeCard(
+                            id = "mealPrep:${plan.id}",
+                            kind = HomeCardKind.MEAL_PREP,
+                            fingerprint = meal.date,
+                            listID = plan.id,
+                            name = plan.name,
+                            emoji = plan.emoji,
+                            accentColorHex = plan.accentColorHex,
+                            count = left,
+                        )
+                    }.sortedBy { it.id }
+            return packing + prep + runningLow(facts, now, zone)
+        }
+
+        /**
+         * What may be running low and could be added to the grocery list, the most overdue first. Home shows these, and so
+         * does that list's own screen; a dismissal covers both.
+         */
+        public fun runningLow(
+            facts: HomeFeedFacts,
+            now: Instant,
+            zone: ZoneId,
+        ): List<HomeCard> {
             val grocery = facts.groceryID?.let { id -> facts.lists.firstOrNull { it.id == id } }
-            if (grocery == null || grocery.canAdd != true) return packing
+            if (grocery == null || grocery.canAdd != true) return emptyList()
             val waiting =
                 facts.lists.flatMapTo(HashSet()) { list -> list.items.filter { !it.isChecked }.map { StockEstimate.key(it.name) } }
             val low =
@@ -491,7 +786,7 @@ public data class HomeFeed(
                             )
                     }.sortedWith(compareByDescending<Pair<Int, HomeCard>> { it.first }.thenBy { it.second.id })
                     .map { it.second }
-            return packing + low
+            return low
         }
 
         // Items with a due date
@@ -543,6 +838,27 @@ public data class HomeFeed(
                 .toLocalDate()
                 .atStartOfDay(zone)
                 .toInstant()
+    }
+}
+
+// Announcing
+
+/**
+ * Which Needs attention cards are new since Home was last worked out, for TalkBack (iOS `HomeNews`). The first answer is
+ * never news, and neither is a change to a card already there.
+ */
+public class HomeNews {
+    private var seen: Set<String>? = null
+
+    public fun news(feed: HomeFeed): List<HomeCard> {
+        val cards =
+            feed.blocks
+                .firstOrNull { it.section == HomeSection.ATTENTION }
+                ?.cards
+                .orEmpty()
+        val before = seen
+        seen = cards.mapTo(HashSet()) { it.id }
+        return if (before == null) emptyList() else cards.filter { it.id !in before }
     }
 }
 

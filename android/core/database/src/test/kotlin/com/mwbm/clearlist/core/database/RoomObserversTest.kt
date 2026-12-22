@@ -142,6 +142,22 @@ class RoomObserversTest : DatabaseTest() {
         }
 
     @Test
+    fun `Home reads only meals and meal shopping on the everyday lists this account sees`() =
+        runTest {
+            val mine = list("Mine")
+            val theirs = list("Theirs").copy(isSharedRemotely = true, sharedAccountScope = ACCOUNT_B)
+            val archived = list("Old").copy(isArchived = true)
+            store.insertList(mine, listOf(item("curry", order = 0).copy(mealJson = "{}"), item("plain", order = 1)))
+            store.insertList(theirs, listOf(item("their curry").copy(mealJson = "{}")))
+            store.insertList(archived, listOf(item("old rice").copy(mealShoppingJson = "{}")))
+
+            val rows = store.mealRows(ACCOUNT_A).first()
+
+            assertEquals(listOf("curry"), rows.items.values.flatten().map { it.name })
+            assertTrue(rows.lists.none { it.name == "Theirs" })
+        }
+
+    @Test
     fun `the Now feed reads only live trips' plans`() =
         runTest {
             val live = trip("Live")

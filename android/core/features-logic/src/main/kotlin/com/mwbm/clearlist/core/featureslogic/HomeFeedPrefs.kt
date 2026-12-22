@@ -147,7 +147,7 @@ public data class HomeFeedPrefs(
         public const val MAX_DISMISSED: Int = 200
 
         /** The kinds whose fingerprint is their count. */
-        private val COUNTED = setOf(HomeCardKind.APPROVALS, HomeCardKind.INBOX, HomeCardKind.YOURS)
+        private val COUNTED = setOf(HomeCardKind.APPROVALS, HomeCardKind.INBOX, HomeCardKind.YOURS, HomeCardKind.UNASSIGNED)
 
         /** What [encoded] made; anything else reads as nothing chosen, and a value it can't read is left out. */
         public fun decode(text: String): HomeFeedPrefs {

@@ -8,6 +8,8 @@ import com.mwbm.clearlist.core.data.HomeFeedStore
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NowNextFeed
 import com.mwbm.clearlist.core.data.PurchaseHistoryStore
+import com.mwbm.clearlist.core.data.RunningLow
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.data.inbox.InboxStore
@@ -45,6 +47,7 @@ object HomeModule {
         inbox: InboxStore,
         purchases: PurchaseHistoryStore,
         settings: AppSettings,
+        engine: SharedListSyncEngine,
     ): HomeFactsFeed =
         HomeFactsFeed(
             widgetData = widgetLists.scoped,
@@ -53,5 +56,17 @@ object HomeModule {
             inboxToReview = inbox.state.map { it.unresolvedCount },
             purchases = purchases,
             smartSuggestions = settings.flow(AppSetting.SMART_SUGGESTIONS),
+            meals = store::mealRows,
+            projectLinks = engine.projectLinks.links,
         )
+
+    @Provides
+    @Singleton
+    fun runningLow(
+        widgetLists: WidgetLists,
+        purchases: PurchaseHistoryStore,
+        settings: AppSettings,
+        store: HomeFeedStore,
+        clock: Clock,
+    ): RunningLow = RunningLow(widgetLists.scoped, purchases, settings.flow(AppSetting.SMART_SUGGESTIONS), store, clock)
 }
