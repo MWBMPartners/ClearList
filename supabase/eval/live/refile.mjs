@@ -1,7 +1,7 @@
 // Files a run's records again with the rules as they are in this checkout, so a change to the rules costs nothing to measure:
-//   node supabase/eval/live/refile.mjs --images <folder> --out <run folder> [--account i-second,i-third] [--others] [--belongs <file>] [--misses]
+//   node supabase/eval/live/refile.mjs --images <folder> --out <run folder> [--account i-second,i-third] [--others] [--people <file>] [--translate] [--belongs <file>] [--misses]
 // --account: the bank's other people's lists for the same pictures, scored by its answer sheet's `tuning` half. --others: the
-// people in others.json, by the pictures' topics.
+// people in others.json, by the pictures' topics. --people: the same for another file of them (aside.json: once, at the end).
 // --belongs: { "<case id>": ["words"] } for records made before the reading gave them, and `<file>-<language>.json` beside it for
 // a person with another language; without it the record's own are used.
 import { readFile } from "node:fs/promises";
@@ -19,17 +19,28 @@ import { readAccounts } from "./world.mjs";
 const argv = process.argv.slice(2), images = resolve(flag(argv, "images")), out = resolve(flag(argv, "out"));
 const json = async (path) => JSON.parse(await readFile(path, "utf8")), byHand = flag(argv, "belongs") ? await json(flag(argv, "belongs")) : null;
 const main = await json(join(images, "accounts.json")), cases = await loadFolder(images, readAccounts(main)), records = await readRecords(join(out, "records.jsonl"));
+// --translate: a person with a `language` gets `belongs` in it, from belongs-words.json, as a reading with their locale would give.
+const words = argv.includes("--translate") ? await json(new URL("belongs-words.json", import.meta.url)) : null;
 const rules = openRules(flag(argv, "rules") ? { ios: resolve(flag(argv, "rules")) } : {});
 
+/** A run made before the answer carried `belongs` still has it in the reading's own reply: that subject's, by its title. */
+function said(r, title) {
+  for (const call of r.calls ?? []) {
+    try { const all = JSON.parse(call.raw).subjects ?? [], s = all.find((x) => x.title === title) ?? all[0]; if (Array.isArray(s?.belongs)) return s.belongs; } catch { /* not a reading */ }
+  }
+}
+
 /** One person's lists against every record. `answers`: the right list per case id; the run's own person has them in its cases. */
-async function refile(person, answers, given = byHand) {
+async function refile(person, answers, given = byHand, language = null) {
+  const own = language && words?.[language];
   person.listIds = new Map(person.lists.map((l) => [l.key, l.key]));
   const judged = [];
   for (const c of cases) {
     const r = records.get(c.id), list = answers ? answers.get(c.id) ?? null : c.expected.list;
     if (!r?.raw || !list) continue;
     const { title, actions: _, belongs, ...facts } = JSON.parse(r.raw).subjects?.[0] ?? {};
-    const subject = { title, facts: { v: 1, ...facts }, belongs: given ? given[c.id] : belongs };
+    const subject = { title, facts: { v: 1, ...facts }, belongs: given ? given[c.id] : belongs ?? said(r, title) };
+    if (own && subject.belongs) subject.belongs = subject.belongs.map((b) => own[b.toLowerCase()] ?? b);
     const filing = { chosen: null, offered: [], words: [] };
     if (facts.concepts) {
       const { places } = await rules.ask(question(person, subject, { now: new Date(c.now ?? "2026-12-22T09:00:00Z").toISOString(), zone: c.timeZone }));
@@ -53,13 +64,13 @@ async function refile(person, answers, given = byHand) {
 await refile(main.people[0]);
 for (const id of (flag(argv, "account") ?? "").split(",").filter(Boolean)) {
   const held = ACCOUNTS.find((a) => a.id === id);
-  await refile(accountsOf(held).people[0], new Map(bankCases({ account: id, split: "tuning" }).map((c) => [c.id, c.expected.list])));
+  await refile(accountsOf(held).people[0], new Map(bankCases({ account: id, split: "tuning" }).map((c) => [c.id, c.expected.list])), byHand, held.locale?.slice(0, 2));
 }
-if (argv.includes("--others")) {
+for (const file of [argv.includes("--others") && new URL("others.json", import.meta.url), flag(argv, "people")].filter(Boolean)) {
   const topic = new Map(bankCases({ split: "tuning" }).map((c) => [c.id, c.labels.topic]));
-  for (const { home, language, ...person } of (await json(new URL("others.json", import.meta.url))).people) {
-    const answers = new Map(cases.map((c) => [c.id, { ask: false, ids: home[topic.get(c.id)] ? [home[topic.get(c.id)]] : [] }]));
-    await refile(person, answers, language && byHand ? await json(flag(argv, "belongs").replace(/\.json$/, `-${language}.json`)) : byHand);
+  for (const { home, language, ...person } of (await json(file)).people) {
+    const answers = new Map(cases.map((c) => { const ids = [home[topic.get(c.id)] ?? []].flat(); return [c.id, { ask: ids.length > 1, ids }]; }));
+    await refile(person, answers, language && byHand ? await json(flag(argv, "belongs").replace(/\.json$/, `-${language}.json`)) : byHand, language);
   }
 }
 rules.close();
