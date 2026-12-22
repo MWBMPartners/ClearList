@@ -12,6 +12,8 @@ This is a working record. It is not a compliance certificate, and no independent
 | 5 Ask ClearList | The question, and the records shown to the person first. Built, off, not deployed | Anthropic, once the owner turns it on and the person agrees |
 | 6 Recipes, meals, cooking | A recipe, once its author puts it on a shared plan; planned meals; a cooking session's plan, cooks and taps | Supabase, as for shared lists. Nothing goes to Anthropic |
 | 7 Trips | A trip's number of travellers and its draft of where to stay (places, dates, prices the person typed); a booking's cancel-by date. For a shared trip, everyone on it reads them. What a confirmation said stays with the person who added it | Supabase, as for shared lists. Nothing new goes to Anthropic |
+| Addendum: anything, with details | A capture's picture or words, as the inbox sends them today. Coordinates are never sent, and a photo's hidden location is blanked before it is stored | Supabase, then Anthropic, as for the inbox |
+| Addendum: where a photo was taken | Only when turned on for that capture, and only when the person looks for the place: the name typed or read and the position go to the phone's own map service. **Apple Maps on iPhone; Android's Geocoder, which is normally Google's, on Android** | Apple or the maker of the phone's map service. The owner's agreement and the privacy notice: BLOCKERS B20 |
 
 ## Threats and controls
 

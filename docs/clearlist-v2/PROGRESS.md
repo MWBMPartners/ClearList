@@ -12,7 +12,10 @@
 | U2 Shared rules | Merged; list ranking being reworked after the first real run: `v2/uni-rules` |
 | U3 iPhone details and capture | Written, in its last tests: `v2/uni-ios` |
 | U9 Image test with the real AI | **First real run, 22 Dec, 13:55** (327 tuning pictures, Haiku, 19p, no errors): read correctly 74%, right list first 50%, dates 56%, nothing filed by itself, no hidden instruction obeyed, 1 personal number sent (must be 0). Causes and general fixes: reading in `v2/reading-gaps`, list choosing in `v2/uni-rules`. Then a second run, fresh pictures, 25 through the app, and the 328 hidden pictures once. Spent 21p of £2. Results: `~/ExternalDev/ClearList-builds/v2/live/` |
-| U4 to U6 iPhone, UA Android, U8 review | After U1 to U3 |
+| UA Android | Merged 22 Dec, 14:30: details, purposes, learning, several lists, Kept for later, photo place, date reminders, Passed. Not on a device or emulator yet; 22 style pictures differ, expected and not yet looked at. Parity left: a taken place on things added directly |
+| U4 iPhone lists | Written, building: `v2/uni-ios-lists` |
+| U5, U6 iPhone place and dates | Written, building: `v2/uni-ios-when` |
+| U8 Review, measures, guards | After the iPhone branches merge |
 
 **The owner, 22 Dec, 12:15:** an item's page must adapt and make room for whatever a screenshot holds, clearly laid out; details exist only where they are needed and can be added by hand or by the Smart Inbox. Decided in A12 ("The item's page makes room"), built in U1 to U3 and UA.
 
