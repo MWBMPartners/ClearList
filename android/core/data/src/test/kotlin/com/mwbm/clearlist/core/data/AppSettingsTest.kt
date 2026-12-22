@@ -74,6 +74,8 @@ class AppSettingsTest {
             "clearlist.pendingInviteToken" to Row("", StoredValue.Text::class, backedUp = false),
             // PendingInviteStore.swift (the moment the token was stored, seconds since 1970).
             "clearlist.pendingInviteSavedAt" to Row(0L, StoredValue.Wide::class, backedUp = false),
+            // UtilitiesAttentionInvites.swift `DismissedInvites` (V2's Groups tab).
+            "clearlist.v2.dismissedInvites" to Row("", StoredValue.Text::class, backedUp = false),
             // ContentView.swift:33
             "clearlist.openToday" to Row(false, StoredValue.Bool::class, backedUp = false),
             "clearlist.openListID" to Row("", StoredValue.Text::class, backedUp = false),
@@ -274,6 +276,7 @@ class AppSettingsTest {
             setOf(
                 "clearlist.pendingInviteToken",
                 "clearlist.pendingInviteSavedAt",
+                "clearlist.v2.dismissedInvites",
                 // V2's "Show today" shortcut, one-shot (G9).
                 "clearlist.openToday",
                 "clearlist.openListID",
