@@ -61,7 +61,7 @@ export function answerOf(imported, actions, caseOf) {
   const specialist = actions.filter((a) => !["item.save", "item.set_details"].includes(a.kind));
   const readers = specialist.map(subjectOf);
   const subjects = described.length
-    ? described.map(({ title, facts = {} }) => ({ title, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: (facts.fields ?? []).map(timed), dates: (facts.dates ?? []).map(timed), places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
+    ? described.map(({ title, belongs, facts = {} }) => ({ title, belongs, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: (facts.fields ?? []).map(timed), dates: (facts.dates ?? []).map(timed), places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
       .map((s, i, all) => joined(s, readers.filter((r) => aboutWhich(r, all) === i)))
     : readers;
   const suggested = described.flatMap((s) => s.actions ?? []).map((kind) => ({ kind: SUGGESTED[kind] ?? kind }));

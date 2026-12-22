@@ -19,6 +19,7 @@ import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.MeaningLearningState
 import com.mwbm.clearlist.core.featureslogic.NamedId
 import com.mwbm.clearlist.core.featureslogic.PurposeItem
+import com.mwbm.clearlist.core.featureslogic.everydayWords
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.serialization.KSerializer
@@ -63,6 +64,7 @@ internal fun saveModel(
     today: String,
     learning: DestinationLearningState,
     learned: MeaningLearningState?,
+    belongs: List<String> = emptyList(),
 ): InboxSaveModel {
     val places = DestinationSuggest.eligible(containers)
     val byId = places.associateBy { it.id }
@@ -77,6 +79,7 @@ internal fun saveModel(
                     val own = factsOf(item.factsJson)
                     PurposeItem(item.name, own?.type, own?.concepts.orEmpty())
                 },
+                list.listType.everydayWords,
             )
         }
     val from = origin as? JsonObject
@@ -94,7 +97,7 @@ internal fun saveModel(
                 today = today,
                 capture =
                     CaptureContext(
-                        meaning = CaptureMeaning.of(facts, save.title),
+                        meaning = CaptureMeaning.of(facts, save.title, belongs),
                         startedIn = started,
                         profiles = profiles,
                         account = account,

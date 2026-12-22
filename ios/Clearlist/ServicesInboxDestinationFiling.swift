@@ -85,7 +85,8 @@ struct InboxPlaces {
             return DestinationContainer(
                 id: list.id.uuidString.lowercased(), name: list.name, kind: kind,
                 groupId: list.groupID?.uuidString.lowercased(), editable: editable, archived: list.isArchived,
-                shared: list.isSharedRemotely, lastUsed: Int(list.updatedAt.timeIntervalSince1970))
+                shared: list.isSharedRemotely, lastUsed: Int(list.updatedAt.timeIntervalSince1970),
+                lastDay: kind == "trip" ? TripTree.tripDays(rootID: list.id, in: lists).last : nil)
         }
     }
 

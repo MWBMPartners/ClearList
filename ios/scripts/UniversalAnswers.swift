@@ -148,19 +148,24 @@ enum ItemDatesAnswer {
     }
 }
 
+/// The app's `ListType` (ModelsEnums.swift) without its colours, which would drag in SwiftUI and the theme.
+nonisolated enum ListType: String { case grocery, todo, packing, gift, general }
+
 enum ListPurposeAnswer {
     /// `lists` are both the containers and what is in them; the rest of `input` is what each rule asks for.
     static func answer(_ input: [String: Any]) -> [String: Any] {
         let lists = input["lists"] as? [[String: Any]] ?? []
         let profiles = lists.map { list in
             ListPurpose.profile(id: list["id"] as! String, name: list["name"] as? String ?? "", purpose: list["purpose"] as? String,
+                                kindWords: (ListType(rawValue: list["type"] as? String ?? "") ?? .general).everydayWords,
                                 items: many(list) + (list["items"] as? [[String: Any]] ?? []).map(item))
         }
         let learned = (input["learn"] as? [[String: Any]]).map(learn)
         var out: [String: Any] = ["profiles": profiles.map(encoded)]
         if let texts = input["words"] as? [String] { out["words"] = texts.map(ListPurpose.words) }
+        if let words = input["forms"] as? [String] { out["forms"] = words.map(ListPurpose.form) }
         if input["meaning"] != nil || input["facts"] != nil {
-            let meaning = readFacts(input["facts"]).map { CaptureMeaning($0, title: input["title"] as? String) } ?? meaning(input["meaning"])
+            let meaning = readFacts(input["facts"]).map { CaptureMeaning($0, title: input["title"] as? String, belongs: input["belongs"] as? [String]) } ?? meaning(input["meaning"])
             out["meaning"] = encoded(meaning)
             out["clear"] = meaning.isClear
             out["rank"] = ListPurpose.rank(meaning, profiles).map(encoded)
@@ -201,7 +206,7 @@ enum ListPurposeAnswer {
     private static func meaning(_ json: Any?) -> CaptureMeaning {
         let json = json as? [String: Any] ?? [:]
         return CaptureMeaning(title: json["title"] as? String, type: json["type"] as? String, concepts: json["concepts"] as? [String] ?? [],
-                              evidence: json["evidence"] as? String ?? "printed", confirmed: json["confirmed"] as? Bool ?? false)
+                              belongs: json["belongs"] as? [String], evidence: json["evidence"] as? String ?? "printed", confirmed: json["confirmed"] as? Bool ?? false)
     }
 
     private static func learn(_ steps: [[String: Any]]) -> MeaningLearningState {
@@ -230,7 +235,7 @@ enum ListPurposeAnswer {
                 DestinationContainer(id: $0["id"] as! String, name: $0["name"] as? String ?? "", kind: $0["kind"] as? String ?? "list",
                                      groupId: $0["groupId"] as? String, editable: $0["editable"] as? Bool ?? true,
                                      archived: $0["archived"] as? Bool ?? false, shared: $0["shared"] as? Bool,
-                                     lastUsed: $0["lastUsed"] as? Int)
+                                     lastUsed: $0["lastUsed"] as? Int, lastDay: $0["lastDay"] as? String)
             },
             learning: decoded(input["learning"], DestinationLearningState.self), today: input["today"] as? String ?? "2027-03-01",
             capture: CaptureContext(meaning: meaning, startedIn: decoded(input["startedIn"], Destination.self),
