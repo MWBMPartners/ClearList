@@ -29,3 +29,11 @@ val redactionVectors = rootProject.layout.projectDirectory.file("../supabase/tes
 tasks.withType<Test>().configureEach {
     inputs.file(redactionVectors).withPropertyName("redactPlanVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// StayVectorsTest and BookingShapeVectorsTest read the iOS tree's vectors: an edit there reruns them.
+listOf("StayVectors", "BookingShapeVectors").forEach { name ->
+    val vectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/$name.json")
+    tasks.withType<Test>().configureEach {
+        inputs.file(vectors).withPropertyName(name).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+}
