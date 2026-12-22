@@ -5,6 +5,8 @@
     <!-- ViewsInboxRow.swift:278. OWNER REVIEW -->
     <string name="inbox_booking_about">This is about a booking already on a trip.</string>
     <string name="inbox_booking_review">Review Booking Changes</string>
+    <!-- ViewsInboxRow.swift:289. OWNER REVIEW -->
+    <string name="inbox_booking_only_new">Only the plans that aren\'t on a trip yet will be added.</string>
     <!-- ViewsInboxFiledNotice.swift:28, ServicesInboxStore.swift:735. OWNER REVIEW -->
     <string name="inbox_filed_added">Added to %1$s</string>
     <string name="inbox_filed_undone">Undone</string>

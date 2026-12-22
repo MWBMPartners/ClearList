@@ -183,6 +183,7 @@ final class InboxStore {
         self.waitForUploads = waitForUploads
         self.pageSize = pageSize
         self.applier.bookingStamp = { [weak self] id in self?.bookingStamp(planID: id) }
+        self.applier.keepsSameReference = { [weak self] action in self?.isNarrowed(action) ?? false }
     }
 
     // MARK: Lifecycle
@@ -245,6 +246,7 @@ final class InboxStore {
         InboxAppliedLedger.removeAll(scope: scope, defaults: applier.defaults)
         InboxChoiceJournal.removeAll(scope: scope, defaults: applier.defaults)
         InboxLearningStore.removeAll(scope: scope, defaults: applier.defaults)
+        InboxBookingAnswers.removeAll(scope: scope, defaults: applier.defaults)
         try? outbox()?.removeAccountData(scope: scope)
         if let keys {
             keys.keychain.delete(scope: scope)
@@ -433,6 +435,18 @@ final class InboxStore {
     func decide(_ action: InboxActionRow, _ decision: InboxDecision) async -> InboxDecisionOutcome {
         let account = scopeProvider()
         guard account != "guest", action.accountScope == account else { return .failed(.unauthorized) }
+        // Closing an action after something in it was accepted records it as reviewed, not dismissed.
+        var decision = decision
+        if case .dismiss = decision, InboxBooking.dismissal(bookingAnswers().answers(for: action.id)) == "reviewed" { decision = .reviewed }
+        // Where some of the message's bookings are on a trip already, only the others are added.
+        let add = newPlansOnly(action)
+        if !add.isEmpty {
+            switch decision {
+            case .confirm: decision = .correct(InboxBooking.narrowed(action.payload, to: add))
+            case .correct(let payload): decision = .correct(InboxBooking.narrowed(payload, to: add))
+            case .dismiss, .reviewed: break
+            }
+        }
         let result: InboxActionReply
         do {
             switch decision {
@@ -447,6 +461,10 @@ final class InboxStore {
             return await failure(InboxAPIError.from(thrown: error))
         }
         guard scopeProvider() == account else { return .failed(.cancelled) }
+        switch decision {
+        case .dismiss, .reviewed: bookingAnswers().clear(action.id)
+        case .confirm, .correct: break
+        }
         absorb(result, scope: account)
         saveCache()
         reconcileOutbox(scope: account)
@@ -507,6 +525,8 @@ final class InboxStore {
         if let now = actions[action.id], now.state != "proposed" || now.version != action.version { return .done(calendar: []) }
         guard inFlight.insert(action.id).inserted else { return .done(calendar: []) }
         defer { inFlight.remove(action.id) }
+        let add = newPlansOnly(action)
+        let payload = add.isEmpty ? payload : InboxBooking.narrowed(payload ?? action.applyPayload, to: add)
         // The device's own targets are checked first, so nothing is claimed for one that can't take the item.
         if destination.kind != nil, destination.kind != "newTrip",
            case .unavailable(let reason) = places(scope: account).target(destination, inGroup: inGroup) {
@@ -771,15 +791,37 @@ final class InboxStore {
         for action in actions.values where action.kind == "trip.add_plans" {
             let ids = action.plansPayload["new_ids"]?["plans"]?.array?.map { $0.string?.lowercased() } ?? []
             guard let index = ids.firstIndex(of: id), let details = InboxDetails(imports[action.importID]?.details) else { continue }
-            return InboxBooking.stamp(planID: id, isFirst: index == 0, facts: details.facts, cancelBy: details.cancelBy,
+            // The first plan of the message, which a narrowed action may no longer add.
+            let first = details.facts.first?.plan.map { $0.lowercased() == id } ?? (index == 0)
+            return InboxBooking.stamp(planID: id, isFirst: first, facts: details.facts, cancelBy: details.cancelBy,
                                       zoneAssumed: details.cancelByZoneAssumed, sentAt: details.sentAt)
         }
         return nil
     }
 
-    /// The Booking Changes sheet for a proposed confirmation about a booking already on a trip; nil when there is
-    /// nothing to ask. Nothing is written by asking.
-    func bookingRequest(for action: InboxActionRow) -> BookingChangeRequest? {
+    func bookingAnswers() -> InboxBookingAnswers { InboxBookingAnswers(defaults: applier.defaults, scope: scope) }
+
+    /// Whether the person was left with only the new plans of this action.
+    private func isNarrowed(_ id: UUID) -> Bool {
+        guard let action = actions[id], action.kind == "trip.add_plans",
+              let details = InboxDetails(imports[action.importID]?.details) else { return false }
+        return InboxBooking.isNarrowed(planIDs: Self.planIDs(action), described: details.facts.compactMap(\.plan))
+    }
+
+    /// The only plans confirming `action` may add; empty when it adds what it says.
+    private func newPlansOnly(_ action: InboxActionRow) -> [String] {
+        action.kind == "trip.add_plans" ? bookingReview(for: action)?.review.add ?? [] : []
+    }
+
+    private static func planIDs(_ action: InboxActionRow) -> [String] {
+        action.plansPayload["new_ids"]?["plans"]?.array?.compactMap { $0.string?.lowercased() } ?? []
+    }
+
+    /// The Booking Changes sheet for the next part still to answer; nil when there is nothing to ask.
+    func bookingRequest(for action: InboxActionRow) -> BookingChangeRequest? { bookingReview(for: action)?.request }
+
+    /// Where a proposed confirmation about a booking already on a trip stands. Nothing is written by asking.
+    func bookingReview(for action: InboxActionRow) -> (review: InboxBooking.Review, request: BookingChangeRequest?)? {
         guard destinationsOn(), action.state == "proposed",
               ["trip.add_plans", "trip.update_plans", "trip.cancel_plans"].contains(action.kind),
               let row = imports[action.importID], let details = InboxDetails(row.details) else { return nil }
@@ -808,24 +850,28 @@ final class InboxStore {
 
         let cancels = details.cancels || action.kind == "trip.cancel_plans"
         var requests: [BookingChangeRequest] = []
-        var inputs: [BookingPlanInput] = []
+        var pairs: [InboxBooking.Pair] = []
         for candidate in candidates {
             let item = TripBookingEdits.checkIn(for: candidate.item, in: lists)
             guard let stop = item.list else { continue }
-            var messages = details.facts.map(\.facts)
+            var messages = details.facts.map { (plan: $0.plan?.lowercased(), facts: $0.facts) }
             // A cancellation may print no more than the booking it cancels.
-            if messages.isEmpty, cancels, let said = candidate.said ?? item.bookingSaid { messages = [said.facts] }
-            for (index, var facts) in messages.enumerated() {
+            if messages.isEmpty, cancels, let said = candidate.said ?? item.bookingSaid { messages = [(nil, said.facts)] }
+            for (index, message) in messages.enumerated() {
+                var facts = message.facts
                 if index == 0 { facts.cancelBy = facts.cancelBy ?? CancelBy(details.cancelBy)?.text }
                 let request = BookingChangeRequest(rootID: stop.treeRootID, itemID: item.id, captured: facts, sentAt: details.sentAt,
                                                    said: candidate.said, cancels: cancels,
-                                                   zoneAssumed: details.cancelByZoneAssumed)
+                                                   zoneAssumed: details.cancelByZoneAssumed, action: action.id)
                 requests.append(request)
-                inputs.append(TripBookingEdits.input(item, captured: facts, sentAt: details.sentAt, said: candidate.said,
-                                                     cancels: cancels, zoneAssumed: details.cancelByZoneAssumed, in: lists))
+                pairs.append(InboxBooking.Pair(message: message.plan, plan: item.id.uuidString.lowercased(), input:
+                    TripBookingEdits.input(item, captured: facts, sentAt: details.sentAt, said: candidate.said,
+                                           cancels: cancels, zoneAssumed: details.cancelByZoneAssumed, in: lists)))
             }
         }
-        return InboxBooking.offer(inputs).map { requests[$0] }
+        let review = InboxBooking.review(adds: action.kind == "trip.add_plans", cancels: cancels, messages: Self.planIDs(action),
+                                         pairs: pairs, answers: bookingAnswers().answers(for: action.id))
+        return (review, review.next.map { requests[$0] })
     }
 
     // MARK: Outbox

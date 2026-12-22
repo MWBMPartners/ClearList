@@ -331,6 +331,7 @@ public object InboxTripMatcher {
         existingItemIds: Set<UUID>,
         choice: InboxTripChoice? = null,
         zone: ZoneId = ZoneId.systemDefault(),
+        skipsSameReference: Boolean = true,
     ): Resolution {
         val trips = personalTrips(lists, scope)
         val rootIds = trips.map { it.id }.toSet()
@@ -352,7 +353,7 @@ public object InboxTripMatcher {
             }
             val ref = plan.reference?.let(::normalizedReference)?.takeIf { it.isNotEmpty() } ?: continue
             val roots = referenceRoots[ref] ?: continue
-            skip += index
+            if (skipsSameReference) skip += index
             referenceTrips += roots
         }
         if (skip.size == payload.plans.size) return Resolution.NothingToAdd
@@ -449,6 +450,12 @@ public class InboxApplier(
     /** ClearList V2: the web addresses this device read from codes (API_CONTRACT §19). */
     internal var codeLinks: () -> List<String> = { emptyList() }
     internal val now: () -> Instant get() = clock
+
+    /**
+     * True when the action adds only the plans left once those already on a trip were reviewed (V2 G1): sharing their
+     * booking reference doesn't make them repeats.
+     */
+    internal var keepsSameReference: (UUID) -> Boolean = { false }
 
     private val undone = LinkedHashMap<UUID, InboxUndoReport>()
     private val reconcile = InboxReconcileWriter(lists, repository, receipts, { zone() }, { clock() })
@@ -810,6 +817,7 @@ public class InboxApplier(
                 existingIds(payload.planIds, items),
                 InboxTripChoices(prefs).choice(actionId),
                 zone(),
+                skipsSameReference = !keepsSameReference(actionId),
             )
         val root: ClearList
         val skip: Set<Int>
