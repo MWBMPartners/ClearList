@@ -94,6 +94,7 @@ Audited against the code on 22 December, 12:00. The design is [ARCHITECTURE.md](
 | U5 | iPhone: location at capture, place card | U2, U3 |
 | U6 | iPhone: reminder settings for a list, passed, reminders that follow a changed booking | U2 |
 | UA | Android: U3 to U6 | Each iPhone package |
+| U9 | The owner's test, 22 December: hundreds of made-up images of every quality, a made-up account with its own lists, and the whole Smart Inbox run on them with the real AI. The images and account now; the live run after U1 to U4 are merged | Now, then U4 |
 | U8 | Measures, security and privacy review, cost, the guard against hardcoded categories | All |
 
 ### Where the addendum and the first plan differ

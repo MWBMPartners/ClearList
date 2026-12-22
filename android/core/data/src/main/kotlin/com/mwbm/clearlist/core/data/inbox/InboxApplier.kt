@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.ReceiptStore
+import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
@@ -430,7 +431,7 @@ public class InboxApplier(
     internal val api: InboxApi,
     internal val scope: () -> String,
     internal val deviceId: () -> UUID,
-    private val lists: ListStore,
+    internal val lists: ListStore,
     internal val repository: ListRepository,
     private val receipts: ReceiptStore,
     private val recipes: RecipeStore,
@@ -442,6 +443,9 @@ public class InboxApplier(
     /** Whether the List Rules let this account add to a list (a chosen destination may be a shared one). */
     internal val canAdd: (ClearList) -> Boolean = { !it.isSharedViewer },
 ) {
+    /** ClearList V2: the cancel-by date and what the message said, for the plan about to be made under this id. */
+    internal var bookingStamp: (UUID) -> InboxBooking.Stamp? = { null }
+
     private val undone = LinkedHashMap<UUID, InboxUndoReport>()
     private val reconcile = InboxReconcileWriter(lists, repository, receipts, { zone() }, { clock() })
 
@@ -854,7 +858,10 @@ public class InboxApplier(
                         written.duplicates += 1
                         continue
                     }
-                    val item = makePlan(plan, payload.planIds[index], all, tripZone) ?: continue
+                    var item = makePlan(plan, payload.planIds[index], all, tripZone) ?: continue
+                    bookingStamp(item.id)?.let { stamp ->
+                        item = item.copy(cancelByText = stamp.cancelBy ?: item.cancelByText, bookingSaidJson = stamp.said?.text)
+                    }
                     all = all + item
                     made += item
                     item.dayDate?.let { all = TripPlanEdits.normalize(all, it) }

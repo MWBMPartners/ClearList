@@ -15,11 +15,11 @@ mkdir -p "$work/in" "$work/swift" "$work/kotlin"
 python3 "$here/generate.py" "$work/in" "$seed" "$scale" ${engines:+"$engines"}
 
 sources=()
-for name in TripDays BookingShape StayPlanner RecipeMath CookPlan DestinationSuggest DestinationLearning ListPurpose ItemFacts \
-  RecipeJSON CalendarDraft \
-  BookingChange TripCopy TripHub; do
+for name in TripDays BookingShape StayPlanner RecipeMath CookPlan DestinationSuggest DestinationLearning ListPurpose \
+  ItemFacts ItemDates ItemDetailsLayout PlaceMatch TravelPoint RecipeJSON CalendarDraft BookingChange TripCopy TripHub; do
   sources+=("$ios/Clearlist/Utilities$name.swift")
 done
+sources+=("$ios/scripts/UniversalAnswers.swift")
 [[ -x "$work/parity-run" && -z "$(find "${sources[@]}" "$here/ParityRun.swift" -newer "$work/parity-run")" ]] ||
   xcrun swiftc -parse-as-library -swift-version 5 -O -module-cache-path "$work/ModuleCache" "${sources[@]}" \
   "$here/ParityRun.swift" -o "$work/parity-run"

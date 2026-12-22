@@ -1,5 +1,16 @@
 package com.mwbm.clearlist.feature.groups
 
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.mwbm.clearlist.core.network.MembershipText
+import com.mwbm.clearlist.core.network.MembershipError
+import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.featureslogic.MembershipRules
+import com.mwbm.clearlist.core.featureslogic.GroupActionRules
+import com.mwbm.clearlist.core.data.SharedListError
+import com.mwbm.clearlist.core.data.ListRepository
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,7 +41,49 @@ public data class GroupsHomeRow(
     val left: Int,
     val listNames: List<String>,
     val people: Int?,
+    val accentColorHex: String = "#007AFF",
+    /** What "more" and a long press offer ([GroupActionRules]). */
+    val actions: List<GroupActionRules.Action> = emptyList(),
+    val isShared: Boolean = false,
 )
+
+/** The prompt or sheet one of a group's actions opened. */
+public sealed interface GroupPrompt {
+    public val id: UUID
+
+    public data class Rename(
+        override val id: UUID,
+        val name: String,
+    ) : GroupPrompt
+
+    public data class Colour(
+        override val id: UUID,
+        val accentColorHex: String,
+    ) : GroupPrompt
+
+    public data class Archive(
+        override val id: UUID,
+        val name: String,
+        val isShared: Boolean,
+    ) : GroupPrompt
+
+    public data class Leave(
+        override val id: UUID,
+        val name: String,
+        val message: String,
+    ) : GroupPrompt
+
+    /** The sole owner's way out: delete the group, keeping its lists. */
+    public data class Delete(
+        override val id: UUID,
+        val name: String,
+    ) : GroupPrompt
+
+    public data class Failed(
+        override val id: UUID,
+        val message: String,
+    ) : GroupPrompt
+}
 
 /** A project in no group, on the Groups tab (iOS `GroupsHomeView.projectRow`). */
 @Immutable
@@ -61,12 +114,19 @@ public class GroupsHomeViewModel
         private val store: ListStore,
         auth: AuthClient,
         private val groups: GroupRepository,
-        engine: SharedListSyncEngine,
+        private val engine: SharedListSyncEngine,
+        private val lists: ListRepository,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
+        private val myUserId: String? = auth.currentUserId
+        private val promptFlow = MutableStateFlow<GroupPrompt?>(null)
+        internal val prompt: StateFlow<GroupPrompt?> = promptFlow.asStateFlow()
+
+        /** Who may do what is read again when the server answers, or the members change. */
+        private val permissions = combine(engine.members, engine.membersState, engine.membershipAvailable, ::Triple)
 
         public val state: StateFlow<GroupsHomeState> =
-            combine(store.activeLists(scope), store.visibleItems(scope), engine.members) { all, items, members ->
+            combine(store.activeLists(scope), store.visibleItems(scope), permissions) { all, items, (members, _, available) ->
                 val inOrder = ListDetail.inHomeOrder(all)
                 val rows =
                     GroupLogic.home(inOrder).sections.map { section ->
@@ -88,6 +148,15 @@ public class GroupsHomeViewModel
                                 } else {
                                     null
                                 },
+                            accentColorHex = group.accentColorHex,
+                            actions =
+                                GroupActionRules.actions(
+                                    group.isSharedRemotely,
+                                    group.shareRole,
+                                    engine.itemActor(group).isAdmin,
+                                    available,
+                                ),
+                            isShared = group.isSharedRemotely,
                         )
                     }
                 val eligible =
@@ -109,6 +178,121 @@ public class GroupsHomeViewModel
                     }
                 GroupsHomeState(rows, eligible, loaded = true, projects = projects)
             }.stateIn(viewModelScope, SharingStarted.Eagerly, GroupsHomeState())
+
+        /** Opens the prompt behind [action]; People is the screen's (the share sheet). */
+        internal fun start(
+            id: UUID,
+            action: GroupActionRules.Action,
+        ) {
+            viewModelScope.launch {
+                val group = group(id) ?: return@launch
+                when (action) {
+                    GroupActionRules.Action.COLOUR -> promptFlow.value = GroupPrompt.Colour(id, group.accentColorHex)
+                    GroupActionRules.Action.RENAME -> promptFlow.value = GroupPrompt.Rename(id, group.name)
+                    GroupActionRules.Action.ARCHIVE ->
+                        promptFlow.value = GroupPrompt.Archive(id, group.name, group.isSharedRemotely)
+                    GroupActionRules.Action.LEAVE -> askToLeave(group)
+                    GroupActionRules.Action.PEOPLE -> Unit
+                }
+            }
+        }
+
+        internal fun dismissPrompt() {
+            promptFlow.value = null
+        }
+
+        internal fun rename(
+            id: UUID,
+            name: String,
+        ) {
+            act { groups.rename(it, name) }(id)
+        }
+
+        internal fun setColour(
+            id: UUID,
+            hex: String,
+        ) {
+            act { group -> lists.editList(group) { it.copy(accentColorHex = hex) } }(id)
+        }
+
+        internal fun archive(id: UUID) {
+            act { groups.archive(it) }(id)
+        }
+
+        /** "Delete Group, Keep Lists", for the owner with nobody to leave it to. */
+        internal fun deleteKeepingLists(id: UUID) {
+            act { group ->
+                groups.deleteGroup(group, groups.listsIn(group, store.activeLists(scope).first()), keepLists = true)
+            }(id)
+        }
+
+        internal fun leave(id: UUID) {
+            promptFlow.value = null
+            viewModelScope.launch {
+                val group = group(id) ?: return@launch
+                try {
+                    engine.leaveList(id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: MembershipError) {
+                    promptFlow.value =
+                        if (e.reason == MembershipError.Reason.SOLE_MEMBER) {
+                            GroupPrompt.Delete(id, group.name)
+                        } else {
+                            e.text(leaving = true)?.let { GroupPrompt.Failed(id, it) }
+                        }
+                } catch (e: Exception) {
+                    promptFlow.value = GroupPrompt.Failed(id, SharedListError.describe(e))
+                }
+            }
+        }
+
+        /** An owner's leave reads the members first, so the prompt names who would take over. */
+        private suspend fun askToLeave(group: ClearList) {
+            val id = group.id
+            if (group.shareRole != ShareRole.OWNER) {
+                promptFlow.value = GroupPrompt.Leave(id, group.name, GroupActionRules.MEMBER_LEAVE_MESSAGE)
+                return
+            }
+            try {
+                engine.refreshMembers(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                promptFlow.value = GroupPrompt.Failed(id, GroupActionRules.CHECK_CONNECTION)
+                return
+            }
+            val state = engine.membersState.value[id]
+            val leave =
+                if (engine.membershipAvailable.value == true && state != null) {
+                    MembershipRules.leave(MembershipRules.Viewer.from(state, myUserId, false), state.successorId?.toString())
+                } else {
+                    MembershipRules.Leave.Hidden
+                }
+            promptFlow.value =
+                when (leave) {
+                    MembershipRules.Leave.Enabled -> {
+                        val successor =
+                            engine.members.value[id]
+                                .orEmpty()
+                                .firstOrNull { it.userId.equals(state?.successorId?.toString(), ignoreCase = true) }
+                                ?.displayName
+                        GroupPrompt.Leave(id, group.name, GroupActionRules.ownerLeaveMessage(successor ?: MembershipText.SOMEONE))
+                    }
+                    MembershipRules.Leave.DeletesList -> GroupPrompt.Delete(id, group.name)
+                    MembershipRules.Leave.Hidden, MembershipRules.Leave.ViaGroup ->
+                        GroupPrompt.Failed(id, GroupActionRules.OWNER_CANT_LEAVE)
+                }
+        }
+
+        /** Closes the prompt and does [change] to the group, if it is still here. */
+        private fun act(change: suspend (ClearList) -> Unit): (UUID) -> Unit =
+            { id ->
+                promptFlow.value = null
+                viewModelScope.launch { group(id)?.let { change(it) } }
+            }
+
+        private suspend fun group(id: UUID): ClearList? = store.activeLists(scope).first().firstOrNull { it.id == id && it.isGroup }
 
         /** New Group: a personal group; [onCreated] opens it or offers lists for it. */
         public fun create(

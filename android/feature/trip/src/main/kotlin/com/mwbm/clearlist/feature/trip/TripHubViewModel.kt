@@ -15,7 +15,10 @@ import com.mwbm.clearlist.core.data.TripCopyPreview
 import com.mwbm.clearlist.core.data.TripHubRepository
 import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BookingComparison
+import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.featureslogic.BookingEdit
+import com.mwbm.clearlist.core.featureslogic.BookingFacts
+import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
 import com.mwbm.clearlist.core.featureslogic.BookingFieldChange
 import com.mwbm.clearlist.core.featureslogic.BookingPlan
 import com.mwbm.clearlist.core.featureslogic.BookingPlanInput
@@ -76,11 +79,14 @@ internal data class TripHubUi(
 
 internal enum class FactsSaved { OK, TOO_LARGE, FAILED }
 
-/** A booking compared with what its last message said, kept while its sheet is open (rotation included). */
+/** A booking compared with a message, kept while its sheet is open (rotation included). */
 internal class BookingReview(
     /** The first comparison: its fields are the rows, and only it can tell what the person edited. */
     val first: BookingComparison,
-    val said: BookingSaid,
+    /** What the last message said, as it was when the sheet opened; null when nothing was kept of one. */
+    val said: BookingSaid?,
+    /** A new message from the Smart Inbox; null compares what this device kept. */
+    val request: InboxBookingRequest? = null,
 ) {
     var done by mutableStateOf(emptyMap<String, ChangeState>())
     var cleared by mutableStateOf(false)
@@ -100,8 +106,20 @@ internal interface TripHubActions {
 
     suspend fun addPacking(): Boolean
 
-    /** The review of the booking [itemId] ends (a stay's check-out stands for its check-in); null when nothing was said of it. */
-    fun review(itemId: UUID): BookingReview?
+    /**
+     * The review of the booking [itemId] ends (a stay's check-out stands for its check-in) against [request], else against
+     * what was kept of its confirmation; null with neither.
+     */
+    fun review(
+        itemId: UUID,
+        request: InboxBookingRequest? = null,
+    ): BookingReview?
+
+    /** Saves a booking's cancel-by date as typed; null takes it away. */
+    suspend fun saveCancelBy(
+        itemId: UUID,
+        cancelBy: StoredCancelBy?,
+    ): Boolean = false
 
     fun closeReview(itemId: UUID)
 
@@ -225,13 +243,23 @@ public class TripHubViewModel
 
             override suspend fun addPacking(): Boolean = write(false) { repository.addPackingList(rootId) != null }
 
-            override fun review(itemId: UUID): BookingReview? =
-                reviews[itemId]
+            override fun review(
+                itemId: UUID,
+                request: InboxBookingRequest?,
+            ): BookingReview? =
+                reviews[itemId]?.takeIf { it.request == request }
                     ?: state.value.facts?.let { facts ->
                         val item = bookingPlan(facts, itemId) ?: return null
-                        val said = item.bookingSaid ?: return null
-                        BookingReview(BookingPlan.compare(input(facts, item, said)), said).also { reviews[itemId] = it }
+                        val said = request?.said ?: item.bookingSaid
+                        if (request == null && said == null) return null
+                        val input = input(facts, item, said, request)
+                        BookingReview(BookingPlan.compare(input), said, request).also { reviews[itemId] = it }
                     }
+
+            override suspend fun saveCancelBy(
+                itemId: UUID,
+                cancelBy: StoredCancelBy?,
+            ): Boolean = write(false) { repository.setCancelBy(rootId, itemId, cancelBy) }
 
             override fun closeReview(itemId: UUID) {
                 reviews.remove(itemId)
@@ -323,12 +351,29 @@ internal fun bookingPlan(
         .firstOrNull { it.id == itemId }
         ?.let { TripBookings.checkIn(it, facts) }
 
-/** The plan against what [said] says. */
+/**
+ * The plan against [request]'s message, else against what was kept of its own. [said] is what the sheet opened with: with
+ * none, nothing kept since (the message being accepted now) is read back as what the last one said.
+ */
 internal fun input(
     facts: TripHubFacts,
     item: ListItem,
-    said: BookingSaid,
-): BookingPlanInput = TripBookings.input(item, facts, said.facts, said.sentAt, said)
+    said: BookingSaid?,
+    request: InboxBookingRequest? = null,
+): BookingPlanInput {
+    val captured = request?.captured ?: said?.facts ?: BookingFacts()
+    val input =
+        TripBookings.input(
+            item,
+            facts,
+            captured,
+            if (request == null) said?.sentAt else request.sentAt,
+            said,
+            request?.cancels == true,
+            request?.zoneAssumed == true,
+        )
+    return if (said == null) input.copy(said = null, saidAt = null) else input
+}
 
 /** The trip's plan or checklist item [id], with the list it is on. */
 internal fun TripHubFacts.find(id: String): Pair<ClearList, ListItem>? =

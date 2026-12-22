@@ -58,6 +58,8 @@ public data class InboxImportRow(
     val original: JsonElement? = null,
     /** From `inbox_state_v2` only (API_CONTRACT §15.1), kept as sent so an unknown field or word can't break a page. */
     val details: JsonElement? = null,
+    /** From `inbox_state_v2` only: what the last confirmation the person filed for this booking said (§15.1). */
+    val booking: JsonElement? = null,
 )
 
 /** An action as `inbox_state` and the writers shape it. */
@@ -452,6 +454,30 @@ public class InboxApi(
             },
             InboxActionReply.serializer(),
         )
+
+    /**
+     * `inbox_mark_reviewed` (§15.7): a booking's changes were gone through and the accepted ones made. Null from a server
+     * without it (`404 PGRST202`), which means dismiss; every other refusal is thrown.
+     */
+    public suspend fun markReviewed(
+        action: UUID,
+        version: Int,
+    ): InboxActionReply? {
+        val body =
+            buildJsonObject {
+                put("p_action", Ids.wire(action))
+                put("p_version", version)
+            }
+        val answer =
+            try {
+                transport.rpc("inbox_mark_reviewed", body)
+            } catch (e: Throwable) {
+                throw InboxApiError.from(e)
+            }
+        if (answer.status == 404 && isMissingFunction(answer.body)) return null
+        if (answer.status !in 200..299) throw InboxApiError.from(answer.status, answer.body)
+        return decoded(InboxActionReply.serializer(), answer.body)
+    }
 
     public suspend fun claim(
         action: UUID,

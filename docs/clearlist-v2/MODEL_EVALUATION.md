@@ -85,6 +85,17 @@ node --test supabase/tests/eval-open*.test.mjs
 - Repeated scoring against the holdout wears it out. Fix from development failures, not from holdout ids.
 - 310 cases, unevenly spread, do not support 99% for any silent action.
 
+## Fixing what the live test finds (the owner, 22 December)
+A fix must improve how ClearList handles things in general. It must never be a route for the case that failed.
+
+1. Group failures by cause (for example "a range was read as two dates"), not by picture. A cause seen once, with no general reason behind it, is recorded and left.
+2. Change a general rule: the prompt's principles, a check in code, how certainty is judged, or how lists are ranked. Not allowed: a word, name, layout, language or kind of thing taken from a test; a special case for one; an example copied into the prompt.
+3. Say in the commit which cause it addresses and why it should help things nobody has tested.
+4. Prove it on pictures made afresh with a new seed, not on the ones that failed. Keep it only if the fresh score improves and nothing else gets worse. Otherwise take it out.
+5. Final scores come from the hidden set, run once at the end. The set is never opened to explain a failure.
+
+The guard test fails if a distinctive word from the hidden set appears in a prompt or in routing code.
+
 ## Honest limits
 
 - **Synthetic and template-made.** One author wrote both the documents and the expected answers. Nobody has checked the cases one by one, and they contain only the variation the templates were given. Real documents are messier.

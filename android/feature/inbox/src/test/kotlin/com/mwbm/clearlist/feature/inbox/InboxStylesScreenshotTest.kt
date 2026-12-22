@@ -8,6 +8,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
+import com.mwbm.clearlist.core.data.inbox.InboxFiledNotice
+import com.mwbm.clearlist.core.data.inbox.InboxFiledPlace
 import com.mwbm.clearlist.core.data.inbox.InboxFinding
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.data.inbox.InboxRow
@@ -18,6 +21,9 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.featureslogic.BookingFacts
+import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -27,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 
 /**
  * The Smart Inbox in each of the five styles, light and dark (src/test/screenshots/inbox-styles/<screen>-<style>-<mode>.png): the sheet
@@ -177,6 +184,27 @@ class InboxStylesScreenshotTest(
                     InboxReconcileReport(kept = mapOf(flight to listOf("place")))
             }
         shoot("reconcile-update", sheet(InboxSamples.state(row), host))
+    }
+
+    /** ClearList V2: "What I learned", a changed booking and "Added to … · Undo". */
+    @Test
+    fun learnedBookingAndFiled() {
+        val action = InboxSamples.needsYou.actions.first()
+        val host =
+            object : InboxHost by FakeInboxHost() {
+                override fun learnedNews() = listOf(DestinationRule("type:event", "type", Destination(true), 3))
+
+                override suspend fun bookingRequest(action: InboxActionRow) =
+                    InboxBookingRequest(UUID(0, 1), UUID(0, 2), BookingFacts(), null, null, cancels = false, zoneAssumed = false)
+            }
+        val state =
+            InboxSamples.state(InboxSamples.needsYou).copy(
+                filed = InboxFiledNotice(action.id, InboxFiledPlace.Named("Lisbon"), 1, canUndo = true),
+            )
+        shoot("learned-booking-filed") {
+            val sheetState = rememberClearlistSheetState(InboxDetents, SheetDetent.Large)
+            InboxSheet(state, host, InboxOpeners(bookingSheet = { _, _ -> }, learnedRules = {}), onDismiss = {}, sheetState = sheetState)
+        }
     }
 
     private fun finding(

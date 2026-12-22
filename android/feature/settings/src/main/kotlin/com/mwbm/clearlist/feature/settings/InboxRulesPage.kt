@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -150,6 +151,7 @@ internal fun InboxRulesRoute(onBack: () -> Unit) {
             resetAll = viewModel::resetAll,
         ),
         onBack,
+        learned = inboxLearnedSections(changed = viewModel::load),
     )
 }
 
@@ -173,6 +175,8 @@ internal fun InboxRulesPage(
     initialEditing: String? = null,
     initialResetting: String? = null,
     initialResettingAll: Boolean = false,
+    /** ClearList V2's sections above the rules; none while V2 is off. */
+    learned: List<FormSection> = emptyList(),
 ) {
     val title = stringResource(R.string.inbox_rules_title)
     var editing by rememberSaveable { mutableStateOf(initialEditing) }
@@ -238,7 +242,7 @@ internal fun InboxRulesPage(
     Column(Modifier.fillMaxSize().background(background).semantics { paneTitle = title }) {
         SheetBar(title, BAR_HEIGHT, BAR_CENTRE, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("inbox-rules-list")) {
-            FormSections(sections)
+            FormSections(learned + sections)
             Spacer(Modifier.height(footInset() + 32.dp))
         }
     }
@@ -339,12 +343,14 @@ private fun RuleRow(
 
 /** iOS's `.bordered` capsule button, at least 44 tall to touch (house style 9). */
 @Composable
-private fun RuleButton(
+internal fun RuleButton(
     text: String,
     destructive: Boolean,
     enabled: Boolean,
     tag: String,
     onClick: () -> Unit,
+    /** What TalkBack says where the button's word alone isn't enough. */
+    spoken: String? = null,
 ) {
     val colors = ClearlistTheme.colors
     val shape = StyleMetrics.Capsule
@@ -356,6 +362,7 @@ private fun RuleButton(
             .background(colors.field, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { if (spoken != null) contentDescription = spoken }
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -19,6 +19,7 @@ xcrun swiftc -parse-as-library \
   "$ios_root/Clearlist/UtilitiesNamedID.swift" \
   "$ios_root/Clearlist/UtilitiesRecipeJSON.swift" \
   "$ios_root/Clearlist/UtilitiesStayPlanner.swift" \
+  "$ios_root/Clearlist/UtilitiesTravelPoint.swift" \
   "$ios_root/Clearlist/UtilitiesStayDraft.swift" \
   "$ios_root/Clearlist/UtilitiesProjectSummary.swift" \
   "$ios_root/Clearlist/UtilitiesHomeFeed.swift" \

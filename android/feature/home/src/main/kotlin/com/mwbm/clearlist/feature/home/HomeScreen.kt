@@ -94,6 +94,8 @@ internal data class HomeActions(
     /** "Remove from Group": the list leaves its group. Null hides the entry. */
     val onRemoveFromGroup: ((ClearList) -> Unit)? = null,
     val onDismissGroupMessage: () -> Unit = {},
+    /** V2 has no Analytics tab: Lists' search finds Insights. Null in V1. */
+    val onShowInsights: (() -> Unit)? = null,
 )
 
 /**
@@ -118,6 +120,7 @@ public fun HomeScreen(
     onOpenGroup: (ClearList) -> Unit = {},
     onShareGroup: (ClearList) -> Unit = {},
     onShowRecipes: (() -> Unit)? = null,
+    onShowInsights: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // iOS's calendar scan each time Home shows (a list opened over it and closed again included).
@@ -136,6 +139,7 @@ public fun HomeScreen(
             onOpenGroup,
             onShareGroup,
             onShowRecipes,
+            onShowInsights,
         ) {
             HomeActions(
                 onSearch = viewModel::search,
@@ -170,6 +174,7 @@ public fun HomeScreen(
                 rememberedEmoji = viewModel::rememberedEmoji,
                 onToggleGroup = viewModel::toggleGroup,
                 onOpenGroup = onOpenGroup,
+                onShowInsights = onShowInsights,
                 onShareGroup = onShareGroup,
                 onDeleteGroup = viewModel::deleteGroup,
                 onMoveToGroup = viewModel::moveToGroup,
@@ -345,7 +350,7 @@ internal fun HomeScreen(
                     },
             )
         }
-    val quickAdd = QuickAddState(state.quickAddLists, state.quickAddTarget, actions.onChooseQuickAddList, actions.onQuickAdd)
+    val quickAdd = QuickAddState(state.quickAddLists, state.quickAddTarget, actions.onChooseQuickAddList, onAdd = actions.onQuickAdd)
 
     // One box: the prompts and the Archive sheet, when drawn in place (tests, screenshots), lie over the screen.
     Box(modifier.fillMaxSize()) {
@@ -372,7 +377,7 @@ internal fun HomeScreen(
                     when {
                         !state.loaded -> Unit
                         !content.hasAnyLists -> HomeEmptyState(actions.onNewList, Modifier.weight(1f))
-                        state.showsNoResults -> HomeNoResults(state.query, Modifier.weight(1f))
+                        state.showsNoResults && !findsInsights(state.query, actions) -> HomeNoResults(state.query, Modifier.weight(1f))
                         else -> HomeListContent(state, rowActions, appeared, requests, quickAdd, Modifier.weight(1f))
                     }
                 }

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.shell
 
+import androidx.compose.foundation.layout.safeDrawingPadding
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.view.MotionEvent
@@ -124,7 +125,11 @@ import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
 import com.mwbm.clearlist.feature.inbox.InboxChromeViewModel
+import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
+import com.mwbm.clearlist.feature.inbox.InboxFiledNoticeHost
 import com.mwbm.clearlist.feature.inbox.InboxOpeners
+import com.mwbm.clearlist.feature.settings.LearnedRulesPage
+import com.mwbm.clearlist.feature.trip.InboxBookingChangeSheet
 import com.mwbm.clearlist.feature.inbox.InboxSheetHost
 import com.mwbm.clearlist.feature.listdetail.AskReviewSheet
 import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
@@ -381,6 +386,7 @@ fun ClearlistAppShell(
                                         navController.openList(it)
                                     },
                                     onNewProject = { onNewProject(null) },
+                                    onShare = { shareGroupId = it },
                                 )
                             },
                             insights = { section, openReceipts, openBasketTracker, onBack ->
@@ -408,6 +414,9 @@ fun ClearlistAppShell(
                                     onOpenList = { openList(it.id) },
                                     onOpenGroup = { openGroup(it.id, GroupRoute(it.id.toString())) },
                                     onShareGroup = { shareGroupId = it.id },
+                                    // V2 has no Analytics tab: Lists' search finds Insights.
+                                    onShowInsights =
+                                        { navController.navigate(InsightsRoute()) { launchSingleTop = true } }.takeIf { v2 },
                                     onNewList = onNewList,
                                     tabBar = tabBar,
                                     onShowSettings = { settingsShown = true },
@@ -604,6 +613,8 @@ fun ClearlistAppShell(
                                                 navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true }
                                             },
                                             openRecipe = { id: UUID -> openRecipe(id, null, null) }.takeIf { v2 },
+                                            bookingSheet = inboxBookingSheet.takeIf { v2 },
+                                            learnedRules = inboxLearnedRules.takeIf { v2 },
                                         ),
                                         onDismiss = { inboxShown = false },
                                         viewModel = hiltViewModel(entry),
@@ -674,6 +685,13 @@ fun ClearlistAppShell(
                                     v2 = v2,
                                     checklist = { list, onClose -> TripChecklist(list, onClose) },
                                 )
+                            }
+                        }
+                        // ClearList V2: "Added to <place> · Undo" after the Smart Inbox files something, over the app (the inbox's sheet
+                        // shows its own). The box takes no touches.
+                        if (v2 && cooking == null) {
+                            Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) {
+                                InboxFiledNoticeHost(Modifier.padding(bottom = FILED_NOTICE_BOTTOM))
                             }
                         }
                         // Over whichever tab opened it, as iOS's sheet covers the tab bar. A receipt read ends in its review,
@@ -872,6 +890,14 @@ private fun NavHostController.pushList(id: UUID) {
         else -> navigate(ListRoute(list))
     }
 }
+
+/** Clear of the tab bar. */
+private val FILED_NOTICE_BOTTOM = 88.dp
+
+private val inboxBookingSheet: @Composable (InboxBookingRequest, (Boolean) -> Unit) -> Unit =
+    { request, closed -> InboxBookingChangeSheet(request, closed) }
+
+private val inboxLearnedRules: @Composable (() -> Unit) -> Unit = { onBack -> LearnedRulesPage(onBack) }
 
 /**
  * The two tabs, each with its own back stack (iOS `ContentView`'s `TabView`, ContentView.swift:66-84). Native keeps

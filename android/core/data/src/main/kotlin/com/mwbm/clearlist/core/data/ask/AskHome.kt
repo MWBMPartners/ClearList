@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data.ask
 
+import com.mwbm.clearlist.core.featureslogic.ItemNameSplitting
 import com.mwbm.clearlist.core.featureslogic.AskConsent
 import com.mwbm.clearlist.core.featureslogic.AskRouting
 import com.mwbm.clearlist.core.featureslogic.AskText
@@ -76,6 +77,8 @@ public class AskHome(
     public suspend fun submit(
         text: String,
         listId: UUID,
+        /** Dictated words that are no command are each an item, as dictation on a list adds them. */
+        spoken: Boolean = false,
     ): Boolean {
         val records = actions.read()
         actions.bookingMove(records, text)?.let { move ->
@@ -86,7 +89,7 @@ public class AskHome(
         val input = actions.commandInput(records, text, listId)
         val outcome = NativeCommand.read(input)
         when (val route = AskRouting.route(text, outcome, available)) {
-            AskRouting.Route.Add -> return addPlain(text, listId)
+            AskRouting.Route.Add -> return addPlain(if (spoken) ItemNameSplitting.names(text) else listOf(text), listId)
             AskRouting.Route.Ask -> ask(text)
             is AskRouting.Route.Command -> {
                 run(route.outcome, listId, chosen = false)
@@ -100,13 +103,21 @@ public class AskHome(
     public suspend fun addPlain(
         text: String,
         listId: UUID,
+    ): Boolean = addPlain(listOf(text), listId)
+
+    /** Each name as an item, with one Undo for them all. */
+    private suspend fun addPlain(
+        names: List<String>,
+        listId: UUID,
     ): Boolean {
         val list = actions.read().list(listId) ?: return false
-        if (text.isBlank()) return false
-        val typed = ListAdd.typed(text, list)
-        val item =
-            typed?.let { NativeCommand.NewItem(it.name, it.quantity, it.unit) } ?: NativeCommand.NewItem(text.trim())
-        val applied = actions.add(listOf(item), list, typed = true) as? AskApplied.Done ?: return false
+        val items =
+            names.filter { it.isNotBlank() }.map { name ->
+                val typed = ListAdd.typed(name, list)
+                typed?.let { NativeCommand.NewItem(it.name, it.quantity, it.unit) } ?: NativeCommand.NewItem(name.trim())
+            }
+        if (items.isEmpty()) return false
+        val applied = actions.add(items, list, typed = true) as? AskApplied.Done ?: return false
         show(commands.applied(applied))
         return true
     }

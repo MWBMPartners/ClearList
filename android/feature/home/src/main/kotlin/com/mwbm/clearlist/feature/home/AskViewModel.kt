@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.featureslogic.DictationText
 import com.mwbm.clearlist.core.data.SpeechRecognition
 import com.mwbm.clearlist.core.data.ask.AskActions
 import com.mwbm.clearlist.core.data.ask.AskAppliedLedger
@@ -118,11 +119,12 @@ public class AskViewModel
             addAsItem(text, listId)
         }
 
-        /** Return in the box; true clears the field. */
+        /** Return in the box; true clears the field. [spoken]: the text was dictated. */
         public suspend fun submit(
             text: String,
             listId: UUID,
-        ): Boolean = home.submit(text, listId)
+            spoken: Boolean = false,
+        ): Boolean = home.submit(text, listId, spoken)
 
         internal fun addAsItem(
             text: String,
@@ -211,11 +213,24 @@ public class AskViewModel
             if (voiceFlow.value.isRecording) return stopDictating()
             val session = home.session.value ?: return
             val before = session.state.value.draft.trim()
+            listen { session.setDraft(if (before.isEmpty()) it else "$before $it") }
+        }
+
+        /** The quick add's microphone: what is heard follows [before], after ", " (iOS `DictationButton`). */
+        internal fun dictateQuickAdd(
+            before: String,
+            onText: (String) -> Unit,
+        ) {
+            if (voiceFlow.value.isRecording) return stopDictating()
+            listen { onText(DictationText.join(before, it)) }
+        }
+
+        private fun listen(heard: (String) -> Unit) {
             val listener =
                 object : SpeechRecognition.Listener {
                     override fun heard(text: String) {
                         if (hearing !== this || text.isEmpty()) return
-                        session.setDraft(if (before.isEmpty()) text else "$before $text")
+                        heard(text)
                     }
 
                     override fun ended(end: SpeechRecognition.End) {

@@ -27,6 +27,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import com.mwbm.clearlist.core.data.TripBookings
+import com.mwbm.clearlist.core.featureslogic.BookingChange
+import com.mwbm.clearlist.core.featureslogic.BookingFacts
+import com.mwbm.clearlist.core.featureslogic.BookingPlanInput
+import com.mwbm.clearlist.core.featureslogic.BookingSaid
+import com.mwbm.clearlist.core.featureslogic.CancelBy
+import com.mwbm.clearlist.core.featureslogic.DestinationContainer
+import com.mwbm.clearlist.core.featureslogic.DestinationRule
+import com.mwbm.clearlist.core.featureslogic.InboxBooking
+import com.mwbm.clearlist.core.featureslogic.InboxLearnedCard
+import com.mwbm.clearlist.core.featureslogic.TripHubFacts
+import com.mwbm.clearlist.core.featureslogic.bookingSaid
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -66,6 +80,9 @@ public sealed interface InboxDecision {
     ) : InboxDecision
 
     public data object Dismiss : InboxDecision
+
+    /** A booking's changes were gone through one at a time, and the accepted ones are made: closed, not turned down. */
+    public data object Reviewed : InboxDecision
 }
 
 /** How a `decide` or `undo` ended. */
@@ -126,6 +143,56 @@ public data class InboxRow(
     val hasProposal: Boolean get() = actions.any { it.state == "proposed" && !InboxActionKind.isTypedDraft(it.kind) }
 }
 
+/** Where something just filed went: the person's own list or trip, or one of the app's pages. */
+public sealed interface InboxFiledPlace {
+    public data class Named(
+        val name: String,
+    ) : InboxFiledPlace
+
+    public data object Receipts : InboxFiledPlace
+
+    public data object Recipes : InboxFiledPlace
+
+    public data object Bills : InboxFiledPlace
+}
+
+/** What became of Undo on the notice. */
+public sealed interface InboxFiledNote {
+    public data object Undone : InboxFiledNote
+
+    public data class Kept(
+        val count: Int,
+    ) : InboxFiledNote
+
+    public data class Failed(
+        val outcome: InboxDecisionOutcome,
+    ) : InboxFiledNote
+}
+
+/** ClearList V2: something just filed, for "Added to … · Undo" on whichever screen the person is on. */
+public data class InboxFiledNotice(
+    val actionId: String,
+    val place: InboxFiledPlace,
+    /** Goes up with each new thing to say. */
+    val serial: Int,
+    /** Offered only while the server would take it. */
+    val canUndo: Boolean,
+    val note: InboxFiledNote? = null,
+)
+
+/** A confirmation about a booking already on a trip, for the Booking Changes sheet. Nothing is written by asking. */
+public data class InboxBookingRequest(
+    val rootId: UUID,
+    val itemId: UUID,
+    val captured: BookingFacts,
+    /** Seconds since 1970. */
+    val sentAt: Long?,
+    /** What the last message said, when the inbox filed it; null reads what this device kept. */
+    val said: BookingSaid?,
+    val cancels: Boolean,
+    val zoneAssumed: Boolean,
+)
+
 /** What the screens read. */
 public data class InboxStoreState(
     /** The inbox, newest first. Includes items still on this device ([InboxRow.isLocalOnly]). */
@@ -142,6 +209,10 @@ public data class InboxStoreState(
     val canChoose: Boolean = false,
     /** The level set for each item type (§15.5); empty until read, or where choosing is off. */
     val levels: Map<String, String> = emptyMap(),
+    /** What was just filed (V2); null once dismissed. */
+    val filed: InboxFiledNotice? = null,
+    /** The inbox sheet covers the app, so it shows the notice itself and the app's copy waits. */
+    val sheetOpen: Boolean = false,
 )
 
 /** Why a choice wasn't made or filed (the screen words it). */
@@ -221,6 +292,10 @@ public class InboxStore(
 
     /** Choices being made or filed now, so a second tap or a refresh leaves them alone. */
     private val inFlight = HashSet<String>()
+
+    init {
+        applier.bookingStamp = ::bookingStamp
+    }
 
     // MARK: Lifecycle
 
@@ -330,6 +405,7 @@ public class InboxStore(
                 lastError = null,
                 canChoose = false,
                 levels = emptyMap(),
+                filed = null,
             )
         }
         if (account != ClearList.GUEST_SCOPE) loadCache()
@@ -460,8 +536,10 @@ public class InboxStore(
                 changed = true
             }
             val outcome = result.outcome
-            if (outcome is InboxApplyOutcome.Applied && outcome.suggestions.isNotEmpty()) {
-                suggestions[result.actionId.toString().lowercase()] = outcome.suggestions
+            if (outcome is InboxApplyOutcome.Applied) {
+                val id = result.actionId.toString().lowercase()
+                if (outcome.suggestions.isNotEmpty()) suggestions[id] = outcome.suggestions
+                if (outcome.created > 0) noteFiled(id)
             }
         }
         // `process` compensated the undone actions this device had applied; what it kept is the person's to see.
@@ -489,7 +567,10 @@ public class InboxStore(
             action = action.copy(apply = old.apply, destination = old.destination, askedAgain = old.askedAgain, undo = old.undo)
         }
         actions[action.id] = action
-        reply.import?.let { imports[it.id] = if (it.details == null) it.copy(details = imports[it.id]?.details) else it }
+        reply.import?.let {
+            val held = imports[it.id]
+            imports[it.id] = it.copy(details = it.details ?: held?.details, booking = it.booking ?: held?.booking)
+        }
         reply.unresolved?.let { serverUnresolved = it }
     }
 
@@ -513,6 +594,9 @@ public class InboxStore(
                     InboxDecision.Confirm -> api.decide(id, InboxApi.Decision.CONFIRM, version = action.version)
                     is InboxDecision.Correct -> api.decide(id, InboxApi.Decision.CORRECT, decision.payload, action.version)
                     InboxDecision.Dismiss -> api.decide(id, InboxApi.Decision.DISMISS, version = action.version)
+                    InboxDecision.Reviewed ->
+                        api.markReviewed(id, action.version)
+                            ?: api.decide(id, InboxApi.Decision.DISMISS, version = action.version)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -656,6 +740,7 @@ public class InboxStore(
                         refused(InboxChoiceProblem.AskedAgain(actions[id]?.handedBack?.reason ?: "failed")),
                     )
                 is InboxApplyOutcome.Failed -> return finishChoice(account, refused(problem(outcome.error)))
+                is InboxApplyOutcome.Applied -> if (outcome.created > 0) noteFiled(id)
                 else -> Unit
             }
             if (!destination.calendar) learn(row, destination, account)
@@ -935,6 +1020,163 @@ public class InboxStore(
             else -> InboxChoiceProblem.Failed(error)
         }
 
+    // MARK: Just filed (V2 G8)
+
+    /** Says where an item went, once its records are here. Only with ClearList V2 on. */
+    private suspend fun noteFiled(id: String) {
+        if (!destinations()) return
+        val action = actions[id]?.takeIf { it.kind in ADDING_KINDS } ?: return
+        // Filed here even while the server hasn't heard yet.
+        val place =
+            when (val found = applier.destination(action.copy(state = "applied"))) {
+                is InboxApplier.Destination.ListOrTrip ->
+                    applier.allLists(action.accountScope).firstOrNull { it.id == found.id }?.let { InboxFiledPlace.Named(it.name) }
+                is InboxApplier.Destination.ReceiptDetail -> InboxFiledPlace.Receipts
+                is InboxApplier.Destination.RecipePage -> InboxFiledPlace.Recipes
+                null -> InboxFiledPlace.Bills.takeIf { action.kind == "expense.create" || action.kind == "bill.draft_split" }
+            } ?: return
+        if (scope != action.accountScope) return
+        mutable.update {
+            val serial = (it.filed?.serial ?: 0) + 1
+            it.copy(filed = InboxFiledNotice(action.id, place, serial, canUndo = actions[id]?.state == "applied"))
+        }
+    }
+
+    public fun dismissFiled(): Unit = mutable.update { it.copy(filed = null) }
+
+    /** The inbox sheet came over the app, or left it. */
+    public fun setSheetOpen(open: Boolean): Unit = mutable.update { it.copy(sheetOpen = open) }
+
+    public suspend fun undoFiled() {
+        val notice = mutable.value.filed ?: return
+        val action = actions[notice.actionId] ?: return
+        val outcome = undo(action)
+        val kept = mutable.value.keptByUndo[action.id.lowercase()].orEmpty()
+        val note =
+            when {
+                outcome !is InboxDecisionOutcome.Done -> InboxFiledNote.Failed(outcome)
+                kept.isNotEmpty() -> InboxFiledNote.Kept(kept.size)
+                else -> InboxFiledNote.Undone
+            }
+        mutable.update { it.copy(filed = notice.copy(serial = notice.serial + 1, canUndo = false, note = note)) }
+    }
+
+    // MARK: Bookings (V2 G1)
+
+    private fun bookingStamp(planId: UUID): InboxBooking.Stamp? {
+        if (!destinations()) return null
+        val wanted = planId.toString().lowercase()
+        for (action in actions.values) {
+            if (action.kind != "trip.add_plans") continue
+            val ids = ((action.plansPayload as? JsonObject)?.get("new_ids") as? JsonObject)?.get("plans") as? JsonArray ?: continue
+            val index = ids.indexOfFirst { it.text()?.lowercase() == wanted }
+            if (index < 0) continue
+            val details = InboxDetails.of(imports[action.importId]?.details) ?: continue
+            val facts = details.facts.map { it.plan to it.facts }
+            return InboxBooking.stamp(wanted, index == 0, facts, details.cancelBy, details.cancelByZoneAssumed, details.sentAt)
+        }
+        return null
+    }
+
+    /** The Booking Changes sheet for a proposed confirmation about a booking already on a trip; null when there is nothing to ask. */
+    public suspend fun bookingRequest(action: InboxActionRow): InboxBookingRequest? {
+        if (!destinations() || action.state != "proposed" || action.kind !in BOOKING_KINDS) return null
+        val row = imports[action.importId] ?: return null
+        val details = InboxDetails.of(row.details) ?: return null
+        val booking = row.booking as? JsonObject
+        val legs = (booking?.get("plans") as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
+        val references = details.facts.mapNotNull { BookingChange.key(it.facts.reference) }.toSet()
+        if (legs.isEmpty() && references.isEmpty()) return null
+
+        // Plans on a trip this account sees.
+        val trips =
+            applier
+                .allLists(action.accountScope)
+                .filter { it.isItinerary && it.parentListId == null }
+                .map { root ->
+                    TripHubFacts(
+                        root,
+                        applier.lists.observeTree(root.id, action.accountScope).first(),
+                        applier.lists.observeTreeItems(root.id, action.accountScope).first(),
+                        zone(),
+                    )
+                }
+        val plans = trips.flatMap { trip -> trip.lists.flatMap(trip::plans).map { trip to it } }
+
+        val saidAt =
+            (booking?.get("sent_at").text() ?: booking?.get("captured_at").text())?.let(InboxPayloads::timestamp)?.epochSecond
+        var candidates =
+            legs.mapNotNull { leg ->
+                val wanted = leg["plan"].text()?.lowercase() ?: return@mapNotNull null
+                val (trip, item) = plans.firstOrNull { it.second.id.toString() == wanted } ?: return@mapNotNull null
+                val facts = (leg["said"] as? JsonObject)?.let(InboxDetails::bookingFacts) ?: return@mapNotNull null
+                // What this device was last shown, when that is newer than what the server holds.
+                val newer = item.bookingSaid?.let { (it.sentAt ?: 0) > (saidAt ?: 0) } == true
+                Triple(trip, item, if (newer) null else BookingSaid(facts, saidAt))
+            }
+        if (candidates.isEmpty()) {
+            // Booked another way: the same reference.
+            candidates =
+                plans
+                    .filter { BookingChange.key(it.second.bookingRef) in references }
+                    .map { Triple(it.first, it.second, null) }
+        }
+
+        val cancels = details.cancels || action.kind == "trip.cancel_plans"
+        val requests = mutableListOf<InboxBookingRequest>()
+        val inputs = mutableListOf<BookingPlanInput>()
+        for ((trip, plan, said) in candidates) {
+            val item = TripBookings.checkIn(plan, trip)
+            var messages = details.facts.map { it.facts }
+            // A cancellation may print no more than the booking it cancels.
+            val last = said ?: item.bookingSaid
+            if (messages.isEmpty() && cancels && last != null) messages = listOf(last.facts)
+            for ((index, message) in messages.withIndex()) {
+                val captured =
+                    if (index == 0) message.copy(cancelBy = message.cancelBy ?: CancelBy.parse(details.cancelBy)?.text) else message
+                requests +=
+                    InboxBookingRequest(
+                        trip.root.id,
+                        item.id,
+                        captured,
+                        details.sentAt,
+                        said,
+                        cancels,
+                        details.cancelByZoneAssumed,
+                    )
+                inputs +=
+                    TripBookings.input(item, trip, captured, details.sentAt, said, cancels, details.cancelByZoneAssumed)
+            }
+        }
+        return InboxBooking.offer(inputs)?.let(requests::get)
+    }
+
+    // MARK: What it learned (V2 G8), worked out here with no request
+
+    private fun learningStore() = InboxLearningStore(applier.prefs, scopeProvider())
+
+    private fun today(): Int = CivilDate.day(TripTime.localDate(clock(), zone())) ?: 0
+
+    /** The places usually chosen, the most recently used first. */
+    public fun learnedRules(): List<DestinationRule> = DestinationLearning.rules(learningStore().state, today())
+
+    /** Forgets one place and the choices behind it. */
+    public fun forgetLearned(key: String) {
+        val store = learningStore()
+        store.save(DestinationLearning.reset(store.state, key))
+    }
+
+    /** What the weekly card has to tell. */
+    public fun learnedNews(): List<DestinationRule> =
+        if (destinations()) InboxLearnedCard.news(learnedRules(), learningStore().seen, today()) else emptyList()
+
+    public fun dismissLearned() {
+        learningStore().seen = InboxLearnedCard.dismissing(learnedRules(), today())
+    }
+
+    /** Where things can go now, for the names the learned places go by. */
+    public suspend fun places(): List<DestinationContainer> = applier.places(scopeProvider()).containers
+
     // MARK: Outbox
 
     /** Gives each outbox item the status of its import. */
@@ -1092,6 +1334,18 @@ public class InboxStore(
     }
 
     public companion object {
+        private val ADDING_KINDS =
+            setOf(
+                "trip.add_plans",
+                "receipt.create",
+                "recipe.create",
+                "list.add_link",
+                "list.add_items",
+                "expense.create",
+                "bill.draft_split",
+            )
+        private val BOOKING_KINDS = setOf("trip.add_plans", "trip.update_plans", "trip.cancel_plans")
+
         /** Most pages one refresh will read (a runaway `more` can't loop forever). */
         public const val MAX_PAGES: Int = 50
     }

@@ -79,6 +79,7 @@ class IosSettingsSourcesTest {
             // Choosing where an item is saved (V2 phase 4): the choices not finished yet and what the person usually chooses.
             "clearlist.inbox.choices." to "InboxChoiceJournal, per account",
             "clearlist.inbox.learning." to "InboxLearningStore, per account",
+            "clearlist.inbox.learnedCard." to "InboxLearningStore.seen, per account",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
@@ -235,6 +236,10 @@ class IosSettingsSourcesTest {
             // (and the flag that survives a restart), not a broadcast.
             "clearlist.inboxCaptureKeyRejected" to "notification name",
             "clearlist.uiTestSeedInbox" to "iOS UI-test launch flag",
+            // ViewsAskEntry.swift:88 (G4): the Siri intent's words, left for the app to put in the Ask field. Android's launcher
+            // shortcut opens `clearlist://ask`, so its request never leaves the process.
+            "clearlist.ask.open" to "clearlist://ask (ShellViewModel request)",
+            "clearlist.ask.draft" to "clearlist://ask (ShellViewModel request)",
             // Notification names (NotificationCenter), not stored values.
             "clearlist.nowNextRefreshRequested" to "notification name",
             "clearlist.appGroupQueueFailure" to "notification name",
@@ -377,7 +382,7 @@ class IosSettingsSourcesTest {
         swift("ViewsTravelGap.swift", "static let key = \"clearlist.trip.defaultTravelMode\"")
         swift("ViewsTravelGap.swift", "TravelMode.effective(UserDefaults.standard.string(forKey: key), fallback: .walk)")
         swift("ViewsSettingsView.swift", "@AppStorage(TravelDefaults.key) private var defaultTravelMode = TravelMode.walk.rawValue")
-        swift("UtilitiesTravel.swift", "case walk, drive, transit")
+        swift("UtilitiesTravelPoint.swift", "case walk, drive, transit")
         assertEquals("walk", AppSetting.DEFAULT_TRAVEL_MODE.default.raw)
         assertEquals(TravelMode.DRIVE, AppSetting.DEFAULT_TRAVEL_MODE.decode("drive"))
         assertEquals(TravelMode.WALK, AppSetting.DEFAULT_TRAVEL_MODE.decode("hover"))

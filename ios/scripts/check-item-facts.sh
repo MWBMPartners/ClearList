@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the rules for things of any kind on macOS with `swiftc`, with no simulator: every case in
-# ClearlistTests/ItemFactsVectors.json, ListPurposeVectors.json, ItemDatesVectors.json and PlaceMatchVectors.json, and
-# the filing rules at 2,000 lists and 20,000 items. Android's ItemFactsVectorsTest, ListPurposeVectorsTest,
-# ItemDatesVectorsTest and PlaceMatchVectorsTest read the same JSON. CHECK_OUTPUT_DIR keeps the build products elsewhere.
+# ClearlistTests/ItemFactsVectors.json, ItemDatesVectors.json, ListPurposeVectors.json, PlaceMatchVectors.json and
+# ItemDetailsVectors.json, and the filing rules at 2,000 lists and 20,000 items. Android's tests of the same names
+# (ItemFactsVectorsTest and so on) read the same JSON. CHECK_OUTPUT_DIR keeps the build products elsewhere.
 set -euo pipefail
 ios_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 output_dir="${CHECK_OUTPUT_DIR:-$(mktemp -d /tmp/clearlist-item-facts-check.XXXXXX)}"
@@ -16,6 +16,9 @@ xcrun swiftc -parse-as-library -swift-version 5 -default-isolation MainActor -O 
   "$ios_root/Clearlist/UtilitiesDestinationSuggest.swift" \
   "$ios_root/Clearlist/UtilitiesDestinationLearning.swift" \
   "$ios_root/Clearlist/UtilitiesListPurpose.swift" \
+  "$ios_root/Clearlist/UtilitiesTravelPoint.swift" \
+  "$ios_root/Clearlist/UtilitiesPlaceMatch.swift" \
+  "$ios_root/Clearlist/UtilitiesItemDetailsLayout.swift" \
   "$ios_root/scripts/UniversalAnswers.swift" \
   "$ios_root/scripts/ItemFactsLogicCheck.swift" \
   -o "$output_dir/item-facts-logic-check"

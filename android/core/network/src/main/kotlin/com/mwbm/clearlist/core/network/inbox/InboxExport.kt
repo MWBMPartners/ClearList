@@ -387,6 +387,8 @@ public class InboxExportFiles(
         val inbox: Boolean = true,
         /** The server has no account export yet (`PGRST202`), so only the inbox files are here. */
         val accountUnavailable: Boolean = false,
+        /** V2's on-device file is in the zip. */
+        val device: Boolean = false,
         val missing: List<InboxExportMissing> = emptyList(),
     )
 
@@ -396,6 +398,9 @@ public class InboxExportFiles(
         public const val README_NAME: String = "README.txt"
 
         public const val ACCOUNT_JSON_NAME: String = "clearlist-account-export.json"
+
+        /** ClearList V2 G12: what only this device holds (iOS `DeviceExport.fileName`). */
+        public const val DEVICE_JSON_NAME: String = "clearlist-device-export.json"
 
         /** The folder the zip holds (and so the zip's own name). OWNER REVIEW: name of the download. */
         public const val CONTENT_NAME: String = "ClearList data export"
@@ -427,6 +432,13 @@ public class InboxExportFiles(
                         "\"originals\" lists the files ClearList still keeps. Each one " +
                         "saved here has a \"file\" path inside the \"originals\" folder next to it.\n\n" +
                         "Records already filed into your lists and trips are not part of the Smart Inbox file; they are in the account file.",
+                )
+            }
+            if (parts.device) {
+                text.append(
+                    "\n\nclearlist-device-export.json is plain JSON from this device: your recipes with their " +
+                        "favourites, tags and notes, your projects with their tasks and links, planned meals, what meal plans " +
+                        "added to shopping lists, and where-to-stay drafts.",
                 )
             }
             text.append(
@@ -486,6 +498,7 @@ public class InboxExportFiles(
             base: File,
             accountJson: ByteArray?,
             accountUnavailable: Boolean,
+            deviceJson: ByteArray? = null,
             build: suspend (zip: ZipOutputStream, prefix: String) -> InboxExportBuilder.Built?,
         ): Pair<InboxExportFiles, InboxExportBuilder.Built?> {
             val directory = File(base, FOLDER_PREFIX + UUID.randomUUID())
@@ -506,9 +519,14 @@ public class InboxExportFiles(
                             out.write(built.json)
                             out.closeEntry()
                         }
+                        if (deviceJson != null) {
+                            out.putNextEntry(ZipEntry(prefix + DEVICE_JSON_NAME))
+                            out.write(deviceJson)
+                            out.closeEntry()
+                        }
                         val missing = built?.missing.orEmpty()
                         val note =
-                            if (accountJson == null && !accountUnavailable) {
+                            if (accountJson == null && !accountUnavailable && deviceJson == null) {
                                 readme(missing)
                             } else {
                                 readme(
@@ -516,6 +534,7 @@ public class InboxExportFiles(
                                         account = accountJson != null,
                                         inbox = built != null,
                                         accountUnavailable = accountUnavailable,
+                                        device = deviceJson != null,
                                         missing = missing,
                                     ),
                                 )
@@ -551,6 +570,9 @@ public class InboxDataModel(
 ) {
     public enum class Phase { IDLE, EXPORTING, DELETING }
 
+    /** V2's on-device file; null leaves the download as it was. */
+    public var deviceData: (suspend () -> ByteArray)? = null
+
     public var phase: Phase = Phase.IDLE
         private set
 
@@ -584,7 +606,12 @@ public class InboxDataModel(
                 }
             val withInbox = account?.inboxEnabled ?: true
             val (files, built) =
-                InboxExportFiles.writeDownload(tempDirectory, account?.json, accountUnavailable = account == null) { zip, prefix ->
+                InboxExportFiles.writeDownload(
+                    tempDirectory,
+                    account?.json,
+                    accountUnavailable = account == null,
+                    deviceJson = deviceData?.invoke(),
+                ) { zip, prefix ->
                     if (withInbox) InboxExportBuilder.build(api, originals, zip, prefix) else null
                 }
             shareFiles = files

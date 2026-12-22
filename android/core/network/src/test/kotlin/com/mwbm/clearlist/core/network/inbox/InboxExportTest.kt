@@ -604,6 +604,18 @@ class InboxExportTest {
         }
 
     @Test
+    fun `the device file and its note are only there when asked`() =
+        runBlocking {
+            for (device in listOf(null, "{}".toByteArray())) {
+                val (files, _) = InboxExportFiles.writeDownload(scratch(), "{}".toByteArray(), false, device) { _, _ -> null }
+                val entries = zipText(files.zip)
+                assertEquals(device != null, InboxExportFiles.DEVICE_JSON_NAME in entries)
+                assertEquals(device != null, InboxExportFiles.DEVICE_JSON_NAME in entries.getValue(InboxExportFiles.README_NAME))
+                files.remove()
+            }
+        }
+
+    @Test
     fun `the readme names each file present`() {
         val both = InboxExportFiles.readme(InboxExportFiles.Parts(account = true, inbox = true))
         assertTrue("clearlist-account-export.json" in both && "clearlist-smart-inbox-export.json" in both)

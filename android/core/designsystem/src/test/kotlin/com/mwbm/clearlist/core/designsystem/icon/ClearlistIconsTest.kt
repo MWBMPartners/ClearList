@@ -72,8 +72,8 @@ class ClearlistIconsTest {
         // folder.badge.plus, rectangle.badge.minus, rectangle.badge.plus), 292 with V2 Home's seven (house.fill, eye.slash,
         // clock.badge.exclamationmark, checkmark.seal, moon.zzz, questionmark.circle, slider.horizontal.below.rectangle),
         // 293 with V2 projects' Add Link (link.badge.plus), then cooking's and recipes' own (book.closed is in both), and
-        // applewatch, checkmark.square.fill and square, which the iOS screens now name.
-        assertEquals(308, ClearlistIcons.symbols.size)
+        // applewatch, checkmark.square.fill and square, which the iOS screens now name, and 310 with Ask ClearList's two.
+        assertEquals(310, ClearlistIcons.symbols.size)
     }
 
     @Test

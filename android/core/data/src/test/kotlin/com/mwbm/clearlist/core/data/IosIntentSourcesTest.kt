@@ -54,9 +54,10 @@ class IosIntentSourcesTest {
      * no launcher shortcut or App Action for cooking yet (OWNER REVIEW).
      * Cooking Timer is Android's notification buttons; Show Today and Open a List are launcher shortcuts to
      * `clearlist://today` and `clearlist://list?id=`, not intents that answer (`LauncherShortcuts`).
+     * Ask ClearList opens the Ask field and sends nothing: Android's is a launcher shortcut to `clearlist://ask`.
      */
     private val notOnAndroidYet =
-        setOf("SaveToClearList", "StartCooking", "CookingNextStep", "CookingTimer", "ShowToday", "OpenNamedList")
+        setOf("SaveToClearList", "StartCooking", "CookingNextStep", "CookingTimer", "ShowToday", "OpenNamedList", "AskClearList")
 
     /** Every discoverable intent (`ToggleItemIntent`, the widget's and Live Activity's, isn't). */
     private val iosIntents: List<IosIntent> by lazy {

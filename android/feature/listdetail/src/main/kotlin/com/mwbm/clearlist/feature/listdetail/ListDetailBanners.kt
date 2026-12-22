@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.foundation.layout.heightIn
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -160,6 +161,30 @@ internal fun BudgetBannerRow(
             BudgetTrailing.Chevron -> Symbol("chevron.right", 11f, colors.textTertiary)
             BudgetTrailing.None -> Unit
         }
+    }
+}
+
+/** "View insights" under a budget (ClearList V2 G7; iOS `budget-view-insights`, on the banner's own tint). */
+@Composable
+internal fun BudgetInsightsLink(
+    banner: BudgetBanner,
+    onOpen: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onOpen)
+            .background(Rgb.fromHex(banner.statusColorHex).toColor().copy(alpha = 0.05f))
+            .testTag("budget-view-insights")
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp)
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(stringResource(R.string.budget_view_insights), style = appText(13f, colors.accent, FontWeight.SemiBold))
+        Symbol("chevron.right", 11f, colors.accent)
     }
 }
 
