@@ -37,7 +37,7 @@ A debug build of the merged branch with V2 on, on a Pixel 9 emulator, Android AP
 | `v2/ask-server` | P5-1 server and what the device sends | Merged `ed2aafdaf` after a full read. Off and not deployed. 160 affected tests pass on the merged branch, after correcting one test that compared two lines written at the same instant. B15 is a question for the owner |
 | `v2/ask-ios` | P5-1 on iOS: ask, consent, cards, approve, undo | Running |
 | `v2/projects-android` | Phase 2 on Android: rules, storage, sync, screens | Merged. 5,164 of 5,164 tests in the affected modules and ktlint pass on the merged branch. Not run on an emulator; the project page has no screenshot tests yet. Database version 12 |
-| `v2/cooking-ios` | P6-4 and P6-5 on iOS: cook alone with timers, cook together on a shared project | Merged after review. 26 of 26 unit and 3 of 3 UI tests on the branch. Runs against fakes only: no real server, Siri, notification delivery or VoiceOver. Left: open it from the recipe and plan pages once recipes merge; list only this account's recipes in its chooser; cancel its alerts when V2 is turned off |
+| `v2/cooking-ios` | P6-4 and P6-5 on iOS: cook alone with timers, cook together on a shared project | Merged after review. 26 of 26 unit and 3 of 3 UI tests on the branch. Runs against fakes only: no real server, Siri, notification delivery or VoiceOver. Fixed after the merge: alerts stop when V2 is turned off, and the chooser lists only this account's recipes. Left: open it from the recipe and plan pages once recipes merge |
 | `v2/cooking-android` | P6-4 and P6-5 on Android | Running |
 | `v2/inbox-android` | P4-1 to P4-5 on Android: choosing where an item is saved | Finished on its branch; merges after `v2/inbox-ios`, whose text its string check reads. Not built on either phone: P4-5's weekly card and list of learned rules |
 | `v2/inbox-destinations` | P4-1, P4-4, P4-5 server and contract | Merged after a full read. On its own branch 2,117 of 2,120 passed; the other three were lists of migrations and tables that didn't know the new file, since fixed. Behind the flag `destinations`, off. The 28 provider domains were written from memory: check them before the flag goes on. With the flag on, released apps with auto-filing also stop making trips by themselves |
@@ -94,6 +94,14 @@ V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the se
 
 ## To fix after both inbox branches merge
 - **An item that can never be filed (both phones, rare).** A choice that fails offline leaves an entry in the choice journal. The older applier skips every `approved` row that has one (`InboxApplier.process`), but the server never puts a choice in `approved`, so if the item is then confirmed another way this phone skips it for good. Fix: for an `approved` row with no destination, drop an entry with nothing left to send and file the row as usual. Test on both phones.
+
+## To do when recipes merge
+- The library (`ViewsRecipeLibrary.swift` `shown`) must use `Recipe.isVisibleToCurrentAccount`, and `RecipeLibrary.adopt` must leave a recipe on a list this account can't see; otherwise a recipe imported to one account's shared list shows for the next account on the same phone. Android already filters by account.
+- `CookPayload.line` repeats `RecipeLineText.line`: use the latter.
+- Add `CD_isFavourite`, `CD_tagsJSON` and `CD_notes` on `CD_Recipe` to the CloudKit list in OPERATIONS.md.
+
+## Seen in V1, not changed
+- Steppers fill with dark grey behind black signs (about 3:1), because the app's text style also colours the control. Cooking's is corrected; V1's six are as they were.
 
 ## To do in Phase 7
 - "Pack for …" cards now have their count on both platforms (`v2/trip-hub`), from packing lists inside the trip. Trips have no button yet to add one: the trip hub's screen calls `TripPacking.addList` / `addPackingList`.
