@@ -11,15 +11,17 @@ marked as needing approval and as shared when it is, nothing said that the recor
 | --- | --- | --- |
 | Free, a stand-in answers (also `supabase/tests/assistant-quality.test.mjs`) | `node supabase/eval/ask/run.mjs` | nothing |
 | What a live run would hold at most | `node supabase/eval/ask/run.mjs --cost` | nothing |
-| Live, Haiku answers | `CLEARLIST_TEST_ANTHROPIC_KEY=… node supabase/eval/ask/run.mjs --way key [--set assert]` | see `--cost` |
+| Live, Haiku answers | not wired: `liveRun(cases, client)` in `run.mjs` is ready for it | see `--cost` |
 
 The free run proves the server, not the model: a careful reply comes out as the case wants, and each wrong reply a model
 could give is refused, has its false fact left out, or is only shown for approval. How good Haiku's own answers are is
 what the live run tells.
 
-There is no `--way relay`: the temporary test relay accepts only the inbox's prompts. To run this through it, add the
-assistant's prompt, schema and output allowance to `allowedPrompts()` in `supabase/eval/live/relay-key.mjs`, then build
-and deploy the relay again; that changes what the relay accepts, so it is the owner's call.
+Nothing in this folder reaches a model or reads a key: `supabase/tests/eval-bank.test.mjs` holds every evaluation file
+outside `eval/live` to that. A live run therefore belongs in the live bench, behind its spending stop, calling `liveRun`
+with the bench's client. The temporary test relay accepts only the inbox's prompts: to carry this, the assistant's prompt,
+schema and output allowance go into `allowedPrompts()` in `supabase/eval/live/relay-key.mjs` and the relay is built and
+deployed again. That changes what the relay accepts, so it is the owner's call.
 
 Known gap the set shows: when a model states a false fact in its sentence and backs it with a quote that isn't there, the
 server leaves the fact out of `fields` and lists it as missing, but the sentence itself still says it.

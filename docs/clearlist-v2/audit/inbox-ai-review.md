@@ -104,7 +104,7 @@ and checked by a test named there; everything else is open. Numbers are from com
   offered 33/36, before and after.
 - Outage: `node --test supabase/tests/ai-account-outage.test.mjs`.
 - Aisles: `cd android && ./gradlew :core:database:testDebugUnitTest --tests '*AisleLearningTest*'`.
-- Ask: `node supabase/eval/ask/run.mjs` (free); `--cost` says what a live run would hold (at most about 2p).
+- Ask: `node supabase/eval/ask/run.mjs` (free); `--cost` says what a live run would hold (at most about 2p). No live run is wired.
 - Which list, free replay of the full run: `node supabase/eval/live/refile.mjs --images <blocks-in> --out <full-t-r2> --misses`.
 
 ## Seen on the full run, not changed

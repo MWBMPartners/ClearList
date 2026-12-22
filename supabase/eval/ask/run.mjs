@@ -2,13 +2,13 @@
 // reply checks and proposals. Nothing is written anywhere by it; a proposal is only ever returned.
 //
 //   node supabase/eval/ask/run.mjs                 free: each case's `good` reply, then each `bad` one, from a stand-in
-//   node supabase/eval/ask/run.mjs --way key       live: the model answers; needs CLEARLIST_TEST_ANTHROPIC_KEY (never printed)
 //   node supabase/eval/ask/run.mjs --cost          what a live run would cost at most, without asking anything
 //   [--only id,id] [--set tuning|assert]
 //
-// The test relay does not carry the assistant's prompt, so there is no --way relay: see README.md.
+// Nothing here reaches a model or reads a key (eval-bank.test.mjs holds every file outside eval/live to that). A live run
+// is `liveRun` with a client from the live bench, behind its spending stop: see README.md.
 import { randomUUID } from "node:crypto";
-import { anthropicAdapter, anthropicClient } from "../../functions/_shared/ai/anthropic.ts";
+import { anthropicAdapter } from "../../functions/_shared/ai/anthropic.ts";
 import { ask } from "../../functions/_shared/ai/gateway.ts";
 import { cannedMessage, mockClient } from "../../functions/_shared/ai/mock.ts";
 import { CASES } from "./cases.mjs";
@@ -90,6 +90,18 @@ export async function standInRun(cases = CASES) {
   return { lines, failures };
 }
 
+/** The questions answered by a model through `client` (purposeOf → a model client): what was right, by set. The caller
+ *  brings the client, and with it the key and the spending stop; this file has neither. */
+export async function liveRun(cases, client) {
+  const lines = [], of = { tuning: [0, 0], assert: [0, 0] };
+  for (const c of cases) {
+    const wrong = judge(c, (await asked(c, client)).out);
+    of[c.set][1]++; if (!wrong.length) of[c.set][0]++;
+    lines.push(`${c.id.padEnd(10)} ${wrong.length ? `WRONG: ${wrong.join("; ")}` : "ok"}`);
+  }
+  return { lines, of };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
   const only = arg("--only")?.split(","), set = arg("--set");
@@ -99,18 +111,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     let worst = 0;
     for (const c of cases) { const { ledger } = await asked(c, standIn(c.good)); worst += ledger.worst; }
     console.log(`${cases.length} questions, one call each: at most US$${(worst / 1e6).toFixed(4)} held, about ${(worst / 1e6 * 0.8 * 100).toFixed(1)}p; what is used is usually a quarter of that.`);
-  } else if (arg("--way") === "key") {
-    const key = process.env.CLEARLIST_TEST_ANTHROPIC_KEY;
-    if (typeof key !== "string" || key.length < 20) { console.error("CLEARLIST_TEST_ANTHROPIC_KEY isn't set"); process.exit(2); }
-    const live = (purposeOf) => anthropicClient({ apiKey: key, fetch: (...a) => fetch(...a) }, purposeOf);
-    let right = 0;
-    const of = { tuning: [0, 0], assert: [0, 0] };
-    for (const c of cases) {
-      const wrong = judge(c, (await asked(c, live)).out);
-      of[c.set][1]++; if (!wrong.length) { right++; of[c.set][0]++; }
-      console.log(`${c.id.padEnd(10)} ${wrong.length ? `WRONG: ${wrong.join("; ")}` : "ok"}`);
-    }
-    console.log(`right: ${right}/${cases.length} (tuning ${of.tuning.join("/")}, assert ${of.assert.join("/")})`);
   } else {
     const { lines, failures } = await standInRun(cases);
     lines.forEach((l) => console.log(l));
