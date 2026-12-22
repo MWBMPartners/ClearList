@@ -3,12 +3,107 @@ package com.mwbm.clearlist.core.sync
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.TripLayout
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
+
+/**
+ * What the trip hub keeps on a trip's row (API_CONTRACT §18.1; iOS `SyncedTrip`). Only an itinerary has any, so no other
+ * list's writes change.
+ */
+@Serializable
+public data class SyncedTrip(
+    val travellers: Int? = null,
+    /** `StayDraft.text`, whether or not this version can read it. One value: the last editor's, whole. */
+    val stayDraft: String? = null,
+    /** The budget pair: both or neither. */
+    val budgetMinor: Long? = null,
+    val budgetCurrency: String? = null,
+    /**
+     * The row said nothing about these ([RemoteList.sendsTripColumns], [RemoteList.sendsStayDraft]); [ListMetadataJournal]
+     * fills them in ([filled]). Not part of the value: they aren't compared or stored.
+     */
+    @Transient val lacksAll: Boolean = false,
+    @Transient val lacksDraft: Boolean = false,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is SyncedTrip && travellers == other.travellers && stayDraft == other.stayDraft && hasSameBudget(other)
+
+    override fun hashCode(): Int = listOf(travellers, stayDraft, budgetMinor, budgetCurrency).hashCode()
+
+    private fun hasSameBudget(other: SyncedTrip) = budgetMinor == other.budgetMinor && budgetCurrency == other.budgetCurrency
+
+    /** What the row left out is as [held] has it: never a reason to clear it. */
+    public fun filled(held: SyncedTrip): SyncedTrip =
+        when {
+            lacksAll -> held.copy(lacksAll = false, lacksDraft = false)
+            lacksDraft -> copy(stayDraft = held.stayDraft, lacksDraft = false)
+            else -> this
+        }
+
+    /** Each column that differs; clearing one sends null. */
+    public fun changes(since: SyncedTrip): Map<String, JsonElement> =
+        buildMap {
+            if (travellers != since.travellers) put("travellers", travellers?.let(::JsonPrimitive) ?: JsonNull)
+            if (stayDraft != since.stayDraft) put("stay_draft", stayDraft?.let(::JsonPrimitive) ?: JsonNull)
+            if (!hasSameBudget(since)) {
+                put("project_budget_minor", budgetMinor?.let(::JsonPrimitive) ?: JsonNull)
+                put("project_budget_currency", budgetCurrency?.let(::JsonPrimitive) ?: JsonNull)
+            }
+        }
+
+    public fun merging(
+        local: SyncedTrip,
+        baseline: SyncedTrip,
+    ): SyncedTrip {
+        val keepBudget = !local.hasSameBudget(baseline)
+        return copy(
+            travellers = if (local.travellers != baseline.travellers) local.travellers else travellers,
+            stayDraft = if (local.stayDraft != baseline.stayDraft) local.stayDraft else stayDraft,
+            budgetMinor = if (keepBudget) local.budgetMinor else budgetMinor,
+            budgetCurrency = if (keepBudget) local.budgetCurrency else budgetCurrency,
+        )
+    }
+
+    /** Compared as sent, so one taken away here (0 or "") stays marked. */
+    public fun applyTo(list: ClearList): ClearList {
+        val held = of(list)
+        val next = filled(held)
+        val sameBudget = held.hasSameBudget(next)
+        return list.copy(
+            travellers = if (held.travellers == next.travellers) list.travellers else next.travellers,
+            stayDraftJson = if (held.stayDraft == next.stayDraft) list.stayDraftJson else next.stayDraft,
+            projectBudgetMinor = if (sameBudget) list.projectBudgetMinor else next.budgetMinor,
+            projectBudgetCurrency = if (sameBudget) list.projectBudgetCurrency else next.budgetCurrency,
+        )
+    }
+
+    public companion object {
+        /** Within the server's bounds; what is outside them, 0 and "" included, reads as none. */
+        public fun of(
+            travellers: Int?,
+            stayDraft: String?,
+            budgetMinor: Long?,
+            budgetCurrency: String?,
+        ): SyncedTrip {
+            val budget = ServerBounds.cost(budgetMinor, budgetCurrency)?.takeIf { it.first > 0 }
+            return SyncedTrip(
+                travellers = travellers?.takeIf { it in 1..99 },
+                stayDraft = ServerBounds.stored(stayDraft, ServerBounds.STAY_DRAFT_LENGTH),
+                budgetMinor = budget?.first,
+                budgetCurrency = budget?.second,
+            )
+        }
+
+        public fun of(list: ClearList): SyncedTrip =
+            of(list.travellers, list.stayDraftJson, list.projectBudgetMinor, list.projectBudgetCurrency)
+    }
+}
 
 /**
  * A shared list's replicated fields (iOS `SyncedListMetadata`,
@@ -48,6 +143,8 @@ public data class SyncedListMetadata(
      * the other four once any is set. Journals written before groups decode it as null.
      */
     val groupId: String? = null,
+    /** Empty for a list that is no trip. Journals written before the trip hub decode it as empty. */
+    val trip: SyncedTrip = SyncedTrip(),
 ) {
     // Structure (M5; ServicesListMetadataJournal.swift:77-127)
 
@@ -184,6 +281,7 @@ public data class SyncedListMetadata(
             eventEndAt = if (datesEdited) local.eventEndAt else eventEndAt,
             eventPlace = if (placeEdited) local.eventPlace else eventPlace,
             place = if (placeEdited) local.place else place,
+            trip = trip.merging(local.trip, baseline.trip),
         ).let {
             // The structure group as a whole (M5 §4.8; ServicesListMetadataJournal.swift:183-185): only the owner's copy
             // ever has a local change to keep; members pass a local copy that already took the server's shape.
@@ -214,6 +312,7 @@ public data class SyncedListMetadata(
                     if (since != null || eventPlace != null) put("event_place", eventPlace?.let(::JsonPrimitive) ?: JsonNull)
                     if (since?.place != null || place != null) putAll(place?.columns() ?: SyncedPlace.CLEARED_COLUMNS)
                 }
+                putAll(trip.changes(since?.trip ?: SyncedTrip()))
             },
         )
 
@@ -246,6 +345,7 @@ public data class SyncedListMetadata(
                 eventPlace = eventPlace,
                 place = place?.toPlace(),
             ).let(::applyStructure)
+            .let { if (layout == TripLayout.ITINERARY) trip.applyTo(it) else it }
 
     public companion object {
         /** The structure columns a patch carries (`patchListMetadataRow` asks for the stored shape back). */
@@ -271,6 +371,7 @@ public data class SyncedListMetadata(
                 rootListId = list.rootListId?.toString()?.lowercase(),
                 sortOrderInParent = ServerBounds.sortOrderInParent(list.sortOrderInParent),
                 groupId = list.groupId?.toString()?.lowercase(),
+                trip = if (list.layout == TripLayout.ITINERARY) SyncedTrip.of(list) else SyncedTrip(),
             )
         }
 
@@ -299,6 +400,19 @@ public data class SyncedListMetadata(
                 rootListId = remote.rootListId?.lowercase(),
                 sortOrderInParent = ServerBounds.sortOrderInParent(remote.sortOrderInParent),
                 groupId = remote.groupId?.lowercase(),
+                trip =
+                    when {
+                        remote.layout != TripLayout.ITINERARY -> SyncedTrip()
+                        !remote.sendsTripColumns -> SyncedTrip(lacksAll = true)
+                        else ->
+                            SyncedTrip
+                                .of(
+                                    remote.travellersColumn,
+                                    remote.stayDraftColumn,
+                                    remote.projectBudgetMinor,
+                                    remote.projectBudgetCurrency,
+                                ).copy(lacksDraft = !remote.sendsStayDraft)
+                    },
             )
         }
 

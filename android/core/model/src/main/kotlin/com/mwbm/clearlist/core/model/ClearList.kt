@@ -53,6 +53,17 @@ public data class ClearList(
     val rulesFollowGroup: Boolean = true,
     /** Counts every change to the rules. */
     val rulesRev: Int = 0,
+    /**
+     * The trip hub (ClearList V2, docs/clearlist-v2/ARCHITECTURE.md A11), on a trip (its top list) only: how many people go,
+     * not the members. For this and the two below, 0 and "" read as null: there was one and it was taken away, which a
+     * personal list's next backup clears on the server.
+     */
+    val travellers: Int? = null,
+    /** The choice of where to stay while it is worked out (`StayDraft.text`, `grocery_lists.stay_draft`). */
+    val stayDraftJson: String? = null,
+    /** The budget in minor units with its ISO 4217 currency (`project_budget_*`, 20261223100000): both or neither. */
+    val projectBudgetMinor: Long? = null,
+    val projectBudgetCurrency: String? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     /** Lives in Supabase as a shared list; this is the local working copy. */

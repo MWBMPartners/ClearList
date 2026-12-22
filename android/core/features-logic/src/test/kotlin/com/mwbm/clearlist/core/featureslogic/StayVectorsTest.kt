@@ -52,7 +52,12 @@ class StayVectorsTest {
         val trip = o.obj("trip")?.let(::trip) ?: return json("reading" to "draft", "text" to read.text)
         val setup = read.setup(trip, o.objects("estimates").map(::leg))
         val choice = o["choose"]?.jsonPrimitive?.intOrNull
-        val option = StayPlanner.plan(setup.input).options?.firstOrNull { it.stays == choice }?.plan
+        val option =
+            StayPlanner
+                .plan(setup.input)
+                .options
+                ?.firstOrNull { it.stays == choice }
+                ?.plan
         val draft = option?.let { read.choosing(it, trip) } ?: read
         val days = o.obj("days")?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
         return json(

@@ -356,7 +356,11 @@ public data class StayDraft(
                     } ?: return null,
                 stays =
                     rows("stays") { o ->
-                        Stay(o.string("base") ?: return@rows null, o.string("from") ?: return@rows null, o.int("nights") ?: return@rows null)
+                        Stay(
+                            o.string("base") ?: return@rows null,
+                            o.string("from") ?: return@rows null,
+                            o.int("nights") ?: return@rows null,
+                        )
                     } ?: return null,
                 dayMinutes = top.int("dayMinutes"),
             )
@@ -396,7 +400,8 @@ public data class StayDraft(
             lng: Double,
         ) = lat.isFinite() && abs(lat) <= 90 && lng.isFinite() && abs(lng) <= 180
 
-        private fun isPrice(price: StayPrice?) = price == null || (price.minor in 0..StayPlanner.MAX_MINOR && CURRENCY.matches(price.currency))
+        private fun isPrice(price: StayPrice?) =
+            price == null || (price.minor in 0..StayPlanner.MAX_MINOR && CURRENCY.matches(price.currency))
 
         private fun distinct(ids: List<String>) = ids.toSet().size == ids.size && "" !in ids
 

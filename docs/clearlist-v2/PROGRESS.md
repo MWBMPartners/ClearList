@@ -37,6 +37,7 @@ Phase 1 on iOS works on the simulator: 6 of 6 tab tests pass in all five styles,
 | (read only) | Security review of the projects and AI gateway backend | Done 22 Dec: nothing critical or high; one medium and five low. Four fixed on `v2/gateway`, merged (full suite there 2,097 of 2,097), with a real deadlock between linking and deleting a target. Two being fixed on `v2/ask-server`: work done before the size and consent checks, and approvals usable twice |
 | `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
+| `v2/trip-hub` | P7-1 to P7-4 storage, sync and writers (A11) | On its branch. Migration `20261228100000` not applied anywhere. No screens yet; what they call is `API_CONTRACT.md` §18.5 |
 
 ## Phase 1
 | ID | iOS | Android | Evidence |
@@ -62,4 +63,4 @@ Phases 2 to 8: servers and rules under way (the table above). No screens yet exc
 **22 Dec, 04:35 (iPhone 18 Pro simulator).** `testDark`, `testLargestText`, `testRightToLeft` and the quick add test pass in all five styles, and the screenshots were read. Fixed since the last run: Native's bar icons were black on black in dark mode (V1 has this too, so `main` needs the fix), Tint's list rows sat in a second card, and at the largest text size the quick add's list picker had no room. Still open for Phase 8, in V1's shared list row: long words split at the largest text sizes, and the chevron isn't mirrored right to left. The folding iPhone run is next.
 
 ## To do in Phase 7
-- "Pack for …" cards never show on Home, on either platform: `HomeTripFact.unpacked` is never set, because nothing says which list is a trip's packing list. Set it on both when the trip hub gets its packing list.
+- "Pack for …" cards now have their count on both platforms (`v2/trip-hub`), from packing lists inside the trip. Trips have no button yet to add one: the trip hub's screen calls `TripPacking.addList` / `addPackingList`.

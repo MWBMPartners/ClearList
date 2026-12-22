@@ -42,7 +42,24 @@ public data class RemoteList(
     @SerialName("rule_members_delete_own") val ruleMembersDeleteOwn: Boolean? = null,
     @SerialName("rules_follow_group") val rulesFollowGroup: Boolean? = null,
     @SerialName("rules_rev") val rulesRev: Int? = null,
-)
+    // The budget of a project or a trip (servers before 20261223100000 send neither).
+    @SerialName("project_budget_minor") val projectBudgetMinor: Long? = null,
+    @SerialName("project_budget_currency") val projectBudgetCurrency: String? = null,
+    // The trip hub's (servers before 20261228100000 send neither). Realtime also leaves a long draft out of a row whose other
+    // columns changed. "Not sent" is never "taken away", so a missing column keeps a value the server can't hold (iOS
+    // `ColumnPresence`).
+    @SerialName("travellers") val travellersColumn: Int? = NO_TRAVELLERS,
+    @SerialName("stay_draft") val stayDraftColumn: String? = NO_DRAFT,
+) {
+    val sendsTripColumns: Boolean get() = travellersColumn != NO_TRAVELLERS
+    val sendsStayDraft: Boolean get() = stayDraftColumn != NO_DRAFT
+
+    public companion object {
+        /** The CHECKs of `travellers` (1 to 99) and `stay_draft` (not empty) refuse these. */
+        public const val NO_TRAVELLERS: Int = 0
+        public const val NO_DRAFT: String = ""
+    }
+}
 
 /**
  * A `grocery_lists` row's tree columns, as `patchListMetadataRow` asks for them back ([SELECT]): the shape the server

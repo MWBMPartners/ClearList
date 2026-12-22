@@ -64,6 +64,17 @@ public object ServerBounds {
         limit: Int,
     ): String? = value?.takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) <= limit }
 
+    /** `grocery_lists.stay_draft`'s CHECK (20261228100000), in Unicode scalars. */
+    public const val STAY_DRAFT_LENGTH: Int = 16_000
+
+    private val CANCEL_BY = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})? [A-Za-z0-9_+/-]{1,64}( assumed)?")
+
+    /**
+     * `list_items.cancel_by` (20261228100000): the text unchanged when it has the shape the server's CHECK asks for, a zone
+     * this device doesn't know included; else null (iOS `ServerBounds.cancelBy`).
+     */
+    public fun cancelBy(value: String?): String? = value?.takeIf(CANCEL_BY::matches)
+
     /** Finite and within 0…100 000; a non-finite quantity becomes 1. */
     public fun quantity(value: Double): Double = if (value.isFinite()) value.coerceIn(0.0, 100_000.0) else 1.0
 

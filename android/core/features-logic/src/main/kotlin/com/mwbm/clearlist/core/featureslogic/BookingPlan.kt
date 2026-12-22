@@ -229,7 +229,11 @@ public object BookingPlan {
     ): BookingEdit? {
         val plan = edit.plan
         return when (change.field) {
-            "number" -> numberRange(change.old, plan.name)?.let { edit.copy(plan = plan.copy(name = plan.name.replaceRange(it, change.new))) }
+            "number" ->
+                numberRange(
+                    change.old,
+                    plan.name,
+                )?.let { edit.copy(plan = plan.copy(name = plan.name.replaceRange(it, change.new))) }
             "start" -> moment(change.new, zone(input.captured.startZone, input.zone))?.let { start(it, input, edit) }
             "end" -> moment(change.new, zone(input.captured.endZone, input.zone))?.let { end(it, plan) }?.let { edit.copy(plan = it) }
             "place" -> edit.copy(plan = plan.copy(place = change.new))

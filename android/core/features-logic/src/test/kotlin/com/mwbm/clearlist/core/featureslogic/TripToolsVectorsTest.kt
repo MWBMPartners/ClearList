@@ -69,7 +69,11 @@ class TripToolsVectorsTest {
     fun `what a confirmation said is read back as it was written`() {
         val said =
             VectorCases.read("BookingPlanVectors.json").mapNotNull { case ->
-                case.obj("input")!!.obj("compare")!!.obj("said")?.let { BookingSaid(facts(it), 1_800_000_000) }
+                case
+                    .obj("input")!!
+                    .obj("compare")!!
+                    .obj("said")
+                    ?.let { BookingSaid(facts(it), 1_800_000_000) }
             }
         assertTrue(said.isNotEmpty())
         said.forEach { assertEquals(it, BookingSaid.parse(it.text)) }

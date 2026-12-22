@@ -156,6 +156,15 @@ public class InMemoryStore : SharedListStore {
         lists.forEach { saveList(it) }
     }
 
+    override suspend fun saveTree(
+        lists: List<ClearList>,
+        items: Map<UUID, List<ListItem>>,
+        scope: String,
+    ) {
+        saveLists(lists)
+        items.forEach { (listId, changed) -> changed.forEach { saveItem(listId, it, scope) } }
+    }
+
     override suspend fun deleteSubtree(
         listIds: List<UUID>,
         scope: String,

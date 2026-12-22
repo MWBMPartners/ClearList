@@ -162,6 +162,16 @@ public object TripCopy {
     public const val MAX_LISTS: Int = 50
     private val CHECKLIST_TYPES = setOf("packing", "todo", "grocery", "gift")
 
+    /**
+     * A list nested in a trip is a checklist rather than a stop when it isn't an itinerary, or is of another checklist kind
+     * than the trip (a packing list moved into it).
+     */
+    public fun isChecklist(
+        type: String?,
+        itinerary: Boolean,
+        tripType: String?,
+    ): Boolean = !itinerary || (type != tripType && type in CHECKLIST_TYPES)
+
     public fun plan(
         input: TripCopyInput,
         newID: () -> String,
@@ -243,12 +253,7 @@ public object TripCopy {
             references = references(nodes.map { it.list })
         }
 
-        /**
-         * A list nested in the trip is a checklist rather than a stop when it isn't an itinerary, or is of another
-         * checklist kind than the trip (a packing list moved into it).
-         */
-        private fun isChecklist(list: TripCopyList) =
-            list.id != root.id && (!list.itinerary || (list.type != root.type && list.type in CHECKLIST_TYPES))
+        private fun isChecklist(list: TripCopyList) = list.id != root.id && isChecklist(list.type, list.itinerary, root.type)
 
         private fun leave(
             what: String,

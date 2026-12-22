@@ -13,8 +13,9 @@ public object HomeFacts {
     public val STOCK_WINDOW: Duration = Duration.ofDays(180)
 
     /**
-     * The account's live trips with their days, and the plans on days still to come that overlap. [lists] are each trip's root
-     * and stops, [items] their plans by list; [fallback] is the zone a trip without a place reads in.
+     * The account's live trips with their days, what is left to pack, and the plans on days still to come that overlap.
+     * [lists] are each trip's root and stops, [items] their plans by list; [fallback] is the zone a trip without a place
+     * reads in.
      */
     public fun trips(
         lists: List<ClearList>,
@@ -29,23 +30,7 @@ public object HomeFacts {
         return roots.mapNotNull { root ->
             val days = TripTree.tripDays(root.id, all, fallback)
             if (days.isEmpty()) return@mapNotNull null
-            val clashes =
-                TripTree.tree(root.id, all).flatMap { stop ->
-                    val today = HomeDays.text(now, TripTree.zone(stop, all, fallback))
-                    TripTree.days(stop, all, fallback).filter { it >= today }.flatMap { day ->
-                        val plans = TripPlanEdits.plans(items[stop.id].orEmpty(), day).filter { !it.isChecked }
-                        val names = plans.associate { it.id.toString() to it.name }
-                        TripDayRows.overlapping(plans.map(TripPlanEdits::rowPlan)).map { (id, other) ->
-                            HomeTripFact.Clash(
-                                stopID = stop.id.toString().lowercase(),
-                                day = day,
-                                planID = id.lowercase(),
-                                planName = names[id].orEmpty(),
-                                otherName = other,
-                            )
-                        }
-                    }
-                }
+            val trip = TripHubFacts(root, all, items, fallback)
             HomeTripFact(
                 id = root.id.toString().lowercase(),
                 name = root.name,
@@ -53,8 +38,9 @@ public object HomeFacts {
                 accentColorHex = root.accentColorHex,
                 startDay = days.first(),
                 endDay = days.last(),
-                zoneID = TripTree.zone(root, all, fallback).id,
-                clashes = clashes,
+                zoneID = trip.zone(root).id,
+                unpacked = trip.packing?.left ?: 0,
+                clashes = trip.clashes(now),
             )
         }
     }
