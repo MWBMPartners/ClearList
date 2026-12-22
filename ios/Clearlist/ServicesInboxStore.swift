@@ -134,6 +134,7 @@ final class InboxStore {
         #if DEBUG
         // UI tests only (`-clearlist.uiTestSeedInbox YES`): a fake server and its own account, nothing real.
         if UITestInboxSeed.isActive {
+            if UITestInboxSeed.choosing { UITestInboxSeed.seedPlaces(ClearlistApp.sharedModelContainer.mainContext) }
             self.init(api: InboxAPI(transport: UITestInboxSeed.server), scope: { UITestInboxSeed.scope },
                       cacheDirectory: UITestInboxSeed.cacheDirectory)
             return

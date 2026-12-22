@@ -154,7 +154,9 @@ nonisolated enum InboxSheetModel {
         default: break
         }
         if row.actions.contains(where: { $0.state == "proposed" && (question(of: $0) != nil || reconcileQuestion(of: $0) != nil) }) { return .questions }
-        if row.hasProposal || row.isUnresolved { return .needsYou }
+        // A choice of the calendar alone that was never saved waits for the person too.
+        let awaitsCalendar = row.actions.contains { $0.state == "applying" && $0.chosen?.calendar == true && $0.chosen?.kind == nil }
+        if row.hasProposal || row.isUnresolved || awaitsCalendar { return .needsYou }
         if row.status == .filed || row.actions.contains(where: { $0.state == "applied" }) { return .organised }
         return .onItsWay
     }

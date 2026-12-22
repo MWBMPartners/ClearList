@@ -252,7 +252,7 @@ struct InboxRowView: View {
             }
             if let destination = action.chosen, action.state != "proposed" {
                 InboxChosenView(action: action, destination: destination, store: store, working: $working,
-                                showCalendar: showCalendar, finished: finish)
+                                showCalendar: showCalendar, finished: { finish($0, of: action.id) })
             }
             switch action.state {
             case "proposed":
@@ -280,7 +280,7 @@ struct InboxRowView: View {
         InboxChooserView(action: action, store: store, details: row.details, ruleNote: InboxRulesText.ruleNote(action),
                          working: $working, correction: { try correction(of: action) }, finished: { outcome in
                              if case .done = outcome { editingAction = nil; edits = [:] }
-                             finish(outcome)
+                             finish(outcome, of: action.id)
                          }) {
             if editingAction == action.id {
                 Button("Cancel Editing") { editingAction = nil; edits = [:] }
@@ -305,16 +305,14 @@ struct InboxRowView: View {
         return action.inApplyShape(try InboxSheetModel.corrected(action.payload, edits: edits))
     }
 
-    private func finish(_ outcome: InboxStore.ChoiceOutcome) {
+    private func finish(_ outcome: InboxStore.ChoiceOutcome, of action: UUID) {
         switch outcome {
         case .refused(let message):
             note = message
             AccessibilityNotification.Announcement(message).post()
         case .done(let drafts):
             note = nil
-            if let id = row.actions.first(where: { !drafts.isEmpty && $0.takesDestination })?.id, !drafts.isEmpty {
-                showCalendar(id, drafts)
-            }
+            if !drafts.isEmpty { showCalendar(action, drafts) }
         }
     }
 
