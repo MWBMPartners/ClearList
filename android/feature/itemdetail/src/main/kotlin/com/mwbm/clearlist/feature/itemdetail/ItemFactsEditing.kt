@@ -261,7 +261,7 @@ internal fun detailNames(
 }
 
 /** What the editor does besides saving a value. */
-internal enum class DetailChange { REMOVE, CONFIRM, OTHER_READING }
+internal enum class DetailChange { REMOVE, CONFIRM, OTHER_READING, MOVE_UP, MOVE_DOWN }
 
 /** [facts][ItemFacts] after [change] to [part]. */
 internal fun ItemFacts.changed(
@@ -272,6 +272,8 @@ internal fun ItemFacts.changed(
         DetailChange.REMOVE -> remove(part)
         DetailChange.CONFIRM -> confirm(part)
         DetailChange.OTHER_READING -> choose(part, other = true) ?: this
+        DetailChange.MOVE_UP -> move(part, -1) ?: this
+        DetailChange.MOVE_DOWN -> move(part, 1) ?: this
     }
 
 /** A new draft whose kind the person hasn't picked, read as what was typed looks like. */

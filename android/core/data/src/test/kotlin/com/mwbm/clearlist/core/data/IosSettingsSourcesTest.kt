@@ -90,7 +90,7 @@ class IosSettingsSourcesTest {
             "clearlist.inbox.detailUndo." to "InboxHomesStore `before`/`after`, per account",
             // UtilitiesListDetails.swift, ViewsListPurpose.swift: one list's view choice, and whether its purpose was a suggestion.
             // On this phone only, keyed by the list's id. Neither phone removes them at sign-out or deletion.
-            "clearlist.listDetails." to "ListExtras.detailRows (the rows only: Android doesn't keep the sort)",
+            "clearlist.listDetails." to "ListExtras.detailRows (the order is kept beside it, under .sort)",
             "clearlist.purpose.suggested." to "ListExtras.purposeWasSuggested",
             // UtilitiesItemFactsWire.swift: that the server has the universal columns. About the server, not the person.
             "clearlist.universal.columns" to "SharedListSyncEngine `universal.columns`, device-wide",

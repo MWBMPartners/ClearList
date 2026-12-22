@@ -78,6 +78,8 @@ internal data class PlanUi(
     /** Cooking is being opened. */
     val opening: Boolean = false,
     val cookingProblem: CookingProblem? = null,
+    /** Every meal still in the plan, shown this week or not: an opened one that isn't here was removed. */
+    val mealIds: Set<UUID> = emptySet(),
 )
 
 /** Why cooking didn't open with every meal asked for. */
@@ -133,6 +135,12 @@ public class MealPlanViewModel
             val failure: String?,
         )
 
+        /** The plan was deleted or is no longer shared with this person (iOS "Plan Not Available"). */
+        internal val gone: StateFlow<Boolean> =
+            combine(store.activeLists(scope), store.archivedLists(scope)) { active, archived ->
+                (active + archived).none { it.id == planId }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(RECIPE_SUBSCRIBED_MILLIS), false)
+
         internal val state: StateFlow<PlanUi?> =
             combine(
                 combine(store.activeLists(scope), store.visibleItems(scope), ::Pair),
@@ -185,6 +193,7 @@ public class MealPlanViewModel
                     cookToday = planned.filter { it.meal.meal.date == today && !it.meal.item.isChecked && it.canCook },
                     opening = opened.busy,
                     cookingProblem = opened.problem,
+                    mealIds = MealPlanner.meals(all).mapTo(mutableSetOf()) { it.item.id },
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(RECIPE_SUBSCRIBED_MILLIS), null)
 
