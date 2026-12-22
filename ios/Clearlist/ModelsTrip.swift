@@ -357,6 +357,7 @@ enum TripTreeEdits {
             if let root = list.rootListID, let new = map[root] { list.rootListID = new }
         }
         repointBills(listMap, in: context)
+        repointProjectLinks(listMap, in: context)
         return map
     }
 
@@ -369,6 +370,19 @@ enum TripTreeEdits {
             let id: UUID? = old
             let descriptor = FetchDescriptor<Bill>(predicate: #Predicate<Bill> { $0.listID == id })
             for bill in (try? context.fetch(descriptor)) ?? [] where bill.listID == old { bill.listID = new }
+        }
+    }
+
+    /// Re-points the links that projects keep on this device to lists that took new ids (`old → new`).
+    static func repointProjectLinks(_ listMap: [UUID: UUID], in context: ModelContext?) {
+        guard let context, !listMap.isEmpty else { return }
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.projectLinksData != nil })
+        for project in (try? context.fetch(descriptor)) ?? [] where !project.isDeleted {
+            project.localProjectLinks = project.localProjectLinks.map { link in
+                var link = link
+                if link.kind == .list, let new = listMap[link.target] { link.target = new }
+                return link
+            }
         }
     }
 

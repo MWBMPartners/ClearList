@@ -113,7 +113,7 @@ enum SupabaseSyncService {
             let snapshots = backupSnapshots(of: lists, scope: manager.accountScope, userID: userID, uploaded: uploaded)
             let before = Set(uploaded.keys.map { $0.lowercased() })
             let landed = await upload(snapshots, uploaded: &uploaded,
-                                      using: Uploader(lists: manager.upsertListRows, items: manager.upsertListItemRows))
+                                      using: Uploader(lists: manager.upsertBackupListRows, items: manager.upsertListItemRows))
             guard (try? manager.validate(lease)) != nil else { return }
             UserDefaults.standard.set(uploaded, forKey: key)
             // GDPR DEV-05 (API_CONTRACT 8.1): after the uploads, prune what this device no longer holds. A list is
@@ -291,5 +291,17 @@ enum SupabaseSyncService {
     private static func isRejection(_ error: Error) -> Bool {
         guard case SupabaseError.httpError(let status, _) = error else { return false }
         return (400..<500).contains(status) && status != 401
+    }
+}
+
+extension SupabaseManager {
+    /// The backup's list rows. A server without the projects migration takes them without the project columns: the
+    /// device keeps those, and every other list still backs up.
+    func upsertBackupListRows(_ rows: [[String: Any]]) async throws {
+        do {
+            try await upsertListRows(rows)
+        } catch let error as SupabaseError where error.isMissingProjectColumns {
+            try await upsertListRows(rows.map { $0.filter { !$0.key.hasPrefix("project_") } })
+        }
     }
 }
