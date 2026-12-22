@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -34,6 +35,7 @@ import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.featureslogic.MealWeek
+import com.mwbm.clearlist.core.featureslogic.Pantry
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.RecipeLineText
 import com.mwbm.clearlist.core.model.ClearList
@@ -410,6 +412,10 @@ private fun ShoppingSheet(
     val hints by kitchen.state.collectAsStateWithLifecycle()
     val names = ui.rows.map { it.entry.name }
     LaunchedEffect(names) { kitchen.atHome(names) }
+    val pantry = hiltViewModel<PantryViewModel>(key = "pantry/shopping")
+    val noted by pantry.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { pantry.load() }
+    val have = remember(names, noted) { Pantry.have(names, noted, pantry.today) }
     val newName =
         ui.planName?.let { stringResource(R.string.shop_plan_list_name, it) } ?: stringResource(R.string.shop_default_name)
     RecipeSheet(
@@ -419,7 +425,7 @@ private fun ShoppingSheet(
         "shopping-sheet",
         bottom = { ShoppingButton(ui) { viewModel.apply(newName) } },
     ) {
-        ShoppingContent(ui, newName, viewModel::target, viewModel::flip, hints.atHome)
+        ShoppingContent(ui, newName, viewModel::target, viewModel::flip, hints.atHome, have, pantry.today)
     }
 }
 
@@ -451,6 +457,8 @@ internal fun ShoppingContent(
     onTarget: (UUID?) -> Unit,
     onFlip: (String) -> Unit,
     atHome: Map<String, Kitchen.Hint> = emptyMap(),
+    have: Map<String, Pantry.Entry> = emptyMap(),
+    today: String = "",
 ) {
     val colors = ClearlistTheme.colors
     val secondary = appText(13f, colors.textSecondary)
@@ -479,8 +487,8 @@ internal fun ShoppingContent(
         !ui.loaded -> BasicText(stringResource(R.string.shop_working), style = secondary)
         ui.tooMany -> RecipeCard { BasicText(stringResource(R.string.shop_too_many), style = appText(15f, colors.text)) }
         else -> {
-            ShoppingSectionRows(R.string.shop_add, ui, MealShopping.Kind.ADD, onFlip, atHome)
-            ShoppingSectionRows(R.string.shop_change, ui, MealShopping.Kind.CHANGE, onFlip)
+            ShoppingSectionRows(R.string.shop_add, ui, MealShopping.Kind.ADD, onFlip, atHome, have, today)
+            ShoppingSectionRows(R.string.shop_change, ui, MealShopping.Kind.CHANGE, onFlip, have = have, today = today)
             ShoppingSectionRows(R.string.shop_no_longer, ui, MealShopping.Kind.REMOVE, onFlip)
             ShoppingSectionRows(R.string.shop_already, ui, MealShopping.Kind.ON_LIST, onFlip)
             ShoppingSectionRows(R.string.shop_yours, ui, MealShopping.Kind.KEEP_EDITED, onFlip)
@@ -496,6 +504,8 @@ private fun ShoppingSectionRows(
     kind: MealShopping.Kind,
     onFlip: (String) -> Unit,
     atHome: Map<String, Kitchen.Hint> = emptyMap(),
+    have: Map<String, Pantry.Entry> = emptyMap(),
+    today: String = "",
 ) {
     val rows = ui.rows.filter { it.entry.kind == kind }
     if (rows.isEmpty()) return
@@ -503,7 +513,7 @@ private fun ShoppingSectionRows(
     for (row in rows) {
         RecipeTick(
             row.entry.name,
-            shoppingDetail(row, atHome[Kitchen.key(row.entry.name)]),
+            shoppingDetail(row, atHome[Kitchen.key(row.entry.name)], have[Kitchen.key(row.entry.name)], today),
             row.ticked == true,
             { onFlip(row.key) }.takeIf { row.ticked != null },
             Modifier.testTag("shopping-row-${row.entry.name}"),
@@ -516,6 +526,8 @@ private fun ShoppingSectionRows(
 private fun shoppingDetail(
     row: ShoppingRow,
     hint: Kitchen.Hint?,
+    noted: Pantry.Entry?,
+    today: String,
 ): String {
     val entry = row.entry
     val parts = mutableListOf<String>()
@@ -534,7 +546,10 @@ private fun shoppingDetail(
     if (entry.optional) parts += stringResource(R.string.shop_optional)
     if (entry.approximate) parts += stringResource(R.string.shop_assumed)
     if (entry.removedBefore) parts += stringResource(R.string.shop_removed_before)
-    if (hint != null) {
+    // What they noted themselves says more than what was once bought.
+    if (noted != null) {
+        parts += pantryMayHave(noted, today)
+    } else if (hint != null) {
         val words = if (hint.kind == Kitchen.Hint.Kind.RECENT) R.string.kitchen_bought else R.string.kitchen_staple
         parts += stringResource(words, Kitchen.ago(hint.days))
     }

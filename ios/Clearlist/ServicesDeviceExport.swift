@@ -5,7 +5,7 @@
 //  The part of "Download My Data" that only this device (and its iCloud) holds (ClearList V2 G12): the server's export
 //  has the rows it stores, but not the recipe library with its favourites, tags and notes, a personal project's links, or
 //  anything on a list that was never uploaded. So V2 adds `clearlist-device-export.json`: recipes, projects with their
-//  tasks and links, planned meals, what meal plans put on shopping lists, stay drafts, item details and what lists are for. It takes in the shared lists this account sees, so it can hold names that other people wrote there.
+//  tasks and links, planned meals, what meal plans put on shopping lists, stay drafts, item details, what lists are for and what was noted at home. It takes in the shared lists this account sees, so it can hold names that other people wrote there.
 //
 
 import Foundation
@@ -15,7 +15,7 @@ import SwiftData
 enum DeviceExport {
     static let fileName = "clearlist-device-export.json"
 
-    static func json(in context: ModelContext, now: Date = Date()) throws -> Data {
+    static func json(in context: ModelContext, now: Date = Date(), pantry: [Pantry.Entry]? = nil) throws -> Data {
         var seen: Set<UUID> = []   // iCloud can hold a list twice
         let lists = try context.fetch(FetchDescriptor<ClearList>())
             .filter { $0.isVisibleToCurrentAccount && seen.insert($0.id).inserted }
@@ -70,6 +70,9 @@ enum DeviceExport {
             "item_details": details,
             "list_purposes": purposes,
             "item_places": places,
+            "pantry": (pantry ?? PantryStore().entries()).map {
+                ["name": $0.name, "quantity": $0.quantity, "noted_on": $0.day]
+            },
         ]
         return try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])
     }

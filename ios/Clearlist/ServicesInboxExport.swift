@@ -332,7 +332,7 @@ struct InboxExportFiles: Equatable {
 
     // OWNER REVIEW: wording.
     private static let deviceParagraph = """
-    clearlist-device-export.json is plain JSON from this device (and your iCloud): your recipes with their favourites, tags and notes, your projects with their tasks and links, planned meals, what meal plans added to shopping lists, and where-to-stay drafts.
+    clearlist-device-export.json is plain JSON from this device (and your iCloud): your recipes with their favourites, tags and notes, your projects with their tasks and links, planned meals, what meal plans added to shopping lists, where-to-stay drafts, and what you noted at home.
     """
 
     private static let inboxParagraph = """

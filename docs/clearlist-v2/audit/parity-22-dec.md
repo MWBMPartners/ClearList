@@ -48,8 +48,8 @@ From `brief-gaps.md`, rechecked:
 
 - "Invitations requiring attention" on the Groups tab (link invitations have no recipient to list).
 - A "saved places" section in the trip hub (only the V1 Ideas).
-- Setting step order or parallel steps ("after") by hand in the recipe editor (`ios/ViewsRecipeEditor.swift`, about :157); the planner supports it.
-- Pantry entries.
+- Setting step order or parallel steps ("after") by hand in the recipe editor (`ios/ViewsRecipeEditor.swift`, about :157); the planner supports it. **Built 22 Dec** (`v2/recipe-steps-pantry`).
+- Pantry entries. **Built 22 Dec** on the device only (`v2/recipe-steps-pantry`).
 - Also: list notes by Haiku are deliberately not built, awaiting the owner (`PROGRESS.md`).
 
 Older items in `brief-gaps.md` that are now done: microphone on Home; unassigned, cancel-by and meal cards; start cooking; Ask from menus; the booking change sheet; a writer for cancel-by; the learned-list weekly card.

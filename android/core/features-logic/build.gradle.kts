@@ -76,6 +76,16 @@ tasks.withType<Test>().configureEach {
     inputs.files(recipeDocumentVectors).withPropertyName("recipeDocumentVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+// StepOrderVectorsTest and PantryVectorsTest run iOS's step order and pantry vectors: an edit there reruns them.
+val stepAndPantryVectors =
+    rootProject.layout.projectDirectory.files(
+        "../ios/ClearlistTests/StepOrderVectors.json",
+        "../ios/ClearlistTests/PantryVectors.json",
+    )
+tasks.withType<Test>().configureEach {
+    inputs.files(stepAndPantryVectors).withPropertyName("stepAndPantryVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // TripToolsVectorsTest runs iOS's trip copy, trip hub, booking change and booking plan vectors: an edit there reruns it.
 val tripToolsVectors =
     rootProject.layout.projectDirectory.files(
