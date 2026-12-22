@@ -999,6 +999,9 @@ final class SupabaseManager: ObservableObject {
 
     /// No fallible work belongs after the secure auth-state commit.
     private func commitIdentityTransition(to scope: String) {
+        let store = syncEngine.configuredContext
+        // Now, not at the next sweep: the old account's item names leave the schedule and the lock screen.
+        NotificationService.shared.accountSwitched(in: store)
         syncEngine.resetForAccountTransition()
         refreshTask?.cancel()
         refreshTask = nil

@@ -19,6 +19,7 @@ final class FakeNotificationCenter: NotificationScheduling, @unchecked Sendable 
     private var pending: [String: UNNotificationRequest] = [:]
     private var removedBatches: [[String]] = []
     private var addCount = 0
+    private var delivered: Set<String> = []
 
     func schedule(_ request: UNNotificationRequest) { record(request) }
     func add(_ request: UNNotificationRequest) async throws { record(request) }
@@ -35,6 +36,13 @@ final class FakeNotificationCenter: NotificationScheduling, @unchecked Sendable 
     func pendingNotificationRequests() async -> [UNNotificationRequest] {
         lock.withLock { Array(pending.values) }
     }
+
+    func deliveredIdentifiers() async -> [String] { lock.withLock { Array(delivered) } }
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {
+        lock.withLock { delivered.subtract(identifiers) }
+    }
+    func deliver(_ ids: [String]) { lock.withLock { delivered.formUnion(ids) } }
+    var deliveredIDs: Set<String> { lock.withLock { delivered } }
 
     func request(_ id: String) -> UNNotificationRequest? { lock.lock(); defer { lock.unlock() }; return pending[id] }
     var ids: Set<String> { lock.lock(); defer { lock.unlock() }; return Set(pending.keys) }
