@@ -2,7 +2,6 @@ package com.mwbm.clearlist.core.featureslogic
 
 import java.text.Normalizer
 import java.time.ZoneId
-import kotlin.math.abs
 
 // Copying a finished trip (V2 brief §2.8): from the trip's facts and a new first day, what a copy would contain and what
 // it leaves out, and why. iOS UtilitiesTripCopy.swift, with the same answers on ios/ClearlistTests/TripCopyVectors.json.
@@ -392,7 +391,7 @@ public object TripCopy {
             val plan = kind == "plan"
             val start = if (plan) moved(item.start, zone) else null
             var end: Long? = null
-            if (start != null && item.start != null && item.end != null && abs(item.end) <= MAX_TIME) {
+            if (start != null && item.start != null && item.end != null && item.end in -MAX_TIME..MAX_TIME) {
                 val next = moved(item.end, zone) ?: start
                 // A clock change can turn a short plan inside out: then it keeps its length.
                 end = if (next >= start) next else start + (item.end - item.start)
