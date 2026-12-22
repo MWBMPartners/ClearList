@@ -29,3 +29,13 @@ val redactionVectors = rootProject.layout.projectDirectory.file("../supabase/tes
 tasks.withType<Test>().configureEach {
     inputs.file(redactionVectors).withPropertyName("redactPlanVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// RecipeVectorsTest and CookPlanVectorsTest run iOS's recipe and cooking vectors (ClearList V2 Phase 6): an edit there reruns them.
+val recipeVectors =
+    rootProject.layout.projectDirectory.files(
+        "../ios/ClearlistTests/RecipeVectors.json",
+        "../ios/ClearlistTests/CookPlanVectors.json",
+    )
+tasks.withType<Test>().configureEach {
+    inputs.files(recipeVectors).withPropertyName("recipeVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
