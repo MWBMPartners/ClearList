@@ -65,9 +65,10 @@ class AskCardsTest {
     fun `a card about one item names its list`() {
         val item = """"target":{"type":"item","id":"i","revision":"1","shared":false}"""
         for (action in listOf("item.mark", "reminder.propose", "assignment.propose")) {
-            val words = AskProposalText.make(proposal("""{"action":"$action",$item,"params":{}}""")) { bound ->
-                AskProposalText.Subject("Milk", list = "Flat shop").takeIf { bound.type == "item" }
-            }
+            val words =
+                AskProposalText.make(proposal("""{"action":"$action",$item,"params":{}}""")) { bound ->
+                    AskProposalText.Subject("Milk", list = "Flat shop").takeIf { bound.type == "item" }
+                }
             assertEquals(AskText(AskWord.ON_LIST, listOf("Flat shop")), words.lines.first(), action)
         }
     }
