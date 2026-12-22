@@ -308,7 +308,7 @@ class TripToolsVectorsTest {
 
     // Booking change.
 
-    private fun facts(o: JsonObject) =
+    internal fun facts(o: JsonObject) =
         BookingFacts(
             type = o.text("type"),
             provider = o.text("provider"),
@@ -364,7 +364,7 @@ class TripToolsVectorsTest {
             cancelBy = o.text("cancelBy"),
         )
 
-    private fun planInput(o: JsonObject) =
+    internal fun planInput(o: JsonObject) =
         BookingPlanInput(
             plan = bookedPlan(o.obj("plan")!!),
             zone = o.text("zone")!!,

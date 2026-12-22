@@ -301,7 +301,9 @@ internal fun TripScreen(
     val ai = remember(actions.ai, aiScope) { TripAiController(actions.ai, aiScope) }
     val planRows: (@Composable (UUID) -> Unit)? =
         hub?.let { shown ->
-            { item -> BookingPlanRows(item, shown.ui) { comparing = "${shown.ui.account}|$item" } }
+            { item ->
+                BookingPlanRows(item, shown.ui, shown.actions, state.access.canEdit) { comparing = "${shown.ui.account}|$item" }
+            }
         }
     CompositionLocalProvider(LocalTripAi provides ai, LocalPlanExtraRows provides planRows) {
         Box(modifier.fillMaxSize().background(colors.canvas)) {

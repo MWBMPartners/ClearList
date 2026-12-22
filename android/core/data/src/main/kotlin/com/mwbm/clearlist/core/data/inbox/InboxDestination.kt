@@ -40,6 +40,9 @@ public data class InboxDetails(
     val shapeInput: ShapeInput? = null,
     val shapeResult: ShapeResult? = null,
     val facts: List<Fact> = emptyList(),
+    /** When the message was sent (seconds since 1970), when it says. */
+    val sentAt: Long? = null,
+    val cancels: Boolean = false,
 ) {
     public data class Fact(
         /** The id the plan would be filed under, lower case. */
@@ -66,6 +69,8 @@ public data class InboxDetails(
                         val row = element as? JsonObject ?: return@mapNotNull null
                         Fact(row.string("plan")?.lowercase(Locale.ROOT), bookingFacts(row))
                     },
+                sentAt = body.string("sent_at")?.let(InboxPayloads::timestamp)?.epochSecond,
+                cancels = body.flag("cancels"),
             )
         }
 

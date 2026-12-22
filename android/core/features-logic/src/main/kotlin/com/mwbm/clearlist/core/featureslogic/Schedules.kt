@@ -350,6 +350,32 @@ public object ListNotifications {
                     at,
                 )
             }
+
+    /**
+     * ClearList V2 (iOS `cancelByRequests`): a notice before each booked plan's cancel-by date ([CancelByReminder]), under
+     * the due reminders' prefix, so the same sweep clears them. [words] says the date as the screens do.
+     */
+    public fun cancelByReminders(
+        plans: List<Pair<ListItem, ClearList>>,
+        myUserId: String?,
+        now: Instant,
+        words: (stored: String, at: Long) -> String?,
+    ): List<DueReminder> =
+        plans
+            .distinctBy { it.first.id }
+            .mapNotNull { (item, list) ->
+                val stored = item.cancelByText ?: return@mapNotNull null
+                if (item.isChecked || item.isCrossedOut || list.isTemplate) return@mapNotNull null
+                val mine = item.assigneeKey == null || (myUserId != null && item.assignedToUserId?.lowercase() == myUserId.lowercase())
+                if (list.isSharedRemotely && !mine) return@mapNotNull null
+                val at = CancelByReminder.fireAt(stored, now.epochSecond) ?: return@mapNotNull null
+                val said = words(stored, at) ?: return@mapNotNull null
+                DueReminder(
+                    DUE_PREFIX + "cancelby." + item.id.toString().uppercase(),
+                    Notice("⏰ ${item.name}", "$said · ${list.name}", list.treeRootId),
+                    Instant.ofEpochSecond(at),
+                )
+            }
 }
 
 /** Where a list's event stands: ahead, just reached (the hour of "It's time!"), or over (iOS `EventPhase`). */

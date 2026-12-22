@@ -58,6 +58,8 @@ public data class InboxImportRow(
     val original: JsonElement? = null,
     /** From `inbox_state_v2` only (API_CONTRACT §15.1), kept as sent so an unknown field or word can't break a page. */
     val details: JsonElement? = null,
+    /** From `inbox_state_v2` only: what the last confirmation the person filed for this booking said (§15.1). */
+    val booking: JsonElement? = null,
 )
 
 /** An action as `inbox_state` and the writers shape it. */
