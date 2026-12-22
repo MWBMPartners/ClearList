@@ -4,6 +4,7 @@
 
 import type { StructuredData } from "../_shared/inbox/adapter.ts";
 import type { MessagesBody } from "../_shared/inbox/model.ts";
+import type { ItemDetails, VisibleTrip } from "../_shared/inbox/details.ts";
 import type { EntityView, ReconcileRecord, RefKey } from "../_shared/inbox/reconcile.ts";
 import type { Rule } from "../_shared/inbox/rules.ts";
 
@@ -118,6 +119,14 @@ export class WorkerStore {
   /** The typed drafts of the extraction this job wrote, in their slots (S2-09 `inbox_worker_write_drafts`, wired by S2-10). */
   writeDrafts(job: Pick<Job, "job_id" | "lease_token">, drafts: { ordinal: number; kind: string; draft: unknown }[]): Promise<unknown> {
     return this.call("inbox_worker_write_drafts", { p_job: job.job_id, p_token: job.lease_token, p_drafts: drafts });
+  }
+  /** V2 (20261225100000): the shared trips the owner can add to, and what was read about the import, for newer apps. Both are
+   *  only called for an owner with the flag 'destinations' on. */
+  async trips(job: Pick<Job, "job_id" | "lease_token">): Promise<VisibleTrip[]> {
+    return (await this.call<VisibleTrip[] | null>("inbox_worker_trips", { p_job: job.job_id, p_token: job.lease_token })) ?? [];
+  }
+  details(job: Pick<Job, "job_id" | "lease_token">, details: ItemDetails): Promise<void> {
+    return this.call("inbox_worker_details", { p_job: job.job_id, p_token: job.lease_token, p_details: details });
   }
   /** Ends the job; `status` is where the import ended (its live actions decide once there are any: S1-L11). */
   complete(job: Pick<Job, "job_id" | "lease_token">, status: string, charge: boolean, error: string | null): Promise<{ task_state: string | null; status?: string }> {

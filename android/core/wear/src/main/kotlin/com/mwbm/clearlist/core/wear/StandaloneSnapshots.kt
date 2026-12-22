@@ -76,6 +76,7 @@ public object StandaloneSnapshots {
                     canAdd = WatchRules.canAdd(actor, rules),
                     isAdmin = WatchRules.canReview(actor),
                     needsApproval = shared && rules.tickApproval,
+                    isProject = if (list.text("layout") == "project" && list.text("parent_list_id") == null) true else null,
                 )
             }
 

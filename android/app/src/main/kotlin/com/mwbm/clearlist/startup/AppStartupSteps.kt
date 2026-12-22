@@ -79,7 +79,7 @@ class AppStartupSteps
                         auth,
                         store,
                         prefs,
-                        PersonalBackup.Uploader(rest::upsertListRows, rest::upsertListItemRows),
+                        PersonalBackup.Uploader(rest::upsertBackupListRows, rest::upsertListItemRows),
                         PersonalBackup.Pruner(rest::backupPrune),
                     )
                 } catch (e: CancellationException) {

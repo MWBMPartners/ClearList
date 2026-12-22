@@ -215,13 +215,15 @@ struct DashboardView: View {
     }
 
     private func section(_ block: HomeFeed.Block, _ theme: Theme) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // Tint's list rows are cards already.
+        let ownCards = theme.style == .tint && block.section == .pinned
+        return VStack(alignment: .leading, spacing: 8) {
             StyleSectionTitle(title: block.section == .pinned && block.cards.first?.kind == .recent ? "Recent" : block.section.title)
                 .padding(.horizontal, 4)
-            VStack(spacing: 0) {
+            VStack(spacing: ownCards ? 8 : 0) {
                 ForEach(block.cards) { card in
                     row(card, theme)
-                    if card.id != block.cards.last?.id || block.more > 0 {
+                    if !ownCards && (card.id != block.cards.last?.id || block.more > 0) {
                         Rectangle().fill(theme.separator).frame(height: 1).padding(.leading, 14)
                     }
                 }
@@ -239,7 +241,7 @@ struct DashboardView: View {
                     .accessibilityIdentifier("home-more-\(block.section.rawValue)")
                 }
             }
-            .styledCard()
+            .modifier(CardUnless(ownCards))
         }
     }
 
@@ -247,7 +249,11 @@ struct DashboardView: View {
     private func row(_ card: HomeCard, _ theme: Theme) -> some View {
         if card.kind == .pinned || card.kind == .recent {
             if let list = list(card.listID) {
-                Button { open(card) } label: { HomeListRow(list: list).padding(.horizontal, 14).padding(.vertical, 6) }
+                Button { open(card) } label: {
+                    HomeListRow(list: list)
+                        .padding(.horizontal, Theme.current.style == .tint ? 0 : 14)
+                        .padding(.vertical, Theme.current.style == .tint ? 0 : 6)
+                }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("home-card-\(card.id)")
             }
@@ -397,6 +403,15 @@ struct DashboardView: View {
     }
 }
 
+private struct CardUnless: ViewModifier {
+    let hasOwnCards: Bool
+    init(_ hasOwnCards: Bool) { self.hasOwnCards = hasOwnCards }
+
+    func body(content: Content) -> some View {
+        if hasOwnCards { content } else { content.styledCard() }
+    }
+}
+
 // MARK: - A card's row
 
 /// One card: what it is, why now, and a menu to put it off or stop it. A suggestion has its own Add button.
@@ -419,7 +434,7 @@ private struct HomeCardRow: View {
                     Image(systemName: card.kind.symbol)
                         .appFont(size: 17)
                         .foregroundStyle(isUrgent ? Color.warningText : theme.textSecondary)
-                        .frame(width: 26)
+                        .frame(minWidth: 26)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(HomeCardText.title(card))
@@ -465,7 +480,7 @@ private struct HomeCardRow: View {
                 Image(systemName: "ellipsis")
                     .appFont(size: 15, weight: .semibold)
                     .foregroundStyle(theme.textTertiary)
-                    .frame(width: 44, height: 44)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("More for \(HomeCardText.title(card))")

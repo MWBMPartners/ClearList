@@ -16,6 +16,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.time.Clock
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
@@ -115,9 +116,12 @@ class AccountTransitionTest {
             val asked = listA.id.toString()
 
             settings.set(AppSetting.OPEN_LIST_ID, asked)
+            // V2's Home choices name the account's lists too.
+            HomeFeedStore(settings, V2Switch(settings, isOffered = true), Clock.systemUTC()).change { it.recordOpen(asked, Instant.EPOCH) }
             auth.signInWithIdToken(IdTokenProvider.GOOGLE, "jwt", "nonce")
             runCurrent()
             assertEquals("user-b", auth.accountScope)
+            assertEquals("", settings[AppSetting.HOME_FEED])
             assertEquals("", settings[AppSetting.OPEN_LIST_ID])
 
             settings.set(AppSetting.OPEN_LIST_ID, asked)

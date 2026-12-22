@@ -673,7 +673,9 @@ struct HomeView: View {
                 }
                 Button("Cancel", role: .cancel) { listToClearCollected = nil }
             } message: {
-                Text("Items you still need stay on the list.")
+                Text(listToClearCollected?.isProject == true
+                     ? "Items you still need stay on the list. This is a project: ticked tasks also leave its progress."   // OWNER REVIEW
+                     : "Items you still need stay on the list.")
             }
     }
 
@@ -742,7 +744,7 @@ struct HomeView: View {
     private var firstGroceryList: ClearList? { Self.firstGroceryList(in: lists) }
 
     private static func firstGroceryList(in lists: [ClearList]) -> ClearList? {
-        let writable = lists.filter { !$0.isSharedViewer }
+        let writable = lists.filter { !$0.isSharedViewer && !$0.isProject }
         return writable.first { $0.listType == .grocery } ?? writable.first
     }
 
@@ -1707,6 +1709,8 @@ enum ListDeletion {
                        failed: @escaping (String) -> Void) -> Task<Void, Never>? {
         guard ListViewSafety.isAvailable(list, in: context) else { return nil }
         guard list.isSharedRemotely else {
+            // In V2 it doesn't take the recipes imported into it.
+            if V2Flags.shell() { RecipeLibrary.adopt(in: context) }
             // A personal trip takes its stops and their plans with it (M5 design 4.7).
             let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
             let doomed = list.isItinerary ? TripTreeEdits.subtree(of: list, in: all) : [list]
@@ -1898,8 +1902,6 @@ struct CompactQuickAdd: View {
     var prompt: LocalizedStringKey = "Quick add…"
     /// What VoiceOver calls the field, when it does more than add.
     var fieldLabel: String? = nil
-    /// The target goes under the field at the largest text sizes (V2's Home).
-    var stacksWhenLarge = false
     /// Ask ClearList with what is typed; nil hides the button.
     var onAsk: ((String) -> Void)? = nil
     /// Adds `name` to the list; false when nothing was added (the text stays).
@@ -1915,8 +1917,8 @@ struct CompactQuickAdd: View {
 
     var body: some View {
         let theme = Theme.current
-        let layout = stacksWhenLarge && typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        // At the largest sizes the list's name has a line to itself.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
         layout {
             HStack(spacing: 8) {
                 Image(systemName: "plus")

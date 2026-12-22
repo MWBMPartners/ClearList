@@ -4,6 +4,10 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 
 **Next up:** only owner steps are left; the build loop has nothing more it can do without the owner. **M14h**: the owner's choice of how only the launcher and Assistant run the shortcut intents (an activity alias, or a per-install token in the dynamic shortcuts). **M14e–g** need D7 (the Play account and Play App Signing; M13d's notes say how the Wear OS APK ships). **M8h**'s cross-platform checklist (`docs/CROSS_PLATFORM_CHECKLIST.md`) needs D4 and two test accounts. **D3** (Firebase, `docs/PUSH_SETUP.md`) and **ClearList PR #3**'s backend are needed before M9g's pushes can be checked end to end. **Play policy steps** in docs/PLAY_DATA_SAFETY.md §9 (the privacy policy's Android gaps, a web deletion page, the background-location declaration (its in-app disclosure is built, M12i)). The owner decisions recorded in their tasks (M12i, M12j, M12n, M14a's colours, M14c's Keystore wait) and the checks that need a real phone (M12q, M14c) stay as they are written there.
 
+## ClearList V2
+- [x] **Projects, rules and storage (P2-1, P2-2):** `ProjectSummary` runs iOS's `ProjectVectors.json`; Room 12 (`MIGRATION_11_12`); the `project_*` columns, the link RPCs (`ProjectLinkStore`), and the old-server fallbacks. The server migration (`20261223100000`) isn't applied.
+- [x] **Projects, screens (P2-3, P2-4):** behind the V2 switch: project page, create and edit, add link, the Groups tab section, "New project in this group" and the restore banner. Their strings cite `v2/projects-ios` files, so `StringResourcesTest` needs that branch merged.
+
 ## Environment
 | Check | State |
 |---|---|
@@ -367,6 +371,9 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
   - [ ] M14f Signing fingerprints: SHA-256 to the website's `assetlinks.json`, SHA-1s to the Google OAuth Android client, App Link verification (docs/APP_LINKS.md).
   - [ ] M14g Play pre-launch report clean.
   - [ ] M14h Only the launcher and Assistant can run the shortcut intents (security, found by the parity audit): `MainActivity` is exported, so any installed app can send `clearlist://shortcut/<Intent>` without `CATEGORY_BROWSABLE` and run the write intents (Add Items, Create List, Check Off), stopped only by the AI & Automation switches; `clearlist://addItems` is open the same way (on iOS too). Options: an activity alias for the shortcut intents that only the launcher and Assistant reach, or a per-install token in the shortcuts' intents. **Owner decision** on the approach.
+
+## ClearList V2 (docs/clearlist-v2/PLAN.md), off by default and offered in debug builds only
+- [x] P1 shell and Home: Home, Lists and Groups tabs behind `clearlist.v2.shell`, Home and its cards, Groups, Insights, Customise Home, links and widgets landing as before. Shared ranking with iOS (`ios/ClearlistTests/HomeFeedVectors.json`). Not run on a device or emulator. The Android shell has no rail or wide layout, so V2 adds none. As on iOS, "Pack for …" cards don't appear yet (nothing counts unpacked items).
 
 ## Unverified Android code
 (Code written without an SDK to compile it. Must be built and tested before ticking.)

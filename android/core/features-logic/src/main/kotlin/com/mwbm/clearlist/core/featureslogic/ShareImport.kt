@@ -112,6 +112,8 @@ public data class ShareList(
     val id: String,
     val name: String,
     val accountScope: String,
+    /** A project is never preselected. */
+    val isProject: Boolean = false,
 )
 
 /**
@@ -235,7 +237,8 @@ public object ShareImport {
         lists: List<ShareList>,
         groceryId: String,
     ): String =
-        lists.firstOrNull { groceryId.isNotEmpty() && it.id.equals(groceryId, ignoreCase = true) }?.id ?: lists.firstOrNull()?.id.orEmpty()
+        lists.firstOrNull { groceryId.isNotEmpty() && it.id.equals(groceryId, ignoreCase = true) }?.id
+            ?: lists.firstOrNull { !it.isProject }?.id.orEmpty()
 
     /** What the items come from: the title, else the URL's last path part with its dashes as spaces. */
     public fun seed(content: SharedContent): String {

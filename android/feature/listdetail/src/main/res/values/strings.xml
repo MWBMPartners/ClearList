@@ -374,4 +374,7 @@
     <string name="menu_add_expense">Add Expense…</string>
     <!-- ViewsListDetailView.swift:1233 -->
     <string name="menu_balances">Balances</string>
+
+    <!-- ViewsListDetailView.swift:1305 -->
+    <string name="menu_view_insights">View Insights</string>
 </resources>

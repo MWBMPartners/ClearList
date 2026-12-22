@@ -147,6 +147,16 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
     share_code: "AVACURRY1", tags: [name] });
   await put("recipe_ingredients", { recipe_id: recipe.id, name: `ghee from ${name}`, normalized_name: "ghee", quantity: 1, sort_order: 0 });
   await put("recipe_imports", { recipe_id: recipe.id, user_id: k, list_id: ids.shared });
+  // Its structured document (20261226100000), and cooking on Kai's project (20261226110000): a session she started, live, and one of
+  // Kai's, over, in which she cooked. Hers goes with her account; his stays, with her place and her tap unsigned.
+  await put("recipe_documents", { recipe_id: recipe.id, document: JSON.stringify({ dietary: [{ from: "person", text: `${name} is coeliac` }], title: `${name}'s curry`, version: 1 }) });
+  const until = new Date(Date.now() + 864e5).toISOString();
+  const hers = await put("cooking_sessions", { project_id: ids.shared, started_by: a, plan: JSON.stringify({ dishes: [{ title: `${name}'s curry` }] }), expires_at: until });
+  const his = await put("cooking_sessions", { project_id: ids.shared, started_by: k, plan: "{}", expires_at: until, ended_at: new Date().toISOString() });
+  for (const session of [hers, his]) {
+    await put("cooking_cooks", { session_id: session.id, position: 0, user_id: a });
+    await put("cooking_events", { session_id: session.id, seq: 1, id: id(session === hers ? 530 : 531), kind: "started", step: "a/chop", at: 1797900000, by_user: a });
+  }
 
   // Bills on G: a scanned bill Ava paid, split with Kai and a guest; a bill Kai made with Ava as a guest line by name.
   await put("bills", { id: ids.bill, list_id: ids.shared, created_by: a, source: "scan", currency: "GBP", merchant: `Dishoom ${cv("booking_ref")}`, last_modified_by: a });
@@ -242,6 +252,11 @@ async function seedInbox(w, ids, { retentionDays, endedImports }) {
     match: { trip: ids.trip, hint: cv("address") }, question: { ask: `Is this ${name}?` }, applied_ids: { [plan]: "sha256:0f3a9c" } });
   await put("inbox_typed_drafts", { import_id: text.id, owner_id: a, extraction_version: 1, ordinal: 0, kind: "place.save", flag: "domain:places", draft: { name: name, address: cv("address"), city: cv("postcode"), url: `https://example.test/?e=${email}` }, state: "held" }).catch(e => w.skipped.push(e.message));
   await put("inbox_jobs", { import_id: text.id, stage: "process", lane: "instant", state: "done", last_error: null, carry: { name, email } }).catch(e => w.skipped.push(e.message));
+  await put("inbox_import_details", { import_id: text.id, owner_id: a, item_type: "travel", subtype: "other", cancel_by: "2027-02-27 Europe/London",
+    reading: { facts: [{ plan, type: "other", title: `Taxi for ${name}`, reference: cv("booking_ref"), place: cv("address") }], shape: { input: { title: name }, result: { decision: "event" } } } });
+  await put("inbox_destinations", { action_id: act.id, import_id: text.id, owner_id: a, calendar: true, kind: "trip", target_id: ids.trip, checked: true, device: AVA.deviceId,
+    calendar_outcome: "saved", calendar_at: new Date().toISOString() });
+  await put("inbox_autonomy", { owner_id: a, item_type: "travel", level: "ask" });
   const ent = await put("inbox_entities", { owner_id: a, kind: "booking", origin_import: text.id, origin_action: act.id });
   await put("inbox_entity_versions", { owner_id: a, entity_id: ent.id, import_id: text.id, extraction_version: 1, relation: "origin", version: 1, action_id: act.id,
     snapshot: { v: 1, kind: "booking", provider: ["Addison Lee"], price: null,

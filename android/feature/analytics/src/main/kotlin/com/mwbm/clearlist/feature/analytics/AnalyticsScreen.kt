@@ -82,6 +82,8 @@ public fun AnalyticsScreen(
     onExport: (() -> Unit)? = null,
     onScanReceipt: (() -> Unit)? = null,
     onOpenBasketTracker: (() -> Unit)? = null,
+    /** V2's Insights: a pushed screen, titled "Insights", with the way back. Null is the Analytics tab. */
+    onBack: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val aiHint by viewModel.aiHint.collectAsStateWithLifecycle()
@@ -99,7 +101,7 @@ public fun AnalyticsScreen(
                 onDismissAiHint = viewModel::dismissAiHint,
             )
         }
-    AnalyticsFrame(state, actions, tabBar, modifier, aiHint = aiHint)
+    AnalyticsFrame(state, actions, tabBar, modifier, aiHint = aiHint, onBack = onBack)
 }
 
 /** The tab for [state]; [scroll] lets screenshots show a section further down. */
@@ -112,15 +114,16 @@ internal fun AnalyticsFrame(
     scroll: ScrollState = rememberScrollState(),
     /** The AI hint above the section picker (AI & Automation on, not dismissed). */
     aiHint: Boolean = false,
+    onBack: (() -> Unit)? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     Column(modifier.fillMaxSize().background(tokens.colors.canvas)) {
-        NavigationBar(onBack = null) {
+        NavigationBar(onBack = onBack) {
             actions.onExport?.let { BarButton("square.and.arrow.up", stringResource(R.string.analytics_export), it) }
             BarButton("doc.text", stringResource(R.string.analytics_receipts), actions.onOpenReceipts)
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
-            LargeTitle(stringResource(R.string.analytics_title))
+            LargeTitle(stringResource(if (onBack == null) R.string.analytics_title else R.string.analytics_insights_title))
             Column(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),

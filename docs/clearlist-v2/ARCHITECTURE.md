@@ -47,8 +47,50 @@ This would change if a project ever needs members different from both its group'
 - **Personal projects** live on the device and in the owner's iCloud, so their links do too, until the project is shared. A personal list must be uploaded before a shared project can link to it.
 - **For V2 clients to handle:** a project looks like an everyday list to code that picks a default list (quick add, the inbox); and clearing ticked items removes finished tasks from its progress.
 
-## A6. Meals and cooking (decided in outline; checked again in Phase 6)
-CloudKit can't serve shared cooking, because Android has no access to it. The same idea as A5 applies: a week plan and a cooking session are lists, whose items (meals, steps) use the shared-list sync. A timer is stored as the moment it ends, never as a running count.
+## A6. Meals and cooking
+CloudKit can't serve shared cooking, because Android has no access to it. The outline said that a week plan and a cooking session are both lists. **Tested on 22 December 2026: it holds for the week plan and fails for the session** (migrations `20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions`, not applied; contract: `android/docs/API_CONTRACT.md` §16).
+
+**The week's plan is a project** of type `meal_plan` (A5), and a planned meal is one of its items. Two people editing a week is ordinary list editing: names, ticks, assignees, history, offline edits and merging already work. An item lacks two values, both optional JSON text that merges whole:
+
+- `meal`: the day, the slot, the servings and **which of the project's links** is its recipe. It never holds a recipe's id: everyone on the plan reads the item, and only the link's rule may say what it points to.
+- `meal_shopping`: on a shopping item, what the plan put there. A changed plan can then tell its own untouched line from one a person edited.
+
+**A recipe stays its author's.** It is on their device and iCloud, and reaches the server only when they put it on a shared plan. Linking shares nothing. The author then chooses what the plan's members may read: nothing, the recipe, or the recipe with their own dietary notes. The document is closed to clients, because `recipes` is readable by anyone while a recipe is public. Edits carry a revision, so a second device can't overwrite the first silently.
+
+**A cooking session is a log of taps, not a list.** The server keeps the plan, who cooks, and each tap once, in order. It stores no step state and no timer. Every phone runs `CookPlan` over the same log and reaches the same answer.
+
+| Case | What happens |
+| --- | --- |
+| Several cooks tapping, repeats, any order | Each tap has an id and is stored once; the replay gives one answer |
+| Offline | Taps queue with how long ago they were; timers go on, on the phone |
+| A wrong clock | A phone sends "seconds ago", never its time. The server stamps the tap, after whatever its sender had seen of that step |
+| The app is closed | A timer follows from the log, so the phone works out its end again and has a notification set |
+| Someone is removed in the middle | Refused at the next call, with what they had queued. Earlier taps stay |
+| A viewer | Watches; can't tap |
+| Who sees it | Everyone on the project, and it says so: the steps' text is in the plan. Dietary notes can't be, because any key off the allowed list is refused |
+| When it ends | Someone who can edit ends it, or 12 hours after the serving time |
+| Deleting | A day after it ends, with the project, or with the account of whoever started it |
+| Released apps | See an ordinary list of meals and no session |
+
+A personal plan cooks on the device with the same rules and no server.
+
+**Rejected:**
+
+- **The session as a list whose items are steps.** A tick keeps only the last writer, so a late "not done" undoes a real "done". It has no pause, resume or reopen; its times come from the phones' clocks. List Rules, approval, notifications and history would act on steps. Released apps would show it as a list anyone could edit.
+- **Storing a timer as the moment it ends** (the outline's rule). Pausing would rewrite it, and two phones would compete to. The end is worked out from the taps instead.
+- **Publishing the session's tables in realtime.** Access would then rest on the feed's own rules. A tap touches the project's row, as a link does.
+- **Several sessions at once on one project.** Two people who press Start would cook apart. The second joins the first.
+- **A recipe id on the meal**, or the recipe's text on the plan: either shows a private recipe to everyone.
+
+**The delete rule.** V1 ties an imported recipe to its list and deletes it with the list; an inbox recipe has no list. In V2 the library takes each recipe off its list and keeps both (`RecipeLibrary.adopt` on iOS, `RecipeStore.adopt()` on Android). This changes data, not the schema: the cascade rule stays, V1 behaves as before, and neither store needs a migration for it. Changing the rule itself was rejected: with the flag off, V1 would leave recipes behind that it has no screen for.
+
+- iOS does it at launch, on coming to the foreground and before a list is deleted, with V2 on only. A recipe imported in V2 never joins a list.
+- **An iCloud device still on V1** that deletes a list before the change reaches it deletes that list's recipes everywhere, as it does today.
+- **V2 turned off again:** the recipes stay, without a list. V1 shows them nowhere, and an inbox recipe with the same address is still seen as a repeat.
+- **The inbox** offers "Open" on a filed recipe only while it has a list. In V2 it must open the library instead, once there is one.
+- Android has no V2 flag yet, so nothing calls `adopt()` there.
+
+**The plan as a list, for V2 clients to handle:** clearing ticked items removes eaten meals, as in A5, and a personal plan's links get new ids when it is shared, so its meals must follow.
 
 ## A7. One AI boundary
 V1 has three functions that build their own Anthropic requests, and only the inbox has a money ledger. V2 adds one boundary, `supabase/functions/_shared/ai/`. The inbox is behind it. New purposes can only be added there.
@@ -100,6 +142,44 @@ The app opens the system's own event editor, filled in: on iOS `EKEventEditViewC
 - An Undo inside ClearList would need full calendar access. That is the owner's choice (B13).
 
 What a person usually chooses is remembered on the device only, because it holds senders and list ids. It only reorders suggestions. It is kept per account and cleared on sign-out. The server's own merchant and host rules stay as they are.
+
+## A10. Choosing where an item is saved
+**Released apps must not notice.** They file any `approved` action as its kind says, on whichever device sees it first. So the stored action doesn't change: a concert is still `trip.add_plans` underneath. The choice, the item's type and what the source said are kept in tables beside it, and only `inbox_state_v2` shows them. It calls a concert `event.create`. Choosing confirms and claims in one transaction, so an older app never sees a chosen item as free to file. The contract is `android/docs/API_CONTRACT.md` §15.
+
+**Nothing makes a new trip but the person's tap on "New trip".** The server refuses an acknowledgement that made one on the side. With the flag on, only travel files by itself, and only into a trip an earlier item made that nobody else can see.
+
+**The target is checked when it is filed.** Deleted, unshared, archived, view-only or the wrong kind: the item goes back to be asked, with its details and the reason. The server can't see personal lists and trips, so it marks those unchecked and the device checks them.
+
+**One learner for each question, so there is one reason on screen.** Two things learn, and they must not answer the same question:
+
+| Question | Learned by | Offered after |
+| --- | --- | --- |
+| Where does it go? | The device (`DestinationLearning`). It holds sender words and list ids, which stay there | 3 choices |
+| What is it, and may it be filed without asking? | The server's rules (`clearlist_inbox_rules`), by site and merchant | 3; acts at 5, where every other gate allows |
+
+A choice with a destination gives the server's rules no evidence. Without this, both would count the same tap, and the server would learn the hint the person had just not used. Rules people already have keep working.
+
+The review screen shows the first of these that applies, and only that one:
+1. A rule the person wrote ("You told ClearList to…"): `match.rule.origin` is `explicit`.
+2. What they usually choose, from the device.
+3. A rule the server learned: `match.rule.origin` is `learned`.
+4. A trip on those dates, or the item's length (`BookingShape`'s reason).
+5. A list whose name matches.
+6. The type or the provider.
+
+**Levels.** No level set is V1's behaviour. "Always ask" and "suggest" only hold back. "File by itself" is a limit, not a switch: `auto_file` and every gate behind it still decide. An event, a restaurant table, a shared target, a change and a cancellation always ask.
+
+**Who it is from.** A provider is known by the site the item was shared from, compared by whole domain. A "From:" line is only a claim and is labelled as one. Neither files anything or lifts a gate.
+
+**Undo**
+| Saved to | Undo removes | It can't remove |
+| --- | --- | --- |
+| List, group or project | The item it added, if unchanged since | |
+| Trip | The plan it added, if unchanged since | |
+| New trip | The plan, and the trip if nothing else is in it | |
+| Phone's calendar | Nothing | The entry. ClearList can't find it again (A9). The person deletes it in Calendar |
+
+**No new prompt yet.** The page's own markup, the provider table and plain words name most types without AI. A new prompt and schema could add the kinds the reader lacks (hire car, coach, ferry, restaurant, appointment, delivery), a quoted cancel-by date and the type of an unknown document. It would go behind its own flag. A live test would first need to show, on the evaluation set, that types improve while dates, references and amounts are no worse, sensitive items are still held, and the cost per item stays within the present ceiling.
 
 ## Failure modes
 | Failure | Behaviour |

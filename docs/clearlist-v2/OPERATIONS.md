@@ -10,6 +10,7 @@
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
 
 | `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the assistant reserve AI spending |
+| `destinations` | Server, `clearlist_inbox_flags` | Off | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
 
 Server flags are added with the features that need them, and refuse by default.
 
@@ -59,10 +60,23 @@ Asking, editing and approving stop at the next call. An answer already being wri
 - **Changing `ASSISTANT_APPROVAL_KEY`** cancels every approval and undo already given out. Do it if the key may have leaked.
 - **Logs** hold the purpose, the outcome, the number of calls and the time. `cannot_send` and `no_answer` in quantity point to our request or prompt, not to an outage.
 
+## Smart Inbox destinations
+Migration `20261225100000_inbox_destinations.sql`. How to apply, check and undo it: `supabase/ROLLOUT.md`, "Smart Inbox destinations".
+
+**Turn it on** with `inbox_set_flag('destinations', 'beta', …)` first. Released apps don't show the choice; they see a chosen item as being filed by another device, then as filed.
+
+**An item stuck on "being filed"** was chosen on a device that never finished. After 24 hours another device with a V2 app can take it over. A released app can't, on purpose: it would make a new trip.
+
+**A known provider changes its domain:** edit the table in `supabase/functions/_shared/inbox/providers.ts` and deploy the worker. Only add a company's own domain, never one where its users publish pages.
+
 ## Rollback
 Turning `clearlist.v2.shell` off restores V1's tabs at once. Phase 1 stores only preferences, so there is no data to roll back.
 
 Turning `purpose:assistant` off stops new assistant calls at once. The inbox carries on. To undo the inbox's move behind the boundary, redeploy the previous `inbox-worker`; it needs no database change, and the migration can stay. To undo the two migrations as well, follow `supabase/ROLLOUT.md`, "Undoing the two V2 migrations". Its first steps run before the migrations are applied.
 
+Turning `destinations` off stops new choices at once. Items already chosen can still be finished, so leave its migration in place.
+
 ## Local checks
-The commands are in the repository's CLAUDE.md. Build output goes outside the repository.
+`bash scripts/release-check.sh <output dir>` runs every check a release needs, on this Mac, and ends with "All of the above passed" or "NOT READY". It needs a clean checkout, and `CODEQL_SCAN` set to the CodeQL script. A step that can't run counts as failed. `ONLY="backend web"` runs some of them and says that the result is partial. It deploys nothing and calls no live service.
+
+The single commands are in the repository's CLAUDE.md. Build output goes outside the repository.

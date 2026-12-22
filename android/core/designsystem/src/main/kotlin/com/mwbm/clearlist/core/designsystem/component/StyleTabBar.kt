@@ -49,7 +49,7 @@ import com.mwbm.clearlist.core.designsystem.TabBarKind
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 
-/** The two tabs (iOS `StyleTabBar.tabs` and ContentView's tab items). */
+/** The tabs (iOS `ShellTab`, UtilitiesShellTab.swift): V1 shows Lists and Analytics, ClearList V2 Home, Lists and Groups. */
 public enum class ClearlistTab(
     @param:StringRes public val title: Int,
     /** The style bars' icon (ViewsComponentsStyleKit.swift:21). */
@@ -59,10 +59,18 @@ public enum class ClearlistTab(
 ) {
     LISTS(R.string.tab_lists, "list.bullet", "list.bullet"),
     ANALYTICS(R.string.tab_analytics, "chart.bar", "chart.bar.fill"),
+    HOME(R.string.tab_home, "house", "house.fill"),
+    GROUPS(R.string.tab_groups, "person.2", "person.2.fill"),
+    ;
+
+    public companion object {
+        public val V1: List<ClearlistTab> = listOf(LISTS, ANALYTICS)
+        public val V2: List<ClearlistTab> = listOf(HOME, LISTS, GROUPS)
+    }
 }
 
 /**
- * The bottom bar with the Lists and Analytics tabs, drawn the style's way (iOS `StyleTabBar`,
+ * The bottom bar with the app's [tabs] (V1's two unless the V2 shell passes its own), drawn the style's way (iOS `StyleTabBar`,
  * ViewsComponentsStyleKit.swift:17-216, as in docs/ios-reference/styles/lists-*.png): Ledger's underlined words
  * and black New list capsule, Tint's full-width New list over small tabs, Soft's pill beside a round plus,
  * Compact's segmented track. Native keeps the platform's bar, as iOS keeps the system tab bar: a Material
@@ -75,6 +83,7 @@ public fun StyleTabBar(
     onSelect: (ClearlistTab) -> Unit,
     modifier: Modifier = Modifier,
     onNewList: (() -> Unit)? = null,
+    tabs: List<ClearlistTab> = ClearlistTab.V1,
 ) {
     val tokens = ClearlistTheme.tokens
     val haptics = rememberClearlistHaptics()
@@ -85,15 +94,15 @@ public fun StyleTabBar(
         }
     }
     if (tokens.metrics.tabBar.kind == TabBarKind.SYSTEM) {
-        SystemTabBar(selection, select, modifier)
+        SystemTabBar(tabs, selection, select, modifier)
         return
     }
     Box(modifier.background(tokens.colors.canvas).navigationBarsPadding()) {
         when (tokens.metrics.tabBar.kind) {
-            TabBarKind.LEDGER -> LedgerBar(selection, select, onNewList)
-            TabBarKind.TINT -> TintBar(selection, select, onNewList)
-            TabBarKind.SOFT -> SoftBar(selection, select, onNewList)
-            TabBarKind.COMPACT -> CompactBar(selection, select)
+            TabBarKind.LEDGER -> LedgerBar(tabs, selection, select, onNewList)
+            TabBarKind.TINT -> TintBar(tabs, selection, select, onNewList)
+            TabBarKind.SOFT -> SoftBar(tabs, selection, select, onNewList)
+            TabBarKind.COMPACT -> CompactBar(tabs, selection, select)
             TabBarKind.SYSTEM -> Unit
         }
     }
@@ -101,13 +110,14 @@ public fun StyleTabBar(
 
 @Composable
 private fun SystemTabBar(
+    tabs: List<ClearlistTab>,
     selection: ClearlistTab,
     onSelect: (ClearlistTab) -> Unit,
     modifier: Modifier,
 ) {
     val colors = ClearlistTheme.colors
     NavigationBar(modifier, containerColor = colors.surface) {
-        ClearlistTab.entries.forEach { tab ->
+        tabs.forEach { tab ->
             NavigationBarItem(
                 selected = tab == selection,
                 onClick = { onSelect(tab) },
@@ -121,6 +131,7 @@ private fun SystemTabBar(
 /** Underlined text tabs on the left, the black New list capsule on the right. */
 @Composable
 private fun LedgerBar(
+    tabs: List<ClearlistTab>,
     selection: ClearlistTab,
     onSelect: (ClearlistTab) -> Unit,
     onNewList: (() -> Unit)?,
@@ -135,7 +146,7 @@ private fun LedgerBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(bar.tabSpacing)) {
-            ClearlistTab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val selected = tab == selection
                 val color = if (selected) colors.text else colors.textSecondary
                 Tab(tab, selected, onSelect) {
@@ -176,6 +187,7 @@ private fun LedgerBar(
 /** A full-width New list capsule, small tabs centred below it. */
 @Composable
 private fun TintBar(
+    tabs: List<ClearlistTab>,
     selection: ClearlistTab,
     onSelect: (ClearlistTab) -> Unit,
     onNewList: (() -> Unit)?,
@@ -204,7 +216,7 @@ private fun TintBar(
             }
         }
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(bar.tabSpacing)) {
-            ClearlistTab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val selected = tab == selection
                 val color = if (selected) colors.text else colors.textSecondary
                 Tab(tab, selected, onSelect) {
@@ -228,6 +240,7 @@ private fun TintBar(
 /** A surface pill of two tabs beside a round New list button. */
 @Composable
 private fun SoftBar(
+    tabs: List<ClearlistTab>,
     selection: ClearlistTab,
     onSelect: (ClearlistTab) -> Unit,
     onNewList: (() -> Unit)?,
@@ -251,7 +264,7 @@ private fun SoftBar(
                 .padding(bar.trackPadding)
                 .selectableGroup(),
         ) {
-            ClearlistTab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val selected = tab == selection
                 Tab(tab, selected, onSelect, Modifier.weight(1f).fillMaxHeight(), checkNotNull(bar.selectionShape)) {
                     Box(
@@ -288,6 +301,7 @@ private fun SoftBar(
 /** A segmented track of icon-and-label tabs. */
 @Composable
 private fun CompactBar(
+    tabs: List<ClearlistTab>,
     selection: ClearlistTab,
     onSelect: (ClearlistTab) -> Unit,
 ) {
@@ -303,7 +317,7 @@ private fun CompactBar(
             .padding(bar.trackPadding)
             .selectableGroup(),
     ) {
-        ClearlistTab.entries.forEach { tab ->
+        tabs.forEach { tab ->
             val selected = tab == selection
             val color = if (selected) colors.onSelection else colors.textTertiary
             Tab(tab, selected, onSelect, Modifier.weight(1f), segment) {

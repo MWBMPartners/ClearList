@@ -187,6 +187,19 @@ final class ClearList {
     /// The server's revision of the rules (+1 per change).
     var rulesRev: Int? = nil
 
+    // MARK: Projects (ClearList V2 A5; ModelsProject.swift)
+    //
+    // CloudKit: deploy `CD_projectType`, `CD_projectBudgetMinor`, `CD_projectBudgetCurrency` and `CD_projectLinksData`
+    // on `CD_ClearList` to Production before a build with them ships. All optional, never in `init`.
+
+    /// `ProjectType` raw value. Set on anything that is or was a project.
+    var projectType: String? = nil
+    /// The project's budget in minor units, with its ISO 4217 currency: both or neither.
+    var projectBudgetMinor: Int? = nil
+    var projectBudgetCurrency: String? = nil
+    /// `[LocalProjectLink]` as JSON: a project's links while they can't be on the server (ids only, no names).
+    var projectLinksData: Data? = nil
+
     static let archiveReasons = ["Completed", "Seasonal", "On Hold", "Replaced"]
 
     init(
@@ -529,7 +542,8 @@ enum PermanentListCycle {
     /// them for every member); Finish and Clear Collected stay the explicit paths.
     @discardableResult
     static func archiveEndedTrip(_ list: ClearList, now: Date = Date(), in context: ModelContext) -> Int {
-        guard list.isPermanent, !list.isArchived, !list.isTemplate, !list.isSharedRemotely else { return 0 }
+        // A project's ticked tasks are its progress: never cleared by itself.
+        guard list.isPermanent, !list.isArchived, !list.isTemplate, !list.isSharedRemotely, !list.isProject else { return 0 }
         let checkOffs = list.collectedItems.map { $0.checkedAt ?? .distantPast }
         guard let lastCheckOff = checkOffs.max(), now.timeIntervalSince(lastCheckOff) > tripEndedAfter else { return 0 }
         return archiveTripAndClear(list, in: context, on: lastCheckOff == .distantPast ? now : lastCheckOff)
@@ -657,6 +671,9 @@ enum ListTemplates {
         copy.costMinor = item.costMinor
         copy.currency = item.currency
         copy.travelModeToNext = item.travelModeToNext
+        // And its meal, or what a meal plan put there (V2).
+        copy.mealJSON = item.mealJSON
+        copy.mealShoppingJSON = item.mealShoppingJSON
         return copy
     }
 

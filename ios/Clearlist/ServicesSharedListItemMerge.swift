@@ -36,6 +36,13 @@ nonisolated enum ServerBounds {
         return value
     }
 
+    /// `list_items.meal` and `meal_shopping` (20261226100000): the text unchanged, whether or not this version can read
+    /// it, or nil when it is empty or longer than the server's CHECK. Never cut: part of a JSON value is no value.
+    static func stored(_ value: String?, limit: Int) -> String? {
+        guard let value, (1...limit).contains(value.unicodeScalars.count) else { return nil }
+        return value
+    }
+
     // MARK: Link price (20261107200100, M9e §2.2)
 
     /// `list_items.link_price_key`'s CHECK: exactly 16 lowercase hex digits (`LinkPriceBaseline.key`).
@@ -469,6 +476,10 @@ struct SyncedItemFields: Equatable, Codable {
     var linkPriceAt: Int? = nil
     var linkPriceKey: String? = nil
 
+    // V2's meals (20261226100000): each one text that merges whole. Journals written before them decode them as nil.
+    var meal: String? = nil
+    var mealShopping: String? = nil
+
     init(_ item: ListItem) {
         name = item.name
         emoji = item.emoji
@@ -493,6 +504,12 @@ struct SyncedItemFields: Equatable, Codable {
                 place: item.place, bookingRef: item.bookingRef, costMinor: item.costMinor, currency: item.currency,
                 travelMode: item.travelModeToNext)
         setLinkPrice(item.linkPriceBaseline)
+        setMeals(item.mealJSON, item.mealShoppingJSON)
+    }
+
+    private mutating func setMeals(_ meal: String?, _ shopping: String?) {
+        self.meal = ServerBounds.stored(meal, limit: PlannedMeal.maxLength)
+        mealShopping = ServerBounds.stored(shopping, limit: MealShoppingRecord.maxLength)
     }
 
     /// The link price group from a bounded baseline (`ServerBounds.linkPrice`), or four nils.
@@ -558,6 +575,7 @@ struct SyncedItemFields: Equatable, Codable {
         // Re-bounded, so another writer's value can't look like a local edit.
         setLinkPrice(ServerBounds.linkPrice(minor: remote.linkPriceMinor, currency: remote.linkPriceCurrency,
                                             at: SupabaseTimestamp.parse(remote.linkPriceAt), key: remote.linkPriceKey))
+        setMeals(remote.meal, remote.mealShopping)
     }
 
     /// Remote state with every field the user changed locally since `base`
@@ -572,7 +590,7 @@ struct SyncedItemFields: Equatable, Codable {
         }
         keep(\.name); keep(\.emoji); keep(\.quantity); keep(\.unit)
         keep(\.category); keep(\.sortOrder); keep(\.notes); keep(\.price)
-        keep(\.recipeSource); keep(\.dueAt); keep(\.link)
+        keep(\.recipeSource); keep(\.dueAt); keep(\.link); keep(\.meal); keep(\.mealShopping)
         // Checked state, who and when travel together. The condition mirrors
         // `changes(since:)` so a local re-attribution (checkedBy/checkedAt changed
         // without isChecked flipping) is carried forward, not silently dropped.
@@ -676,7 +694,8 @@ struct SyncedItemFields: Equatable, Codable {
     /// on the server before the list is shared, or the next pull brings it back.
     /// A server without a column answers PGRST204 to every such row, so a column
     /// joins this list only once its migration is live or ROLLOUT requires it
-    /// before the apps ship.
+    /// before the apps ship. `meal` and `meal_shopping` (20261226100000) aren't in it: V1 must back up to a server
+    /// without them, so `SupabaseRows.item` names them only for an item that had one.
     static let optionalColumns = ["assignee_id", "assignee_name",       // 20261017120000 (live)
                                   "due_at",                            // 20261019120000 (live)
                                   "link",                              // 20261107120000
@@ -713,6 +732,8 @@ struct SyncedItemFields: Equatable, Codable {
         if linkPriceMinor != nil || linkPriceCurrency != nil || linkPriceAt != nil || linkPriceKey != nil {
             fields.merge(linkPriceColumns) { _, new in new }
         }
+        if let meal { fields["meal"] = meal }
+        if let mealShopping { fields["meal_shopping"] = mealShopping }
         return fields
     }
 
@@ -781,6 +802,8 @@ struct SyncedItemFields: Equatable, Codable {
         add("travel_mode_to_next", \.travelModeToNext) { $0.map { $0 as Any } ?? NSNull() }
         // The link price, the four together whenever the group differs; clearing sends four explicit nulls.
         if hasLinkPriceEdit(since: base) { patch.merge(linkPriceColumns) { _, new in new } }
+        add("meal", \.meal) { $0.map { $0 as Any } ?? NSNull() }
+        add("meal_shopping", \.mealShopping) { $0.map { $0 as Any } ?? NSNull() }
         return patch
     }
 
@@ -836,6 +859,11 @@ struct SyncedItemFields: Equatable, Codable {
             item.linkPriceAt = linkPriceAt.map(ServerBounds.date(epochSeconds:))
         }
         if item.linkPriceKey != linkPriceKey { item.linkPriceKey = linkPriceKey }
+        // Compared as sent, so one taken away here ("") stays marked.
+        if ServerBounds.stored(item.mealJSON, limit: PlannedMeal.maxLength) != meal { item.mealJSON = meal }
+        if ServerBounds.stored(item.mealShoppingJSON, limit: MealShoppingRecord.maxLength) != mealShopping {
+            item.mealShoppingJSON = mealShopping
+        }
     }
 }
 

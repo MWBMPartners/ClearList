@@ -68,6 +68,14 @@
 > **`20261224100000_ai_gateway_ledger` is NOT applied to any database.** ClearList V2 phase 3 (branch `v2/gateway`, 22 December
 > 2026): the AI ledger takes a second feature, `assistant`, off and with limits of 0. See "AI gateway ledger" below.
 >
+> **`20261225100000_inbox_destinations` is NOT applied to any database.** ClearList V2 phase 4 (branch `v2/inbox-destinations`,
+> 22 December 2026): choosing where a captured item is saved, behind a new inbox flag `destinations` (seeded off). See
+> "Smart Inbox destinations" below.
+>
+> **`20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions` are NOT applied to any database.** ClearList V2
+> phase 6 (branch `v2/meals`, 22 December 2026): recipes shared on a project, planned meals and cooking together. See
+> "Recipes, meals and cooking" below.
+>
 > **`20261227100000_assistant_records` is NOT applied to any database, and the Edge function `assistant` is NOT deployed.**
 > ClearList V2 step P5-1 (branch `v2/ask-server`, 22 December 2026): Ask ClearList's server half, off. See "Ask ClearList"
 > below.
@@ -288,7 +296,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has fifty-six files and no table
+Pending migrations go out in two pushes. Step A has sixty-two files and no table
 drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
 `20261217120000_membership_succession` (17 December).
@@ -317,8 +325,10 @@ and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_liv
 `20261220100100_join_codes` (see "Live Activities and join codes"), nor the fifty-sixth,
 `20261221100000_inbox_smart_lanes` (see "Smart Inbox task-based lanes"), the fifty-seventh,
 `20261223100000_projects` (see "Projects"), the fifty-eighth, `20261224100000_ai_gateway_ledger` (see "AI gateway ledger"),
-and the fifty-ninth, `20261227100000_assistant_records` (see "Ask ClearList").
-Step B, the one destructive file, waits for the legacy-table export. Fifty step A files sort after the drop
+the fifty-ninth, `20261225100000_inbox_destinations` (see "Smart Inbox destinations"), the sixtieth and sixty-first,
+`20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions` (see "Recipes, meals and cooking"), and the
+sixty-second, `20261227100000_assistant_records` (see "Ask ClearList").
+Step B, the one destructive file, waits for the legacy-table export. Fifty-three step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -330,6 +340,7 @@ Step B, the one destructive file, waits for the legacy-table export. Fifty step 
 `20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
 `20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`, `20261219100000`,
 `20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`, `20261223100000`, `20261224100000`,
+`20261225100000`, `20261226100000`, `20261226110000`,
 `20261227100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -358,11 +369,12 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 20 December 2026 every file but the last four is live, so the
-# dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects, 20261224100000_ai_gateway_ledger and
-# 20261227100000_assistant_records (push projects and the gateway ledger one at a time, with the saves of "Undoing the two
-# V2 migrations" before each; NOT applied; see "Smart Inbox task-based lanes", "Projects", "AI gateway ledger" and
-# "Ask ClearList").
+# Expected: these files in this order. Since 20 December 2026 every file but the last seven is live, so the
+# dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects, 20261224100000_ai_gateway_ledger,
+# 20261225100000_inbox_destinations, 20261226100000_recipes_and_meals, 20261226110000_cooking_sessions and
+# 20261227100000_assistant_records (push projects, the gateway ledger and the two recipe files one at a time, with the
+# saves their sections ask for before each; NOT applied; see "Smart Inbox task-based lanes", "Projects",
+# "AI gateway ledger", "Smart Inbox destinations", "Recipes, meals and cooking" and "Ask ClearList").
 # Earlier: all but the last twenty-two were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
@@ -437,6 +449,9 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261221100000_inbox_smart_lanes
 #   20261223100000_projects
 #   20261224100000_ai_gateway_ledger
+#   20261225100000_inbox_destinations
+#   20261226100000_recipes_and_meals
+#   20261226110000_cooking_sessions
 #   20261227100000_assistant_records
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
@@ -2701,6 +2716,120 @@ Rollback: "Undoing the two V2 migrations" below, whose second step must run **be
 assistant has been used, don't undo it: turn it off with `select public.inbox_set_flag('purpose:assistant', 'off',
 '<operator>', '<reason>');`.
 
+## Smart Inbox destinations (`20261225100000_inbox_destinations`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 4 (branch
+`v2/inbox-destinations`; `docs/clearlist-v2/ARCHITECTURE.md` A10, `android/docs/API_CONTRACT.md` §15). It needs every inbox
+migration up to `20261221100000`, and `20261223100000_projects`. Step A: non-destructive; no existing row changes.
+
+What applying it does:
+
+- Adds the flag `destinations`, off.
+- Creates `inbox_import_details`, `inbox_destinations` and `inbox_autonomy`, closed to clients, seven client RPCs and two for the
+  worker. `inbox_actions` and what released apps read of it don't change.
+- Replaces three functions with one added condition each: `inbox_claim_apply` (never gives another device an item whose
+  destination was chosen), `inbox_rule_evidence_hook` (a chosen item teaches the rules nothing) and `inbox_hold_auto_file`
+  (holds more back; never less). With no choice, no level set and the flag off, all three answer as before.
+- Edits `clearlist_inbox_export` in place. It stops with an error if the text it looks for is gone. **A later migration that
+  writes any of these four functions out again must keep the additions.**
+
+Order of release:
+
+1. The migration. Released apps and the running worker carry on.
+2. Deploy `inbox-worker`. With the flag off it reads and sends exactly what it did (`ai-inbox-wire.test.mjs`). It can also be
+   deployed before the migration: the flag is then absent, which is off.
+3. The app builds that call `inbox_state_v2`. While `destinations` is false they use the older flow.
+4. The flag, for the beta first: `select public.inbox_set_flag('destinations', 'beta', '<operator>', 'p4');`, then `'on'`.
+
+**What the flag changes for someone still on a released app:** where filing by itself is on for them, a booking no longer makes a
+new trip, and an update or cancellation is no longer applied, without asking. Both wait in review like any
+other item. Items with no obvious type may also be read in one AI call instead of two, when they come from a known
+provider's site or mention an appointment or a table booking.
+
+After apply: `select state from clearlist_inbox_flags where key = 'destinations';` answers `off`;
+`select has_table_privilege('authenticated', 'public.inbox_destinations', 'select');` answers false; anon calls to
+`inbox_choose` answer 401 `42501`.
+
+Watch, with the flag on: `select event, count(*) from inbox_events where event in ('action.destination', 'action.asked_again')
+group by 1;`, and `details_unavailable` in the worker's log (the item is still filed or reviewed as usual, without its type).
+
+Rollback: turn the flag off. New choices are refused and apps go back to the older flow; a choice already being filed can still
+be finished. **Keep the migration and keep `inbox_claim_apply` as replaced while any chosen action is `applying`**: the older one
+would let a released app file it as a new trip after 24 hours. To check: `select count(*) from inbox_actions a join
+inbox_destinations d on d.action_id = a.id where a.state = 'applying' and d.released_at is null;`. The previous `inbox-worker`
+can be redeployed at any time.
+
+Evidence: `supabase/tests/inbox-v1-wire.test.mjs` (a released app's answers, recorded before this change),
+`inbox-destinations.test.mjs`, `inbox-item-type.test.mjs`.
+
+## Recipes, meals and cooking (`20261226100000_recipes_and_meals`, `20261226110000_cooking_sessions`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 6 (branch `v2/meals`;
+`docs/clearlist-v2/ARCHITECTURE.md` A6, `android/docs/API_CONTRACT.md` §16). Both need `20261223100000_projects`; the
+second doesn't need the first. Step A: non-destructive and re-runnable; no row changes.
+
+What applying the first does:
+
+- Adds `list_items.meal` and `list_items.meal_shopping`, nullable text with a size CHECK each, and
+  `project_links.recipe_share`. Each table is scanned once under a short exclusive lock: run it at a quiet hour, because
+  `list_items` is the largest table.
+- Creates `recipe_documents`, closed to clients, one internal helper and four RPCs.
+- Edits three functions where they stand: `clearlist_scrub_items` (empties the two columns after 30 days),
+  `clearlist_project_links` (a shared recipe reads `open`) and `clearlist_account_export` (section `recipe_documents`; a
+  link's `recipe_share` only for who made it). It stops with an error if one no longer has the text it looks for.
+- Replaces the trigger `project_links_touch`, so that a share touches the project's row too.
+
+What applying the second does: creates three closed tables, three RPCs, two internal functions and the hourly job
+`purge-cooking`, and adds three sections to the export. Nothing joins the realtime publication.
+
+**Running `20261223100000_projects` again after these undoes parts of the first.** Run `20261226100000` again after it.
+
+**Before applying, save three functions as they are in that database.** Several migrations edit them where they stand, so no
+one file holds the body to go back to, and restoring from a file would drop other migrations' parts:
+
+```sh
+psql "$CLEARLIST_DB_URL" --no-psqlrc -v ON_ERROR_STOP=1 -At \
+  -c "SELECT pg_get_functiondef('public.clearlist_account_export(text, integer)'::regprocedure) || ';'" \
+  -c "SELECT pg_get_functiondef('public.clearlist_project_links(uuid)'::regprocedure) || ';'" \
+  -c "SELECT pg_get_functiondef('public.clearlist_scrub_items(uuid[])'::regprocedure) || ';'" \
+  > before-20261226100000.sql
+```
+
+Save them again before the second file (`before-20261226110000.sql`): it edits `clearlist_account_export` too. In one push with
+other migrations there is no moment to save between files, so apply these one at a time if you want to be able to roll back.
+
+Order of release:
+
+1. `20261223100000_projects`, then these two, in that order.
+2. An app build that can store a meal. Before step 1, a row with a meal answers `PGRST204`; a row without one is the same
+   request as today, so a build with V2 off works on either server.
+3. V2 on. Before that, deploy the CloudKit schema to Production (owner; Apple's CloudKit Console) with the new fields:
+   `CD_mealJSON` and `CD_mealShoppingJSON` on `CD_ListItem`, and `CD_documentJSON` and `CD_sharedRevision` on
+   `CD_Recipe`. Without it, iCloud refuses the records that carry them.
+
+No Edge function changes or needs redeploying.
+
+After apply: `select has_table_privilege('authenticated', 'public.recipe_documents', 'select'),
+has_table_privilege('authenticated', 'public.cooking_sessions', 'select');` answers false twice; `select schedule from
+cron.job where jobname = 'purge-cooking';` answers `47 * * * *`; anon calls to the seven RPCs answer 401 `42501`.
+
+Rollback: turn V2 off first, then go in reverse order. **A saved body is right only while nothing later has edited that
+function**, so roll back every later migration that did (newest first) before restoring one. Restore the functions before
+dropping what they read: an export that names a dropped table fails.
+
+1. `20261226110000`: restore `clearlist_account_export` from `before-20261226110000.sql`; unschedule `purge-cooking`; drop
+   `clearlist_cook_start`, `_sync`, `_end`, `_state` and `clearlist_purge_cooking`, then the three cooking tables. This can be
+   done at any time: a session is a day's work at most, and the apps read a missing one as over.
+2. `20261226100000`, only before any app writes meals: restore the three functions from `before-20261226100000.sql`; make the
+   trigger `project_links_touch` `AFTER INSERT OR DELETE` again, leaving its function alone; drop the four recipe RPCs, then
+   `clearlist_recipe_access`, then `recipe_documents`. Leave the columns.
+
+**Once people use it, keep the columns and `recipe_documents`:** an app that holds a meal would get `PGRST204`, and a shared
+recipe's server copy may be newer than any phone's.
+
+Evidence: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`, `history-purge.test.mjs` and the GDPR erasure and
+export tests.
+
 ## Ask ClearList (`20261227100000_assistant_records`, Edge function `assistant`)
 
 **Status: NOT applied and NOT deployed.** Written on 22 December 2026 for ClearList V2 step P5-1 (branch `v2/ask-server`;
@@ -2779,7 +2908,9 @@ SELECT '20261224100000', f, pg_get_functiondef(f::regprocedure) FROM unnest(ARRA
 
 Each save can run only once: a second run stops on the primary key, so it can't replace a saved copy with a new function.
 
-**3. To undo, start with the gateway.** Always in this order: the projects file's saved export has no `ai_consents` section,
+**3. To undo, start with the gateway.** If `20261226100000_recipes_and_meals` or `20261226110000_cooking_sessions` is applied,
+undo those first ("Recipes, meals and cooking"): they edit `clearlist_account_export` too, and restoring an older one would
+leave recipes and cooking out of people's exports. Both blocks stop while either is there. Then always in this order: the projects file's saved export has no `ai_consents` section,
 so restoring it while the gateway is applied would leave consents out of people's exports. Each block is one transaction, and
 stops if there is anything to lose.
 
@@ -2790,6 +2921,9 @@ DECLARE r record;
 BEGIN
   IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20261224100000') <> 4 THEN
     RAISE EXCEPTION 'No saved functions for the gateway ledger';
+  END IF;
+  IF to_regclass('public.recipe_documents') IS NOT NULL OR to_regclass('public.cooking_sessions') IS NOT NULL THEN
+    RAISE EXCEPTION 'Undo recipes and cooking first';
   END IF;
   IF EXISTS (SELECT 1 FROM public.clearlist_ai_consents) OR EXISTS (SELECT 1 FROM public.clearlist_ai_tasks WHERE feature <> 'inbox')
      OR EXISTS (SELECT 1 FROM public.clearlist_ai_spend WHERE feature <> 'inbox') THEN
@@ -2823,6 +2957,9 @@ DECLARE r record;
 BEGIN
   IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20261223100000') <> 2 THEN
     RAISE EXCEPTION 'No saved functions for projects';
+  END IF;
+  IF to_regclass('public.recipe_documents') IS NOT NULL OR to_regclass('public.cooking_sessions') IS NOT NULL THEN
+    RAISE EXCEPTION 'Undo recipes and cooking first';
   END IF;
   IF to_regclass('public.clearlist_ai_consents') IS NOT NULL THEN
     RAISE EXCEPTION 'Undo the gateway ledger first';

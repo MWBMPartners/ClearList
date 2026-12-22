@@ -9,11 +9,16 @@ import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.LocalProjectLink
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.ProjectRole
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.model.RecurringInterval
 import com.mwbm.clearlist.core.model.ShareRole
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -91,6 +96,15 @@ public data class ClearListEntity(
     val ruleMembersDeleteOwn: Boolean = true,
     val rulesFollowGroup: Boolean = true,
     val rulesRev: Int = 0,
+    /**
+     * A project's type, budget and on-device links (iOS `projectType`, `projectBudgetMinor`, `projectBudgetCurrency`,
+     * `projectLinksData`; ClearList V2 A5); version 11 (`ClearlistMigrations.MIGRATION_10_11`). Null for every other list.
+     */
+    val projectType: String? = null,
+    val projectBudgetMinor: Long? = null,
+    val projectBudgetCurrency: String? = null,
+    /** [LocalProjectLink]s as JSON (ids only, no names); read and written with [ProjectLinkCodec]. */
+    val projectLinks: String? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     val isSharedRemotely: Boolean = false,
@@ -117,6 +131,42 @@ public data class ClearListEntity(
     public companion object {
         /** The scope of a personal list: no account, so never a user id or "guest". */
         public const val PERSONAL_SCOPE: String = ""
+    }
+}
+
+/** The `projectLinks` column: iOS's `[LocalProjectLink]` JSON. What can't be read is left out, never a crash. */
+public object ProjectLinkCodec {
+    public fun encode(links: List<LocalProjectLink>): String? {
+        if (links.isEmpty()) return null
+        return JsonArray(
+            links.map { link ->
+                buildJsonObject {
+                    put("id", link.id.toString())
+                    put("role", link.role.raw)
+                    put("kind", link.kind.raw)
+                    put("target", link.target.toString())
+                }
+            },
+        ).toString()
+    }
+
+    public fun decode(stored: String?): List<LocalProjectLink> {
+        if (stored == null) return emptyList()
+        val rows = runCatching { Json.parseToJsonElement(stored) }.getOrNull() as? JsonArray ?: return emptyList()
+        return rows.mapNotNull { row ->
+            val fields = row as? JsonObject ?: return@mapNotNull null
+
+            fun text(key: String) = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+            fun id(key: String) = text(key)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            val kind = LocalProjectLink.Kind.entries.firstOrNull { it.raw == text("kind") } ?: return@mapNotNull null
+            LocalProjectLink(
+                id("id") ?: return@mapNotNull null,
+                ProjectRole.fromWire(text("role")),
+                kind,
+                id("target") ?: return@mapNotNull null,
+            )
+        }
     }
 }
 
@@ -178,6 +228,9 @@ public data class ListItemEntity(
     val linkPriceCurrency: String? = null,
     val linkPriceAt: Instant? = null,
     val linkPriceKey: String? = null,
+    /** V2's meals (iOS `ListItem.mealJSON`, `mealShoppingJSON`); version 11 (`ClearlistMigrations.MIGRATION_10_11`). */
+    val mealJSON: String? = null,
+    val mealShoppingJSON: String? = null,
     /**
      * A plan's fields (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:61-89); version 5
      * (`ClearlistMigrations.MIGRATION_4_5`). The place is six flat columns, as the list's (M4 §1.3).
@@ -262,6 +315,10 @@ public fun ClearListEntity.toDomain(): ClearList =
         rules = ListRules(ruleMembersAdd, ruleMembersTick, ruleTickApproval, ruleMembersClear, ruleMembersDeleteOwn),
         rulesFollowGroup = rulesFollowGroup,
         rulesRev = rulesRev,
+        projectType = projectType,
+        projectBudgetMinor = projectBudgetMinor,
+        projectBudgetCurrency = projectBudgetCurrency,
+        projectLinks = ProjectLinkCodec.decode(projectLinks),
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -327,6 +384,10 @@ public fun ClearList.toEntity(): ClearListEntity =
         ruleMembersDeleteOwn = rules.membersDeleteOwn,
         rulesFollowGroup = rulesFollowGroup,
         rulesRev = rulesRev,
+        projectType = projectType,
+        projectBudgetMinor = projectBudgetMinor,
+        projectBudgetCurrency = projectBudgetCurrency,
+        projectLinks = ProjectLinkCodec.encode(projectLinks),
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -378,6 +439,8 @@ public fun ListItemEntity.toDomain(): ListItem =
         link = link,
         // A part, or a value out of bounds, reads as no starting price (M9e §2.3).
         linkPrice = LinkPriceBaseline.bounded(linkPriceMinor, linkPriceCurrency, linkPriceAt, linkPriceKey),
+        mealJson = mealJSON,
+        mealShoppingJson = mealShoppingJSON,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,
@@ -440,6 +503,8 @@ public fun ListItem.toEntity(
         linkPriceCurrency = price?.currency,
         linkPriceAt = price?.at,
         linkPriceKey = price?.key,
+        mealJSON = mealJson,
+        mealShoppingJSON = mealShoppingJson,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,

@@ -666,9 +666,10 @@ struct ListDetailView: View {
             Button("Clear \(list.collectedItems.count) Collected", role: .destructive) { clearCollected() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(list.isSharedRemotely
+            Text((list.isSharedRemotely
                  ? "They're removed for everyone on this list. Items still to get stay put."
                  : "They're removed from this list. Items still to get stay put.")
+                 + (list.isProject ? " This is a project: they also leave its progress." : ""))   // OWNER REVIEW
         }
         .modifier(ListRulesSheets(list: list, showHistory: $showHistory, showRules: $showRules,
                                   showPending: $showPendingSheet, toast: { showTemplateToast($0) }))
@@ -2109,29 +2110,16 @@ struct ListDetailView: View {
     /// Toggles an item's checked state; on grocery lists (not templates)
     /// checking off records a purchase and unchecking takes it back.
     private func toggleCheck(_ item: ListItem) {
-        if Self.toggleCheck(item, in: list, context: modelContext, syncEngine: syncEngine) == .refused {
+        guard !isReadOnlyShare else { return }
+        if !Self.toggleTick(item, in: list, actor: ruleActor, engine: syncEngine, context: modelContext) {
             showTemplateToast(ItemRules.tickRefusal)
         }
     }
 
-    enum CheckResult: Equatable {
-        /// Ticked or unticked.
-        case changed
-        /// The tick waits for an admin.
-        case waiting
-        /// The List Rules don't allow it.
-        case refused
-        /// Nothing to do here: view only, gone, or a waiting tick that only an admin can act on.
-        case none
-    }
-
-    /// The one tick command, for this screen and for Ask ClearList: the permission checks, the List Rules, sync,
-    /// the reminder and the purchase history.
-    @discardableResult
-    static func toggleCheck(_ item: ListItem, in list: ClearList, context: ModelContext,
-                            syncEngine: SharedListSyncEngine = .shared) -> CheckResult {
-        guard ListViewSafety.isAvailable(list, in: context), !list.isSharedViewer,
-              ListViewSafety.isAvailable(item, in: context) else { return .none }
+    /// Ticks or unticks `item`, for this screen and a project's page. False when the List Rules refuse it.
+    static func toggleTick(_ item: ListItem, in list: ClearList, actor: ItemActor, engine: SharedListSyncEngine,
+                           context: ModelContext) -> Bool {
+        guard ListViewSafety.isAvailable(item, in: context) else { return true }
         let wasChecked = item.isChecked
         if list.isSharedRemotely {
             // The rules (docs/groups/DESIGN.md D32): a tick the server would drop isn't sent.
@@ -2139,48 +2127,47 @@ struct ListDetailView: View {
             let allowed = wasChecked
                 ? ItemRules.canUntick(actor, list.rules, item.ruleFacts)
                 : ItemRules.tick(actor, list.rules, item.ruleFacts) != .refused
-            guard allowed else { return .refused }
+            guard allowed else { return false }
             if item.isTickPending {
                 // Waiting for an admin: an admin's tap approves it; the ticker withdraws from the row's menu.
-                guard actor.isAdmin else { return .none }
-                Task { try? await syncEngine.reviewTicks([item], in: list, action: .confirm) }
-                return .changed
+                if actor.isAdmin { Task { try? await engine.reviewTicks([item], in: list, action: .confirm) } }
+                return true
             }
             // Under approval the tick waits at once, offline too: it goes up as a tick, and the server's reply settles it.
             if !wasChecked, ItemRules.tick(actor, list.rules, item.ruleFacts) == .pending,
-               let me = syncEngine.myUserIDForRules {
+               let me = engine.myUserIDForRules {
                 #if canImport(UIKit)
                 HapticFeedback.impact(.light)
                 #endif
                 withAnimation(.easeInOut(duration: 0.2)) {
-                    item.askTick(userID: me, name: syncEngine.myName)
+                    item.askTick(userID: me, name: engine.myName)
                     list.markAsUpdated()
                 }
-                syncEngine.itemTickAsked(item, in: list)
-                return .waiting
+                engine.itemTickAsked(item, in: list)
+                return true
             }
         }
         #if canImport(UIKit)
         HapticFeedback.impact(.medium)
         #endif
         withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-            item.toggleChecked(by: list.isSharedRemotely ? syncEngine.myName : nil)
+            item.toggleChecked(by: list.isSharedRemotely ? engine.myName : nil)
             list.markAsUpdated()
         }
-        syncEngine.itemToggled(item, in: list)
+        engine.itemToggled(item, in: list)
         // Silence the "check you have everything" reminder once the list is fully
         // ticked (and re-arm it if an item was just un-ticked).
         if list.reminderEnabled {
             NotificationService.shared.cancelReminderIfComplete(list)
         }
-        if Self.recordsPurchases(on: list) {
+        if recordsPurchases(on: list) {
             if wasChecked {
                 PurchaseHistoryService.unrecord(item, in: context)
             } else {
                 PurchaseHistoryService.record(item, listName: list.name, in: context)
             }
         }
-        return .changed
+        return true
     }
 
     // MARK: Alerts
@@ -2857,7 +2844,7 @@ private struct ShoppingNowBanner: View {
 }
 
 /// The row's person button: their avatar, or an empty slot to claim.
-private struct AssignButtonLabel: View {
+struct AssignButtonLabel: View {
     let assignee: AssignablePerson?
 
     var body: some View {
