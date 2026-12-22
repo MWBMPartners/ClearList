@@ -3,7 +3,7 @@
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
 ## Now
-Phase 1: iOS committed (`9e0354292`) and in simulator tests; Android port running.
+Phase 1 on iOS works on the simulator: 6 of 6 tab tests pass in all five styles, and the unit tests pass. Dark mode, largest text, right to left, the accessibility audit and iPhone Duo are being tested. Android port running.
 
 ## Phase 0
 | Task | Status | Evidence |
@@ -12,7 +12,7 @@ Phase 1: iOS committed (`9e0354292`) and in simulator tests; Android port runnin
 | Audit shell, domains, intelligence | Done | [audit/](audit/) |
 | V1 baseline: backend, Deno, website | Pass | At `83d935562`, 22 Dec: 1,988 of 1,988 backend tests; Deno check, website tests and website build exit 0 |
 | V1 baseline: iOS `check.sh` | Everything passes except the tests, which **don't compile on `main`** | Widget logic, widget debug build, Release build, Watch builds and Watch tests pass. `ios-tests` fails to build: `AIScanNoticeTests.swift:122` calls a main-actor function off the main actor (came in with PR #39). Fixed here in `e2ff4e833`; `main` still has it. No V1 iOS test result exists for this commit. |
-| V1 baseline: Android `check` | **Fails on lint**; tests pass | 10,548 tests, 0 failed, 12 skipped. Lint: `UntrustedDisplayText.kt:87` calls `Character.isEmoji` (API 36, app supports 26), so sharing text or opening a link with a joined emoji would crash below Android 16. Not reproduced on a device. Fixed on this branch, check pending; `main` still has it |
+| V1 baseline: Android `check` | **Fails on lint**; tests pass | 10,548 tests, 0 failed, 12 skipped. Lint: `UntrustedDisplayText.kt:87` calls `Character.isEmoji` (API 36, app supports 26), so sharing text or opening a link with a joined emoji would crash below Android 16. Not reproduced on a device. Fixed here in `596b75688` (lint and 26 tests pass); `main` still has it |
 
 ## Work in parallel (22 Dec)
 | Branch | Work | State |
