@@ -5,7 +5,7 @@
 ## Now
 **22 Dec, 10:30.** Phase 1 is done on both phones. Servers and storage for phases 2 to 7 are merged, all off. Finished and waiting to merge: Ask (both phones), recipes (both), cooking on Android, inbox destinations on Android. In their last tests: inbox destinations on iPhone, trips (both), the Home gaps (G2).
 
-**Owner's decisions, 22 Dec.** (1) Haiku reads everything for now, with the newest Haiku and Sonnet only. Sonnet's second reading is built and off; it may later be kept only for planning something with a group. See [MODEL_EVALUATION.md](MODEL_EVALUATION.md). The live app still uses Sonnet 5.5 until the owner approves a deployment. (2) Every page on both phones must match all five styles: package G14.
+**Owner's decisions, 22 Dec.** (1) Haiku reads everything for now, with the newest Haiku and Sonnet only. Sonnet's second reading is built and off; it may later be kept only for planning something with a group. See [MODEL_EVALUATION.md](MODEL_EVALUATION.md). **The live app moved to Haiku the same day, at the owner's request:** `parse-receipt` and `trip-ai` were deployed from `fix/v1-haiku` (`main` with only the model changed), and the inbox's ops row names Haiku. (1a) V2 shares V1's one Supabase project and must work beside V1: there is no separate project. (2) Every page on both phones must match all five styles: package G14.
 
 Android database versions: 11 meals, 12 projects, 13 trip hub (all merged); 14 is the next free one. The full backend suite has 2,250 tests. With the Haiku change 2,247 passed and three needed updating for it; those three files then passed. The Deno check passes (22 Dec, 10:30).
 
