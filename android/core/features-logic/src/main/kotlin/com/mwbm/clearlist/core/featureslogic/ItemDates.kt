@@ -69,12 +69,16 @@ public data class DateState(
 )
 
 public object ItemDates {
-    internal val ROLES = ItemFacts.DateRole.entries.take(8)
+    /** The roles that can cause a reminder. */
+    public val ROLES: List<ItemFacts.DateRole> = ItemFacts.DateRole.entries.take(8)
 
     /** The last moment counts for these, the first for the others. */
     private val DEADLINES =
         setOf(ItemFacts.DateRole.ENDS, ItemFacts.DateRole.BOOK_BY, ItemFacts.DateRole.CANCEL_BY, ItemFacts.DateRole.EXPIRES)
-    private const val MAX_DAYS_BEFORE = 5
+    public const val MAX_DAYS_BEFORE: Int = 5
+
+    /** An expiry whose first reminder is further off than this has none unless the person asks for it on the item itself. */
+    private const val FAR_EXPIRY = 366 * 86_400L
 
     /** How many turns of a repeating date, the one under way among them, have reminders at once. */
     private const val TURNS = 3
@@ -160,7 +164,10 @@ public object ItemDates {
 
     /**
      * Every reminder that should exist from [now] on, soonest first. Nothing for a [closed] item (ticked or crossed out), nor
-     * for one that is done or cancelled.
+     * for one that is done or cancelled. Starts, ends, deadlines and dates to be somewhere are for doing something about. An
+     * expiry may only be printed there, so the list's settings alone don't make one of an expiry that says no more than its
+     * year, or whose reminder is over a year off ([FAR_EXPIRY]): it gets one when it is nearer. Whether to offer reminders for
+     * an item is the same question: offer them when this has any with the settings on.
      */
     public fun reminders(
         item: String,
@@ -178,6 +185,7 @@ public object ItemDates {
         val rule = Rule(settings, override, zone)
         val wanted = override?.roles ?: settings.roles
         val began = minOf(since, now)
+        val isAsked = override?.on == true || override?.roles != null
         val all = relevant(facts)
         val found = mutableListOf<Pair<ItemReminder, Long>>()
         var soon: Pair<ItemReminder, Long>? = null
@@ -188,6 +196,8 @@ public object ItemDates {
             for ((turn, isFirst) in occurrences(date, now, zone)) {
                 val until = until(turn, all, zone) ?: continue
                 val slots = rule.slots(turn, until) ?: continue
+                val isFar = turn.date.last?.month == null || (slots.times.minOfOrNull { it.at } ?: now) - now > FAR_EXPIRY
+                if (role == ItemFacts.DateRole.EXPIRES && !isAsked && isFar) continue
 
                 fun reminder(
                     kind: String,
@@ -353,7 +363,7 @@ public object ItemDates {
             if (out.size == TURNS) break
             val begins = shifted(whole.start, repeats, turn) ?: break
             val ends = whole.end?.let { shifted(it, repeats, turn) ?: return out }
-            val next = date.copy(date = date.date.copy(start = begins, end = ends))
+            val next = date.copy(date = whole.copy(start = begins, end = ends))
             val until = until(next, emptyList(), zone)
             if (until != null && until > now) out.add(next to (turn == 0 && first.year != null))
         }
@@ -370,10 +380,15 @@ public object ItemDates {
         // From a leap year, so 29 February is found again.
         val year = (CivilDate.text(today).take(4).toInt() - 1) / 4 * 4
         val wraps = last.month!! < first.month!! || (last.month == first.month && last.day!! < first.day!!)
-        return date.copy(
-            start = text(year, first.month, first.day!!, ""),
-            end = date.end?.let { text(if (wraps) year + 1 else year, last.month, last.day!!, "") },
-        )
+        var end: String? = null
+        if (date.end != null || date.endTime != null) {
+            val day = text(if (wraps) year + 1 else year, last.month, last.day!!, "")
+            // "22:00 to 02:00" ends the next morning.
+            val isLate = date.end == null && date.endTime!! <= date.time!!
+            end = (if (isLate) CivilDate.text(CivilDate.day(day)!! + 1) else day) + (date.endTime?.let { "T$it" } ?: "")
+        }
+        val start = text(year, first.month, first.day!!, date.time?.let { "T$it" } ?: "")
+        return date.copy(start = start, end = end, time = null, endTime = null)
     }
 
     /** A written date moved on by [turn] repeats. The 31st of a month stays the last day of a shorter one. */

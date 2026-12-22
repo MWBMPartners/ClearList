@@ -1,9 +1,14 @@
 package com.mwbm.clearlist.feature.itemdetail
 
+import com.mwbm.clearlist.core.data.WhenWhere
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.ListExtras
+import com.mwbm.clearlist.core.data.inbox.InboxMissing
+import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.common.CurrencyFormat
@@ -231,7 +236,7 @@ public class ItemDetailViewModel
         private val store: ListStore,
         private val repository: ListRepository,
         private val engine: SharedListSyncEngine,
-        auth: AuthClient,
+        private val auth: AuthClient,
         settings: AppSettings,
         rememberedEmoji: RememberedEmoji,
         private val customEmoji: CustomEmojiStore,
@@ -243,7 +248,15 @@ public class ItemDetailViewModel
         private val clock: Clock,
         /** The phone's zone: due dates and a plan's days are read in it (the app's clock is UTC, so its zone is never this). */
         private val deviceZone: DeviceZone,
+        private val prefs: PreferenceStore,
+        /** An item's dates and its photo's place (V2 A12). */
+        internal val whenWhere: WhenWhere,
     ) : ViewModel() {
+        private val accountNow: () -> String = { auth.accountScope }
+
+        /** One thing in several lists (V2 A12). */
+        internal val extras: ListExtras = ListExtras(store, repository, prefs, accountNow)
+
         @AssistedFactory
         public interface Factory {
             public fun create(
@@ -386,7 +399,8 @@ public class ItemDetailViewModel
                     linkPicture = linkImage.takeIf { current?.item != null },
                     trip = planTrip.takeIf { current?.item != null },
                     linkPrice = current?.item?.let { linkPriceUi(it, prices) },
-                    detailNames = current?.item?.let { detailNames(current.items, it) }.orEmpty(),
+                    detailNames =
+                        current?.item?.let { detailNames(current.items, it, InboxMissing(prefs, accountNow()).of(it.id)) }.orEmpty(),
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ItemDetailState.LOADING)
 
@@ -728,7 +742,8 @@ public class ItemDetailViewModel
             val (_, item) = editable() ?: return false
             val currency = state.value.currencyCode
             val isPlan = state.value.isPlan
-            if (item.saving(draft, locale, names, currency, isPlan) == null) return false
+            val next = item.saving(draft, locale, names, currency, isPlan) ?: return false
+            detailUndo = item to next
             // Made again from what is stored when it is written, so a change that arrived meanwhile is kept.
             edit { latest -> latest.saving(draft, locale, names, currency, isPlan) ?: latest }
             return true
@@ -740,7 +755,36 @@ public class ItemDetailViewModel
             change: DetailChange,
         ) {
             val (_, item) = editable() ?: return
+            val next = changedFacts(item.factsJson) { it.changed(part, change) } ?: return
+            detailUndo = item to item.copy(factsJson = next.text)
             changeFacts(item) { it.changed(part, change) }
+        }
+
+        /** The place the person chose, written like any other change to the details. */
+        internal fun setFacts(change: (ItemFacts) -> ItemFacts?): Boolean {
+            val (_, item) = editable() ?: return false
+            val next = changedFacts(item.factsJson, change) ?: return false
+            detailUndo = item to item.copy(factsJson = next.text)
+            return changeFacts(item, change)
+        }
+
+        private var detailUndo: Pair<ListItem, ListItem>? = null
+
+        /** Takes back the last change to the details: only what still holds what that change wrote. */
+        internal fun undoDetail() {
+            val (before, after) = detailUndo ?: return
+            detailUndo = null
+            edit { latest ->
+                latest.copy(
+                    // "" says the details were taken away, so sync removes them everywhere.
+                    factsJson = if (latest.factsJson == after.factsJson) before.factsJson ?: "" else latest.factsJson,
+                    estimatedPrice = if (latest.estimatedPrice == after.estimatedPrice) before.estimatedPrice else latest.estimatedPrice,
+                    costMinor = if (latest.costMinor == after.costMinor) before.costMinor else latest.costMinor,
+                    currency = if (latest.currency == after.currency) before.currency else latest.currency,
+                    link = if (latest.link == after.link) before.link else latest.link,
+                    notes = if (latest.notes == after.notes) before.notes else latest.notes,
+                )
+            }
         }
 
         private fun changeFacts(

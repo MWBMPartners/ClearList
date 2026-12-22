@@ -1,0 +1,11 @@
+{
+  "about": "A purpose suggested from what is in a list (ListPurpose.suggestedPurpose; Android ListExtras.suggestedPurpose). `concepts` is each item's own; the words at least two items share, most shared first, then by their bytes, at most three.",
+  "cases": [
+    { "name": "nothing shared", "concepts": [["ferry"], ["kiln"]], "expected": null },
+    { "name": "an empty list", "concepts": [], "expected": null },
+    { "name": "one item saying a word twice is one item", "concepts": [["kiln", "kiln"], ["ferry"]], "expected": null },
+    { "name": "most shared first", "concepts": [["glaze", "pottery"], ["pottery"], ["glaze", "pottery"]], "expected": "pottery, glaze" },
+    { "name": "compared without case", "concepts": [["Orchid"], ["orchid"]], "expected": "orchid" },
+    { "name": "at most three, ties in order", "concepts": [["delta", "bravo", "alpha", "charlie"], ["charlie", "alpha", "bravo", "delta"]], "expected": "alpha, bravo, charlie" }
+  ]
+}

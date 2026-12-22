@@ -53,6 +53,7 @@ import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -113,6 +114,8 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.mwbm.clearlist.core.data.detailBuiltIns
+import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -186,6 +189,7 @@ internal class ItemDetailActions(
     /** The detail editor's Save (V2 A12), with the app's names for the places it already has. */
     val saveDetail: (DetailDraft, Locale, BuiltInNames) -> Boolean = { _, _, _ -> false },
     val changeDetail: (String, DetailChange) -> Unit = { _, _ -> },
+    val undoDetail: () -> Unit = {},
 )
 
 /**
@@ -244,6 +248,7 @@ public fun ItemDetailSheet(
                 dismissed = viewModel::dismissed,
                 saveDetail = viewModel::saveDetail,
                 changeDetail = viewModel::changeDetail,
+                undoDetail = viewModel::undoDetail,
                 plan =
                     PlanActions(
                         setDay = viewModel::setPlanDay,
@@ -258,15 +263,20 @@ public fun ItemDetailSheet(
                     ),
             )
         }
-    if (state.loaded) {
-        ItemDetailSheet(
-            state,
-            actions,
-            onDismiss,
-            startsRenaming = startsRenaming,
-            onDeleteWithUndo = deleteWithUndo?.let { delete -> { item -> delete(item) } },
-            planPlacePicker = { query, onBack -> planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack) },
-        )
+    val places = viewModel.extras.takeIf { LocalSmartCapture.current != null }
+    val whenWhere = viewModel.whenWhere.takeIf { LocalSmartCapture.current != null }
+    val page = remember(whenWhere) { whenWhere?.let { ItemWhenWherePage(it, viewModel::setFacts) } }
+    CompositionLocalProvider(LocalItemPlaces provides places, LocalItemWhenWhere provides page) {
+        if (state.loaded) {
+            ItemDetailSheet(
+                state,
+                actions,
+                onDismiss,
+                startsRenaming = startsRenaming,
+                onDeleteWithUndo = deleteWithUndo?.let { delete -> { item -> delete(item) } },
+                planPlacePicker = { query, onBack -> planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack) },
+            )
+        }
     }
 }
 
@@ -445,7 +455,12 @@ private fun ItemDetailContent(
                 save = { actions.saveDetail(it, locale, names) },
                 change = actions.changeDetail,
                 builtIn = item.detailBuiltIns(names, state.currencyCode, state.isPlan),
+                undo = actions.undoDetail,
             )
+            val list = state.list
+            LocalItemWhenWhere.current?.let { ItemWhenWhereSection(it, item, list, readOnly, accent) }
+            val places = LocalItemPlaces.current
+            if (places != null && list != null) ItemPlacesSection(list, item, places, readOnly)
             if (!readOnly) SmartCapture(CaptureOrigin.of(item), Modifier.fillMaxWidth(), titled = true)
         }
         NotesSection(item.notes, readOnly, actions.setNotes)

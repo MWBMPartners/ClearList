@@ -108,6 +108,11 @@ struct ListDetailView: View {
     // ── Cooperative sharing (Supabase) ────────────────────────────────
     @ObservedObject private var syncEngine = SharedListSyncEngine.shared
     @State private var showShareListSheet = false
+    /// ClearList V2 (A12): what the list is for, "Kept for later", and where else each item is.
+    @State private var showPurpose = false
+    @State private var kept = KeptForLaterModel()
+    @State private var placeLines: [UUID: String] = [:]
+    @State private var stillIn: String?
     @State private var showActivityFeed = false
 
     /// Members of this shared list mapped into the avatar UI model.
@@ -129,10 +134,14 @@ struct ListDetailView: View {
     private var ruleActor: ItemActor { syncEngine.itemActor(for: list) }
     /// Press and hold ▸ Delete, swipe, clear: what the rules let this person remove.
     private func canDelete(_ item: ListItem) -> Bool { !isReadOnlyShare && ItemRules.canRemove(ruleActor, list.rules, item.ruleFacts) }
+    private func joinedDetailLine(_ item: ListItem) -> String? {
+        let line = [ListDetails.rowLine(item, detailChoice.rows), placeLines[item.id]].compactMap { $0 }.joined(separator: " · ")
+        return line.isEmpty ? nil : line
+    }
+
     /// The kept list is private and is never offered for sharing (V2 A12).
     private var canBeShared: Bool {
-        !list.isTemplate
-            && !(V2Flags.shell() && InboxKeptList.isKept(list, account: SupabaseManager.shared.currentUserId ?? ""))
+        !list.isTemplate && !InboxKeptList.isKeptPrivate(list)
     }
     private var canClearTicked: Bool { !isReadOnlyShare && !list.isTemplate && ItemRules.canClearTicked(ruleActor, list.rules) }
     private var canAddItems: Bool { !list.isSharedRemotely || ItemRules.canAdd(ruleActor, list.rules) }
@@ -147,7 +156,7 @@ struct ListDetailView: View {
         detailItem != nil || combinedSession != nil || templateStart != nil || linkTarget != nil || [
             showQuickAddMore, showShoppingMode, showCombineSheet, showShareOut, showClearAssignments, itemForNewPerson != nil,
             showEventSheet, weatherDay != nil,
-            showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
+            showShareListSheet, showPurpose, kept.sharing != nil, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
             showMicPermissionAlert, showBudgetEdit, showRename, showLookSheet,
             showBillScanner, showBills, openBill != nil, showExpense, showBalances, showInsights,
@@ -635,6 +644,10 @@ struct ListDetailView: View {
         .fullScreenCover(item: $combinedSession) { session in
             CombinedShoppingModeView(session: session)
         }
+        .sheet(isPresented: $showPurpose) { ListPurposeSheet(list: list) }
+        .modifier(KeptForLaterPresentations(model: kept))
+        .task(id: list.items.count) { loadPlaces() }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in loadPlaces() }
         .sheet(isPresented: $showShareListSheet) {
             ShareEntrySheet(list: list, onLeave: { dismiss() })
         }
@@ -987,6 +1000,7 @@ struct ListDetailView: View {
             return items.isEmpty ? nil : (category: group.category, items: items)
         }
         let collected = ListDetails.filtered(checkedItems(filter), narrowed)
+        if V2Flags.shell() && InboxKeptList.isKeptPrivate(list) { KeptForLaterSection(list: list, model: kept) }
         if narrowed != nil {
             Button { detailFilter = nil } label: {
                 Label("Some items are hidden. Show All", systemImage: "line.3.horizontal.decrease.circle")
@@ -1114,7 +1128,9 @@ struct ListDetailView: View {
                 isShared: list.isSharedRemotely,
                 isNewFromCollaborator: syncEngine.recentlyChangedItemIDs.contains(item.id),
                 assignee: assignee,
-                detailLine: V2Flags.shell() ? ListDetails.rowLine(item, detailChoice.rows) : nil,
+                detailLine: V2Flags.shell()
+                    ? joinedDetailLine(item)
+                    : nil,
                 assignControl: {
                     if roster.showsControls && !item.isChecked && !item.isCrossedOut {
                         Menu {
@@ -1214,6 +1230,15 @@ struct ListDetailView: View {
                 }
             }
         }
+        // "Kept for later": one tap takes it out.
+        if V2Flags.shell() && InboxKeptList.isKeptPrivate(list) && !item.isChecked {
+            KeptMoveBar(item: item, model: kept)
+        }
+    }
+
+    private func loadPlaces() {
+        guard V2Flags.shell(), ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        placeLines = ItemPlaces.lines(for: list.items, in: modelContext)
     }
 
     // MARK: Toolbar
@@ -1387,6 +1412,13 @@ struct ListDetailView: View {
                         Label("Reorder Items", systemImage: "arrow.up.arrow.down.circle")
                     }
                 }
+            }
+
+            if V2Flags.shell() && ListPurposeSheet.offered(list) {
+                Button { showPurpose = true } label: {
+                    Label("What This List Is For", systemImage: "text.badge.checkmark")   // OWNER REVIEW
+                }
+                .accessibilityIdentifier("list-purpose")
             }
 
             if V2Flags.shell() && ask.available {
@@ -1710,6 +1742,7 @@ struct ListDetailView: View {
         pendingClear = []
         guard !items.isEmpty else { return }
         var sent = 0
+        ItemPlaces.handOver(items.filter { ListViewSafety.isAvailable($0, in: modelContext) }, in: modelContext)
         for item in items where ListViewSafety.isAvailable(item, in: modelContext) {
             syncEngine.itemWillBeDeleted(item, from: list, logsFeed: false)
             modelContext.delete(item)
@@ -1894,7 +1927,7 @@ struct ListDetailView: View {
         // Undo toast (never reads a pending item a remote change has deleted
         // before the didSave handler clears it)
         if showUndoToast, let item = ListViewSafety.available(pendingDelete, in: modelContext) {
-            ToastBar(message: Self.deletedMessage(item.name), action: undoDelete)
+            ToastBar(message: [Self.deletedMessage(item.name), stillIn].compactMap { $0 }.joined(separator: ". "), action: undoDelete)
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -2401,7 +2434,9 @@ struct ListDetailView: View {
         #if canImport(UIKit)
         HapticFeedback.notification(.warning)
         #endif
-        let message = Self.deletedMessage(item.name)
+        // Removed here only: say where else it still is.
+        stillIn = V2Flags.shell() ? ItemPlaces.stillIn(item, in: modelContext) : nil
+        let message = [Self.deletedMessage(item.name), stillIn].compactMap { $0 }.joined(separator: ". ")
         withAnimation {
             list.removeItem(item)      // orphans the item (not yet deleted from context)
         }
@@ -2432,6 +2467,7 @@ struct ListDetailView: View {
 
     private func commitPendingDelete() {
         guard let item = pendingDelete else { return }
+        if ListViewSafety.isAvailable(item, in: modelContext) { ItemPlaces.handOver([item], in: modelContext) }
         ListViewSafety.commitPendingDelete(item, from: list, in: modelContext) { item, list in
             syncEngine.itemWillBeDeleted(item, from: list)   // item.list was nilled by removeItem
         }

@@ -1,88 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The words an item's details are shown with (A12), on its page and in the inbox. The iPhone file is being written: ViewsItemDetailsSection.swift. OWNER REVIEW. -->
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- The words an item's details are shown with (A12), on its page and in the inbox. The iPhone's words where it has them. OWNER REVIEW. -->
+    <!-- Android only: the iPhone shows no mark for a value read by AI. OWNER REVIEW. -->
     <string name="details_mark_read">Read by AI</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:102 -->
     <string name="details_mark_seen">Seen in the picture</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:103 -->
     <string name="details_mark_guess">A guess</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- Android only: the iPhone names only a code's link (ViewsItemDetails.swift:154). OWNER REVIEW. -->
     <string name="details_mark_code">From a code</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- ViewsInboxItemReview.swift:112 -->
     <string name="details_type">What it is</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- ViewsInboxItemReview.swift:113 -->
     <string name="details_summary">Summary</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- ViewsItemDetails.swift:127 -->
     <string name="details_status">Status</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- ViewsInboxItemReview.swift:111 -->
     <string name="details_link">Link</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- ViewsInboxItemReview.swift:110 -->
     <string name="details_place">Place</string>
-    <!-- ViewsItemDetailsSection.swift -->
-    <string name="details_place_taken">Where the photo was taken</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- ViewsItemDetails.swift:147 -->
+    <string name="details_place_taken">Photo taken at</string>
+    <!-- UtilitiesItemDetailText.swift:91 -->
     <string name="details_status_saved">Saved</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:92 -->
     <string name="details_status_todo">To do</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:93 -->
     <string name="details_status_confirmed">Confirmed</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:94 -->
     <string name="details_status_done">Done</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:95 -->
     <string name="details_status_cancelled">Cancelled</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- ViewsItemDetails.swift:409 -->
     <string name="details_role_date">Date</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:75 -->
     <string name="details_role_starts">Starts</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:76 -->
     <string name="details_role_ends">Ends</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:77 -->
     <string name="details_role_book_by">Book by</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:78 -->
     <string name="details_role_cancel_by">Cancel by</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:79 -->
     <string name="details_role_expires">Expires</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:80 -->
     <string name="details_role_delivery">Delivery</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:81 -->
     <string name="details_role_renews">Renews</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:82 -->
     <string name="details_role_service_due">Service due</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:83 -->
     <string name="details_role_issued">Issued</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:84 -->
     <string name="details_role_made">Made</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- Android only: the iPhone's role picker leaves the past out. OWNER REVIEW. -->
     <string name="details_role_past">In the past</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:63 -->
     <string name="details_today">Today</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:64 -->
     <string name="details_tomorrow">Tomorrow</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:65 -->
     <string name="details_yesterday">Yesterday</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- ViewsItemDetails.swift:381 -->
     <string name="details_yes">Yes</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:129 -->
     <string name="details_no">No</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- Android only: the iPhone builds a rate in Swift. OWNER REVIEW. -->
     <string name="details_per">%1$s per %2$s</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- Android only: the iPhone builds a range in Swift. OWNER REVIEW. -->
     <string name="details_range">%1$s to %2$s</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:68 -->
     <plurals name="details_in_days">
         <item quantity="one">In %1$d day</item>
         <item quantity="other">In %1$d days</item>
     </plurals>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- UtilitiesItemDetailText.swift:69 -->
     <plurals name="details_days_ago">
         <item quantity="one">%1$d day ago</item>
         <item quantity="other">%1$d days ago</item>
     </plurals>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- Android only: the label of the look in Android's list of found details. OWNER REVIEW. -->
     <string name="details_look">Looks like</string>
-    <!-- ViewsItemDetailsSection.swift -->
+    <!-- Android only: the label of the related words in Android's list of found details. OWNER REVIEW. -->
     <string name="details_concepts">Related words</string>
-    <!-- ViewsItemDetailsSection.swift -->
-    <string name="details_newer_version">Details from a newer version</string>
+    <!-- ViewsItemDetails.swift:42 -->
+    <string name="details_newer_version">Details from a newer version of ClearList. Update to see them.</string>
 </resources>

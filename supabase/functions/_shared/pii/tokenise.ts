@@ -29,6 +29,8 @@ export class PiiMap {
   get size(): number { return this.#entries.size; }
   /** @internal tokenise and `_shared/ai` only. */
   set(placeholder: string, value: string): void { this.#entries.set(placeholder, value); }
+  /** Whether `is` says yes to a label and the value it hides ("NAME", "Ana"). Only the yes or no comes out. */
+  some(is: (label: string, value: string) => boolean): boolean { return [...this.#entries].some(([p, value]) => is(/[A-Z]+/.exec(p)?.[0] ?? "", value)); }
   toJSON(): string { return REDACTED; }
   toString(): string { return REDACTED; }
   [Symbol.for("nodejs.util.inspect.custom")](): string { return REDACTED; }

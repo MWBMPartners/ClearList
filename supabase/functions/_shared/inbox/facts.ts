@@ -10,10 +10,16 @@ export const REPEAT_UNITS = ["day", "week", "month", "year"] as const;
 
 /** How a value is known. The server only ever says the first two or `guessed`; `checked` and `you` are the app's. */
 export type Basis = "printed" | "seen" | "checked" | "guessed" | "you";
-export type When = { start: string; end?: string; exact: (typeof EXACT)[number]; zone?: string; repeats?: { every: number; unit: (typeof REPEAT_UNITS)[number] } };
+/** `time` and `endTime` ("HH:MM") are only for a date with no year, whose `start` has no room for them. */
+export type When = {
+  start: string; end?: string; exact: (typeof EXACT)[number]; time?: string; endTime?: string; zone?: string; repeats?: { every: number; unit: (typeof REPEAT_UNITS)[number] };
+  /** What the same printed words can also mean ("03/04/2027"). There only on a guess, for the person to choose between the two. */
+  or?: { start: string; end?: string };
+};
 type Known = { id: string; basis: Basis; said?: string };
 export type FactField = Known & { label: string } & (
-  | { kind: "text" | "choice" | "place"; text: string } | { kind: "number"; number: string; unit?: string }
+  /** `amount`: the text is an amount as printed, and nothing says which country's money it is. */
+  | { kind: "text"; text: string; amount?: string } | { kind: "choice" | "place"; text: string } | { kind: "number"; number: string; unit?: string }
   | { kind: "money"; minor: number; currency: string; per?: string } | { kind: "flag"; flag: boolean }
   | ({ kind: "date" } & When) | { kind: "link"; url: string });
 export type FactDate = Known & { role: (typeof DATE_ROLES)[number] } & When;
@@ -41,8 +47,8 @@ const detailKey = (part: (typeof LISTS)[number], e: Entry): string | null => {
   if (part === "links") return String(e.url);
   return e.role === "unknown" ? null : String(e.role);
 };
-/** The value itself: neither how it is known nor how it was said, and whatever order its keys come in (the database keeps its own). */
-const valueOf = ({ id: _id, basis: _basis, said: _said, from: _from, label: _label, ...value }: Entry) =>
+/** The value itself: neither how it is known, what else it could be nor how it was said, and whatever order its keys come in (the database keeps its own). */
+const valueOf = ({ id: _id, basis: _basis, said: _said, from: _from, label: _label, or: _or, ...value }: Entry) =>
   JSON.stringify(value, (_key, v) => typeof v === "string" ? norm(v)
     : v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
 

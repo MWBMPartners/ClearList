@@ -119,6 +119,10 @@ public class InboxAppCapture(
     private val origin: InboxEnvelope.Origin? = null,
     /** V2: codes in a photo are read on the device. */
     private val readCodes: Boolean = false,
+    /** Chosen beforehand when something is kept beside the capture (where its photo was taken). */
+    private val captureId: UUID? = null,
+    /** The words read from each file, for what is kept beside the capture. */
+    private val onRead: ((String) -> Unit)? = null,
 ) {
     /** Saves [items] one at a time, all in one capture. Stops early when cancelled (the rest count as skipped). */
     public suspend fun save(items: List<InboxAppFile>): InboxAppResult {
@@ -157,6 +161,8 @@ public class InboxAppCapture(
                 sidecars = sidecars,
                 origin = origin,
                 readCodes = readCodes,
+                captureId = captureId ?: UUID.randomUUID(),
+                onRead = onRead,
             ).capture(inputs)
         return InboxAppResult(
             report.copy(

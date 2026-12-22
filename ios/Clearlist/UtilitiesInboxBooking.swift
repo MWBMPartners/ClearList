@@ -64,15 +64,22 @@ nonisolated enum InboxBooking {
     }
 
     /// The pairs that are one booking: each plan is at most one of the message's, and each of the message's at most one
-    /// plan. A shared reference alone matches every leg to every other, so the surer and closer pairs are taken first.
+    /// plan. A shared reference alone matches every leg to every other, so the surer pairs are taken first: one that
+    /// names the plan (its title or number), then one that brings no number the plan doesn't show, then one with more
+    /// than the reference agreeing, then the closer.
     private static func matches(_ pairs: [Pair]) -> [(index: Int, result: BookingChangeResult)] {
-        let found = pairs.enumerated().map { (index: $0.offset, result: BookingPlan.compare($0.element.input).result) }
-            .filter { $0.result.verdict != "unrelated" }
-            .sorted { a, b in
-                let x = (a.result.reasons.first == "uncorroborated" ? 1 : 0, a.result.changes.count, a.index)
-                let y = (b.result.reasons.first == "uncorroborated" ? 1 : 0, b.result.changes.count, b.index)
-                return x < y
-            }
+        let found = pairs.enumerated().compactMap { index, pair -> (rank: [Int], index: Int, result: BookingChangeResult)? in
+            let comparison = BookingPlan.compare(pair.input)
+            let result = comparison.result
+            guard result.verdict != "unrelated" else { return nil }
+            let captured = pair.input.captured
+            let number = BookingPlan.facts(pair.input).number
+            let title = BookingChange.key(captured.title)
+            let named = title != nil && title == BookingChange.key(pair.input.plan.name)
+                || number != nil && BookingChange.key(number) == BookingChange.key(captured.number)
+            return ([named ? 0 : 1, comparison.unplacedNumber == nil ? 0 : 1, result.reasons.first == "uncorroborated" ? 1 : 0,
+                     result.changes.count, index], index, result)
+        }.sorted { $0.rank.lexicographicallyPrecedes($1.rank) }
         var plans: Set<String> = [], messages: Set<String> = []
         return found.filter { match in
             let pair = pairs[match.index]
@@ -80,7 +87,7 @@ nonisolated enum InboxBooking {
             plans.insert(pair.plan)
             if let message = pair.message { messages.insert(message) }
             return true
-        }.sorted { $0.index < $1.index }
+        }.map { ($0.index, $0.result) }.sorted { $0.0 < $1.0 }
     }
 
     /// `adds` for `trip.add_plans`, with `messages` the ids of the plans it would add. `answers`: true for a part accepted.

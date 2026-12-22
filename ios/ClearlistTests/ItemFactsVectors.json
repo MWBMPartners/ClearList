@@ -4675,6 +4675,613 @@
      "status": null
     }
    }
+  },
+  {
+   "name": "a time beside a date with no year",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "printed",
+       "start": "--09-18",
+       "exact": "dayNoYear",
+       "time": "07:45",
+       "said": "18 Sept, 7.45"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "facts": {
+     "dates": [
+      {
+       "start": "--09-18",
+       "exact": "dayNoYear",
+       "time": "07:45"
+      }
+     ]
+    },
+    "dates": [
+     {
+      "when": {
+       "start": {
+        "year": null,
+        "month": 9,
+        "day": 18,
+        "minute": 465,
+        "exact": "dayNoYear"
+       },
+       "end": null
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "from one time to another on a day with no year",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "printed",
+       "start": "--09-18",
+       "time": "13:00",
+       "endTime": "15:30"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "dates": [
+     {
+      "when": {
+       "start": {
+        "minute": 780
+       },
+       "end": {
+        "month": 9,
+        "day": 18,
+        "minute": 930
+       },
+       "differs": "minute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "days with no year, and only the first has a time",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "printed",
+       "start": "--09-18",
+       "end": "--09-21",
+       "time": "13:00"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "dates": [
+     {
+      "when": {
+       "start": {
+        "day": 18,
+        "minute": 780
+       },
+       "end": {
+        "day": 21,
+        "minute": null
+       },
+       "differs": "day"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "a time beside a whole date is not read, and not lost",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "printed",
+       "start": "2027-09-18",
+       "time": "13:00"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "facts": {
+     "dates": [
+      {
+       "start": "2027-09-18",
+       "time": "13:00"
+      }
+     ]
+    },
+    "dates": [
+     {
+      "when": {
+       "start": {
+        "minute": null,
+        "exact": "day"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "nor one that isn't a time, nor an end with no start",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "printed",
+       "start": "--09-18",
+       "time": "1pm"
+      },
+      {
+       "id": "d2",
+       "role": "starts",
+       "basis": "printed",
+       "start": "--09-19",
+       "endTime": "13:00"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "facts": {
+     "dates": [
+      {
+       "start": "--09-18",
+       "time": "1pm"
+      },
+      {
+       "start": "--09-19",
+       "endTime": "13:00"
+      }
+     ]
+    },
+    "dates": [
+     {
+      "when": {
+       "start": {
+        "minute": null
+       }
+      }
+     },
+     {
+      "when": {
+       "start": {
+        "minute": null
+       },
+       "end": null
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "the person adds the time, then the year",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "printed",
+       "start": "--09-18",
+       "said": "18/9"
+      }
+     ]
+    },
+    "you": [
+     {
+      "op": "date",
+      "id": "d1",
+      "role": "starts",
+      "when": {
+       "start": "--09-18",
+       "time": "13:00"
+      }
+     },
+     {
+      "op": "date",
+      "id": "d1",
+      "role": "starts",
+      "when": {
+       "start": "2027-09-18T13:00"
+      }
+     }
+    ]
+   },
+   "expected": {
+    "refused": null,
+    "facts": {
+     "dates": [
+      {
+       "start": "2027-09-18T13:00",
+       "exact": "minute",
+       "time": null,
+       "basis": "you"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "a time the person can't have meant is refused",
+   "input": {
+    "facts": {
+     "v": 1
+    },
+    "you": [
+     {
+      "op": "date",
+      "role": "starts",
+      "when": {
+       "start": "2027-09-18",
+       "time": "13:00"
+      }
+     },
+     {
+      "op": "date",
+      "role": "starts",
+      "when": {
+       "start": "--09-18",
+       "time": "25:00"
+      }
+     }
+    ]
+   },
+   "expected": {
+    "refused": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "name": "a new reading knows the time",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "printed",
+       "start": "--09-18"
+      }
+     ]
+    },
+    "merge": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "printed",
+       "start": "--09-18",
+       "time": "13:00"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "changes": [
+     {
+      "part": "dates:d1",
+      "what": "replaced",
+      "from": "dates:d1"
+     }
+    ],
+    "facts": {
+     "dates": [
+      {
+       "time": "13:00"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "a time is part of what is shared",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "printed",
+       "start": "--09-18",
+       "time": "13:00",
+       "said": "18/9 1pm"
+      }
+     ]
+    },
+    "keep": [
+     "dates:d1"
+    ]
+   },
+   "expected": {
+    "shared": {
+     "dates": [
+      {
+       "start": "--09-18",
+       "time": "13:00",
+       "said": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "words that can mean two days: a guess, and both to choose from",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "basis": "guessed",
+       "start": "2027-08-07",
+       "said": "07/08/2027",
+       "or": {
+        "start": "2027-07-08"
+       }
+      }
+     ]
+    }
+   },
+   "expected": {
+    "dates": [
+     {
+      "when": {
+       "start": {
+        "month": 8,
+        "day": 7
+       }
+      },
+      "other": {
+       "start": {
+        "year": 2027,
+        "month": 7,
+        "day": 8
+       },
+       "end": null
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "two ranges to choose from, with their times",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "guessed",
+       "start": "--08-07",
+       "end": "--09-07",
+       "time": "10:00",
+       "endTime": "11:00",
+       "or": {
+        "start": "--07-08",
+        "end": "--07-09"
+       }
+      }
+     ]
+    }
+   },
+   "expected": {
+    "dates": [
+     {
+      "other": {
+       "start": {
+        "month": 7,
+        "day": 8,
+        "minute": 600
+       },
+       "end": {
+        "month": 7,
+        "day": 9,
+        "minute": 660
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "once the person has said which, there is nothing left to ask",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "guessed",
+       "start": "2027-08-07",
+       "or": {
+        "start": "2027-07-08"
+       }
+      }
+     ]
+    },
+    "you": [
+     {
+      "op": "confirm",
+      "text": "dates:d1"
+     }
+    ]
+   },
+   "expected": {
+    "dates": [
+     {
+      "other": null
+     }
+    ],
+    "facts": {
+     "dates": [
+      {
+       "start": "2027-08-07",
+       "basis": "you"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "another reading that isn't a date, or is the same one, is none",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "guessed",
+       "start": "2027-08-07",
+       "or": {
+        "start": "2027-13-08"
+       }
+      },
+      {
+       "id": "d2",
+       "role": "starts",
+       "basis": "guessed",
+       "start": "2027-08-08",
+       "or": {
+        "start": "2027-08-08"
+       }
+      },
+      {
+       "id": "d3",
+       "role": "starts",
+       "basis": "guessed",
+       "start": "2027-08-08",
+       "or": "soon"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "dates": [
+     {
+      "other": null
+     },
+     {
+      "other": null
+     },
+     {
+      "other": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "a field's date can be two as well",
+   "input": {
+    "facts": {
+     "v": 1,
+     "fields": [
+      {
+       "id": "f1",
+       "label": "Bottled",
+       "kind": "date",
+       "start": "2024-02-01",
+       "basis": "guessed",
+       "or": {
+        "start": "2024-01-02"
+       }
+      }
+     ]
+    }
+   },
+   "expected": {
+    "others": [
+     {
+      "start": {
+       "year": 2024,
+       "month": 1,
+       "day": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "an amount in nobody knows whose money is shown as printed, and can be put right",
+   "input": {
+    "facts": {
+     "v": 1,
+     "fields": [
+      {
+       "id": "f1",
+       "label": "Fee",
+       "kind": "text",
+       "text": "$8.40",
+       "amount": "8.40",
+       "basis": "printed",
+       "said": "Fee $8.40"
+      }
+     ]
+    },
+    "you": [
+     {
+      "op": "field",
+      "id": "f1",
+      "label": "Fee",
+      "value": {
+       "kind": "money",
+       "minor": 840,
+       "currency": "NZD"
+      }
+     }
+    ]
+   },
+   "expected": {
+    "facts": {
+     "fields": [
+      {
+       "kind": "money",
+       "minor": 840,
+       "currency": "NZD",
+       "text": null,
+       "said": "Fee $8.40"
+      }
+     ]
+    }
+   }
   }
  ]
 }

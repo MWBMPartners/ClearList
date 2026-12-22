@@ -76,6 +76,7 @@ public class InboxShareCapture(
     private val origin: InboxEnvelope.Origin? = null,
     /** V2: QR and bar codes are read from a photo, on the device, and go with its text. */
     private val readCodes: Boolean = false,
+    private val onRead: ((String) -> Unit)? = null,
 ) {
     private enum class Outcome { SAVED, DUPLICATE, UNSUPPORTED, TOO_LARGE, TIMED_OUT, FAILED }
 
@@ -187,6 +188,7 @@ public class InboxShareCapture(
                 InboxSidecar()
             } else {
                 val read = reader.read(file, mime, budget)
+                read.text?.let { onRead?.invoke(it) }
                 if (!readCodes || !mime.startsWith("image/")) read else read.copy(text = withCodes(reader.codes(file), read.text))
             }
         }

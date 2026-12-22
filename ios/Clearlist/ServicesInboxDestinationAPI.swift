@@ -166,5 +166,6 @@ nonisolated struct InboxLearningStore: @unchecked Sendable {
     static func removeAll(scope: String, defaults: UserDefaults) {
         defaults.removeObject(forKey: "clearlist.inbox.learning.\(scope)")
         defaults.removeObject(forKey: "clearlist.inbox.learnedCard.\(scope)")
+        FilingMemoryStore.removeAll(scope: scope, defaults: defaults)
     }
 }

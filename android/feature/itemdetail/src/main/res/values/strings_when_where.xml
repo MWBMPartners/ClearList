@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- An item's photo place (V2 A12, UNI-05). The iPhone's words. OWNER REVIEW. -->
+    <!-- ViewsWhenWhere.swift:42 -->
+    <string name="place_find">Find the Place…</string>
+    <!-- ViewsItemDetails.swift:152 -->
+    <string name="place_within">Within about %1$s m</string>
+    <!-- ViewsItemDetails.swift:153 -->
+    <string name="place_taken_note">Where the photo was taken, not necessarily where this is</string>
+    <!-- ViewsWhenWhere.swift:42 -->
+    <string name="place_title">Find the Place</string>
+    <!-- ViewsWhenWhere.swift:404 -->
+    <string name="place_near">Near where the photo was taken: “%1$s”</string>
+    <!-- ViewsWhenWhere.swift:378 -->
+    <string name="place_none">No places found near where the photo was taken.</string>
+    <!-- ViewsWhenWhere.swift:389 -->
+    <string name="place_matches">Its name matches the photo, close to where you took it</string>
+    <!-- ViewsWhenWhere.swift:407 -->
+    <string name="place_everyone_sees">Everyone on this list will see the place you choose.</string>
+    <!-- ViewsWhenWhere.swift:408 -->
+    <string name="place_nothing_until">Nothing is added until you choose.</string>
+    <!-- ViewsWhenWhere.swift:411 -->
+    <string name="place_other">Search for Another Name</string>
+    <!-- ViewsWhenWhere.swift:428 -->
+    <string name="place_share_question">Share this place with everyone on the list?</string>
+    <!-- ViewsWhenWhere.swift:430 -->
+    <string name="place_share">Share Place</string>
+    <!-- Android only: the button that searches the typed name. OWNER REVIEW. -->
+    <string name="place_search">Search</string>
+    <!-- ViewsWhenWhere.swift:61 -->
+    <string name="reminder_expired">Expired. It stays on your list.</string>
+    <!-- ViewsWhenWhere.swift:62 -->
+    <string name="reminder_passed">Passed. It stays on your list.</string>
+    <!-- ViewsWhenWhere.swift:70 -->
+    <string name="reminder_next">Next reminder: %1$s</string>
+    <!-- ViewsWhenWhere.swift:71 -->
+    <string name="reminder_none">No reminder still to come.</string>
+    <!-- ViewsWhenWhere.swift:72 -->
+    <string name="reminder_change">Change Reminder…</string>
+    <!-- ViewsWhenWhere.swift:84 -->
+    <string name="reminder_choose">Choose When…</string>
+    <!-- ViewsWhenWhere.swift:87 -->
+    <string name="reminder_as_list">Use the List\'s Setting</string>
+    <!-- ViewsWhenWhere.swift:93 -->
+    <string name="reminder_off">Notifications are off for ClearList, so this won\'t arrive.</string>
+    <!-- ViewsWhenWhere.swift:94 -->
+    <string name="reminder_open_settings">Open Settings</string>
+    <!-- ViewsWhenWhere.swift:111 -->
+    <string name="reminder_offer_several">Remind Me Before These Dates</string>
+    <!-- ViewsWhenWhere.swift:113 -->
+    <string name="reminder_offer_on_day">Remind Me on the Day</string>
+    <!-- ViewsWhenWhere.swift:114 -->
+    <string name="reminder_offer_one">Remind Me 1 Day Before</string>
+    <!-- ViewsWhenWhere.swift:111 -->
+    <string name="reminder_offer_days" tools:ignore="PluralsCandidate">Remind Me %1$d Days Before</string>
+</resources>

@@ -25,8 +25,9 @@ export type Span = { start: number; end: number; kind: PiiKind; value: string };
  *  not a date, a time, a price, a flight or train number or a venue's room or gate is a placeholder too (R-03).
  *  `wide`: also reads digits of any script, percent and HTML escapes, and card, phone and IBAN groups split by other
  *  marks (`widen`). Only the AI boundary's strict purposes set it (`_shared/ai`): without it nothing here differs, so
- *  what the inbox, the receipt scans and trip AI send doesn't move. */
-export type PiiContext = { knownNames?: readonly string[]; strict?: boolean; wide?: boolean };
+ *  what the inbox, the receipt scans and trip AI send doesn't move. `codes`: also reads a long number or code by its shape
+ *  alone, whatever its label says and in whatever language (`codes` below). Only the inbox's general reading sets it. */
+export type PiiContext = { knownNames?: readonly string[]; strict?: boolean; wide?: boolean; codes?: boolean };
 
 type Found = { start: number; end: number; kind: PiiKind | "keep"; priority: number };
 
@@ -159,7 +160,7 @@ function normalise(text: string): { text: string; start: Int32Array; end: Int32A
 const ESCAPE = /%(?:25){0,3}([2-7][0-9a-f])|&(?:#0{0,5}(\d{2,3})|#x0{0,5}([2-7][0-9a-f])|(commat));/iy;
 const DECIMAL = /\p{Nd}/u, IGNORABLE = /\p{Default_Ignorable_Code_Point}/u, MARK = /\p{M}/u, DASH = /[\p{Pd}\u2212]/u;
 /** The value of a decimal digit of any script: Unicode keeps each script's ten together, in order from 0. */
-function digitOf(code: number): string {
+export function digitOf(code: number): string {
   let n = 0;
   while (DECIMAL.test(String.fromCodePoint(code - n - 1))) n++;
   return String(n % 10);
@@ -486,6 +487,29 @@ function numbers(c: Ctx, groups: Group[]) {
   for (const run of runs(c, groups, (s) => NUMBER_SEP.test(s))) {
     const total = run.reduce((n, g) => n + g.digits.length, 0);
     if (total >= 10) push(c, run[0].start, run[run.length - 1].end, "number", 40);
+  }
+}
+
+// `codes`: the number of a card, a member, a policy or an account that no label here knows: seven digits or more, or six with
+// letters, in groups or in one, with no more than a short prefix. Nothing says whose it is, so it is a `number`: the model never
+// sees it, and what it answers gets it back. So an order number read this way is lost to nobody, and a seat, a flight, a
+// price or a short booking reference isn't read at all.
+const CODE = /(?<![\p{L}\p{N}._/@+-])(?:\p{Lu}{1,4} |\p{L}{1,4}-?)?\p{Nd}[\p{Nd}\p{Lu}]{0,30}(?:[ -][\p{Nd}\p{Lu}]{1,12}){0,7}(?![\p{L}\p{N}])/gu;
+const COMPACT_DATE = /^(?:(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?:(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])|(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?:19|20)\d{2})/;
+const CLOCK = /^(?:[01]\d|2[0-4])[0-5]\d$/, YEAR = /^(?:19|20)\d{2}$/;
+function codes(c: Ctx) {
+  for (const m of matches(CODE, c.text)) {
+    // A word after it ("4471 902 A") is no part of it unless digits follow.
+    const value = m[0].replace(/(?:[ -]\p{Lu}{3,})+$/u, ""), end = m.index + value.length;
+    const groups = value.replace(/\p{Nd}/gu, (d) => digitOf(d.codePointAt(0)!)).split(/[ -]/), digits = groups.join("").replace(/\D/g, "");
+    if (digits.length < (/\p{L}/u.test(value) ? 6 : 7) || isProtected(c, m.index, end) || !groups.some((g) => g.replace(/\D/g, "").length >= 3)) continue;
+    // Dates, years and opening hours written with no marks of their own.
+    if (COMPACT_DATE.test(digits) && (groups.length === 1 || (groups.length === 3 && groups.some((g) => YEAR.test(g)) && groups.every((g) => /^\d+$/.test(g))))) continue;
+    if (groups.length > 1 && (groups.every((g) => YEAR.test(g)) || (value.includes("-") && groups.every((g) => CLOCK.test(g))))) continue;
+    // An amount or a quantity: a currency's sign beside it, or thousands with what they count.
+    if (/\p{Sc} ?$/u.test(c.text.slice(Math.max(0, m.index - 2), m.index)) || /^ ?\p{Sc}/u.test(c.text.slice(end, end + 2))) continue;
+    if (/^\d{1,3}(?: \d{3})+$/.test(groups.join(" ")) && value.includes(" ") && /^ ?\p{L}/u.test(c.text.slice(end, end + 2))) continue;
+    push(c, m.index, end, "number", 41);
   }
 }
 
@@ -840,7 +864,7 @@ function refs(c: Ctx) {
   c.out = c.out.filter((f) => f.kind !== "ref" || !isProtected(c, f.start, f.end));
 }
 
-function ids(c: Ctx) {
+function ids(c: Ctx, codes: boolean) {
   const accept = (v: string) => {
     const chunks = v.split(/(?<=[ -])/);
     // The value starts with a digit-bearing chunk, or a short letter prefix before one ("PA 123456", "u-2024-30715").
@@ -861,7 +885,8 @@ function ids(c: Ctx) {
   labelled(c, ID_LABEL_CASED, ID_VALUE, "id", accept);
   labelled(c, ID_LABEL_LOOSE, ID_VALUE, "id", accept);
   // A device's IMEI or serial is Luhn-valid as often as not: it outranks the card rule.
-  labelled(c, DEVICE_LABEL, ID_VALUE, "id", accept, 86);
+  // In the general reading it is a detail of the thing itself: still a placeholder, and put back in the answer.
+  labelled(c, DEVICE_LABEL, ID_VALUE, codes ? "number" : "id", accept, 86);
   // A company's tax number, right after its legal form ("Lavandaria Sol, Lda   NIF 501 234 567"), is the company's.
   labelled(c, BUSINESS_TAX, ID_VALUE, "keep", accept, 99);
   vins(c);
@@ -1959,9 +1984,9 @@ export function detect(original: string, context: PiiContext = {}, timings?: Rec
     ["queries", () => queries(c)], ["emails", () => emails(c)], ["ibans", () => ibans(c)], ["groups", () => { groups = groupsOf(c); }],
     ["cards", () => { cards(c, groups); if (context.wide) wideCards(c); }], ["phones", () => phones(c, groups)], ["nationalIds", () => nationalIds(c)],
     ["wallets", () => wallets(c)], ["handles", () => handles(c)], ["access", () => secrets(c)],
-    ["refs", () => refs(c)], ["documents", () => ids(c)], ["dobs", () => dobs(c)], ["banks", () => banks(c)],
+    ["refs", () => refs(c)], ["documents", () => ids(c, context.codes === true)], ["dobs", () => dobs(c)], ["banks", () => banks(c)],
     ["plates", () => plates(c)], ["ips", () => ips(c)], ["health", () => health(c)], ["names", () => names(c)],
-    ["addresses", () => addresses(c)], ["numbers", () => numbers(c, groups)], ["repeats", () => repeats(c)],
+    ["addresses", () => addresses(c)], ["numbers", () => { numbers(c, groups); if (context.codes) codes(c); }], ["repeats", () => repeats(c)],
     ["strict", () => { if (context.strict === true) strictMode(c); }],
   ];
   if (timings) timings.setup = clock() - t0;

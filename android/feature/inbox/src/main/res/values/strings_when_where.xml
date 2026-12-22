@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Noting where a photo is taken (V2 A12, UNI-05). The iPhone's words. OWNER REVIEW. -->
+    <!-- ViewsSmartCapture.swift:57 -->
+    <string name="capture_note_place">Note Where Photos Are Taken</string>
+    <!-- ViewsSmartCapture.swift:191 -->
+    <string name="capture_location_off">Location access is off</string>
+    <!-- ViewsSmartCapture.swift:195 -->
+    <string name="capture_location_off_body">Photos are added without a place until you allow ClearList to use your location in Settings.</string>
+    <!-- ViewsWhenWhere.swift:495 -->
+    <string name="capture_place_keep">Keep where you took this photo</string>
+    <!-- ViewsWhenWhere.swift:497 -->
+    <string name="capture_place_detail">Within about %1$s m. Not sent to ClearList or the AI service, and not shown to anyone you share with.</string>
+</resources>

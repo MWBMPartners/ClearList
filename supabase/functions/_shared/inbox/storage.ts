@@ -45,7 +45,10 @@ export function supabaseInboxStorage(storage: StorageApi, bucket = INBOX_BUCKET)
   return {
     async exists(path) {
       const r = await api().exists(path);
-      if (r.error) { if (statusOf(r.error) === 404) return false; throw new StorageUnavailable("exists"); }
+      // storage-js answers false only when there is no such object. Its error comes with that answer, and its status is 400:
+      // Storage gives a HEAD request for a missing object 400, not 404.
+      if (r.data === false) return false;
+      if (r.error) throw new StorageUnavailable("exists");
       return r.data === true;
     },
     async upload(path, bytes, contentType) {

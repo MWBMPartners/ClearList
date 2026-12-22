@@ -681,6 +681,22 @@ test("blank: the same spans as an ellipsis, for text no reply restores", () => {
 
 // ---------------------------------------------------------------- the ReDoS bound
 
+test("codes: a long number or code is read by its shape, whatever its label says, and only when asked for", () => {
+  // Labels in languages and words the lexicon doesn't have: a gym's, a library's, a pool's, a loyalty scheme's.
+  for (const [text, value] of [["Könyvtárjegy 7714 0362", "7714 0362"], ["Kartotek GH 3308 517", "GH 3308 517"], ["Αριθμός μέλους: 660-18442", "660-18442"], ["मेम्बर M-481920", "M-481920"], ["רשום 6601844", "6601844"], ["شماره ۶۶۰۱ ۸۴۴۲", "۶۶۰۱ ۸۴۴۲"],
+    ["wellness tk6601844", "tk6601844"], ["Zwemkaart 66 018 44", "66 018 44"], ["Kaart 6601844B", "6601844B"], ["6601844 EXPIRES SOON", "6601844"]]) {
+    assert.deepEqual(detect(text), [], text);
+    assert.deepEqual(detect(text, { codes: true }).map((s) => [s.kind, s.value]), [["number", value]], text);
+    const { text: sent, map } = tokenise(text, { codes: true });
+    assert.ok(!sent.includes(value));
+    assert.equal(restore(sent, map), text);
+  }
+  // What a person needs the reading to see: a seat, a flight, a price, a quantity, a size, a date, hours, a product.
+  for (const text of ["Row F seat 23, block 114", "Flight TP1363, gate 47B", "Order no. 7714036", "¥7714036", "7714036 ₸", "3 400 000 kWh", "1220 x 2440 mm", "21 08 2027", "20270821", "08212027", "2027-2029", "1030-1845", "Lens RF24-105", "EN 62471:2008", "https://shop.example/p/7714036", "Bay 12 14 16"]) {
+    assert.deepEqual(detect(text, { codes: true }), detect(text), text);
+  }
+});
+
 test("ReDoS: a megabyte of hostile input takes under 500 ms of CPU in every detector", () => {
   const MB = 1 << 20;
   const rep = (s) => s.repeat(Math.ceil(MB / s.length)).slice(0, MB);
@@ -717,7 +733,7 @@ test("ReDoS: a megabyte of hostile input takes under 500 ms of CPU in every dete
   const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
   const slow = [];
   // R-03: strict mode, with a Greek known name (read in Latin letters too), runs on every input as well.
-  const contexts = { plain: {}, strict: { strict: true, knownNames: ["Σπύρος Καλλιγάς"] } };
+  const contexts = { plain: {}, strict: { strict: true, knownNames: ["Σπύρος Καλλιγάς"] }, codes: { codes: true } };
   for (const [name, text] of Object.entries(inputs)) {
     for (const [mode, ctx] of Object.entries(contexts)) {
       // CPU time (a busy machine's waits aren't work), the best of two runs per stage (nor is a garbage collection).

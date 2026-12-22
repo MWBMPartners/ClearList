@@ -59,7 +59,9 @@ enum ItemFactsAnswer {
             "reading": "facts", "text": text, "facts": text.map { try! JSONSerialization.jsonObject(with: Data($0.utf8)) },
             "empty": facts.isEmpty, "refused": refused.isEmpty ? nil : refused, "changes": changes,
             "shown": facts.fields.compactMap(ItemFacts.shown).map(encoded),
-            "dates": facts.dates.map { present(["id": $0.id, "role": $0.role?.rawValue, "when": ItemFacts.shown($0.when).map(encoded)]) },
+            "dates": facts.dates.map { present(["id": $0.id, "role": $0.role?.rawValue, "when": ItemFacts.shown($0.when).map(encoded),
+                                                "other": ItemFacts.other($0).flatMap(ItemFacts.shown).map(encoded)]) },
+            "others": facts.fields.compactMap(ItemFacts.other).compactMap(ItemFacts.shown).map(encoded),
             "search": search, "parts": facts.shareableParts,
             "shared": keep.map { try! JSONSerialization.jsonObject(with: Data((facts.sharedCopy(keep: Set($0)).stored ?? "{}").utf8)) },
             "sort": (input["sort"] as? [String]).map { $0.map { by in facts.sortKey(by: sortBy(by)) as Any? ?? NSNull() } },
@@ -115,7 +117,7 @@ enum ItemFactsAnswer {
     }
 
     static func when(_ json: [String: Any]) -> ItemFacts.When {
-        .init(start: json["start"] as! String, end: json["end"] as? String, zone: json["zone"] as? String,
+        .init(start: json["start"] as! String, end: json["end"] as? String, time: json["time"] as? String, endTime: json["endTime"] as? String, zone: json["zone"] as? String,
               repeats: decoded(json["repeats"], ItemFacts.Repeats.self))
     }
 }

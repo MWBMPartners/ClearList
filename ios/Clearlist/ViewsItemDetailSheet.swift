@@ -151,6 +151,7 @@ struct ItemDetailSheet: View {
                         }
                         notesSection
                             .disabled(isReadOnly)
+                        if V2Flags.shell() { ItemPlacesSection(item: item, readOnly: isReadOnly) }
                         metadataSection
                         if !isReadOnly { deleteSection }
                     }
@@ -228,6 +229,7 @@ struct ItemDetailSheet: View {
                 Button("Delete Item", role: .destructive) {
                     guard !isReadOnly else { return }
                     SharedListSyncEngine.shared.itemWillBeDeleted(item)   // before removeItem nils item.list
+                    ItemPlaces.handOver([item], in: modelContext)
                     item.list?.removeItem(item)
                     modelContext.delete(item)
                     dismiss()

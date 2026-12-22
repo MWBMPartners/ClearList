@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.designsystem.component
 
+import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
@@ -16,6 +17,12 @@ import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import java.util.Currency
 import java.util.Locale
+import java.time.format.TextStyle
+import java.time.format.DateTimeFormatterBuilder
+import java.time.chrono.IsoChronology
+import java.time.Month
+import java.text.DecimalFormatSymbols
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 
 // The words and formats an item's details are shown with (ARCHITECTURE A12): money as money, a date with how far off it is.
 
@@ -51,6 +58,32 @@ public fun detailRole(role: ItemFacts.DateRole?): Int =
         ItemFacts.DateRole.MADE -> R.string.details_role_made
         ItemFacts.DateRole.PAST -> R.string.details_role_past
         ItemFacts.DateRole.UNKNOWN, null -> R.string.details_role_date
+    }
+
+/** A date's role and day as a reminder says them: "Expires 3 Mar 2027". */
+public fun dateReminderWords(
+    context: Context,
+    role: String,
+    day: String,
+): String {
+    val kind = ItemFacts.DateRole.entries.firstOrNull { it.raw == role }
+    val locale = context.resources.configuration.locales[0]
+    val date = ItemFacts.When(day).first?.let { momentText(it, locale) } ?: day
+    return "${context.getString(detailRole(kind))} $date"
+}
+
+/** What a date is for, in plain words; null when its name says it all. */
+public fun detailMeaning(role: ItemFacts.DateRole?): Int? =
+    when (role) {
+        ItemFacts.DateRole.BOOK_BY -> R.string.details_means_book_by
+        ItemFacts.DateRole.CANCEL_BY -> R.string.details_means_cancel_by
+        ItemFacts.DateRole.EXPIRES -> R.string.details_means_expires
+        ItemFacts.DateRole.DELIVERY -> R.string.details_means_delivery
+        ItemFacts.DateRole.RENEWS -> R.string.details_means_renews
+        ItemFacts.DateRole.SERVICE_DUE -> R.string.details_means_service_due
+        ItemFacts.DateRole.ISSUED -> R.string.details_means_issued
+        ItemFacts.DateRole.MADE -> R.string.details_means_made
+        ItemFacts.DateRole.STARTS, ItemFacts.DateRole.ENDS, ItemFacts.DateRole.PAST, ItemFacts.DateRole.UNKNOWN, null -> null
     }
 
 private fun moneyText(
@@ -204,3 +237,50 @@ public fun detailWords(
     for (link in facts.links) words += DetailWords("links:${link.id}", stringResource(R.string.details_link), link.url)
     return words
 }
+
+/** How this person writes: what [ItemDetailsLayout.guessKind] reads a typed value with (iOS `ItemDetailText.writing`). */
+public fun detailWriting(
+    locale: Locale,
+    currency: String,
+    yes: String,
+    no: String,
+): ItemDetailsLayout.Writing {
+    val currencies =
+        (CODES + currency).distinct().mapNotNull { code ->
+            val symbol = runCatching { Currency.getInstance(code).getSymbol(locale) }.getOrNull() ?: return@mapNotNull null
+            ItemDetailsLayout.Writing.Currency(code, listOfNotNull(symbol, BARE_SYMBOLS[code]).distinct(), MinorUnits.exponent(code))
+        }
+    val order =
+        DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.SHORT, null, IsoChronology.INSTANCE, locale)
+    val months =
+        Month.entries.map { month ->
+            listOf(TextStyle.FULL, TextStyle.SHORT, TextStyle.FULL_STANDALONE, TextStyle.SHORT_STANDALONE)
+                .map { month.getDisplayName(it, locale).replace(".", "") }
+                .distinct()
+        }
+    val separators = DecimalFormatSymbols.getInstance(locale)
+    return ItemDetailsLayout.Writing(
+        decimal = separators.decimalSeparator.toString(),
+        group = separators.groupingSeparator.toString(),
+        currency = currency,
+        currencies = currencies,
+        dateOrder = if (order.startsWith("y")) "ymd" else if (order.indexOf('d') < order.indexOf('M')) "dmy" else "mdy",
+        months = months,
+        joins = listOf("de", "of", "the"),
+        yes = listOf("yes", yes),
+        no = listOf("no", no),
+        notUnits = listOf("st", "nd", "rd", "th", "am", "pm"),
+    )
+}
+
+private val CODES =
+    listOf(
+        "GBP", "USD", "EUR", "JPY", "CHF", "CAD", "AUD", "NZD", "CNY", "INR", "SEK", "NOK", "DKK", "PLN", "ZAR", "BRL",
+        "MXN", "HKD", "SGD", "KRW", "AED", "THB", "TRY",
+    )
+
+private val BARE_SYMBOLS =
+    mapOf(
+        "GBP" to "£", "USD" to "$", "EUR" to "€", "JPY" to "¥", "CNY" to "¥", "INR" to "₹", "KRW" to "₩", "CAD" to "$",
+        "AUD" to "$", "NZD" to "$", "HKD" to "$", "SGD" to "$", "MXN" to "$",
+    )

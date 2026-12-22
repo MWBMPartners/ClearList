@@ -2217,6 +2217,16 @@ final class SupabaseManager: ObservableObject {
     /// The ids one `itemAdders` request asks about.
     static let itemAddersPerRequest = 50
 
+    /// Asks once whether the server has the columns of 20270101100000 (`UniversalColumns`): one row's `facts`. A server
+    /// without them refuses the column, and nothing is learned.
+    func probeUniversalColumns() async {
+        guard !UniversalColumns.live, isAuthenticated,
+              let reply = try? await sharingResponse(path: "/rest/v1/list_items?select=facts&limit=1", method: "GET",
+                                                     body: nil, prefer: nil),
+              reply.http.statusCode == 200 else { return }
+        UniversalColumns.seen()
+    }
+
     /// Shared request runner for the sharing endpoints. Throws on non-2xx.
     private func sharingRequest(
         path: String,

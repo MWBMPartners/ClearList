@@ -3178,6 +3178,314 @@
      "9999-12-30T09:00Z"
     ]
    }
+  },
+  {
+   "name": "an expiry two years off: none yet, from the list's settings",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "basis": "printed",
+       "start": "2029-04-30"
+      }
+     ]
+    },
+    "now": "2027-04-20T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": []
+   }
+  },
+  {
+   "name": "and it has one when the reminder is a year off or less",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "basis": "printed",
+       "start": "2029-04-30"
+      }
+     ]
+    },
+    "now": "2028-05-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "times": [
+     "2029-04-29T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "asked for on the item itself: however far off",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "basis": "printed",
+       "start": "2029-04-30"
+      }
+     ]
+    },
+    "now": "2027-04-20T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    },
+    "override": {
+     "on": true
+    }
+   },
+   "expected": {
+    "times": [
+     "2029-04-29T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "or by its role on the item",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "basis": "printed",
+       "start": "2029-04-30"
+      }
+     ]
+    },
+    "now": "2027-04-20T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    },
+    "override": {
+     "roles": [
+      "expires"
+     ]
+    }
+   },
+   "expected": {
+    "times": [
+     "2029-04-29T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "a long warning counts from when it comes",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "basis": "printed",
+       "start": "2028-10-30"
+      }
+     ]
+    },
+    "now": "2027-11-20T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      90
+     ]
+    }
+   },
+   "expected": {
+    "times": [
+     "2028-08-01T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "an expiry that says only its year has none, near or not",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "basis": "printed",
+       "start": "2027"
+      }
+     ]
+    },
+    "now": "2027-11-20T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "ids": []
+   }
+  },
+  {
+   "name": "unless the person asks",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "expires",
+       "basis": "printed",
+       "start": "2027"
+      }
+     ]
+    },
+    "now": "2027-11-20T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    },
+    "override": {
+     "on": true
+    }
+   },
+   "expected": {
+    "times": [
+     "2027-12-30T09:00Z"
+    ]
+   }
+  },
+  {
+   "name": "something to do two years off has its reminder",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "serviceDue",
+       "basis": "printed",
+       "start": "2029-04-30"
+      },
+      {
+       "id": "d2",
+       "role": "cancelBy",
+       "basis": "printed",
+       "start": "2029-05-30"
+      }
+     ]
+    },
+    "now": "2027-04-20T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "times": [
+     "2029-04-29T08:00Z",
+     "2029-05-29T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "every year on a day with a time: before the time, not only the day",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "starts",
+       "basis": "you",
+       "start": "--06-20",
+       "time": "08:00",
+       "repeats": {
+        "every": 1,
+        "unit": "year"
+       }
+      }
+     ]
+    },
+    "now": "2027-06-01T12:00Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      0
+     ]
+    }
+   },
+   "expected": {
+    "times": [
+     "2027-06-19T08:00Z",
+     "2028-06-19T08:00Z",
+     "2029-06-19T08:00Z"
+    ]
+   }
+  },
+  {
+   "name": "from late to early next morning, every year: after midnight it is still this year's turn",
+   "input": {
+    "facts": {
+     "v": 1,
+     "dates": [
+      {
+       "id": "d1",
+       "role": "ends",
+       "basis": "you",
+       "start": "--06-20",
+       "time": "22:00",
+       "endTime": "02:00",
+       "repeats": {
+        "every": 1,
+        "unit": "year"
+       }
+      }
+     ]
+    },
+    "now": "2027-06-20T23:30Z",
+    "settings": {
+     "on": true,
+     "daysBefore": [
+      0
+     ]
+    }
+   },
+   "expected": {
+    "ids": [
+     "i.d1.20280621.1",
+     "i.d1.20290621.1"
+    ]
+   }
   }
  ]
 }

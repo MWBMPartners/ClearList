@@ -70,29 +70,55 @@ public object InboxBooking {
             else -> result.changes.map { "$plan|${it.field}|${it.new}" }
         }
 
+    private class Match(
+        val rank: List<Int>,
+        val index: Int,
+        val result: BookingChangeResult,
+    )
+
     /**
      * The pairings that are one booking: each plan is at most one of the message's, and each of the message's at most one
-     * plan. A shared reference alone matches every leg to every other, so the surer and closer pairs are taken first.
+     * plan. A shared reference alone matches every leg to every other, so the surer pairs are taken first: one that names
+     * the plan (its title or number), then one that brings no number the plan doesn't show, then one with more than the
+     * reference agreeing, then the closer.
      */
-    private fun matches(pairings: List<Pairing>): List<Pair<Int, BookingChangeResult>> {
+    private fun matches(pairings: List<Pairing>): List<Match> {
+        val found =
+            pairings.mapIndexedNotNull { index, pairing ->
+                val comparison = BookingPlan.compare(pairing.input)
+                val result = comparison.result
+                if (result.verdict == "unrelated") return@mapIndexedNotNull null
+                val captured = pairing.input.captured
+                val number = BookingPlan.facts(pairing.input).number
+                val title = BookingChange.key(captured.title)
+                val named =
+                    (title != null && title == BookingChange.key(pairing.input.plan.name)) ||
+                        (number != null && BookingChange.key(number) == BookingChange.key(captured.number))
+                Match(
+                    listOf(
+                        if (named) 0 else 1,
+                        if (comparison.unplacedNumber == null) 0 else 1,
+                        if (result.reasons.firstOrNull() == "uncorroborated") 1 else 0,
+                        result.changes.size,
+                        index,
+                    ),
+                    index,
+                    result,
+                )
+            }
         val plans = HashSet<String>()
         val messages = HashSet<String>()
-        return pairings
-            .mapIndexed { index, pairing -> index to BookingPlan.compare(pairing.input).result }
-            .filter { it.second.verdict != "unrelated" }
-            .sortedWith(
-                compareBy<Pair<Int, BookingChangeResult>> { if (it.second.reasons.firstOrNull() == "uncorroborated") 1 else 0 }
-                    .thenBy { it.second.changes.size }
-                    .thenBy { it.first },
-            ).filter { (index, _) ->
-                val pairing = pairings[index]
+        return found
+            .sortedWith { a, b -> a.rank.indices.firstNotNullOfOrNull { (a.rank[it] - b.rank[it]).takeIf { d -> d != 0 } } ?: 0 }
+            .filter { match ->
+                val pairing = pairings[match.index]
                 val free = pairing.plan !in plans && (pairing.message == null || pairing.message !in messages)
                 if (free) {
                     plans.add(pairing.plan)
                     pairing.message?.let { messages.add(it) }
                 }
                 free
-            }.sortedBy { it.first }
+            }.sortedBy { it.index }
     }
 
     /** [adds] for `trip.add_plans`, with [messages] the ids of the plans it would add. [answers]: true for a part accepted. */
@@ -109,7 +135,9 @@ public object InboxBooking {
         val onTrip = HashSet<String>()
         val matched = matches(pairings)
         var asked = false
-        for ((index, result) in matched) {
+        for (match in matched) {
+            val index = match.index
+            val result = match.result
             val pairing = pairings[index]
             pairing.message?.let { onTrip.add(it) }
             val parts = keys(pairing.plan, result)

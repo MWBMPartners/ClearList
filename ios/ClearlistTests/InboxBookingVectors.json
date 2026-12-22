@@ -2058,6 +2058,260 @@
     "holdsConfirm": true,
     "closes": "reviewed"
    }
+  },
+  {
+   "name": "a named stay that moved, and a flight under its reference on the old night: the stay is asked",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-stay",
+    "new-flight"
+   ],
+   "pairs": [
+    {
+     "message": "new-stay",
+     "plan": "stay",
+     "input": {
+      "plan": {
+       "name": "Hotel Lune",
+       "day": "2027-03-11",
+       "start": 1804777200,
+       "bookingRef": "HTL-9944"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "hotel",
+       "title": "Hotel Lune",
+       "reference": "HTL-9944",
+       "startDate": "2027-03-12",
+       "startTime": "15:00",
+       "startZone": "Europe/London"
+      }
+     }
+    },
+    {
+     "message": "new-flight",
+     "plan": "stay",
+     "input": {
+      "plan": {
+       "name": "Hotel Lune",
+       "day": "2027-03-11",
+       "start": 1804777200,
+       "bookingRef": "HTL-9944"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "title": "BA 501",
+       "number": "BA501",
+       "reference": "HTL-9944",
+       "startDate": "2027-03-11",
+       "startTime": "15:00",
+       "startZone": "Europe/London"
+      }
+     }
+    }
+   ],
+   "answers": {},
+   "review": {
+    "next": 0,
+    "open": [
+     "stay|start|2027-03-12 15:00 Europe/London"
+    ],
+    "add": [],
+    "holdsConfirm": true
+   }
+  },
+  {
+   "name": "a named stay's move accepted: the flight is still the new one",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-stay",
+    "new-flight"
+   ],
+   "pairs": [
+    {
+     "message": "new-stay",
+     "plan": "stay",
+     "input": {
+      "plan": {
+       "name": "Hotel Lune",
+       "day": "2027-03-11",
+       "start": 1804777200,
+       "bookingRef": "HTL-9944"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "hotel",
+       "title": "Hotel Lune",
+       "reference": "HTL-9944",
+       "startDate": "2027-03-12",
+       "startTime": "15:00",
+       "startZone": "Europe/London"
+      }
+     }
+    },
+    {
+     "message": "new-flight",
+     "plan": "stay",
+     "input": {
+      "plan": {
+       "name": "Hotel Lune",
+       "day": "2027-03-11",
+       "start": 1804777200,
+       "bookingRef": "HTL-9944"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "title": "BA 501",
+       "number": "BA501",
+       "reference": "HTL-9944",
+       "startDate": "2027-03-11",
+       "startTime": "15:00",
+       "startZone": "Europe/London"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "stay|start|2027-03-12 15:00 Europe/London": true
+   },
+   "review": {
+    "open": [],
+    "add": [
+     "new-flight"
+    ],
+    "holdsConfirm": false
+   }
+  },
+  {
+   "name": "a renamed stay that moved, and a flight under its reference on the old night: the stay is asked",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-stay",
+    "new-flight"
+   ],
+   "pairs": [
+    {
+     "message": "new-stay",
+     "plan": "stay",
+     "input": {
+      "plan": {
+       "name": "Where we sleep",
+       "day": "2027-03-11",
+       "start": 1804777200,
+       "bookingRef": "HTL-9944"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "hotel",
+       "title": "Hotel Lune",
+       "reference": "HTL-9944",
+       "startDate": "2027-03-12",
+       "startTime": "15:00",
+       "startZone": "Europe/London"
+      }
+     }
+    },
+    {
+     "message": "new-flight",
+     "plan": "stay",
+     "input": {
+      "plan": {
+       "name": "Where we sleep",
+       "day": "2027-03-11",
+       "start": 1804777200,
+       "bookingRef": "HTL-9944"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "title": "BA 501",
+       "number": "BA501",
+       "reference": "HTL-9944",
+       "startDate": "2027-03-11",
+       "startTime": "15:00",
+       "startZone": "Europe/London"
+      }
+     }
+    }
+   ],
+   "answers": {},
+   "review": {
+    "next": 0,
+    "open": [
+     "stay|start|2027-03-12 15:00 Europe/London"
+    ],
+    "add": [],
+    "holdsConfirm": true
+   }
+  },
+  {
+   "name": "a renamed stay's move accepted: the flight is still the new one",
+   "adds": true,
+   "cancels": false,
+   "messages": [
+    "new-stay",
+    "new-flight"
+   ],
+   "pairs": [
+    {
+     "message": "new-stay",
+     "plan": "stay",
+     "input": {
+      "plan": {
+       "name": "Where we sleep",
+       "day": "2027-03-11",
+       "start": 1804777200,
+       "bookingRef": "HTL-9944"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "hotel",
+       "title": "Hotel Lune",
+       "reference": "HTL-9944",
+       "startDate": "2027-03-12",
+       "startTime": "15:00",
+       "startZone": "Europe/London"
+      }
+     }
+    },
+    {
+     "message": "new-flight",
+     "plan": "stay",
+     "input": {
+      "plan": {
+       "name": "Where we sleep",
+       "day": "2027-03-11",
+       "start": 1804777200,
+       "bookingRef": "HTL-9944"
+      },
+      "zone": "Europe/London",
+      "captured": {
+       "type": "flight",
+       "title": "BA 501",
+       "number": "BA501",
+       "reference": "HTL-9944",
+       "startDate": "2027-03-11",
+       "startTime": "15:00",
+       "startZone": "Europe/London"
+      }
+     }
+    }
+   ],
+   "answers": {
+    "stay|start|2027-03-12 15:00 Europe/London": true
+   },
+   "review": {
+    "open": [],
+    "add": [
+     "new-flight"
+    ],
+    "holdsConfirm": false
+   }
   }
  ],
  "narrowed": [

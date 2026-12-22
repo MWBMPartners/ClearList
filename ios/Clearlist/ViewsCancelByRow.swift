@@ -17,7 +17,13 @@ struct CancelByRow: View {
     /// The zone the trip shows the plan in.
     let zone: TimeZone
     /// False on a view-only shared trip, where the date is only shown.
-    var canEdit = true
+    let canEdit: Bool
+
+    /// The row's button; none where the person may only read the trip.
+    static func button(hasDate: Bool, canEdit: Bool) -> String? {
+        guard canEdit else { return nil }
+        return hasDate ? "Change Cancel-by Date" : "Add Cancel-by Date"
+    }
 
     @Environment(\.modelContext) private var modelContext
     @State private var editing = false
@@ -33,12 +39,12 @@ struct CancelByRow: View {
                     .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                     .accessibilityIdentifier("plan-cancel-by")
             }
-            if canEdit {
+            if let title = Self.button(hasDate: text != nil, canEdit: canEdit) {
                 Button { editing = true } label: {
-                Label(text == nil ? "Add Cancel-by Date" : "Change Cancel-by Date", systemImage: "clock.badge.exclamationmark")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
+                    Label(title, systemImage: "clock.badge.exclamationmark")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("plan-cancel-by-edit")
             }

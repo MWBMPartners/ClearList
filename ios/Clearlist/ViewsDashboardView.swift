@@ -176,6 +176,7 @@ struct DashboardView: View {
                 if writable.isEmpty { SmartCaptureButton(model: capture, titled: true) } else { quickAdd(theme, writable) }
                 ForEach(feed.blocks) { block in section(block, theme) }
                 if feed.blocks.isEmpty && hasLoaded { emptyState(theme) }
+                if let kept = keptList { keptRow(kept, theme) }
                 Button { showCustomise = true } label: {
                     Label("Customise Home", systemImage: "slider.horizontal.below.rectangle")
                         .appFont(size: 15, weight: .medium)
@@ -194,6 +195,42 @@ struct DashboardView: View {
         .styledCanvas()
         .accessibilityIdentifier("dashboard")
         .smartCapture(capture)
+    }
+
+    /// The private place for what has no other home (V2 A12), once something is in it.
+    private var keptList: ClearList? {
+        everyList.first {
+            ListViewSafety.isAvailable($0, in: modelContext) && $0.isVisibleToCurrentAccount && !$0.isArchived
+                && InboxKeptList.isKeptPrivate($0) && !$0.items.isEmpty
+        }
+    }
+
+    private func keptRow(_ list: ClearList, _ theme: Theme) -> some View {
+        Button { open(list.id) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "tray.full")
+                    .appFont(size: 17)
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(minWidth: 26)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(list.name).appFont(size: 16, weight: .medium).foregroundStyle(theme.text)
+                    Text("Private. Things kept: \(list.items.count { !$0.isChecked })")   // OWNER REVIEW
+                        .appFont(size: 13).foregroundStyle(theme.textSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.forward").appFont(size: 13).foregroundStyle(theme.textTertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .styledCard()
+        .accessibilityIdentifier("home-kept")
     }
 
     private func quickAdd(_ theme: Theme, _ writable: [ClearList]) -> some View {

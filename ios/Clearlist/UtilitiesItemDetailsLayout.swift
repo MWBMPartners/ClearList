@@ -131,7 +131,7 @@ nonisolated enum ItemDetailsLayout {
         return span.contains(today) ? 0 : today < span.lowerBound ? span.lowerBound - today : span.upperBound - today
     }
 
-    private static func isShort(_ when: ItemFacts.When) -> Bool { (when.end == nil || when.end == when.start) && when.repeats == nil }
+    private static func isShort(_ when: ItemFacts.When) -> Bool { (when.end == nil || when.end == when.start) && when.endTime == nil && when.repeats == nil }
 
     private static func isShort(_ field: ItemFacts.Field) -> Bool {
         guard width(field.label) <= maxHalf else { return false }
@@ -387,9 +387,11 @@ nonisolated enum ItemDetailsLayout {
             guard let year = years.first, let day = dayNumbers.first else { return nil }
             return whole(year, month, day)
         }
-        guard time.isEmpty else { return nil }
-        if let year = years.first { return when("\(year)-\(two(month))") }
-        return dayNumbers.first.flatMap { when("--\(two(month))-\(two($0))") }
+        if let day = dayNumbers.first {
+            let when = ItemFacts.When(start: "--\(two(month))-\(two(day))", time: time.isEmpty ? nil : String(time.dropFirst()))
+            return when.isValid ? when : nil
+        }
+        return time.isEmpty ? years.first.flatMap { when("\($0)-\(two(month))") } : nil
     }
 
     /// An amount of money, or a number with or without its unit.

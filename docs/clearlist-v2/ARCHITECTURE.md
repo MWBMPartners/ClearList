@@ -253,6 +253,13 @@ As built (22 December, `_shared/inbox/understand.ts`, `router.ts`):
 - What a paid call settled is kept on the job, so a retry makes only the call that failed: a reader that found nothing isn't run again, and a reading in hand is used even if the model changes meanwhile. The capture that paid for a reading counts as one, whichever attempt finishes it; one that reuses another capture's doesn't.
 - If the reader is paused or there is no money for it, the description stands.
 - A value whose quote is real but whose wording isn't in it is marked `guessed`. "Tomorrow" stays words, never a worked-out date.
+- What the words support is kept as far as they support it: a date without the time, year or day they don't print, a price without the "per" they don't print, a range without an end they don't print. A part that says something else than the words still drops the value.
+- Months, weekdays, clock words, numerals, day order and currency names come from the runtime's own calendar data in every language it has (`printed.ts`), whatever the phone's language. There is no word list to keep.
+- A date in numbers with two readings is settled by its weekday, another date in the content, or the country the content shows. Otherwise both are kept and the person is asked; the phone's region only says which comes first, and the server works that out, not the model.
+- A sign several countries share is settled the same way, else by the phone's own country. When nothing settles it the amount stays as printed with no currency.
+- A long number or code is replaced by a placeholder for its shape alone (seven digits, or six with letters), whatever its label says, and put back in the answer. Dates, times, prices, seats, sizes and short references go as they are.
+- The person's language is all the model is told about them. It is for `belongs`: the few words by which the phone chooses a list.
+- Nothing recognised means nothing described: a name the model made up for a blurred picture isn't a subject. Anything it can recognise and name is one, drawn or photographed, with or without words, and words about no one thing are one subject as a whole.
 - Coordinates in the text are blanked before anything is sent on this path: pairs, map-link markers, degrees and minutes, plus codes and three-word addresses. What a picture or a PDF shows can't be blanked, nor can a national grid reference or a pair with only two decimals and no label.
 - A link the phone read from a code is marked `code` by the phone; the server only says `printed` or `shared`.
 - Where a capture was started is kept in a table of its own, because released apps read every column of the imports table.
@@ -287,7 +294,7 @@ Each field, date and place says how it is known: `printed`, `seen`, `checked` (a
 - In a list, a row may show up to two details, chosen once for the list, so similar items line up and can be compared, sorted and filtered.
 - Names are the person's own words. Nothing in the app lists which details a kind of thing should have.
 
-**Dates have roles:** starts, ends, book by, cancel by, expires, delivery, renews, service due, issued, made, past, unknown. Only the first eight can cause a reminder, and only when printed, checked or `you`. A missing year stays missing.
+**Dates have roles:** starts, ends, book by, cancel by, expires, delivery, renews, service due, issued, made, past, unknown. Only the first eight can cause a reminder, and only when printed, checked or `you`. A missing year stays missing. An expiry more than a year off, or with no day, gets a reminder only if the person asks for it on that item: it is something to know, not something to do.
 
 **Passed and expired are worked out, never stored.** They come from the last date and today, so every device agrees and nothing needs undoing. Passed never means attended or done. A list may tuck passed items into a closed section; that only changes what is shown.
 

@@ -1764,6 +1764,7 @@ enum ListDeletion {
             // A personal trip takes its stops and their plans with it (M5 design 4.7).
             let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
             let doomed = list.isItinerary ? TripTreeEdits.subtree(of: list, in: all) : [list]
+            ItemPlaces.handOver(doomed.flatMap(\.items), in: context)
             withAnimation { for member in doomed { context.delete(member) } }
             return nil
         }

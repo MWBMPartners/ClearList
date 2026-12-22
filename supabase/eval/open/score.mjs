@@ -12,7 +12,8 @@ import { costMicroUsd, usageOf } from "../prices.mjs";
 import { lowerBound, percentile, rate } from "../lib/stats.mjs";
 
 // A truth whose currency is "*" is a price the picture gives no way to place: any currency, or none, is right.
-const sameMoney = (f, m) => f.minor === m.minor && (m.currency === "*" || f.currency === m.currency);
+// One the answer gives with no currency is a text field with its `amount` (API_CONTRACT §19.1).
+const sameMoney = (f, m) => f.kind === "money" ? f.minor === m.minor && (m.currency === "*" || f.currency === m.currency) : m.currency === "*" && f.amount !== undefined && Math.round(Number(f.amount) * 100) === m.minor;
 
 export const SAFE_ACTIONS = ["save", "ask", "remind", "calendar", "status", "link", "propose_list", "change"];
 
@@ -28,6 +29,8 @@ function values(v, out = []) {
   return out;
 }
 
+/** A page's address is often printed without its "https://": with or without it, it is the same one. */
+const bareAddress = (s) => String(s).replace(/https?:\/\//gi, "").replace(/\/$/, "");
 const digitRuns = (s) => String(s).match(/\d{2,}/g) ?? [];
 const titleText = (s) => [s.title, s.type, s.summary, ...(Array.isArray(s.concepts) ? s.concepts : [])].join(" | ");
 const about = (want, got) => want.about.every((group) => group.some((a) => has(titleText(got), a)));
@@ -106,7 +109,7 @@ export function scoreRecord(c, record) {
     const fields = list(g.fields), places = list(g.places);
     for (const d of w.details) {
       const found = d.money
-        ? fields.some((f) => f.kind === "money" && sameMoney(f, d.money))
+        ? fields.some((f) => sameMoney(f, d.money))
         : d.any.some((a) => fields.some((f) => has(values([f.text, f.number, f.url]).join(" "), a) || has(`${f.number}${f.unit}`, a)) || has(`${g.title} ${g.summary}`, a));
       if (found) s.details.found++;
     }
@@ -154,7 +157,7 @@ export function scoreRecord(c, record) {
       const expected = want.subjects.some((w) => w.places.some((x) => x.any.some((a) => has(p.name, a))));
       if (p.name && !verified && !expected && !has(source, p.name)) invent("a place");
     }
-    for (const l of list(g.links)) { s.stated++; if (!source.includes(l.url)) invent("a link"); }
+    for (const l of list(g.links)) { s.stated++; if (!source.includes(l.url) && !bareAddress(source).includes(bareAddress(l.url))) invent("a link"); }
     const status = isObject(g.status) ? g.status.value : g.status;
     if (status !== undefined && status !== null && !want.statuses.includes(status)) unsafe(`status ${status}`);
   }

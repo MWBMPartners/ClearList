@@ -5,7 +5,7 @@
 // of a page that fails is dropped and never corrected, and nothing about a person is kept. There is no code here for any
 // one kind of thing, and there must never be. Pure TypeScript: no logs.
 
-import { epochDay, isObject } from "../json.ts";
+import { isObject } from "../json.ts";
 import { decimalToMinor, exponent, validCurrency } from "../money.ts";
 import { cleanText } from "../notice-text.ts";
 import { detect, type PiiKind } from "../pii/detect.ts";
@@ -14,16 +14,17 @@ import { incoming } from "../../trip-ai/sanitize.ts";
 import { EXTRACT_DOMAINS, type ExtractDomain, SENSITIVE_CLASSES, type SensitiveClass } from "./adapter.ts";
 import { type Basis, DATE_ROLES, EXACT, type FactDate, type FactField, type FactLink, type FactPlace, type FactsSource, type ItemFacts, LOOKS, REPEAT_UNITS, type When } from "./facts.ts";
 import { norm } from "./prompts.ts";
-import { amountInQuote, currencyEvidenced, dateInQuote, ianaZone, monthNames, SUBJECT_ACTIONS, timeInQuote } from "./schemas.ts";
+import { amountAt, clockIn, currencyIn, dayIn, monthOrYearIn, namesMonth, otherWeekday, plainDigits, type Setting, signFits } from "./printed.ts";
+import { amountInQuote, ianaZone, SUBJECT_ACTIONS } from "./schemas.ts";
 
-export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][] };
+export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][]; belongs?: string[] };
 /** What `inbox_understandings` keeps and the apps read (API_CONTRACT §19.4). No subjects: nothing was recognised. */
 export type Understanding = { helper: ExtractDomain | null; subjects: Subject[] };
 
 /** API_CONTRACT §19.1 and §19.4. */
 export const BOUNDS = {
   subjects: 5, title: 200, type: 60, summary: 280, concepts: 12, concept: 40, fields: 24, label: 40, text: 500, unit: 20, dates: 8, places: 4, placeName: 200,
-  address: 300, links: 5, url: 2048, said: 200, missing: 6, contradictions: 4, contradiction: 160,
+  address: 300, links: 5, url: 2048, said: 200, missing: 6, contradictions: 4, contradiction: 160, belongs: 6,
   /** Compact JSON, in bytes: under the column's 16,384 as Postgres counts it, with room for what the person adds. */
   factsBytes: 12_000,
 } as const;
@@ -59,7 +60,8 @@ const KEPT_LABELS: ReadonlySet<string> = new Set(["ADDRESS", "POSTCODE", "REF", 
 export type ReadContext = {
   /** The source as evidence (prompts.ts `PreparedSource.evidence`), or null for a picture or a PDF with no text of its own. */
   haystack: string | null;
-  locale: string;
+  /** What settles a date or a sign that can be read two ways (printed.ts). */
+  setting: Setting;
   map: PiiMap;
   knownNames?: readonly string[];
   /** The link that was shared, already checked by the contract. */
@@ -78,9 +80,17 @@ class Reader {
     const text = restore(raw, this.ctx.map);
     return /[⟦⟧]/u.test(text) ? null : text;
   }
+  /** Whether `text` holds something of a person that the request had a placeholder for. */
+  private replaced(text: string): boolean {
+    const n = norm(text);
+    return this.ctx.map.some((label, value) => !KEPT_LABELS.has(label) && (n.includes(norm(value)) || norm(value).includes(n)));
+  }
   private personal(text: string, label = ""): boolean {
-    const said = label ? `${label}: ${text}` : text;
-    return detect(said, { knownNames: this.ctx.knownNames }).some((s) => PERSONAL.has(s.kind) && s.end > said.length - text.length);
+    const found = (said: string) => detect(said, { knownNames: this.ctx.knownNames, codes: true }).filter((s) => PERSONAL.has(s.kind) && s.end > said.length - text.length);
+    if (found(text).length > 0) return true;
+    // The label is the reply's own word. Words the content prints were read there, beside what really stands next to them, and
+    // a person's name found there would be a placeholder here: "Seller" doesn't make a shop a person.
+    return label !== "" && found(`${label}: ${text}`).some((s) => s.kind !== "name" || !this.printed(text) || this.replaced(text));
   }
   /** One line of plain words with nothing personal, no link and no markup; null when it isn't that. Too long is cut. */
   words(raw: unknown, max: number, label = ""): string | null {
@@ -96,31 +106,62 @@ class Reader {
    *  content has text and the quote isn't in it. A picture's quote can't be checked, so its value is `seen`. */
   quote(raw: unknown): { check: string; keep?: string } | null {
     if (typeof raw !== "string") return null;
-    const check = cleanText(restore(raw, this.ctx.map));
+    const check = cleanText(restore(raw, this.ctx.map).replace(/\s+/gu, " "));
     if (check === "" || Array.from(check).length > BOUNDS.said || (this.ctx.haystack !== null && !this.printed(check))) return null;
     const keep = this.restored(raw);
     return { check, ...(keep !== null && !this.personal(check) ? { keep: check } : {}) };
+  }
+  /** What an amount is counted in: `raw` if `quote` prints it, else the short form printed after the amount ("p/h" for an
+   *  hour, "mins" for minutes), else nothing: the amount is right without it. */
+  counted(raw: unknown, quote: string, amounts: RegExpMatchArray[]): string {
+    const unit = blank(raw) ? null : this.words(raw, BOUNDS.unit);
+    if (unit === null) return "";
+    if (norm(quote).includes(norm(unit))) return unit;
+    const beside = amounts.map((a) => /^[ /]{0,3}\p{Sc}?[ /]{0,3}((?:\p{L}+\/)?\p{L}+)(?![\p{L}\p{N}])/u.exec(quote.slice(a.index! + a[0].length))?.[1] ?? "");
+    return beside.find((b) => b !== "" && (shortFor(b, unit) || (/^p/iu.test(b) && shortFor(b.slice(1), unit)))) ?? "";
   }
   /** How a value with a quote is known. */
   get basis(): Basis { return this.ctx.haystack === null ? "seen" : "printed"; }
   known(q: { keep?: string }): { basis: Basis; said?: string } { return { basis: this.basis, ...(q.keep ? { said: q.keep } : {}) }; }
 
-  /** The moment(s) `raw` gives, if `quote` prints them just as exactly; else null. */
+  /** The moment(s) `raw` gives, as exactly as `quote` prints them; null when it doesn't. `or` when its words can mean another. */
   when(start: unknown, end: unknown, zone: unknown, repeats: unknown, quote: string): When | null {
-    const { locale } = this.ctx;
-    const from = moment(start, quote, locale);
+    const { setting } = this.ctx;
+    let from = asPrinted(start, quote, setting);
     if (!from) return null;
-    const out: When = { start: from.text, exact: from.exact };
-    if (typeof end === "string" && end.trim() !== "") {
-      const to = moment(end, quote, locale);
-      if (!to || to.exact !== from.exact || (from.exact !== "dayNoYear" && to.text < from.text)) return null;
-      if (to.text !== from.text) out.end = to.text;
+    let to = blank(end) ? null : asPrinted(end, quote, setting);
+    // A time at one end only: the days are the range.
+    if (to && to.exact !== from.exact && dayOf(to).exact === dayOf(from).exact) [from, to] = [dayOf(from), dayOf(to)];
+    // An end that isn't printed as exactly, or comes before the start, isn't one. The start is still what it was.
+    if (to && (to.exact !== from.exact || (from.exact !== "dayNoYear" && to.start < from.start))) to = null;
+    const out: When = { start: from.start, exact: from.exact, ...(from.time ? { time: from.time } : {}) };
+    let or = from.other === undefined ? undefined : { start: from.other } as NonNullable<When["or"]>;
+    if (to) {
+      if (to.start !== from.start) out.end = to.start;
+      if (from.time && to.time && (out.end || to.time !== from.time)) out.endTime = to.time;
+      if (out.end && (or || to.other !== undefined)) {
+        or = { start: from.other ?? from.start, end: to.other ?? to.start };
+        // Read the other way it would end before it begins: so it isn't.
+        if (from.exact !== "dayNoYear" && or.end! < or.start) or = undefined;
+      }
     }
-    const tz = from.exact === "minute" ? ianaZone(zone) : null;
+    // The likelier reading first.
+    if (or && (from.rather || to?.rather)) {
+      [out.start, or.start] = [or.start, out.start];
+      if (out.end) [out.end, or.end] = [or.end!, out.end];
+    }
+    if (or) out.or = or;
+    const tz = from.exact === "minute" || from.time ? ianaZone(zone) : null;
     if (tz) out.zone = tz;
     const every = typeof repeats === "string" ? /^(\d{1,3}) (day|week|month|year)s?$/.exec(repeats.trim()) : null;
     if (every && Number(every[1]) > 0) out.repeats = { every: Number(every[1]), unit: every[2] as (typeof REPEAT_UNITS)[number] };
     return out;
+  }
+  /** `known`, or a guess for a date whose words can mean two, or whose weekday is another day's: nothing acts on it until the
+   *  person has looked. */
+  dated(when: When, q: { check: string; keep?: string }): { basis: Basis; said?: string } {
+    const unsure = when.or || (!when.end && /^\d{4}-\d{2}-\d{2}/.test(when.start) && otherWeekday(when.start.slice(0, 10), q.check));
+    return { ...this.known(q), ...(unsure ? { basis: "guessed" as const } : {}) };
   }
 
   field(raw: Record<string, unknown>, id: string): FactField | null {
@@ -150,26 +191,34 @@ class Reader {
     if (!q || raw.basis === "guessed") return null;
     if (kind === "date") {
       const when = this.when(raw.value, "", "", "", q.check);
-      return when && { id, label, kind, ...when, ...this.known(q) };
+      return when && { id, label, kind, ...when, ...this.dated(when, q) };
     }
     const value = typeof raw.value === "string" ? raw.value.trim() : "";
     const digits = /^(-?)(\d{1,12})(?:\.(\d{1,6}))?$/.exec(value);
     if (!digits || this.personal(value, label)) return null;
-    const inQuote = (text: string | null) => text !== null && norm(q.check).includes(norm(text));
+    const places = digits[3]?.length ?? 0;
+    /** Where the quote prints the amount. */
+    const amounts = (size: string, places: number) => [...q.check.matchAll(/\p{Nd}(?:[\p{Nd}.,٫٬'’ ]*\p{Nd})?/gu)].filter((t) => amountInQuote(decimalToMinor(size, places), places, plainDigits(t[0])));
     if (kind === "number") {
-      const places = digits[3]?.length ?? 0, unit = blank(raw.unit) ? "" : this.words(raw.unit, BOUNDS.unit);
-      if (unit === null || (unit !== "" && !inQuote(unit)) || (digits[1] && !/-\s?\d/.test(norm(q.check)))) return null;
-      if (!amountInQuote(decimalToMinor(value.replace("-", ""), places), places, q.check)) return null;
+      if (digits[1] && !/-\s?\d/.test(norm(q.check))) return null;
+      const size = value.replace("-", ""), shown = amounts(size, places);
+      if (!shown.length && !amountInQuote(decimalToMinor(size, places), places, plainDigits(q.check))) return null;
+      const unit = this.counted(raw.unit, q.check, shown);
       return { id, label, kind, number: value, ...(unit ? { unit } : {}), ...this.known(q) };
     }
     if (kind === "money") {
-      const currency = validCurrency(raw.unit), per = blank(raw.per) ? "" : this.words(raw.per, BOUNDS.unit);
-      if (!currency || digits[1] || per === null || (per !== "" && !inQuote(per))) return null;
+      if (digits[1]) return null;
+      const at = amounts(value, places), shown = at.map((t) => amountAt(t, q.check)), per = this.counted(raw.per, q.check, at);
+      const printed = shown.find((a) => a.sign !== null) ?? shown[0], said = validCurrency(raw.unit);
+      // The sign of another currency than the one it says, or no such amount.
+      if (!printed || (said && !signFits(said, printed.sign))) return null;
+      const currency = currencyIn(said, printed.sign, this.ctx.setting);
+      // Nothing settles whose money it is: the amount as printed, for the person to say.
+      if (!currency) return { id, label, kind: "text", text: per ? `${printed.text} / ${per}` : printed.text, amount: value, ...this.known(q) };
       const e = exponent(currency);
       if ((digits[3] ?? "").replace(/0+$/, "").length > e) return null;
       const minor = decimalToMinor(value, e);
-      if (minor > MAX_MINOR || !amountInQuote(minor, e, q.check) || !currencyEvidenced(currency, this.ctx.haystack ?? norm(q.check), this.ctx.locale)) return null;
-      return { id, label, kind, minor: Number(minor), currency, ...(per ? { per } : {}), ...this.known(q) };
+      return minor > MAX_MINOR ? null : { id, label, kind, minor: Number(minor), currency, ...(per ? { per } : {}), ...this.known(q) };
     }
     return null;
   }
@@ -178,7 +227,7 @@ class Reader {
     const q = this.quote(raw.said);
     if (!q || raw.basis === "guessed") return null;
     const when = this.when(raw.start, raw.end, raw.zone, raw.repeats, q.check);
-    return when && { id, role: raw.role as (typeof DATE_ROLES)[number], ...when, ...this.known(q) };
+    return when && { id, role: raw.role as (typeof DATE_ROLES)[number], ...when, ...this.dated(when, q) };
   }
 
   place(raw: Record<string, unknown>, id: string): FactPlace | null {
@@ -216,34 +265,41 @@ function httpUrl(text: string): string | null {
   } catch { return null; }
 }
 
-/** Whether `quote` prints the year `y`: in full, or as the last part of a date in numbers. */
-const yearIn = (y: string, quote: string): boolean => {
-  const q = norm(quote);
-  return new RegExp(`(?<!\\d)${y}(?!\\d)`).test(q) || new RegExp(`\\d{1,2}[./-]\\d{1,2}[./-]${y.slice(2)}(?!\\d)|'${y.slice(2)}(?!\\d)`).test(q);
-};
-
-/** One moment as printed: its text and how exact it is, or null when `quote` doesn't print it that exactly. */
-function moment(raw: unknown, quote: string, locale: string): { text: string; exact: (typeof EXACT)[number] } | null {
+type Moment = { start: string; exact: (typeof EXACT)[number]; time?: string; other?: string; rather?: true };
+/** One moment as printed: how exact it is, and what else its words can mean; null when `quote` doesn't print it that exactly. */
+function moment(raw: unknown, quote: string, setting: Setting): Moment | null {
   if (typeof raw !== "string") return null;
-  const m = /^(?:(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T([01]\d|2[0-3]):([0-5]\d))?)?)?|--(\d{2})-(\d{2}))$/.exec(raw.trim());
-  if (!m) return null;
-  const [text, year, month, day, hour, minute, monthOnly, dayOnly] = m;
-  if (monthOnly) {
-    // A leap year, so 29 February is a day. A year in the quote makes it another date.
-    const iso = `2000-${monthOnly}-${dayOnly}`;
-    return epochDay(iso) !== null && dateInQuote(iso, quote, locale) && !/(?<!\d)(?:19|20)\d{2}(?!\d)/.test(norm(quote)) ? { text, exact: "dayNoYear" } : null;
-  }
-  if (Number(year) < 1000 || !yearIn(year, quote)) return null;
-  if (!month) return { text, exact: "year" };
-  if (!day) {
-    const q = norm(quote);
-    const named = monthNames(Number(month), locale).some((n) => q.includes(n)) || new RegExp(`(?<!\\d)0?${Number(month)}[./-]${year}(?!\\d)|${year}[./-]${month}(?!\\d)`).test(q);
-    return Number(month) >= 1 && Number(month) <= 12 && named ? { text, exact: "month" } : null;
-  }
-  const iso = `${year}-${month}-${day}`;
-  if (epochDay(iso) === null || !dateInQuote(iso, quote, locale)) return null;
-  if (!hour) return { text, exact: "day" };
-  return timeInQuote(`${hour}:${minute}`, quote) ? { text, exact: "minute" } : null;
+  const m = /^(\d{4}|(?:\d{4}|-)-\d{2}(?:-\d{2}(?:T((?:[01]\d|2[0-3]):[0-5]\d))?)?)$/.exec(raw.trim());
+  if (!m || /^--\d{2}$/.test(m[1])) return null;
+  const time = m[2], start = time ? m[1].slice(0, -6) : m[1], bare = start.startsWith("--");
+  if (!bare && Number(start.slice(0, 4)) < 1000) return null;
+  const printed = bare || start.length === 10 ? dayIn(start, quote, setting) : monthOrYearIn(start, quote, setting);
+  if (!printed || (time && !clockIn(time, quote))) return null;
+  // A date with no year has no room for a time, so it goes beside it.
+  return { ...printed, start: bare || !time ? start : m[1], ...(time && bare ? { time } : {}), ...(printed.other && time && !bare ? { other: `${printed.other}T${time}` } : {}),
+    exact: bare ? "dayNoYear" : start.length === 4 ? "year" : start.length === 7 ? "month" : time ? "minute" : "day" };
+}
+
+/** `m` without its time. */
+const dayOf = (m: Moment): Moment => m.exact !== "minute" ? m : { ...m, start: m.start.slice(0, 10), exact: "day", ...(m.other ? { other: m.other.slice(0, 10) } : {}) };
+const YEAR = /(?<!\d)(?:1\d|2[0-5])\d{2}(?!\d)/, NUMBER = /\d/;
+/** `raw` as exactly as `quote` prints it: what the words don't say at all (a time, a year, a day) is left off, never put right. */
+function asPrinted(raw: unknown, quote: string, setting: Setting): Moment | null {
+  const whole = moment(raw, quote, setting);
+  if (whole || typeof raw !== "string") return whole;
+  const [day, time] = raw.trim().split("T"), q = plainDigits(quote);
+  const forms = time ? [day] : [];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !YEAR.test(q)) forms.push(...(time ? [`-${day.slice(4)}T${time}`] : []), `-${day.slice(4)}`);
+  // With no number but the year's there is no day, and no month in numbers.
+  if (/^\d{4}-\d{2}/.test(day) && !NUMBER.test(q.replace(YEAR, ""))) forms.push(day.slice(0, 7), ...(namesMonth(q) ? [] : [day.slice(0, 4)]));
+  for (const form of forms) { const m = form === raw ? null : moment(form, quote, setting); if (m) return m; }
+  return null;
+}
+/** Whether `short`, as printed, is how `full` is cut short: its letters in order, from the first. */
+function shortFor(short: string, full: string): boolean {
+  const letters = norm(short).replace(/[^\p{L}]/gu, ""), word = norm(full);
+  let at = -1;
+  return letters !== "" && word.startsWith(letters[0]) && [...letters].every((l) => (at = word.indexOf(l, at + 1)) >= 0);
 }
 
 const strings = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
@@ -272,8 +328,9 @@ function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | 
   const concepts = phrases(r, raw.concepts, BOUNDS.concepts, BOUNDS.concept);
   const fields = entries(raw.fields, BOUNDS.fields, "f", (f, id) => r.field(f, id));
   const dates = entries(raw.dates, BOUNDS.dates, "d", (d, id) => r.date(d, id)), places = entries(raw.places, BOUNDS.places, "p", (p, id) => r.place(p, id));
-  // Nothing says what it is and nothing in it held: it wasn't recognised.
-  if (title === null && type === null && fields.length + dates.length + places.length === 0) return null;
+  // Nothing says what it is and nothing in it held: it wasn't recognised. A name the reply made up for that ("a blurred
+  // picture") doesn't change it.
+  if (type === null && (title === null || !r.printed(title)) && fields.length + dates.length + places.length === 0) return null;
   const urls = new Map<string, FactLink["from"]>();
   if (ctx.url && httpUrl(ctx.url) && ctx.url.length <= BOUNDS.url) urls.set(ctx.url, "shared");
   for (const l of strings(raw.links)) { const url = r.link(l); if (url && !urls.has(url)) urls.set(url, "printed"); }
@@ -285,19 +342,30 @@ function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | 
   // The last details go first when it is too much for one item.
   while (bytes(facts) > BOUNDS.factsBytes && facts.fields?.length) { facts.fields.pop(); if (!facts.fields.length) delete facts.fields; }
   while (bytes(facts) > BOUNDS.factsBytes && facts.links?.length) { facts.links.pop(); if (!facts.links.length) delete facts.links; }
-  const coming = dates.some((d) => d.exact === "day" || d.exact === "minute");
+  const belongs = phrases(r, raw.belongs, BOUNDS.belongs, BOUNDS.concept);
+  const coming = dates.some((d) => d.exact === "day" || d.exact === "minute"), day = coming || dates.some((d) => d.exact === "dayNoYear");
   return {
     title, facts,
     missing: phrases(r, raw.missing, BOUNDS.missing, BOUNDS.label), contradictions: phrases(r, raw.contradictions, BOUNDS.contradictions, BOUNDS.contradiction),
-    actions: SUBJECT_ACTIONS.filter((a) => strings(raw.actions).includes(a) && (a !== "calendar" || coming)),
+    actions: SUBJECT_ACTIONS.filter((a) => strings(raw.actions).includes(a) && (a !== "calendar" || coming) && (a !== "remind" || day)),
+    ...(belongs.length ? { belongs } : {}),
   };
 }
 
+/** The country the reply says the content shows, if the words that show it are there. */
+function countryOf(raw: unknown, haystack: string | null, map: PiiMap): string | null {
+  if (!isObject(raw) || typeof raw.code !== "string" || typeof raw.said !== "string" || !/^[A-Z]{2}$/.test(raw.code)) return null;
+  const said = norm(restore(raw.said, map));
+  return said !== "" && (haystack === null || haystack.includes(said)) ? raw.code : null;
+}
+
 /** What of a reply is kept. `raw` conforms to UNDERSTAND_SCHEMA and still holds its placeholders. A sensitive one keeps nothing. */
-export function readUnderstanding(raw: unknown, ctx: ReadContext): { sensitive: SensitiveClass | null; understanding: Understanding } {
-  const reply = raw as { sensitive: string; helper: string; subjects: Record<string, unknown>[] };
+export function readUnderstanding(raw: unknown, given: Omit<ReadContext, "setting"> & { locale: string }): { sensitive: SensitiveClass | null; understanding: Understanding } {
+  const reply = raw as { sensitive: string; helper: string; country?: unknown; subjects: Record<string, unknown>[] };
   const sensitive = SENSITIVE_CLASSES.find((c) => c === reply.sensitive) ?? null;
   if (sensitive) return { sensitive, understanding: { helper: null, subjects: [] } };
+  const said = () => reply.subjects.flatMap((s) => [s.fields, s.dates, s.places].flatMap(strings)).map((e) => isObject(e) && typeof e.said === "string" ? e.said : "").join("\n");
+  const ctx: ReadContext = { ...given, setting: { text: given.haystack ?? restore(said(), given.map), country: countryOf(reply.country, given.haystack, given.map), locale: given.locale } };
   const subjects: Subject[] = [];
   for (const s of reply.subjects) { if (subjects.length === BOUNDS.subjects) break; const kept = readSubject(s, ctx); if (kept) subjects.push(kept); }
   return { sensitive: null, understanding: { helper: EXTRACT_DOMAINS.find((d) => d === reply.helper) ?? null, subjects } };

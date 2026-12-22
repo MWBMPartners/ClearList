@@ -178,6 +178,13 @@ enum InboxKeptList {
 
     static func isKept(_ list: ClearList, account: String) -> Bool { list.id == id(for: account) }
 
+    /// The kept list of whoever it belongs to here: it is private, so it is never shared, grouped or offered as a place
+    /// to put something.
+    @MainActor static func isKeptPrivate(_ list: ClearList) -> Bool {
+        [list.backupAccountScope, SupabaseManager.shared.currentUserId, SupabaseManager.shared.accountScope]
+            .contains { $0.map { isKept(list, account: $0) } ?? false }
+    }
+
     @MainActor static func find(or context: ModelContext, account: String) -> ClearList {
         let kept = id(for: account)
         if let list = (try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == kept })))?.first,
