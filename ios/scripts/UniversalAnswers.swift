@@ -189,7 +189,7 @@ enum ListPurposeAnswer {
 
     private static func item(_ json: [String: Any]) -> PurposeItem {
         PurposeItem(title: json["title"] as? String ?? "", type: json["type"] as? String, concepts: json["concepts"] as? [String],
-                    chosen: json["chosen"] as? Bool)
+                    chosen: json["chosen"] as? Bool, belongs: json["belongs"] as? [String])
     }
 
     /// `many`: [{"count", …item}], for big lists. "#" in a title is the number.

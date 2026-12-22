@@ -21,6 +21,9 @@ const json = async (path) => JSON.parse(await readFile(path, "utf8")), byHand = 
 const main = await json(join(images, "accounts.json")), cases = await loadFolder(images, readAccounts(main)), records = await readRecords(join(out, "records.jsonl"));
 // --translate: a person with a `language` gets `belongs` in it, from belongs-words.json, as a reading with their locale would give.
 const words = argv.includes("--translate") ? await json(new URL("belongs-words.json", import.meta.url)) : null;
+// --about: { "<person>/<list>": ["words"] }, what each list is for as a reading of the list itself would say it, beside its purpose.
+const about = flag(argv, "about") ? await json(flag(argv, "about")) : null;
+const learns = argv.includes("--learn");
 const rules = openRules(flag(argv, "rules") ? { ios: resolve(flag(argv, "rules")) } : {});
 
 /** A run made before the answer carried `belongs` still has it in the reading's own reply: that subject's, by its title. */
@@ -34,6 +37,7 @@ function said(r, title) {
 async function refile(person, answers, given = byHand, language = null) {
   const own = language && words?.[language];
   person.listIds = new Map(person.lists.map((l) => [l.key, l.key]));
+  if (about) person = { ...person, lists: person.lists.map((l) => ({ ...l, purpose: [l.purpose, ...(about[`${person.key}/${l.key}`] ?? [])].filter(Boolean).join(", ") })) };
   const judged = [];
   for (const c of cases) {
     const r = records.get(c.id), list = answers ? answers.get(c.id) ?? null : c.expected.list;
@@ -48,6 +52,8 @@ async function refile(person, answers, given = byHand, language = null) {
       filing.words = places.suggestions.filter((s) => s.id).map((s) => `${s.reason === "purpose" ? s.field : s.reason}:${(s.words ?? []).join("+")}`);
       if (places.preselect) filing.chosen = filing.offered[0] ?? null;
     }
+    // --learn: the person then puts it where it belongs, and the next thing is filed knowing that.
+    if (learns && facts.concepts && list.ids.length === 1 && !list.ask) person.past = [...(person.past ?? []), { title, type: facts.type, concepts: facts.concepts, belongs: subject.belongs, list: list.ids[0], day: "2026-12-01" }];
     judged.push({ c, list, title, filing, belongs: subject.belongs ?? [], j: judge({ ...c, expected: { ...c.expected, list } }, { ...r, filing }) });
   }
   const share = (key) => { const asked = judged.filter((x) => x.j[key] !== null); return `${asked.filter((x) => x.j[key]).length}/${asked.length}`; };
