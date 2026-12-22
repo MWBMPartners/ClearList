@@ -11,11 +11,20 @@ Phase 1, iOS shell.
 | Read the brief and the Part 1 inbox brief | Done | The Part 2 brief and the design images were not supplied (B10) |
 | Audit shell, domains, intelligence | Done | [audit/](audit/) |
 | V1 baseline: backend, Deno, website | Pass | At `83d935562`, 22 Dec: 1,988 of 1,988 backend tests; Deno check, website tests and website build exit 0 |
-| V1 baseline: iOS `check.sh` | Running; **tests don't compile on `main`** | Widget logic and widget debug build pass. `ios-tests` fails to build: `AIScanNoticeTests.swift:122` calls a main-actor function off the main actor (came in with PR #39). Fixed here in `e2ff4e833`; `main` still has it. No V1 iOS test result exists for this commit. |
+| V1 baseline: iOS `check.sh` | Running; **tests don't compile on `main`** | Widget logic, widget debug build and Release build pass; Watch steps still running. `ios-tests` fails to build: `AIScanNoticeTests.swift:122` calls a main-actor function off the main actor (came in with PR #39). Fixed here in `e2ff4e833`; `main` still has it. No V1 iOS test result exists for this commit. |
 | V1 baseline: Android `check` | Waiting for the iOS run | |
 
 ## Work in parallel (22 Dec)
-Branches from `890d56b02`, to be reviewed and merged here: `v2/gateway` (Phase 3), `v2/projects` (Phase 2 backend and rules), `v2/recipe-engines` (Phase 6 engines), `v2/stay-planner` (Phase 7 and booking-shape engines), `v2/eval-bank` (Phase 8 cases).
+| Branch | Work | State |
+| --- | --- | --- |
+| `v2/stay-planner` | Phase 7 and P4-2 engines: `StayPlanner`, `BookingShape` | Merged `e54deb2b8`. 63 and 102 shared cases pass on Swift and Kotlin; 102 on the server. No screens yet |
+| `v2/recipe-engines` | P6-2 and P6-4 engines: `RecipeMath`, `CookPlan` | Merged `4b684433d`. 289, 50 and 29 shared cases pass on Swift and Kotlin. No screens yet. A step marked done can't be undone yet: the cooking screens need a "reopened" event |
+| `v2/gateway` | Phase 3 server | Running |
+| `v2/projects` | Phase 2 backend and rules | Running |
+| `v2/eval-bank` | P8-1 cases | Running |
+| `v2/destinations` | P4-1, P4-3, P4-5 on the device | Running |
+| `v2/commands` | P3-4 native commands | Running |
+| `v2/trip-tools` | P7-1, P7-3, P7-4 rules | Running |
 
 ## Phase 1
 | ID | iOS | Android | Evidence |
