@@ -149,6 +149,10 @@ export class WorkerStore {
   complete(job: Pick<Job, "job_id" | "lease_token">, status: string, charge: boolean, error: string | null): Promise<{ task_state: string | null; status?: string }> {
     return this.call("inbox_complete_job", { p_job: job.job_id, p_token: job.lease_token, p_status: status, p_charge: charge, p_error: error });
   }
+  /** Stops every AI call until an operator starts them again (the breaker): the provider turned the account away. */
+  stopAi(reason: string): Promise<unknown> {
+    return this.call("inbox_set_breaker", { p_open: true, p_actor: "inbox-worker", p_reason: reason });
+  }
   fail(job: Pick<Job, "job_id" | "lease_token">, error: string, retryable: boolean, retryAfterS: number | null): Promise<{ state: string }> {
     return this.call("inbox_fail_job", { p_job: job.job_id, p_token: job.lease_token, p_error: error, p_retryable: retryable, p_retry_after_s: retryAfterS });
   }

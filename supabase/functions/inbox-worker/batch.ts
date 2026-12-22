@@ -11,6 +11,7 @@
  *  second night, with no charge. The provider's client here is the simulated Message Batches API unless live mode is set. */
 
 import { logCode } from "../_shared/log.ts";
+import { accountFault } from "../_shared/ai/provider.ts";
 import type { OvernightState } from "../_shared/inbox/router.ts";
 import { resumeOvernight, routeOvernight } from "../_shared/inbox/router.ts";
 import { inboxRefusal, type MessagesBody, type ModelResult } from "../_shared/inbox/model.ts";
@@ -85,10 +86,13 @@ async function submitEntries(deps: WorkerDeps, entries: Entry[], summary: PassSu
     for (const e of live) {
       await store.end(e.spendId, ZERO, sent.error === "timeout" ? null : 0);
       try { await store.setCarry(e.job, keptOf(carryOf(e, batchId))); } catch { /* the lease is gone: nothing to clear */ }
-      const r = await store.fail(e.job, `batch_${sent.error}`, sent.retryable, sent.retryAfterS).catch(() => null);
       summary.batched--;
+      // The account was turned away: the item waits for an operator without using an attempt.
+      if (accountFault(sent.error)) { await store.defer(e.job, "provider_account", 3600).catch(() => null); summary.deferred++; continue; }
+      const r = await store.fail(e.job, `batch_${sent.error}`, sent.retryable, sent.retryAfterS).catch(() => null);
       if (r?.state === "dead") summary.dead++; else summary.retried++;
     }
+    if (accountFault(sent.error)) await store.stopAi("provider_account").catch(() => null);
     await store.batchMark(batchId, "failed");
     log(deps, { event: "batch_refused", error: sent.error, requests: live.length });
     return;
