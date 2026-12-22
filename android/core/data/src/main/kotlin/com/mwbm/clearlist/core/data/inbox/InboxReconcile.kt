@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data.inbox
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.data.withPricesOf
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptStore
@@ -859,7 +860,10 @@ public class InboxReconcileWriter(
             val others = found.siblings.filter { it.dayDate == new.dayDate && it.id != new.id }
             changed = changed.copy(sortOrder = (others.maxOfOrNull { it.sortOrder } ?: -1) + 1)
         }
-        repository.editItem(found.list, found.item.id) { changed }
+        // Only a price this changes is written: a linked row's is its item's (`ListRepository.editItem`).
+        repository.editItem(found.list, found.item.id) { latest ->
+            if (changed.withPricesOf(found.item) == changed) changed.withPricesOf(latest) else changed
+        }
         var all = found.siblings.map { if (it.id == changed.id) changed else it }
         for (day in setOfNotNull(oldDay, changed.dayDate)) all = TripPlanEdits.normalize(all, day)
         val byId = all.associateBy { it.id }

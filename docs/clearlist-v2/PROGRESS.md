@@ -12,12 +12,14 @@
 | U2 Shared rules | Merged. List choice reworked twice (`v2/uni-rules`, `v2/list-choice`). On eight made-up people set aside before tuning: right list first 27% on day one, 71% after learning from what they file (a simulation, not the app) |
 | U3 iPhone details and capture | Merged |
 | U9 Image test with the real AI | See "Reading, 22 Dec, 16:35" below. Next: the full tuning set, fresh pictures, the hidden set once, 25 through the app |
-| UA Android | Merged 22 Dec, 14:30: details, purposes, learning, several lists, Kept for later, photo place, date reminders, Passed. Not on a device or emulator yet; 22 style pictures differ, expected and not yet looked at. Parity left: a taken place on things added directly |
+| UA Android | Merged. Being finished: linked rows' prices and counts (`v2/android-lists-parity`), undecided settings keys, icons and lint (`v2/android-settle`) |
 | U4 iPhone lists | Merged; last pieces (handover when a stop or shared list goes, place export, learning from filing) in `v2/ios-lists-parity` |
-| U5, U6 iPhone place and dates | Written, in its last tests: `v2/uni-ios-when` |
-| U8 Review, measures, guards | Guard for things nobody listed written (`v2/readings-shown`); review and measures after the branches merge |
+| U5, U6 iPhone place and dates | Merged 22 Dec, 16:40 (71 tests on its last tip; no screen looked at). Snooze, dismiss and follow-ups being added on both phones. The location wording in `Info.plist` changes for every build, so it must not ship in a V1 release before the owner agrees it (B20) |
+| U8 Review, measures, guards | Guard for things nobody listed merged (`open-world-guard.test.mjs`, `OpenWorldVectors.json`). **Fable's review of the whole Smart Inbox and the other AI features, with learning tests, asked for by the owner at 16:29: `v2/inbox-fable`** |
 
 **Reading, 22 Dec, 16:35.** First run: 74% of 327 tuning pictures read correctly. Then, all general: the words of one thing are kept together (`UtilitiesTextBlocks.swift`, `TextBlocks.kt`; before, things were mixed on 52 of 74 pictures that hold several); prompts v3 to v5 (backgrounds, what can't be made out, who a published thing is by, what a list holds); a shared sign (`kr`, `$`) takes the currency printed beside it or the country's. On the 61 pictures with several things or lots of words, the hardest group: 31 right with the old order, 36 with the new, 42 with the currency rule (replayed free). A full run with everything together is still to come.
+
+**The AI account ran out of credit, 22 Dec, 16:29 to about 16:36** (the owner topped it up). The code treats it as a faulty capture: Fable is making it an outage that keeps the item, tries again and alerts. Test spending so far: 97p of £2. On the 148 pictures read before it stopped, prompt v5 and the rest read 88% correctly against 85% with the earlier prompt. The full rerun waits for Fable's changes. `ai-test-relay` was redeployed at 16:33 so that a signed test request gets the provider's reason for a refusal; that edit is only in `~/ClearList-uni-live`.
 
 **Decided, 22 Dec: one item in several of a person's own lists is one item.** It counts once wherever lists are added up, ticking it in one ticks it in all (Undo puts all back), and it reminds once. On a shared list its row is separate. Shared cases: `ios/ClearlistTests/SameItemVectors.json`. The owner was told and may change it.
 
@@ -174,6 +176,7 @@ V1's Learned Rules screen (`ViewsInboxRulesView`, `InboxRulesPage`) shows the se
 
 ## To do after the addendum branches merge
 - Done 22 Dec (`7f2ba7c23`): times on dates without a year, ambiguous dates, unsettled currencies, a booking's price.
+- Style pass, Android (seen 22 Dec, 16:55): the inbox's new Dismiss on a held capture has a fill the colour of the page, so in Native it reads as loose, indented text; and the same second-choice button is outlined in Ask but filled in the inbox. Pick one per style. Merged Android at `b56e055b5`: 2,795 tests in inbox, shopping, settings, trip and home; the only 89 failures are changed screenshots (inbox 65, Ask 24), still to be looked at and recorded again.
 - Settle `IosSettingsSourcesTest` and `ClearlistIconsTest` once, for all the new keys and symbols together.
 - Bring the V1 dead-end fixes (`fix/v1-bugs`: kept lines, dismissing with nothing proposed, a Dismiss button in both apps) into V2: being merged in `v2/no-dead-ends`. The server half is live (`inbox-worker` v8, migration `20270102100000`).
 

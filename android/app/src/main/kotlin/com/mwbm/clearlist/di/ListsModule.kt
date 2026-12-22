@@ -117,7 +117,9 @@ object ListsModule {
         auth: AuthClient,
         clock: Clock,
         deviceZone: DeviceZone,
-    ): TripHubRepository = TripHubRepository(store, lists::observeItemIdsWithPhotos, engine, auth, clock::instant, deviceZone::current)
+        repository: ListRepository,
+    ): TripHubRepository =
+        TripHubRepository(store, lists::observeItemIdsWithPhotos, engine, auth, clock::instant, deviceZone::current, repository::editItem)
 
     @Provides
     @Singleton

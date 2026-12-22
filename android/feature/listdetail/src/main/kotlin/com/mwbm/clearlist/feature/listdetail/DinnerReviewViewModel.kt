@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.DinnerPlanWriter
+import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
@@ -82,8 +83,9 @@ public class DinnerReviewViewModel
         remembered: RememberedEmoji,
         private val settings: AppSettings,
         clock: Clock,
+        repository: ListRepository,
     ) : ViewModel() {
-        private val writer = DinnerPlanWriter(store, engine, auth, remembered, clock)
+        private val writer = DinnerPlanWriter(store, engine, auth, remembered, clock, price = repository::editItem)
         private val ui = MutableStateFlow(DinnerReviewUi())
         internal val state: StateFlow<DinnerReviewUi> = ui.asStateFlow()
 

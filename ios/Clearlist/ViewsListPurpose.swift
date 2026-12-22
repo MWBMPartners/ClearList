@@ -162,7 +162,7 @@ final class KeptForLaterModel {
         let places = InboxPlaces.load(context, scope: scope, canAdd: { ItemPlaces.canAdd(to: $0) })
         let containers = DestinationSuggest.eligible(places.containers)
             .filter { ($0.kind == "list" || $0.kind == "project") && $0.id != list.id.uuidString.lowercased() }
-        let profiles = InboxChoiceModel.profiles(places, ids: Set(containers.map(\.id)), chosen: Set(memory.chosen))
+        let profiles = InboxChoiceModel.profiles(places, ids: Set(containers.map(\.id)), memory: memory)
         let items = list.items.filter { !$0.isDeleted && !$0.isChecked }
         let today = TripTime.localDate(Date(), zone: .autoupdatingCurrent)
         best = Dictionary(items.compactMap { item -> (UUID, UUID)? in

@@ -58,6 +58,7 @@ import com.mwbm.clearlist.core.featureslogic.LinkPriceRules
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
+import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.PackingWeather
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
@@ -393,6 +394,7 @@ private data class Read(
     /** The copy [items] were read for: until they are, the list isn't shown (it would read as empty). */
     val itemsKey: ListKey?,
     val pending: ListItem?,
+    val amounts: Map<UUID, Double?>,
 )
 
 /**
@@ -687,13 +689,18 @@ public class ListDetailViewModel
                 )
             }
 
+        /** What this list's linked rows add to its budget ([SameItem.linkedAmounts]). */
+        private val linkedAmounts: Flow<Map<UUID, Double?>> =
+            combine(itemsKey, store.visibleItems(scope)) { key, all -> key?.let { SameItem.linkedAmounts(all, it) }.orEmpty() }
+                .distinctUntilChanged()
+
         /**
          * The list's content, made again only when what it's made of changes ([ContentInputs]): the screen's other
          * changes (a toast, a preview, the weather, a keystroke in Find a Place) keep the same content, so its rows
          * stay as they are.
          */
         private val shown: StateFlow<Shown?> =
-            combine(combine(list, items, itemsKey, undo.pending, ::Read), choices, learned, people) { read, chosen, route, everyone ->
+            combine(combine(list, items, itemsKey, undo.pending, linkedAmounts, ::Read), choices, learned, people) { read, chosen, route, everyone ->
                 ContentInputs(read, chosen.sortOrder, chosen.filter, route, everyone)
             }.distinctUntilChanged()
                 .map { inputs -> engine.myDisplayNameIfLoaded.let { name -> Shown(inputs, name, content(inputs, name)) } }
@@ -722,6 +729,7 @@ public class ListDetailViewModel
                     myUserId,
                     myName,
                     everyone.shoppers,
+                    read.amounts,
                 ).copy(clearAllowed = !current.isSharedRemotely || ItemRules.canClearAny(engine.itemActor(current), current.rules))
         }
 

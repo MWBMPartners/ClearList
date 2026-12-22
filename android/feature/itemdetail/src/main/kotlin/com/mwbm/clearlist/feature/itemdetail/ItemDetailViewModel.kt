@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.data.ListExtras
 import com.mwbm.clearlist.core.data.inbox.InboxMissing
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.data.BuiltInNames
+import com.mwbm.clearlist.core.data.withPricesOf
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.common.CurrencyFormat
@@ -390,26 +391,30 @@ public class ItemDetailViewModel
                 }
             }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+        /** For a linked row of one's own lists: the item it shows, whose price the field shows and edits (`SameItem.amountRow`). */
+        private val priced: StateFlow<Pair<ClearList, ListItem>?> =
+            combine(read, store.visibleItems(scope)) { current, items ->
+                val list = current?.list ?: return@combine null
+                val target = current.item?.sameItemId?.takeUnless { list.isSharedRemotely } ?: return@combine null
+                items.entries.firstNotNullOfOrNull { (key, held) ->
+                    held.firstOrNull { it.id == target }?.let { main -> store.list(key)?.let { it to main } }
+                }
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
         public val state: StateFlow<ItemDetailState> =
             combine(
                 read,
                 photo,
                 remembered,
                 combine(stats, settings.flow(AppSetting.CURRENCY_CODE), ::Pair),
-                combine(combine(people, preview, picture, priceInputs, ::Extras), trip, rows, ::Triple),
-            ) { current, image, emoji, (figures, currency), (extras, planTrip, copies) ->
-                // For a linked row of one's own lists: the item it shows, whose price the field shows and edits (`SameItem.amountRow`).
-                val main =
-                    current
-                        ?.item
-                        ?.sameItemId
-                        ?.takeIf { current.list?.isSharedRemotely == false }
-                        ?.let { target -> copies.firstOrNull { it.first.id == target } }
+                combine(combine(people, preview, picture, priceInputs, ::Extras), trip, combine(priced, rows, ::Pair), ::Triple),
+            ) { current, image, emoji, (figures, currency), (extras, planTrip, linked) ->
+                val (main, copies) = linked
                 val (everyone, found, linkImage, prices) = extras
                 ItemDetailState(
                     loaded = current != null,
                     list = current?.list,
-                    item = current?.item?.let { item -> main?.let { item.copy(estimatedPrice = it.first.estimatedPrice) } ?: item },
+                    item = current?.item?.let { item -> main?.let { item.withPricesOf(it.second) } ?: item },
                     isGone = current != null && (current.list == null || current.item == null),
                     photo = image.takeIf { current?.item != null },
                     rememberedEmoji = emoji,
@@ -557,17 +562,7 @@ public class ItemDetailViewModel
                     is ItemDetail.PriceEdit.Set -> change.price
                     null -> return
                 }
-            val shown = state.value
-            val main =
-                shown.item
-                    ?.sameItemId
-                    ?.takeIf { shown.list?.isSharedRemotely == false }
-                    ?.let { target -> shown.reminderRows.firstOrNull { it.first.id == target } }
-            if (main == null) {
-                edit { it.copy(estimatedPrice = price) }
-            } else if (editable() != null) {
-                write { repository.editItem(main.second, main.first.id) { it.copy(estimatedPrice = price) } }
-            }
+            edit { it.copy(estimatedPrice = price) }
         }
 
         /** The notes field: emptied, the item has no notes. */
@@ -611,9 +606,10 @@ public class ItemDetailViewModel
 
         /** Runs [change] on the stop's plans as the screen has them, writing only the items it changed. */
         private fun planEdit(change: (PlanEditing, ListItem) -> List<ListItem>) {
-            val (list, item) = editable() ?: return
+            val (list, stored) = editable() ?: return
             val trip = state.value.trip ?: return
-            val stopItems = trip.items[list.id].orEmpty().ifEmpty { listOf(item) }
+            val item = priced.value?.let { stored.withPricesOf(it.second) } ?: stored
+            val stopItems = trip.items[list.id].orEmpty().ifEmpty { listOf(item) }.map { if (it.id == item.id) item else it }
             val zone = planZone(list, trip)
             val editing =
                 PlanEditing(
@@ -776,8 +772,10 @@ public class ItemDetailViewModel
             val (_, item) = editable() ?: return false
             val currency = state.value.currencyCode
             val isPlan = state.value.isPlan
-            val next = item.saving(draft, locale, names, currency, isPlan) ?: return false
-            detailUndo = item to next
+            // A linked row is read with its item's price; the write sends a new one there.
+            val shown = priced.value?.let { item.withPricesOf(it.second) } ?: item
+            val next = shown.saving(draft, locale, names, currency, isPlan) ?: return false
+            detailUndo = shown to next
             // Made again from what is stored when it is written, so a change that arrived meanwhile is kept.
             edit { latest -> latest.saving(draft, locale, names, currency, isPlan) ?: latest }
             return true
