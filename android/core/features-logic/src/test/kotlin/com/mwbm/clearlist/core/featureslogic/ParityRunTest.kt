@@ -80,6 +80,7 @@ class ParityRunTest {
             "item_dates" -> ItemDatesVectorsTest()::answer
             "list_purpose" -> ListPurposeVectorsTest()::answer
             "place_match" -> PlaceMatchVectorsTest()::answer
+            "text_blocks" -> TextBlocksVectorsTest()::answer
             "item_details" -> ItemDetailsVectorsTest()::answer
             else -> error("unknown engine $name")
         }

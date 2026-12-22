@@ -321,18 +321,30 @@ function namesOf(currency: string): Set<string> {
 export const signFits = (code: string, sign: string | null): boolean =>
   sign === null || (signs().get(sign)?.has(code) ?? false) || [...signs()].some(([s, of]) => of.has(code) && s.includes(sign));
 
-/** The currency of an amount printed with `sign` that the reply calls `code` (null: it gave none), or null when nothing settles
- *  it. A sign that several countries share is settled by the country the content shows, else by the phone's own. */
+/** The currency of an amount printed with `sign` that the reply calls `code` (null: it gave none, or only the sign), or null
+ *  when nothing settles it. A sign that several countries share is settled by a code or name in the content, by the country the
+ *  content shows, else by the phone's own. With no code from the reply, one of the sign's currencies must be left: it goes by
+ *  codes and countries only, since reading every currency's name in every language takes a second. */
 export function currencyIn(code: string | null, sign: string | null, s: Setting): string | null {
   const one = sign === null ? null : only(sign);
   if (one !== null && (code === null || code === one)) return one;
-  if (code === null || !signFits(code, sign)) return null;
-  // Its code or its full name.
+  if (code !== null) return signFits(code, sign) && (coded(code, s) || named(code, s) || settledBy(code, sign, s)) ? code : null;
+  const all = sign === null ? [] : [...(signs().get(sign) ?? [])], said = all.filter((c) => coded(c, s));
+  const left = said.length === 1 ? said : (said.length ? said : all).filter((c) => settledBy(c, sign, s));
+  return left.length === 1 ? left[0] : null;
+}
+
+const coded = (code: string, s: Setting): boolean => new RegExp(`(?<!\\p{L})${code.toLowerCase()}(?!\\p{L})`, "u").test(plainDigits(s.text));
+
+/** Its full name is in the content. */
+function named(code: string, s: Setting): boolean {
   const text = plainDigits(s.text);
-  const printed = (word: string) => text.includes(word) && new RegExp(`${UNSPACED.test(word) ? "" : "(?<!\\p{L})"}${escapeRe(word)}`, "u").test(text);
-  if (new RegExp(`(?<!\\p{L})${code.toLowerCase()}(?!\\p{L})`, "u").test(text)) return code;
-  if ([...namesOf(code)].some(printed)) return code;
-  if (sign === null) return null;
+  return [...namesOf(code)].some((word) => text.includes(word) && new RegExp(`${UNSPACED.test(word) ? "" : "(?<!\\p{L})"}${escapeRe(word)}`, "u").test(text));
+}
+
+/** The country the content shows, else the phone's, writes `code` with this sign. */
+function settledBy(code: string, sign: string | null, s: Setting): boolean {
+  if (sign === null) return false;
   const region = s.country ?? /^[A-Za-z]{2,3}[_-](?:[A-Za-z]{4}[_-])?([A-Za-z]{2})\b/.exec(s.locale)?.[1].toUpperCase(), home = region ? localeOf(region) : null;
-  return home !== null && (signOf(home, code, "symbol").replace(/\.$/, "") === sign || currencyEvidenced(code, sign, home)) ? code : null;
+  return home !== null && (signOf(home, code, "symbol").replace(/\.$/, "") === sign || currencyEvidenced(code, sign, home));
 }

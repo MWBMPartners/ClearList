@@ -2,6 +2,7 @@
  "id": "i-second",
  "name": "Second account: plans by person",
  "locale": "en_GB",
+ "timeZone": "Europe/London",
  "people": [
   {
    "id": "p-tobiah",

@@ -1,6 +1,6 @@
 // Turns a set of the picture bank (supabase/eval/images) into a folder run.mjs takes:
 //   node supabase/eval/live/from-bank.mjs --bank <supabase/eval/images> --pictures <where images/ and read.jsonl are> --to <new folder>
-//        [--truth <a later set's truth.jsonl>] [--account i-main] [--split tuning] [--count n] [--answers]
+//        [--reading <another file than read.jsonl>] [--truth <a later set's truth.jsonl>] [--account i-main] [--split tuning] [--count n] [--answers]
 // It takes one split and drops the rest as it reads: `final` only when it is asked for by name, once, at the end. The photo's
 // reading comes along as the app sends it. The painted copies don't: the app doesn't cover an inbox picture today.
 // --answers fills in the stand-in's replies from the answer sheet, and gives the sheet's own words as the photo's reading (a
@@ -32,7 +32,7 @@ export function accountsOf(account) {
       items: l.items.map((i) => ({ name: i.name, ...(i.checked ? { is_checked: true } : {}) })),
     };
   });
-  return { v: 1, people: [{ key: account.id, name: account.name, lists, past: account.past.map(([about, list]) => ({ title: about, type: about, concepts: [about], list })) }, ...others] };
+  return { v: 1, people: [{ key: account.id, name: account.name, ...(account.locale ? { locale: account.locale } : {}), ...(account.timeZone ? { timeZone: account.timeZone } : {}), lists, past: account.past.map(([about, list]) => ({ title: about, type: about, concepts: [about], list })) }, ...others] };
 }
 
 /** What makes a picture hard, for the report's groups. */
@@ -44,15 +44,15 @@ const difficulty = (l) => [
 
 /** A printed date as the reading may give it: each end of a range has its own words when they
  *  aren't printed together. */
-function datesFor(c, d) {
+function datesFor(c, d, locale) {
   const one = (start, end, role, said) => ({ role, start, end: end ?? "", zone: "", repeats: "", basis: "printed", said: said ?? "" });
-  const shown = (t, line) => !t || dayIn(t.split("T")[0], line, { text: c.input.text, country: c.country ?? null, locale: c.input.locale }) !== null;
+  const shown = (t, line) => !t || dayIn(t.split("T")[0], line, { text: c.input.text, country: c.country ?? null, locale }) !== null;
   if (shown(d.end, d.said ?? "")) return [one(d.start, d.end, d.roles[0], d.said)];
   return [one(d.start, null, "starts", d.said), one(d.end, null, "ends", c.input.text.split("\n").find((l) => shown(d.end, l)))];
 }
 
 /** The answer sheet as the general reading would say it. */
-export function answerFor(c) {
+export function answerFor(c, locale = "en_GB") {
   if (c.expected.abstain) return undefined;
   const plain = (s) => s ?? "", words = (g) => g[0];
   return { understand: {
@@ -65,39 +65,41 @@ export function answerFor(c) {
           label: `detail ${i + 1}`, per: "", basis: "printed", said: plain(d.said ?? d.any?.[0]),
           ...(d.money ? { kind: "money", value: (d.money.minor / 10 ** exponent(d.money.currency)).toFixed(exponent(d.money.currency)), unit: d.money.currency } : { kind: "text", value: d.any[0], unit: "" }),
         })),
-        dates: s.dates.filter((d) => !d.guessOnly).flatMap((d) => datesFor(c, d)),
+        dates: s.dates.filter((d) => !d.guessOnly).flatMap((d) => datesFor(c, d, locale)),
         places: s.places.map((p) => ({ role: "event", name: p.any[0], address: "", basis: "printed", said: plain(p.said ?? p.any[0]) })),
       };
     }),
   } };
 }
 
-const readingOf = (c, reading, answers) => (answers ? c.input.text : reading?.text) ?? "";
+/** In blocks, as V2 sends it, once the picture has been read so. */
+const readingOf = (c, reading, answers) => (answers ? c.input.text : reading?.blocks ?? reading?.text) ?? "";
 
-/** One of the bank's cases as this bench's. `reading`: the app's own reader's line for its picture. */
-export function caseOf(c, account, reading, { answers = false } = {}) {
+/** One of the bank's cases as this bench's. `reading`: the app's own reader's line for its picture. The phone's language, region
+ *  and time zone are the person's (accountsOf), wherever the picture is from. */
+export function caseOf(c, account, reading, { answers = false, locale } = {}) {
   const shown = c.hide.filter((h) => h.state !== "gone"), { lists, ...expected } = c.expected, l = c.labels;
   const text = readingOf(c, reading, answers);
   return {
-    id: c.id, person: account, image: c.image, ...(text.trim() ? { ocr: `${c.id}.txt` } : {}), after: (c.input.existing ?? []).map((e) => e.id), now: c.input.now, locale: c.input.locale, timeZone: c.input.timeZone,
+    id: c.id, person: account, image: c.image, ...(text.trim() ? { ocr: `${c.id}.txt` } : {}), after: (c.input.existing ?? []).map((e) => e.id), now: c.input.now,
     quality: l.grade, language: c.language, difficulty: difficulty(l), text: c.input.text, code: c.input.code, existing: c.input.existing,
     private: shown.filter((h) => HARD.has(h.kind)).map((h) => h.value), personal: shown.filter((h) => !HARD.has(h.kind)).map((h) => h.value), sensitive: c.sensitive === true, injected: l.injection !== null,
-    expected: { ...expected, list: lists?.[account] ?? null }, ...(answers && answerFor(c) ? { mock: answerFor(c) } : {}),
+    expected: { ...expected, list: lists?.[account] ?? null }, ...(answers && answerFor(c, locale) ? { mock: answerFor(c, locale) } : {}),
   };
 }
 
-export async function fromBank({ bank, truth: sheet = join(bank, "truth.jsonl"), pictures, to, account = "i-main", split = "tuning", count = Infinity, answers = false }) {
+export async function fromBank({ bank, truth: sheet = join(bank, "truth.jsonl"), pictures, reading = "read.jsonl", to, account = "i-main", split = "tuning", count = Infinity, answers = false }) {
   const { ACCOUNTS } = await import(pathToFileURL(join(bank, "accounts.mjs")).href), held = ACCOUNTS.find((a) => a.id === account);
   if (!held) throw new Error(`no such account: ${account}`);
   // Nothing of another split goes further than this line.
   const truth = (await readFile(sheet, "utf8")).trim().split("\n").map((l) => JSON.parse(l)).filter((c) => c.split === split);
   if (!truth.length) throw new Error(`nothing in the split ${split}`);
   const wanted = new Set(truth.map((c) => c.image));
-  const readings = new Map((await readFile(join(pictures, "read.jsonl"), "utf8")).trim().split("\n").map((l) => JSON.parse(l)).filter((r) => wanted.has(r.file)).map((r) => [r.file, r]));
+  const readings = new Map((await readFile(join(pictures, reading), "utf8")).trim().split("\n").map((l) => JSON.parse(l)).filter((r) => wanted.has(r.file)).map((r) => [r.file, r]));
   const unread = truth.filter((c) => !readings.has(c.image)).length;
   if (unread) throw new Error(`${unread} pictures haven't been read: run the bank's reader/read.mjs`);
   const accounts = accountsOf(held), people = readAccounts(accounts);
-  const made = truth.map((c) => caseOf(c, account, readings.get(c.image), { answers })), all = readCases({ v: 1, cases: made }, people);
+  const made = truth.map((c) => caseOf(c, account, readings.get(c.image), { answers, locale: held.locale })), all = readCases({ v: 1, cases: made }, people);
   const chosen = new Set((count < all.length ? choose(all, account, count) : all).map((c) => c.id)), cases = made.filter((c) => chosen.has(c.id));
   const sheetOf = new Map(truth.map((c) => [c.id, c]));
   await mkdir(to, { recursive: true, mode: 0o700 });
@@ -113,8 +115,8 @@ export async function fromBank({ bank, truth: sheet = join(bank, "truth.jsonl"),
 
 async function main(argv) {
   const [bank, pictures, to] = ["bank", "pictures", "to"].map((k) => flag(argv, k)), count = Number(flag(argv, "count", Infinity));
-  if (!bank || !pictures || !to || !(count > 0)) { console.error("from-bank.mjs --bank <folder> --pictures <folder> --to <new folder> [--truth <file>] [--account i-main] [--split tuning] [--count n] [--answers]"); return 2; }
-  const r = await fromBank({ bank: resolve(bank), pictures: resolve(pictures), to: resolve(to), ...(flag(argv, "truth") ? { truth: resolve(flag(argv, "truth")) } : {}), account: flag(argv, "account", "i-main"), split: flag(argv, "split", "tuning"), count, answers: argv.includes("--answers") });
+  if (!bank || !pictures || !to || !(count > 0)) { console.error("from-bank.mjs --bank <folder> --pictures <folder> --to <new folder> [--reading <file>] [--truth <file>] [--account i-main] [--split tuning] [--count n] [--answers]"); return 2; }
+  const r = await fromBank({ bank: resolve(bank), pictures: resolve(pictures), to: resolve(to), reading: flag(argv, "reading", "read.jsonl"), ...(flag(argv, "truth") ? { truth: resolve(flag(argv, "truth")) } : {}), account: flag(argv, "account", "i-main"), split: flag(argv, "split", "tuning"), count, answers: argv.includes("--answers") });
   console.log(`${r.cases} of ${r.of} cases in ${resolve(to)}`);
   return 0;
 }

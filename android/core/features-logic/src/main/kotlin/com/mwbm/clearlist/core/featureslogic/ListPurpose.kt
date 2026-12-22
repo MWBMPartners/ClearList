@@ -26,6 +26,11 @@ public data class PurposeItem(
     val concepts: List<String> = emptyList(),
     /** The person chose this list for it, not only typed it there. */
     val chosen: Boolean = false,
+    /**
+     * What the reading said a person would keep it under, when they chose this list for it. Kept on this device only, with the
+     * list's profile: it is how a list with a name of its own ("Quacks") comes to be known for what goes in it.
+     */
+    val belongs: List<String> = emptyList(),
 )
 
 /** What one list is about. Bounded, and only for this device. */
@@ -48,6 +53,11 @@ public data class ListProfile(
         /** How many items have it, and how many of those the person chose the list for. */
         val items: Int,
         val chosen: Int,
+        /**
+         * How many things the person chose the list for were to be kept under it, by the reading: a word no item has in it, so
+         * it brings the list up and is never what the person "usually does". Absent: none.
+         */
+        val kept: Int? = null,
     )
 }
 
@@ -144,16 +154,21 @@ public object ListPurpose {
             val seen = (words(item.title) + words(item.type)).toMutableSet()
             item.concepts.take(ItemFacts.MAX_CONCEPTS).forEach { seen += words(it) }
             for (word in seen) {
-                val count = counts.getOrPut(word) { IntArray(2) }
+                val count = counts.getOrPut(word) { IntArray(3) }
                 count[0]++
                 if (item.chosen) count[1]++
             }
+            if (!item.chosen) continue
+            val under = item.belongs.take(MAX_BELONGS).flatMapTo(mutableSetOf()) { words(it) }
+            for (word in under) counts.getOrPut(word) { IntArray(3) }[2]++
         }
         val terms =
             counts
-                .map { (word, count) -> ListProfile.Term(word, count[0], count[1]) }
+                .map { (word, count) -> ListProfile.Term(word, count[0], count[1], count[2].takeIf { it > 0 }) }
                 .sortedWith(
-                    compareByDescending<ListProfile.Term> { it.chosen }.thenByDescending { it.items }.thenBy(codePointOrder) { it.word },
+                    compareByDescending<ListProfile.Term> { maxOf(it.chosen, it.kept ?: 0) }
+                        .thenByDescending { it.items }
+                        .thenBy(codePointOrder) { it.word },
                 )
         return ListProfile(id, words(name), words(purpose), words(kindWords), listOf(name, purpose).map(::whole), terms.take(MAX_TERMS))
     }
@@ -163,8 +178,8 @@ public object ListPurpose {
     public data class Match(
         val id: String,
         /**
-         * Enough to be chosen for the person when nothing else comes near: two words that fit, not only by contents, or one that
-         * at least three of the list's items or two of the person's choices have.
+         * Enough to be chosen for the person when nothing else comes near: a word that at least three of the list's items have,
+         * or two words that fit, one of them in this list's name or purpose and no other's.
          */
         val strong: Boolean,
         /** Only for putting lists in order. */
@@ -186,12 +201,14 @@ public object ListPurpose {
         val said: Int,
     )
 
+    /** [said]: the person's own words for the list have it, its name or its purpose, whatever else does. */
     private class Hit(
         val form: String,
         val from: String,
         val strength: Int,
         val items: Int,
         val chosen: Int,
+        val said: Boolean = false,
     )
 
     /**
@@ -205,12 +222,19 @@ public object ListPurpose {
         val phrases = mutableMapOf<String, Asked>()
         val asked = asked(meaning, profiles, phrases)
         if (asked.isEmpty() && phrases.isEmpty()) return emptyList()
+        // The words of what it would be kept under: only these, in a list's own name or purpose, may decide for the person.
+        val kept = meaning.belongs.orEmpty().take(MAX_BELONGS).flatMap { words(it).map(::form) }.toSet() + phrases.keys
 
         val spread = mutableMapOf<String, Int>()
+        // How many lists have each word in their own name or purpose.
+        val owned = mutableMapOf<String, Int>()
         val found =
             profiles.mapNotNull { profile ->
                 val hits = hits(profile, asked, phrases)
-                hits.forEach { spread[it.form] = (spread[it.form] ?: 0) + 1 }
+                hits.forEach {
+                    spread[it.form] = (spread[it.form] ?: 0) + 1
+                    if (it.said) owned[it.form] = (owned[it.form] ?: 0) + 1
+                }
                 if (hits.isEmpty()) null else profile.id to hits
             }
         asked += phrases
@@ -229,8 +253,14 @@ public object ListPurpose {
                     if (telling.sumOf(::fit) < FLOOR) return@mapNotNull null
                     // A kind of list is shared by many of them: it helps a list along and never decides.
                     val sure = telling.filter { it.from != "kind" }
-                    val isShared = sure.any { it.items >= 3 || it.chosen >= 2 }
-                    val isSure = isShared || (sure.size >= 2 && sure.any { it.from != "contents" })
+                    // What may be chosen for the person rests on a word that three of the list's items have, or on two
+                    // words, one of them in the person's own words for this list and no other, where the reading says to keep
+                    // the thing under that (with no such words from the reading, what it is has to do). One thing filed there
+                    // before brings the list up and never decides, nor does a word people use of everything.
+                    val narrow = sure.filter { asked.getValue(it.form).word !in WIDE }
+                    val isUsual = narrow.any { it.items >= 3 }
+                    val isOwn = narrow.any { it.said && owned[it.form] == 1 && (kept.isEmpty() || it.form in kept) }
+                    val isSure = isUsual || (sure.size >= 2 && isOwn)
                     Match(
                         id = id,
                         strong = isSure && sure.sumOf(::fit) >= FIRM,
@@ -313,14 +343,19 @@ public object ListPurpose {
             val key = form(word)
             val known = asked[key] ?: return
             val old = hits[key]
+            val said = old?.said == true || from == "name" || from == "purpose"
             // The same word says a little more than another form of it, and a word used for everything says little.
             val worth = strength * (if (known.word == word) 12 else 9) / (if (word in WIDE && !isWhole) 3 else 1)
-            if (old != null && old.strength >= worth) return
-            hits[key] = Hit(key, from, worth, term?.items ?: old?.items ?: 0, term?.chosen ?: old?.chosen ?: 0)
+            if (old != null && old.strength >= worth) {
+                if (said != old.said) hits[key] = Hit(key, old.from, old.strength, old.items, old.chosen, said)
+                return
+            }
+            hits[key] = Hit(key, from, worth, term?.items ?: old?.items ?: 0, term?.chosen ?: old?.chosen ?: 0, said)
         }
         for (term in profile.terms) {
-            val byChoice = if (term.chosen > 0) minOf(term.chosen, 3) * 2 + 2 else 0
-            val byContents = minOf(term.items, 3) + 1
+            val times = maxOf(term.chosen, term.kept ?: 0)
+            val byChoice = if (times > 0) minOf(times, 3) * 2 + 2 else 0
+            val byContents = if (term.items > 0) minOf(term.items, 3) + 1 else 0
             add(term.word, if (byChoice >= byContents) "chosen" else "contents", maxOf(byChoice, byContents), term)
         }
         profile.kind.forEach { add(it, "kind", 3) }
@@ -329,7 +364,7 @@ public object ListPurpose {
         profile.purpose.forEach { add(it, "purpose", PURPOSE) }
         for (key in phrases.keys) {
             profile.said.zip(listOf("name" to NAME, "purpose" to PURPOSE)).forEach { (text, source) ->
-                if (" $key " in " $text ") hits[key] = Hit(key, source.first, source.second * 12, 0, 0)
+                if (" $key " in " $text ") hits[key] = Hit(key, source.first, source.second * 12, 0, 0, said = true)
             }
         }
         return hits.values

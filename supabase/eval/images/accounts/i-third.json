@@ -2,6 +2,7 @@
  "id": "i-third",
  "name": "Third account: a small workshop",
  "locale": "es_ES",
+ "timeZone": "Europe/Madrid",
  "people": [],
  "lists": [
   {

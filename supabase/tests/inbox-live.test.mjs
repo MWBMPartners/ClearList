@@ -239,6 +239,25 @@ test("the report's marks: a bare address is the same address, a reader's values 
   assert.deepEqual(counts({ ...list, payload: { items: [{ name: "lantern" }] } }), [1, 0]);
 });
 
+test("the report's marks: a new trip's own days and a row's id aren't read off the picture, a held sensitive picture is right, and opening hours have either dash", () => {
+  const plan = { kind: "trip.add_plans", state: "proposed", payload: { new_ids: { trip: "3b1f0c52-7a55-4a53-9a0e-5a2d1e6f7081", plans: [] }, new_trip: { title: "Marrow Quay", start_date: "2027-04-02", end_date: "2027-04-09" },
+    plans: [{ title: "Ferry", start: "2027-04-02T09:10" }], target: { trip: "0d9b7c64-1f52-4d0e-8a7b-2c3d4e5f6071" } } };
+  const [s] = JSON.parse(answerOf({ status: "ready", understanding: null }, [plan], () => null).raw).subjects;
+  assert.deepEqual([s.dates.map((d) => d.start), s.fields.map((f) => f.text)], [["2027-04-02T09:10"], ["Marrow Quay", "Ferry"]]);
+
+  const people = readAccounts(accounts), dated = { about: [["surgery"]], dates: [{ start: "2027-04-02" }] };
+  const made = (over) => readCases({ v: 1, cases: [{ id: "x", person: "ben", image: "x.png", text: "Surgery", expected: { subjects: [dated] }, ...over }] }, people)[0];
+  const held = { caseId: "x", raw: JSON.stringify({ outcome: "unknown", subjects: [], actions: [] }), saved: { kept: true, created: 1 }, held: true, filed: false, filing: {}, measured: {}, latencyMs: 1, error: null, calls: [] };
+  const marks = (over, record) => { const j = judge(made(over), { ...held, ...record }); return [j.read, j.dates, j.held, j.reasons.length === 0]; };
+  assert.deepEqual(marks({ sensitive: true }), [true, null, true, true]);
+  assert.deepEqual(marks({}).slice(0, 2), [false, false], "nothing said it should be held");
+  assert.equal(marks({ sensitive: true }, { calls: [{ sent: { private: 1, kinds: {} } }] })[0], false, "it was held after its details had gone");
+
+  const opens = (want, got) => judge(made({ text: got, expected: { subjects: [{ about: [["surgery"]], details: [{ any: [want] }] }] } }),
+    { ...held, held: false, raw: JSON.stringify({ outcome: "understood", subjects: [{ title: "Surgery", fields: [{ kind: "text", text: got }] }], actions: [] }) }).read;
+  assert.deepEqual([opens("9:00-17:00", "9:00–17:00"), opens("9am – 5pm", "Open 9am - 5pm"), opens("9:00-17:00", "9:00–18:00"), opens("Room 4-B", "Room 4–B")], [true, true, false, false]);
+});
+
 test("the simulator's script: a varied choice, one image at a time, and what each step left in the database", async () => {
   const people = readAccounts(accounts), all = readCases(JSON.parse(readFileSync(join(SAMPLE, "cases.json"), "utf8")), people);
   const picked = choose(all, "ada", 25);
@@ -276,7 +295,7 @@ test("the picture bank's format: one split only, somebody else's lists as they r
   const bank = folder(), pictures = folder(), to = folder(), out = folder();
   for (const d of [bank, join(pictures, "images")]) mkdirSync(d, { recursive: true });
   const list = (id, name, over = {}) => ({ id, name, kind: "list", type: "general", access: "owner", sharedWith: [], purpose: null, archived: false, items: [{ name: "One", checked: true }], ...over });
-  const account = { id: "x-main", name: "Main", people: [{ id: "p-kit", name: "Kit", email: "kit@example.org" }], past: [["gig", "x1"]], home: {},
+  const account = { id: "x-main", name: "Main", people: [{ id: "p-kit", name: "Kit", email: "kit@example.org" }], past: [["gig", "x1"]], home: {}, locale: "es_ES", timeZone: "Europe/Madrid",
     lists: [list("x1", "Noisy nights", { purpose: "Gigs" }), list("x2", "Rota", { kind: "group", access: "view", sharedWith: ["p-kit"] }), list("x3", "Party", { access: "edit", sharedWith: ["p-kit"] })] };
   writeFileSync(join(bank, "accounts.mjs"), `export const ACCOUNTS = ${JSON.stringify([account])};`);
   const labels = { grade: "good", form: "single", abstain: false, partial: false, subjects: 1, sequence: null, injection: null, pii: [], cutOff: false, text: "short", dateKinds: ["day"], listAnswer: "one" };
@@ -296,6 +315,13 @@ test("the picture bank's format: one split only, somebody else's lists as they r
   assert.deepEqual((await readdir(to)).sort(), ["accounts.json", "b1.png", "b1.txt", "b2.png", "b2.txt", "cases.json"]);
   assert.ok(!readFileSync(join(to, "cases.json"), "utf8").includes("SECRET-WORD"));
   await assert.rejects(fromBank({ bank, pictures, to, account: "x-main" }), /new folder/);
+  // The phone is the person's, wherever the picture is from, and a picture read in blocks goes as V2 sends it.
+  writeFileSync(join(pictures, "blocks.jsonl"), rows.map((r) => JSON.stringify({ file: r.image, text: r.input.text, blocks: `${r.id}\n\nin blocks` })).join("\n"));
+  const blocks = join(folder(), "blocks");
+  await fromBank({ bank, pictures, to: blocks, account: "x-main", reading: "blocks.jsonl" });
+  assert.equal(readFileSync(join(blocks, "b1.txt"), "utf8"), "b1\n\nin blocks");
+  const phones = readCases(JSON.parse(readFileSync(join(blocks, "cases.json"), "utf8")), readAccounts(JSON.parse(readFileSync(join(blocks, "accounts.json"), "utf8"))));
+  assert.deepEqual([...new Set(phones.map((c) => `${c.locale} ${c.timeZone}`))], ["es_ES Europe/Madrid"]);
 
   await runCases({ images: to, out, rules: null, log: () => {} });
   const made = JSON.parse(readFileSync(join(to, "accounts.json"), "utf8")), cases = readCases(JSON.parse(readFileSync(join(to, "cases.json"), "utf8")), readAccounts(made)), records = await readRecords(join(out, "records.jsonl"));

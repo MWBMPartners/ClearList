@@ -299,6 +299,9 @@ public class AppSetting<T> private constructor(
          */
         internal val INBOX_SMART_FILING: AppSetting<Boolean> = bool("clearlist.inbox.smartFiling", false, backedUp = false)
 
+        /** The server reads any kind of capture for this account; through [com.mwbm.clearlist.core.data.inbox.InboxReadsBlocks] only. */
+        internal val INBOX_UNIVERSAL: AppSetting<Boolean> = bool("clearlist.inbox.universal", false, backedUp = false)
+
         /** ClearList V2's tabs (iOS `V2Flags.shellKey`, UtilitiesShellTab.swift): off by default; read through [V2Switch]. */
         public val V2_SHELL: AppSetting<Boolean> = bool(V2Flags.SHELL_KEY, false)
 

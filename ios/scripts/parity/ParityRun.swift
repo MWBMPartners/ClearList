@@ -194,6 +194,7 @@ struct ParityRun {
             case "item_dates": answer = any(ItemDatesAnswer.answer)
             case "list_purpose": answer = any(ListPurposeAnswer.answer)
             case "place_match": answer = any(PlaceMatchAnswer.answer)
+            case "text_blocks": answer = any(TextBlocksAnswer.answer)
             case "item_details": answer = any(ItemDetailsAnswer.answer)
             default: fatalError("unknown engine")
             }

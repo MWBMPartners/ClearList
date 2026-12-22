@@ -19,6 +19,8 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.mwbm.clearlist.core.data.inbox.InboxSidecar
 import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
 import com.mwbm.clearlist.core.data.inbox.InboxTextSidecar
+import com.mwbm.clearlist.core.featureslogic.TextBlocks
+import com.mwbm.clearlist.core.featureslogic.TextPiece
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -44,11 +46,24 @@ public class MlKitInboxSidecarReader
             file: File,
             mime: String,
             timeoutMillis: Long,
+        ): InboxSidecar = read(file, mime, timeoutMillis, blocks = false)
+
+        override fun readBlocks(
+            file: File,
+            mime: String,
+            timeoutMillis: Long,
+        ): InboxSidecar = read(file, mime, timeoutMillis, blocks = true)
+
+        private fun read(
+            file: File,
+            mime: String,
+            timeoutMillis: Long,
+            blocks: Boolean,
         ): InboxSidecar {
             if (mime != "application/pdf" && !mime.startsWith("image/")) return InboxSidecar()
             val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis.coerceIn(0, InboxTextSidecar.TIMEOUT_MILLIS))
             return try {
-                if (mime == "application/pdf") readPdf(file, deadline) else InboxSidecar(readImage(file, deadline))
+                if (mime == "application/pdf") readPdf(file, deadline, blocks) else InboxSidecar(readImage(file, deadline, blocks))
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
                 InboxSidecar()
@@ -84,11 +99,12 @@ public class MlKitInboxSidecarReader
         private fun readImage(
             file: File,
             deadline: Long,
+            blocks: Boolean,
         ): String? {
             val bitmap = decode(file) ?: return null
             return try {
                 val rotation = rotation(file)
-                recognise(bitmap, rotation, deadline)
+                recognise(bitmap, rotation, deadline, blocks)
             } finally {
                 bitmap.recycle()
             }
@@ -97,6 +113,7 @@ public class MlKitInboxSidecarReader
         private fun readPdf(
             file: File,
             deadline: Long,
+            blocks: Boolean,
         ): InboxSidecar =
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                 PdfRenderer(descriptor).use { renderer ->
@@ -109,7 +126,7 @@ public class MlKitInboxSidecarReader
                         ) { index ->
                             val page = render(renderer, index) ?: return@fromPages null
                             try {
-                                recognise(page, 0, deadline)
+                                recognise(page, 0, deadline, blocks)
                             } finally {
                                 page.recycle()
                             }
@@ -163,6 +180,7 @@ public class MlKitInboxSidecarReader
             bitmap: Bitmap,
             rotation: Int,
             deadline: Long,
+            blocks: Boolean,
         ): String? {
             val left = deadline - System.nanoTime()
             if (left <= 0) return null
@@ -174,13 +192,24 @@ public class MlKitInboxSidecarReader
                 latch.countDown()
             }
             if (!latch.await(left, TimeUnit.NANOSECONDS)) return null
-            return result?.let { InboxTextSidecar.bounded(order(it, bitmap.width, bitmap.height, rotation)) }
+            return result?.let {
+                InboxTextSidecar.bounded(if (blocks) TextBlocks.text(pieces(it)) else order(it, bitmap.width, bitmap.height, rotation))
+            }
         }
 
         private companion object {
             const val CODE_SECONDS = 5L
 
-            /** Reading order: top to bottom, then left to right for lines at the same height (iOS `lines(from:)`, 1% of the height). */
+            /** ML Kit's corners run clockwise from the text's own top left, as [TextPiece]'s do; else the line's box. */
+            fun pieces(text: Text): List<TextPiece> =
+                text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+                    val corners =
+                        line.cornerPoints?.takeIf { it.size == 4 }?.flatMap { listOf(it.x, it.y) }
+                            ?: line.boundingBox?.run { listOf(left, top, right, top, right, bottom, left, bottom) }
+                    corners?.let { TextPiece(line.text, it.map(Int::toDouble)) }
+                }
+
+            /** V1's order: top to bottom, then left to right for lines at the same height (iOS `lines(from:)`, 1% of the height). */
             fun order(
                 text: Text,
                 width: Int,

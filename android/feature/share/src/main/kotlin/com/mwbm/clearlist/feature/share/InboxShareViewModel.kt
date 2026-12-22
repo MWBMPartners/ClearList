@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.inbox.InboxOutbox
+import com.mwbm.clearlist.core.data.inbox.InboxReadsBlocks
 import com.mwbm.clearlist.core.data.inbox.InboxShareCapture
 import com.mwbm.clearlist.core.data.inbox.InboxShareInput
 import com.mwbm.clearlist.core.data.inbox.InboxShareReport
@@ -151,6 +152,7 @@ public class InboxShareViewModel
                             io = io,
                             sidecars = sidecars,
                             readCodes = settings[AppSetting.V2_SHELL],
+                            readBlocks = InboxReadsBlocks.isOn(settings),
                         ).capture(inputs)
                     } catch (e: CancellationException) {
                         throw e

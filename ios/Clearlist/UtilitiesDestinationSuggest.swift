@@ -267,7 +267,8 @@ nonisolated enum DestinationSuggest {
         if calendar && shape?.decision == "newTrip" { offer("newTrip", here("newTrip", nil), "weak", may: false) }
         let lead = ranked.prefix { $0.strong }.prefix(2)
         if let best = lead.first {
-            let rival = ranked.count > 1 && ListPurpose.isClose(best, ranked[1]) || whole.contains { $0.container.id != best.id }
+            // Another list fits about as well, or the capture names another list in its own words: then the person says which.
+            let rival = ranked.count > 1 && ListPurpose.isClose(best, ranked[1]) || named.contains { $0.container.id != best.id }
             purpose(best, rival ? "close" : "strong", may: !rival && meaning.isClear && evidence.isFirm)
             lead.dropFirst().forEach { purpose($0, "strong", may: false) }
         }

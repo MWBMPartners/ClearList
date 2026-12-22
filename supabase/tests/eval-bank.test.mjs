@@ -135,7 +135,10 @@ test("nothing in the bank can reach the network or a key", async () => {
   assert.ok(files.length > 10);
   for (const f of files) {
     const source = await readFile(new URL(f, root), "utf8");
-    assert.doesNotMatch(source, /\bfetch\s*\(|node:https?|node:net|API_KEY|process\.env/, f);
+    // The picture maker drives its own Chrome on this machine, and that Chrome is offline. Two settings say where things are.
+    const local = source.replaceAll("fetch(`http://127.0.0.1:${port}/", "local(").replace(/process\.env\.(?:CHROME|CLEARLIST_IMAGES)\b/g, "setting");
+    assert.doesNotMatch(local, /\bfetch\s*\(|node:https?|node:net|API_KEY|process\.env/, f);
+    if (/\bspawn\(CHROME/.test(source)) for (const flag of ["--proxy-server=127.0.0.1:9", "--host-resolver-rules=MAP * ~NOTFOUND"]) assert.ok(source.includes(flag), `${f}: ${flag}`);
     assert.doesNotMatch(source, /["'/]live\//, f);
   }
 });

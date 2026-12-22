@@ -1,5 +1,6 @@
 // Reads every picture of a set the way the app does, with the app's own source files (build.sh compiles them):
-//  1. the Smart Inbox's text sidecar (InboxOCR.read), which is what the model is sent for a picture;
+//  1. the Smart Inbox's text sidecar (InboxOCR.read), which is what the model is sent for a picture: in V1's order, and in
+//     blocks as V2 sends it;
 //  2. the photo redaction of receipts and bookings (PreparedPhoto, RedactionFlow), with the server's own planner
 //     answering through plan.mjs;
 //  3. a second look at the painted picture, to see what can still be read on it.
@@ -39,7 +40,7 @@ func codes(_ image: CGImage) -> [String] {
 struct Reader {
     static func main() async {
         let args = CommandLine.arguments
-        guard args.count == 4, let names = try? String(contentsOfFile: args[3], encoding: .utf8) else { FileHandle.standardError.write(Data("usage: reader <images> <painted> <names file>; run it with read.mjs\n".utf8)); exit(2) }
+        guard args.count >= 4, let names = try? String(contentsOfFile: args[3], encoding: .utf8) else { FileHandle.standardError.write(Data("usage: reader <images> <painted> <names file> [text]; run it with read.mjs\n".utf8)); exit(2) }
         let images = URL(fileURLWithPath: args[1]), painted = URL(fileURLWithPath: args[2])
         try! FileManager.default.createDirectory(at: painted, withIntermediateDirectories: true)
         // The planner is whoever runs this: a request goes out on stdout and its answer comes back on stdin.
@@ -59,6 +60,12 @@ struct Reader {
             row["text"] = sidecar.text ?? NSNull()
             row["ms"] = Int(Date().timeIntervalSince(started) * 1000)
 
+            row["blocks"] = await InboxOCR.read(url, mime: mime, blocks: true).text ?? NSNull()
+
+            if args.last == "text" {
+                say(row)
+                continue
+            }
             if let image = UIImage(contentsOfFile: url.path) {
                 do {
                     let prepared = try await PreparedPhoto.read(image)

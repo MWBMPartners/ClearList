@@ -3728,6 +3728,8 @@ A JSON object of at most 16,384 bytes, counted as `octet_length(facts::text)`: P
 
 At the top: **`universal`**, true when this person's captures get the general reading. False, or absent on an older server: send no `origin`, and expect no `understanding`, `item.save` or `item.set_details`.
 
+While it is true, a photo's sidecar text is written in blocks: lines that stand together on the page follow each other, a table's rows stay on one line, and a blank line parts two blocks (iOS `TextBlocks`, Android `TextBlocks.kt`; both run `TextBlocksVectors.json`). The general reading sees the blank lines; every other reading gets the text without them, as before. False: the text is V1's, every line by its height. The phone keeps the last answer (`clearlist.inbox.universal`), off until it is heard and when the account leaves.
+
 On each **import**:
 
 | Field | Meaning |
@@ -3750,7 +3752,7 @@ On each **import**:
 | `facts` | 19.1 without `source`, `status` or a `taken` place. `basis` is only `printed`, `seen` or `guessed` here |
 | `missing` | At most 6 short labels (40 characters) of details that are plainly not there. Labels only, for Add Detail to offer |
 | `contradictions` | At most 4 lines of 160 characters: where the content disagrees with itself |
-| `belongs` | Absent, or 1 to 6 short names (40 characters), the likeliest first, of what a person would keep this under: a kind of list, a hobby, an errand, a part of life. In the language of the person's phone (the capture's `locale`), whatever language the content is in. Only for choosing a list on the phone: it isn't a detail, is never in `facts` and is never saved with the item. An app that doesn't know it ignores it |
+| `belongs` | Absent, or 1 to 6 short names (40 characters), the likeliest first, of what a person would keep this under: a kind of list, a hobby, an errand, a part of life. In the language of the person's phone (the capture's `locale`), whatever language the content is in. Only for choosing a list on the phone: it isn't a detail, is never in `facts`, and is never synced or sent anywhere. When the person chooses a list for the thing, the phone may keep these words on the device with that list's profile (`PurposeItem.belongs`), so a list with a name of its own is found the next time; they go when the item or the list goes. An app that doesn't know it ignores it |
 | dates and prices | A date with `basis` `guessed` gets no reminder until the person has confirmed it. Offer reminders for an item only when the shared rule (`ItemDates.reminders`, with reminders on) gives any: it gives none by itself for an `expires` date with no day, or more than 366 days off, and the person can still ask for one |
 | `actions` | `remind` is there only when a date has a day. From `save`, `remind`, `calendar`, `to_do`, `new_list`, `ask`. Suggestions to show; ignore one you don't know. They do nothing by themselves |
 
