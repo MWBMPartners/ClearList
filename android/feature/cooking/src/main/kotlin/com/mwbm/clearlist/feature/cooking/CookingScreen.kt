@@ -325,7 +325,11 @@ internal fun CookingPage(
     val large = LocalDensity.current.fontScale >= LARGE_FONT
 
     // Said once, when a timer runs out. One already out when the screen opened was announced by its alert.
-    val overdue = live.steps.filter { it.overdue && state.isTimed(it.id) }.map { it.id }.toSet()
+    val overdue =
+        live.steps
+            .filter { it.overdue && state.isTimed(it.id) }
+            .map { it.id }
+            .toSet()
     var announced by remember(state.sessionId) { mutableStateOf(overdue) }
     val view = LocalView.current
     val timeUp = stringResource(R.string.cooking_time_up)

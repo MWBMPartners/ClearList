@@ -13,7 +13,11 @@ import java.io.IOException
 public class CookingStore(
     private val directory: File,
 ) {
-    private fun file(scope: String): File = File(directory, scope.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("") + ".json")
+    private fun file(scope: String): File =
+        File(
+            directory,
+            scope.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("") + ".json",
+        )
 
     private val ledger: File get() = File(directory, LEDGER)
 
@@ -42,7 +46,11 @@ public class CookingStore(
     /** Signing out, or deleting the account, takes its session with it: only this account's and the guest's are kept. */
     public fun deleteAll(except: Set<String>) {
         val keep = except.mapTo(HashSet()) { file(it).name }
-        directory.listFiles().orEmpty().filter { it.name != LEDGER && it.name !in keep }.forEach { it.delete() }
+        directory
+            .listFiles()
+            .orEmpty()
+            .filter { it.name != LEDGER && it.name !in keep }
+            .forEach { it.delete() }
     }
 
     /** The alarms set and not yet cancelled, and the account they are for. */

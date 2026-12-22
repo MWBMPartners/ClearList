@@ -256,7 +256,12 @@ public class CookingEngine(
         ensureAccount()
         val state = state?.takeIf { it.canTap } ?: return false
         val now = now
-        val status = state.live(state.plan, now).steps.firstOrNull { it.id == step }?.status ?: return false
+        val status =
+            state
+                .live(state.plan, now)
+                .steps
+                .firstOrNull { it.id == step }
+                ?.status ?: return false
         if (!CookSessionState.allows(kind, status)) return false
         val id = UUID.randomUUID().toString()
         val at = state.stamp(step, now)

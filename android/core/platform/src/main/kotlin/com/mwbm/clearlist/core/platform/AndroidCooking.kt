@@ -34,7 +34,13 @@ public class AlarmManagerCookingAlerts(
     ) {
         // Made now, so a person can set how it sounds before the first one.
         ClearlistNotifications.createCookingChannel(context)
-        val operation = PendingIntent.getBroadcast(context, 0, intent(id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val operation =
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                intent(id),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
         val at = SystemClock.elapsedRealtime() + seconds * 1000
         val window = AlarmManagerDueReminderAlarms.WINDOW
         try {

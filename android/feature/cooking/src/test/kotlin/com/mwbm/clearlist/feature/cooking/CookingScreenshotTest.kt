@@ -1,8 +1,8 @@
 package com.mwbm.clearlist.feature.cooking
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -133,7 +133,13 @@ internal class CookingScreenshotTest(
         shoot("cooking") {
             val state =
                 CookingSamples.alone(listOf(CookingSamples.pasta)).let {
-                    it.copy(events = listOf(com.mwbm.clearlist.core.featureslogic.CookEvent("x", "started", "a/s2", CookingSamples.NOW, "me")))
+                    it.copy(
+                        events =
+                            listOf(
+                                com.mwbm.clearlist.core.featureslogic
+                                    .CookEvent("x", "started", "a/s2", CookingSamples.NOW, "me"),
+                            ),
+                    )
                 }
             CookingPage(state, CookingSamples.NOW + 95, false, null, false, {}, {}, actions)
         }

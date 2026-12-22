@@ -322,7 +322,9 @@ private const val SERVING_DAYS = 6L
 private fun dayText(day: LocalDate): String {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val pattern = DateFormat.getBestDateTimePattern(locale, "EEEdMMM")
-    return java.time.format.DateTimeFormatter.ofPattern(pattern, locale).format(day)
+    return java.time.format.DateTimeFormatter
+        .ofPattern(pattern, locale)
+        .format(day)
 }
 
 @Composable
@@ -396,7 +398,11 @@ private fun QuestionRow(
     }
     val needs = stringResource(R.string.cooking_needs_someone)
     FlowRow(
-        Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = needs }.testTag("cooking-hands-$number"),
+        Modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .semantics { contentDescription = needs }
+            .testTag("cooking-hands-$number"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

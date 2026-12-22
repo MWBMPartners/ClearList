@@ -1,12 +1,12 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.data.cooking.CookingLauncher
-import com.mwbm.clearlist.core.featureslogic.CookAlert
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyFlag
 import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
 import com.mwbm.clearlist.core.data.inbox.InboxListChoices
 import com.mwbm.clearlist.core.data.inbox.InboxRetrySchedule
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
+import com.mwbm.clearlist.core.featureslogic.CookAlert
 import com.mwbm.clearlist.core.featureslogic.LeaveNotices
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance

@@ -173,7 +173,11 @@ internal fun CookingChooser(
                     CookingTextButton(
                         recipe.name,
                         { onChoose(recipe) },
-                        Modifier.fillMaxWidth().styledCard().padding(horizontal = 16.dp).testTag("cooking-choose-${recipe.name}"),
+                        Modifier
+                            .fillMaxWidth()
+                            .styledCard()
+                            .padding(horizontal = 16.dp)
+                            .testTag("cooking-choose-${recipe.name}"),
                     )
                 }
             }

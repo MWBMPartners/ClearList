@@ -71,8 +71,18 @@ class CookingAlarmsTest {
         cooking.post(id)
         val posted = manager.activeNotifications.single()
         assertEquals(id, posted.tag)
-        assertEquals("Cooking timer", posted.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
-        assertEquals("A timer is up. Check the food.", posted.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(
+            "Cooking timer",
+            posted.notification.extras
+                .getCharSequence(Notification.EXTRA_TITLE)
+                .toString(),
+        )
+        assertEquals(
+            "A timer is up. Check the food.",
+            posted.notification.extras
+                .getCharSequence(Notification.EXTRA_TEXT)
+                .toString(),
+        )
         assertEquals(ClearlistNotifications.COOKING_TIMERS, posted.notification.channelId)
         // No app entry in a library test; the app's carries the extra that opens cooking.
         val tap = posted.notification.contentIntent?.let { shadowOf(it).savedIntent }

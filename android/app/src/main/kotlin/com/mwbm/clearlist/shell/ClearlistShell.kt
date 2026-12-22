@@ -4,13 +4,12 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.view.MotionEvent
 import android.widget.Toast
-import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -48,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -80,10 +80,6 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistTab
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
-import com.mwbm.clearlist.feature.cooking.CookingBar
-import com.mwbm.clearlist.feature.cooking.CookingBarViewModel
-import com.mwbm.clearlist.feature.cooking.CookingHost
-import com.mwbm.clearlist.feature.cooking.CookingViewModel
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
 import com.mwbm.clearlist.core.featureslogic.ShellRouting
 import com.mwbm.clearlist.core.featureslogic.ShellTab
@@ -112,6 +108,10 @@ import com.mwbm.clearlist.feature.bills.QuickExpenseRequest
 import com.mwbm.clearlist.feature.bills.QuickExpenseSheet
 import com.mwbm.clearlist.feature.bills.SettlementAlertEffect
 import com.mwbm.clearlist.feature.bills.TripBalancesSheet
+import com.mwbm.clearlist.feature.cooking.CookingBar
+import com.mwbm.clearlist.feature.cooking.CookingBarViewModel
+import com.mwbm.clearlist.feature.cooking.CookingHost
+import com.mwbm.clearlist.feature.cooking.CookingViewModel
 import com.mwbm.clearlist.feature.groups.GroupScreen
 import com.mwbm.clearlist.feature.groups.GroupsHomeScreen
 import com.mwbm.clearlist.feature.groups.GroupsHomeViewModel
@@ -923,7 +923,17 @@ fun MainShell(
                         homeScreen(openList) { hasAnyLists ->
                             // ViewsHomeView.swift:513-514: New list once there are lists, except in Compact (it's in the list).
                             val offersNewList = hasAnyLists && ClearlistTheme.style != ClearlistStyle.COMPACT
-                            StyleTabBarIfDrawn(ShellTab.LISTS, select, isV2, rail, onNewList = { newList() }.takeIf { offersNewList }, cooking = cooking.takeIf { !rail })
+                            StyleTabBarIfDrawn(
+                                ShellTab.LISTS,
+                                select,
+                                isV2,
+                                rail,
+                                onNewList =
+                                    {
+                                        newList()
+                                    }.takeIf { offersNewList },
+                                cooking = cooking.takeIf { !rail },
+                            )
                         }
                     }
                     composable<ListRoute> { entry ->
@@ -948,7 +958,16 @@ fun MainShell(
                 }
                 navigation<GroupsTab>(startDestination = GroupsRoute) {
                     composable<GroupsRoute> {
-                        groupsScreen { StyleTabBarIfDrawn(ShellTab.GROUPS, select, isV2, rail, onNewList = null, cooking = cooking.takeIf { !rail }) }
+                        groupsScreen {
+                            StyleTabBarIfDrawn(
+                                ShellTab.GROUPS,
+                                select,
+                                isV2,
+                                rail,
+                                onNewList = null,
+                                cooking = cooking.takeIf { !rail },
+                            )
+                        }
                     }
                     composable<GroupsListRoute> { entry ->
                         listScreen(entry.toRoute<GroupsListRoute>().listId, navController.closer(entry))

@@ -426,7 +426,13 @@ class CookingEngineTest {
         alone(listOf(CookingDish(untimed)))
         assertEquals(false, current.state?.isScheduled)
         assertEquals(false, current.state?.isTimed(FIRST))
-        assertEquals(true, current.state?.plan?.steps?.isEmpty())
+        assertEquals(
+            true,
+            current.state
+                ?.plan
+                ?.steps
+                ?.isEmpty(),
+        )
         assertFalse(tap(CookPlan.EventKind.FINISHED))
         assertEquals(CookPlan.Status.DONE, status(FIRST)?.status)
         assertEquals(CookPlan.Status.READY, status(SECOND)?.status)
@@ -445,10 +451,19 @@ class CookingEngineTest {
         // The keys the server allows, and no other.
         val root = Json.parseToJsonElement(text).jsonObject
         assertEquals(setOf("version", "serveAt", "equipment", "dishes", "steps"), root.keys)
-        assertEquals(setOf("key", "title", "servings", "ingredients"), root.getValue("dishes").jsonArray[0].jsonObject.keys)
+        assertEquals(
+            setOf("key", "title", "servings", "ingredients"),
+            root
+                .getValue("dishes")
+                .jsonArray[0]
+                .jsonObject.keys,
+        )
         assertEquals(
             setOf("id", "dish", "text", "minutes", "handsOn", "after", "equipment"),
-            root.getValue("steps").jsonArray[0].jsonObject.keys,
+            root
+                .getValue("steps")
+                .jsonArray[0]
+                .jsonObject.keys,
         )
         assertEquals(listOf("400 g spaghetti"), made.dishes[0].ingredients)
         assertEquals(made, CookPayload.decode(text))
