@@ -3763,6 +3763,8 @@ A proposal to keep one thing as an ordinary item. Only `inbox_state_v2` lists it
 
 - **When:** no helper fits, or the helper found nothing to propose. There is one per subject, each decided by itself. When a helper's own proposal is there, there is no `item.save`: the description is in `understanding`, and the person can still save it by hand.
 - **Nothing recognised:** one `item.save` with no `title`, and `facts` holding only `v` and `source`. Say "Not sure what this is", keep the original, and let the person name it. Send the name as a correction (`p_payload`).
+- **The answer couldn't be used** (the model refused, or its reply didn't pass the checks): the same nameless `item.save`. A sensitive item gets none; it is shown as sensitive, as today.
+- **Counting:** a capture that was described uses one of the person's readings for the month. One where nothing was recognised doesn't.
 - **Always reviewed.** `policy` is `review` whatever the person's level is, and there is no level for it. The database refuses anything else.
 - **File it with `inbox_choose` (15.2) only.** `p_destination.kind` is `list`, `group`, `project`, `trip`, or **`keep`**, which has no `id`. `newTrip` and `calendar` are refused; `keep` is refused for every other kind of action. `inbox_claim_apply` answers `not_chosen`.
 - **Write one `list_items` row** with id `new_ids.item`, the title as its name, the note, and `facts` without `source`. Then `inbox_ack_choice` with that id. Undo is `inbox_undo`, as for any other item.
