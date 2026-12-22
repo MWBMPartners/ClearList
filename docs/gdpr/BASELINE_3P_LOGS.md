@@ -2,7 +2,7 @@
 
 Tests: `supabase/tests/gdpr-logs.test.mjs`, `supabase/tests/gdpr-third-party.test.mjs` (helpers in `supabase/tests/gdpr/capture.mjs`). Both pass; `KNOWN_LEAKS` in the log test is empty, the third-party test lists the accepted-for-now entries below.
 
-## 1. Console inventory (63 calls, pinned by the log test)
+## 1. Console inventory (64 calls, pinned by the log test)
 
 Every message is a fixed string or carries only a code, a status, a class name or a count. The test drives each function on its happy and failing paths with canary-laden input (provider 4xx/5xx echoing the canaries, thrown exceptions, timeouts, database errors) and scans the output for personas, JWTs, bearer headers, keys and 64-hex tokens. At baseline two paths printed free text (LOG-01, LOG-02; fixed). `join`, `parse-natural-language` and `collab-notify` (retired) make no console call.
 
@@ -13,7 +13,7 @@ Every message is a fixed string or carries only a code, a status, a class name o
 | `_shared/http.ts` | 1 | "Unhandled error:" and the error's class name |
 | `_shared/inbox/kick.ts` | 1 | `{fn, outcome}`: sent, unconfigured, failed:status |
 | `_shared/inbox/submit.ts` | 3 | SQLSTATE through `logCode`; error class name; "kick failed" |
-| `assistant/handler.ts` | 2 | `{fn, event, purpose, policy, outcome, calls, ms}`: our own codes, a count and a time; never the question, a record or the answer |
+| `assistant/handler.ts` | 3 | `{fn, event, purpose, policy, outcome, calls, ms}`: our own codes, a count and a time; never the question, a record or the answer. The third is the same line for reading what lists are for (`lists.about`), with how many lists: never a list's name, its items or the words that came back |
 | `delete-account/handler.ts` | 1 | fixed text (no provider body, nonce or token) |
 | `fx/frankfurter.ts`, `fx/handler.ts` | 5, 1 | "FX upstream failed: timeout/network/http N/invalid"; "FX reservation failed" |
 | `inbox-api/handler.ts` | 3 | `{fn, status, code}` (our own error code); error class name; "kick failed" |

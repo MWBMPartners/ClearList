@@ -200,7 +200,7 @@ test("on the live V1 schema (no task-based lanes, no V2) it applies alone and tw
   assert.equal((await f.importRow(imp.id)).status, "dismissed", "what was dismissed stays dismissed");
   const { imp: next } = await seed(f, "needs_review", null);
   assert.deepEqual(refused(await dismiss(f, owner, next.id)), INVALID);
-}, { skip: [...WAITING, DISMISS_REVIEW_VERSION, DISMISS_UNSEEN_VERSION] }));
+}, { skip: [...WAITING, ...pendingPatches.map((p) => p.version).filter((v) => v >= DISMISS_REVIEW_VERSION)] }));
 
 test("production's order, with the twelve older files after this one, ends in the same database as version order", async () => {
   assert.equal(WAITING.length, 12);
