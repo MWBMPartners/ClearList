@@ -352,6 +352,9 @@ function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | 
   while (bytes(facts) > BOUNDS.factsBytes && facts.links?.length) { facts.links.pop(); if (!facts.links.length) delete facts.links; }
   const belongs = phrases(r, raw.belongs, BOUNDS.belongs, BOUNDS.concept);
   const coming = dates.some((d) => d.exact === "day" || d.exact === "minute"), day = coming || dates.some((d) => d.exact === "dayNoYear");
+  // Not clear enough to act on, and nothing the reader would remind of: its dates are for the person to say (facts.ts `ask`).
+  const said = strings(raw.actions);
+  if (said.includes("ask") && !said.includes("remind")) for (const d of dates) d.ask = true;
   return {
     title, facts,
     missing: phrases(r, raw.missing, BOUNDS.missing, BOUNDS.label), contradictions: phrases(r, raw.contradictions, BOUNDS.contradictions, BOUNDS.contradiction),

@@ -207,7 +207,8 @@ public object ItemDates {
         val wanted = override?.roles ?: settings.roles
         val began = minOf(since, now)
         val isAsked = override?.on == true || override?.roles != null
-        val all = relevant(facts)
+        // A date the reader wasn't sure can be acted on waits for the person: theirs to say it is right, or to ask for reminders.
+        val all = relevant(facts).filter { isAsked || !it.isAsk }
         val found = mutableListOf<Pair<ItemReminder, Long>>()
         var soon: Pair<ItemReminder, Long>? = null
         for (date in all) {

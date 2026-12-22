@@ -134,6 +134,9 @@ nonisolated struct ItemFacts: Equatable, Sendable {
         var basis: Basis?
         var said: String?
         var extra = RecipeJSON.Object()
+        /// The reader wasn't sure the item can be acted on (a date that holds only if something else happens): no reminder
+        /// is made for it by itself. The person saying the date is right ends it. Kotlin: `DateFact.isAsk`.
+        var isAsk: Bool { basis != .you && extra["ask"]?.boolValue == true }
     }
 
     nonisolated struct Place: Equatable, Sendable {
@@ -446,7 +449,7 @@ nonisolated struct ItemFacts: Equatable, Sendable {
     func setDate(id: String? = nil, role: DateRole, when: When) -> ItemFacts? {
         let old = dates.first { $0.id == id }
         var extra = old?.extra ?? .init()
-        extra["or"] = nil
+        (extra["or"], extra["ask"]) = (nil, nil)
         let date = DateFact(id: "", role: role, when: when, basis: .you, said: old?.said, extra: extra)
         return putting(date, id: id, in: \.dates)
     }
@@ -478,7 +481,7 @@ nonisolated struct ItemFacts: Equatable, Sendable {
                 (facts.fields[i].basis, facts.fields[i].extra["or"]) = (.you, nil)
             }
             for i in facts.dates.indices where "dates:\(facts.dates[i].id)" == part {
-                (facts.dates[i].basis, facts.dates[i].extra["or"]) = (.you, nil)
+                (facts.dates[i].basis, facts.dates[i].extra["or"], facts.dates[i].extra["ask"]) = (.you, nil, nil)
             }
             for i in facts.places.indices where "places:\(facts.places[i].id)" == part { facts.places[i].basis = .you }
             if part == "status" { facts.status?.basis = .you }

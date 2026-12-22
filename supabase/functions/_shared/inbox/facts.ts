@@ -16,13 +16,15 @@ export type When = {
   /** What the same printed words can also mean ("03/04/2027"). There only on a guess, for the person to choose between the two. */
   or?: { start: string; end?: string };
 };
+/** `ask`: the reader says the item isn't clear enough to act on (a date that holds only if something else happens), and
+ *  names nothing to be reminded of. The app offers no reminder for it until the person says the date is right. */
 type Known = { id: string; basis: Basis; said?: string };
 export type FactField = Known & { label: string } & (
   /** `amount`: the text is an amount as printed, and nothing says which country's money it is. */
   | { kind: "text"; text: string; amount?: string } | { kind: "choice" | "place"; text: string } | { kind: "number"; number: string; unit?: string }
   | { kind: "money"; minor: number; currency: string; per?: string } | { kind: "flag"; flag: boolean }
   | ({ kind: "date" } & When) | { kind: "link"; url: string });
-export type FactDate = Known & { role: (typeof DATE_ROLES)[number] } & When;
+export type FactDate = Known & { role: (typeof DATE_ROLES)[number]; ask?: true } & When;
 export type FactPlace = Known & { role: "shows" | "event"; name?: string; address?: string };
 export type FactLink = { id: string; url: string; from: "printed" | "code" | "shared" | "you" };
 export type ItemFacts = {
@@ -48,7 +50,7 @@ const detailKey = (part: (typeof LISTS)[number], e: Entry): string | null => {
   return e.role === "unknown" ? null : String(e.role);
 };
 /** The value itself: neither how it is known, what else it could be nor how it was said, and whatever order its keys come in (the database keeps its own). */
-const valueOf = ({ id: _id, basis: _basis, said: _said, from: _from, label: _label, or: _or, ...value }: Entry) =>
+const valueOf = ({ id: _id, basis: _basis, said: _said, from: _from, label: _label, or: _or, ask: _ask, ...value }: Entry) =>
   JSON.stringify(value, (_key, v) => typeof v === "string" ? norm(v)
     : v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
 
