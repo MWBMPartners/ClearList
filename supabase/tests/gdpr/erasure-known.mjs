@@ -69,6 +69,9 @@ export const KNOWN = {
     // her prefix is listed by clearlist_deletion_storage (20261218150000_gdpr_account_erasure: DB-01, DB-03, DB-04).
     "public.list_activity.item_emoji#ava": a("Salted only. The feed rows Kai's actions wrote about her (assigned, admin_added) are Kai's: item_emoji is the emoji of Kai's item, "
       + "sent by his device (logActivity, ServicesSupabaseManager.swift:1566). Their target_name, which named her, is cleared (DB-01); the salt's canary in the emoji is an upper bound."),
+    "public.list_items.meal#ava": a("Salted. A planned meal is one of the shared plan's items (20261226100000): the apps write a day, a slot, servings and a link's id."),
+    "public.list_items.meal_shopping#ava": a("Salted. What a meal plan put on a shared list's item: a name, an amount and a link's id; kept with the item by the handover (DB-02)."),
+    "public.cooking_events.step#ava": a("Salted. A step's id in the plan of a session Kai started; her tap stays, unsigned (20261226110000), until the session is purged a day after its end."),
     "public.clearlist_apple_cache.value#ava": b("Accepted (DB-08). Shared Apple Maps cache (24 h, keyed by an HMAC of the request with the functions' secret, no user link): an answer "
       + "for her address stays until it expires. SQL can't compute the key, and linking rows to users would add personal data and a cross-user link. Seeded as an upper bound."),
   },
@@ -158,6 +161,9 @@ export const EXPORT_KNOWN = {
   "public.clearlist_push_devices": "yes",
   "public.clearlist_tick_reviews": "yes",
   "public.clearlist_trip_ai_beta_users": "yes",
+  "public.cooking_cooks": "yes",
+  "public.cooking_events": "yes",
+  "public.cooking_sessions": "yes",
   "public.grocery_lists": "yes",
   "public.inbox_actions": "yes",
   "public.inbox_attachments": "yes",
@@ -182,6 +188,7 @@ export const EXPORT_KNOWN = {
   "public.list_shares": "yes",
   "public.plan_votes": "yes",
   "public.project_links": "yes",
+  "public.recipe_documents": "yes",
   "public.recipe_ingredients": "yes",
   "public.recipes": "yes",
   "public.share_invites": "yes",

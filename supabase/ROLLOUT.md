@@ -68,6 +68,10 @@
 > **`20261224100000_ai_gateway_ledger` is NOT applied to any database.** ClearList V2 phase 3 (branch `v2/gateway`, 22 December
 > 2026): the AI ledger takes a second feature, `assistant`, off and with limits of 0. See "AI gateway ledger" below.
 >
+> **`20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions` are NOT applied to any database.** ClearList V2
+> phase 6 (branch `v2/meals`, 22 December 2026): recipes shared on a project, planned meals and cooking together. See
+> "Recipes, meals and cooking" below.
+>
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
 > - Before the push:
@@ -312,8 +316,9 @@ The thirty-first, `20261217120000_membership_succession`, was applied on 17 Dece
 and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_live_activities` and
 `20261220100100_join_codes` (see "Live Activities and join codes"), nor the fifty-sixth,
 `20261221100000_inbox_smart_lanes` (see "Smart Inbox task-based lanes"), the fifty-seventh,
-`20261223100000_projects` (see "Projects"), and the fifty-eighth, `20261224100000_ai_gateway_ledger` (see "AI gateway ledger").
-Step B, the one destructive file, waits for the legacy-table export. Forty-nine step A files sort after the drop
+`20261223100000_projects` (see "Projects"), the fifty-eighth, `20261224100000_ai_gateway_ledger` (see "AI gateway ledger"), and the fifty-ninth and sixtieth,
+`20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions` (see "Recipes, meals and cooking").
+Step B, the one destructive file, waits for the legacy-table export. Fifty-one step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -324,7 +329,8 @@ Step B, the one destructive file, waits for the legacy-table export. Forty-nine 
 `20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
 `20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
 `20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`, `20261219100000`,
-`20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`, `20261223100000`, `20261224100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`, `20261223100000`, `20261224100000`,
+`20261226100000`, `20261226110000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -352,9 +358,10 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 20 December 2026 every file but the last three is live, so the
-# dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects and 20261224100000_ai_gateway_ledger
-# (NOT applied; see "Smart Inbox task-based lanes", "Projects" and "AI gateway ledger").
+# Expected: these files in this order. Since 20 December 2026 every file but the last five is live, so the
+# dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects, 20261224100000_ai_gateway_ledger,
+# 20261226100000_recipes_and_meals and 20261226110000_cooking_sessions (NOT applied; see "Smart Inbox task-based lanes",
+# "Projects", "AI gateway ledger" and "Recipes, meals and cooking").
 # Earlier: all but the last twenty-two were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
@@ -429,6 +436,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261221100000_inbox_smart_lanes
 #   20261223100000_projects
 #   20261224100000_ai_gateway_ledger
+#   20261226100000_recipes_and_meals
+#   20261226110000_cooking_sessions
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2679,3 +2688,50 @@ After apply: `select feature, monthly_tasks, daily_cap_pence from clearlist_ai_f
 
 Rollback, before the assistant is used: restore the three ledger functions from `20261218100100` and
 `clearlist_account_export` from the file before this one, and leave the tables and the column.
+
+## Recipes, meals and cooking (`20261226100000_recipes_and_meals`, `20261226110000_cooking_sessions`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 6 (branch `v2/meals`;
+`docs/clearlist-v2/ARCHITECTURE.md` A6, `android/docs/API_CONTRACT.md` §15). Both need `20261223100000_projects`; the
+second doesn't need the first. Step A: non-destructive and re-runnable; no row changes.
+
+What applying the first does:
+
+- Adds `list_items.meal` and `list_items.meal_shopping`, nullable text with a size CHECK each, and
+  `project_links.recipe_share`. Each table is scanned once under a short exclusive lock: run it at a quiet hour, because
+  `list_items` is the largest table.
+- Creates `recipe_documents`, closed to clients, one internal helper and four RPCs.
+- Edits three functions where they stand: `clearlist_scrub_items` (empties the two columns after 30 days),
+  `clearlist_project_links` (a shared recipe reads `open`) and `clearlist_account_export` (section `recipe_documents`; a
+  link's `recipe_share` only for who made it). It stops with an error if one no longer has the text it looks for.
+- Replaces the trigger `project_links_touch`, so that a share touches the project's row too.
+
+What applying the second does: creates three closed tables, three RPCs, two internal functions and the hourly job
+`purge-cooking`, and adds three sections to the export. Nothing joins the realtime publication.
+
+**Running `20261223100000_projects` again after these undoes parts of the first.** Run `20261226100000` again after it.
+
+Order of release:
+
+1. `20261223100000_projects`, then these two, in one push.
+2. An app build that can store a meal. Before step 1, a row with a meal answers `PGRST204`; a row without one is the same
+   request as today, so a build with V2 off works on either server.
+3. V2 on. Before that, deploy the CloudKit schema to Production (owner; Apple's CloudKit Console) with the new fields:
+   `CD_mealJSON`, `CD_mealRecipeID`, `CD_mealShoppingJSON` on `CD_ListItem`, and `CD_documentJSON`, `CD_sharedRevision` on
+   `CD_Recipe`. Without it, iCloud refuses the records that carry them.
+
+No Edge function changes or needs redeploying.
+
+After apply: `select has_table_privilege('authenticated', 'public.recipe_documents', 'select'),
+has_table_privilege('authenticated', 'public.cooking_sessions', 'select');` answers false twice; `select schedule from
+cron.job where jobname = 'purge-cooking';` answers `47 * * * *`; anon calls to the seven RPCs answer 401 `42501`.
+
+Rollback: turn V2 off first. Before any app writes meals, drop the seven RPCs, `clearlist_recipe_access`,
+`clearlist_cook_state`, `clearlist_purge_cooking` and its job, and the four tables; restore `clearlist_project_links` and the
+trigger from `20261223100000`, `clearlist_scrub_items` from `20261219100100`, and the export from the file before these; leave
+the columns. **Once people use it, keep the columns and `recipe_documents`:** an app that holds a meal would get `PGRST204`,
+and a shared recipe's server copy may be newer than any phone's. The cooking tables can go at any time: a session is a day's
+work at most, and the apps read a missing one as over.
+
+Evidence: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`, `history-purge.test.mjs` and the GDPR erasure and
+export tests.
