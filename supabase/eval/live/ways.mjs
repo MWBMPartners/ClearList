@@ -1,0 +1,101 @@
+// The three ways to reach the model, behind one function with fetch's shape, which the inbox's own live client is given:
+//   mock   (the default) a stand-in on this machine: nothing leaves it
+//   key    Anthropic's Messages API, with the key in CLEARLIST_TEST_ANTHROPIC_KEY
+//   relay  the temporary function ai-test-relay, which holds the key (functions/ai-test-relay/README.md):
+//          CLEARLIST_RELAY_URL, CLEARLIST_RELAY_TOKEN, CLEARLIST_RELAY_ANON_KEY
+// A key or a token is read from the environment at the call and is never written, logged or put in an error. Every way goes
+// through the spending stop (spend.mjs) and the same limit on calls at once. Only the standard Messages call is let through:
+// no batch, no free token count (the client falls back to its own upper estimate), no other address.
+
+import { join } from "node:path";
+import { ANTHROPIC_VERSION, readEnvelope } from "../../functions/_shared/inbox/model.ts";
+import { abstainingSimulator, cannedMessage } from "../../functions/_shared/ai/mock.ts";
+import { callCostMicroUsd, estimateInputTokens, SMALL_MODEL, worstCaseMicroUsd } from "../../functions/_shared/inbox/cost.ts";
+import { SYSTEM_PROMPTS } from "../../functions/_shared/inbox/prompts.ts";
+import { ANTHROPIC_URL } from "../../functions/parse-receipt/anthropic.ts";
+import { spendingStop } from "./spend.mjs";
+import { AT_ONCE } from "./world.mjs";
+
+export const WAYS = ["mock", "key", "relay"];
+const PROMPT_NAMES = new Map(Object.entries(SYSTEM_PROMPTS).map(([name, text]) => [text, name]));
+const answer = (status, body = { error: "refused" }) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+function need(env, name) {
+  const v = env[name];
+  if (typeof v !== "string" || v.length < 20) throw new Error(`${name} isn't set`);
+  return v;
+}
+
+/** How a request leaves this machine, for the two ways where it does. */
+function transport(way, env) {
+  if (way === "key") {
+    need(env, "CLEARLIST_TEST_ANTHROPIC_KEY");
+    return (body, signal, send) => send(ANTHROPIC_URL, { method: "POST", signal, redirect: "error", body,
+      headers: { "x-api-key": need(env, "CLEARLIST_TEST_ANTHROPIC_KEY"), "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" } });
+  }
+  const url = new URL(need(env, "CLEARLIST_RELAY_URL"));
+  if (url.protocol !== "https:" || !url.host.endsWith(".supabase.co") || url.pathname !== "/functions/v1/ai-test-relay" || url.search || url.username) throw new Error("CLEARLIST_RELAY_URL isn't the relay's address");
+  for (const name of ["CLEARLIST_RELAY_TOKEN", "CLEARLIST_RELAY_ANON_KEY"]) need(env, name);
+  return (body, signal, send) => send(url.href, { method: "POST", signal, redirect: "error", body,
+    headers: { "x-relay-token": need(env, "CLEARLIST_RELAY_TOKEN"), Authorization: `Bearer ${need(env, "CLEARLIST_RELAY_ANON_KEY")}`, "content-type": "application/json" } });
+}
+
+/**
+ * { fetch(ctx, url, init), stop, stopped() }.
+ * onCall(ctx, call): each finished call, with its raw reply. inspect(ctx, body): what to note about what is about to leave.
+ * mockReply(ctx, prompt, body): the stand-in's answer as an object, undefined for an empty one, or { status } for a failure.
+ */
+export function modelWay({ way = "mock", dir, stop, env = process.env, send = (...a) => fetch(...a), onCall = () => {}, inspect = () => ({}), mockReply = () => undefined, atOnce = AT_ONCE }) {
+  if (!WAYS.includes(way)) throw new Error(`no such way: ${way}`);
+  const leave = way === "mock" ? null : transport(way, env);
+  // The stand-in costs nothing, so its arithmetic is kept with the run and never with the real money.
+  const purse = stop ?? (way === "mock" ? spendingStop({ file: join(dir, "mock-spend.json") }) : spendingStop());
+  let running = 0, over = false;
+  const queue = [];
+  const enter = () => running < atOnce ? (running++, Promise.resolve()) : new Promise((ok) => queue.push(ok));
+  const exit = () => { const next = queue.shift(); if (next) next(); else running--; };
+
+  async function mocked(ctx, prompt, body) {
+    const reply = await mockReply(ctx, prompt, body);
+    if (Number.isInteger(reply?.status)) return answer(reply.status);
+    return answer(200, (reply === undefined ? abstainingSimulator(body) : cannedMessage(body, reply)).message);
+  }
+
+  async function one(ctx, url, init) {
+    if (url !== ANTHROPIC_URL) return answer(404);
+    const body = JSON.parse(init.body);
+    if (body.model !== SMALL_MODEL || body.fallbacks !== undefined) return answer(400);
+    await enter();
+    try {
+      if (over) return answer(400);
+      // Twice the upper estimate is a token for every byte of text and 10,000 for a picture: more than either can be.
+      const worst = worstCaseMicroUsd({ model: body.model, mode: "standard", inputTokens: 2 * estimateInputTokens(body, "upper"), maxTokens: body.max_tokens, fallback: false });
+      const hold = purse.hold(worst);
+      if (hold === null) { over = true; return answer(400); }
+      const call = { prompt: PROMPT_NAMES.get(body.system) ?? "unknown", way, status: null, ms: null, model: body.model, usage: null, costMicroUsd: worst, costKnown: false, raw: null, ...inspect(ctx, body) };
+      const started = performance.now();
+      const settle = (cost) => { purse.settle(hold, cost); Object.assign(call, { costMicroUsd: cost, costKnown: true }); };
+      try {
+        const res = way === "mock" ? await mocked(ctx, call.prompt, body) : await leave(init.body, init.signal, send);
+        const text = await res.text();
+        call.status = res.status;
+        if (res.ok) {
+          let reply = null;
+          try { reply = readEnvelope(JSON.parse(text), body.model); } catch { /* not a reply: the hold stays */ }
+          const cost = reply?.ok ? callCostMicroUsd(reply.reply.model, "standard", reply.reply.usage) : null;
+          if (reply?.ok) Object.assign(call, { model: reply.reply.model, usage: reply.reply.usage, raw: reply.reply.text });
+          if (cost !== null && reply.reply.usage.outputTokens > 0) settle(cost);
+        // A request that was turned away costs nothing. A server error may have cost something.
+        } else if (res.status < 500 && res.status !== 408) settle(0);
+        return new Response(text, { status: res.status, headers: res.headers.get("retry-after") ? { "retry-after": res.headers.get("retry-after") } : {} });
+      } catch (e) {
+        call.status = e?.name === "TimeoutError" ? "timeout" : "network";
+        throw e;
+      } finally {
+        call.ms = Math.round(performance.now() - started);
+        onCall(ctx, call);
+      }
+    } finally { exit(); }
+  }
+  return { fetch: one, stop: purse, stopped: () => over };
+}
