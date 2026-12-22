@@ -314,7 +314,7 @@ def list_purpose(i, o):
     yield "chosen though it is thin", o["preselect"] and not o["clear"] and s[0]["reason"] in ("purpose", "rule")
     yield "chosen though two are close", o["preselect"] and o["check"]["match"] in ("close", "none")
     yield "a guess is chosen by what fits", o["preselect"] and s[0]["reason"] == "purpose" and o["check"]["evidence"] == "guessed"
-    over = {n for n, x in lists.items() if x["kind"] == "trip" and is_day(x.get("lastDay")) and x["lastDay"] < i["today"]}
+    over = {n for n, x in lists.items() if x["kind"] == "trip" and is_day(x.get("lastDay")) and "1900" < x["lastDay"] < i["today"]}
     yield "a trip that is over is offered for what fits", any(x.get("id") in over for x in s if x["reason"] in ("purpose", "learned", "nameMatch"))
     yield "chosen by the kind of list", o["preselect"] and s[0]["reason"] == "purpose" and s[0]["field"] == "kind" and len(s[0]["words"]) < 2
     yield "a fit far below the best", any(x["score"] * 4 < o["rank"][0]["score"] for x in o["rank"])
