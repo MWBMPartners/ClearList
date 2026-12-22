@@ -103,18 +103,32 @@ enum ItemPlaces {
     /// Call just before `doomed` are really deleted. One that other rows show hands its details to the first of the
     /// person's own rows, so removing it from one list never loses it from the others.
     static func handOver(_ doomed: [ListItem], in context: ModelContext) {
+        handingOver(doomed, in: context)()
+    }
+
+    /// The same for a delete that can fail: read now, while the items are here, and run the result once they have gone,
+    /// so a failed delete leaves nothing twice.
+    static func handingOver(_ doomed: [ListItem], in context: ModelContext) -> () -> Void {
         var rows: [ListItem]?
         let gone = Set(doomed.map(\.id))
+        var handovers: [(details: ListItem, heir: ListItem, others: [ListItem])] = []
         for item in doomed where item.sameItemID == nil {
             let all = rows ?? self.rows(in: context)
             rows = all
             let others = all.filter { $0.sameItemID == item.id && !gone.contains($0.id) }
                 .sorted { $0.createdAt < $1.createdAt }
             guard let heir = others.first(where: { $0.list?.isSharedRemotely == false }) else { continue }
-            take(from: item, into: heir)
-            heir.sameItemID = nil
-            for other in others where other.id != heir.id { other.sameItemID = heir.id }
-            heir.list?.markAsUpdated()
+            let details = ListItem(name: item.name)   // never inserted: it only holds the values
+            take(from: item, into: details)
+            handovers.append((details, heir, others.filter { $0.id != heir.id }))
+        }
+        return {
+            for (details, heir, others) in handovers where !heir.isDeleted {
+                take(from: details, into: heir)
+                heir.sameItemID = nil
+                for other in others where !other.isDeleted { other.sameItemID = heir.id }
+                heir.list?.markAsUpdated()
+            }
         }
     }
 

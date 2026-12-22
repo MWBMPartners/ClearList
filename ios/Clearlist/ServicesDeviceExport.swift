@@ -26,7 +26,7 @@ enum DeviceExport {
         let recipeNames = Dictionary(recipes.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
 
         var projects: [[String: Any]] = [], meals: [[String: Any]] = [], shopping: [[String: Any]] = [], stays: [[String: Any]] = []
-        var details: [[String: Any]] = [], purposes: [[String: Any]] = []
+        var details: [[String: Any]] = [], purposes: [[String: Any]] = [], places: [[String: Any]] = []
         for list in lists {
             let items = list.items.sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
             if list.isProject || list.wasProject {
@@ -45,6 +45,7 @@ enum DeviceExport {
             }
             for item in items {
                 let base: [String: Any] = ["list_id": id(list.id), "list": list.name, "item_id": id(item.id), "name": item.name]
+                if let same = item.sameItemID { places.append(base.merging(["same_item_id": id(same)]) { old, _ in old }) }
                 if let meal = item.mealJSON { meals.append(base.merging(["meal": value(meal)]) { old, _ in old }) }
                 if let record = item.mealShoppingJSON { shopping.append(base.merging(["record": value(record)]) { old, _ in old }) }
                 // All of them: where a photo was taken is only here.
@@ -68,6 +69,7 @@ enum DeviceExport {
             "stay_drafts": stays,
             "item_details": details,
             "list_purposes": purposes,
+            "item_places": places,
         ]
         return try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])
     }

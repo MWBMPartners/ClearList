@@ -84,6 +84,29 @@ private let tile = #"{"v":1,"type":"tile","concepts":["bathroom","flooring"],"fi
         return item
     }
 
+    @Test func detailsMoveOnlyOnceTheDeleteHasHappenedAndTheExportNamesThePlaces() throws {
+        let phone = try InboxPhone()
+        let restaurants = list("Restaurants", on: phone), weekend = list("Weekend", on: phone)
+        let original = item("The Copper Pot", in: restaurants, on: phone, facts: tile)
+        original.estimatedPrice = 30
+        let row = try #require(ItemPlaces.show(original, in: weekend, context: phone.context))
+        try phone.context.save()
+
+        let exported = try JSONSerialization.jsonObject(with: DeviceExport.json(in: phone.context)) as? [String: Any]
+        let places = try #require(exported?["item_places"] as? [[String: String]])
+        #expect(places.count == 1)
+        #expect(places.first?["item_id"] == row.id.uuidString.lowercased() && places.first?["list"] == "Weekend")
+        #expect(places.first?["same_item_id"] == original.id.uuidString.lowercased())
+
+        let handOn = ItemPlaces.handingOver(restaurants.items, in: phone.context)
+        // A delete that fails never runs it, so nothing is there twice.
+        #expect(row.sameItemID == original.id && row.estimatedPrice == nil && row.factsJSON == nil)
+        phone.context.delete(restaurants)
+        handOn()
+        try phone.context.save()
+        #expect(row.sameItemID == nil && row.estimatedPrice == 30 && row.details.type == "tile")
+    }
+
     @Test func oneItemInTwoListsCountsOnceAndOutlivesEitherPlace() throws {
         let phone = try InboxPhone()
         let restaurants = list("Restaurants", on: phone), weekend = list("Weekend", on: phone)

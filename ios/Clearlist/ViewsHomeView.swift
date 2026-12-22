@@ -1758,14 +1758,18 @@ enum ListDeletion {
     static func delete(_ list: ClearList, in context: ModelContext,
                        failed: @escaping (String) -> Void) -> Task<Void, Never>? {
         guard ListViewSafety.isAvailable(list, in: context) else { return nil }
+        // A trip or a stop takes what is under it.
+        func doomed() -> [ClearList] {
+            guard list.isItinerary || list.isTripNode else { return [list] }
+            return TripTreeEdits.subtree(of: list, in: (try? context.fetch(FetchDescriptor<ClearList>())) ?? [])
+        }
         guard list.isSharedRemotely else {
             // In V2 it doesn't take the recipes imported into it.
             if V2Flags.shell() { RecipeLibrary.adopt(in: context) }
             // A personal trip takes its stops and their plans with it (M5 design 4.7).
-            let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
-            let doomed = list.isItinerary ? TripTreeEdits.subtree(of: list, in: all) : [list]
-            ItemPlaces.handOver(doomed.flatMap(\.items), in: context)
-            withAnimation { for member in doomed { context.delete(member) } }
+            let members = doomed()
+            ItemPlaces.handOver(members.flatMap(\.items), in: context)
+            withAnimation { for member in members { context.delete(member) } }
             return nil
         }
         let name = list.name
@@ -1773,7 +1777,10 @@ enum ListDeletion {
             // Sync may have deleted it before this runs.
             guard ListViewSafety.isAvailable(list, in: context) else { return }
             do {
+                let handOn = ItemPlaces.handingOver(doomed().flatMap(\.items), in: context)
                 try await SharedListSyncEngine.shared.deleteList(list)
+                handOn()
+                try? context.save()
             } catch is CancellationError {
             } catch {
                 failed("\u{201C}\(name)\u{201D} is still on this device. \(ErrorText.message(for: error))")
