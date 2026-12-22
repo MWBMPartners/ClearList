@@ -196,7 +196,7 @@ struct AskCommands {
             case .list, .askOwner:
                 buttons.append(list.map { .init(title: "Open \($0.name)", press: .open($0.id)) } ?? .init(title: "Go to Lists", press: .lists))
             case .shareSheet, .members:
-                if let list {
+                if let list, !InboxKeptList.isKeptPrivate(list) {
                     buttons.append(.init(title: "Share \(list.name)", press: .share(list.id)))
                 } else {
                     buttons.append(place == .members ? .init(title: "Go to Groups", press: .groups) : .init(title: "Go to Lists", press: .lists))

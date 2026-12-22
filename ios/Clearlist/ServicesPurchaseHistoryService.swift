@@ -23,6 +23,8 @@ struct PurchaseHistoryService {
     /// Records a checked-off item as a purchase.
     /// Only call when transitioning unchecked → checked on a grocery list.
     static func record(_ item: ListItem, listName: String, in context: ModelContext) {
+        // A row that only shows an item of another grocery list: the purchase is counted there, once (V2 A12).
+        if ItemPlaces.countsElsewhere(item, in: context) { return }
         let entry = PurchaseHistory(
             itemName: item.name,
             quantity: usableQuantity(item.quantity) ?? 1,

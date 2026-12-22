@@ -76,6 +76,11 @@ final class ListItem {
     /// What is sent is `ItemFactsWire.shared`. CloudKit: deploy `CD_factsJSON` on `CD_ListItem` to Production before
     /// V2 is on.
     var factsJSON: String? = nil
+    /// ClearList V2 (A12): this row only shows another item, which holds the details, in a second list. It has the name
+    /// and no price, reminder or details of its own that count (in a shared list, the parts the person approved). On this
+    /// person's devices only: never sent to the server. CloudKit: deploy `CD_sameItemID` on `CD_ListItem` to Production
+    /// before V2 is on.
+    var sameItemID: UUID? = nil
     /// An item still being reviewed, on no list: its details stay details until it is filed.
     @Transient var isDraft = false
 

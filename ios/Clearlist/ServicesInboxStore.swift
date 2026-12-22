@@ -585,7 +585,8 @@ final class InboxStore {
                 }
             }
             // What fits nowhere teaches nothing, and an item's details say nothing about where things go.
-            if !destination.calendar && !row.kind.hasPrefix("item.") { learn(row, destination, scope: account) }
+            if row.kind == "item.save" { learnItem(row, destination, scope: account) }
+            else if !destination.calendar && !row.kind.hasPrefix("item.") { learn(row, destination, scope: account) }
         }
         let drafts = destination.calendar ? calendarDrafts(for: actions[id] ?? row) : []
         return finishChoice(scope: account, .done(calendar: drafts))
@@ -730,9 +731,35 @@ final class InboxStore {
         journal.update(action.id) { $0.learned = true }
     }
 
+    /// What this device remembers about things of any kind.
+    var filingMemory: FilingMemoryStore { FilingMemoryStore(defaults: applier.defaults, scope: scopeProvider()) }
+
+    /// A thing of any kind the person placed themselves: what it means and where it went. "Kept for later" says
+    /// nothing about where things go.
+    private func learnItem(_ action: InboxActionRow, _ choice: Destination, scope account: String) {
+        let journal = InboxChoiceJournal(defaults: applier.defaults, scope: account)
+        guard choice.kind != "keep", journal.entry(action.id)?.learned != true,
+              let (item, meaning) = Self.meaning(of: action) else { return }
+        FilingMemoryStore(defaults: applier.defaults, scope: account).change {
+            $0.record(meaning, account: account, item: item, choice: choice, today: InboxLearningStore.today())
+        }
+        journal.update(action.id) { $0.learned = true }
+    }
+
+    private static func meaning(of action: InboxActionRow) -> (UUID, CaptureMeaning)? {
+        guard let payload = try? InboxPayloads.itemSave(action.applyPayload) else { return nil }
+        return (payload.itemID, CaptureMeaning(InboxFacts.read(payload.facts), title: payload.title))
+    }
+
     /// An undone save stops counting.
     private func forgetChoice(of action: InboxActionRow, scope account: String) {
         guard let choice = action.chosen else { return }
+        if action.kind == "item.save", let (item, meaning) = Self.meaning(of: action) {
+            FilingMemoryStore(defaults: applier.defaults, scope: account).change {
+                $0.forget(meaning, account: account, item: item, choice: choice)
+            }
+        }
+        if action.kind.hasPrefix("item.") { return }
         let store = InboxLearningStore(defaults: applier.defaults, scope: account)
         var state = DestinationLearning.undo(store.state, type: itemType(of: action), sender: sender(of: action), choice: choice)
         if choice.calendar {
@@ -743,7 +770,12 @@ final class InboxStore {
     }
 
     /// Settings ▸ Smart Inbox ▸ Forget What You've Learned.
-    func forgetLearning() { InboxLearningStore.removeAll(scope: scopeProvider(), defaults: applier.defaults) }
+    func forgetLearning() {
+        // A rule the person wrote isn't something learned: it stays until they remove it.
+        let written = filingMemory.memory.rules.filter { $0.rule.origin == "written" }
+        InboxLearningStore.removeAll(scope: scopeProvider(), defaults: applier.defaults)
+        if !written.isEmpty { filingMemory.change { $0.rules = written } }
+    }
 
     private static func sentence(_ error: InboxAPIError) -> String {
         switch error {
