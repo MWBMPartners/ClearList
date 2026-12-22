@@ -150,13 +150,16 @@ nonisolated enum TripHub {
         let live = plans.filter { $0.cancelled != true }
         /// Still ahead: not over, ticked or on a day gone by.
         let ahead = over ? [] : live.filter { plan in plan.done != true && (dayIndex(plan.day).map { $0 >= today } ?? true) }
-            .sorted { ($0.day ?? "9999", $0.start ?? Int.max, $0.id) < ($1.day ?? "9999", $1.start ?? Int.max, $1.id) }
+            .sorted { a, b in
+                let x = (a.day ?? "9999", a.start ?? Int.max), y = (b.day ?? "9999", b.start ?? Int.max)
+                return x != y ? x < y : precedes(a.id, b.id)
+            }
 
         let names = Set(live.map(\.name))
         let bookings = ahead.compactMap { plan -> TripHubBooking? in
             guard isBooking(plan) else { return nil }
             // A stay is two plans; its check-in speaks for both.
-            if plan.name.hasPrefix("Check out: "), names.contains("Check in: " + plan.name.dropFirst("Check out: ".count)) { return nil }
+            if let stay = checkedOut(plan.name), names.contains("Check in: " + stay) { return nil }
             var missing: [String] = []
             if plan.day == nil { missing.append("day") }
             if plan.start == nil { missing.append("time") }
@@ -171,15 +174,18 @@ nonisolated enum TripHub {
             guard plan.done != true, let by = CancelBy(plan.cancelBy), by.isDue(now: input.now) else { return nil }
             let mention = by.mention(now: input.now)
             return (by, TripHubDeadline(planID: plan.id, name: plan.name, cancelBy: by.text, daysLeft: mention.daysLeft, level: mention.level))
-        }.sorted { ($0.0.date, $0.0.time ?? "", $0.1.planID) < ($1.0.date, $1.0.time ?? "", $1.1.planID) }.map(\.1)
+        }.sorted { a, b in
+            let x = (a.0.date, a.0.time ?? ""), y = (b.0.date, b.0.time ?? "")
+            return x != y ? x < y : precedes(a.1.planID, b.1.planID)
+        }.map(\.1)
 
         let liveIDs = Set(live.map(\.id))
         let overlaps = (over ? [] : input.clashes ?? [])
             .filter { liveIDs.contains($0.planID) && (dayIndex($0.day).map { $0 >= today } ?? false) }
-            .sorted { ($0.day, $0.planID) < ($1.day, $1.planID) }
+            .sorted { $0.day != $1.day ? $0.day < $1.day : precedes($0.planID, $1.planID) }
 
         let packingLeft = over ? nil : input.packing.flatMap { $0.left > 0 ? $0.left : nil }
-        let upNext = ahead.filter { ($0.start ?? Int.min) >= input.now }.min { ($0.start ?? 0, $0.id) < ($1.start ?? 0, $1.id) }
+        let upNext = ahead.filter { ($0.start ?? Int.min) >= input.now }.min { a, b in a.start != b.start ? (a.start ?? 0) < (b.start ?? 0) : precedes(a.id, b.id) }
 
         func step() -> TripHubStep? {
             if over { return TripHubStep(kind: "copyTrip", reason: "tripOver") }
@@ -207,20 +213,20 @@ nonisolated enum TripHub {
         var unknown = 0
         for plan in live {
             if let minor = plan.costMinor, let currency = plan.currency {
-                booked[currency, default: 0] += minor
-            } else if isBooking(plan), !plan.name.hasPrefix("Check out: ") {
+                booked[currency] = sum(booked[currency] ?? 0, minor)
+            } else if isBooking(plan), checkedOut(plan.name) == nil {
                 unknown += 1
             }
         }
         for bill in input.bills ?? [] {
-            if let minor = bill.minor, let currency = bill.currency { billed[currency, default: 0] += minor } else { unknown += 1 }
+            if let minor = bill.minor, let currency = bill.currency { billed[currency] = sum(billed[currency] ?? 0, minor) } else { unknown += 1 }
         }
         for budget in input.budgets ?? [] {
-            if let minor = budget.minor, let currency = budget.currency { budgets[currency, default: 0] += minor }
+            if let minor = budget.minor, let currency = budget.currency { budgets[currency] = sum(budgets[currency] ?? 0, minor) }
         }
-        let spending = Set(booked.keys).union(billed.keys).union(budgets.keys).sorted().map { currency -> TripHubSpending in
+        let spending = Set(booked.keys).union(billed.keys).union(budgets.keys).sorted(by: precedes).map { currency -> TripHubSpending in
             let plansMinor = booked[currency] ?? 0, billsMinor = billed[currency] ?? 0
-            let left = budgets[currency].map { $0 - max(plansMinor, billsMinor) }
+            let left = budgets[currency].map { sum($0, max(plansMinor, billsMinor) == .min ? .max : -max(plansMinor, billsMinor)) }
             return TripHubSpending(currency: currency, budgetMinor: budgets[currency], bookedMinor: plansMinor, billedMinor: billsMinor,
                                    leftAtMostMinor: left, over: (left ?? 0) < 0)
         }
@@ -231,6 +237,21 @@ nonisolated enum TripHub {
             deadlines: Array(deadlines.prefix(limit)), moreDeadlines: max(deadlines.count - limit, 0),
             overlaps: Array(overlaps.prefix(limit)), moreOverlaps: max(overlaps.count - limit, 0),
             packingLeft: packingLeft, spending: spending, unknownAmounts: unknown)
+    }
+
+    /// Money stops at the largest amount rather than overflowing.
+    private static func sum(_ a: Int, _ b: Int) -> Int {
+        let (total, overflow) = a.addingReportingOverflow(b)
+        return overflow ? (a < 0 ? .min : .max) : total
+    }
+
+    /// Code point order, as Kotlin sorts.
+    private static func precedes(_ a: String, _ b: String) -> Bool { a.utf8.lexicographicallyPrecedes(b.utf8) }
+
+    /// The stay a "Check out: …" plan ends. By bytes: `hasPrefix` misses one before a combining mark.
+    private static func checkedOut(_ name: String) -> String? {
+        let prefix = "Check out: ".utf8
+        return name.utf8.starts(with: prefix) ? String(decoding: name.utf8.dropFirst(prefix.count), as: UTF8.self) : nil
     }
 
     private static func isBooking(_ plan: TripHubPlan) -> Bool { plan.booking == true || !(plan.bookingRef ?? "").isEmpty }

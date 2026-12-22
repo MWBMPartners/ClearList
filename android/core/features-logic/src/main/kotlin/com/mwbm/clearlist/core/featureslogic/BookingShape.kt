@@ -347,6 +347,7 @@ public object BookingShape {
         itemPlaces: List<String>,
         problems: MutableList<String>,
     ): List<Trip> {
+        val seen = mutableSetOf<String>()
         var bad = false
         val read =
             trips.take(MAX_TRIPS).mapNotNull { trip ->
@@ -355,6 +356,9 @@ public object BookingShape {
                 if (start == null || end == null || end < start || trip.id.isEmpty()) {
                     bad = true
                     null
+                } else if (!seen.add(trip.id)) {
+                    // Each trip once, the first as given.
+                    null
                 } else {
                     val places = trip.places.map(::words).filter { it.isNotEmpty() }
                     val matches = places.any { place -> itemPlaces.any { samePlace(it, place) } }
@@ -362,7 +366,7 @@ public object BookingShape {
                 }
             }
         if (bad) problems.add("badTrip")
-        return read.sortedWith(compareBy<Trip>({ !it.matches }, { it.end - it.start }, { it.start }, { it.id }))
+        return read.sortedWith(compareBy<Trip>({ !it.matches }, { it.end - it.start }, { it.start }).thenBy(codePointOrder) { it.id })
     }
 
     private fun joins(trips: List<Trip>): List<ShapeChoice> = trips.take(MAX_TRIP_CHOICES).map { ShapeChoice("joinTrip", it.id) }
@@ -373,11 +377,17 @@ public object BookingShape {
     private val MARKS = Regex("\\p{M}")
     private val NOT_WORDS = Regex("[^\\p{L}\\p{N}]+")
 
+    /** The first [MAX_TITLE] code points: never half of one. */
+    private fun head(text: String): String =
+        text.substring(0, text.offsetByCodePoints(0, min(MAX_TITLE, text.codePointCount(0, text.length))))
+
     /** Lower case with no accents, runs of anything but letters and digits as one space. */
     internal fun words(text: String): String =
         Normalizer
-            .normalize(text.take(MAX_TITLE), Normalizer.Form.NFD)
+            .normalize(head(text), Normalizer.Form.NFD)
             .lowercase()
+            // Only some languages' lower-casing writes a final sigma: one form, so the three agree.
+            .replace('ς', 'σ')
             .replace(MARKS, "")
             .replace(NOT_WORDS, " ")
             .trim()

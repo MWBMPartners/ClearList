@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import java.text.Normalizer
 import java.time.ZoneId
 
 // A booking already on a trip and a newly captured confirmation (V2 brief §2.8): the same booking, an amendment, a
@@ -28,9 +29,11 @@ public data class CancelBy private constructor(
 
     public fun mention(now: Long): Mention {
         val id = ZoneId.of(zone)
-        val daysLeft = daysBetween(TripTime.localDate(now, id), date)
+        // A wrong clock can't overflow the arithmetic.
+        val at = now.coerceIn(-100_000_000_000L, 100_000_000_000L)
+        val daysLeft = daysBetween(TripTime.localDate(at, id), date)
         val deadline = time?.let(::minute)?.let { TripTime.instant(date, it, id) }
-        val passed = if (deadline != null) now >= deadline.epochSecond else daysLeft < 0
+        val passed = if (deadline != null) at >= deadline.epochSecond else daysLeft < 0
         val level =
             when {
                 passed -> "passed"
@@ -54,7 +57,7 @@ public data class CancelBy private constructor(
             val parts = text.orEmpty().split(" ").filter { it.isNotEmpty() }
             if (parts.size !in 2..3 || TripTime.parseDay(parts[0]) == null) return null
             val zone = parts.last()
-            if (zone != "UTC" && !('/' in zone && zone in ZoneId.getAvailableZoneIds())) return null
+            if (BookingShape.zone(zone) == null) return null
             if (parts.size == 3 && minute(parts[1]) == null) return null
             return CancelBy(parts[0], parts[1].takeIf { parts.size == 3 }, zone)
         }
@@ -162,13 +165,17 @@ public object BookingChange {
         return BookingChangeResult(verdict, reasons, changes, ask)
     }
 
-    /** Letters and digits, upper case: "wt-71204" and "WT 71204" read the same. */
+    /**
+     * Letters and digits, upper case: "wt-71204" and "WT 71204" read the same. A letter keeps its marks, which tell
+     * "का" from "कि".
+     */
     private fun key(text: String?): String? =
-        text
-            .orEmpty()
-            .uppercase()
-            .filter { it.isLetterOrDigit() }
+        WORDS
+            .findAll(Normalizer.normalize(text.orEmpty().uppercase(), Normalizer.Form.NFC))
+            .joinToString("") { it.value }
             .ifEmpty { null }
+
+    private val WORDS = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*")
 
     private fun match(
         old: BookingFacts,
@@ -183,7 +190,7 @@ public object BookingChange {
         }
         val numbers = both(key(old.number), key(new.number))
         val sameNumber = numbers != null && numbers.first == numbers.second
-        val days = both(old.startDate, new.startDate)
+        val days = both(filled(old.startDate), filled(new.startDate))
         val sameDay = days != null && days.first == days.second
         val refs = both(reference(old), reference(new))
         if (refs != null) {
@@ -194,18 +201,21 @@ public object BookingChange {
             return true to if (providers != null || sameNumber || sameDay || samePlace) "sameReference" else "uncorroborated"
         }
         if (sameNumber && sameDay) return true to "sameNumberAndDay"
-        if (key(old.title) != null && key(old.title) == key(new.title) && sameDay && old.startTime == new.startTime) {
+        if (key(old.title) != null && key(old.title) == key(new.title) && sameDay && filled(old.startTime) == filled(new.startTime)) {
             return true to "sameNameAndStart"
         }
         return false to "noReference"
     }
 
-    private fun reference(facts: BookingFacts): String? = key(facts.reference)?.takeIf { it.length >= MIN_REFERENCE }
+    private fun reference(facts: BookingFacts): String? = key(facts.reference)?.takeIf { it.codePointCount(0, it.length) >= MIN_REFERENCE }
 
     private fun both(
         a: String?,
         b: String?,
     ): Pair<String, String>? = if (a != null && b != null) a to b else null
+
+    /** An empty field says nothing. */
+    private fun filled(text: String?): String? = text?.takeIf { it.isNotEmpty() }
 
     private data class Moment(
         val date: String?,
@@ -249,6 +259,18 @@ public object BookingChange {
             add(field, read(old), value, said?.let(read)?.let { same(it) == same(read(old)) })
         }
 
+        // A new cost needs its currency. An amount filed without one is still a value, not a blank to fill, unless it
+        // is the same amount now naming its currency.
+        fun cost() {
+            fun read(f: BookingFacts): String? =
+                f.costMinor?.let { minor -> f.currency?.takeIf { it.isNotEmpty() }?.let { "$minor $it" } ?: "$minor" }
+            val minor = new.costMinor
+            val value = read(new)
+            if (minor == null || new.currency.isNullOrEmpty() || value == null || value == read(old)) return
+            val was = if (old.currency.isNullOrEmpty() && old.costMinor == minor) null else read(old)
+            add("cost", was, value, said?.let(::read)?.let { it == read(old) })
+        }
+
         fun moment(
             field: String,
             read: (BookingFacts) -> Moment,
@@ -264,10 +286,10 @@ public object BookingChange {
             add(field, was.text, value, before?.reads(was))
         }
         text("number", { it.number }, ::key)
-        moment("start") { Moment(it.startDate, it.startTime, it.startZone) }
-        moment("end") { Moment(it.endDate, it.endTime, it.endZone) }
+        moment("start") { Moment(filled(it.startDate), filled(it.startTime), filled(it.startZone)) }
+        moment("end") { Moment(filled(it.endDate), filled(it.endTime), filled(it.endZone)) }
         text("place", { it.place }, ::key)
-        text("cost", { f -> f.costMinor?.let { minor -> f.currency?.let { "$minor $it" } } }, { it })
+        cost()
         text("cancelBy", { CancelBy.parse(it.cancelBy)?.text }, { it })
         return changes
     }

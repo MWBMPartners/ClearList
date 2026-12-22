@@ -512,7 +512,9 @@ public object RecipeMath {
     }
 
     public fun normalisedName(name: String): String {
-        val text = collapse(Normalizer.normalize(name.lowercase(), Normalizer.Form.NFC)).trimEnd(',', '.', ';', ':')
+        // Only some languages' lower-casing writes a final sigma: one form, so both platforms agree.
+        val lowered = Normalizer.normalize(name.lowercase().replace('ς', 'σ'), Normalizer.Form.NFC)
+        val text = collapse(lowered).trimEnd(',', '.', ';', ':')
         val words = text.split(" ").filter { it.isNotEmpty() }.toMutableList()
         // Only these plurals: a general rule would join "pepper" and "peppers".
         words.lastOrNull()?.let { last -> plurals[last]?.let { words[words.size - 1] = it } }
@@ -603,7 +605,9 @@ public object RecipeMath {
 
     public fun allergens(stated: List<String?>): Allergens {
         val texts = stated.map { collapse(it ?: "") }
-        return Allergens(texts.filter { it.isNotEmpty() }.distinct(), texts.isEmpty() || texts.any { it.isEmpty() })
+        // The same words typed two ways ("é" as one character or two) are one statement, as Swift compares them.
+        val statements = texts.filter { it.isNotEmpty() }.distinctBy { Normalizer.normalize(it, Normalizer.Form.NFC) }
+        return Allergens(statements, texts.isEmpty() || texts.any { it.isEmpty() })
     }
 
     // Reading text
@@ -710,19 +714,24 @@ public object RecipeMath {
 
     private fun trimmed(text: String): String = collapse(text).trimEnd(',', ';', ':', ' ')
 
+    /** A–Z only: the words looked for are English, and a wider case fold differs between platforms ("İ"). */
+    private fun folded(text: String): String = String(CharArray(text.length) { if (text[it] in 'A'..'Z') text[it] + 32 else text[it] })
+
     private fun removingOptional(text: String): Pair<String, Boolean> {
         var result = text
         var optional = false
-        while (result.contains("(optional)", ignoreCase = true)) {
-            result = result.replaceFirst("(optional)", " ", ignoreCase = true)
+        while (true) {
+            val at = folded(result).indexOf("(optional)")
+            if (at < 0) break
+            result = result.replaceRange(at, at + "(optional)".length, " ")
             optional = true
         }
-        val suffix = listOf(", optional", " - optional", " optional").firstOrNull { result.endsWith(it, ignoreCase = true) }
+        val suffix = listOf(", optional", " - optional", " optional").firstOrNull { folded(result).endsWith(it) }
         if (suffix != null) {
             result = result.dropLast(suffix.length)
             optional = true
         }
-        val prefix = listOf("optional: ", "optional ").firstOrNull { result.startsWith(it, ignoreCase = true) }
+        val prefix = listOf("optional: ", "optional ").firstOrNull { folded(result).startsWith(it) }
         if (prefix != null) {
             result = result.drop(prefix.length)
             optional = true
@@ -768,7 +777,7 @@ public object RecipeMath {
         }
         commaNote?.let { notes.add(it) }
         var name = trimmed(kept.toString())
-        val phrase = usePhrases.firstOrNull { name.endsWith(" $it", ignoreCase = true) }
+        val phrase = usePhrases.firstOrNull { folded(name).endsWith(" $it") }
         if (phrase != null) {
             notes.add(name.takeLast(phrase.length))
             name = trimmed(name.dropLast(phrase.length + 1))
@@ -928,7 +937,8 @@ public object RecipeMath {
             // A capital T is a tablespoon to some, a small one a teaspoon: neither is read.
             if (found == null) return null
             val after = at(end)
-            if (after != null && after.toChar() !in " ,(/)") return null
+            // By code point: `toChar` would read U+10028 as a bracket.
+            if (after != null && " ,(/)".none { it.code == after }) return null
             i = end
             return found
         }
@@ -1046,7 +1056,7 @@ public object RecipeMath {
                 val after = name.lowercase().trimStart { it in '0'..'9' }
                 val known = name.startsWith("00 ") || listOf("%", " spice", "-spice").any { after.startsWith(it) }
                 if (!known) return null
-            } else if (!isLetter(first) && first.toChar() !in "'\"‘“") {
+            } else if (!isLetter(first) && "'\"‘“".none { it.code == first }) {
                 return null
             }
             if (!afterUnit && (name.lowercase() == "spice" || name.lowercase().startsWith("spice "))) return null

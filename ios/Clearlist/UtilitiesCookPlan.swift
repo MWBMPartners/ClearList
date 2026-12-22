@@ -80,7 +80,7 @@ nonisolated enum CookPlan {
         for time in [input.serveAt, input.notBefore] where time < -maxTime || time > maxTime { return .badTime }
         var cooks = Set<String>()
         for cook in input.cooks where !cooks.insert(cook).inserted { return .duplicateCook(cook) }
-        for name in input.equipment.keys.sorted() {
+        for name in input.equipment.keys.sorted(by: { $0.utf8.lexicographicallyPrecedes($1.utf8) }) {
             guard let count = input.equipment[name], (0...maxEquipment).contains(count) else { return .badEquipmentCount(name) }
         }
         var ids = Set<String>()
@@ -277,10 +277,12 @@ nonisolated enum CookPlan {
     /// The same answer for the same events in any order, with repeats: they are replayed by time, kind and cook. A
     /// second start or finish changes nothing, so the first tap wins; a finish needs no start.
     static func live(_ input: Input, plan: Plan, events: [Event], now: Int64) -> Live {
+        // A wrong clock can't overflow the subtraction.
+        let now = min(max(now, -maxTime), maxTime)
         let sorted = events.sorted {
             if $0.at != $1.at { return $0.at < $1.at }
             if $0.kind != $1.kind { return $0.kind.rawValue < $1.kind.rawValue }
-            return $0.by < $1.by
+            return $0.by.utf8.lexicographicallyPrecedes($1.by.utf8)
         }
         var states = [String: StepState]()
         var startedBy = [String: String]()

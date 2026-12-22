@@ -65,7 +65,7 @@ class DestinationVectorsTest {
     }
 
     /** The steps in order, the state saved and read back after each, as the app keeps it. */
-    private fun learn(input: JsonObject): JsonObject {
+    internal fun learn(input: JsonObject): JsonObject {
         var state = DestinationLearningState()
         for (step in input.objects("ops")) {
             val type = step.text("type").orEmpty()
@@ -110,7 +110,7 @@ class DestinationVectorsTest {
             lastUsed = o["lastUsed"]?.jsonPrimitive?.longOrNull,
         )
 
-    private fun calendar(o: JsonObject) =
+    internal fun calendar(o: JsonObject) =
         ShapeCalendar(
             title = o.text("title"),
             startDate = o.text("startDate")!!,
@@ -124,7 +124,7 @@ class DestinationVectorsTest {
             endKnown = o.flag("endKnown")!!,
         )
 
-    private fun suggestInput(o: JsonObject) =
+    internal fun suggestInput(o: JsonObject) =
         DestinationInput(
             type = o.text("type")!!,
             title = o.text("title"),
@@ -149,9 +149,9 @@ class DestinationVectorsTest {
             today = o.text("today")!!,
         )
 
-    private fun encode(d: Destination): JsonObject = json("calendar" to d.calendar, "kind" to d.kind, "id" to d.id)
+    internal fun encode(d: Destination): JsonObject = json("calendar" to d.calendar, "kind" to d.kind, "id" to d.id)
 
-    private fun encode(r: DestinationResult): JsonObject =
+    internal fun encode(r: DestinationResult): JsonObject =
         json(
             "suggestions" to
                 r.suggestions.map {
@@ -168,7 +168,7 @@ class DestinationVectorsTest {
             "preselect" to r.preselect,
         )
 
-    private fun encode(d: CalendarDraft): JsonObject =
+    internal fun encode(d: CalendarDraft): JsonObject =
         json(
             "title" to d.title,
             "allDay" to d.allDay,

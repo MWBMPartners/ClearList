@@ -61,7 +61,7 @@ nonisolated enum DestinationLearning {
         var out = state
         for key in keys(type: type, sender: sender) {
             var entry = out.entries.first { $0.key == key } ?? .init(key: key, events: [])
-            entry.events.removeAll { today - $0.day > windowDays }
+            entry.events.removeAll { $0.day < today - windowDays }
             entry.events.append(.init(choice: repeatable ? choice : nil, day: today))
             entry.events = Array(entry.events.suffix(maxEvents))
             out.entries.removeAll { $0.key == key }
@@ -94,7 +94,8 @@ nonisolated enum DestinationLearning {
     /// The rule in force under `key`: the last `threshold` unexpired events agree.
     static func rule(_ state: DestinationLearningState, key: String, today: Int) -> DestinationRule? {
         guard let entry = state.entries.first(where: { $0.key == key }) else { return nil }
-        let live = entry.events.filter { today - $0.day <= windowDays }
+        // Compared this way round, a damaged day can't overflow.
+        let live = entry.events.filter { $0.day >= today - windowDays }
         guard let choice = live.last?.choice else { return nil }
         let count = live.reversed().prefix { $0.choice == choice }.count
         guard count >= threshold else { return nil }

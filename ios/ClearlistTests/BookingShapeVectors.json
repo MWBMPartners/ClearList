@@ -2731,6 +2731,11 @@
      "place": "Royal Albert Hall London"
     }
    }
-  }
+  },
+  {"name": "a capital sigma at the end of a word matches the small one", "input": {"type": "concert", "start": {"date": "2027-05-12"}, "place": {"city": "ΟΔΟΣ"}, "trips": [{"id": "t", "start": "2027-05-10", "end": "2027-05-14", "places": ["οδοσ"]}]}, "expected": {"decision": "joinTrip", "tripId": "t", "reason": "daysAndPlace"}},
+  {"name": "a title is read for 200 code points, not UTF-16 units", "input": {"type": "concert", "start": {"date": "2027-05-12"}, "title": "👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍 Rome", "trips": [{"id": "t", "start": "2027-05-10", "end": "2027-05-14", "places": ["Rome"]}]}, "expected": {"decision": "joinTrip", "tripId": "t", "reason": "daysCover"}},
+  {"name": "a trip given twice is offered once", "input": {"type": "concert", "start": {"date": "2027-05-12"}, "place": {"city": "Rome"}, "trips": [{"id": "t", "start": "2027-05-10", "end": "2027-05-14", "places": ["Rome"]}, {"id": "t", "start": "2027-05-10", "end": "2027-05-14", "places": ["Rome"]}]}, "expected": {"decision": "joinTrip", "tripId": "t", "choices": null}},
+  {"name": "trips that tie are in code point order of their ids", "input": {"type": "concert", "start": {"date": "2027-05-12"}, "place": {"city": "Rome"}, "trips": [{"id": "𐐀", "start": "2027-05-10", "end": "2027-05-14", "places": ["Rome"]}, {"id": "\ue000", "start": "2027-05-10", "end": "2027-05-14", "places": ["Rome"]}]}, "expected": {"decision": "ask", "choices": [{"kind": "joinTrip", "tripId": "\ue000"}, {"kind": "joinTrip", "tripId": "𐐀"}, {"kind": "event"}]}},
+  {"name": "a zone in the wrong case is not a zone", "input": {"type": "concert", "start": {"date": "2027-05-12", "time": "19:00", "zone": "Europe/LONDON"}}, "expected": {"problems": ["badStartZone"]}}
  ]
 }

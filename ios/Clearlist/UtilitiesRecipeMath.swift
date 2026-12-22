@@ -185,8 +185,8 @@ nonisolated enum RecipeMath {
         var result = Ingredient(original: line, amount: nil, unit: nil, name: collapsed, note: nil, optional: false, pack: nil)
         guard collapsed.unicodeScalars.count <= maxLineLength else { return result }
         var text = collapsed
-        for bullet in ["- ", "* ", "• ", "· "] where text.hasPrefix(bullet) {
-            text = String(text.dropFirst(bullet.count))
+        for bullet in ["- ", "* ", "• ", "· "] where starts(text, with: bullet) {
+            text = string(ArraySlice(text.unicodeScalars.dropFirst(bullet.unicodeScalars.count)))
             break
         }
         let (required, optional) = removingOptional(text)
@@ -380,9 +380,11 @@ nonisolated enum RecipeMath {
     }
 
     static func normalisedName(_ name: String) -> String {
-        var text = collapse(name.precomposedStringWithCanonicalMapping.lowercased())
-        while let last = text.last, ",.;:".contains(last) { text.removeLast() }
-        var words = text.split(separator: " ").map(String.init)
+        // Only some languages' lower-casing writes a final sigma: one form, so both platforms agree.
+        let lowered = name.lowercased().precomposedStringWithCanonicalMapping.unicodeScalars.map { $0 == "ς" ? "σ" : $0 }
+        var text = collapse(string(lowered[...]))
+        while let last = text.unicodeScalars.last, [",", ".", ";", ":"].contains(last) { text.unicodeScalars.removeLast() }
+        var words = text.unicodeScalars.split(separator: " ").map { String($0) }
         // Only these plurals: a general rule would join "pepper" and "peppers".
         if let last = words.last, let single = plurals[last] { words[words.count - 1] = single }
         return words.joined(separator: " ")
@@ -534,28 +536,39 @@ nonisolated enum RecipeMath {
         return result
     }
 
+    /// Scalar by scalar, as Kotlin compares: `String.hasPrefix` won't match before a combining mark.
+    private static func starts(_ text: String, with prefix: String) -> Bool {
+        text.unicodeScalars.starts(with: prefix.unicodeScalars)
+    }
+
+    /// A–Z only: the words looked for are English, and a wider case fold differs between platforms ("İ").
+    private static func folded(_ scalars: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        scalars.map { ("A"..."Z").contains($0) ? Unicode.Scalar(UInt8($0.value) + 32) : $0 }
+    }
+
     private static func removingOptional(_ text: String) -> (String, Bool) {
-        var result = text
+        var result = Array(text.unicodeScalars)
         var optional = false
-        while let range = result.range(of: "(optional)", options: .caseInsensitive) {
-            result.replaceSubrange(range, with: " ")
+        let marker = Array("(optional)".unicodeScalars)
+        var at = 0
+        while at + marker.count <= result.count {
+            if folded(Array(result[at..<(at + marker.count)])) == marker {
+                result.replaceSubrange(at..<(at + marker.count), with: [" "])
+                optional = true
+            }
+            at += 1
+        }
+        for suffix in [", optional", " - optional", " optional"] where folded(result).reversed().starts(with: suffix.unicodeScalars.reversed()) {
+            result.removeLast(suffix.unicodeScalars.count)
             optional = true
+            break
         }
-        for suffix in [", optional", " - optional", " optional"] {
-            if let range = result.range(of: suffix, options: [.caseInsensitive, .anchored, .backwards]) {
-                result.removeSubrange(range)
-                optional = true
-                break
-            }
+        for prefix in ["optional: ", "optional "] where folded(result).starts(with: prefix.unicodeScalars) {
+            result.removeFirst(prefix.unicodeScalars.count)
+            optional = true
+            break
         }
-        for prefix in ["optional: ", "optional "] {
-            if let range = result.range(of: prefix, options: [.caseInsensitive, .anchored]) {
-                result.removeSubrange(range)
-                optional = true
-                break
-            }
-        }
-        return optional ? (trimmed(result), true) : (text, false)
+        return optional ? (trimmed(string(result[...])), true) : (text, false)
     }
 
     /// Takes preparation and use out of a name: brackets and text after a comma that start with a preparation word (or,
@@ -591,9 +604,11 @@ nonisolated enum RecipeMath {
         if let commaNote { notes.append(commaNote) }
         var name = trimmed(string(kept[...]))
         for phrase in usePhrases {
-            if let range = name.range(of: " " + phrase, options: [.caseInsensitive, .anchored, .backwards]) {
-                notes.append(String(name[range.lowerBound...].dropFirst()))
-                name = trimmed(String(name[..<range.lowerBound]))
+            let scalars = Array(name.unicodeScalars)
+            let ending = Array((" " + phrase).unicodeScalars)
+            if folded(scalars).reversed().starts(with: ending.reversed()) {
+                notes.append(string(scalars.suffix(ending.count - 1)))
+                name = trimmed(string(scalars.dropLast(ending.count)))
                 break
             }
         }
@@ -831,20 +846,20 @@ nonisolated enum RecipeMath {
             _ = skip(word: "of")
             let rest = string(chars[min(i, chars.count)...])
             let lower = rest.lowercased()
-            if ["plus ", "and ", "or ", "+", "&"].contains(where: lower.hasPrefix) { return nil }
+            if ["plus ", "and ", "or ", "+", "&"].contains(where: { starts(lower, with: $0) }) { return nil }
             // Checked after the notes are out, so "1 cup (240ml) milk" is milk.
             let (name, note) = splitNote(rest)
             guard let first = name.unicodeScalars.first, name.unicodeScalars.contains(where: isLetter) else { return nil }
             if isDigit(first) {
                 // Names that start with a number: "00 flour", "70% chocolate", "5 spice".
-                let after = name.lowercased().drop(while: { $0.isASCII && $0.isNumber })
-                guard name.hasPrefix("00 ") || after.hasPrefix("%") || after.hasPrefix(" spice") || after.hasPrefix("-spice")
+                let after = string(ArraySlice(name.lowercased().unicodeScalars.drop(while: isDigit)))
+                guard starts(name, with: "00 ") || ["%", " spice", "-spice"].contains(where: { starts(after, with: $0) })
                 else { return nil }
             } else if !isLetter(first) && !["'", "\"", "‘", "“"].contains(first) {
                 return nil
             }
-            if !afterUnit && (name.lowercased() == "spice" || name.lowercased().hasPrefix("spice ")) { return nil }
-            let padded = Array(name.lowercased().split(separator: " "))
+            if !afterUnit && (name.lowercased() == "spice" || starts(name.lowercased(), with: "spice ")) { return nil }
+            let padded = name.lowercased().unicodeScalars.split(separator: " ").map { String($0) }
             for (index, word) in padded.enumerated() {
                 if word == "plus" || word == "+" { return nil }
                 let next = index + 1 < padded.count ? padded[index + 1].unicodeScalars.first : nil

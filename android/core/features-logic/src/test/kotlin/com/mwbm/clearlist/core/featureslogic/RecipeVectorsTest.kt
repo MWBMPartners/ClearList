@@ -52,7 +52,7 @@ class RecipeVectorsTest {
 
     @Test
     fun `lines are read, or kept whole`() {
-        for (c in cases("parse", 150)) {
+        for (c in cases("parse", 154)) {
             val line = c.text("line")!!
             val got = RecipeMath.parse(line)
             val actual = listOf(got.amount?.text, got.unit?.id, got.name, got.note, got.optional, got.pack?.text)
@@ -120,7 +120,7 @@ class RecipeVectorsTest {
 
     @Test
     fun combining() {
-        for (c in cases("combine", 24)) {
+        for (c in cases("combine", 25)) {
             val actual =
                 RecipeMath.combine(sources(c), convention(c.text("assumed"))!!).map { line ->
                     listOf(
@@ -174,7 +174,7 @@ class RecipeVectorsTest {
 
     @Test
     fun `allergen text is only passed on`() {
-        for (c in cases("allergens", 7)) {
+        for (c in cases("allergens", 8)) {
             val got = RecipeMath.allergens(c.getValue("stated").jsonArray.map { it.jsonPrimitive.contentOrNull })
             assertEquals(c.getValue("statements").jsonArray.map { it.jsonPrimitive.content }, got.statements, c.toString())
             assertEquals(c.flag("unknown"), got.unknown, c.toString())
@@ -183,7 +183,7 @@ class RecipeVectorsTest {
 
     @Test
     fun `scaling by n and then 1 over n gives the line back`() {
-        for (c in cases("parse", 150)) {
+        for (c in cases("parse", 154)) {
             val item = RecipeMath.parse(c.text("line")!!)
             for (n in listOf(1L, 2L, 3L, 7L, 12L, 1000L)) {
                 val there = RecipeMath.scale(item, 1, n)
