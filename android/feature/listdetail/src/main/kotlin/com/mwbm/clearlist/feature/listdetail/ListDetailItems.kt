@@ -1,5 +1,10 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.ui.platform.testTag
+import java.util.UUID
+import java.time.ZoneId
+import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.ItemDates
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.animation.core.RepeatMode
@@ -144,6 +149,13 @@ internal sealed interface ListEntry {
         override val key: Any get() = "collected"
     }
 
+    /** What has passed or expired, folded away (V2). */
+    data class PassedTitle(
+        val count: Int,
+    ) : ListEntry {
+        override val key: Any get() = "passed"
+    }
+
     /** Breathing room above the add bar. */
     data object BottomSpace : ListEntry {
         override val key: Any get() = "bottom"
@@ -155,10 +167,15 @@ internal sealed interface ListEntry {
             content: ListDetailContent,
             collectedExpanded: Boolean,
             reordering: Boolean,
+            passed: Set<UUID> = emptySet(),
+            passedExpanded: Boolean = false,
         ): List<ListEntry> =
             buildList {
                 content.filterEmpty?.let { add(FilterEmpty(it)) }
-                for (section in content.sections) {
+                val folded = if (reordering) emptySet() else passed
+                for (all in content.sections) {
+                    val section = if (folded.isEmpty()) all else all.copy(items = all.items.filterNot { it.id in folded })
+                    if (section.items.isEmpty()) continue
                     // The aisle's count leaves crossed-out rows out (iOS `CategorySectionHeader(count:)`, design §6).
                     add(SectionTitle(section.category, section.items.count { !it.isCrossedOut }))
                     if (reordering) {
@@ -166,6 +183,11 @@ internal sealed interface ListEntry {
                     } else {
                         section.items.forEachIndexed { index, item -> add(Item(item, RowPosition.of(index, section.items.size))) }
                     }
+                }
+                val past = content.sections.flatMap { it.items }.filter { it.id in folded }
+                if (past.isNotEmpty()) {
+                    add(PassedTitle(past.size))
+                    if (passedExpanded) past.forEachIndexed { index, item -> add(Item(item, RowPosition.of(index, past.size))) }
                 }
                 if (content.collected.isNotEmpty()) {
                     add(CollectedTitle(content.collected.size))
@@ -311,6 +333,8 @@ internal fun ItemsList(
     onRequestClear: () -> Unit,
     modifier: Modifier = Modifier,
     onSomeoneElse: (ListItem) -> Unit = {},
+    passedExpanded: Boolean = false,
+    onTogglePassed: () -> Unit = {},
 ) {
     val locale = LocalConfiguration.current.locales[0]
     // Read as the list draws, so a change of the 24-hour setting shows with the screen's next change, as it did per row.
@@ -334,6 +358,8 @@ internal fun ItemsList(
                         val look = { item: ListItem -> RowLook.of(item, content, state, minute) }
                         ReorderableSection(entry.section, rowsContent, look, actions, viewport, animated)
                     }
+                    is ListEntry.PassedTitle ->
+                        TitleChrome(animated, touchable = true) { PassedHeader(entry.count, passedExpanded, onTogglePassed) }
                     is ListEntry.CollectedTitle ->
                         TitleChrome(animated, touchable = true) {
                             CollectedHeader(
@@ -861,3 +887,37 @@ internal val LIST_ROW_MIN_HEIGHT = 52.dp
 private val HAIRLINE = (1f / 3f).dp
 
 private const val MINUTE_MILLIS = 60_000L
+
+/** What has passed or expired today. Worked out; nothing about an item is changed (iOS `ItemReminders.passed`). */
+internal fun passedItems(content: ListDetailContent): Set<UUID> {
+    val now = Instant.now().epochSecond
+    val zone = ZoneId.systemDefault()
+    return content.sections
+        .flatMap { it.items }
+        .filter { item ->
+            val facts = (ItemFacts.read(item.factsJson) as? ItemFacts.Reading.Facts)?.facts
+            facts != null && ItemDates.state(facts, now, zone).state != "open"
+        }.mapTo(HashSet()) { it.id }
+}
+
+@Composable
+private fun PassedHeader(
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val state = stringResource(if (expanded) R.string.passed_expanded else R.string.passed_collapsed)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clickable(role = Role.Button, onClick = onToggle)
+            .testTag("list-passed")
+            .semantics(mergeDescendants = true) { stateDescription = state },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StyleSectionTitle(stringResource(R.string.passed_title, count))
+        Symbol(if (expanded) "chevron.down" else "chevron.forward", 13f, ClearlistTheme.colors.textSecondary)
+    }
+}

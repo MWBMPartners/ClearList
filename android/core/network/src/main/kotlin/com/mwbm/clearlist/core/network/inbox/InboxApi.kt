@@ -62,6 +62,8 @@ public data class InboxImportRow(
     val booking: JsonElement? = null,
     /** From `inbox_state_v2` only: where the capture was started (§19.4). Not checked by the server. */
     val origin: JsonElement? = null,
+    /** From `inbox_state_v2` only: what the general reading found (§19.4). */
+    val understanding: JsonElement? = null,
 )
 
 /** An action as `inbox_state` and the writers shape it. */

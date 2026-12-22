@@ -1,5 +1,9 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
+import com.mwbm.clearlist.core.data.NearbyPlace
+import com.mwbm.clearlist.core.data.PhotoPlaces
+import com.mwbm.clearlist.core.data.WhenWhere
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.common.DeviceZone
@@ -225,6 +229,8 @@ abstract class ViewModelTestBase {
                 DeviceZoneChanges { zoneChanges },
                 speech,
                 billsSource,
+                prefs,
+                WhenWhere(prefs, { "test" }, NoPhotoPlaces),
             )
         runCurrent()
         return Screen(vm, store, db, repository, engine, auth)
@@ -274,4 +280,16 @@ abstract class ViewModelTestBase {
             { false },
             ServiceGate(InMemoryPreferenceStore(), PlaceSearch.GATE_KEY) { Instant.EPOCH },
         )
+}
+
+/** No position and no places. */
+private object NoPhotoPlaces : PhotoPlaces {
+    override fun isAllowed(): Boolean = false
+
+    override suspend fun reading(): PlaceMatch.Fix? = null
+
+    override suspend fun search(
+        name: String,
+        near: PlaceMatch.Fix,
+    ): List<NearbyPlace> = emptyList()
 }

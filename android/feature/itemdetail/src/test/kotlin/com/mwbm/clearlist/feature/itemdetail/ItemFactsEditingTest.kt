@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.feature.itemdetail
 
+import com.mwbm.clearlist.core.data.BuiltInNames
+import com.mwbm.clearlist.core.designsystem.component.detailWriting
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.model.ListItem
 import org.junit.Assert.assertEquals
@@ -102,7 +104,7 @@ class ItemFactsEditingTest {
 
     @Test
     fun `a typed value picks its own kind until the person picks one`() {
-        val writing = writing(Locale.UK, "GBP", "Yes", "No")
+        val writing = detailWriting(Locale.UK, "GBP", "Yes", "No")
         val money = DetailDraft(text = "€4.50").guessed(writing, Locale.UK)
         assertEquals(Triple("money", "EUR", "4.50"), Triple(money.kind, money.currency, money.text))
         assertEquals(false, DetailDraft(text = "no").guessed(writing, Locale.UK).flag)

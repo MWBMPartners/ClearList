@@ -82,6 +82,7 @@ private fun filedText(notice: InboxFiledNotice): String =
                 }
             stringResource(R.string.inbox_filed_added, place)
         }
+        InboxFiledNote.ValuesChanged -> stringResource(R.string.item_action_values_changed)
         InboxFiledNote.Undone -> stringResource(R.string.inbox_filed_undone)
         is InboxFiledNote.Kept -> InboxSheetModel.keptNote(note.count)
         is InboxFiledNote.Failed -> InboxSheetModel.message(note.outcome) ?: stringResource(R.string.inbox_filed_undone)

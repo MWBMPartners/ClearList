@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxDetailTarget
 import com.mwbm.clearlist.core.data.inbox.InboxRow
+import com.mwbm.clearlist.core.data.inbox.InboxSaveModel
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.Destination
@@ -50,8 +51,8 @@ class InboxItemCardTest {
     ) {
         val host =
             object : InboxHost by FakeInboxHost() {
-                override suspend fun learnedPlaces() =
-                    listOf(DestinationContainer(id = list, name = "Ideas", kind = "list", editable = true, archived = false))
+                override suspend fun saveModel(action: InboxActionRow) =
+                    InboxSaveModel(listOf(DestinationContainer(id = list, name = "Ideas", kind = "list")), emptyList())
 
                 override suspend fun detailTarget(item: java.util.UUID) = target
 

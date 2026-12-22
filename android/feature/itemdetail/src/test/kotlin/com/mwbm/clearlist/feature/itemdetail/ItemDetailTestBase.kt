@@ -1,5 +1,9 @@
 package com.mwbm.clearlist.feature.itemdetail
 
+import com.mwbm.clearlist.core.featureslogic.PlaceMatch
+import com.mwbm.clearlist.core.data.NearbyPlace
+import com.mwbm.clearlist.core.data.PhotoPlaces
+import com.mwbm.clearlist.core.data.WhenWhere
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModelProvider
@@ -225,6 +229,8 @@ abstract class ItemDetailTestBase {
                 LinkImageFetcher(),
                 Clock.fixed(now, ZoneOffset.UTC),
                 DeviceZone { ZoneId.systemDefault() },
+                InMemoryPreferenceStore(),
+                WhenWhere(InMemoryPreferenceStore(), { "test" }, NoPhotoPlaces),
             )
         }
         val viewModels = ViewModelStore()
@@ -232,4 +238,16 @@ abstract class ItemDetailTestBase {
         runCurrent()
         return Sheet(vm, store, db, repository, engine, viewModels, make)
     }
+}
+
+/** No position and no places. */
+private object NoPhotoPlaces : PhotoPlaces {
+    override fun isAllowed(): Boolean = false
+
+    override suspend fun reading(): PlaceMatch.Fix? = null
+
+    override suspend fun search(
+        name: String,
+        near: PlaceMatch.Fix,
+    ): List<NearbyPlace> = emptyList()
 }

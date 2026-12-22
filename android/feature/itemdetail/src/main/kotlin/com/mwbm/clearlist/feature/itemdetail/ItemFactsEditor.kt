@@ -1,6 +1,11 @@
 package com.mwbm.clearlist.feature.itemdetail
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.TimeInput
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -50,6 +55,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.detailRole
 import com.mwbm.clearlist.core.designsystem.component.detailStatus
+import com.mwbm.clearlist.core.designsystem.component.detailWriting
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
@@ -105,7 +111,7 @@ internal fun DetailEditor(
     var refused by remember { mutableStateOf(false) }
     val yes = stringResource(DesignR.string.details_yes)
     val no = stringResource(DesignR.string.details_no)
-    val writing = remember(locale, draft.currency, yes, no) { writing(locale, draft.currency, yes, no) }
+    val writing = remember(locale, draft.currency, yes, no) { detailWriting(locale, draft.currency, yes, no) }
 
     fun update(next: DetailDraft) {
         state = next
@@ -172,7 +178,10 @@ internal fun DetailEditor(
                 val widget = if (picked) state.kind else "text"
                 when (widget) {
                     "flag" -> Chips(listOf(true, false), state.flag, accent, { if (it) yes else no }) { update(state.copy(flag = it)) }
-                    "date" -> DateValue(state.day, accent, locale) { update(state.copy(day = it)) }
+                    "date" -> {
+                        DateValue(state.day, accent, locale) { update(state.copy(day = it)) }
+                        TimeValue(state.time, accent) { update(state.copy(time = it)) }
+                    }
                     "status" ->
                         Chips(ItemFacts.Status.entries, state.status, accent, { stringResource(detailStatus(it)) }) {
                             update(state.copy(status = it))
@@ -315,4 +324,34 @@ private fun DateValue(
         },
         dismissButton = { TextButton({ picking = false }) { Text(stringResource(R.string.details_cancel), color = accent) } },
     ) { DatePicker(state) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeValue(
+    time: String?,
+    accent: Color,
+    onPick: (String) -> Unit,
+) {
+    var picking by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillChip(time?.ifEmpty { null } ?: stringResource(R.string.details_add_time), { picking = true }, accent = accent)
+        if (!time.isNullOrEmpty()) PillChip(stringResource(R.string.details_no_time), { onPick("") }, accent = accent)
+    }
+    if (!picking) return
+    val state =
+        rememberTimePickerState(
+            initialHour = time?.take(2)?.toIntOrNull() ?: 12,
+            initialMinute = time?.drop(3)?.toIntOrNull() ?: 0,
+        )
+    DatePickerDialog(
+        onDismissRequest = { picking = false },
+        confirmButton = {
+            TextButton({
+                onPick(String.format(Locale.ROOT, "%02d:%02d", state.hour, state.minute))
+                picking = false
+            }) { Text(stringResource(android.R.string.ok), color = accent) }
+        },
+        dismissButton = { TextButton({ picking = false }) { Text(stringResource(R.string.details_cancel), color = accent) } },
+    ) { Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { TimeInput(state) } }
 }

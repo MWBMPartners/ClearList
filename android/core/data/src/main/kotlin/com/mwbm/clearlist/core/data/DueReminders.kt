@@ -66,6 +66,9 @@ public class DueReminders(
     private val cancelByPlans: (scope: String) -> Flow<List<Pair<ListItem, ClearList>>> = { flowOf(emptyList()) },
     /** A stored cancel-by date in words, as of the minute it is said. */
     private val cancelByWords: (stored: String, at: Long) -> String? = { _, _ -> null },
+    /** ClearList V2: the items with details on the lists [scope] sees; empty while V2 is off. */
+    private val datedItems: (scope: String) -> Flow<List<Pair<ListItem, ClearList>>> = { flowOf(emptyList()) },
+    private val dated: ItemDateReminders? = null,
 ) {
     public companion object {
         /**
@@ -89,7 +92,7 @@ public class DueReminders(
     /** Re-arms every due reminder for the account now: the ones no longer wanted go, the rest are armed afresh. */
     public suspend fun refresh() {
         val scope = accountScope.first()
-        ledger.apply(plan(dueItems(scope).first(), cancelByPlans(scope).first()), rearmAll = true)
+        ledger.apply(plan(dueItems(scope).first(), cancelByPlans(scope).first(), datedItems(scope).first()), rearmAll = true)
     }
 
     /** Follows the store and the account from now on, arming and cancelling what changed. */
@@ -97,23 +100,27 @@ public class DueReminders(
         scope.launch {
             accountScope
                 .distinctUntilChanged()
-                .flatMapLatest { account -> combine(dueItems(account), cancelByPlans(account), ::Pair) }
+                .flatMapLatest { account -> combine(dueItems(account), cancelByPlans(account), datedItems(account), ::Triple) }
                 .debounce(SETTLE)
-                .map { (items, plans) -> plan(items, plans) }
+                .map { (items, plans, details) -> plan(items, plans, details) }
                 .distinctUntilChanged()
                 .collect { ledger.apply(it, rearmAll = false) }
         }
 
-    /** The soonest of both fit under the ceiling. */
+    /** The soonest of all fit under the ceiling. */
     private fun plan(
         items: List<Pair<ListItem, ClearList>>,
         plans: List<Pair<ListItem, ClearList>>,
+        details: List<Pair<ListItem, ClearList>>,
     ): List<ListNotifications.DueReminder> {
         val now = clock()
         val due = ListNotifications.dueReminders(items, myUserId(), ROOM, now = now, zone = zone())
-        if (plans.isEmpty()) return due
-        val cancelBy = ListNotifications.cancelByReminders(plans, myUserId(), now, cancelByWords)
-        return (due + cancelBy).sortedBy { it.at }.take(ROOM)
+        val cancelBy = if (plans.isEmpty()) emptyList() else ListNotifications.cancelByReminders(plans, myUserId(), now, cancelByWords)
+        val dates = if (details.isEmpty()) emptyList() else dated?.plan(details, myUserId(), now, zone()).orEmpty()
+        if (cancelBy.isEmpty() && dates.isEmpty()) return due
+        val kept = (due + cancelBy + dates).sortedBy { it.at }.take(ROOM)
+        dated?.scheduled(kept, now)
+        return kept
     }
 }
 

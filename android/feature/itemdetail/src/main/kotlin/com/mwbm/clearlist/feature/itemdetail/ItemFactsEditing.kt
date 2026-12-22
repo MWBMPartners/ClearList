@@ -1,20 +1,14 @@
 package com.mwbm.clearlist.feature.itemdetail
 
-import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.data.BuiltInNames
+import com.mwbm.clearlist.core.data.detailBuiltIns
+import com.mwbm.clearlist.core.data.holding
+import com.mwbm.clearlist.core.designsystem.component.detailWriting
 import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
 import com.mwbm.clearlist.core.model.ListItem
-import java.math.BigDecimal
 import java.text.DecimalFormatSymbols
-import java.time.Month
-import java.time.ZoneId
-import java.time.chrono.IsoChronology
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
-import java.time.format.FormatStyle
-import java.time.format.TextStyle
-import java.util.Currency
 import java.util.Locale
 
 /** The kinds of value a person can pick for a new detail, in the order offered (A12 "Add Detail"). */
@@ -31,6 +25,8 @@ internal data class DetailDraft(
     val currency: String = "",
     /** A date's day, "YYYY-MM-DD". */
     val day: String? = null,
+    /** A date's time: "HH:MM", "" for none, null to keep what it has. */
+    val time: String? = null,
     val role: ItemFacts.DateRole? = null,
     val flag: Boolean = true,
     val status: ItemFacts.Status = ItemFacts.Status.SAVED,
@@ -56,7 +52,7 @@ internal fun draftFor(
         "dates" ->
             facts.dates
                 .firstOrNull { it.id == id }
-                ?.let { draft.copy(kind = "date", day = dayOf(it.date), role = it.role) }
+                ?.let { draft.copy(kind = "date", day = dayOf(it.date), time = timeOf(it.date), role = it.role) }
         "places" -> facts.places.firstOrNull { it.id == id }?.let { draft.copy(kind = "place", text = it.name ?: it.address.orEmpty()) }
         "links" -> facts.links.firstOrNull { it.id == id }?.let { draft.copy(kind = "link", text = it.url) }
         else -> null
@@ -80,7 +76,7 @@ private fun fieldDraft(
         is ItemFacts.Value.Money ->
             out.copy(text = MinorUnitsText.plain(value.minor, value.currency, locale), currency = value.currency)
         is ItemFacts.Value.Flag -> out.copy(flag = value.flag)
-        is ItemFacts.Value.Date -> out.copy(day = dayOf(value.date))
+        is ItemFacts.Value.Date -> out.copy(day = dayOf(value.date), time = timeOf(value.date))
         null -> null
     }
 }
@@ -89,14 +85,18 @@ private fun dayOf(date: ItemFacts.When): String? = date.start.takeIf { it.length
 
 private const val DAY_LENGTH = 10
 
-/** The new date: the picked day, keeping the old one's time, zone, repeat and an end that still follows it. */
+private fun timeOf(date: ItemFacts.When): String? = date.start.drop(DAY_LENGTH).takeIf { it.startsWith("T") }?.drop(1)
+
+/** The new date: the picked day and time, keeping the old one's zone, repeat and an end that still follows it. */
 private fun dated(
     day: String,
     old: ItemFacts.When?,
+    time: String?,
 ): ItemFacts.When {
-    if (old == null) return ItemFacts.When(day)
-    if (dayOf(old) == day) return old
-    val start = day + old.start.drop(DAY_LENGTH).takeIf { it.startsWith("T") }.orEmpty()
+    if (old != null && dayOf(old) == day && (time == null || time == timeOf(old).orEmpty())) return old
+    val clock = time ?: old?.let(::timeOf)
+    val start = if (clock.isNullOrEmpty()) day else "${day}T$clock"
+    if (old == null) return ItemFacts.When(start)
     val moved = old.copy(start = start, end = old.end)
     return if (moved.isValid) moved else old.copy(start = start, end = null)
 }
@@ -114,7 +114,7 @@ internal fun ItemFacts.saving(
         "dates" -> {
             val old = dates.firstOrNull { it.id == id } ?: return null
             val day = draft.day ?: return confirm(part)
-            setDate(draft.role ?: old.role ?: ItemFacts.DateRole.UNKNOWN, dated(day, old.date), id)
+            setDate(draft.role ?: old.role ?: ItemFacts.DateRole.UNKNOWN, dated(day, old.date, draft.time), id)
         }
         "places" -> {
             val old = places.firstOrNull { it.id == id } ?: return null
@@ -135,7 +135,7 @@ private fun ItemFacts.savingField(
 ): ItemFacts? {
     val role = draft.role
     if (draft.kind == "date" && id == null && role != null) {
-        return draft.day?.let { setDate(role, ItemFacts.When(it)) }
+        return draft.day?.let { setDate(role, dated(it, null, draft.time)) }
     }
     val name = draft.name.trim()
     if (name.isEmpty()) return null
@@ -162,7 +162,7 @@ private fun DetailDraft.value(
             MinorUnitsText.parseExact(clean, code, locale)?.let { ItemFacts.Value.Money(it, code, per) }
         }
         "flag" -> ItemFacts.Value.Flag(flag)
-        "date" -> day?.let { ItemFacts.Value.Date(dated(it, (old as? ItemFacts.Value.Date)?.date)) }
+        "date" -> day?.let { ItemFacts.Value.Date(dated(it, (old as? ItemFacts.Value.Date)?.date, time)) }
         else -> null
     }
 }
@@ -179,71 +179,6 @@ private fun decimal(
 }
 
 private val DECIMAL = Regex("-?[0-9]{1,15}(\\.[0-9]{1,6})?")
-
-/** The app's own names for the places it already has for a detail. */
-internal data class BuiltInNames(
-    val price: String,
-    val link: String,
-    val notes: String,
-    val due: String,
-    val place: String,
-)
-
-/** The places this item has of its own for a detail, with what is in each (A12; iOS `ListItem.detailBuiltIns`). */
-internal fun ListItem.detailBuiltIns(
-    names: BuiltInNames,
-    currency: String,
-    isPlan: Boolean,
-    zone: ZoneId = ZoneId.systemDefault(),
-): List<ItemDetailsLayout.BuiltIn> {
-    fun builtIn(
-        slot: ItemDetailsLayout.Slot,
-        label: String,
-        value: ItemFacts.Value?,
-    ) = ItemDetailsLayout.BuiltIn(slot, label, value)
-
-    val code = if (isPlan) this.currency ?: currency else currency
-    val minor =
-        if (isPlan) {
-            costMinor
-        } else {
-            estimatedPrice?.takeIf { it > 0 }?.let { BigDecimal.valueOf(it).movePointRight(MinorUnits.exponent(code)).toLong() }
-        }
-    val last =
-        if (isPlan) {
-            builtIn(ItemDetailsLayout.Slot.PLACE, names.place, place?.name?.let { ItemFacts.Value.Place(it) })
-        } else {
-            val due = dueDate?.atZone(zone)?.let { ItemFacts.Value.Date(ItemFacts.When(DUE_FORMAT.format(it))) }
-            builtIn(ItemDetailsLayout.Slot.DATE, names.due, due)
-        }
-    return listOf(
-        builtIn(ItemDetailsLayout.Slot.PRICE, names.price, minor?.let { ItemFacts.Value.Money(it, code) }),
-        builtIn(ItemDetailsLayout.Slot.LINK, names.link, link?.takeIf { it.isNotEmpty() }?.let { ItemFacts.Value.Link(it) }),
-        builtIn(ItemDetailsLayout.Slot.NOTES, names.notes, notes?.takeIf { it.isNotEmpty() }?.let { ItemFacts.Value.Text(it) }),
-        last,
-    )
-}
-
-private val DUE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm", Locale.ROOT)
-
-/** This item with [value] in the app's own [slot]; null when the place can't hold it, so it stays a detail. */
-private fun ListItem.holding(
-    slot: ItemDetailsLayout.Slot,
-    value: ItemFacts.Value,
-    currency: String,
-    isPlan: Boolean,
-): ListItem? =
-    when {
-        slot == ItemDetailsLayout.Slot.PRICE && value is ItemFacts.Value.Money && isPlan ->
-            copy(costMinor = value.minor, currency = value.currency)
-        // The shopping price has no currency of its own.
-        slot == ItemDetailsLayout.Slot.PRICE && value is ItemFacts.Value.Money && value.currency == currency && value.minor >= 0 ->
-            copy(estimatedPrice = BigDecimal.valueOf(value.minor).movePointLeft(MinorUnits.exponent(currency)).toDouble())
-        slot == ItemDetailsLayout.Slot.LINK && value is ItemFacts.Value.Link &&
-            value.url.startsWith("https://") && ItemFacts.host(value.url) != null -> copy(link = value.url)
-        slot == ItemDetailsLayout.Slot.NOTES && value is ItemFacts.Value.Text -> copy(notes = value.text)
-        else -> null
-    }
 
 /**
  * [draft] saved on this item: a field the app has an empty place for goes there, not into a second copy (A12). A place that
@@ -302,10 +237,11 @@ internal data class Changed(
 internal fun detailNames(
     items: List<ListItem>,
     except: ListItem,
+    missing: List<String> = emptyList(),
 ): List<ItemDetailsLayout.Label> {
     fun facts(item: ListItem) = (ItemFacts.read(item.factsJson) as? ItemFacts.Reading.Facts)?.facts
     val others = items.filter { it.id != except.id }.sortedBy { it.sortOrder }.mapNotNull(::facts)
-    return ItemDetailsLayout.suggestedLabels(facts(except) ?: ItemFacts(), others, missing = emptyList())
+    return ItemDetailsLayout.suggestedLabels(facts(except) ?: ItemFacts(), others, missing)
 }
 
 /** What the editor does besides saving a value. */
@@ -321,53 +257,6 @@ internal fun ItemFacts.changed(
         DetailChange.CONFIRM -> confirm(part)
     }
 
-/** How this person writes: what [ItemDetailsLayout.guessKind] reads a typed value with (iOS `ItemDetailText.writing`). */
-internal fun writing(
-    locale: Locale,
-    currency: String,
-    yes: String,
-    no: String,
-): ItemDetailsLayout.Writing {
-    val currencies =
-        (CODES + currency).distinct().mapNotNull { code ->
-            val symbol = runCatching { Currency.getInstance(code).getSymbol(locale) }.getOrNull() ?: return@mapNotNull null
-            ItemDetailsLayout.Writing.Currency(code, listOfNotNull(symbol, BARE_SYMBOLS[code]).distinct(), MinorUnits.exponent(code))
-        }
-    val order =
-        DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.SHORT, null, IsoChronology.INSTANCE, locale)
-    val months =
-        Month.entries.map { month ->
-            listOf(TextStyle.FULL, TextStyle.SHORT, TextStyle.FULL_STANDALONE, TextStyle.SHORT_STANDALONE)
-                .map { month.getDisplayName(it, locale).replace(".", "") }
-                .distinct()
-        }
-    val separators = DecimalFormatSymbols.getInstance(locale)
-    return ItemDetailsLayout.Writing(
-        decimal = separators.decimalSeparator.toString(),
-        group = separators.groupingSeparator.toString(),
-        currency = currency,
-        currencies = currencies,
-        dateOrder = if (order.startsWith("y")) "ymd" else if (order.indexOf('d') < order.indexOf('M')) "dmy" else "mdy",
-        months = months,
-        joins = listOf("de", "of", "the"),
-        yes = listOf("yes", yes),
-        no = listOf("no", no),
-        notUnits = listOf("st", "nd", "rd", "th", "am", "pm"),
-    )
-}
-
-private val CODES =
-    listOf(
-        "GBP", "USD", "EUR", "JPY", "CHF", "CAD", "AUD", "NZD", "CNY", "INR", "SEK", "NOK", "DKK", "PLN", "ZAR", "BRL",
-        "MXN", "HKD", "SGD", "KRW", "AED", "THB", "TRY",
-    )
-
-private val BARE_SYMBOLS =
-    mapOf(
-        "GBP" to "£", "USD" to "$", "EUR" to "€", "JPY" to "¥", "CNY" to "¥", "INR" to "₹", "KRW" to "₩", "CAD" to "$",
-        "AUD" to "$", "NZD" to "$", "HKD" to "$", "SGD" to "$", "MXN" to "$",
-    )
-
 /** A new draft whose kind the person hasn't picked, read as what was typed looks like. */
 internal fun DetailDraft.guessed(
     writing: ItemDetailsLayout.Writing,
@@ -375,7 +264,10 @@ internal fun DetailDraft.guessed(
 ): DetailDraft =
     when (val value = ItemDetailsLayout.guessKind(text, writing)) {
         is ItemFacts.Value.Flag -> copy(kind = value.kind, flag = value.flag)
-        is ItemFacts.Value.Date -> copy(kind = value.kind, day = value.date.start)
+        is ItemFacts.Value.Date ->
+            timeOf(value.date).let { time ->
+                copy(kind = value.kind, day = if (time == null) value.date.start else value.date.start.take(DAY_LENGTH), time = time)
+            }
         is ItemFacts.Value.Money ->
             copy(
                 kind = value.kind,
