@@ -393,17 +393,19 @@
     <string name="dashboard_decide_about">Decide about %1$s</string>
     <!-- UtilitiesHomeCardText.swift:107 -->
     <string name="dashboard_shop_tomorrow">Shop for tomorrow\'s meals</string>
-    <!-- UtilitiesHomeCardText.swift:169 -->
+    <!-- UtilitiesTripHubText.swift:36 -->
     <string name="dashboard_cancel_zone">%1$s (%2$s time)</string>
-    <!-- UtilitiesHomeCardText.swift:169 -->
+    <!-- UtilitiesTripHubText.swift:36 -->
     <string name="dashboard_cancel_zone_assumed">%1$s (%2$s time, assumed)</string>
-    <!-- UtilitiesHomeCardText.swift:172 -->
+    <!-- UtilitiesTripHubText.swift:38 -->
+    <string name="dashboard_cancel_passed">Cancel-by date passed: %1$s</string>
+    <!-- UtilitiesTripHubText.swift:39 -->
     <string name="dashboard_cancel_today">Cancel by today: %1$s</string>
-    <!-- UtilitiesHomeCardText.swift:173 -->
+    <!-- UtilitiesTripHubText.swift:40 -->
     <string name="dashboard_cancel_one_day">Cancel by %1$s: 1 day left</string>
-    <!-- UtilitiesHomeCardText.swift:173 -->
+    <!-- UtilitiesTripHubText.swift:40 -->
     <string name="dashboard_cancel_days" tools:ignore="PluralsCandidate">Cancel by %1$s: %2$d days left</string>
-    <!-- UtilitiesHomeCardText.swift:174 -->
+    <!-- UtilitiesTripHubText.swift:41 -->
     <string name="dashboard_cancel">Cancel by %1$s</string>
     <!-- UtilitiesHomeCardText.swift:121 -->
     <string name="dashboard_due_soon">%1$s · Due within 3 days</string>

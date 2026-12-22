@@ -230,10 +230,11 @@ internal fun MealPlanContent(
         for (day in ui.days) {
             val meals = ui.meals.filter { it.meal.meal.date == day }
             item(key = "day-$day") {
+                // One title: a header's detail text grows far past its title at large text sizes.
+                val title = mealDayTitle(day)
                 StyleSectionTitle(
-                    mealDayTitle(day),
+                    if (day == ui.today) stringResource(R.string.plan_today, title) else title,
                     Modifier.padding(top = 8.dp),
-                    detail = if (day == ui.today) stringResource(R.string.plan_today) else null,
                 )
             }
             items(meals, key = { "meal-${it.id}" }) { meal -> MealRow(meal, ui.canEdit, actions) }

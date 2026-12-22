@@ -140,7 +140,6 @@ public fun DashboardScreen(
         }
     }
     AnnounceNewAttention(state)
-    var added by remember { mutableStateOf<AddedNote?>(null) }
     var customising by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val haptics = rememberClearlistHaptics()

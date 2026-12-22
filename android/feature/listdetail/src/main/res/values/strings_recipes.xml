@@ -229,8 +229,8 @@
     <string name="plan_add_on">Add a meal on %1$s</string>
     <!-- ViewsMealPlanPage.swift:175. OWNER REVIEW -->
     <string name="plan_nothing">Nothing planned</string>
-    <!-- ViewsMealPlanPage.swift:178. OWNER REVIEW -->
-    <string name="plan_today">Today</string>
+    <!-- ViewsMealPlanPage.swift:231. OWNER REVIEW -->
+    <string name="plan_today">Today, %1$s</string>
     <!-- ViewsMealPlanPage.swift:187. OWNER REVIEW -->
     <string name="plan_you_cook">You cook</string>
     <!-- ViewsMealPlanPage.swift:187. OWNER REVIEW -->
@@ -372,7 +372,7 @@
     <!-- ViewsShoppingSheet.swift:93. OWNER REVIEW -->
     <string name="shop_working">Working out the list</string>
     <!-- ViewsShoppingSheet.swift:109. OWNER REVIEW -->
-    <string name="shop_make" tools:ignore="PluralsCandidate">Make List with %1$d</string>
+    <string name="shop_make" tools:ignore="PluralsCandidate">Make List (%1$d)</string>
     <!-- ViewsShoppingSheet.swift:109. OWNER REVIEW -->
     <string name="shop_update" tools:ignore="PluralsCandidate">Update List (%1$d)</string>
     <!-- ViewsShoppingSheet.swift:182. OWNER REVIEW -->

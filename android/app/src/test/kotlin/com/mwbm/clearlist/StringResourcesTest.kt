@@ -445,6 +445,11 @@ class StringResourcesTest {
                 // A cancel-by names its zone in brackets, and says when it was assumed (UtilitiesTripHubText.swift:34).
                 "trip_hub_zone" to "(\\(zoneName(stored.by.zone))",
                 "trip_hub_zone_assumed" to "\", assumed\"",
+                // The home card words a cancel-by as the trip hub does (UtilitiesTripHubText.swift:35-40).
+                "dashboard_cancel_zone" to "\\(moment) \\(zone)",
+                "dashboard_cancel_zone_assumed" to "\", assumed\"",
+                "dashboard_cancel_one_day" to "\\(mention.daysLeft == 1 ? \"1 day\"",
+                "dashboard_cancel_days" to "\"\\(mention.daysLeft) days\") left",
                 // A project's page joins these to the count or words before them (ViewsProjectPage.swift:82, :201, :339;
                 // ViewsListDetailView.swift:672).
                 "project_progress_waiting" to "\" · \\(progress.waiting) waiting for approval\"",

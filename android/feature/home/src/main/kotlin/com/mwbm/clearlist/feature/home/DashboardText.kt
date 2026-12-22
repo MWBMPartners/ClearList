@@ -208,6 +208,7 @@ private fun cancelBy(
     val text = stringResource(zoned, moment, city)
     val mention = by.mention(now.epochSecond)
     return when (mention.level) {
+        "passed" -> stringResource(R.string.dashboard_cancel_passed, text)
         "today" -> stringResource(R.string.dashboard_cancel_today, text)
         "soon", "coming" ->
             if (mention.daysLeft == 1) {
