@@ -13,7 +13,7 @@ import { drainStoragePurge } from "../functions/_shared/inbox/purge.ts";
 import { WorkerStore } from "../functions/inbox-worker/store.ts";
 import { ORIGINAL_CACHE_CONTROL, supabaseInboxStorage } from "../functions/_shared/inbox/storage.ts";
 import { holdsNul, rpcRefusal } from "../functions/_shared/inbox/submit.ts";
-import { catalog, envelope, other, owner, pending, queueFixture, S1_FIX_INTERNAL, S1_FIX_TABLES, S1_FIXES_VERSION, textItem, tripAiFixture, urlItem }
+import { catalog, DESTINATIONS_VERSION, envelope, other, owner, pending, queueFixture, S1_FIX_INTERNAL, S1_FIX_TABLES, S1_FIXES_VERSION, textItem, tripAiFixture, urlItem }
   from "./inbox-fixture.mjs";
 import { fileOf, ingestFixture, jwtOf, PDF } from "./inbox-ingest-harness.mjs";
 import { captured, flightLd, pageWith, textOf, workerFixture } from "./inbox-worker-harness.mjs";
@@ -29,7 +29,7 @@ const deferred = () => { let release; const promise = new Promise((r) => { relea
 // ---------------------------------------------------------------- the migration
 
 test("the migration only adds, replaces functions in place and widens two checks; its two tables are service-only and its helper runs for nobody", async () => {
-  const before = await tripAiFixture({ skip: [S1_FIXES_VERSION] });
+  const before = await tripAiFixture({ skip: [S1_FIXES_VERSION, DESTINATIONS_VERSION] });
   const after = await tripAiFixture();
   try {
     const [b, a] = [await catalog(before.db), await catalog(after.db)];

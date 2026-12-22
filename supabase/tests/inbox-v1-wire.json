@@ -1,0 +1,2624 @@
+[
+ {
+  "answer": {
+   "data": {
+    "actions": [
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-1",
+      "import_id": "id-2",
+      "kind": "trip.add_plans",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "none",
+       "policy_reasons": [
+        "not_opted_in"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
+       "reuse_trip_id": null,
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "new_ids": {
+        "plans": [
+         "id-4"
+        ],
+        "trip": "id-5"
+       },
+       "new_trip": {
+        "destination": "Lisbon Humberto Delgado",
+        "end_date": "2027-01-12",
+        "start_date": "2027-01-12",
+        "title": "Trip to Lisbon Humberto Delgado"
+       },
+       "plans": [
+        {
+         "ends_at": "2027-01-12T11:05:00+00:00",
+         "kind": "flight",
+         "place": "London Gatwick to Lisbon Humberto Delgado",
+         "reference": "QX7RTZ",
+         "starts_at": "2027-01-12T07:45:00+00:00",
+         "title": "Skylark Air SK 214"
+        }
+       ]
+      },
+      "policy": "review",
+      "question": null,
+      "state": "proposed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 1
+     },
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-6",
+      "import_id": "id-7",
+      "kind": "trip.add_plans",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-2",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "none",
+       "policy_reasons": [
+        "not_opted_in"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
+       "reuse_trip_id": null,
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "new_ids": {
+        "plans": [
+         "id-8"
+        ],
+        "trip": "id-9"
+       },
+       "new_trip": {
+        "end_date": "2027-03-05",
+        "start_date": "2027-03-05",
+        "title": "The Lanterns"
+       },
+       "plans": [
+        {
+         "ends_at": "2027-03-05T22:00:00+00:00",
+         "kind": "event",
+         "place": "Corn Hall",
+         "reference": "GX4401",
+         "starts_at": "2027-03-05T19:30:00+00:00",
+         "title": "The Lanterns"
+        }
+       ]
+      },
+      "policy": "review",
+      "question": null,
+      "state": "proposed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 1
+     },
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-10",
+      "import_id": "id-11",
+      "kind": "trip.add_plans",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-2",
+         "kind": "import",
+         "matched": true,
+         "reasons": [
+          {
+           "signal": "dates",
+           "weight": 20
+          },
+          {
+           "signal": "place",
+           "weight": 20
+          }
+         ],
+         "score": 40,
+         "tier": "corroborated"
+        },
+        {
+         "conflicts": [],
+         "id": "id-7",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "one",
+       "policy_reasons": [
+        "not_opted_in"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
+       "reuse_trip_id": "id-5",
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "new_ids": {
+        "plans": [
+         "id-12"
+        ],
+        "trip": "id-5"
+       },
+       "new_trip": {
+        "end_date": "2027-01-15",
+        "start_date": "2027-01-12",
+        "title": "Casa Azul"
+       },
+       "plans": [
+        {
+         "ends_at": "2027-01-15T11:00:00+00:00",
+         "kind": "hotel",
+         "place": "12 Rua Nova, Lisbon",
+         "reference": "HB20931",
+         "starts_at": "2027-01-12T15:00:00+00:00",
+         "title": "Casa Azul"
+        }
+       ]
+      },
+      "policy": "review",
+      "question": null,
+      "state": "proposed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 1
+     },
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-13",
+      "import_id": "id-14",
+      "kind": "trip.add_plans",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-7",
+         "kind": "import",
+         "matched": true,
+         "reasons": [
+          {
+           "signal": "dates",
+           "weight": 20
+          },
+          {
+           "signal": "place",
+           "weight": 20
+          }
+         ],
+         "score": 40,
+         "tier": "corroborated"
+        },
+        {
+         "conflicts": [],
+         "id": "id-11",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-2",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "one",
+       "policy_reasons": [
+        "not_booked",
+        "low_evidence"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
+       "reuse_trip_id": "id-9",
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "new_ids": {
+        "plans": [
+         "id-15"
+        ],
+        "trip": "id-9"
+       },
+       "new_trip": {
+        "end_date": "2027-03-05",
+        "start_date": "2027-03-05",
+        "title": "Open Mic"
+       },
+       "plans": [
+        {
+         "ends_at": "2027-03-05T22:00:00+00:00",
+         "kind": "event",
+         "place": "Corn Hall",
+         "starts_at": "2027-03-05T19:30:00+00:00",
+         "title": "Open Mic"
+        }
+       ]
+      },
+      "policy": "review",
+      "question": null,
+      "state": "proposed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 1
+     },
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-16",
+      "import_id": "id-17",
+      "kind": "recipe.create",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-14",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-11",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-7",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-2",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "none",
+       "policy_reasons": [
+        "not_opted_in"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": [
+         "not_reconcilable"
+        ]
+       },
+       "reuse_trip_id": null,
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "ingredients": [
+        "3 leeks",
+        "1 litre stock"
+       ],
+       "new_ids": {
+        "recipe": "id-18"
+       },
+       "servings": 4,
+       "source_url": "https://recipes.example/leek-soup",
+       "steps": [
+        "Chop.",
+        "Simmer for 20 minutes."
+       ],
+       "suggested_items": [
+        {
+         "name": "3 leeks",
+         "status": "not_on_list"
+        },
+        {
+         "name": "1 litre stock",
+         "status": "not_on_list"
+        }
+       ],
+       "title": "Leek soup"
+      },
+      "policy": "review",
+      "question": null,
+      "state": "proposed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 1
+     },
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-19",
+      "import_id": "id-20",
+      "kind": "list.add_link",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-17",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-14",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-11",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-7",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-2",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "none",
+       "policy_reasons": [
+        "not_opted_in"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": [
+         "not_reconcilable"
+        ]
+       },
+       "reuse_trip_id": null,
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "new_ids": {
+        "item": "id-21"
+       },
+       "title": "An article",
+       "url": "https://reading.example/article"
+      },
+      "policy": "review",
+      "question": null,
+      "state": "proposed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 1
+     }
+    ],
+    "counts": {
+     "needs_review": 6
+    },
+    "cursor": "time",
+    "imports": [
+     {
+      "capture_id": "id-22",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-23",
+      "domain": "booking",
+      "duplicate_of": null,
+      "id": "id-2",
+      "item_id": "id-24",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": null,
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "needs_review",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://skylark.example/booking/1"
+     },
+     {
+      "capture_id": "id-25",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-26",
+      "domain": "booking",
+      "duplicate_of": null,
+      "id": "id-7",
+      "item_id": "id-27",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": null,
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "needs_review",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://tickets.example/order/2"
+     },
+     {
+      "capture_id": "id-28",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-29",
+      "domain": "booking",
+      "duplicate_of": null,
+      "id": "id-11",
+      "item_id": "id-30",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": null,
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "needs_review",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://stays.example/order/3"
+     },
+     {
+      "capture_id": "id-31",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-32",
+      "domain": "booking",
+      "duplicate_of": null,
+      "id": "id-14",
+      "item_id": "id-33",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": null,
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "needs_review",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://venue.example/whats-on/4"
+     },
+     {
+      "capture_id": "id-34",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-35",
+      "domain": "recipe",
+      "duplicate_of": null,
+      "id": "id-17",
+      "item_id": "id-36",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": null,
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "needs_review",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://recipes.example/leek-soup"
+     },
+     {
+      "capture_id": "id-37",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-38",
+      "domain": "link",
+      "duplicate_of": null,
+      "id": "id-20",
+      "item_id": "id-39",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": null,
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "needs_review",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://reading.example/article"
+     }
+    ],
+    "more": false,
+    "server_time": "time",
+    "unresolved": 6
+   },
+   "ok": true
+  },
+  "step": "state"
+ },
+ {
+  "answer": {
+   "data": {
+    "action": {
+     "applied_ids": null,
+     "claim_device": null,
+     "claim_until": null,
+     "created_at": "time",
+     "extraction_version": 1,
+     "id": "id-6",
+     "import_id": "id-7",
+     "kind": "trip.add_plans",
+     "match": {
+      "candidates": [
+       {
+        "conflicts": [],
+        "id": "id-2",
+        "kind": "import",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       },
+       {
+        "conflicts": [],
+        "id": "id-3",
+        "kind": "shared_trip",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       }
+      ],
+      "conflicts": [],
+      "field_flags": [],
+      "outcome": "none",
+      "policy_reasons": [
+       "not_opted_in"
+      ],
+      "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
+      "reuse_trip_id": null,
+      "review_only_fields": [],
+      "show_both": false,
+      "suggestion_only": false,
+      "v": 1
+     },
+     "ordinal": 0,
+     "payload": {
+      "new_ids": {
+       "plans": [
+        "id-8"
+       ],
+       "trip": "id-9"
+      },
+      "new_trip": {
+       "end_date": "2027-03-05",
+       "start_date": "2027-03-05",
+       "title": "The Lanterns"
+      },
+      "plans": [
+       {
+        "ends_at": "2027-03-05T22:00:00+00:00",
+        "kind": "event",
+        "place": "Corn Hall",
+        "reference": "GX4401",
+        "starts_at": "2027-03-05T19:30:00+00:00",
+        "title": "The Lanterns"
+       }
+      ]
+     },
+     "policy": "review",
+     "question": null,
+     "state": "approved",
+     "undo_id": null,
+     "undone_at": null,
+     "updated_at": "time",
+     "version": 2
+    },
+    "import": {
+     "capture_id": "id-25",
+     "captured_at": "2026-12-18T09:30:00+00:00",
+     "channel": "ios_share",
+     "created_at": "time",
+     "device_id": "id-26",
+     "domain": "booking",
+     "duplicate_of": null,
+     "id": "id-7",
+     "item_id": "id-27",
+     "kind": "url",
+     "lane": "instant",
+     "last_error": null,
+     "original": null,
+     "resolved_at": null,
+     "retain_until": null,
+     "source": {
+      "locale": "en_GB",
+      "time_zone": "Europe/London"
+     },
+     "status": "ready",
+     "text_preview": null,
+     "updated_at": "time",
+     "url": "https://tickets.example/order/2"
+    },
+    "unresolved": 5
+   },
+   "ok": true
+  },
+  "step": "confirm the concert"
+ },
+ {
+  "answer": {
+   "code": "P0001",
+   "detail": "{\"version\" : 2, \"state\" : \"approved\"}",
+   "hint": "stale_version",
+   "message": "The inbox action has changed",
+   "ok": false
+  },
+  "step": "confirm it twice"
+ },
+ {
+  "answer": {
+   "data": {
+    "action": {
+     "applied_ids": null,
+     "claim_device": "id-40",
+     "claim_until": "time",
+     "created_at": "time",
+     "extraction_version": 1,
+     "id": "id-6",
+     "import_id": "id-7",
+     "kind": "trip.add_plans",
+     "match": {
+      "candidates": [
+       {
+        "conflicts": [],
+        "id": "id-2",
+        "kind": "import",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       },
+       {
+        "conflicts": [],
+        "id": "id-3",
+        "kind": "shared_trip",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       }
+      ],
+      "conflicts": [],
+      "field_flags": [],
+      "outcome": "none",
+      "policy_reasons": [
+       "not_opted_in"
+      ],
+      "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
+      "reuse_trip_id": null,
+      "review_only_fields": [],
+      "show_both": false,
+      "suggestion_only": false,
+      "v": 1
+     },
+     "ordinal": 0,
+     "payload": {
+      "new_ids": {
+       "plans": [
+        "id-8"
+       ],
+       "trip": "id-9"
+      },
+      "new_trip": {
+       "end_date": "2027-03-05",
+       "start_date": "2027-03-05",
+       "title": "The Lanterns"
+      },
+      "plans": [
+       {
+        "ends_at": "2027-03-05T22:00:00+00:00",
+        "kind": "event",
+        "place": "Corn Hall",
+        "reference": "GX4401",
+        "starts_at": "2027-03-05T19:30:00+00:00",
+        "title": "The Lanterns"
+       }
+      ]
+     },
+     "policy": "review",
+     "question": null,
+     "state": "applying",
+     "undo_id": null,
+     "undone_at": null,
+     "updated_at": "time",
+     "version": 3
+    },
+    "import": {
+     "capture_id": "id-25",
+     "captured_at": "2026-12-18T09:30:00+00:00",
+     "channel": "ios_share",
+     "created_at": "time",
+     "device_id": "id-26",
+     "domain": "booking",
+     "duplicate_of": null,
+     "id": "id-7",
+     "item_id": "id-27",
+     "kind": "url",
+     "lane": "instant",
+     "last_error": null,
+     "original": null,
+     "resolved_at": null,
+     "retain_until": null,
+     "source": {
+      "locale": "en_GB",
+      "time_zone": "Europe/London"
+     },
+     "status": "ready",
+     "text_preview": null,
+     "updated_at": "time",
+     "url": "https://tickets.example/order/2"
+    },
+    "unresolved": 5
+   },
+   "ok": true
+  },
+  "step": "claim it"
+ },
+ {
+  "answer": {
+   "code": "P0001",
+   "detail": "{\"claim_device\" : \"id-40\", \"claim_until\" : \"time\"}",
+   "hint": "claimed",
+   "message": "Another device is applying the inbox action",
+   "ok": false
+  },
+  "step": "claim it on a tablet"
+ },
+ {
+  "answer": {
+   "data": {
+    "action": {
+     "applied_ids": {
+      "id-8": "plan-print",
+      "id-9": "trip-print"
+     },
+     "claim_device": null,
+     "claim_until": null,
+     "created_at": "time",
+     "extraction_version": 1,
+     "id": "id-6",
+     "import_id": "id-7",
+     "kind": "trip.add_plans",
+     "match": {
+      "candidates": [
+       {
+        "conflicts": [],
+        "id": "id-2",
+        "kind": "import",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       },
+       {
+        "conflicts": [],
+        "id": "id-3",
+        "kind": "shared_trip",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       }
+      ],
+      "conflicts": [],
+      "field_flags": [],
+      "outcome": "none",
+      "policy_reasons": [
+       "not_opted_in"
+      ],
+      "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
+      "reuse_trip_id": null,
+      "review_only_fields": [],
+      "show_both": false,
+      "suggestion_only": false,
+      "v": 1
+     },
+     "ordinal": 0,
+     "payload": {
+      "new_ids": {
+       "plans": [
+        "id-8"
+       ],
+       "trip": "id-9"
+      },
+      "new_trip": {
+       "end_date": "2027-03-05",
+       "start_date": "2027-03-05",
+       "title": "The Lanterns"
+      },
+      "plans": [
+       {
+        "ends_at": "2027-03-05T22:00:00+00:00",
+        "kind": "event",
+        "place": "Corn Hall",
+        "reference": "GX4401",
+        "starts_at": "2027-03-05T19:30:00+00:00",
+        "title": "The Lanterns"
+       }
+      ]
+     },
+     "policy": "review",
+     "question": null,
+     "state": "applied",
+     "undo_id": null,
+     "undone_at": null,
+     "updated_at": "time",
+     "version": 4
+    },
+    "import": {
+     "capture_id": "id-25",
+     "captured_at": "2026-12-18T09:30:00+00:00",
+     "channel": "ios_share",
+     "created_at": "time",
+     "device_id": "id-26",
+     "domain": "booking",
+     "duplicate_of": null,
+     "id": "id-7",
+     "item_id": "id-27",
+     "kind": "url",
+     "lane": "instant",
+     "last_error": null,
+     "original": null,
+     "resolved_at": "time",
+     "retain_until": null,
+     "source": {
+      "locale": "en_GB",
+      "time_zone": "Europe/London"
+     },
+     "status": "filed",
+     "text_preview": null,
+     "updated_at": "time",
+     "url": "https://tickets.example/order/2"
+    },
+    "unresolved": 5
+   },
+   "ok": true
+  },
+  "step": "acknowledge it"
+ },
+ {
+  "answer": {
+   "data": {
+    "action": {
+     "applied_ids": {
+      "id-8": "plan-print",
+      "id-9": "trip-print"
+     },
+     "claim_device": null,
+     "claim_until": null,
+     "created_at": "time",
+     "extraction_version": 1,
+     "id": "id-6",
+     "import_id": "id-7",
+     "kind": "trip.add_plans",
+     "match": {
+      "candidates": [
+       {
+        "conflicts": [],
+        "id": "id-2",
+        "kind": "import",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       },
+       {
+        "conflicts": [],
+        "id": "id-3",
+        "kind": "shared_trip",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       }
+      ],
+      "conflicts": [],
+      "field_flags": [],
+      "outcome": "none",
+      "policy_reasons": [
+       "not_opted_in"
+      ],
+      "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
+      "reuse_trip_id": null,
+      "review_only_fields": [],
+      "show_both": false,
+      "suggestion_only": false,
+      "v": 1
+     },
+     "ordinal": 0,
+     "payload": {
+      "new_ids": {
+       "plans": [
+        "id-8"
+       ],
+       "trip": "id-9"
+      },
+      "new_trip": {
+       "end_date": "2027-03-05",
+       "start_date": "2027-03-05",
+       "title": "The Lanterns"
+      },
+      "plans": [
+       {
+        "ends_at": "2027-03-05T22:00:00+00:00",
+        "kind": "event",
+        "place": "Corn Hall",
+        "reference": "GX4401",
+        "starts_at": "2027-03-05T19:30:00+00:00",
+        "title": "The Lanterns"
+       }
+      ]
+     },
+     "policy": "review",
+     "question": null,
+     "state": "applied",
+     "undo_id": null,
+     "undone_at": null,
+     "updated_at": "time",
+     "version": 4
+    },
+    "import": {
+     "capture_id": "id-25",
+     "captured_at": "2026-12-18T09:30:00+00:00",
+     "channel": "ios_share",
+     "created_at": "time",
+     "device_id": "id-26",
+     "domain": "booking",
+     "duplicate_of": null,
+     "id": "id-7",
+     "item_id": "id-27",
+     "kind": "url",
+     "lane": "instant",
+     "last_error": null,
+     "original": null,
+     "resolved_at": "time",
+     "retain_until": null,
+     "source": {
+      "locale": "en_GB",
+      "time_zone": "Europe/London"
+     },
+     "status": "filed",
+     "text_preview": null,
+     "updated_at": "time",
+     "url": "https://tickets.example/order/2"
+    },
+    "unresolved": 5
+   },
+   "ok": true
+  },
+  "step": "acknowledge it late"
+ },
+ {
+  "answer": {
+   "code": "P0001",
+   "detail": null,
+   "hint": "already_applied",
+   "message": "The inbox action is already applied",
+   "ok": false
+  },
+  "step": "claim it after filing"
+ },
+ {
+  "answer": {
+   "data": {
+    "action": {
+     "applied_ids": {
+      "id-8": "plan-print",
+      "id-9": "trip-print"
+     },
+     "claim_device": null,
+     "claim_until": null,
+     "created_at": "time",
+     "extraction_version": 1,
+     "id": "id-6",
+     "import_id": "id-7",
+     "kind": "trip.add_plans",
+     "match": {
+      "candidates": [
+       {
+        "conflicts": [],
+        "id": "id-2",
+        "kind": "import",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       },
+       {
+        "conflicts": [],
+        "id": "id-3",
+        "kind": "shared_trip",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       }
+      ],
+      "conflicts": [],
+      "field_flags": [],
+      "outcome": "none",
+      "policy_reasons": [
+       "not_opted_in"
+      ],
+      "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
+      "reuse_trip_id": null,
+      "review_only_fields": [],
+      "show_both": false,
+      "suggestion_only": false,
+      "v": 1
+     },
+     "ordinal": 0,
+     "payload": {
+      "new_ids": {
+       "plans": [
+        "id-8"
+       ],
+       "trip": "id-9"
+      },
+      "new_trip": {
+       "end_date": "2027-03-05",
+       "start_date": "2027-03-05",
+       "title": "The Lanterns"
+      },
+      "plans": [
+       {
+        "ends_at": "2027-03-05T22:00:00+00:00",
+        "kind": "event",
+        "place": "Corn Hall",
+        "reference": "GX4401",
+        "starts_at": "2027-03-05T19:30:00+00:00",
+        "title": "The Lanterns"
+       }
+      ]
+     },
+     "policy": "review",
+     "question": null,
+     "state": "undone",
+     "undo_id": "id-41",
+     "undone_at": "time",
+     "updated_at": "time",
+     "version": 5
+    },
+    "import": {
+     "capture_id": "id-25",
+     "captured_at": "2026-12-18T09:30:00+00:00",
+     "channel": "ios_share",
+     "created_at": "time",
+     "device_id": "id-26",
+     "domain": "booking",
+     "duplicate_of": null,
+     "id": "id-7",
+     "item_id": "id-27",
+     "kind": "url",
+     "lane": "instant",
+     "last_error": null,
+     "original": null,
+     "resolved_at": "time",
+     "retain_until": null,
+     "source": {
+      "locale": "en_GB",
+      "time_zone": "Europe/London"
+     },
+     "status": "undone",
+     "text_preview": null,
+     "updated_at": "time",
+     "url": "https://tickets.example/order/2"
+    },
+    "unresolved": 5
+   },
+   "ok": true
+  },
+  "step": "undo it"
+ },
+ {
+  "answer": {
+   "data": {
+    "action": {
+     "applied_ids": null,
+     "claim_device": null,
+     "claim_until": null,
+     "created_at": "time",
+     "extraction_version": 1,
+     "id": "id-1",
+     "import_id": "id-2",
+     "kind": "trip.add_plans",
+     "match": {
+      "candidates": [
+       {
+        "conflicts": [],
+        "id": "id-3",
+        "kind": "shared_trip",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       }
+      ],
+      "conflicts": [],
+      "field_flags": [],
+      "outcome": "none",
+      "policy_reasons": [
+       "not_opted_in"
+      ],
+      "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
+      "reuse_trip_id": null,
+      "review_only_fields": [],
+      "show_both": false,
+      "suggestion_only": false,
+      "v": 1
+     },
+     "ordinal": 0,
+     "payload": {
+      "new_ids": {
+       "plans": [
+        "id-4"
+       ],
+       "trip": "id-5"
+      },
+      "new_trip": {
+       "destination": "Lisbon Humberto Delgado",
+       "end_date": "2027-01-12",
+       "start_date": "2027-01-12",
+       "title": "Lisbon in January"
+      },
+      "plans": [
+       {
+        "ends_at": "2027-01-12T11:05:00+00:00",
+        "kind": "flight",
+        "place": "London Gatwick to Lisbon Humberto Delgado",
+        "reference": "QX7RTZ",
+        "starts_at": "2027-01-12T07:45:00+00:00",
+        "title": "Skylark Air SK 214"
+       }
+      ]
+     },
+     "policy": "review",
+     "question": null,
+     "state": "approved",
+     "undo_id": null,
+     "undone_at": null,
+     "updated_at": "time",
+     "version": 2
+    },
+    "import": {
+     "capture_id": "id-22",
+     "captured_at": "2026-12-18T09:30:00+00:00",
+     "channel": "ios_share",
+     "created_at": "time",
+     "device_id": "id-23",
+     "domain": "booking",
+     "duplicate_of": null,
+     "id": "id-2",
+     "item_id": "id-24",
+     "kind": "url",
+     "lane": "instant",
+     "last_error": null,
+     "original": null,
+     "resolved_at": null,
+     "retain_until": null,
+     "source": {
+      "locale": "en_GB",
+      "time_zone": "Europe/London"
+     },
+     "status": "ready",
+     "text_preview": null,
+     "updated_at": "time",
+     "url": "https://skylark.example/booking/1"
+    },
+    "unresolved": 4
+   },
+   "ok": true
+  },
+  "step": "correct the flight"
+ },
+ {
+  "answer": {
+   "data": {
+    "action": {
+     "applied_ids": null,
+     "claim_device": null,
+     "claim_until": null,
+     "created_at": "time",
+     "extraction_version": 1,
+     "id": "id-1",
+     "import_id": "id-2",
+     "kind": "trip.add_plans",
+     "match": {
+      "candidates": [
+       {
+        "conflicts": [],
+        "id": "id-3",
+        "kind": "shared_trip",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       }
+      ],
+      "conflicts": [],
+      "field_flags": [],
+      "outcome": "none",
+      "policy_reasons": [
+       "not_opted_in"
+      ],
+      "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
+      "reuse_trip_id": null,
+      "review_only_fields": [],
+      "show_both": false,
+      "suggestion_only": false,
+      "v": 1
+     },
+     "ordinal": 0,
+     "payload": {
+      "new_ids": {
+       "plans": [
+        "id-4"
+       ],
+       "trip": "id-5"
+      },
+      "new_trip": {
+       "destination": "Lisbon Humberto Delgado",
+       "end_date": "2027-01-12",
+       "start_date": "2027-01-12",
+       "title": "Lisbon in January"
+      },
+      "plans": [
+       {
+        "ends_at": "2027-01-12T11:05:00+00:00",
+        "kind": "flight",
+        "place": "London Gatwick to Lisbon Humberto Delgado",
+        "reference": "QX7RTZ",
+        "starts_at": "2027-01-12T07:45:00+00:00",
+        "title": "Skylark Air SK 214"
+       }
+      ]
+     },
+     "policy": "review",
+     "question": null,
+     "state": "proposed",
+     "undo_id": null,
+     "undone_at": null,
+     "updated_at": "time",
+     "version": 3
+    },
+    "import": {
+     "capture_id": "id-22",
+     "captured_at": "2026-12-18T09:30:00+00:00",
+     "channel": "ios_share",
+     "created_at": "time",
+     "device_id": "id-23",
+     "domain": "booking",
+     "duplicate_of": null,
+     "id": "id-2",
+     "item_id": "id-24",
+     "kind": "url",
+     "lane": "instant",
+     "last_error": null,
+     "original": null,
+     "resolved_at": null,
+     "retain_until": null,
+     "source": {
+      "locale": "en_GB",
+      "time_zone": "Europe/London"
+     },
+     "status": "needs_review",
+     "text_preview": null,
+     "updated_at": "time",
+     "url": "https://skylark.example/booking/1"
+    },
+    "unresolved": 5
+   },
+   "ok": true
+  },
+  "step": "send it back"
+ },
+ {
+  "answer": {
+   "code": "22023",
+   "detail": "Unknown field in trip.add_plans.",
+   "hint": "invalid_payload",
+   "message": "Invalid inbox action payload",
+   "ok": false
+  },
+  "step": "an unknown field"
+ },
+ {
+  "answer": {
+   "data": {
+    "action": {
+     "applied_ids": null,
+     "claim_device": null,
+     "claim_until": null,
+     "created_at": "time",
+     "extraction_version": 1,
+     "id": "id-13",
+     "import_id": "id-14",
+     "kind": "trip.add_plans",
+     "match": {
+      "candidates": [
+       {
+        "conflicts": [],
+        "id": "id-7",
+        "kind": "import",
+        "matched": true,
+        "reasons": [
+         {
+          "signal": "dates",
+          "weight": 20
+         },
+         {
+          "signal": "place",
+          "weight": 20
+         }
+        ],
+        "score": 40,
+        "tier": "corroborated"
+       },
+       {
+        "conflicts": [],
+        "id": "id-11",
+        "kind": "import",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       },
+       {
+        "conflicts": [],
+        "id": "id-2",
+        "kind": "import",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       },
+       {
+        "conflicts": [],
+        "id": "id-3",
+        "kind": "shared_trip",
+        "matched": false,
+        "reasons": [],
+        "score": 0,
+        "tier": "weak"
+       }
+      ],
+      "conflicts": [],
+      "field_flags": [],
+      "outcome": "one",
+      "policy_reasons": [
+       "not_booked",
+       "low_evidence"
+      ],
+      "possible_amendment": false,
+      "reconcile": {
+       "changed": [],
+       "entity": null,
+       "outcome": "new",
+       "reasons": []
+      },
+      "reuse_trip_id": "id-9",
+      "review_only_fields": [],
+      "show_both": false,
+      "suggestion_only": false,
+      "v": 1
+     },
+     "ordinal": 0,
+     "payload": {
+      "new_ids": {
+       "plans": [
+        "id-15"
+       ],
+       "trip": "id-9"
+      },
+      "new_trip": {
+       "end_date": "2027-03-05",
+       "start_date": "2027-03-05",
+       "title": "Open Mic"
+      },
+      "plans": [
+       {
+        "ends_at": "2027-03-05T22:00:00+00:00",
+        "kind": "event",
+        "place": "Corn Hall",
+        "starts_at": "2027-03-05T19:30:00+00:00",
+        "title": "Open Mic"
+       }
+      ]
+     },
+     "policy": "review",
+     "question": null,
+     "state": "dismissed",
+     "undo_id": null,
+     "undone_at": null,
+     "updated_at": "time",
+     "version": 2
+    },
+    "import": {
+     "capture_id": "id-31",
+     "captured_at": "2026-12-18T09:30:00+00:00",
+     "channel": "ios_share",
+     "created_at": "time",
+     "device_id": "id-32",
+     "domain": "booking",
+     "duplicate_of": null,
+     "id": "id-14",
+     "item_id": "id-33",
+     "kind": "url",
+     "lane": "instant",
+     "last_error": null,
+     "original": null,
+     "resolved_at": "time",
+     "retain_until": null,
+     "source": {
+      "locale": "en_GB",
+      "time_zone": "Europe/London"
+     },
+     "status": "dismissed",
+     "text_preview": null,
+     "updated_at": "time",
+     "url": "https://venue.example/whats-on/4"
+    },
+    "unresolved": 4
+   },
+   "ok": true
+  },
+  "step": "dismiss the listing"
+ },
+ {
+  "answer": {
+   "code": "P0001",
+   "detail": "{\"state\" : \"proposed\"}",
+   "hint": "invalid_state",
+   "message": "The inbox action can't be claimed now",
+   "ok": false
+  },
+  "step": "claim before confirming"
+ },
+ {
+  "answer": {
+   "code": "P0002",
+   "detail": null,
+   "hint": "not_found",
+   "message": "Inbox action not found",
+   "ok": false
+  },
+  "step": "somebody else's action"
+ },
+ {
+  "answer": {
+   "data": {
+    "entity": {
+     "created_at": "time",
+     "id": "id-42",
+     "kind": "booking",
+     "origin_action": "id-10",
+     "origin_import": "id-11",
+     "state": "active",
+     "updated_at": "time",
+     "version": 1
+    },
+    "versions": [
+     {
+      "action_id": "id-10",
+      "changed": [],
+      "created_at": "time",
+      "import_id": "id-11",
+      "reasons": [],
+      "relation": "origin",
+      "version": 1
+     }
+    ]
+   },
+   "ok": true
+  },
+  "step": "history of the hotel"
+ },
+ {
+  "answer": {
+   "data": {
+    "auto_file": false,
+    "consent": {
+     "at": "time",
+     "current_version": 1,
+     "given": true,
+     "revoked_at": null,
+     "version": 1
+    },
+    "default_lane": "instant",
+    "digest": false,
+    "flags": {
+     "ai": true,
+     "auto_file": false,
+     "ingest": true
+    },
+    "retention_days": 30,
+    "smart_filing": true,
+    "urgent_alerts": true
+   },
+   "ok": true
+  },
+  "step": "settings"
+ },
+ {
+  "answer": {
+   "data": {
+    "actions": [
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-10",
+      "import_id": "id-11",
+      "kind": "trip.add_plans",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-2",
+         "kind": "import",
+         "matched": true,
+         "reasons": [
+          {
+           "signal": "dates",
+           "weight": 20
+          },
+          {
+           "signal": "place",
+           "weight": 20
+          }
+         ],
+         "score": 40,
+         "tier": "corroborated"
+        },
+        {
+         "conflicts": [],
+         "id": "id-7",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "one",
+       "policy_reasons": [
+        "not_opted_in"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
+       "reuse_trip_id": "id-5",
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "new_ids": {
+        "plans": [
+         "id-12"
+        ],
+        "trip": "id-5"
+       },
+       "new_trip": {
+        "end_date": "2027-01-15",
+        "start_date": "2027-01-12",
+        "title": "Casa Azul"
+       },
+       "plans": [
+        {
+         "ends_at": "2027-01-15T11:00:00+00:00",
+         "kind": "hotel",
+         "place": "12 Rua Nova, Lisbon",
+         "reference": "HB20931",
+         "starts_at": "2027-01-12T15:00:00+00:00",
+         "title": "Casa Azul"
+        }
+       ]
+      },
+      "policy": "review",
+      "question": null,
+      "state": "proposed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 1
+     },
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-16",
+      "import_id": "id-17",
+      "kind": "recipe.create",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-14",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-11",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-7",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-2",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "none",
+       "policy_reasons": [
+        "not_opted_in"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": [
+         "not_reconcilable"
+        ]
+       },
+       "reuse_trip_id": null,
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "ingredients": [
+        "3 leeks",
+        "1 litre stock"
+       ],
+       "new_ids": {
+        "recipe": "id-18"
+       },
+       "servings": 4,
+       "source_url": "https://recipes.example/leek-soup",
+       "steps": [
+        "Chop.",
+        "Simmer for 20 minutes."
+       ],
+       "suggested_items": [
+        {
+         "name": "3 leeks",
+         "status": "not_on_list"
+        },
+        {
+         "name": "1 litre stock",
+         "status": "not_on_list"
+        }
+       ],
+       "title": "Leek soup"
+      },
+      "policy": "review",
+      "question": null,
+      "state": "proposed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 1
+     },
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-19",
+      "import_id": "id-20",
+      "kind": "list.add_link",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-17",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-14",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-11",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-7",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-2",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "none",
+       "policy_reasons": [
+        "not_opted_in"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": [
+         "not_reconcilable"
+        ]
+       },
+       "reuse_trip_id": null,
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "new_ids": {
+        "item": "id-21"
+       },
+       "title": "An article",
+       "url": "https://reading.example/article"
+      },
+      "policy": "review",
+      "question": null,
+      "state": "proposed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 1
+     },
+     {
+      "applied_ids": {
+       "id-8": "plan-print",
+       "id-9": "trip-print"
+      },
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-6",
+      "import_id": "id-7",
+      "kind": "trip.add_plans",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-2",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "none",
+       "policy_reasons": [
+        "not_opted_in"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
+       "reuse_trip_id": null,
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "new_ids": {
+        "plans": [
+         "id-8"
+        ],
+        "trip": "id-9"
+       },
+       "new_trip": {
+        "end_date": "2027-03-05",
+        "start_date": "2027-03-05",
+        "title": "The Lanterns"
+       },
+       "plans": [
+        {
+         "ends_at": "2027-03-05T22:00:00+00:00",
+         "kind": "event",
+         "place": "Corn Hall",
+         "reference": "GX4401",
+         "starts_at": "2027-03-05T19:30:00+00:00",
+         "title": "The Lanterns"
+        }
+       ]
+      },
+      "policy": "review",
+      "question": null,
+      "state": "undone",
+      "undo_id": "id-41",
+      "undone_at": "time",
+      "updated_at": "time",
+      "version": 5
+     },
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-1",
+      "import_id": "id-2",
+      "kind": "trip.add_plans",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "none",
+       "policy_reasons": [
+        "not_opted_in"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
+       "reuse_trip_id": null,
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "new_ids": {
+        "plans": [
+         "id-4"
+        ],
+        "trip": "id-5"
+       },
+       "new_trip": {
+        "destination": "Lisbon Humberto Delgado",
+        "end_date": "2027-01-12",
+        "start_date": "2027-01-12",
+        "title": "Lisbon in January"
+       },
+       "plans": [
+        {
+         "ends_at": "2027-01-12T11:05:00+00:00",
+         "kind": "flight",
+         "place": "London Gatwick to Lisbon Humberto Delgado",
+         "reference": "QX7RTZ",
+         "starts_at": "2027-01-12T07:45:00+00:00",
+         "title": "Skylark Air SK 214"
+        }
+       ]
+      },
+      "policy": "review",
+      "question": null,
+      "state": "proposed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 3
+     },
+     {
+      "applied_ids": null,
+      "claim_device": null,
+      "claim_until": null,
+      "created_at": "time",
+      "extraction_version": 1,
+      "id": "id-13",
+      "import_id": "id-14",
+      "kind": "trip.add_plans",
+      "match": {
+       "candidates": [
+        {
+         "conflicts": [],
+         "id": "id-7",
+         "kind": "import",
+         "matched": true,
+         "reasons": [
+          {
+           "signal": "dates",
+           "weight": 20
+          },
+          {
+           "signal": "place",
+           "weight": 20
+          }
+         ],
+         "score": 40,
+         "tier": "corroborated"
+        },
+        {
+         "conflicts": [],
+         "id": "id-11",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-2",
+         "kind": "import",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        },
+        {
+         "conflicts": [],
+         "id": "id-3",
+         "kind": "shared_trip",
+         "matched": false,
+         "reasons": [],
+         "score": 0,
+         "tier": "weak"
+        }
+       ],
+       "conflicts": [],
+       "field_flags": [],
+       "outcome": "one",
+       "policy_reasons": [
+        "not_booked",
+        "low_evidence"
+       ],
+       "possible_amendment": false,
+       "reconcile": {
+        "changed": [],
+        "entity": null,
+        "outcome": "new",
+        "reasons": []
+       },
+       "reuse_trip_id": "id-9",
+       "review_only_fields": [],
+       "show_both": false,
+       "suggestion_only": false,
+       "v": 1
+      },
+      "ordinal": 0,
+      "payload": {
+       "new_ids": {
+        "plans": [
+         "id-15"
+        ],
+        "trip": "id-9"
+       },
+       "new_trip": {
+        "end_date": "2027-03-05",
+        "start_date": "2027-03-05",
+        "title": "Open Mic"
+       },
+       "plans": [
+        {
+         "ends_at": "2027-03-05T22:00:00+00:00",
+         "kind": "event",
+         "place": "Corn Hall",
+         "starts_at": "2027-03-05T19:30:00+00:00",
+         "title": "Open Mic"
+        }
+       ]
+      },
+      "policy": "review",
+      "question": null,
+      "state": "dismissed",
+      "undo_id": null,
+      "undone_at": null,
+      "updated_at": "time",
+      "version": 2
+     }
+    ],
+    "counts": {
+     "dismissed": 1,
+     "needs_review": 4,
+     "undone": 1
+    },
+    "cursor": "time",
+    "imports": [
+     {
+      "capture_id": "id-28",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-29",
+      "domain": "booking",
+      "duplicate_of": null,
+      "id": "id-11",
+      "item_id": "id-30",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": null,
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "needs_review",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://stays.example/order/3"
+     },
+     {
+      "capture_id": "id-34",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-35",
+      "domain": "recipe",
+      "duplicate_of": null,
+      "id": "id-17",
+      "item_id": "id-36",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": null,
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "needs_review",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://recipes.example/leek-soup"
+     },
+     {
+      "capture_id": "id-37",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-38",
+      "domain": "link",
+      "duplicate_of": null,
+      "id": "id-20",
+      "item_id": "id-39",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": null,
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "needs_review",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://reading.example/article"
+     },
+     {
+      "capture_id": "id-25",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-26",
+      "domain": "booking",
+      "duplicate_of": null,
+      "id": "id-7",
+      "item_id": "id-27",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": "time",
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "undone",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://tickets.example/order/2"
+     },
+     {
+      "capture_id": "id-22",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-23",
+      "domain": "booking",
+      "duplicate_of": null,
+      "id": "id-2",
+      "item_id": "id-24",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": null,
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "needs_review",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://skylark.example/booking/1"
+     },
+     {
+      "capture_id": "id-31",
+      "captured_at": "2026-12-18T09:30:00+00:00",
+      "channel": "ios_share",
+      "created_at": "time",
+      "device_id": "id-32",
+      "domain": "booking",
+      "duplicate_of": null,
+      "id": "id-14",
+      "item_id": "id-33",
+      "kind": "url",
+      "lane": "instant",
+      "last_error": null,
+      "original": null,
+      "resolved_at": "time",
+      "retain_until": null,
+      "source": {
+       "locale": "en_GB",
+       "time_zone": "Europe/London"
+      },
+      "status": "dismissed",
+      "text_preview": null,
+      "updated_at": "time",
+      "url": "https://venue.example/whats-on/4"
+     }
+    ],
+    "more": false,
+    "server_time": "time",
+    "unresolved": 4
+   },
+   "ok": true
+  },
+  "step": "state at the end"
+ },
+ {
+  "answer": [
+   "applied_ids",
+   "claim_device",
+   "claim_until",
+   "created_at",
+   "extraction_version",
+   "id",
+   "import_id",
+   "kind",
+   "match",
+   "ordinal",
+   "owner_id",
+   "payload",
+   "policy",
+   "question",
+   "state",
+   "undo_id",
+   "undone_at",
+   "updated_at",
+   "version"
+  ],
+  "step": "columns of inbox_actions"
+ },
+ {
+  "answer": [
+   "body_purged_at",
+   "capture_id",
+   "capture_key_id",
+   "captured_at",
+   "channel",
+   "content_hash",
+   "contract_version",
+   "created_at",
+   "device_id",
+   "domain",
+   "duplicate_of",
+   "id",
+   "item_id",
+   "kind",
+   "lane",
+   "last_error",
+   "owner_id",
+   "resolved_at",
+   "retain_until",
+   "source",
+   "status",
+   "text_body",
+   "updated_at",
+   "url"
+  ],
+  "step": "columns of inbox_imports"
+ },
+ {
+  "answer": [
+   "auto_file",
+   "consent_at",
+   "consent_revoked_at",
+   "consent_version",
+   "created_at",
+   "default_lane",
+   "digest",
+   "owner_id",
+   "retention_days",
+   "smart_filing",
+   "updated_at",
+   "urgent_alerts"
+  ],
+  "step": "columns of inbox_settings"
+ }
+]
