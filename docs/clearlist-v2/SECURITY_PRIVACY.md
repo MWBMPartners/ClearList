@@ -153,7 +153,7 @@ Optional, off by default and with a consent of its own (feature `lists`). The pe
 - **Shared lists:** the server reads them itself as the caller and takes only the items this person added. An item whose author can't be told is left out. The list's name goes even if somebody else wrote it (as for B15).
 - **A list the phone calls private is checked:** the server refuses one it doesn't have, and one that is really shared.
 - **What comes back** is data: up to 6 short words for each list. Links, markup, numbers and placeholders are dropped, and an answer about a list that wasn't asked about is refused whole. The words can only help order and offer lists; they can't choose one.
-- **What is stored:** on the server, the ledger's counts and costs and when the person agreed. No name and no word. On the phone, the words, with the list's id and the name they were read under. They are in the phone's Smart Inbox download, and go at sign-out, with the account, and with "Delete Smart Inbox Data".
+- **What is stored:** on the server, the ledger's counts and costs and when the person agreed. No name and no word. On the phone, the words, with the list's id and the name they were read under. They are in Download My Data (the file from this device), and go at sign-out, with the account, and with "Delete Smart Inbox Data".
 - **Evidence:** `supabase/tests/lists-about.test.mjs`.
 
 ## Known gaps

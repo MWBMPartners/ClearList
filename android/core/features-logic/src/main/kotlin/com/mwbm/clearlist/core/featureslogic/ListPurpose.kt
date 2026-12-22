@@ -3,9 +3,10 @@ package com.mwbm.clearlist.core.featureslogic
 import kotlinx.serialization.Serializable
 
 // What each of a person's lists is for, worked out on the device from its name, a purpose they may write, what is in it and
-// what they chose it for; and which lists a capture of any kind fits (ClearList V2 A12). iOS UtilitiesListPurpose.swift, with
-// the same answers on ios/ClearlistTests/ListPurposeVectors.json. No name of a list or kind of thing is written here: a list
-// wins by its purpose, name, contents and past choices. Nothing is sent anywhere. Pure.
+// what they chose it for, and, if they turned it on, what a reading of the list itself said (`ListAbout`); and which lists a
+// capture of any kind fits (ClearList V2 A12). iOS UtilitiesListPurpose.swift, with the same answers on
+// ios/ClearlistTests/ListPurposeVectors.json. No name of a list or kind of thing is written here: a list wins by its purpose,
+// name, contents and past choices. Nothing is sent anywhere. Pure.
 //
 // How to call it:
 //   ListPurpose.profile(…)            one list's profile. Keep it on the device; make it again when the list is renamed, its
@@ -46,6 +47,8 @@ public data class ListProfile(
     val said: List<String>,
     /** The words most items share first, at most [ListPurpose.MAX_TERMS]. */
     val terms: List<Term>,
+    /** What a reading of the list itself said it is for, if the person let it be read ([ListAbout]). Absent: not read. */
+    val about: List<String>? = null,
 ) {
     @Serializable
     public data class Term(
@@ -148,6 +151,7 @@ public object ListPurpose {
         purpose: String? = null,
         items: List<PurposeItem>,
         kindWords: String = "",
+        about: List<String>? = null,
     ): ListProfile {
         val counts = mutableMapOf<String, IntArray>()
         for (item in items.take(MAX_ITEMS)) {
@@ -170,7 +174,15 @@ public object ListPurpose {
                         .thenByDescending { it.items }
                         .thenBy(codePointOrder) { it.word },
                 )
-        return ListProfile(id, words(name), words(purpose), words(kindWords), listOf(name, purpose).map(::whole), terms.take(MAX_TERMS))
+        return ListProfile(
+            id = id,
+            name = words(name),
+            purpose = words(purpose),
+            kind = words(kindWords),
+            said = listOf(name, purpose).map(::whole),
+            terms = terms.take(MAX_TERMS),
+            about = about?.take(MAX_BELONGS),
+        )
     }
 
     /** How a list fits a capture. */
@@ -184,7 +196,7 @@ public object ListPurpose {
         val strong: Boolean,
         /** Only for putting lists in order. */
         val score: Int,
-        /** What it rests on most: chosen, contents, purpose, name or kind. */
+        /** What it rests on most: chosen, contents, purpose, name, kind or about. */
         val from: String,
         /** How many of the list's items share the word it rests on most. */
         val items: Int,
@@ -237,51 +249,128 @@ public object ListPurpose {
         }
 
         val spread = mutableMapOf<String, Int>()
+        // The same with what the lists were read to be for.
+        val spreadRead = mutableMapOf<String, Int>()
         // How many lists have each word in their own name or purpose.
         val owned = mutableMapOf<String, Int>()
         val found =
             profiles.mapNotNull { profile ->
                 val hits = hits(profile, asked, phrases, kept, taught)
+                val read = read(profile, asked, phrases, kept, taught, hits.mapTo(mutableSetOf()) { it.form })
+                (hits + read).forEach { spreadRead[it.form] = (spreadRead[it.form] ?: 0) + 1 }
                 hits.forEach {
                     spread[it.form] = (spread[it.form] ?: 0) + 1
                     if (it.said) owned[it.form] = (owned[it.form] ?: 0) + 1
                 }
-                if (hits.isEmpty()) null else profile.id to hits
+                if (hits.isEmpty() && read.isEmpty()) null else Found(profile.id, hits, read)
             }
         asked += phrases
         val count = profiles.size
 
-        fun isCommon(hit: Hit) = count >= 6 && spread.getValue(hit.form) * 3 > count
+        // How many lists have it: what the lists were read to be for counts only against itself.
+        fun among(hit: Hit) = (if (hit.from == ABOUT) spreadRead else spread).getValue(hit.form)
+
+        fun isCommon(hit: Hit) = count >= 6 && among(hit) * 3 > count
 
         fun fit(hit: Hit) = hit.strength * asked.getValue(hit.form).worth
 
-        fun weight(hit: Hit) = fit(hit) * (Int.SIZE_BITS - (count / spread.getValue(hit.form)).countLeadingZeroBits())
+        fun weight(hit: Hit) = fit(hit) * (Int.SIZE_BITS - (count / among(hit)).countLeadingZeroBits())
         val ranked =
-            found
-                .mapNotNull { (id, hits) ->
-                    val best = hits.sortedWith(compareByDescending(::weight).thenBy { asked.getValue(it.form).order })
-                    val telling = best.filterNot(::isCommon)
-                    if (telling.sumOf(::fit) < FLOOR) return@mapNotNull null
-                    // A kind of list is shared by many of them: it helps a list along and never decides.
-                    val sure = telling.filter { it.from != "kind" }
-                    // What may be chosen for the person rests on a word that three of the list's items have, or on two
-                    // words, one of them in the person's own words for this list and no other, where the reading says to keep
-                    // the thing under that (with no such words from the reading, what it is has to do). One thing filed there
-                    // before brings the list up and never decides, nor does a word people use of everything.
-                    val narrow = sure.filter { asked.getValue(it.form).word !in WIDE }
-                    val isUsual = narrow.any { it.items >= 3 }
-                    val isOwn = narrow.any { it.said && owned[it.form] == 1 && (kept.isEmpty() || it.form in kept) }
-                    val isSure = isUsual || (sure.size >= 2 && isOwn)
+            found.mapNotNull { (id, hits, read) ->
+                val best = (hits + read).sortedWith(compareByDescending(::weight).thenBy { asked.getValue(it.form).order })
+                val telling = best.filterNot(::isCommon)
+                val own = telling.filter { it.from != ABOUT }
+                if (telling.sumOf(::fit) < FLOOR) return@mapNotNull null
+                val isOffered = own.sumOf(::fit) >= FLOOR
+                val lead = if (isOffered) own.first() else telling.first()
+                // A kind of list is shared by many of them: it helps a list along and never decides. Nor does a reading of
+                // the list.
+                val sure = own.filter { it.from != "kind" }
+                // What may be chosen for the person rests on a word that three of the list's items have, or on two
+                // words, one of them in the person's own words for this list and no other, where the reading says to keep
+                // the thing under that (with no such words from the reading, what it is has to do). One thing filed there
+                // before brings the list up and never decides, nor does a word people use of everything.
+                val narrow = sure.filter { asked.getValue(it.form).word !in WIDE }
+                val isUsual = narrow.any { it.items >= 3 }
+                val isOwn = narrow.any { it.said && owned[it.form] == 1 && (kept.isEmpty() || it.form in kept) }
+                val strong = (isUsual || (sure.size >= 2 && isOwn)) && sure.sumOf(::fit) >= FIRM
+                Ranked(
                     Match(
                         id = id,
-                        strong = isSure && sure.sumOf(::fit) >= FIRM,
+                        strong = strong,
                         score = best.sumOf(::weight),
-                        from = telling.first().from,
-                        items = telling.first().items,
+                        from = lead.from,
+                        items = lead.items,
                         words = best.map { asked.getValue(it.form).phrase }.distinctBy(ItemFacts::plain).take(3),
-                    )
-                }.sortedWith(compareByDescending<Match> { it.score }.thenBy(codePointOrder) { it.id })
-        return ranked.filter { it.score * 4 >= ranked.first().score }
+                    ),
+                    own = if (isOffered) hits.sumOf(::weight) else 0,
+                    isSettled = strong || (isOffered && own.any { it.from == "chosen" && it.form in kept }),
+                )
+            }
+        return ordered(ranked)
+    }
+
+    private data class Found(
+        val id: String,
+        val hits: Collection<Hit>,
+        /** What only the reading of the list itself has. */
+        val read: Collection<Hit>,
+    )
+
+    private class Ranked(
+        val match: Match,
+        /** Its score without the reading of the list, 0 when that isn't enough to offer it. */
+        val own: Int,
+        /** The list may be chosen, or the person has filed something under one of these words in it. */
+        val isSettled: Boolean,
+    )
+
+    /** A reading of the lists orders only those that nothing better speaks for, and takes away nothing offered without it. */
+    private fun ordered(ranked: List<Ranked>): List<Match> {
+        if (ranked.isEmpty()) return emptyList()
+        val limit = ranked.filter { it.isSettled }.maxOfOrNull { it.own - 1 } ?: Int.MAX_VALUE
+        val first = ranked.maxOf { it.own }
+        val placed =
+            ranked
+                .map {
+                    val score = if (it.isSettled) it.own else maxOf(it.own, minOf(it.match.score, limit))
+                    it.match.copy(score = score) to it.own
+                }.sortedWith(compareByDescending<Pair<Match, Int>> { it.first.score }.thenBy(codePointOrder) { it.first.id })
+        val top = placed.first().first.score
+        return placed.filter { (match, own) -> match.score * 4 >= top || (own > 0 && own * 4 >= first) }.map { it.first }
+    }
+
+    /**
+     * What a reading of the list said it is for, where nothing the person has or did says it ([had]). A word they file under
+     * somewhere else, and not here, counts for nothing: they have shown where it goes.
+     */
+    private fun read(
+        profile: ListProfile,
+        asked: Map<String, Asked>,
+        phrases: Map<String, Asked>,
+        kept: Set<String>,
+        taught: Map<String, Int>,
+        had: Set<String>,
+    ): Collection<Hit> {
+        val about = profile.about ?: return emptyList()
+        val mine = learned(profile, kept)
+        val read = mutableMapOf<String, Hit>()
+        for (phrase in about) {
+            val all = words(phrase).filter { it !in VAGUE }
+            val isAll = all.all { form(it) in asked }
+            for (word in all) {
+                val key = form(word)
+                val known = asked[key]
+                if (known == null || key in had || key !in kept || ((taught[key] ?: 0) > 0 && key !in mine)) continue
+                // Half as much for a part of a phrase, and little for a word people use of everything, unless it is all.
+                val whole = TOLD * (if (known.word == word) 12 else 9) / (if (isAll) 1 else 2)
+                val strength = whole / (if (word in WIDE && all.size > 1) 3 else 1)
+                if (strength > (read[key]?.strength ?: 0)) read[key] = Hit(key, ABOUT, strength, 0, 0)
+            }
+            val text = whole(phrase)
+            for (key in phrases.keys) if (key !in had && " $key " in " $text ") read[key] = Hit(key, ABOUT, TOLD * 12, 0, 0)
+        }
+        return read.values
     }
 
     /**
@@ -407,6 +496,10 @@ public object ListPurpose {
     private const val NAME = 5
     private const val PURPOSE = 6
 
+    /** How much a word of the reading of a list says: less than the person's own name for it or purpose. */
+    private const val TOLD = 4
+    private const val ABOUT = "about"
+
     /**
      * The least worth offering, and the least that may be chosen for the person, as a word's strength in the list times its
      * worth in the capture: one item with one of the likeliest words is not enough, two are.
@@ -415,7 +508,7 @@ public object ListPurpose {
     private const val FIRM = 1600
 
     /** The second fits about as well as the first: neither may be chosen for the person. */
-    internal fun isClose(
+    private fun isClose(
         first: Match,
         second: Match,
     ): Boolean = second.score * 2 > first.score
@@ -424,7 +517,15 @@ public object ListPurpose {
      * The second list fits by what the person themselves called it or said it is for, on two of the capture's phrases: it
      * is a place for this too, however much better the first fits, so the person says which.
      */
-    internal fun fitsToo(second: Match): Boolean = (second.from == "purpose" || second.from == "name") && second.words.size >= 2
+    private fun fitsToo(second: Match): Boolean = (second.from == "purpose" || second.from == "name") && second.words.size >= 2
+
+    /**
+     * Whether another list may be meant as well as the first. One brought up by a reading of the lists can only add a doubt:
+     * it never hides the one that raised it before.
+     */
+    internal fun isDoubted(ranked: List<Match>): Boolean =
+        ranked.size > 1 &&
+            (isClose(ranked[0], ranked[1]) || ranked.drop(1).firstOrNull { it.from != ABOUT }?.let(::fitsToo) == true)
 
     private fun whole(text: String?): String = DestinationSuggest.words(text).joinToString(" ")
 

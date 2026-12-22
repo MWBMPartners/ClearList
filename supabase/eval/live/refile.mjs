@@ -6,6 +6,7 @@
 // a person with another language; without it the record's own are used.
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { mayRead } from "../../functions/_shared/ai/lists.ts";
 import { ACCOUNTS } from "../images/accounts.mjs";
 import { loadCases as bankCases } from "../images/cases.mjs";
 import { loadFolder } from "./cases.mjs";
@@ -21,8 +22,10 @@ const json = async (path) => JSON.parse(await readFile(path, "utf8")), byHand = 
 const main = await json(join(images, "accounts.json")), cases = await loadFolder(images, readAccounts(main)), records = await readRecords(join(out, "records.jsonl"));
 // --translate: a person with a `language` gets `belongs` in it, from belongs-words.json, as a reading with their locale would give.
 const words = argv.includes("--translate") ? await json(new URL("belongs-words.json", import.meta.url)) : null;
-// --about: { "<person>/<list>": ["words"] }, what each list is for as a reading of the list itself would say it, beside its purpose.
+// --about: { "<person>/<list>": ["words"] }, what each list is for as a reading of the list itself would say it (`ListProfile.about`).
 const about = flag(argv, "about") ? await json(flag(argv, "about")) : null;
+// A list the server would leave out for what is on it is left out here too.
+const read = (l) => ({ name: l.name, kind: l.type ?? "general", items: (l.items ?? []).map((i) => typeof i === "string" ? i : i.name).slice(0, 12) });
 const learns = argv.includes("--learn");
 const rules = openRules(flag(argv, "rules") ? { ios: resolve(flag(argv, "rules")) } : {});
 
@@ -37,7 +40,7 @@ function said(r, title) {
 async function refile(person, answers, given = byHand, language = null) {
   const own = language && words?.[language];
   person.listIds = new Map(person.lists.map((l) => [l.key, l.key]));
-  if (about) person = { ...person, lists: person.lists.map((l) => ({ ...l, purpose: [l.purpose, ...(about[`${person.key}/${l.key}`] ?? [])].filter(Boolean).join(", ") })) };
+  if (about) person = { ...person, lists: person.lists.map((l) => ({ ...l, about: !l.archived && mayRead(read(l)) ? about[`${person.key}/${l.key}`] : undefined })) };
   const judged = [];
   for (const c of cases) {
     const r = records.get(c.id), list = answers ? answers.get(c.id) ?? null : c.expected.list;

@@ -20,6 +20,8 @@ First, once: `npm ci --prefix supabase/tests --ignore-scripts`. Run everything f
 
 `refile.mjs` takes `belongs` from the reading's own reply when the record's answer was made before it carried them. `--people`: more invented people in others.json's format; `aside.json` holds eight written before a round of rule work and scored once at its end. `--translate`: a person with a `language` gets `belongs` in it, from `belongs-words.json` (put there by hand: a stand-in for a reading made with that locale). `--learn`: after each thing with one right list the person puts it there, so the score is what filing is like as the app is used, not on the first day. `--about`: words for what each list is for, to try a description of the lists themselves.
 
+`--about`: what each list is for, as a reading of the list itself would say it (`ListProfile.about`, the optional setting "Learn what my lists are for"): `{ "<person>/<list>": ["words"] }`. `about-words.json` was written by hand from each list's name and items alone, before any failing case was looked at. It stands in for Haiku, so what it measures is the rule, not the model. Archived lists and those the server's own sensitive check refuses are left out.
+
 `run.mjs` carries on after a stop: the same command again runs only what isn't recorded. `--only id,id`, `--limit n` and
 `--again` (repeats the cases that ended in an error) narrow or widen it; `--rules <ios folder>` takes the apps' filing rules
 from another checkout. Without that file (`ios/scripts/UniversalAnswers.swift`) the places offered are "not measured". At most
