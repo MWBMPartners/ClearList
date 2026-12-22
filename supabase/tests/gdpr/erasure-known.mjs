@@ -86,6 +86,7 @@ export const KNOWN = {
 /** Tables that hold no personal text of anyone, so no canary can reach them: operator switches, counters, config and ledgers of hashes. */
 export const NO_USER_DATA = [
   "public.clearlist_account_deletions", // request_hash is a SHA-256 of the proof; user_id is nulled when deletion finishes (the test checks)
+  "public.clearlist_ai_feature_limits", // operator limits per AI feature (20261224100000)
   "public.clearlist_apple_budget", // calls per product per day
   "public.clearlist_inbox_flags", // operator switches
   "public.clearlist_watch_settings", // one row: the standalone-watch switch (20261220100100), off
@@ -102,6 +103,7 @@ export const NO_USER_DATA = [
 export const UNSEEDED_OTHER = {
   "public.bill_participants.kind": "member or guest: a trigger sets it from user_id; the salt's value is overwritten",
   "public.bill_recurrences.shares": "a JSON array of {user_id, weight, parts}: ids only, no text (the id scan finds it)",
+  "public.clearlist_ai_consents.feature": "part of the primary key: a feature's name (20261224100000)",
   "public.clearlist_apple_cache.key": "primary key: an HMAC of the request, never text (functions/places keys it with CACHE_KEY_SECRET)",
   "public.clearlist_list_notifications.kind": "part of the primary key: a fixed code (given, collected, shopping, noted)",
   "public.clearlist_plan_grants.tier": "foreign key to clearlist_plan_tiers: a tier name",
@@ -139,6 +141,7 @@ export const EXPORT_KNOWN = {
   "public.bill_recurrences": "yes",
   "public.bill_settlements": "yes",
   "public.bills": "yes",
+  "public.clearlist_ai_consents": "yes",
   "public.clearlist_ai_spend": "yes",
   "public.clearlist_ai_tasks": "yes",
   "public.clearlist_api_usage": "yes",

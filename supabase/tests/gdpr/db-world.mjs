@@ -167,6 +167,7 @@ export async function seed(w, { retentionDays = 30, endedImports = true } = {}) 
 
   // Trip AI: a shared session of Ava's on T, with suggestions and Kai's vote.
   await put("trip_ai_consents", { trip_id: ids.trip, user_id: a, mode: "shared", policy_version: 1 });
+  await put("clearlist_ai_consents", { user_id: a, feature: "assistant", version: 1 });
   const run = await put("trip_ai_runs", { trip_id: ids.trip, user_id: a, mode: "shared", consent: "once", policy_version: 1, status: "ready",
     consent_expires_at: new Date(Date.now() + 3e5).toISOString(), scope: { note: `${name} at ${cv("address")}` }, preferences: { diet: cv("special") },
     snapshot_hash: sha("snap") }).catch(e => w.skipped.push(e.message));

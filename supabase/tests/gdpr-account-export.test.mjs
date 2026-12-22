@@ -58,7 +58,7 @@ test("the account export holds the caller's own data and points at the inbox exp
     // The feed rows she wrote, and those about her on a list she is on.
     assert.deepEqual(rows.activity.map(a => a.action).sort(), ["added", "admin_added", "assigned"]);
     for (const s of ["bills", "bill_lines", "bill_participants", "bill_claims", "settlements", "recurring_bills", "recipes", "recipe_ingredients",
-      "trip_ai_runs", "trip_ai_suggestions", "trip_ai_votes", "trip_ai_consents", "api_usage", "ai_tasks", "ai_spend", "plan_votes", "rsvps", "invites", "trip_admins"]) {
+      "trip_ai_runs", "trip_ai_suggestions", "trip_ai_votes", "trip_ai_consents", "api_usage", "ai_tasks", "ai_spend", "ai_consents", "plan_votes", "rsvps", "invites", "trip_admins"]) {
       assert.equal((rows[s] ?? []).length > 0, true, s);
     }
     // Nothing anyone else wrote that names no part of hers: Kai's own vote, his API usage, his recipe import of her recipe.
