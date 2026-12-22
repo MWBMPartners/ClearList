@@ -187,7 +187,7 @@ public object BookingChange {
      * Letters and digits, upper case: "wt-71204" and "WT 71204" read the same. A letter keeps its marks, which tell
      * "का" from "कि".
      */
-    internal fun key(text: String?): String? =
+    public fun key(text: String?): String? =
         WORDS
             .findAll(Normalizer.normalize(text.orEmpty().uppercase(), Normalizer.Form.NFC))
             .joinToString("") { it.value }

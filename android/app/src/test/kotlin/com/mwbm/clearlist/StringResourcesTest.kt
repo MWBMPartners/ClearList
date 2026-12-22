@@ -439,6 +439,8 @@ class StringResourcesTest {
                 "dinner_remove_dish" to "\"Remove this \\(what)\"",
                 "dinner_remove_item" to "\"Remove this \\(what)\"",
                 "dinner_remove_step" to "\"Remove this \\(what)\"",
+                // Joined to what the notice says (ViewsInboxFiledNotice.swift:62).
+                "inbox_filed_undo_available" to ". Undo is available.",
                 // The watch puts "Cooking · " before the phone's "Step 3 of 8" (WatchHomeView.swift:119), and "this iPhone"
                 // is "this phone" (AppIntentsShowTodayIntent.swift:42).
                 "watch_cooking" to "Cooking · \\(cooking.position)",
@@ -668,6 +670,7 @@ class StringResourcesTest {
                 "inbox_make_new_trip_to" to "iOS builds it from the verb and the place (ViewsInboxDestination.swift:151)",
                 "inbox_finish_here" to "iOS says iPhone (ViewsInboxDestination.swift:382)",
                 "inbox_forget_message" to "iOS says iPhone (ViewsInboxAutonomy.swift:44)",
+                "inbox_learned_kept" to "iOS says iPhone (ViewsInboxLearned.swift:71)",
                 "inbox_no_calendar_app" to "iOS shows its own calendar editor, so it has no such case",
                 "plan_copy_to_action" to "iOS builds it from the verb and the stop's name (ViewsPlanCard.swift:404, `ItemMove.verb`)",
                 "shop_others_see" to "iOS's shopping sheet says nothing about a shared list (ViewsShoppingSheet.swift); the brief asks",

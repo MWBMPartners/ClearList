@@ -524,3 +524,10 @@ internal data class ChangeRow(
     val change: BookingFieldChange,
     val state: ChangeState,
 )
+
+/** A stored cancel-by date in the hub's words as of [at], for its reminder; null when there is none this app can read. */
+public fun tripCancelByWords(
+    resources: Resources,
+    stored: String,
+    at: Long,
+): String? = TripHubText(resources).cancelBy(stored, at)

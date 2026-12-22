@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
@@ -159,6 +160,20 @@ public fun TripRoot(
             bookingImport = { root, onAdded, onDismiss -> BookingImportRoute(BookingImportTarget.Trip(root), onAdded, onDismiss) },
         )
     }
+}
+
+/**
+ * The Booking Changes sheet for a new message the Smart Inbox read about a booking already on a trip (V2 G1): the same
+ * sheet as from the plan. [onClosed] says whether anything was accepted.
+ */
+@Composable
+public fun InboxBookingChangeSheet(
+    request: InboxBookingRequest,
+    onClosed: (acted: Boolean) -> Unit,
+) {
+    val hub = hubState(request.rootId)
+    val root = hub.ui.facts?.root ?: return
+    BookingChangeSheet(request.itemId, hub.ui, !root.isSharedViewer, hub.actions, request, onClosed) {}
 }
 
 @Composable

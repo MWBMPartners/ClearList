@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.featureslogic.DestinationInput
 import com.mwbm.clearlist.core.featureslogic.DestinationLearningState
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
+import com.mwbm.clearlist.core.featureslogic.InboxLearnedSeen
 import com.mwbm.clearlist.core.featureslogic.ShapeResult
 import com.mwbm.clearlist.core.featureslogic.ShapeTrip
 import com.mwbm.clearlist.core.featureslogic.TripTree
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -159,6 +161,8 @@ public data class InboxChoiceModel(
     val shape: ShapeResult?,
     val suggestions: List<DestinationSuggestion>,
     val preselect: Boolean,
+    /** Who it is from, as the learner remembers it: what a suggestion may quote. */
+    val sender: String? = null,
 ) {
     /** Nothing is preselected, or even shown, when the person asked to be asked. */
     val suggestion: DestinationSuggestion? get() = if (level == "ask") null else suggestions.firstOrNull()
@@ -242,6 +246,7 @@ public data class InboxChoiceModel(
                 shape = shape,
                 suggestions = suggestions,
                 preselect = preselect && level != "ask" && suggestions.firstOrNull() == best,
+                sender = sender,
             )
         }
 
@@ -311,12 +316,33 @@ public class InboxLearningStore(
 
     public fun save(state: DestinationLearningState): Unit = prefs.putString(key(scope), state.encode())
 
+    /** What the "What I learned" card has said. */
+    public var seen: InboxLearnedSeen
+        get() {
+            val root =
+                prefs.getString(seenKey(scope))?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
+                    ?: return InboxLearnedSeen()
+            val told = (root["told"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+            return InboxLearnedSeen((root["dismissed"] as? JsonPrimitive)?.intOrNull, told)
+        }
+        set(value) {
+            val fields = LinkedHashMap<String, JsonElement>()
+            value.dismissed?.let { fields["dismissed"] = JsonPrimitive(it) }
+            fields["told"] = JsonArray(value.told.map(::JsonPrimitive))
+            prefs.putString(seenKey(scope), JsonObject(fields).toString())
+        }
+
     public companion object {
         private fun key(scope: String) = "clearlist.inbox.learning.$scope"
+
+        private fun seenKey(scope: String) = "clearlist.inbox.learnedCard.$scope"
 
         public fun removeAll(
             scope: String,
             prefs: PreferenceStore,
-        ): Unit = prefs.remove(key(scope))
+        ) {
+            prefs.remove(key(scope))
+            prefs.remove(seenKey(scope))
+        }
     }
 }

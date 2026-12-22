@@ -79,6 +79,7 @@ class IosSettingsSourcesTest {
             // Choosing where an item is saved (V2 phase 4): the choices not finished yet and what the person usually chooses.
             "clearlist.inbox.choices." to "InboxChoiceJournal, per account",
             "clearlist.inbox.learning." to "InboxLearningStore, per account",
+            "clearlist.inbox.learnedCard." to "InboxLearningStore.seen, per account",
             NutritionRepository.CACHE_VERSION_KEY to "NutritionRepository",
             ReceiptMaintenance.PRODUCT_KEYS_VERSION_KEY to "ReceiptMaintenance",
             // UtilitiesNowNext.swift (M9a): the leave reminder's notification id is this + the plan id; Android uses it as the alarm
