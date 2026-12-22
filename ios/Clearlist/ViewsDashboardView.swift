@@ -515,14 +515,14 @@ struct CustomiseHomeSheet: View {
                         .accessibilityIdentifier("customise-\(section.rawValue)")
                     }
                 } header: {
-                    Text("Show on Home")
+                    StyleSectionTitle(title: "Show on Home")
                 } footer: {
                     Text("Home is worked out on this device from your own lists. It doesn't use AI.")
                 }
                 .styledRow()
                 let muted = HomeCardKind.allCases.filter { store.prefs.mutedKinds.contains($0) }
                 if !muted.isEmpty {
-                    Section("Stopped") {
+                    Section {
                         ForEach(muted, id: \.self) { kind in
                             Button { store.change { $0.mutedKinds.remove(kind) } } label: {
                                 LabeledContent(kind.name) { Text("Show Again").foregroundStyle(Theme.current.accent) }
@@ -530,6 +530,8 @@ struct CustomiseHomeSheet: View {
                             .buttonStyle(.plain)
                             .frame(minHeight: 44)
                         }
+                    } header: {
+                        StyleSectionTitle(title: "Stopped")
                     }
                     .styledRow()
                 }

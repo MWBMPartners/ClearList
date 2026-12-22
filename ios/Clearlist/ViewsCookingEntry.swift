@@ -101,7 +101,8 @@ struct CookingEntry: View {
             } description: {
                 Text(notice)
             } actions: {
-                Button("Close") { close() }.buttonStyle(.borderedProminent).tint(Theme.current.accentFill)
+                Button { close() } label: { Text("Close").foregroundStyle(Theme.current.onAccentFill) }
+                    .buttonStyle(.borderedProminent).tint(Theme.current.accentFill)
             }
             .navigationTitle("Cooking")
         } else if isJoining {
@@ -524,8 +525,7 @@ struct CookingButton: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(isPrimary ? theme.cta : theme.field, in: RoundedRectangle(cornerRadius: theme.fieldRadius))
-                .contentShape(Rectangle())
+                .bigButtonShape(fill: isPrimary ? theme.cta : nil)
                 .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(.plain)

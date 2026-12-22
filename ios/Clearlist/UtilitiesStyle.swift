@@ -232,6 +232,16 @@ extension View {
     func styledCard(fill: Color? = nil) -> some View {
         modifier(StyledCardModifier(fill: fill))
     }
+
+    /// The shape of a big button: filled for the main one, outlined for any other. The outline shows on a card and on the
+    /// page in every style; `field` alone is the page's own colour in Native and Soft.
+    func bigButtonShape(fill: Color?) -> some View {
+        let theme = Theme.current
+        let shape = RoundedRectangle(cornerRadius: theme.fieldRadius, style: .continuous)
+        return background(fill ?? theme.surface, in: shape)
+            .overlay { if fill == nil { shape.strokeBorder(theme.accent, lineWidth: 1) } }
+            .contentShape(shape)
+    }
 }
 
 private struct StyledCardModifier: ViewModifier {
