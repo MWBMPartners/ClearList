@@ -117,7 +117,6 @@ extension XCUIApplication {
                    withVelocity: .default, thenHoldForDuration: 0.3)
     }
 
-    /// The lowest y that isn't covered by the keyboard and the suggestion bar over it (the window's height without one).
     /// Waits for the keyboard to be up and still, when a field has the focus. On iOS 27's simulator it slides away while a
     /// test types and comes back about a second and a half after, over whatever the test looked at in between.
     @MainActor
@@ -135,6 +134,7 @@ extension XCUIApplication {
         }
     }
 
+    /// The lowest y that isn't covered by the keyboard and the suggestion bar over it (the window's height without one).
     @MainActor
     private func visibleBottomAboveKeyboard() -> CGFloat {
         let height = windows.firstMatch.frame.height
