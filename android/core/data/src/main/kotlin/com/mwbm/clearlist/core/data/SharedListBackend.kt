@@ -181,6 +181,9 @@ public interface SharedListBackend {
         body: JsonObject,
     ): HttpResponse = throw UnsupportedOperationException("project RPCs")
 
+    /** Deletes the author's own recipe row ([com.mwbm.clearlist.core.network.RecipeWire.deletePath]), whatever its status. */
+    public suspend fun deleteRecipe(path: String): HttpResponse = throw UnsupportedOperationException("recipes")
+
     public suspend fun bootstrapOwnerMembership(
         listId: UUID,
         displayName: String?,
@@ -379,6 +382,8 @@ public class SupabaseSharedListBackend(
         path: String,
         body: JsonObject,
     ): HttpResponse = rest.projectCall(path, body)
+
+    override suspend fun deleteRecipe(path: String): HttpResponse = rest.billRequest(path, "DELETE")
 
     override suspend fun bootstrapOwnerMembership(
         listId: UUID,

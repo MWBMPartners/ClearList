@@ -67,6 +67,9 @@ public object ProjectWire {
         val links: List<Link>,
     )
 
+    /** The link's id in [ADD_PATH]'s reply (the one already there, for a repeat). */
+    public fun addedLink(body: String): UUID? = parse(body)?.let { Ids.parse(it.text("linkId")) }
+
     public fun links(body: String): Links? {
         val reply = parse(body) ?: return null
         val rows = reply["links"] as? JsonArray ?: return null

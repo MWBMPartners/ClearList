@@ -28,6 +28,7 @@ import com.mwbm.clearlist.core.data.VoteCache
 import com.mwbm.clearlist.core.data.VoteOutbox
 import com.mwbm.clearlist.core.data.WatchCodes
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
+import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.InviteTokenStore
 import com.mwbm.clearlist.core.network.OpenFoodFactsClient
@@ -132,6 +133,7 @@ object SyncModule {
         fxRates: FxRates,
         votes: SharedVotes,
         tripAi: TripAiStore,
+        recipes: RecipeStore,
     ): SharedListSyncEngine =
         SharedListSyncEngine(
             auth,
@@ -146,6 +148,7 @@ object SyncModule {
             fxRates = fxRates,
             votes = votes,
             tripAi = tripAi,
+            recipes = recipes,
         )
 
     /**

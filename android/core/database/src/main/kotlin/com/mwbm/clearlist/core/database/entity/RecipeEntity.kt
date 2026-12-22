@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.database.entity
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
@@ -48,6 +49,10 @@ public data class RecipeEntity(
     /** V2's structured recipe and the revision it has on the server; version 11 (`ClearlistMigrations.MIGRATION_10_11`). */
     val documentJSON: String? = null,
     val sharedRevision: Int? = null,
+    /** V2's library: favourite, tags and notes; version 14 (`ClearlistMigrations.MIGRATION_13_14`). */
+    @ColumnInfo(defaultValue = "0") val isFavourite: Boolean = false,
+    val tagsJSON: String? = null,
+    val notes: String? = null,
 )
 
 private val strings = ListSerializer(String.serializer())
@@ -73,6 +78,9 @@ internal fun Recipe.toEntity(
         listId = listId,
         documentJSON = documentJson,
         sharedRevision = sharedRevision,
+        isFavourite = isFavourite,
+        tagsJSON = tagsJson,
+        notes = notes,
     )
 
 /** The recipe; a JSON column that doesn't hold a list of strings reads as none (iOS stores "[]" when encoding fails). */
@@ -91,4 +99,7 @@ internal fun RecipeEntity.toDomain(): Recipe =
         updatedAt = updatedAt,
         documentJson = documentJSON,
         sharedRevision = sharedRevision,
+        isFavourite = isFavourite,
+        tagsJson = tagsJSON,
+        notes = notes,
     )

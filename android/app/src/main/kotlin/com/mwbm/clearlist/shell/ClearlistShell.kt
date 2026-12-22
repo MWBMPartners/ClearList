@@ -128,6 +128,8 @@ import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
 import com.mwbm.clearlist.feature.listdetail.ProjectDestination
 import com.mwbm.clearlist.feature.listdetail.ProjectSheet
+import com.mwbm.clearlist.feature.listdetail.RecipeLibraryScreen
+import com.mwbm.clearlist.feature.listdetail.RecipeScreen
 import com.mwbm.clearlist.feature.listdetail.projectSheetViewModel
 import com.mwbm.clearlist.feature.newlist.NewListSheet
 import com.mwbm.clearlist.feature.newlist.NewListViewModel
@@ -289,6 +291,9 @@ fun ClearlistAppShell(
                                 viewModel.widgetLinkHandled(AppSetting.OPEN_GROUP_ID)
                             }
                         }
+                        val openRecipe = { id: UUID, name: String?, servings: Int? ->
+                            navController.navigate(RecipePageRoute(id.toString(), name.orEmpty(), servings ?: 0)) { launchSingleTop = true }
+                        }
                         val openGroup = { id: UUID, route: Any ->
                             viewModel.opened(id)
                             navController.navigate(route) { launchSingleTop = true }
@@ -362,6 +367,7 @@ fun ClearlistAppShell(
                                     onShowSettings = { settingsShown = true },
                                     inbox = homeInbox,
                                     onOpenArchivedTrip = { archivedTrip = it.toString() },
+                                    onShowRecipes = { navController.navigate(RecipesRoute) { launchSingleTop = true } }.takeIf { v2 },
                                     // Into the list Home offers it for (iOS `firstGroceryList`, less any list waiting out a delete).
                                     onBuyAgain = {
                                         home.state.value.content.primaryWritableList
@@ -459,11 +465,33 @@ fun ClearlistAppShell(
                                                 navController.pushList(it)
                                             },
                                             onShare = { shareGroupId = it },
+                                            onOpenRecipe = openRecipe,
                                             content = listOrTrip,
                                         )
                                     } else {
                                         listOrTrip()
                                     }
+                                }
+                            },
+                            recipes = { onBack ->
+                                RecipeLibraryScreen(
+                                    onBack = onBack,
+                                    onOpenRecipe = { openRecipe(it, null, null) },
+                                    onOpenPlan = {
+                                        viewModel.opened(it)
+                                        navController.pushList(it)
+                                    },
+                                    onOpenInbox = { inboxShown = true }.takeIf { inboxChrome.shown },
+                                )
+                            },
+                            recipe = { route, onBack ->
+                                RouteId(route.recipeId, onBack) { recipeId ->
+                                    RecipeScreen(
+                                        recipeId,
+                                        onBack = onBack,
+                                        sharedName = route.name.ifEmpty { null },
+                                        servings = route.servings.takeIf { it > 0 },
+                                    )
                                 }
                             },
                             listsTab = { homeEntry, openList ->
@@ -517,6 +545,7 @@ fun ClearlistAppShell(
                                                 navController.navigate(ReceiptsRoute) { launchSingleTop = true }
                                                 navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true }
                                             },
+                                            openRecipe = { id: UUID -> openRecipe(id, null, null) }.takeIf { v2 },
                                         ),
                                         onDismiss = { inboxShown = false },
                                         viewModel = hiltViewModel(entry),
@@ -763,7 +792,7 @@ private fun NavHostController.pushList(id: UUID) {
  * [analytics] draws the Analytics tab's first screen, given how to push Receipts and the Basket Tracker and the style
  * tab bar; [receipts] draws Receipts, given how to open a receipt and how to close; [receipt] a receipt from its
  * route's id; [basketTracker] the Basket Tracker, given how to open a basket and how to close; [basket] a basket from
- * its route's id.
+ * its route's id. [recipes] and [recipe] draw ClearList V2's recipe library and a recipe's page.
  */
 @Composable
 fun MainShell(
@@ -793,6 +822,8 @@ fun MainShell(
     list: @Composable (listId: String, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
     group: @Composable (groupId: String, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
     listsTab: @Composable (home: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
+    recipes: @Composable (onBack: () -> Unit) -> Unit = { ListPlaceholder() },
+    recipe: @Composable (route: RecipePageRoute, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
     analytics: @Composable (
         openReceipts: () -> Unit,
         openBasketTracker: () -> Unit,
@@ -833,6 +864,8 @@ fun MainShell(
     val dashboardScreen by rememberUpdatedState(dashboard)
     val groupsScreen by rememberUpdatedState(groups)
     val insightsScreen by rememberUpdatedState(insights)
+    val recipesScreen by rememberUpdatedState(recipes)
+    val recipeScreen by rememberUpdatedState(recipe)
     val isV2 by rememberUpdatedState(v2)
     // A wide window has V2's tabs in a rail, beside the open list too, and holds its screens to a readable width.
     val windowWidth =
@@ -976,6 +1009,8 @@ fun MainShell(
                         groupScreen(entry.toRoute<GroupsGroupRoute>().groupId, navController.closer(entry))
                     }
                 }
+                composable<RecipesRoute> { entry -> recipesScreen(navController.closer(entry)) }
+                composable<RecipePageRoute> { entry -> recipeScreen(entry.toRoute<RecipePageRoute>(), navController.closer(entry)) }
                 composable<InsightsRoute> { entry ->
                     insightsScreen(
                         entry.toRoute<InsightsRoute>().section,

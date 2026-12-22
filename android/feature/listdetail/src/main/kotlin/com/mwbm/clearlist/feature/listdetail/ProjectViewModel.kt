@@ -67,6 +67,8 @@ internal data class ProjectLinkRow(
     val isDeviceOnly: Boolean = false,
     /** The list a tap opens; null when there is nothing this person can open. */
     val listId: UUID? = null,
+    /** The person's own recipe a tap opens, with V2's library. */
+    val recipeId: UUID? = null,
     /** The page words these itself: the target is gone, or the server sent no name. */
     val missing: Missing = Missing.NONE,
 ) {
@@ -324,6 +326,7 @@ public class ProjectViewModel
                                     else -> ProjectLinkRow.Kind.NONE
                                 },
                                 listId = link.targetId?.takeIf { id -> link.kind != "recipe" && lists.any { it.id == id } },
+                                recipeId = link.targetId?.takeIf { id -> link.kind == "recipe" && recipes.any { it.id == id } },
                                 missing = if (link.name == null) ProjectLinkRow.Missing.UNNAMED else ProjectLinkRow.Missing.NONE,
                             )
                     }
@@ -344,6 +347,7 @@ public class ProjectViewModel
                                     "📖",
                                     ProjectLinkRow.Kind.RECIPE,
                                     shared,
+                                    recipeId = recipe.id,
                                 )
                             }
                     } ?: deleted(link.id, link.role)

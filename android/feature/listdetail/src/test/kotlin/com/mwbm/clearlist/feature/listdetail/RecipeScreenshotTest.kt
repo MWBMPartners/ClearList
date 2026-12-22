@@ -1,0 +1,168 @@
+package com.mwbm.clearlist.feature.listdetail
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import com.mwbm.clearlist.core.data.MealPlanner
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.MealShopping
+import com.mwbm.clearlist.core.featureslogic.PlannedMeal
+import com.mwbm.clearlist.core.featureslogic.RecipeDocument
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ProjectLayout
+import com.mwbm.clearlist.core.model.Recipe
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
+
+/**
+ * ClearList V2's recipe library, recipe page, week plan and shopping preview in Native and Soft: light, dark, font scale 2
+ * and right to left. The recipes are made up. src/test/screenshots/v2-<screen>/<style>-<variant>.png.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = SCREENSHOT_QUALIFIERS)
+class RecipeScreenshotTest(
+    private val style: ClearlistStyle,
+    private val variant: String,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun capture(
+        screen: String,
+        content: @Composable () -> Unit,
+    ) {
+        compose.setContentForCapture {
+            ClearlistTheme(style = style, darkMode = variant == "dark") {
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, if (variant == "large") 2f else 1f),
+                    LocalLayoutDirection provides if (variant == "rtl") LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
+                    Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) { content() }
+                }
+            }
+        }
+        compose.captureRoot("src/test/screenshots/v2-$screen/${style.raw}-$variant.png")
+    }
+
+    private val document =
+        RecipeDocument(
+            title = "Lemon lentil soup",
+            servings = 4,
+            prepMinutes = 10,
+            cookMinutes = 35,
+            seq = 5,
+            ingredients =
+                listOf("300 g red lentils", "2 carrots, chopped", "1½ tbsp olive oil", "a squeeze of lemon")
+                    .mapIndexed { index, line -> RecipeDocument.Ingredient.reading(line, "i${index + 1}") },
+            steps = listOf(RecipeDocument.Step("s5", "Simmer the lentils and carrots until soft.", minutes = 25)),
+        )
+    private val soup = Recipe(name = "Lemon lentil soup", documentJson = document.encoded())
+    private val plan = ClearList(name = "This week", layout = ProjectLayout.PROJECT, projectType = "meal_plan")
+
+    @Test
+    fun library() =
+        capture("recipe-library") {
+            RecipeLibraryContent(
+                LibraryUi(listOf(plan), listOf(soup, Recipe(name = "Overnight oats with stewed plums", isFavourite = true))),
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+            )
+        }
+
+    @Test
+    fun page() =
+        capture("recipe-page") {
+            RecipeContent(RecipeUi(soup.name, mine = soup, document = document), 6, {}, {}, {}, {}, {}, {}, {}, {})
+        }
+
+    @Test
+    fun week() =
+        capture("recipe-week") {
+            val days = (21..27).map { "2026-12-$it" }
+
+            fun meal(
+                day: String,
+                slot: MealShopping.Slot,
+                name: String,
+            ) = PlanMeal(
+                MealPlanner.Meal(ListItem(id = UUID.randomUUID(), name = name), PlannedMeal(day, slot, 4)),
+                name,
+                MealPlanner.Source.None,
+            )
+            MealPlanContent(
+                PlanUi(
+                    plan,
+                    days,
+                    "2026-12-22",
+                    listOf(
+                        meal("2026-12-22", MealShopping.Slot.LUNCH, "Overnight oats with stewed plums"),
+                        meal("2026-12-22", MealShopping.Slot.DINNER, "Lemon lentil soup"),
+                        meal("2026-12-24", MealShopping.Slot.DINNER, "Leftovers"),
+                    ),
+                    emptyList(),
+                    emptyList(),
+                    canEdit = true,
+                ),
+                PlanActions({}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}),
+            )
+        }
+
+    @Test
+    fun shopping() =
+        capture("recipe-shopping") {
+            val list = ClearList(name = "Groceries", isSharedRemotely = true)
+            val entries =
+                MealShopping
+                    .propose(
+                        listOf(MealShopping.Meal("m", "2026-12-22", MealShopping.Slot.DINNER, document, 8)),
+                        listOf(MealShopping.Item("a", "olive oil", null, null, userEdited = true)),
+                        emptyList(),
+                        com.mwbm.clearlist.core.featureslogic.RecipeMath.Convention.UK,
+                    )!!
+                    .entries
+            val ui =
+                ShoppingUi(
+                    loaded = true,
+                    lists = listOf(list),
+                    target = list,
+                    rows = entries.map { ShoppingRow(it, if (it.kind == MealShopping.Kind.ADD) true else null) },
+                    unknown = listOf("Lemon lentil soup"),
+                )
+            RecipeSheetContent("Shopping List", "shopping-cancel", {}, "shopping-sheet", bottom = { ShoppingButton(ui) {} }) {
+                ShoppingContent(ui, "Shopping", {}, {})
+            }
+        }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} {1}")
+        fun cases(): List<Array<Any>> =
+            listOf(ClearlistStyle.NATIVE, ClearlistStyle.SOFT).flatMap { style ->
+                listOf("light", "dark", "large", "rtl").map { arrayOf(style, it) }
+            }
+    }
+}

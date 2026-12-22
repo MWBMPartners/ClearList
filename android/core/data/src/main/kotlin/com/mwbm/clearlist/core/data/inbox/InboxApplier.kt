@@ -1310,6 +1310,11 @@ public class InboxApplier(
         public data class ReceiptDetail(
             val id: UUID,
         ) : Destination
+
+        /** A filed recipe: only V2 has a page to open for it. */
+        public data class RecipePage(
+            val id: UUID,
+        ) : Destination
     }
 
     /**
@@ -1356,8 +1361,13 @@ public class InboxApplier(
                         .takeIf {
                             receipts.contains(it)
                         }?.let { Destination.ReceiptDetail(it) }
-                // A recipe the inbox makes belongs to no list, so there is nowhere to open.
-                InboxActionKind.RECIPE_CREATE -> null
+                InboxActionKind.RECIPE_CREATE ->
+                    InboxPayloads
+                        .recipe(row.payload)
+                        .recipeId
+                        .takeIf {
+                            recipes.recipe(it) != null
+                        }?.let { Destination.RecipePage(it) }
                 InboxActionKind.LIST_ADD_LINK -> listOf(InboxPayloads.link(row.payload).itemId)?.let { Destination.ListOrTrip(it.id) }
                 InboxActionKind.LIST_ADD_ITEMS ->
                     InboxPayloads

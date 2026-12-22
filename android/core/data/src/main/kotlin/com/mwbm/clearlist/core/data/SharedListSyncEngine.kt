@@ -4,11 +4,13 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.ItemActor
 import com.mwbm.clearlist.core.featureslogic.ItemRuleText
 import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.featureslogic.ListStats
+import com.mwbm.clearlist.core.featureslogic.MealLinks
 import com.mwbm.clearlist.core.featureslogic.TickReply
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.featureslogic.TripTreeEdits
@@ -145,9 +147,13 @@ public class SharedListSyncEngine(
      * exercise them (iOS `tripAI`, ServicesSharedListSyncEngine.swift:106).
      */
     private val tripAi: TripAiStore? = null,
+    /** The recipe library, for what a shared plan's recipe links send and read. Null: recipe links stay on the device. */
+    recipes: RecipeStore? = null,
 ) {
     /** Shared projects' links (ProjectLinkStore.kt). */
-    public val projectLinks: ProjectLinkStore = ProjectLinkStore(auth, backend, store, clock)
+    public val projectLinks: ProjectLinkStore =
+        ProjectLinkStore(auth, backend, store, clock, RecipeShareStore(auth, backend, recipes, clock))
+            .also { it.moveLinks = ::moveMealLinks }
 
     private var configuredLease: AccountLease? = null
 
@@ -1873,6 +1879,34 @@ public class SharedListSyncEngine(
             }
         queueWriter.request()
         return result
+    }
+
+    /** The plan's meals, and what it put on [targetId], take the link ids the server gave (iOS `moveLinks`). */
+    private suspend fun moveMealLinks(
+        projectId: UUID,
+        ids: Map<UUID, UUID>,
+        targetId: UUID,
+    ) {
+        for (listId in listOf(projectId, targetId)) {
+            val list = store.list(listId, accountScope) ?: continue
+            var changed = false
+            for (item in store.items(listId, list.copyScope)) {
+                val isPlan = listId == projectId
+                val text = if (isPlan) item.mealJson else item.mealShoppingJson
+                if ((if (isPlan) MealLinks.movedMeal(text, ids) else MealLinks.movedShopping(text, ids)) == null) continue
+                val moved =
+                    store.updateItem(listId, item.id, list.copyScope) {
+                        if (isPlan) {
+                            it.copy(mealJson = MealLinks.movedMeal(it.mealJson, ids) ?: it.mealJson)
+                        } else {
+                            it.copy(mealShoppingJson = MealLinks.movedShopping(it.mealShoppingJson, ids) ?: it.mealShoppingJson)
+                        }
+                    } ?: continue
+                itemEdited(moved, list)
+                changed = true
+            }
+            if (changed) store.updateList(listId, accountScope) { it.copy(updatedAt = clock()) }?.let(::listEdited)
+        }
     }
 
     /** Links kept on this device follow a list that took a new id. */

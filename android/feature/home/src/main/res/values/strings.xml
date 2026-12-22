@@ -18,6 +18,8 @@
     <string name="home_settings">Settings</string>
     <!-- The Smart Inbox's icon (ViewsHomeView.swift:511-525; UtilitiesInboxSheetModel.swift `buttonLabel`). -->
     <string name="home_inbox">Inbox</string>
+    <!-- ClearList V2's recipes (ViewsHomeView.swift:576). OWNER REVIEW -->
+    <string name="home_recipes">Recipes</string>
     <string name="new_list_label">New List</string>
     <!-- Native's button over the tab bar (ViewsHomeView.swift:493). -->
     <string name="home_new_list_native">New List</string>

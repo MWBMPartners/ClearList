@@ -561,6 +561,9 @@ class StringResourcesTest {
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
                 "plan_copy_to_action" to "iOS builds it from the verb and the stop's name (ViewsPlanCard.swift:404, `ItemMove.verb`)",
+                "shop_others_see" to "iOS's shopping sheet says nothing about a shared list (ViewsShoppingSheet.swift); the brief asks",
+                "recipe_fewer" to "TalkBack name of the servings stepper's button, which iOS's Stepper names itself",
+                "recipe_more_servings" to "TalkBack name of the servings stepper's button, which iOS's Stepper names itself",
                 // List groups, item rules, List Rules and the history (docs/groups/DESIGN.md §5.6): new copy, marked OWNER REVIEW in
                 // feature/groups/src/main/res/values/strings.xml, which iOS words the same once its screens are built in parallel.
                 "watch_to_approve" to NEW_WEAR_COPY,
