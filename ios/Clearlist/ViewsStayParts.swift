@@ -19,6 +19,8 @@ struct StayClockField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            // Once a time is in, the placeholder that said which one it is has gone.
+            if !text.isEmpty { Text(label).appFont(size: 13).foregroundStyle(.secondary).accessibilityHidden(true) }
             TextField(title, text: $text)
                 #if canImport(UIKit)
                 .keyboardType(.numbersAndPunctuation)

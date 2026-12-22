@@ -200,15 +200,18 @@ struct DashboardView: View {
             // OWNER REVIEW.
             CompactQuickAdd(lists: writable, targetID: $quickAddListID, fallback: fallback, prompt: "Add or ask anything…",
                             fieldLabel: "Add or ask anything",
-                            onAsk: ask.available ? { ask.ask($0, actions: actions) } : nil) { text, list in
-                let taken = ask.submit(text, to: list, actions: actions)
-                if let id = ask.takeOpenRequest() { open(id) }
-                return taken
-            }
+                            onAsk: ask.available ? { ask.ask($0, actions: actions) } : nil, dictates: true,
+                            onAddSpoken: { submit($0, to: $1, spoken: true) }) { submit($0, to: $1) }
             if let card = ask.card {
                 AskCommandCardView(card: card) { press($0, writable: writable, fallback: fallback) }
             }
         }
+    }
+
+    private func submit(_ text: String, to list: ClearList, spoken: Bool = false) -> Bool {
+        let taken = ask.submit(text, to: list, spoken: spoken, actions: actions)
+        if let id = ask.takeOpenRequest() { open(id) }
+        return taken
     }
 
     private var actions: AskActions { AskActions(context: modelContext, smartSuggestions: smartSuggestions) }
@@ -444,6 +447,8 @@ private struct CardUnless: ViewModifier {
 
 /// One card: what it is, why now, and a menu to put it off or stop it. A suggestion has its own Add button.
 private struct HomeCardRow: View {
+    /// At the accessibility sizes two lines hold only a few words: nothing is cut there.
+    @Environment(\.dynamicTypeSize) private var typeSize
     let card: HomeCard
     let now: Date
     let onOpen: () -> Void
@@ -468,11 +473,11 @@ private struct HomeCardRow: View {
                         Text(HomeCardText.title(card))
                             .appFont(size: 16, weight: .medium)
                             .foregroundStyle(theme.text)
-                            .lineLimit(2)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         if !detail.isEmpty {
                             HStack(spacing: 4) {
                                 if card.kind == .nextPlan, let date = card.date { Text(date, style: .time) }
-                                Text(detail).lineLimit(3)
+                                Text(detail).lineLimit(typeSize.isAccessibilitySize ? nil : 3)
                             }
                             .appFont(size: 13)
                             .foregroundStyle(theme.textSecondary)
@@ -540,7 +545,7 @@ struct CustomiseHomeSheet: View {
                 } header: {
                     StyleSectionTitle(title: "Show on Home")
                 } footer: {
-                    Text("Home is worked out on this device from your own lists. It doesn't use AI.")
+                    Text("Home is worked out on this device from your own lists. It doesn't use AI.").sectionNote()
                 }
                 .styledRow()
                 let muted = HomeCardKind.allCases.filter { store.prefs.mutedKinds.contains($0) }
@@ -562,7 +567,7 @@ struct CustomiseHomeSheet: View {
                     Button("Reset Home", role: .destructive) { store.reset() }
                         .accessibilityIdentifier("home-reset")
                 } footer: {
-                    Text("Shows every section again, and anything you dismissed or stopped.")
+                    Text("Shows every section again, and anything you dismissed or stopped.").sectionNote()
                 }
                 .styledRow()
             }

@@ -90,7 +90,6 @@
     <!-- ViewsAskSheet.swift:185 -->
     <string name="ask_one_question">One question</string>
     <!-- ViewsAskSheet.swift:187 -->
-    <string name="ask_again_from_home">Ask again from Home with that added.</string>
     <!-- ViewsAskSheet.swift:191 -->
     <string name="ask_not_enough">Not enough to go on</string>
     <!-- ViewsAskSheet.swift:198 -->
@@ -307,7 +306,6 @@
     <!-- UtilitiesAskCards.swift:276 -->
     <string name="ask_recipe">Recipe: %1$s</string>
     <!-- UtilitiesAskCards.swift:278 -->
-    <string name="ask_recipe_unsupported">Recipes from Ask ClearList can\'t be saved here yet.</string>
     <!-- UtilitiesAskCards.swift:281 -->
     <string name="ask_meal">Meal: %1$s</string>
     <!-- UtilitiesAskCards.swift:282 -->
@@ -315,7 +313,6 @@
     <!-- UtilitiesAskCards.swift:280 -->
     <string name="ask_recipe_named">Recipe: %1$s</string>
     <!-- UtilitiesAskCards.swift:283 -->
-    <string name="ask_meal_unsupported">Meal plans can\'t be saved here yet.</string>
     <!-- UtilitiesAskCards.swift:286 -->
     <string name="ask_give_to">Give “%1$s” to %2$s</string>
     <!-- UtilitiesAskCards.swift:285 -->
@@ -486,4 +483,54 @@
     <string name="ask_refuse_message">ClearList doesn\'t send messages. Use your messaging app.</string>
     <!-- UtilitiesAskCards.swift:372 -->
     <string name="ask_refuse_read_only">You can only view this list. Ask its owner to make the change.</string>
+    <!-- Ask from a list, project or shortcut, follow-ups, booking moves and the review cards (V2 G4, G5). OWNER REVIEW. -->
+    <string name="ask_review_recipe">Review Recipe</string>
+    <string name="ask_review_meal">Review Meal</string>
+    <string name="ask_review_project">Review Project</string>
+    <string name="ask_dinner">Dinner party: %1$s</string>
+    <string name="ask_dinner_on">On %1$s</string>
+    <string name="ask_dinner_on_at">On %1$s at %2$s</string>
+    <string name="ask_dinner_for">For %1$s</string>
+    <string name="ask_dinner_budget">Budget %1$s</string>
+    <string name="ask_dinner_menu">Menu:</string>
+    <string name="ask_dinner_shopping">Shopping:</string>
+    <string name="ask_dinner_preparation">Preparation:</string>
+    <string name="ask_booking_now_on">%1$s, now on %2$s</string>
+    <string name="ask_booking_others_see">Others on %1$s will see it.</string>
+    <string name="ask_booking_others_see_with">Others on %1$s will see it, with its %2$s.</string>
+    <string name="ask_booking_others_stop">Others on %1$s will no longer see it.</string>
+    <string name="ask_booking_move">Move</string>
+    <string name="ask_booking_from">%1$s, from %2$s</string>
+    <string name="ask_booking_to">%1$s, to %2$s</string>
+    <string name="ask_booking_shared">%1$s (shared)</string>
+    <string name="ask_booking_title">Move it into %1$s?</string>
+    <string name="ask_booking_the_trip">the trip</string>
+    <string name="ask_booking_which">Which one should move?</string>
+    <string name="ask_booking_reference">booking reference</string>
+    <string name="ask_booking_note">note</string>
+    <string name="ask_booking_price">price</string>
+    <string name="ask_booking_moved">Moved %1$s into %2$s</string>
+    <string name="ask_booking_moved_no_day">Moved %1$s into %2$s. Its date isn\'t one of the trip\'s days, so it has no day there</string>
+    <string name="ask_saved_recipe">Saved %1$s to your recipes</string>
+    <string name="ask_added_to">Added to %1$s</string>
+    <string name="ask_saved">Saved %1$s</string>
+    <string name="ask_menu">Ask ClearList…</string>
+    <string name="ask_about">About %1$s</string>
+    <string name="ask_not_about">Not About This</string>
+    <string name="ask_prompt">What would you like to ask?</string>
+    <string name="ask_nothing_sent_yet">Nothing is sent yet. You see what would go first.</string>
+    <string name="ask_try">Try</string>
+    <string name="ask_follow_up">Ask a follow-up</string>
+    <string name="ask_follow_up_prompt">One more question</string>
+    <string name="ask_earlier">Your earlier question: “%1$s”</string>
+    <string name="ask_off_topic">This doesn\'t look like something ClearList can help with. It answers about your lists, plans, recipes and documents. You can still send it.</string>
+    <string name="ask_send_anyway">Send Anyway</string>
+    <string name="ask_again_with_that">Ask again with that added.</string>
+    <string name="ask_dictate">Dictate</string>
+    <string name="ask_stop_dictating">Stop dictating</string>
+    <string name="ask_dictate_denied">To dictate, allow Microphone for ClearList in Settings.</string>
+    <string name="ask_dictate_unavailable">Dictation isn\'t available right now.</string>
+    <string name="ask_shortcut_unavailable">Ask ClearList isn\'t available right now</string>
+    <string name="ask_shortcut_you_asked">You asked: %1$s</string>
+    <string name="ask_shortcut_check">Check you are signed in and online.</string>
 </resources>

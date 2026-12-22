@@ -120,8 +120,8 @@ struct DinnerPlanWriter {
             let list = newShoppingList(draft)
             try context.save()
             do {
-                try await store.add(list: list, role: .shopping, to: project)
-                linked = store.links[project.id]?.links.first { $0.targetID == list.id }?.id
+                let link = try await store.add(list: list, role: .shopping, to: project)
+                linked = link ?? store.links[project.id]?.links.first { $0.targetID == list.id }?.id
             } catch {
                 await discard(list)
                 throw DinnerSaveError(message: "\(Self.nothingSaved) \(error.localizedDescription)")

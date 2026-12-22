@@ -24,7 +24,18 @@ private struct Vectors: Decodable {
     struct Control: Decodable {
         var name: String, action: CookControl.Action, statuses: [[String]], focus: String?, named: String?, expect: String?
     }
+    struct CookAgain: Decodable {
+        struct Recipe: Decodable { var id: String, name: String, lastCooked: TimeInterval }
+        struct Meal: Decodable { var name: String, date: String, done: Bool }
+        struct Held: Decodable { var id: String, fingerprint: String }
+        var name: String, now: TimeInterval, recipes: [Recipe], meals: [Meal], dismissed: Held?, expect: [String]
+    }
+    struct CookedLog: Decodable {
+        struct Record: Decodable { var titles: [String], at: TimeInterval }
+        var name: String, records: [Record], expect: [String: TimeInterval]
+    }
     var atHome: [AtHome], reuse: [Reuse], price: [Price], control: [Control]
+    var cookAgain: [CookAgain], cookedLog: [CookedLog]
 
     static func load() throws -> Vectors {
         let url = Bundle(for: KitchenBundleToken.self).url(forResource: "KitchenVectors", withExtension: "json")
@@ -63,44 +74,41 @@ struct KitchenVectorTests {
     }
 }
 
+/// The cases are the vectors' `cookAgain` and `cookedLog`, which Android runs too.
 struct CookAgainTests {
-    private let now = Date(timeIntervalSince1970: 1_797_933_600) // 22 December 2026, 10:00 UTC
     private var calendar: Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "Europe/London")!
         return c
     }
 
-    private func recipe(_ id: String, _ name: String, daysAgo: Int) -> HomeRecipeFact {
-        HomeRecipeFact(id: id, name: name, lastCooked: now.addingTimeInterval(-Double(daysAgo) * 86_400))
+    @Test func cookAgain() throws {
+        for c in try Vectors.load().cookAgain {
+            let now = Date(timeIntervalSince1970: c.now)
+            var facts = HomeFeedFacts()
+            facts.recipes = c.recipes.map { HomeRecipeFact(id: $0.id, name: $0.name, lastCooked: Date(timeIntervalSince1970: $0.lastCooked)) }
+            facts.meals = c.meals.map { HomeMealFact(listID: "l", itemID: $0.name, name: $0.name, date: $0.date, slot: 2, isDone: $0.done) }
+            var prefs = HomeFeedPrefs()
+            if let held = c.dismissed {
+                prefs.dismissed[held.id] = HomeFeedPrefs.Dismissal(fingerprint: held.fingerprint, at: now)
+            }
+            let shown = HomeFeed.make(facts, prefs: prefs, now: now, calendar: calendar).blocks
+                .filter { $0.section == .suggestions }.flatMap(\.cards).map(\.id)
+            #expect(shown == c.expect, "\(c.name)")
+        }
     }
 
-    @Test func theOneCookedLongestAgoIsOfferedUnlessPlanned() {
-        var facts = HomeFeedFacts()
-        facts.recipes = [recipe("a", "Soup", daysAgo: 40), recipe("b", "Curry", daysAgo: 90), recipe("c", "Toast", daysAgo: 27),
-                         recipe("d", "Stew", daysAgo: 366)]
-        #expect(HomeFeed.cookAgain(facts, now, calendar).map(\.id) == ["cookAgain:b"])
-        facts.meals = [HomeMealFact(listID: "l", itemID: "i", name: "curry ", date: "2026-12-24", slot: 2)]
-        #expect(HomeFeed.cookAgain(facts, now, calendar).map(\.id) == ["cookAgain:a"])
+    @Test func cookedLog() throws {
+        for c in try Vectors.load().cookedLog {
+            var prefs = HomeFeedPrefs()
+            for record in c.records { prefs.recordCooked(record.titles, at: Date(timeIntervalSince1970: record.at)) }
+            #expect(prefs.cooked == c.expect.mapValues { Date(timeIntervalSince1970: $0) }, "\(c.name)")
+        }
     }
 
-    @Test func dismissedUntilCookedAgain() {
-        var facts = HomeFeedFacts()
-        facts.recipes = [recipe("a", "Soup", daysAgo: 40)]
-        var prefs = HomeFeedPrefs()
-        let card = HomeFeed.cookAgain(facts, now, calendar)[0]
-        prefs.dismiss(card, now: now)
-        #expect(HomeFeed.make(facts, prefs: prefs, now: now, calendar: calendar).blocks.isEmpty)
-        facts.recipes = [recipe("a", "Soup", daysAgo: 30)]
-        #expect(HomeFeed.make(facts, prefs: prefs, now: now, calendar: calendar).blocks.map(\.section) == [.suggestions])
-    }
-
-    @Test func cookedLogKeepsTheLatestAndOldPrefsStillDecode() throws {
-        var prefs = try JSONDecoder().decode(HomeFeedPrefs.self, from: Data(#"{"hiddenSections":[],"mutedKinds":[],"dismissed":{},"snoozed":{},"opens":{}}"#.utf8))
+    @Test func oldPrefsStillDecode() throws {
+        let prefs = try JSONDecoder().decode(HomeFeedPrefs.self, from: Data(#"{"hiddenSections":[],"mutedKinds":[],"dismissed":{},"snoozed":{},"opens":{}}"#.utf8))
         #expect(prefs.cooked == nil)
-        prefs.recordCooked([" Soup "], at: now)
-        prefs.recordCooked(["soup"], at: now.addingTimeInterval(-60))
-        #expect(prefs.cooked == ["soup": now])
     }
 }
 

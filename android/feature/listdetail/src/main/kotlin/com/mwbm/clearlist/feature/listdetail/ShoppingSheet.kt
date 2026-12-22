@@ -31,6 +31,7 @@ import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.ListDetail
+import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.featureslogic.MealWeek
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
@@ -404,6 +405,11 @@ private fun ShoppingSheet(
         onDismiss()
     }
     LaunchedEffect(ui.done) { if (ui.done) close() }
+    // What is probably at home is said beside a line, which stays ticked.
+    val kitchen = hiltViewModel<KitchenViewModel>(key = "kitchen/shopping")
+    val hints by kitchen.state.collectAsStateWithLifecycle()
+    val names = ui.rows.map { it.entry.name }
+    LaunchedEffect(names) { kitchen.atHome(names) }
     val newName =
         ui.planName?.let { stringResource(R.string.shop_plan_list_name, it) } ?: stringResource(R.string.shop_default_name)
     RecipeSheet(
@@ -413,7 +419,7 @@ private fun ShoppingSheet(
         "shopping-sheet",
         bottom = { ShoppingButton(ui) { viewModel.apply(newName) } },
     ) {
-        ShoppingContent(ui, newName, viewModel::target, viewModel::flip)
+        ShoppingContent(ui, newName, viewModel::target, viewModel::flip, hints.atHome)
     }
 }
 
@@ -444,6 +450,7 @@ internal fun ShoppingContent(
     newListName: String,
     onTarget: (UUID?) -> Unit,
     onFlip: (String) -> Unit,
+    atHome: Map<String, Kitchen.Hint> = emptyMap(),
 ) {
     val colors = ClearlistTheme.colors
     val secondary = appText(13f, colors.textSecondary)
@@ -472,7 +479,7 @@ internal fun ShoppingContent(
         !ui.loaded -> BasicText(stringResource(R.string.shop_working), style = secondary)
         ui.tooMany -> RecipeCard { BasicText(stringResource(R.string.shop_too_many), style = appText(15f, colors.text)) }
         else -> {
-            ShoppingSectionRows(R.string.shop_add, ui, MealShopping.Kind.ADD, onFlip)
+            ShoppingSectionRows(R.string.shop_add, ui, MealShopping.Kind.ADD, onFlip, atHome)
             ShoppingSectionRows(R.string.shop_change, ui, MealShopping.Kind.CHANGE, onFlip)
             ShoppingSectionRows(R.string.shop_no_longer, ui, MealShopping.Kind.REMOVE, onFlip)
             ShoppingSectionRows(R.string.shop_already, ui, MealShopping.Kind.ON_LIST, onFlip)
@@ -488,6 +495,7 @@ private fun ShoppingSectionRows(
     ui: ShoppingUi,
     kind: MealShopping.Kind,
     onFlip: (String) -> Unit,
+    atHome: Map<String, Kitchen.Hint> = emptyMap(),
 ) {
     val rows = ui.rows.filter { it.entry.kind == kind }
     if (rows.isEmpty()) return
@@ -495,7 +503,7 @@ private fun ShoppingSectionRows(
     for (row in rows) {
         RecipeTick(
             row.entry.name,
-            shoppingDetail(row),
+            shoppingDetail(row, atHome[Kitchen.key(row.entry.name)]),
             row.ticked == true,
             { onFlip(row.key) }.takeIf { row.ticked != null },
             Modifier.testTag("shopping-row-${row.entry.name}"),
@@ -505,7 +513,10 @@ private fun ShoppingSectionRows(
 
 /** "200 g → 400 g · for Soup". */
 @Composable
-private fun shoppingDetail(row: ShoppingRow): String {
+private fun shoppingDetail(
+    row: ShoppingRow,
+    hint: Kitchen.Hint?,
+): String {
     val entry = row.entry
     val parts = mutableListOf<String>()
     val needed = RecipeLineText.amount(entry.amount, entry.unit, entry.pack)
@@ -523,6 +534,10 @@ private fun shoppingDetail(row: ShoppingRow): String {
     if (entry.optional) parts += stringResource(R.string.shop_optional)
     if (entry.approximate) parts += stringResource(R.string.shop_assumed)
     if (entry.removedBefore) parts += stringResource(R.string.shop_removed_before)
+    if (hint != null) {
+        val words = if (hint.kind == Kitchen.Hint.Kind.RECENT) R.string.kitchen_bought else R.string.kitchen_staple
+        parts += stringResource(words, Kitchen.ago(hint.days))
+    }
     if (row.meals.isNotEmpty()) parts += stringResource(R.string.shop_for, row.meals.joinToString(", "))
     return parts.joinToString(" · ")
 }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- ClearList V2's cooking timers (P6-5). The alert names no recipe and no step. -->
     <!-- UtilitiesCookSession.swift:417 -->
     <string name="cooking_alert_title">Cooking timer</string>
@@ -8,4 +8,27 @@
     <!-- Android's notification channel: iOS has no per-kind notification settings. OWNER REVIEW. -->
     <string name="channel_cooking_timers">Cooking timers</string>
     <string name="channel_cooking_timers_description">When a cooking timer is up. It never names a recipe or a step.</string>
+    <!-- The step in hand as an ongoing notification (ClearList V2 G9; iOS CookingLiveActivity, CookingGlance). -->
+    <string name="channel_cooking_now">Cooking now</string>
+    <string name="channel_cooking_now_description">The step you are on and its timer while you cook.</string>
+    <!-- UtilitiesAppGroup.swift:384 -->
+    <string name="cooking_now_position" tools:ignore="PluralsCandidate">Step %1$d of %2$d</string>
+    <!-- UtilitiesAppGroup.swift:389 -->
+    <string name="cooking_now_time_up">Time\'s up. Check the food.</string>
+    <!-- UtilitiesAppGroup.swift:391 -->
+    <string name="cooking_now_waiting">Waits for an earlier step</string>
+    <!-- UtilitiesAppGroup.swift:392 -->
+    <string name="cooking_now_ready">Can start</string>
+    <!-- UtilitiesAppGroup.swift:393 -->
+    <string name="cooking_now_running">Timer running</string>
+    <!-- UtilitiesAppGroup.swift:394 -->
+    <string name="cooking_now_paused">Paused</string>
+    <!-- CookingLiveActivity.swift:110 -->
+    <string name="cooking_now_pause">Pause</string>
+    <!-- CookingLiveActivity.swift:111 -->
+    <string name="cooking_now_resume">Resume</string>
+    <!-- CookingLiveActivity.swift:112 -->
+    <string name="cooking_now_done">Done</string>
+    <!-- ServicesCookingSurface.swift:52 -->
+    <string name="cooking_now_next_step">Next Step</string>
 </resources>

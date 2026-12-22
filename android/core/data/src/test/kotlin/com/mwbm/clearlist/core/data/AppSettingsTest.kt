@@ -75,6 +75,7 @@ class AppSettingsTest {
             // PendingInviteStore.swift (the moment the token was stored, seconds since 1970).
             "clearlist.pendingInviteSavedAt" to Row(0L, StoredValue.Wide::class, backedUp = false),
             // ContentView.swift:33
+            "clearlist.openToday" to Row(false, StoredValue.Bool::class, backedUp = false),
             "clearlist.openListID" to Row("", StoredValue.Text::class, backedUp = false),
             // M7: ClearlistApp.swift:53, ViewsListDetailView.swift:178 (the bill a bill alert opens); ViewsBillsListView.swift:218-230
             // (the dismissed pick banners, a string array on iOS).
@@ -273,6 +274,8 @@ class AppSettingsTest {
             setOf(
                 "clearlist.pendingInviteToken",
                 "clearlist.pendingInviteSavedAt",
+                // V2's "Show today" shortcut, one-shot (G9).
+                "clearlist.openToday",
                 "clearlist.openListID",
                 // Widgets P2: what a widget link asks of the list it opens, and the surfaces it opens, one-shot.
                 "clearlist.openListAction",

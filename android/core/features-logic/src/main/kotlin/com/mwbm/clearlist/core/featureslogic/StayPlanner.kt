@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
@@ -21,6 +22,9 @@ public data class StayPlace(
     /** 1 (if there's time) to 3 (must see). */
     val priority: Int,
     val fixedDay: String? = null,
+    /** "HH:MM", as typed, the same every day. */
+    val opens: String? = null,
+    val closes: String? = null,
 )
 
 public data class StayBase(
@@ -28,6 +32,10 @@ public data class StayBase(
     val lat: Double,
     val lng: Double,
     val price: StayPrice? = null,
+    /** "HH:MM": the earliest you can check in and the latest you can check out. */
+    val checkIn: String? = null,
+    val checkOut: String? = null,
+    val minNights: Int? = null,
 )
 
 /** A stay already made: the nights from [checkIn] up to, not including, [checkOut]. */
@@ -66,6 +74,8 @@ public data class StayInput(
     val bookings: List<StayBooking> = emptyList(),
     val weights: StayWeights = StayWeights(),
     val dayVisitMinutes: Int? = null,
+    /** The longest walk or journey the person is comfortable with. */
+    val maxLegMinutes: Int? = null,
 )
 
 public data class StayLimits(
@@ -85,6 +95,8 @@ public data class StayScore(
     val transfers: Long,
     val leftOut: Long,
     val price: Long,
+    val longLegs: Long = 0,
+    val waiting: Long = 0,
 )
 
 public data class StayTravel(
@@ -126,7 +138,7 @@ public data class StayBlock(
 
 public data class StayLeftOut(
     val id: String,
-    /** tooLong, noRoom or outsideTrip. */
+    /** tooLong, openingHours, noRoom or outsideTrip. */
     val reason: String,
 )
 
@@ -139,13 +151,32 @@ public data class StayPlan(
     val stays: List<StayBlock>,
     val leftOut: List<StayLeftOut>,
     val flags: List<String>,
+    /** Journeys longer than the person is comfortable with. */
+    val longJourneys: Int = 0,
+    /** Between checking out and checking in, over all changes of place, less the journeys. */
+    val waitingMinutes: Long = 0,
+    /** What nobody typed, so wasn't checked: openingHours, minNights, checkTimes, longJourney. */
+    val notChecked: List<String> = emptyList(),
 )
 
 public data class StayOption(
     val stays: Int,
     val plan: StayPlan? = null,
-    /** Why there is no plan: tooFewNights, tooFewBases or bookings. */
+    /** Why there is no plan: tooFewNights, tooFewBases, minNights or bookings. */
     val unavailable: String? = null,
+    /**
+     * Why it ranks below the suggested one: moreTravel, moreTransfers, moreUnknownLegs, moreLeftOut, moreLongJourneys,
+     * moreWaiting, dearer or moreStays.
+     */
+    val behind: List<String>? = null,
+)
+
+/** A place to stay that no option can use. */
+public data class StayRuledOut(
+    val base: String,
+    /** minNights. */
+    val reason: String,
+    val nights: Int,
 )
 
 public data class StaySuggestion(
@@ -169,11 +200,43 @@ public data class StayResult(
     val derivedBases: Boolean? = null,
     val options: List<StayOption>? = null,
     val suggested: StaySuggestion? = null,
+    val ruledOut: List<StayRuledOut>? = null,
 )
 
 public object StayPlanner {
     internal const val MAX_MINUTES = 100_000
     internal const val MAX_MINOR = 1_000_000_000L
+    private const val LONG_LEG_MINUTES = 120
+    private const val WAITING_DIVISOR = 4
+
+    /** Minutes after midnight for "HH:MM" (24-hour, two digits each), else null. */
+    public fun clock(text: String): Int? {
+        if (text.length != 5 || text[2] != ':' || intArrayOf(0, 1, 3, 4).any { text[it] !in '0'..'9' }) return null
+        val hours = (text[0] - '0') * 10 + (text[1] - '0')
+        val minutes = (text[3] - '0') * 10 + (text[4] - '0')
+        return if (hours < 24 && minutes < 60) hours * 60 + minutes else null
+    }
+
+    /**
+     * A travel time guessed from the straight-line distance, over a third further than the crow flies: on foot 80 m a
+     * minute; a ride only if it beats that: by car 30 km an hour and 5 minutes, by public transport 15 km an hour and
+     * 10 minutes, with no way of travelling chosen 20 km an hour and 5 minutes. Never stored.
+     */
+    public fun estimatedMinutes(
+        meters: Double,
+        mode: String?,
+    ): Int {
+        val road = max(meters, 0.0) * 1.3
+        val walk = ceil(road / 80)
+        val ride =
+            when (mode) {
+                "walk" -> walk
+                "drive" -> 5 + ceil(road / 500)
+                "transit" -> 10 + ceil(road / 250)
+                else -> 5 + ceil(road / 333)
+            }
+        return minOf(walk, ride, MAX_MINUTES.toDouble()).toInt()
+    }
 
     public fun plan(input: StayInput): StayResult {
         val limits = StayLimits(dayVisitMinutes = input.dayVisitMinutes ?: StayLimits().dayVisitMinutes)
@@ -192,9 +255,30 @@ public object StayPlanner {
                 if (sequence != null) {
                     StayOption(stays, plan = search.describe(sequence))
                 } else {
-                    StayOption(stays, unavailable = if (search.booked.any { it != null }) "bookings" else "tooFewBases")
+                    val tooShort = search.minNights.any { it > 1 } && search.best(stays, checkingMinNights = false).first != null
+                    val reason =
+                        when {
+                            tooShort -> "minNights"
+                            search.booked.any { it != null } -> "bookings"
+                            else -> "tooFewBases"
+                        }
+                    StayOption(stays, unavailable = reason)
                 }
             }
+        val suggested = suggestion(options)
+        val best = suggested?.let { pick -> options.first { it.stays == pick.stays }.plan }
+        val ranked =
+            options.map { option ->
+                if (best == null || option.stays == suggested.stays) {
+                    option
+                } else {
+                    option.copy(behind = option.plan?.let { behind(it, best) })
+                }
+            }
+        val ruledOut =
+            search.candidates.indices
+                .filter { search.minNights[it] > search.nights }
+                .map { StayRuledOut(search.candidates[it].id, "minNights", search.minNights[it]) }
         return StayResult(
             status = "ok",
             method = if (heuristic) "heuristic" else "exact",
@@ -203,10 +287,27 @@ public object StayPlanner {
             priceScored = search.priceNote == null,
             priceNote = search.priceNote,
             derivedBases = search.derived,
-            options = options,
-            suggested = suggestion(options),
+            options = ranked,
+            suggested = suggested,
+            ruledOut = ruledOut.ifEmpty { null },
         )
     }
+
+    private fun behind(
+        plan: StayPlan,
+        best: StayPlan,
+    ): List<String> =
+        listOfNotNull(
+            "moreTravel".takeIf {
+                plan.travel.knownMinutes + plan.travel.estimatedMinutes > best.travel.knownMinutes + best.travel.estimatedMinutes
+            },
+            "moreTransfers".takeIf { plan.transfers > best.transfers },
+            "moreUnknownLegs".takeIf { plan.travel.unknownLegs > best.travel.unknownLegs },
+            "moreLeftOut".takeIf { plan.score.leftOut > best.score.leftOut },
+            "moreLongJourneys".takeIf { plan.longJourneys > best.longJourneys },
+            "moreWaiting".takeIf { plan.waitingMinutes > best.waitingMinutes },
+            "dearer".takeIf { plan.score.price > best.score.price },
+        ).ifEmpty { listOf("moreStays") }
 
     private fun suggestion(options: List<StayOption>): StaySuggestion? {
         val ranked =
@@ -222,6 +323,8 @@ public object StayPlanner {
         if (plan.transfers < next.transfers) reasons.add("fewerTransfers")
         if (plan.travel.unknownLegs < next.travel.unknownLegs) reasons.add("fewerUnknownLegs")
         if (plan.score.leftOut < next.score.leftOut) reasons.add("fewerLeftOut")
+        if (plan.longJourneys < next.longJourneys) reasons.add("fewerLongJourneys")
+        if (plan.waitingMinutes < next.waitingMinutes) reasons.add("lessWaiting")
         if (plan.score.price < next.score.price) reasons.add("cheaper")
         return StaySuggestion(stays, reasons)
     }
@@ -266,6 +369,8 @@ public object StayPlanner {
         val key: String,
         val at: Coordinate,
         val price: StayPrice?,
+        /** The added place to stay; null for one a booking or a plan gave. */
+        val base: StayBase? = null,
     )
 
     private fun validPoint(
@@ -310,6 +415,10 @@ public object StayPlanner {
             return invalid
         }
 
+        if (input.maxLegMinutes != null && input.maxLegMinutes !in 1..MAX_MINUTES) return invalid
+
+        fun validClock(text: String?) = text == null || clock(text) != null
+
         val placeIds = mutableSetOf<String>()
         for (place in input.places) {
             if (place.id.isEmpty() ||
@@ -317,7 +426,9 @@ public object StayPlanner {
                 !validPoint(place.lat, place.lng) ||
                 place.visitMinutes !in 0..1440 ||
                 place.priority !in 1..3 ||
-                (place.fixedDay != null && CivilDate.day(place.fixedDay) == null)
+                (place.fixedDay != null && CivilDate.day(place.fixedDay) == null) ||
+                !validClock(place.opens) ||
+                !validClock(place.closes)
             ) {
                 return invalid
             }
@@ -328,13 +439,16 @@ public object StayPlanner {
                 base.id in placeIds ||
                 !baseIds.add(base.id) ||
                 !validPoint(base.lat, base.lng) ||
-                !validPrice(base.price)
+                !validPrice(base.price) ||
+                !validClock(base.checkIn) ||
+                !validClock(base.checkOut) ||
+                (base.minNights != null && base.minNights !in 1..limits.maxNights)
             ) {
                 return invalid
             }
         }
 
-        val points = input.bases.map { Point(it.id, it.id, Coordinate.of(it.lat, it.lng), it.price) }.toMutableList()
+        val points = input.bases.map { Point(it.id, it.id, Coordinate.of(it.lat, it.lng), it.price, it) }.toMutableList()
         val bookedIds = arrayOfNulls<String>(nights)
         val bookedPrice = arrayOfNulls<StayPrice>(nights)
         for (booking in input.bookings) {
@@ -387,7 +501,17 @@ public object StayPlanner {
         val visits =
             ordered.map { place ->
                 val fixed = place.fixedDay?.let { numbers.indexOf(CivilDate.day(it)) }
-                Visit(place.id, place.visitMinutes, place.priority, fixed)
+                val open = place.opens?.let(::clock)
+                val close = place.closes?.let(::clock)
+                val window =
+                    if (open == null || close == null) {
+                        null
+                    } else if (close > open) {
+                        close - open
+                    } else {
+                        close - open + 1440
+                    }
+                Visit(place.id, place.visitMinutes, place.priority, fixed, window)
             }
 
         val keys = points.map { it.key } + visits.map { it.id }
@@ -446,7 +570,23 @@ public object StayPlanner {
                 else -> null
             }
         return Made.Ready(
-            Search(limits, weights, input.days, candidates, visits, booked, bookedPrice.toList(), times, estimated, derived, priceNote),
+            Search(
+                limits,
+                weights,
+                input.days,
+                candidates,
+                visits,
+                booked,
+                bookedPrice.toList(),
+                times,
+                estimated,
+                derived,
+                priceNote,
+                minNights = points.map { it.base?.minNights ?: 0 },
+                checkIns = points.map { it.base?.checkIn?.let(::clock) },
+                checkOuts = points.map { it.base?.checkOut?.let(::clock) },
+                longest = input.maxLegMinutes,
+            ),
         )
     }
 
@@ -461,6 +601,8 @@ public object StayPlanner {
         val priority: Int,
         /** The day index it must be on; -1 when that day isn't in the trip. */
         val fixed: Int?,
+        /** How long the place is open; null when both hours weren't typed. */
+        val window: Int?,
     )
 
     /** One night-by-night choice of base, placed and costed. */
@@ -471,6 +613,8 @@ public object StayPlanner {
         /** Per day, visit indices in order. */
         val days: List<List<Int>>,
         val leftOut: List<Pair<Int, String>>,
+        val longJourneys: Int,
+        val waitingMinutes: Long,
     )
 
     private class Spot(
@@ -520,6 +664,11 @@ public object StayPlanner {
         val estimated: BooleanArray,
         val derived: Boolean,
         val priceNote: String?,
+        /** By candidate; 0 when not typed. */
+        val minNights: List<Int>,
+        val checkIns: List<Int?>,
+        val checkOuts: List<Int?>,
+        val longest: Int?,
     ) {
         val nights: Int = dates.size - 1
         val size: Int = candidates.size + visits.size
@@ -530,8 +679,10 @@ public object StayPlanner {
             to: Int,
         ): Int {
             val minutes = times[from * size + to]
-            return if (minutes < 0) weights.unknownLegMinutes else minutes
+            return if (minutes < 0) weights.unknownLegMinutes else minutes + (if (tooLong(minutes)) LONG_LEG_MINUTES else 0)
         }
+
+        private fun tooLong(minutes: Int): Boolean = longest != null && minutes > longest
 
         private fun evaluate(sequence: IntArray): Evaluation {
             val days = List(dates.size) { mutableListOf<Int>() }
@@ -545,6 +696,7 @@ public object StayPlanner {
                     when {
                         visit.fixed == -1 -> "outsideTrip"
                         visit.minutes > limits.dayVisitMinutes -> "tooLong"
+                        visit.window != null && visit.minutes > visit.window -> "openingHours"
                         else -> "noRoom"
                     }
                 var best: Spot? = null
@@ -578,12 +730,15 @@ public object StayPlanner {
             var known = 0L
             var estimate = 0L
             var unknown = 0
+            var longJourneys = 0
+            var waiting = 0L
 
             fun add(
                 from: Int,
                 to: Int,
             ) {
                 val minutes = times[from * size + to]
+                if (tooLong(minutes)) longJourneys++
                 when {
                     minutes < 0 -> unknown++
                     estimated[from * size + to] -> estimate += minutes
@@ -596,6 +751,12 @@ public object StayPlanner {
                 if (night > 0 && sequence[night] != sequence[night - 1]) {
                     transfers++
                     add(sequence[night - 1], sequence[night])
+                    val out = checkOuts[sequence[night - 1]]
+                    val into = checkIns[sequence[night]]
+                    if (out != null && into != null) {
+                        val journey = max(times[sequence[night - 1] * size + sequence[night]], 0)
+                        waiting += max(into - out - journey, 0)
+                    }
                 }
                 if (booked[night] == null && priceNote == null) scoredPrice += candidates[sequence[night]].price?.minor ?: 0L
             }
@@ -615,18 +776,25 @@ public object StayPlanner {
             val price = if (priceNote == null && rate != null) scoredPrice / rate else 0L
             val score =
                 StayScore(
-                    total = travel + unknownScore + transferScore + leftOutScore + price,
+                    total =
+                        travel + unknownScore + transferScore + leftOutScore + price +
+                            longJourneys.toLong() * LONG_LEG_MINUTES + waiting / WAITING_DIVISOR,
                     travel = travel,
                     unknown = unknownScore,
                     transfers = transferScore,
                     leftOut = leftOutScore,
                     price = price,
+                    longLegs = longJourneys.toLong() * LONG_LEG_MINUTES,
+                    waiting = waiting / WAITING_DIVISOR,
                 )
-            return Evaluation(score, StayTravel(known, estimate, unknown), transfers, days, leftOut)
+            return Evaluation(score, StayTravel(known, estimate, unknown), transfers, days, leftOut, longJourneys, waiting)
         }
 
         /** The best sequence with exactly [stays] runs of one base, if any can be made, and whether the search was cut down. */
-        fun best(stays: Int): Pair<IntArray?, Boolean> {
+        fun best(
+            stays: Int,
+            checkingMinNights: Boolean = true,
+        ): Pair<IntArray?, Boolean> {
             var pool = candidates.indices.toList()
             var boundaries = (1 until nights).toList()
             var heuristic = false
@@ -669,6 +837,7 @@ public object StayPlanner {
                 ends.forEachIndexed { offset, end ->
                     for (base in pool) {
                         if (base == previous || (start until end).any { booked[it] != null && booked[it] != base }) continue
+                        if (checkingMinNights && end - start < minNights[base]) continue
                         sequence.fill(base, start, end)
                         if (last) consider() else fill(block + 1, end, base, nextBoundary + offset + 1)
                     }
@@ -801,7 +970,22 @@ public object StayPlanner {
                 stays = stays,
                 leftOut = leftOut,
                 flags = flags,
+                longJourneys = result.longJourneys,
+                waitingMinutes = result.waitingMinutes,
+                notChecked = notChecked(sequence),
             )
         }
+
+        private fun notChecked(sequence: IntArray): List<String> =
+            listOfNotNull(
+                "openingHours".takeIf { visits.any { it.window == null } },
+                "minNights".takeIf { (0 until nights).any { booked[it] == null && minNights[sequence[it]] == 0 } },
+                "checkTimes".takeIf {
+                    (1 until nights).any {
+                        sequence[it] != sequence[it - 1] && (checkOuts[sequence[it - 1]] == null || checkIns[sequence[it]] == null)
+                    }
+                },
+                "longJourney".takeIf { longest == null },
+            )
     }
 }

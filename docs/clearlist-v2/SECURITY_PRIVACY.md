@@ -41,6 +41,16 @@ This is a working record. It is not a compliance certificate, and no independent
 | Deleting an account leaves V2 data behind | Every V2 table with a person in it goes with the account or is unlinked | The account deletion and export tests in each V2 migration's test file |
 | Home shows private details on the Lock Screen | Home adds no notifications or widgets | Phase 1 review |
 
+### Added by the addendum (built off, tests in U1 and U8)
+| Threat | Control |
+| --- | --- |
+| A sign, poster, email or code tells the reader what to do | Read as data only. The answer has no field that can act; actions come from the fixed list and need a tap |
+| Where someone was, leaving the phone | Capture location stays on the device. It isn't in the upload, the request, the logs or a shared copy. A test reads every outgoing body for it |
+| A private capture shown to a group | A shared list gets only the parts previewed and approved. Never the original, the capture place or private notes |
+| Guessing at people | No one is identified from a face. No health, belief or other sensitive trait is described or learned |
+| A code or link that does harm | Codes are read on the phone and shown. Nothing is opened, paid or booked without a tap |
+| Many subjects to get round a limit | Five subjects at most, in one counted import |
+
 ## Who processes what
 | Processor | For | Region | V2 adds |
 | --- | --- | --- | --- |

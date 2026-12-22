@@ -138,6 +138,8 @@ public class RoomListStore(
 
     override suspend fun items(key: ListKey): List<ListItem> = itemDao.items(key.storage, key.id).map { it.toDomain() }
 
+    override suspend fun <T> transaction(block: suspend () -> T): T = db.withWriteTransaction { block() }
+
     override suspend fun insertList(
         list: ClearList,
         items: List<ListItem>,

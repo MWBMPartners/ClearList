@@ -297,6 +297,8 @@ struct InboxExportFiles: Equatable {
         var inbox = true
         /// The server has no account export yet (`PGRST202`), so only the inbox files are here.
         var accountUnavailable = false
+        /// V2's on-device file (`DeviceExport`) is in the zip.
+        var device = false
         var missing: [InboxExportMissing] = []
     }
 
@@ -320,10 +322,18 @@ struct InboxExportFiles: Equatable {
         if parts.inbox {
             text += "\n\n" + inboxParagraph
         }
+        if parts.device {
+            text += "\n\n" + deviceParagraph
+        }
         text += "\n\nKeep these files somewhere private. They can contain personal details\(parts.inbox ? ", the full text of what you sent and your original files" : "")."
         text += missingText(parts.missing)
         return text
     }
+
+    // OWNER REVIEW: wording.
+    private static let deviceParagraph = """
+    clearlist-device-export.json is plain JSON from this device (and your iCloud): your recipes with their favourites, tags and notes, your projects with their tasks and links, planned meals, what meal plans added to shopping lists, and where-to-stay drafts.
+    """
 
     private static let inboxParagraph = """
     clearlist-smart-inbox-export.json is plain JSON: the Smart Inbox data ClearList holds for your account, which is what you sent, what ClearList read from it, what it proposed and what you decided, your Smart Inbox settings and the rules it learned. "imports" lists everything you sent. "originals" lists the files ClearList still keeps. Each one saved here has a "file" path inside the "originals" folder next to it.
@@ -374,9 +384,10 @@ struct InboxExportFiles: Equatable {
     }
 
     /// Writes the JSON and README into `content`, bundles `content` into one zip beside it and removes `content`.
-    static func bundle(json: Data?, accountJSON: Data? = nil, unavailable: Bool = false, missing: [InboxExportMissing],
-                       container: URL, content: URL) throws -> InboxExportFiles {
-        try writeFiles(json: json, accountJSON: accountJSON, unavailable: unavailable, missing: missing, content: content)
+    static func bundle(json: Data?, accountJSON: Data? = nil, deviceJSON: Data? = nil, unavailable: Bool = false,
+                       missing: [InboxExportMissing], container: URL, content: URL) throws -> InboxExportFiles {
+        try writeFiles(json: json, accountJSON: accountJSON, deviceJSON: deviceJSON, unavailable: unavailable, missing: missing,
+                       content: content)
         let zip = container.appendingPathComponent(zipName)
         try zipFolder(content, to: zip)
         try? FileManager.default.removeItem(at: content)
@@ -384,11 +395,14 @@ struct InboxExportFiles: Equatable {
     }
 
     /// The JSON files and the README, written into `content` (which may already hold `originals/`).
-    static func writeFiles(json: Data?, accountJSON: Data?, unavailable: Bool, missing: [InboxExportMissing], content: URL) throws {
+    static func writeFiles(json: Data?, accountJSON: Data?, deviceJSON: Data? = nil, unavailable: Bool,
+                           missing: [InboxExportMissing], content: URL) throws {
         if let json { try json.write(to: content.appendingPathComponent(jsonName), options: [.atomic, .completeFileProtection]) }
         if let accountJSON { try accountJSON.write(to: content.appendingPathComponent(accountJSONName), options: [.atomic, .completeFileProtection]) }
-        let parts = Parts(account: accountJSON != nil, inbox: json != nil, accountUnavailable: unavailable, missing: missing)
-        let note = (accountJSON == nil && !unavailable) ? readme(missing: missing) : readme(parts: parts)
+        if let deviceJSON { try deviceJSON.write(to: content.appendingPathComponent(DeviceExport.fileName), options: [.atomic, .completeFileProtection]) }
+        let parts = Parts(account: accountJSON != nil, inbox: json != nil, accountUnavailable: unavailable,
+                          device: deviceJSON != nil, missing: missing)
+        let note = (accountJSON == nil && !unavailable && deviceJSON == nil) ? readme(missing: missing) : readme(parts: parts)
         try Data(note.utf8).write(to: content.appendingPathComponent(readmeName), options: [.atomic, .completeFileProtection])
     }
 
@@ -430,6 +444,9 @@ final class InboxDataModel {
     @ObservationIgnored private let forgetDevice: @MainActor () -> Void
     @ObservationIgnored private let stopUploads: @MainActor () async -> Void
 
+    /// V2's on-device file; nil leaves the download as it was.
+    @ObservationIgnored var deviceData: (@MainActor () throws -> Data)?
+
     init(api: InboxExportAPI? = nil,
          tempDirectory: URL = FileManager.default.temporaryDirectory,
          forgetDevice: @escaping @MainActor () -> Void = { InboxStore.shared.forgetCurrentAccount() },
@@ -459,8 +476,9 @@ final class InboxDataModel {
             catch AccountExportError.unavailable { account = nil }
             let withInbox = account?.inboxEnabled ?? true
             let built = withInbox ? try await InboxExportBuilder.build(api: api, folder: folders.content) : nil
-            shareFiles = try InboxExportFiles.bundle(json: built?.json, accountJSON: account?.json, unavailable: account == nil,
-                                                     missing: built?.missing ?? [], container: folders.container, content: folders.content)
+            shareFiles = try InboxExportFiles.bundle(json: built?.json, accountJSON: account?.json, deviceJSON: try deviceData?(),
+                                                     unavailable: account == nil, missing: built?.missing ?? [],
+                                                     container: folders.container, content: folders.content)
         } catch {
             if let container { try? FileManager.default.removeItem(at: container) }
             fail("ClearList couldn't prepare your export. Check your connection and try again.")

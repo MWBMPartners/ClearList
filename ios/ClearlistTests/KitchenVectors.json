@@ -610,5 +610,133 @@
    "named": "a",
    "expect": null
   }
+ ],
+ "cookAgain": [
+  {
+   "name": "the one cooked longest ago, between four weeks and a year",
+   "now": 1797933600,
+   "recipes": [
+    {
+     "id": "a",
+     "name": "Soup",
+     "lastCooked": 1794477600
+    },
+    {
+     "id": "b",
+     "name": "Curry",
+     "lastCooked": 1790157600
+    },
+    {
+     "id": "c",
+     "name": "Toast",
+     "lastCooked": 1795600800
+    },
+    {
+     "id": "d",
+     "name": "Stew",
+     "lastCooked": 1766311200
+    }
+   ],
+   "meals": [],
+   "dismissed": null,
+   "expect": [
+    "cookAgain:b"
+   ]
+  },
+  {
+   "name": "planned today or later, so the next one",
+   "now": 1797933600,
+   "recipes": [
+    {
+     "id": "a",
+     "name": "Soup",
+     "lastCooked": 1794477600
+    },
+    {
+     "id": "b",
+     "name": "Curry",
+     "lastCooked": 1790157600
+    },
+    {
+     "id": "c",
+     "name": "Toast",
+     "lastCooked": 1795600800
+    },
+    {
+     "id": "d",
+     "name": "Stew",
+     "lastCooked": 1766311200
+    }
+   ],
+   "meals": [
+    {
+     "name": "curry ",
+     "date": "2026-12-24",
+     "done": false
+    }
+   ],
+   "dismissed": null,
+   "expect": [
+    "cookAgain:a"
+   ]
+  },
+  {
+   "name": "dismissed until cooked again",
+   "now": 1797933600,
+   "recipes": [
+    {
+     "id": "a",
+     "name": "Soup",
+     "lastCooked": 1794477600
+    }
+   ],
+   "meals": [],
+   "dismissed": {
+    "id": "cookAgain:a",
+    "fingerprint": "2026-11-12"
+   },
+   "expect": []
+  },
+  {
+   "name": "cooked again since the dismissal",
+   "now": 1797933600,
+   "recipes": [
+    {
+     "id": "a",
+     "name": "Soup",
+     "lastCooked": 1795341600
+    }
+   ],
+   "meals": [],
+   "dismissed": {
+    "id": "cookAgain:a",
+    "fingerprint": "2026-11-12"
+   },
+   "expect": [
+    "cookAgain:a"
+   ]
+  }
+ ],
+ "cookedLog": [
+  {
+   "name": "the latest is kept, by title trimmed and lowercased",
+   "records": [
+    {
+     "titles": [
+      " Soup "
+     ],
+     "at": 1797933600
+    },
+    {
+     "titles": [
+      "soup"
+     ],
+     "at": 1797933540
+    }
+   ],
+   "expect": {
+    "soup": 1797933600
+   }
+  }
  ]
 }

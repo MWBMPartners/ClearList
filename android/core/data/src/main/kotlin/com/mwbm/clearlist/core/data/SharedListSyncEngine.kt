@@ -116,7 +116,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 public class SharedListSyncEngine(
     private val auth: AuthClient,
-    private val backend: SharedListBackend,
+    internal val backend: SharedListBackend,
     private val store: SharedListStore,
     private val prefs: PreferenceStore,
     private val scope: CoroutineScope,

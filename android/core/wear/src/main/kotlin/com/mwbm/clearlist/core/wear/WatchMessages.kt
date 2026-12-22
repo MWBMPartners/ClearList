@@ -49,6 +49,8 @@ public data class PhoneListsContext(
     /** [AppStyle.raw]; null in a v1 context. */
     val style: String? = null,
     val nowNext: ByteArray? = null,
+    /** An encoded [CookingGlance]; null when nothing is cooking. */
+    val cooking: ByteArray? = null,
 ) {
     /** The app's style, Native when none or an unknown one is named (W4). */
     public fun appStyle(): AppStyle = AppStyle.fromRaw(style) ?: AppStyle.NATIVE
@@ -69,6 +71,7 @@ public data class PhoneListsContext(
             if (version >= 2) put(VERSION, version)
             style?.let { put(STYLE, it) }
             nowNext?.let { put(NOW_NEXT, it) }
+            cooking?.let { put(COOKING, it) }
         }
 
     override fun equals(other: Any?): Boolean =
@@ -79,10 +82,12 @@ public data class PhoneListsContext(
             timestamp == other.timestamp &&
             version == other.version &&
             style == other.style &&
-            (nowNext contentEquals other.nowNext)
+            (nowNext contentEquals other.nowNext) &&
+            (cooking contentEquals other.cooking)
 
     override fun hashCode(): Int =
-        listOf(accountScope, lists?.contentHashCode(), groceryListId, timestamp, version, style, nowNext?.contentHashCode()).hashCode()
+        listOf(accountScope, lists?.contentHashCode(), groceryListId, timestamp, version, style, nowNext?.contentHashCode(), cooking?.contentHashCode())
+            .hashCode()
 
     public companion object {
         public const val LISTS: String = "lists"
@@ -92,6 +97,7 @@ public data class PhoneListsContext(
         public const val VERSION: String = "v"
         public const val STYLE: String = "style"
         public const val NOW_NEXT: String = "nowNext"
+        public const val COOKING: String = "cooking"
 
         /** A received data item's entries; null without an account scope, as iOS ignores such a context. */
         public fun of(entries: Map<String, Any?>): PhoneListsContext? {
@@ -104,6 +110,7 @@ public data class PhoneListsContext(
                 version = (entries[VERSION] as? Number)?.toInt() ?: 1,
                 style = entries[STYLE] as? String,
                 nowNext = entries[NOW_NEXT] as? ByteArray,
+                cooking = entries[COOKING] as? ByteArray,
             )
         }
     }

@@ -44,12 +44,15 @@ struct InboxLearnedSections: View {
                     || (settings.learnedFiling != nil && !settings.settings.autoFile))
                 .accessibilityIdentifier("inbox-learned-auto")
         } footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                if settings.isLoaded { Text(InboxLearnedText.approvalNote(filesByItself: settings.settings.autoFile,
-                                                                                  learned: settings.learnedFiling ?? true)) }
-                if let message = settings.message { Text(message).foregroundStyle(Color.warningText) }
+            Group {
+                VStack(alignment: .leading, spacing: 6) {
+                    if settings.isLoaded { Text(InboxLearnedText.approvalNote(filesByItself: settings.settings.autoFile,
+                                                                             learned: settings.learnedFiling ?? true)) }
+                    if let message = settings.message { Text(message).foregroundStyle(Color.warningText) }
+                }
+                .accessibilityIdentifier("inbox-learned-auto-note")
             }
-            .accessibilityIdentifier("inbox-learned-auto-note")
+            .sectionNote()
         }
         .styledRow()
         .task {
@@ -79,7 +82,7 @@ struct InboxLearnedSections: View {
             } header: {
                 StyleSectionTitle(title: "Places You Usually Choose")
             } footer: {
-                Text("Kept only on this iPhone. They are suggested, never filed without you.")
+                Text("Kept only on this iPhone. They are suggested, never filed without you.").sectionNote()
             }
             .styledRow()
         }

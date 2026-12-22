@@ -90,6 +90,10 @@ public fun ProjectDestination(
     onShare: (UUID) -> Unit,
     modifier: Modifier = Modifier,
     onOpenRecipe: (UUID, String?, Int?) -> Unit = { _, _, _ -> },
+    /** V2: a dinner party can be reviewed in one place (Review Project). */
+    reviewsDinner: Boolean = false,
+    /** V2: "Ask ClearList…" about this project. Null while Ask isn't offered. */
+    onAsk: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val viewModel =
@@ -98,6 +102,7 @@ public fun ProjectDestination(
     var asList by rememberSaveable(listId.toString()) { mutableStateOf(viewModel.opensAsList) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var linking by rememberSaveable { mutableStateOf(false) }
+    var reviewing by rememberSaveable { mutableStateOf(0) }
     if (!state.loaded) return
     val page = state.page
     if (page == null || asList) {
@@ -152,7 +157,15 @@ public fun ProjectDestination(
         onOpenRecipe = { onOpenRecipe(it, null, null) },
         onRemoveLink = viewModel::removeLink,
         modifier = modifier,
+        onReview =
+            ({ reviewing = -kotlin.math.abs(reviewing) - 1 })
+                .takeIf { reviewsDinner && page.canEdit && page.list.projectKind == ProjectType.DINNER_PARTY },
+        onAsk = onAsk,
     )
+    // Negative while open, and a new number each time, so every opening reads the project afresh.
+    if (reviewing < 0) {
+        DinnerReviewSheet(sheetKey = "$listId/$reviewing", projectId = listId, onDismiss = { reviewing = -reviewing })
+    }
     detail?.let(UUID::fromString)?.let { item ->
         ItemDetailSheet(itemDetailViewModel(listId, item), { detail = null })
     }
@@ -230,6 +243,8 @@ internal fun ProjectPage(
     onRemoveLink: (UUID) -> Unit,
     modifier: Modifier = Modifier,
     onOpenRecipe: (UUID) -> Unit = {},
+    onReview: (() -> Unit)? = null,
+    onAsk: (() -> Unit)? = null,
 ) {
     val colors = ClearlistTheme.colors
     val list = page.list
@@ -257,7 +272,7 @@ internal fun ProjectPage(
             .imePadding()
             .testTag("project-page"),
     ) {
-        ProjectTopBar(page, onBack, onEdit, onShare, onOpenAsList)
+        ProjectTopBar(page, onBack, onEdit, onShare, onOpenAsList, onAsk)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 Modifier.widthIn(max = 720.dp).fillMaxSize().navigationBarsPadding(),
@@ -265,6 +280,11 @@ internal fun ProjectPage(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (error != null) item { BasicText(error, style = appText(13f, WarningText.color())) }
+                onReview?.let { review ->
+                    item(key = "review") {
+                        RecipeAction(stringResource(R.string.dinner_review), "checklist", review, Modifier.testTag("project-review"))
+                    }
+                }
                 overview(page)
                 section(R.string.project_tasks)
                 items(page.tasks, key = { "task-${it.id}" }) { item ->
@@ -287,11 +307,13 @@ private fun ProjectTopBar(
     onEdit: () -> Unit,
     onShare: () -> Unit,
     onOpenAsList: () -> Unit,
+    onAsk: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     val edit = stringResource(R.string.project_edit)
     val share = stringResource(R.string.project_share)
     val asList = stringResource(R.string.project_open_list)
+    val ask = stringResource(R.string.ask_about_this)
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -315,6 +337,7 @@ private fun ProjectTopBar(
                         MenuEntry(edit, "pencil", tag = "project-edit", onClick = onEdit).takeIf { page.canEdit },
                         MenuEntry(share, "person.2", tag = "project-share", onClick = onShare),
                         MenuEntry(asList, "list.bullet", tag = "project-open-list", onClick = onOpenAsList),
+                        onAsk?.let { MenuEntry(ask, "bubble.left.and.text.bubble.right", tag = "project-ask", onClick = it) },
                     ),
             )
         }

@@ -163,7 +163,10 @@ private struct StayContent: View {
             .disabled(comparing || draft.bases.isEmpty)
             .accessibilityIdentifier("stay-compare")
         } footer: {
-            if draft.bases.isEmpty { Text("Add a place to stay first.") }
+            Group {
+                if draft.bases.isEmpty { Text("Add a place to stay first.") }
+            }
+            .sectionNote()
         }
         if let result { optionSections(result, draft, trip) }
         choiceSection(draft, trip)
@@ -224,7 +227,7 @@ private struct StayContent: View {
         } header: {
             StyleSectionTitle(title: "Places you're considering")
         } footer: {
-            Text("Add the hotels or areas you have in mind.")
+            Text("Add the hotels or areas you have in mind.").sectionNote()
         }
     }
 
@@ -250,7 +253,7 @@ private struct StayContent: View {
             } header: {
                 StyleSectionTitle(title: "Plan around")
             } footer: {
-                Text("Only plans with a place are listed. A visit with no length counts as \(StayDraft.assumedMinutes) minutes. Opening hours count as the same every day, and only whether the visit fits inside them is checked.")
+                Text("Only plans with a place are listed. A visit with no length counts as \(StayDraft.assumedMinutes) minutes. Opening hours count as the same every day, and only whether the visit fits inside them is checked.").sectionNote()
             }
         }
     }
@@ -287,7 +290,7 @@ private struct StayContent: View {
             } header: {
                 StyleSectionTitle(title: "Map")
             } footer: {
-                Text("Beds are places to stay; numbers are your plans. No routes are drawn.")
+                Text("Beds are places to stay; numbers are your plans. No routes are drawn.").sectionNote()
             }
         }
     }
@@ -350,13 +353,13 @@ private struct StayContent: View {
                     Button { addJourney() } label: {
                         Text("Add Journey Time").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
-                    .disabled(newJourney(ids) == nil)
+                    .disabled(!canAddJourney(ids, draft))
                     .accessibilityIdentifier("stay-journey-add")
                 }
             } header: {
                 StyleSectionTitle(title: "Journey times you know")
             } footer: {
-                Text("A time you type is used both ways, instead of an estimate.")
+                Text("A time you type is used both ways, instead of an estimate.").sectionNote()
             }
         }
     }
@@ -375,10 +378,21 @@ private struct StayContent: View {
         return .init(from: journeyFrom, to: journeyTo, minutes: minutes)
     }
 
+    /// The same two places either way are one journey.
+    private static func sameJourney(_ a: StayDraft.Leg, _ b: StayDraft.Leg) -> Bool {
+        (a.from == b.from && a.to == b.to) || (a.from == b.to && a.to == b.from)
+    }
+
+    /// A full list still takes a new time for a journey it has.
+    private func canAddJourney(_ ids: [String], _ draft: StayDraft) -> Bool {
+        guard let leg = newJourney(ids) else { return false }
+        return draft.legs.count < StayDraft.maxLegs || draft.legs.contains { Self.sameJourney($0, leg) }
+    }
+
     private func addJourney() {
         guard let leg = newJourney([journeyFrom, journeyTo]) else { return }
         change { draft in
-            draft.legs.removeAll { ($0.from == leg.from && $0.to == leg.to) || ($0.from == leg.to && $0.to == leg.from) }
+            draft.legs.removeAll { Self.sameJourney($0, leg) }
             if draft.legs.count < StayDraft.maxLegs { draft.legs.append(leg) }
         }
         journeyMinutes = ""

@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data.cooking
 import com.mwbm.clearlist.core.featureslogic.CookAlert
 import com.mwbm.clearlist.core.featureslogic.CookAnchor
 import com.mwbm.clearlist.core.featureslogic.CookClock
+import com.mwbm.clearlist.core.featureslogic.CookControl
 import com.mwbm.clearlist.core.featureslogic.CookEvent
 import com.mwbm.clearlist.core.featureslogic.CookPayload
 import com.mwbm.clearlist.core.featureslogic.CookPlan
@@ -275,6 +276,22 @@ public class CookingEngine(
         save()
         if (state.isShared) sync()
         return (kind == CookPlan.EventKind.STARTED || kind == CookPlan.EventKind.RESUMED) && state.isTimed(step)
+    }
+
+    /**
+     * Pause, resume or done from a notification: the step [CookControl] picks, tapped. Null when there is nothing it would
+     * change.
+     */
+    public fun control(
+        action: CookControl.Action,
+        named: String? = null,
+    ): String? {
+        ensureAccount()
+        val state = state?.takeIf { it.canTap } ?: return null
+        val live = state.live(state.plan, now)
+        val step = CookControl.step(action, live.steps.map { it.id to it.status }, state.focus(live, null), named) ?: return null
+        tap(action.kind, step)
+        return step
     }
 
     /** Alone only: a shared plan's serving time is set for everyone when it starts. */

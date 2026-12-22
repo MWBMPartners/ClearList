@@ -85,6 +85,13 @@ public data class HomeMealFact(
     val isDone: Boolean = false,
 )
 
+/** A saved recipe that has been cooked (iOS `HomeRecipeFact`). */
+public data class HomeRecipeFact(
+    val id: String,
+    val name: String,
+    val lastCooked: Instant,
+)
+
 public data class HomeFeedFacts(
     val lists: List<WidgetListSnapshot> = emptyList(),
     val nowNext: List<NowNextEntry> = emptyList(),
@@ -96,6 +103,7 @@ public data class HomeFeedFacts(
     val meals: List<HomeMealFact> = emptyList(),
     /** By meal plan id (lowercase): unticked items the plan put on its shopping lists. */
     val mealShopping: Map<String, Int> = emptyMap(),
+    val recipes: List<HomeRecipeFact> = emptyList(),
 )
 
 // Cards
@@ -141,6 +149,7 @@ public enum class HomeCardKind(
     PACKING("packing"),
     MEAL_PREP("mealPrep"),
     LOW_STOCK("lowStock"),
+    COOK_AGAIN("cookAgain"),
     ;
 
     /** Pinned and recent lists are the person's own choice and use: they are unpinned or left alone, not dismissed. */
@@ -751,7 +760,35 @@ public data class HomeFeed(
                             count = left,
                         )
                     }.sortedBy { it.id }
-            return packing + prep + runningLow(facts, now, zone)
+            return packing + prep + runningLow(facts, now, zone) + cookAgain(facts, now, zone)
+        }
+
+        /** How long since a recipe was cooked before Home offers it again, and after which it stops. */
+        public val COOK_AGAIN_DAYS: IntRange = 28..365
+
+        /** One recipe: the one cooked longest ago, unless it is planned today or later. */
+        public fun cookAgain(
+            facts: HomeFeedFacts,
+            now: Instant,
+            zone: ZoneId,
+        ): List<HomeCard> {
+            val today = HomeDays.text(now, zone)
+            val planned = facts.meals.filter { it.date >= today && !it.isDone }.mapTo(HashSet()) { StockEstimate.key(it.name) }
+            val due =
+                facts.recipes.mapNotNull { recipe ->
+                    val cooked = HomeDays.text(recipe.lastCooked, zone)
+                    val days = HomeDays.between(cooked, today)?.takeIf { it in COOK_AGAIN_DAYS } ?: return@mapNotNull null
+                    if (StockEstimate.key(recipe.name) in planned) return@mapNotNull null
+                    HomeCard(
+                        id = "cookAgain:${recipe.id}",
+                        kind = HomeCardKind.COOK_AGAIN,
+                        fingerprint = cooked,
+                        itemID = recipe.id,
+                        name = recipe.name,
+                        days = days,
+                    )
+                }
+            return listOfNotNull(due.minWithOrNull(compareByDescending<HomeCard> { it.days }.thenBy { it.id }))
         }
 
         /**
