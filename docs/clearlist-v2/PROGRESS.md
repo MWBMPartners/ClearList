@@ -27,7 +27,10 @@ Phase 1 on iOS works on the simulator: 6 of 6 tab tests pass in all five styles,
 | `v2/eval-bank` | P8-1 cases | Merged. 1,357 made-up cases, 405 held out; 30 of 30 tests pass and every deliberately wrong mock is caught. Text only, one author, not checked case by case. No model has run (B1) |
 | `v2/android-shell` | Phase 1 on Android | Running |
 | `v2/destinations` | P4-1, P4-3, P4-5 on the device | Merged `29bfcdc2f`. 51, 26 and 20 shared cases pass on Swift and Kotlin. No screens yet; the inbox contract still needs to store the chosen destination |
-| `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Running |
+| `v2/recipe-document` | P6-1 structured recipe and its shopping proposal | Merged `1d05de674`. 238 checks pass on Swift, and a step marked done can now be reopened. The merged Kotlin side is still to be rerun. No screens or storage yet |
+| `v2/meals` | P6-1 to P6-4 storage, sync and server | Running |
+| `v2/parity` | Random comparison of the Swift and Kotlin rules | Running |
+| (read only) | Security review of the projects and AI gateway backend | Running |
 | `v2/commands` | P3-4 native commands | Merged. 309 shared cases pass on Swift and Kotlin, plus 20,000 random sentences on Swift. Only en-GB and en-US: other English regions fall through to Ask, to widen later. No screen yet |
 | `v2/trip-tools` | P7-1, P7-3, P7-4 rules: `TripCopy`, `TripHub`, `BookingChange` | Merged. 18, 13 and 27 shared cases pass on Swift and Kotlin. No screens or writer yet. P7-3 needs `cancel_by` and a second field: what the last confirmation said and when it was sent |
 
