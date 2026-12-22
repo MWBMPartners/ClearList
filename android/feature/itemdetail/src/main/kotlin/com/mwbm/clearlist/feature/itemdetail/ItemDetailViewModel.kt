@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.ListExtras
 import com.mwbm.clearlist.core.data.inbox.InboxMissing
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.data.BuiltInNames
@@ -249,6 +250,9 @@ public class ItemDetailViewModel
         private val prefs: PreferenceStore,
     ) : ViewModel() {
         private val accountNow: () -> String = { auth.accountScope }
+
+        /** One thing in several lists (V2 A12). */
+        internal val extras: ListExtras = ListExtras(store, repository, prefs, accountNow)
 
         @AssistedFactory
         public interface Factory {

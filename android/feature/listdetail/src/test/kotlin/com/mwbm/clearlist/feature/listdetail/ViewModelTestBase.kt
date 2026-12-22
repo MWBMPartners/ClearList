@@ -225,6 +225,7 @@ abstract class ViewModelTestBase {
                 DeviceZoneChanges { zoneChanges },
                 speech,
                 billsSource,
+                prefs,
             )
         runCurrent()
         return Screen(vm, store, db, repository, engine, auth)

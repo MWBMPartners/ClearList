@@ -2,6 +2,8 @@ package com.mwbm.clearlist.feature.listdetail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.ListExtras
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.catalog.ItemCatalog
 import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.catalog.QuickAddChip
@@ -458,7 +460,11 @@ public class ListDetailViewModel
         private val zoneChanges: DeviceZoneChanges,
         speech: SpeechRecognition,
         private val billsSource: ListBillsSource,
+        prefs: PreferenceStore,
     ) : ViewModel() {
+        /** What the list is for and, on "Kept for later", the list it might suggest (V2 A12). */
+        internal val extras: ListExtras = ListExtras(store, repository, prefs) { auth.accountScope }
+
         @AssistedFactory
         public interface Factory {
             public fun create(listId: UUID): ListDetailViewModel

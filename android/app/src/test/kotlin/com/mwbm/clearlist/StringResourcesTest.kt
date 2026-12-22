@@ -34,6 +34,7 @@ class StringResourcesTest {
             "strings_ask.xml" to "Clearlist/ViewsAskSheet.swift",
             "strings_smart_capture.xml" to "Clearlist/ViewsSmartCapture.swift",
             "strings_details.xml" to "Clearlist/ViewsItemDetailsSection.swift", "strings_item_actions.xml" to "Clearlist/ViewsInboxItemRows.swift",
+            "strings_list_smart.xml" to "Clearlist/ViewsListPurpose.swift", "strings_places.xml" to "Clearlist/ViewsItemPlaces.swift",
         )
 
     private val resources: List<StringResource> by lazy {

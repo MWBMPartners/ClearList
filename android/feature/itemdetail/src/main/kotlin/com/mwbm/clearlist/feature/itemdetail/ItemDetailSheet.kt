@@ -53,6 +53,7 @@ import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -262,15 +263,18 @@ public fun ItemDetailSheet(
                     ),
             )
         }
-    if (state.loaded) {
-        ItemDetailSheet(
-            state,
-            actions,
-            onDismiss,
-            startsRenaming = startsRenaming,
-            onDeleteWithUndo = deleteWithUndo?.let { delete -> { item -> delete(item) } },
-            planPlacePicker = { query, onBack -> planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack) },
-        )
+    val places = viewModel.extras.takeIf { LocalSmartCapture.current != null }
+    CompositionLocalProvider(LocalItemPlaces provides places) {
+        if (state.loaded) {
+            ItemDetailSheet(
+                state,
+                actions,
+                onDismiss,
+                startsRenaming = startsRenaming,
+                onDeleteWithUndo = deleteWithUndo?.let { delete -> { item -> delete(item) } },
+                planPlacePicker = { query, onBack -> planPlacePicker(query, { viewModel.setPlanPlace(it) }, onBack) },
+            )
+        }
     }
 }
 
@@ -451,6 +455,9 @@ private fun ItemDetailContent(
                 builtIn = item.detailBuiltIns(names, state.currencyCode, state.isPlan),
                 undo = actions.undoDetail,
             )
+            val places = LocalItemPlaces.current
+            val list = state.list
+            if (places != null && list != null) ItemPlacesSection(list, item, places, readOnly)
             if (!readOnly) SmartCapture(CaptureOrigin.of(item), Modifier.fillMaxWidth(), titled = true)
         }
         NotesSection(item.notes, readOnly, actions.setNotes)

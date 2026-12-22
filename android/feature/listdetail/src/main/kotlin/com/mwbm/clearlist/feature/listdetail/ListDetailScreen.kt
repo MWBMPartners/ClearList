@@ -29,6 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -574,22 +576,32 @@ public fun ListDetailScreen(
             importingRecipeFor != null ||
             addingToTripId != null ||
             callerPresenting
-    ListDetailScreen(
-        state,
-        actions,
-        modifier,
-        panel = panel,
-        addedItems = viewModel.addedItems,
-        voice = viewModel.voice,
-        linkAdded = viewModel.linkAdded,
-        shakeSheet = shakeSheet,
-        listensForShakes = listensForShakes,
-        presentingOver = presentingOver,
-        initialFocus = focusAddBar && state.content?.isReadOnly == false,
-        aiHint = aiHint,
-        runningLow = { currentListId?.let { id -> runningLow(id) { viewModel.addItem(it) } } },
-        bills = bills,
-    )
+    var editingPurpose by rememberSaveable { mutableStateOf(false) }
+    val smart =
+        remember(viewModel) { ListSmartEntry(viewModel.extras) { editingPurpose = true } }
+            .takeIf { LocalSmartCapture.current != null }
+    CompositionLocalProvider(LocalListSmart provides smart) {
+        ListDetailScreen(
+            state,
+            actions,
+            modifier,
+            panel = panel,
+            addedItems = viewModel.addedItems,
+            voice = viewModel.voice,
+            linkAdded = viewModel.linkAdded,
+            shakeSheet = shakeSheet,
+            listensForShakes = listensForShakes,
+            presentingOver = presentingOver,
+            initialFocus = focusAddBar && state.content?.isReadOnly == false,
+            aiHint = aiHint,
+            runningLow = { currentListId?.let { id -> runningLow(id) { viewModel.addItem(it) } } },
+            bills = bills,
+        )
+    }
+    val purposeContent = state.content
+    if (editingPurpose && smart != null && purposeContent != null) {
+        PurposeSheet(purposeContent.list, purposeContent.items, smart.extras) { editingPurpose = false }
+    }
     val listId = state.content?.list?.id
     val itemId = detailItemId?.let(UUID::fromString)
     if (listId != null && itemId != null) {
@@ -870,6 +882,10 @@ internal fun ListDetailScreen(
                 initialSortMenuOpen = initialSortMenuOpen,
             )
             ListDetailHeader(content, actions.onShare)
+            val smart = LocalListSmart.current
+            if (smart != null && !content.isReadOnly && smart.extras.isKept(content.list)) {
+                ClusterCard(content.list, content.items, smart.extras)
+            }
             // iOS `AIHintBanner` (ViewsListDetailView.swift:436-442): Siri's words, Android's assistant (an owner decision). The
             // phrase adds to the grocery list, so only a grocery list this user can add to shows it.
             val list = content.list
@@ -1193,7 +1209,9 @@ private fun TopBar(
             } else {
                 // V2's "Add from Photo or File" on this list; nothing with V2 off.
                 if (!content.isReadOnly && !content.list.isTemplate) SmartCapture(CaptureOrigin.of(content.list))
-                val share = actions.onShare?.takeIf { !content.list.isTemplate }
+                // "Kept for later" is never offered for sharing (§19.7).
+                val kept = LocalListSmart.current?.extras?.isKept(content.list) == true
+                val share = actions.onShare?.takeIf { !content.list.isTemplate && !kept }
                 val shareLabel = stringResource(if (content.list.isSharedRemotely) R.string.list_manage_share else R.string.list_share)
                 val shareSymbol = if (content.list.isSharedRemotely) "person.2" else "square.and.arrow.up"
                 val more: @Composable () -> Unit = {
@@ -1263,6 +1281,8 @@ private fun MoreMenu(
     var sorting by remember { mutableStateOf(initialSortMenuOpen) }
     val currency = CurrencyFormat.symbolName(currencyCode)
     val sortTitle = stringResource(R.string.menu_sort_by)
+    val purpose = LocalListSmart.current?.editPurpose
+    val purposeLabel = stringResource(R.string.purpose_menu)
     val entries =
         if (sorting) {
             listOf(MenuEntry(sortTitle, "chevron.up") { sorting = false }) +
@@ -1420,6 +1440,9 @@ private fun MoreMenu(
                             onClick = onOpenSchedule,
                         ),
                     )
+                }
+                if (purpose != null && !content.isReadOnly && !content.list.isTemplate) {
+                    add(MenuEntry(purposeLabel, "tag", divided = true, onClick = purpose))
                 }
                 if (content.offersEventDetails) {
                     val title = stringResource(if (content.hasEventDetails) R.string.menu_event else R.string.menu_add_event)
