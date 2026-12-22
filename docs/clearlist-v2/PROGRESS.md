@@ -8,11 +8,13 @@
 | Package | State |
 | --- | --- |
 | U1 Server and contract | Running: `v2/uni-server`. The details format is API_CONTRACT §19 |
-| U7 Open-ended holdout | Running: `v2/uni-holdout`, by an author who can't see the prompt |
+| U7 Open-ended holdout | Merged 22 Dec, 12:25: 120 development and 310 held-out captures, scorer and guard; 45 of 45 evaluation tests. No adapter to the real reading yet (U8), so nothing is measured |
 | U2 Shared rules | Running: `v2/uni-rules` |
 | U3 to U6 iPhone, UA Android, U8 review | After U1 and U2 |
 
 **The owner, 22 Dec, 12:15:** an item's page must adapt and make room for whatever a screenshot holds, clearly laid out; details exist only where they are needed and can be added by hand or by the Smart Inbox. Decided in A12 ("The item's page makes room"), built in U1 to U3 and UA.
+
+**Screenshot tour (22 Dec, 12:20):** `V2StyleTourUITests` takes one sheet a page: five styles in light and dark, the largest text and right to left; about 35 minutes for all 43 pages. Three pages run and looked at: Home, project, Travellers and Budget. They match their styles; two faults found and fixed (small print drawn as body text on 31 V2 footers, Home's cards cutting the largest text). The other 40 wait for the final run.
 
 **New estimate, given at 12:00:** ready to test about 3am on 23 December, range midnight to 10am. It was 9pm before the addendum.
 
