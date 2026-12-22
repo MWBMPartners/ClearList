@@ -91,6 +91,14 @@ public data class ClearListEntity(
     val ruleMembersDeleteOwn: Boolean = true,
     val rulesFollowGroup: Boolean = true,
     val rulesRev: Int = 0,
+    /**
+     * The trip hub (iOS `travellers`, `stayDraftJSON`, `projectBudgetMinor`, `projectBudgetCurrency`; ClearList V2 A11);
+     * version 12 (`ClearlistMigrations.MIGRATION_11_12`). Null for every existing list.
+     */
+    val travellers: Int? = null,
+    val stayDraftJSON: String? = null,
+    val projectBudgetMinor: Long? = null,
+    val projectBudgetCurrency: String? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     val isSharedRemotely: Boolean = false,
@@ -181,6 +189,9 @@ public data class ListItemEntity(
     /** V2's meals (iOS `ListItem.mealJSON`, `mealShoppingJSON`); version 11 (`ClearlistMigrations.MIGRATION_10_11`). */
     val mealJSON: String? = null,
     val mealShoppingJSON: String? = null,
+    /** A booking's cancel-by date and what its confirmation said (iOS the same names); version 12. */
+    val cancelByText: String? = null,
+    val bookingSaidJSON: String? = null,
     /**
      * A plan's fields (iOS `ListItem.startAt`…`travelModeToNext`, ModelsListItem.swift:61-89); version 5
      * (`ClearlistMigrations.MIGRATION_4_5`). The place is six flat columns, as the list's (M4 §1.3).
@@ -265,6 +276,10 @@ public fun ClearListEntity.toDomain(): ClearList =
         rules = ListRules(ruleMembersAdd, ruleMembersTick, ruleTickApproval, ruleMembersClear, ruleMembersDeleteOwn),
         rulesFollowGroup = rulesFollowGroup,
         rulesRev = rulesRev,
+        travellers = travellers,
+        stayDraftJson = stayDraftJSON,
+        projectBudgetMinor = projectBudgetMinor,
+        projectBudgetCurrency = projectBudgetCurrency,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -330,6 +345,10 @@ public fun ClearList.toEntity(): ClearListEntity =
         ruleMembersDeleteOwn = rules.membersDeleteOwn,
         rulesFollowGroup = rulesFollowGroup,
         rulesRev = rulesRev,
+        travellers = travellers,
+        stayDraftJSON = stayDraftJson,
+        projectBudgetMinor = projectBudgetMinor,
+        projectBudgetCurrency = projectBudgetCurrency,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -383,6 +402,8 @@ public fun ListItemEntity.toDomain(): ListItem =
         linkPrice = LinkPriceBaseline.bounded(linkPriceMinor, linkPriceCurrency, linkPriceAt, linkPriceKey),
         mealJson = mealJSON,
         mealShoppingJson = mealShoppingJSON,
+        cancelByText = cancelByText,
+        bookingSaidJson = bookingSaidJSON,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,
@@ -447,6 +468,8 @@ public fun ListItem.toEntity(
         linkPriceKey = price?.key,
         mealJSON = mealJson,
         mealShoppingJSON = mealShoppingJson,
+        cancelByText = cancelByText,
+        bookingSaidJSON = bookingSaidJson,
         startAt = startAt,
         endAt = endAt,
         durationMinutes = durationMinutes,

@@ -707,4 +707,56 @@ class ClearlistMigrationsTest {
                 db.close()
             }
         }
+
+    /**
+     * ClearList V2 Phase 7 (docs/clearlist-v2/ARCHITECTURE.md A11): version 12 adds a trip's travellers, stay draft and budget to
+     * `lists`, and a booking's cancel-by date and last confirmation to `list_items`. Every row that was there reads as having
+     * none.
+     */
+    @Test
+    fun `a version 11 database migrates to version 12 with nothing in the trip hub`() =
+        runTest {
+            helper.createDatabase(11).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
+                        "reminderEnabled, reminderHour, reminderMinute, ruleMembersAdd, ruleMembersTick, ruleTickApproval, " +
+                        "ruleMembersClear, ruleMembersDeleteOwn, rulesFollowGroup, rulesRev, layout) VALUES ('${id(1)}', '', 'Lisbon', " +
+                        "'🧳', 'event', '#34C759', 0, 0, 0, 0, '2026-12-18T09:15:30.000000000Z', '2026-12-18T09:15:30.000000000Z', " +
+                        "0, 0, 20, 0, 0, 17, 0, 1, 1, 0, 1, 1, 1, 0, 'itinerary')",
+                )
+                execSQL(
+                    "INSERT INTO list_items (id, accountScope, listId, name, emoji, quantity, unit, category, isChecked, isRecurring, " +
+                        "sortOrder, createdAt, bookingRef) " +
+                        "VALUES ('${id(10)}', '', '${id(1)}', 'Hotel', '', 1.0, 'each', 'other', 0, 0, 0, " +
+                        "'2026-12-18T09:15:30.000000000Z', 'ABC123')",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(12, listOf(ClearlistMigrations.MIGRATION_11_12)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val hotel = db.listItemDao().item(PERSONAL_SCOPE, id(10))!!.toDomain()
+                assertEquals("Hotel ABC123", "${hotel.name} ${hotel.bookingRef}")
+                assertNull(hotel.cancelByText)
+                assertNull(hotel.bookingSaidJson)
+                val trip = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!
+                assertEquals("Lisbon itinerary", "${trip.name} ${trip.layout}")
+                assertEquals(
+                    listOf(null, null, null, null),
+                    trip.run { listOf(travellers, stayDraftJSON, projectBudgetMinor, projectBudgetCurrency) },
+                )
+                // The new columns hold what they are given.
+                val booked = hotel.copy(cancelByText = "2027-03-01 Europe/Lisbon", bookingSaidJson = "{}")
+                db.listItemDao().upsert(booked.toEntity(id(1), PERSONAL_SCOPE))
+                assertEquals(booked, db.listItemDao().item(PERSONAL_SCOPE, id(10))!!.toDomain())
+                val filled = trip.copy(travellers = 2, stayDraftJSON = "{}", projectBudgetMinor = 90_000, projectBudgetCurrency = "EUR")
+                db.clearListDao().upsert(filled)
+                assertEquals(filled, db.clearListDao().list(PERSONAL_SCOPE, id(1)))
+            } finally {
+                db.close()
+            }
+        }
 }
