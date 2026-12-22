@@ -22,6 +22,8 @@
 **22:57, 22 Dec:**
 - **Fable's third round is merged, with prompt v8.** Free replay of the two server rules: fresh 245 to 251 of 317, tuning 276 to 284 of 325, nothing worse. Prompt v8 with real Haiku, 79 pictures, 7p: on 25 pictures nobody had looked at, 19 read correctly with v8 and 17 with v7 under the same rules, none lost; on 27 tuning pictures misread before, 11 now right (some of that is luck: they were picked because they had failed); of 27 right before, one lost (a bicycle icon with no words). Too few to call v8 a large gain; it is not worse. £1.94 of £2 spent; about 3p is kept for the pictures through the app.
 - The trial showed a wrong match: two gyms' "Gym membership renewal" taken for one thing. A name that the two kinds together already say now needs a day, a place or a detail in common too (`same.ts`). Replayed on 642 saved readings: the wrong match gone, nothing else changed.
+- The fresh set's three other "wrong record" marks: two are the same sign photographed twice, so right; one is two garages' "Brake overhaul", offered and not applied. No change.
+- [OWNER_CHECKLIST.md](OWNER_CHECKLIST.md) is begun: what the owner decides and does before release.
 - **Screen tests `ui1`, part 2: 26 of 28.** (1) A real fault, in V1 too: after picking a hotel, iOS could leave the search bar over Add Stay, hiding Cancel and Add. The search is now ended before its page closes (`ViewsPlaceSearchView.swift`; not built yet; to be run ten times). (2) Undo after confirming a stop: the test's 12 seconds ran out on the busy Mac; 30 now.
 
 **22:30, 22 Dec:**
