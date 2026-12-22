@@ -54,7 +54,10 @@ public object Pantry {
             Comparator { a, b ->
                 val x = listOf(Kitchen.key(a.name), a.name, a.id)
                 val y = listOf(Kitchen.key(b.name), b.name, b.id)
-                x.indices.asSequence().map { utf8Order(x[it], y[it]) }.firstOrNull { it != 0 } ?: 0
+                x.indices
+                    .asSequence()
+                    .map { utf8Order(x[it], y[it]) }
+                    .firstOrNull { it != 0 } ?: 0
             },
         )
 

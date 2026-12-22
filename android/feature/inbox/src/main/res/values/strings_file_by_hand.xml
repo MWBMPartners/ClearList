@@ -18,7 +18,7 @@
     <!-- ViewsSmartCapture.swift:387 -->
     <string name="by_hand_save">Save</string>
     <!-- ViewsSmartCapture.swift:266 OWNER REVIEW -->
-    <string name="by_hand_gone">This isn’t waiting on this phone any more. Check your Inbox.</string>
+    <string name="by_hand_gone">This isn\'t waiting on this phone any more. Check your Inbox.</string>
     <!-- ViewsSmartCapture.swift:267 OWNER REVIEW -->
-    <string name="by_hand_photo_unreadable">That photo couldn’t be read, so nothing was saved.</string>
+    <string name="by_hand_photo_unreadable">That photo couldn\'t be read, so nothing was saved.</string>
 </resources>
