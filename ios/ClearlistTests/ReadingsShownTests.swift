@@ -55,26 +55,27 @@ struct ReadingsShownTests {
         #expect(later.start == "--08-07" && later.time == "11:00" && later.endTime == "11:30")
     }
 
-    @Test func aPriceOffersThePersonsCurrencyAndTheOnesItsSignCanMean() throws {
-        func offers(_ text: String, _ amount: String, own: String) throws -> [String] {
-            let read = try facts(#"{"v":1,"fields":[{"id":"f1","label":"Price","kind":"text","text":"\#(text)","amount":"\#(amount)","basis":"printed"}]}"#)
-            return ItemDetailText.currencyOffers(read.fields[0], own: own).map { value in
+    private struct Offered: Decodable { var name: String, text: String, amount: String, own: String, offers: [String] }
+
+    /// CurrencyOfferVectors.json, which Android runs too.
+    @Test func aPriceOffersOnlyWhatItsSignCanMean() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("CurrencyOfferVectors.json")
+        let cases = try JSONDecoder().decode([String: [Offered]].self, from: Data(contentsOf: url))["cases"] ?? []
+        #expect(cases.count >= 7)
+        for test in cases {
+            let read = try facts(#"{"v":1,"fields":[{"id":"f1","label":"Price","kind":"text","text":"\#(test.text)","amount":"\#(test.amount)","basis":"printed"}]}"#)
+            let offers = ItemDetailText.currencyOffers(read.fields[0], own: test.own).map { value in
                 guard case .money(let minor, let code, let per) = value else { return "" }
                 return "\(code) \(minor)" + (per.map { " /\($0)" } ?? "")
             }
+            #expect(offers == test.offers, "\(test.name)")
         }
-        #expect(try offers("$12.50 / hour", "12.50", own: "GBP")
-                == ["GBP 1250 /hour", "USD 1250 /hour", "CAD 1250 /hour", "AUD 1250 /hour", "NZD 1250 /hour",
-                    "HKD 1250 /hour", "SGD 1250 /hour", "MXN 1250 /hour"])
-        #expect(try offers("¥8.40", "8.40", own: "GBP") == ["GBP 840", "CNY 840"])
-        #expect(try offers("250 kr", "250", own: "NOK") == ["NOK 25000", "SEK 25000", "DKK 25000", "ISK 250"])
-        #expect(try offers("12.50", "12.50", own: "EUR") == ["EUR 1250"])
     }
 
     @Test func choosingACurrencyMakesItMoneyAndStopsAsking() throws {
         let read = try facts(#"{"v":1,"fields":[{"id":"f1","label":"Fee","kind":"text","text":"$8.40","amount":"8.40","basis":"printed","said":"Fee $8.40"}]}"#)
         let chosen = try #require(read.setField(id: "f1", label: "Fee", value: .money(minor: 840, currency: "NZD", per: nil)))
-        #expect(ItemDetailText.currencyOffers(chosen.fields[0], own: "GBP").isEmpty)
+        #expect(ItemDetailText.currencyOffers(chosen.fields[0], own: "NZD").isEmpty)
         #expect(chosen.fields[0].extra["amount"] == nil && chosen.fields[0].said == "Fee $8.40")
     }
 }

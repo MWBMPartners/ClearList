@@ -1,0 +1,358 @@
+[
+ {
+  "name": "a hive inspection record",
+  "text": "HIVE 4 INSPECTION\nBrood frames 7\nQueen seen yes\nTemper calm\nNext look 3 April 2027",
+  "reply": [
+   {
+    "title": "Hive 4 inspection",
+    "type": "hive inspection record",
+    "concepts": [
+     "bees",
+     "hive"
+    ],
+    "belongs": [
+     "beekeeping",
+     "garden jobs"
+    ],
+    "fields": [
+     {
+      "label": "Brood frames",
+      "kind": "number",
+      "value": "7",
+      "unit": "",
+      "per": "",
+      "basis": "printed",
+      "said": "Brood frames 7"
+     },
+     {
+      "label": "Queen seen",
+      "kind": "flag",
+      "value": "yes",
+      "unit": "",
+      "per": "",
+      "basis": "printed",
+      "said": "Queen seen yes"
+     },
+     {
+      "label": "Temper",
+      "kind": "text",
+      "value": "calm",
+      "unit": "",
+      "per": "",
+      "basis": "printed",
+      "said": "Temper calm"
+     }
+    ],
+    "dates": [
+     {
+      "role": "starts",
+      "start": "2027-04-03",
+      "end": "",
+      "zone": "",
+      "repeats": "",
+      "basis": "printed",
+      "said": "Next look 3 April 2027"
+     }
+    ]
+   }
+  ],
+  "saved": {
+   "title": "Hive 4 inspection",
+   "facts": {
+    "v": 1,
+    "type": "hive inspection record",
+    "look": "other",
+    "concepts": [
+     "bees",
+     "hive"
+    ],
+    "fields": [
+     {
+      "id": "f1",
+      "label": "Brood frames",
+      "kind": "number",
+      "number": "7",
+      "basis": "printed",
+      "said": "Brood frames 7"
+     },
+     {
+      "id": "f2",
+      "label": "Queen seen",
+      "kind": "flag",
+      "flag": true,
+      "basis": "printed",
+      "said": "Queen seen yes"
+     },
+     {
+      "id": "f3",
+      "label": "Temper",
+      "kind": "text",
+      "text": "calm",
+      "basis": "printed",
+      "said": "Temper calm"
+     }
+    ],
+    "dates": [
+     {
+      "id": "d1",
+      "role": "starts",
+      "start": "2027-04-03",
+      "exact": "day",
+      "basis": "printed",
+      "said": "Next look 3 April 2027"
+     }
+    ]
+   }
+  },
+  "belongs": [
+   "beekeeping",
+   "garden jobs"
+  ],
+  "rows": [
+   "dates:d1",
+   "fields:f1",
+   "fields:f2",
+   "fields:f3"
+  ]
+ },
+ {
+  "name": "a bell rope splicing tag",
+  "text": "Tower bell rope 3\nSally splice\nCharge £18.00\nCollect by 2 May 2027",
+  "reply": [
+   {
+    "title": "Tower bell rope 3",
+    "type": "bell rope splicing tag",
+    "belongs": [
+     "ringing"
+    ],
+    "fields": [
+     {
+      "label": "Work",
+      "kind": "text",
+      "value": "Sally splice",
+      "unit": "",
+      "per": "",
+      "basis": "printed",
+      "said": "Sally splice"
+     },
+     {
+      "label": "Charge",
+      "kind": "money",
+      "value": "18.00",
+      "unit": "GBP",
+      "per": "",
+      "basis": "printed",
+      "said": "Charge £18.00"
+     }
+    ],
+    "dates": [
+     {
+      "role": "ends",
+      "start": "2027-05-02",
+      "end": "",
+      "zone": "",
+      "repeats": "",
+      "basis": "printed",
+      "said": "Collect by 2 May 2027"
+     }
+    ]
+   }
+  ],
+  "saved": {
+   "title": "Tower bell rope 3",
+   "facts": {
+    "v": 1,
+    "type": "bell rope splicing tag",
+    "look": "other",
+    "fields": [
+     {
+      "id": "f1",
+      "label": "Work",
+      "kind": "text",
+      "text": "Sally splice",
+      "basis": "printed",
+      "said": "Sally splice"
+     },
+     {
+      "id": "f2",
+      "label": "Charge",
+      "kind": "money",
+      "minor": 1800,
+      "currency": "GBP",
+      "basis": "printed",
+      "said": "Charge £18.00"
+     }
+    ],
+    "dates": [
+     {
+      "id": "d1",
+      "role": "ends",
+      "start": "2027-05-02",
+      "exact": "day",
+      "basis": "printed",
+      "said": "Collect by 2 May 2027"
+     }
+    ]
+   }
+  },
+  "belongs": [
+   "ringing"
+  ],
+  "rows": [
+   "dates:d1",
+   "fields:f1",
+   "fields:f2"
+  ]
+ },
+ {
+  "name": "a falcon's weighing chit",
+  "text": "Flying weight 612 g\nFed 40 g\nBird Kestra",
+  "reply": [
+   {
+    "title": "Flying weight 612 g",
+    "type": "falcon weighing chit",
+    "concepts": [
+     "falconry"
+    ],
+    "belongs": [
+     "hawking"
+    ],
+    "fields": [
+     {
+      "label": "Flying weight",
+      "kind": "number",
+      "value": "612",
+      "unit": "g",
+      "per": "",
+      "basis": "printed",
+      "said": "Flying weight 612 g"
+     },
+     {
+      "label": "Fed",
+      "kind": "number",
+      "value": "40",
+      "unit": "g",
+      "per": "",
+      "basis": "printed",
+      "said": "Fed 40 g"
+     }
+    ]
+   }
+  ],
+  "saved": {
+   "title": "Flying weight 612 g",
+   "facts": {
+    "v": 1,
+    "type": "falcon weighing chit",
+    "look": "other",
+    "concepts": [
+     "falconry"
+    ],
+    "fields": [
+     {
+      "id": "f1",
+      "label": "Flying weight",
+      "kind": "number",
+      "number": "612",
+      "unit": "g",
+      "basis": "printed",
+      "said": "Flying weight 612 g"
+     },
+     {
+      "id": "f2",
+      "label": "Fed",
+      "kind": "number",
+      "number": "40",
+      "unit": "g",
+      "basis": "printed",
+      "said": "Fed 40 g"
+     }
+    ]
+   }
+  },
+  "belongs": [
+   "hawking"
+  ],
+  "rows": [
+   "fields:f1",
+   "fields:f2"
+  ]
+ },
+ {
+  "name": "a price in somebody's dollars on a stall card",
+  "text": "Moss terrarium kit\n$22",
+  "reply": [
+   {
+    "title": "Moss terrarium kit",
+    "type": "moss terrarium kit",
+    "belongs": [
+     "windowsill"
+    ],
+    "fields": [
+     {
+      "label": "Price",
+      "kind": "money",
+      "value": "22",
+      "unit": "$",
+      "per": "",
+      "basis": "printed",
+      "said": "$22"
+     }
+    ]
+   }
+  ],
+  "saved": {
+   "title": "Moss terrarium kit",
+   "facts": {
+    "v": 1,
+    "type": "moss terrarium kit",
+    "look": "other",
+    "fields": [
+     {
+      "id": "f1",
+      "label": "Price",
+      "kind": "text",
+      "text": "$22",
+      "amount": "22",
+      "basis": "printed",
+      "said": "$22"
+     }
+    ]
+   }
+  },
+  "belongs": [
+   "windowsill"
+  ],
+  "rows": [
+   "fields:f1"
+  ]
+ },
+ {
+  "name": "scrawl that means nothing",
+  "text": "~~ 7x // ?? ..",
+  "reply": [],
+  "saved": {
+   "facts": {
+    "v": 1
+   }
+  },
+  "belongs": [],
+  "rows": []
+ },
+ {
+  "name": "a picture of nothing in particular",
+  "text": null,
+  "reply": [
+   {
+    "title": "A blurred shape"
+   }
+  ],
+  "saved": {
+   "facts": {
+    "v": 1
+   }
+  },
+  "belongs": [],
+  "rows": []
+ }
+]

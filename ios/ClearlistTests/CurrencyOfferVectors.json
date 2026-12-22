@@ -1,0 +1,12 @@
+{ "cases": [
+  { "name": "a dollar sign: the phone's own is not one of its meanings", "text": "$12.50 / hour", "amount": "12.50", "own": "GBP",
+    "offers": ["USD 1250 /hour", "CAD 1250 /hour", "AUD 1250 /hour", "NZD 1250 /hour", "HKD 1250 /hour", "SGD 1250 /hour", "MXN 1250 /hour"] },
+  { "name": "a dollar sign: the phone's own comes first when it is one", "text": "$5", "amount": "5", "own": "AUD",
+    "offers": ["AUD 500", "USD 500", "CAD 500", "NZD 500", "HKD 500", "SGD 500", "MXN 500"] },
+  { "name": "a pound is not a choice for yen or yuan", "text": "¥8.40", "amount": "8.40", "own": "GBP", "offers": ["CNY 840"] },
+  { "name": "kr, with a currency that has no minor unit", "text": "250 kr", "amount": "250", "own": "NOK",
+    "offers": ["NOK 25000", "SEK 25000", "DKK 25000", "ISK 250"] },
+  { "name": "no sign: the phone's own", "text": "12.50", "amount": "12.50", "own": "EUR", "offers": ["EUR 1250"] },
+  { "name": "a sign with no list of meanings: nothing is offered", "text": "Fr 12", "amount": "12", "own": "GBP", "offers": [] },
+  { "name": "pounds of more than one country", "text": "£3", "amount": "3", "own": "EGP", "offers": ["EGP 300", "GBP 300", "LBP 300", "SDG 300", "SYP 300"] }
+] }
