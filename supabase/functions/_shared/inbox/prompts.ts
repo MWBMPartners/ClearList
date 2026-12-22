@@ -288,9 +288,9 @@ export function prepareSource(input: ExtractionInput, maxChars: number = INBOX_L
 
 /** What a model reads of [source]: its text with every personal value a placeholder (decision G-D1; `_shared/pii`).
  *  The map stays with the caller, in memory, for this request only. Deterministic, so the overnight lane rebuilds the
- *  same map from the stored item. */
-export function placeholdered(source: PreparedSource, knownNames?: readonly string[]): Tokenised {
-  const { texts, map } = placeholderAll([source.text], { knownNames }, certain);
+ *  same map from the stored item. `codes`: long numbers by their shape too (`PiiContext`), for the general reading. */
+export function placeholdered(source: PreparedSource, knownNames?: readonly string[], codes = false): Tokenised {
+  const { texts, map } = placeholderAll([source.text], { knownNames, codes }, certain);
   return { text: texts[0], map };
 }
 /** The same after one pass only, as it was sent before ClearList V2: for a batch submitted then and read now. The two

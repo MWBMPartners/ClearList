@@ -73,8 +73,82 @@ test("a date is only as exact as printed: no invented year, time, day or month",
   assert.deepEqual(dates(poster, date("--12-17", "17–20 December", { end: "--12-20" })), [["--12-17", "--12-20", "dayNoYear"]]);
   for (const start of ["2026-12-17", "2026-12-17T19:00", "2026-12", "2026"]) assert.deepEqual(dates(poster, date(start, poster)), [], start);
   assert.deepEqual(dates("Made in May 2019", date("2019-05", "May 2019"), date("2019", "May 2019"), date("2019-05-01", "May 2019"), date("2019-06", "May 2019")), [["2019-05", undefined, "month"], ["2019", undefined, "year"]]);
-  assert.deepEqual(dates("Due 03/04/2027", date("2027-04-03", "03/04/2027"), date("2027-03-04", "03/04/2027"), date("--04-03", "03/04/2027")), [["2027-04-03", undefined, "day"]]);
+  assert.deepEqual(dates("Due 03/04/2027", date("2027-04-03", "03/04/2027"), date("--04-03", "03/04/2027")), [["2027-04-03", undefined, "day"]]);
   assert.deepEqual(dates("Due 4 May 2027", date("2027-05-04T09:00", "4 May 2027"), date("2027-02-30", "4 May 2027"), date("tomorrow", "4 May 2027"), date("2027-05-04", "4 May 2027", { end: "2027-05-01" })), []);
+});
+
+/** The one date kept of [quote], alone in the content or with [more] of it: its moment and what else it can mean. */
+const oneDate = (start, quote, { more = "", country, end = "", ...ctx } = {}) => {
+  const text = `Loft ladder\n${quote}\n${more}`;
+  const [d] = kept(text, reply([subject({ type: "note", dates: [date(start, quote, { end })] })], country ? { country } : {}), ctx).understanding.subjects[0].facts.dates ?? [];
+  return d && { start: d.start, ...(d.end ? { end: d.end } : {}), ...(d.time ? { time: d.time } : {}), ...(d.endTime ? { endTime: d.endTime } : {}), basis: d.basis, ...(d.or ? { or: d.or } : {}) };
+};
+
+test("a day is found in any language, script and order the runtime knows, whatever the phone's own is", () => {
+  const sure = (start) => ({ start, basis: "printed" });
+  for (const [start, quote] of [["2027-08-21", "21. elokuuta 2027"], ["2027-02-21", "21 février 2027"], ["2027-08-21", "21 de agosto de 2027"], ["2027-10-21", "21 październik 2027"], ["2027-08-21", "Samstag, 21. August 2027"],
+    ["2027-08-21", "21 Αυγούστου 2027"], ["2027-08-21", "21 августа 2027 г."], ["2027-08-21", "٢١ أغسطس ٢٠٢٧"], ["2027-08-21", "2027年8月21日(土)"], ["2027-11-02", "2027년 11월 2일"], ["2027-08-21", "21 अगस्त 2027"], ["2027-08-21", "21 สิงหาคม 2570"],
+    ["2027-08-21", "ngày 21 tháng 8, 2027"], ["2027-08-21", "2027. 8. 21."], ["2027-08-21", "21.08.27"], ["2027-08-05", "05.08.2027"], ["--08-21", "21 août"], ["2027-08", "août 2027"], ["2027-08", "08/2027"], ["2029-09", "Sept. 2029"]]) {
+    for (const locale of ["en-GB", "en-US", "ja-JP"]) assert.deepEqual(oneDate(start, quote, { locale }), sure(start), `${quote} ${locale}`);
+  }
+  // Another month, day or year than the words say is still nobody's.
+  for (const [start, quote] of [["2027-07-21", "21 août 2027"], ["2027-08-22", "21 августа 2027 г."], ["2028-08-21", "2027年8月21日"], ["2027-01-02", "2027년 11월 2일"], ["2027-02-10", "2027年十二月10日"]]) assert.equal(oneDate(start, quote), undefined, quote);
+});
+
+test("a date that can be read two ways is settled by the content, or kept as a guess with both", () => {
+  const sure = { start: "2027-08-07", basis: "printed" }, asked = { start: "2027-08-07", basis: "guessed", or: { start: "2027-07-08" } };
+  for (const locale of ["en-GB", "en-US", "fr-FR"]) assert.deepEqual(oneDate("2027-08-07", "07/08/2027", { locale }), asked, locale);
+  // By the weekday beside it, another date, or the country the content shows.
+  assert.deepEqual(oneDate("2027-08-07", "samedi 07/08/2027"), sure);
+  assert.deepEqual(oneDate("2027-08-07", "07/08/2027", { more: "Fitted 23/02/2026" }), sure);
+  assert.deepEqual(oneDate("2027-08-07", "07/08/2027", { more: "Fitted 02/23/2026" }), asked);
+  assert.deepEqual(oneDate("2027-08-07", "07/08/2027", { more: "Dunedin, New Zealand", country: { code: "NZ", said: "New Zealand" } }), sure);
+  assert.deepEqual(oneDate("2027-08-07", "07/08/2027", { more: "Boise, Idaho, USA", country: { code: "US", said: "Idaho, USA" } }), asked);
+  // A country whose words aren't there says nothing.
+  assert.deepEqual(oneDate("2027-08-07", "07/08/2027", { country: { code: "NZ", said: "New Zealand" } }), asked);
+  // The same word is August in one language and July in another; the phone's own, or a word beside it, says which.
+  assert.deepEqual(oneDate("2027-08-12", "12. srp 2027"), { start: "2027-08-12", basis: "guessed", or: { start: "2027-07-12" } });
+  assert.deepEqual(oneDate("2027-08-12", "12. srp 2027", { locale: "cs-CZ" }), { start: "2027-08-12", basis: "printed" });
+  // A range is read one way; when the other way ends before it begins, there is only one.
+  assert.deepEqual(oneDate("2027-08-07", "07/08/2027 - 09/08/2027", { end: "2027-08-09" }), { start: "2027-08-07", end: "2027-08-09", basis: "guessed", or: { start: "2027-07-08", end: "2027-09-08" } });
+  assert.deepEqual(oneDate("2027-08-12", "12/08/2027 - 05/09/2027", { end: "2027-09-05" }), { start: "2027-08-12", end: "2027-09-05", basis: "printed" });
+  assert.deepEqual(oneDate("--09-07", "07/09"), { start: "--09-07", basis: "guessed", or: { start: "--07-09" } });
+  assert.deepEqual(oneDate("2029-11", "11/29"), { start: "2029-11", basis: "guessed", or: { start: "--11-29" } });
+});
+
+test("a time printed with a date that has no year stands beside it", () => {
+  assert.deepEqual(oneDate("--10-09T18:45", "9 October, 6.45pm"), { start: "--10-09", time: "18:45", basis: "printed" });
+  assert.deepEqual(oneDate("--10-09T18:45", "9 October 18:45 to 21:15", { end: "--10-09T21:15" }), { start: "--10-09", time: "18:45", endTime: "21:15", basis: "printed" });
+  assert.deepEqual(oneDate("--10-09T18:45", "9–11 October, first night 18:45", { end: "--10-11" }), { start: "--10-09", end: "--10-11", time: "18:45", basis: "printed" });
+  for (const [quote, at] of [["9. Oktober, 18 Uhr", "18:00"], ["10月9日 午後6時45分", "18:45"], ["10월 9일 오후 6:45", "18:45"], ["9 octobre à 18h45", "18:45"], ["٩ أكتوبر ٦:٤٥ م", "18:45"]]) assert.deepEqual(oneDate(`--10-09T${at}`, quote), { start: "--10-09", time: at, basis: "printed" }, quote);
+  // A time nobody printed isn't one, and a printed year still isn't left out.
+  assert.equal(oneDate("--10-09T18:45", "9 October"), undefined);
+  assert.equal(oneDate("--10-09T18:45", "9 October 2027, 18:45"), undefined);
+});
+
+test("an amount is never lost for want of its currency, and nobody guesses whose money it is", () => {
+  const price = (unit, quote, { more = "", country, value = "31.80", per = "", ...ctx } = {}) => {
+    const [f] = kept(`Loft ladder\n${quote}\n${more}`, reply([subject({ type: "note", fields: [field("Price", value, quote, { kind: "money", unit, per })] })], country ? { country } : {}), ctx).understanding.subjects[0].facts.fields ?? [];
+    return f && (f.kind === "money" ? `${f.minor} ${f.currency}` : [f.kind, f.text, f.amount, f.basis]);
+  };
+  const unknown = ["text", "$31.80", "31.80", "printed"];
+  for (const unit of ["AUD", "USD", "$", ""]) assert.deepEqual(price(unit, "Now $31.80"), unknown, unit);
+  // The country the content shows, its name for the money, or its code.
+  const perth = { more: "Perth WA 6000, Australia", country: { code: "AU", said: "Perth WA 6000, Australia" } };
+  assert.equal(price("AUD", "Now $31.80", perth), "3180 AUD");
+  assert.deepEqual(price("USD", "Now $31.80", perth), unknown);
+  assert.equal(price("SGD", "Now $31.80", { more: "All prices in Singapore dollars" }), "3180 SGD");
+  assert.equal(price("CAD", "31,80 $", { more: "Prix en dollars canadiens" }), "3180 CAD");
+  assert.equal(price("NOK", "318 kr", { value: "318", more: "Bergen, Norge", country: { code: "NO", said: "Bergen, Norge" } }), "31800 NOK");
+  assert.deepEqual(price("NOK", "318 kr", { value: "318" }), ["text", "318 kr", "318", "printed"]);
+  // The phone's own country, when the content shows none; never against the one it does show.
+  assert.equal(price("USD", "Now $31.80", { locale: "en-US" }), "3180 USD");
+  assert.deepEqual(price("USD", "Now $31.80", { locale: "en-US", ...perth }), unknown);
+  // A sign with one meaning needs nothing else; another currency than the sign's, or another amount, is no reading at all.
+  assert.equal(price("€", "31,80 €"), "3180 EUR");
+  assert.equal(price("EUR", "٣١٫٨٠ €"), "3180 EUR");
+  for (const [unit, value] of [["EUR", "31.80"], ["GBP", "32.80"]]) assert.equal(price(unit, "Now £31.80", { value }), undefined);
+  assert.deepEqual(price("", "$31.80 per metre", { per: "metre" }), ["text", "$31.80 / metre", "31.80", "printed"]);
 });
 
 test("nothing about a person is kept, and no answer can say it checked or was told", () => {
@@ -199,7 +273,7 @@ test("a kind of thing nobody listed: one call, one proposal to save it, charged 
       assert.deepEqual(await imp(e.import_id), { status: "needs_review", last_error: "unknown_domain", domain: "unknown" });
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
       const [u] = await understood();
-      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v1", "understand-schema-v1", "ai-policy-v4"]);
+      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v2", "understand-schema-v2", "ai-policy-v4"]);
       const state = await v2();
       assert.equal(state.universal, true);
       assert.deepEqual(state.imports[0].understanding.subjects[0].missing, ["Return date"]);
@@ -309,6 +383,21 @@ test("a run that dies after the reading pays once, and a rerun keeps the ids", a
       if (before.length) assert.deepEqual(live.map((a) => a.payload.new_ids.item), before, at);
     });
   }
+});
+
+test("a long number nobody labelled in a language the detector knows stays here, and comes back with the answer", async () => {
+  const card = "Leserausweis\nNr HB 5530 218\nLeihfrist bis 21. August 2027\nBooking K7Q2M9, seat 14C";
+  await withWorld({ understand: (body) => {
+    const n = /Nr (⟦NUM_\d+⟧)/.exec(JSON.stringify(body))?.[1] ?? "gone";
+    return reply([thing({ title: "Leserausweis", fields: [field("Nr", n, `Nr ${n}`)], dates: [date("2027-08-21", "Leihfrist bis 21. August 2027", { role: "ends" })] })]);
+  } }, async ({ w, sent }) => {
+    const e = await w.submitText(owner, card);
+    await w.run();
+    assert.doesNotMatch(sent(), /5530|218/);
+    assert.match(sent(), /seat 14C/);
+    const { facts } = (await w.actions(e.import_id))[0].payload;
+    assert.deepEqual([facts.fields[0].text, facts.dates[0].start], ["HB 5530 218", "2027-08-21"]);
+  });
 });
 
 test("no place and no item detail is ever in a request, in either lane", async () => {
