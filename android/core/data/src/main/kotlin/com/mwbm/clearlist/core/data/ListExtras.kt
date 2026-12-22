@@ -1,5 +1,8 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.ListAdd
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.Flow
 import com.mwbm.clearlist.core.data.inbox.FilingMemory
 import com.mwbm.clearlist.core.data.inbox.InboxMeaningStore
 import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
@@ -62,6 +65,17 @@ internal suspend fun ListStore.placeRows(scope: String): List<Pair<ClearList, Li
     return everyList(scope).flatMap { list -> items[list.key].orEmpty().filter { it.sameItemId != null }.map { list to it } }
 }
 
+/** A tick on a plain row whose own list records purchases is counted there, once (iOS `ItemPlaces.countsElsewhere`). */
+public suspend fun ListStore.countsElsewhere(
+    item: ListItem,
+    scope: String,
+): Boolean {
+    val target = item.sameItemId ?: return false
+    val items = visibleItems(scope).first()
+    val list = everyList(scope).firstOrNull { list -> items[list.key].orEmpty().any { it.id == target } } ?: return false
+    return ListAdd.recordsPurchases(list)
+}
+
 public class ListExtras(
     private val store: ListStore,
     private val repository: ListRepository,
@@ -100,15 +114,41 @@ public class ListExtras(
         val keptIn: String? = null,
     )
 
-    public suspend fun places(item: ListItem): Places {
+    /** Each row's [Places], for every item that shows, or is shown, somewhere else (iOS `ItemPlaces.lines`). */
+    public fun placeLines(): Flow<Map<UUID, Places>> {
         val scope = account()
-        val target = item.sameItemId
-        if (target != null) {
-            val items = store.visibleItems(scope).first()
-            val holder = store.everyList(scope).firstOrNull { list -> items[list.key].orEmpty().any { it.id == target } }
-            return Places(keptIn = holder?.name)
+        return combine(store.visibleItems(scope), store.activeLists(scope), store.archivedLists(scope)) { items, active, archived ->
+            val rows = (active + archived).flatMap { list -> items[list.key].orEmpty().map { list.name to it } }
+            // A trip's stops are in neither: the list an item is kept in is looked up by its key.
+            val targets = rows.mapNotNull { it.second.sameItemId }.toSet()
+            val known = (active + archived).map { it.key }.toSet()
+            val stops =
+                items.filter { (key, held) -> key !in known && held.any { it.id in targets } }.flatMap { (key, held) ->
+                    val name = store.list(key)?.name ?: return@flatMap emptyList()
+                    held.map { name to it }
+                }
+            val holder = (rows + stops).associate { (name, item) -> item.id to name }
+            val shown = rows.filter { it.second.sameItemId != null }.groupBy({ it.second.sameItemId }, { it.first })
+            (rows + stops)
+                .mapNotNull { (_, item) ->
+                    val target = item.sameItemId
+                    val places =
+                        if (target != null) {
+                            holder[target]?.let { Places(keptIn = it) }
+                        } else {
+                            shown[item.id]?.let { Places(alsoIn = it.sorted()) }
+                        }
+                    places?.let { item.id to it }
+                }.toMap()
         }
-        return Places(alsoIn = store.placeRows(scope).filter { it.second.sameItemId == item.id }.map { it.first.name }.sorted())
+    }
+
+    public suspend fun places(item: ListItem): Places {
+        val target = item.sameItemId ?: return placeLines().first()[item.id] ?: Places()
+        // A row the screen made a moment ago may not be stored yet: look up where its item is.
+        val items = store.visibleItems(account()).first()
+        val key = items.entries.firstOrNull { entry -> entry.value.any { it.id == target } }?.key
+        return Places(keptIn = key?.let { store.list(it) }?.name)
     }
 
     /** The lists [item], on [from], can also be shown in or moved to: ordinary lists and projects, most recently used first. */

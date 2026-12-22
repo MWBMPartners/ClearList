@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.common.DeviceZone
+import com.mwbm.clearlist.core.data.countsElsewhere
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BarcodeLookup
@@ -99,7 +100,8 @@ object ListsModule {
         auth: AuthClient,
         clock: Clock,
         deviceZone: DeviceZone,
-    ): TripRepository = TripRepository(store, engine, auth, clock::instant, deviceZone::current)
+        lists: ListRepository,
+    ): TripRepository = TripRepository(store, engine, auth, clock::instant, deviceZone::current, lists::handingOver)
 
     /** What a trip's V2 screens read and write (API_CONTRACT §18). */
     @Provides
@@ -177,7 +179,10 @@ object ListsModule {
     fun purchaseHistoryRecorder(
         store: PurchaseHistoryStore,
         clock: Clock,
-    ): PurchaseHistoryRecorder = PurchaseHistoryRecorder(store, clock::instant)
+        lists: ListStore,
+        auth: AuthClient,
+    ): PurchaseHistoryRecorder =
+        PurchaseHistoryRecorder(store, { item -> lists.countsElsewhere(item, auth.accountScope) }, clock::instant)
 
     /** Store routes learned from shopping trips, which order a list's aisles. */
     @Provides
