@@ -114,8 +114,9 @@ enum LinkConfirmationCopy {
         var out = ""
         for grapheme in text {
             let cluster = String(grapheme)
-            if cluster.contains("\u{200D}"), !cluster.unicodeScalars.contains(where: isEmoji) {
-                out.append(cluster.replacingOccurrences(of: "\u{200D}", with: ""))
+            // By scalar: a joiner after a letter is part of that letter's grapheme, so `contains` never sees it.
+            if cluster.unicodeScalars.contains("\u{200D}"), !cluster.unicodeScalars.contains(where: isEmoji) {
+                out.unicodeScalars.append(contentsOf: cluster.unicodeScalars.filter { $0 != "\u{200D}" })
             } else {
                 out.append(cluster)
             }
