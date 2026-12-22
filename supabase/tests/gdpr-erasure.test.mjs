@@ -123,6 +123,8 @@ test("account deletion, as delete-account runs it: nothing of Ava survives excep
     assert.deepEqual(await kai("SELECT * FROM clearlist_account_deletions WHERE user_id IS NOT NULL"), []);
     // Her Live Activity (20261220100000) went with her device row and her account.
     assert.deepEqual(await kai("SELECT 1 FROM clearlist_live_activities WHERE user_id = $1 OR activity_token = $2", [AVA.userId, AVA.userId.replace(/-/g, "").repeat(2)]), []);
+    // Her links on Kai's project (20261223100000): the one to her own list went with it, the one to the trip stays, unsigned.
+    assert.deepEqual(await kai("SELECT target_list_id, role, created_by FROM project_links"), [{ target_list_id: ids.trip, role: "itinerary", created_by: null }]);
     // Her join code and her attempts (20261220100100) went with her account.
     assert.deepEqual(await kai("SELECT 1 FROM clearlist_join_codes WHERE created_by = $1 UNION ALL SELECT 1 FROM clearlist_join_code_attempts WHERE user_id = $1", [AVA.userId]), []);
     assert.deepEqual(await kai("SELECT 1 FROM clearlist_profiles WHERE id = $1 UNION ALL SELECT 1 FROM auth.users WHERE id = $1 UNION ALL SELECT 1 FROM inbox_settings WHERE owner_id = $1", [AVA.userId]), []);
@@ -222,8 +224,9 @@ const ACCOUNT_PATHS = {
   "public.recipe_ingredients": section("recipe_ingredients"), "public.recipe_imports": section("recipe_imports"),
   "public.trip_ai_runs": section("trip_ai_runs"), "public.trip_ai_suggestions": section("trip_ai_suggestions"),
   "public.trip_ai_votes": section("trip_ai_votes"), "public.trip_ai_consents": section("trip_ai_consents"),
-  "public.clearlist_api_usage": section("api_usage"), "public.clearlist_ai_tasks": section("ai_tasks"), "public.clearlist_ai_spend": section("ai_spend"),
+  "public.clearlist_api_usage": section("api_usage"), "public.clearlist_ai_consents": section("ai_consents"), "public.clearlist_ai_tasks": section("ai_tasks"), "public.clearlist_ai_spend": section("ai_spend"),
   "public.clearlist_list_notifications": section("list_notifications"), "public.clearlist_tick_reviews": section("tick_reviews"),
+  "public.project_links": section("project_links"),
 };
 /** Columns an export leaves out on purpose (CONTRACT §16.5; the account export's header). */
 const LEFT_OUT = new Set([

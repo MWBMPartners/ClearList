@@ -1,0 +1,216 @@
+// Action proposals (docs/clearlist-v2/BRIEF.md §4.3): what a model may suggest, checked against one table, and the approval
+// that lets the app act on it. A model never acts. It names an action from KINDS, a target by the short label the server
+// gave it ("L1"), and that action's own fields; anything else (an unknown action, an extra field such as owner, role,
+// approved or success, a label the server didn't hand out, a value over its bound) rejects the proposal. The server, not
+// the model, says whose data the target is, what the risk is and whether a person must approve.
+//
+// An approval is bound to one person and to the exact proposal: its action, its target's id and revision, and every
+// field. Change any of them and it no longer fits, so the person is asked again. Whoever carries the action out builds the
+// proposal from the target's revision as it stands then, and still checks the person's access and the command's own rules.
+// Pure TypeScript: no network, no logs, and the time is an argument.
+
+import { epochDay, isObject } from "../json.ts";
+import { cleanText } from "../notice-text.ts";
+import { restore, type PiiMap } from "../pii/tokenise.ts";
+import { unsafe } from "../../trip-ai/sanitize.ts";
+
+export const PROPOSALS_VERSION = 1;
+export const MAX_PROPOSALS = 8;
+
+// ---------------------------------------------------------------- targets
+
+export const TARGET_TYPES = ["list", "item", "project", "group", "trip", "recipe", "person", "capture"] as const;
+export type TargetType = (typeof TARGET_TYPES)[number];
+/** Something the request is allowed to name. `revision` is what the server or the device read it at. */
+export type Target = { ref: string; type: TargetType; id: string; revision: string; shared: boolean };
+type Bound = Pick<Target, "type" | "id" | "revision" | "shared">;
+
+// ---------------------------------------------------------------- the allowlist
+
+type Field =
+  | { is: "text"; max: number; optional?: true }
+  | { is: "lines"; count: number; max: number; optional?: true }
+  | { is: "choice"; of: readonly string[] }
+  | { is: "day" | "time"; optional?: true }
+  | { is: "ref"; to: readonly TargetType[]; optional?: true };
+type Kind = { target: readonly TargetType[] | null; reads?: true; fields: Readonly<Record<string, Field>> };
+
+const TITLE = { is: "text", max: 120 } as const, LINE = 200;
+
+/** Every action a proposal can name. `target: null` makes something new. */
+export const KINDS = {
+  "summary.read": { target: ["list", "project", "group", "trip"], reads: true, fields: {} },
+  "list.create": { target: null, fields: { title: TITLE, items: { is: "lines", count: 50, max: LINE, optional: true } } },
+  "project.create": { target: null, fields: { title: TITLE, note: { is: "text", max: 500, optional: true } } },
+  "item.add": { target: ["list"], fields: { items: { is: "lines", count: 50, max: LINE } } },
+  "item.mark": { target: ["item"], fields: { state: { is: "choice", of: ["done", "not_done"] } } },
+  "reminder.propose": { target: ["item", "list", "project", "trip"], fields: { title: TITLE, day: { is: "day" }, time: { is: "time", optional: true } } },
+  "trip.change": { target: ["trip"], fields: { field: { is: "choice", of: ["title", "destination", "start_day", "end_day", "note"] }, value: { is: "text", max: 500 } } },
+  "recipe.propose": { target: null, fields: { title: TITLE, ingredients: { is: "lines", count: 60, max: LINE }, steps: { is: "lines", count: 40, max: 600 } } },
+  "meal_plan.propose": { target: null, fields: { title: TITLE, day: { is: "day" }, meal: { is: "choice", of: ["breakfast", "lunch", "dinner", "snack"] }, recipe: { is: "ref", to: ["recipe"], optional: true } } },
+  "assignment.propose": { target: ["item"], fields: { assignee: { is: "ref", to: ["person"] } } },
+  "filing.propose": { target: ["capture"], fields: { destination: { is: "ref", to: ["list", "project", "trip"] } } },
+} as const satisfies Readonly<Record<string, Kind>>;
+export type Action = keyof typeof KINDS;
+
+type Schema = Record<string, unknown>;
+const STR: Schema = { type: "string" };
+const fieldSchema = (f: Field): Schema => f.is === "lines" ? { type: "array", items: STR } : f.is === "choice" ? { type: "string", enum: [...f.of] } : STR;
+
+/** One proposal's shape in the model's output schema: one branch per action. Every field is required (the API allows few
+ *  optional ones), so an optional one is left empty. Bounds can't be put in the schema: `readProposals` holds them. */
+export const PROPOSAL_SCHEMA: Schema = {
+  anyOf: Object.entries(KINDS as Readonly<Record<string, Kind>>).map(([action, kind]) => {
+    const properties: Record<string, Schema> = {
+      action: { type: "string", enum: [action] }, ...(kind.target ? { target: STR } : {}),
+      ...Object.fromEntries(Object.entries(kind.fields).map(([k, f]) => [k, fieldSchema(f)])), sources: { type: "array", items: STR },
+    };
+    return { type: "object", additionalProperties: false, required: Object.keys(properties), properties };
+  }),
+};
+
+// ---------------------------------------------------------------- reading a model's proposals
+
+export type Risk = "read" | "private" | "shared";
+export type ParamValue = string | string[] | Bound | null;
+export type Proposal = {
+  action: Action;
+  target: Bound | null;
+  params: Record<string, ParamValue>;
+  /** Set here, from the action and what it touches; never by the model. */
+  risk: Risk;
+  /** Everything but a read needs the person's approval. */
+  needsApproval: boolean;
+  /** The labels of the documents or records it rests on. */
+  sources: string[];
+};
+export type ProposalIssue = "shape" | "unknown_action" | "unknown_field" | "unknown_target" | "unknown_source" | "bad_value" | "too_many";
+export type ProposalContext = {
+  targets: readonly Target[];
+  /** Labels of the request's documents, which a proposal may name as its source beside the targets. */
+  sources: readonly string[];
+  /** Puts placeholders back once a value has passed its checks. */
+  map?: PiiMap;
+};
+
+/** Plain text of 1 to `max` characters, or null. It is checked as the model wrote it, so a link, an address or markup of the
+ *  model's own is refused; a value the person's own placeholder stood for is put back after. */
+function plainText(raw: unknown, max: number, map: PiiMap | undefined): string | null {
+  if (typeof raw !== "string" || raw.length > max * 4) return null;
+  const written = cleanText(raw);
+  if (written === "" || unsafe(written)) return null;
+  const text = map ? cleanText(restore(written, map)) : written;
+  return text === "" || Array.from(text).length > max ? null : text;
+}
+
+const bound = ({ type, id, revision, shared }: Target): Bound => ({ type, id, revision, shared });
+
+function readOne(raw: unknown, ctx: ProposalContext): { ok: true; value: Proposal } | { ok: false; issue: ProposalIssue } {
+  const no = (issue: ProposalIssue) => ({ ok: false, issue }) as const;
+  if (!isObject(raw)) return no("shape");
+  if (typeof raw.action !== "string" || !Object.hasOwn(KINDS, raw.action)) return no("unknown_action");
+  const action = raw.action as Action, kind: Kind = KINDS[action];
+  const known = new Set(["action", "sources", ...(kind.target ? ["target"] : []), ...Object.keys(kind.fields)]);
+  for (const key of Object.keys(raw)) if (!known.has(key)) return no("unknown_field");
+  for (const key of known) if (!Object.hasOwn(raw, key)) return no("shape");
+  const find = (ref: unknown, types: readonly TargetType[]) => ctx.targets.find((t) => t.ref === ref && types.includes(t.type));
+
+  let target: Bound | null = null;
+  if (kind.target) {
+    const t = find(raw.target, kind.target);
+    if (!t) return no("unknown_target");
+    target = bound(t);
+  }
+  const params: Record<string, ParamValue> = {};
+  for (const [name, f] of Object.entries(kind.fields)) {
+    const v = raw[name];
+    if ("optional" in f && f.optional && (v === "" || (Array.isArray(v) && v.length === 0))) { params[name] = f.is === "lines" ? [] : null; continue; }
+    if (f.is === "ref") {
+      const t = find(v, f.to);
+      if (!t) return no("unknown_target");
+      params[name] = bound(t);
+    } else if (f.is === "lines") {
+      if (!Array.isArray(v) || v.length === 0 || v.length > f.count) return no("bad_value");
+      const lines = v.map((line) => plainText(line, f.max, ctx.map));
+      if (lines.some((line) => line === null)) return no("bad_value");
+      params[name] = lines as string[];
+    } else {
+      const text = f.is === "text" ? plainText(v, f.max, ctx.map)
+        : f.is === "choice" ? (typeof v === "string" && f.of.includes(v) ? v : null)
+        : f.is === "day" ? (epochDay(v, 2000) !== null ? v as string : null)
+        : typeof v === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null;
+      if (text === null) return no("bad_value");
+      params[name] = text;
+    }
+  }
+  if (action === "trip.change" && (params.field === "start_day" || params.field === "end_day") && epochDay(params.value, 2000) === null) return no("bad_value");
+
+  if (!Array.isArray(raw.sources) || raw.sources.length > 10) return no("shape");
+  const labels = new Set([...ctx.sources, ...ctx.targets.map((t) => t.ref)]);
+  if (raw.sources.some((s) => !labels.has(s as string))) return no("unknown_source");
+
+  const touches = [target, ...Object.values(params).filter((v): v is Bound => isObject(v))].some((t) => t?.shared);
+  const risk: Risk = kind.reads ? "read" : touches ? "shared" : "private";
+  return { ok: true, value: { action, target, params, risk, needsApproval: !kind.reads, sources: [...new Set(raw.sources as string[])] } };
+}
+
+/** The model's proposals, all of them valid, or the first problem. One bad proposal rejects the whole reply: a plan with a
+ *  step missing isn't the plan the model described. */
+export function readProposals(raw: unknown, ctx: ProposalContext): { ok: true; value: Proposal[] } | { ok: false; issue: ProposalIssue; index: number } {
+  if (!Array.isArray(raw)) return { ok: false, issue: "shape", index: 0 };
+  if (raw.length > MAX_PROPOSALS) return { ok: false, issue: "too_many", index: MAX_PROPOSALS };
+  const value: Proposal[] = [];
+  for (let index = 0; index < raw.length; index++) {
+    const r = readOne(raw[index], ctx);
+    if (!r.ok) return { ok: false, issue: r.issue, index };
+    value.push(r.value);
+  }
+  return { ok: true, value };
+}
+
+// ---------------------------------------------------------------- approval
+
+/** The same value always gives the same text: keys sorted, nothing left out. */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (isObject(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
+  return JSON.stringify(v ?? null);
+}
+
+const utf8 = (s: string) => new TextEncoder().encode(s);
+const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+
+/** What an approval covers. `sources` and `needsApproval` are shown, not carried out, so they aren't part of it. */
+export async function proposalHash(p: Pick<Proposal, "action" | "target" | "params" | "risk">): Promise<string> {
+  return hex(await crypto.subtle.digest("SHA-256", utf8(canonical({ v: PROPOSALS_VERSION, action: p.action, target: p.target, params: p.params, risk: p.risk }))));
+}
+
+/** The key the command that carries `p` out is recorded under, so that doing it twice does it once. */
+export async function idempotencyKey(user: string, requestId: string, index: number, p: Proposal): Promise<string> {
+  return hex(await crypto.subtle.digest("SHA-256", utf8(canonical({ user, requestId, index, hash: await proposalHash(p) }))));
+}
+
+export const APPROVAL_TTL_S = 600;
+const MIN_KEY_CHARS = 32;
+
+const hmacKey = (key: string) => {
+  if (typeof key !== "string" || key.length < MIN_KEY_CHARS) throw new Error("approval key too short");
+  return crypto.subtle.importKey("raw", utf8(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+};
+const signed = (user: string, expires: number, hash: string) => utf8(`clearlist-approval|${PROPOSALS_VERSION}|${user}|${expires}|${hash}`);
+
+/** The token `user` holds for having been shown exactly `p`, good for ten minutes from `nowS` (Unix seconds). */
+export async function approvalToken(p: Proposal, user: string, nowS: number, key: string): Promise<string> {
+  const expires = Math.floor(nowS) + APPROVAL_TTL_S;
+  return `v${PROPOSALS_VERSION}.${expires}.${hex(await crypto.subtle.sign("HMAC", await hmacKey(key), signed(user, expires, await proposalHash(p))))}`;
+}
+
+/** Whether `token` approves exactly `p` for `user`. `p` must hold the target's revision as it stands now. `mismatch` covers a
+ *  changed field, target or revision, another person's token and a forged one: each needs a fresh approval. */
+export async function checkApproval(token: unknown, p: Proposal, user: string, nowS: number, key: string): Promise<"ok" | "expired" | "mismatch"> {
+  const m = typeof token === "string" ? /^v1\.(\d{1,12})\.([0-9a-f]{64})$/.exec(token) : null;
+  if (!m) return "mismatch";
+  const expires = Number(m[1]), mac = Uint8Array.from(m[2].match(/../g)!, (h) => parseInt(h, 16));
+  if (!await crypto.subtle.verify("HMAC", await hmacKey(key), mac, signed(user, expires, await proposalHash(p)))) return "mismatch";
+  return nowS < expires ? "ok" : "expired";
+}

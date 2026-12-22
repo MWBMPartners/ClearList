@@ -1,0 +1,151 @@
+//
+//  ViewsGroupsHomeView.swift
+//  Clearlist
+//
+//  V2's Groups tab (BRIEF §2.4): the account's groups, each with its people, lists and what is left. A group opens its
+//  existing page (docs/groups/DESIGN.md §5.3 3).
+//
+//  Identifiers: `groups-home`, `groups-row-<name>`, `groups-new`. Words are OWNER REVIEW.
+//
+
+import SwiftData
+import SwiftUI
+
+struct GroupsHomeView: View {
+    @Binding var selectedTab: ShellTab
+    let tabs: [ShellTab]
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
+    @ObservedObject private var engine = SharedListSyncEngine.shared
+    @Query private var everyList: [ClearList]
+    @State private var path: [ShellRoute] = []
+    @State private var showNewGroup = false
+
+    private var groups: [ClearList] {
+        ClearList.inHomeOrder(everyList.filter {
+            ListViewSafety.isAvailable($0, in: modelContext) && $0.isGroup && !$0.isArchived && $0.isVisibleToCurrentAccount
+        })
+    }
+
+    var body: some View {
+        let theme = Theme.current
+        let groups = groups
+        NavigationStack(path: $path) {
+            Group {
+                if groups.isEmpty {
+                    emptyState(theme)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            ForEach(groups, id: \.persistentModelID) { row($0, theme) }
+                        }
+                        .padding(16)
+                        .frame(maxWidth: 720)
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .styledCanvas()
+            .accessibilityIdentifier("groups-home")
+            .navigationTitle("Groups")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(theme.style == .native ? .large : .inline)
+            #endif
+            .toolbar { newButton(theme) }
+            .styleTabBarVisibility()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !theme.usesSystemTabBar { StyleTabBar(selection: $selectedTab, tabs: tabs) }
+            }
+            .styleRail(tabs: StyleRailTabs(selection: $selectedTab, tabs: tabs)) {
+                StyleIconButton(systemName: "plus", label: "New Group") { showNewGroup = true }
+            }
+            .navigationDestination(for: ShellRoute.self) { route in
+                if case .list(let id) = route, let list = everyList.first(where: { $0.id == id && ListViewSafety.isAvailable($0, in: modelContext) }) {
+                    ListDestination(list: list) { open($0) }.styleTabBarVisibility()
+                } else {
+                    ContentUnavailableView("List Not Available", systemImage: "list.bullet",
+                                           description: Text("It was deleted, archived or is no longer shared with you."))
+                }
+            }
+        }
+        .sheet(isPresented: $showNewGroup) { NewGroupSheet { open($0) } }
+    }
+
+    private func open(_ list: ClearList) {
+        HomeFeedStore.shared.recordOpen(list.id)
+        path.append(.list(list.id))
+    }
+
+    @ToolbarContentBuilder
+    private func newButton(_ theme: Theme) -> some ToolbarContent {
+        #if canImport(UIKit)
+        if theme.style == .native || StyleBarPlacement.resolve(style: theme.style, verticalEdge: verticalBarEdge) == .bottom {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showNewGroup = true } label: { BarIcon("New Group", systemImage: "plus") }
+                    .tint(theme.accent)
+                    .accessibilityLabel("New Group")
+                    .accessibilityIdentifier("groups-new")
+            }
+        }
+        #else
+        ToolbarItem(placement: .automatic) { Button("New Group") { showNewGroup = true } }
+        #endif
+    }
+
+    private func row(_ group: ClearList, _ theme: Theme) -> some View {
+        let lists = GroupTree.lists(in: group.id, from: everyList).filter { !$0.isArchived && $0.isVisibleToCurrentAccount }
+        let left = lists.reduce(0) { $0 + max(0, $1.countedCount - $1.checkedCount) }
+        let people = engine.members(of: group.id).compactMap(\.displayName)
+        let summary = "\(GroupTree.countText(lists.count)) · \(left) left"
+        return Button { open(group) } label: {
+            HStack(spacing: 12) {
+                Text(group.emoji).appFont(size: 26).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(group.name).appFont(size: 17, weight: .semibold).foregroundStyle(theme.text).lineLimit(2)
+                    Text(summary).appFont(size: 13).foregroundStyle(theme.textSecondary)
+                    if !lists.isEmpty {
+                        Text(lists.prefix(3).map(\.name).joined(separator: ", "))
+                            .appFont(size: 13).foregroundStyle(theme.textTertiary).lineLimit(1)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 6)
+                if group.isSharedRemotely {
+                    Label("\(max(people.count, 1))", systemImage: "person.2")
+                        .appFont(size: 13)
+                        .foregroundStyle(theme.textSecondary)
+                        .accessibilityLabel(people.count == 1 ? "1 person" : "\(max(people.count, 1)) people")
+                }
+                Image(systemName: "chevron.right").appFont(size: 12).foregroundStyle(theme.textTertiary).accessibilityHidden(true)
+            }
+            .padding(14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .styledCard()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("groups-row-\(group.name)")
+    }
+
+    private func emptyState(_ theme: Theme) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "person.2").appFont(size: 36).foregroundStyle(theme.textTertiary).accessibilityHidden(true)
+            Text("No Groups Yet").appFont(size: 22, weight: .bold).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+            Text("Keep a household's or a friend group's lists together, and share them all at once.")
+                .appFont(size: 15).foregroundStyle(theme.textSecondary).multilineTextAlignment(.center)
+            Button { showNewGroup = true } label: {
+                Label("New Group", systemImage: "plus")
+                    .appFont(size: 16, weight: .semibold)
+                    .foregroundStyle(theme.onCTA)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 14)
+                    .background(theme.cta, in: Capsule())
+            }
+            .buttonStyle(.tactile)
+            .padding(.top, 12)
+        }
+        .padding(.horizontal, 40)
+    }
+}

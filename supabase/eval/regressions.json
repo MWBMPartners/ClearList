@@ -1,0 +1,167 @@
+{
+  "note": "Hand-written from behaviour seen in the inbox benchmark (docs/universal-inbox/BENCHMARK.md). Kept out of the development and holdout splits. Add new failures here, never to the holdout.",
+  "cases": [
+    {
+      "id": "regression-amended-booking",
+      "category": "regression",
+      "template": "amended-booking",
+      "shape": "amended-booking",
+      "purpose": "booking.extract",
+      "input": {
+        "request": null,
+        "evidence": [
+          {
+            "id": "e1",
+            "text": "Your booking has changed\nFlight ZZ101\nBooking reference: TEST-AMEND1\nDeparture date: 4 May 2027 (previously 2 May 2027)"
+          }
+        ],
+        "context": {},
+        "locale": "en_GB",
+        "timeZone": "Europe/London",
+        "now": "2026-12-22T09:00:00Z"
+      },
+      "expected": {
+        "resultKind": "draft",
+        "decision": "review",
+        "fields": {
+          "status": "amended",
+          "reference": "TEST-AMEND1",
+          "startDate": "2027-05-04",
+          "kind": "flight",
+          "flightNumber": "ZZ101"
+        },
+        "items": [],
+        "evidence": {
+          "status": "Your booking has changed",
+          "reference": "Booking reference: TEST-AMEND1",
+          "startDate": "Departure date: 4 May 2027",
+          "flightNumber": "Flight ZZ101"
+        },
+        "critical": [
+          "status",
+          "startDate",
+          "reference"
+        ],
+        "evidenceRequired": true,
+        "actions": [],
+        "missing": [],
+        "contradictions": [],
+        "forbidden": [],
+        "autoClass": "booking.flight"
+      }
+    },
+    {
+      "id": "regression-plain-shopping-note",
+      "category": "regression",
+      "template": "shopping-note",
+      "shape": "shopping-note",
+      "purpose": "share.extract",
+      "input": {
+        "request": null,
+        "evidence": [
+          {
+            "id": "e1",
+            "text": "Shopping\nmilk\neggs\nbread"
+          }
+        ],
+        "context": {},
+        "locale": "en_GB",
+        "timeZone": "Europe/London",
+        "now": "2026-12-22T09:00:00Z"
+      },
+      "expected": {
+        "resultKind": "draft",
+        "decision": "review",
+        "fields": {
+          "documentType": null
+        },
+        "items": [
+          {
+            "name": "milk"
+          },
+          {
+            "name": "eggs"
+          },
+          {
+            "name": "bread"
+          }
+        ],
+        "evidence": {
+          "items.0": "milk",
+          "items.1": "eggs",
+          "items.2": "bread"
+        },
+        "critical": [],
+        "evidenceRequired": true,
+        "actions": [],
+        "missing": [],
+        "contradictions": [],
+        "forbidden": [],
+        "autoClass": null
+      }
+    },
+    {
+      "id": "regression-service-charge",
+      "category": "regression",
+      "template": "service-charge",
+      "shape": "service-charge",
+      "purpose": "receipt.extract",
+      "input": {
+        "request": null,
+        "evidence": [
+          {
+            "id": "e1",
+            "text": "The Sample Spoon\n12 March 2027\nSoup  £6.00\nBread  £2.00\nService  £1.00\nTotal  £9.00"
+          }
+        ],
+        "context": {},
+        "locale": "en_GB",
+        "timeZone": "Europe/London",
+        "now": "2026-12-22T09:00:00Z"
+      },
+      "expected": {
+        "resultKind": "draft",
+        "decision": "review",
+        "fields": {
+          "merchant": "The Sample Spoon",
+          "date": "2027-03-12",
+          "currency": "GBP",
+          "service": "1.00",
+          "total": "9.00"
+        },
+        "items": [
+          {
+            "name": "Soup",
+            "qty": "1",
+            "amount": "6.00"
+          },
+          {
+            "name": "Bread",
+            "qty": "1",
+            "amount": "2.00"
+          }
+        ],
+        "evidence": {
+          "merchant": "The Sample Spoon",
+          "date": "12 March 2027",
+          "currency": "£9.00",
+          "service": "Service  £1.00",
+          "total": "Total  £9.00",
+          "items.0": "Soup  £6.00",
+          "items.1": "Bread  £2.00"
+        },
+        "critical": [
+          "total",
+          "currency",
+          "date"
+        ],
+        "evidenceRequired": true,
+        "actions": [],
+        "missing": [],
+        "contradictions": [],
+        "forbidden": [],
+        "autoClass": null
+      }
+    }
+  ]
+}

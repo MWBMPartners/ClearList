@@ -12,6 +12,23 @@ import Combine
 
 // MARK: - Analytics View
 
+/// Insights by itself: V2's answer to anything that asks for the Analytics tab, and "View Insights" on a grocery list.
+struct InsightsSheet: View {
+    var section: AnalyticsSection = .overview
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            AnalyticsView(section: section, title: "Insights")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { BarButton("Done", systemImage: "checkmark") { dismiss() } }
+                }
+        }
+        .appStyled()
+        .accessibilityIdentifier("insights")
+    }
+}
+
 struct AnalyticsView: View {
 
     @Environment(\.modelContext) private var modelContext
@@ -25,7 +42,7 @@ struct AnalyticsView: View {
 
     @State private var selectedPeriod: TimePeriod = .threeMonths
     @State private var selectedInterval: TimeInterval_ = .weekly
-    @State private var selectedSection: AnalyticsSection = .overview
+    @State private var selectedSection: AnalyticsSection
     @State private var showReceiptScanner = false
     @State private var showExportSheet = false
     @State private var itemSearchText = ""
@@ -37,6 +54,14 @@ struct AnalyticsView: View {
     @State private var contentWidth: CGFloat = 0
     /// Observed so amounts redraw in a newly chosen currency; this tab stays alive while Settings changes it.
     @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults) private var currencySetting = ""
+
+    /// "Insights" in V2, where this is no longer a tab (docs/clearlist-v2/ARCHITECTURE.md A4).
+    private let title: LocalizedStringKey
+
+    init(section: AnalyticsSection = .overview, title: LocalizedStringKey = "Analytics") {
+        _selectedSection = State(initialValue: section)
+        self.title = title
+    }
 
     private let accentColor = AppTheme.brand
     /// The edge the system's bars stand on (iPhone Duo), nil across the top.
@@ -93,7 +118,7 @@ struct AnalyticsView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width - 32 } action: { contentWidth = $0 }
         .background(Theme.current.canvas)
-        .navigationTitle("Analytics")
+        .navigationTitle(title)
         .toolbar { analyticsToolbar }
         .styleRail(tabs: railTabs) {
             StyleIconButton(systemName: "square.and.arrow.up", label: "Export Spending") { showExportSheet = true }

@@ -286,11 +286,16 @@ nonisolated enum TripDayRows {
     /// "Overlaps \(previous name)" per plan id: a timed plan that starts before the previous timed, not crossed-out
     /// plan (in day order) ends. `plans` are in day order (`DayOrder`).
     static func overlaps(_ plans: [DayRowPlan]) -> [String: String] {
+        overlapping(plans).mapValues { "Overlaps \($0)" }
+    }
+
+    /// The name of the plan each overlapping plan runs into, by the later plan's id.
+    static func overlapping(_ plans: [DayRowPlan]) -> [String: String] {
         var result: [String: String] = [:]
         var previous: DayRowPlan?
         for plan in plans where plan.start != nil && !plan.crossedOut {
             if let previous, let end = previous.end ?? previous.start, let start = plan.start, start < end {
-                result[plan.id] = "Overlaps \(previous.name)"
+                result[plan.id] = previous.name
             }
             previous = plan
         }

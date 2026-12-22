@@ -248,6 +248,8 @@ Base definition `public-schema.sql:643-664`, plus `20260927100200` (name bound),
 | `parent_list_id` | uuid | null = top level; FK `grocery_lists(id)` ON DELETE CASCADE (`grocery_lists_parent_fk`, `:26-27`) | W/R (owner only) |
 | `root_list_id` | uuid | null exactly when `parent_list_id` is null; FK `grocery_lists(id)` ON DELETE CASCADE (`grocery_lists_root_fk`, `:28-29`). **Set by the server** from the parent (the parent's root, or the parent when it is a root), whatever is sent | W (sent with the group, ignored) / R |
 | `sort_order_in_parent` | integer | null (reads as 0); CHECK `BETWEEN -1000000 AND 1000000` (`:30-31`); NULL on a top-level list (guard) | W/R (owner only) |
+| `project_type` | text | null; CHECK in `general`, `trip`, `dinner_party`, `meal_plan` (projects, `20261223100000`, NOT applied; §14) | — |
+| `project_budget_minor`, `project_budget_currency` | bigint, text | both null or both set (CHECK `grocery_lists_project_budget_pair`); 1 to 1,000,000,000 minor units and `^[A-Z]{3}$` (projects, `20261223100000`, NOT applied; §14) | — |
 
 Table CHECK `grocery_lists_tree_shape` (`20261107150000:33-37`): `parent_list_id` and `root_list_id` are both null or both set, a top-level list has no `sort_order_in_parent`, and neither id is the row's own. Indexes `idx_grocery_lists_root` and `idx_grocery_lists_parent` (partial, non-null only; `:40-41`).
 
@@ -625,6 +627,7 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 | `clearlist_live_activities(id PK, user_id → auth.users ON DELETE CASCADE, device_token → clearlist_push_devices ON DELETE CASCADE ON UPDATE CASCADE, activity_token UNIQUE, kind, list_ids uuid[], created_at, expires_at; UNIQUE (device_token, kind))` (Live Activities, `20261220100000`, applied 20 Dec 2026; docs/widgets/DESIGN.md §7.1) | one row per device and kind (`shopping`): the lists its shopping Live Activity (iPhone) or ongoing shopping notice (Android) shows (1–20), the activity's APNs push token (iPhone, lowercase hex `^[0-9a-f]{64,200}$`) or NULL (Android), and an expiry at most 12 hours after `created_at` (CHECK). It goes with its device row (sign-out, a dead token, the 20-device cap), with the account (through `user_id` and the device), when the activity ends (§3.4a), when APNs calls its token dead, and lazily once expired. RLS on, only the restrictive active-account policy, no anon or authenticated privilege, in no realtime publication. Clients reach it only through §3.4a; the tokens are never returned, exported or logged. | `20261220100000_live_activities` (applied 20 Dec 2026) |
 | `clearlist_join_codes(code_hash bytea PK, invite_id → share_invites ON DELETE CASCADE, created_by → auth.users ON DELETE CASCADE, created_at, expires_at)` and `clearlist_join_code_attempts(id PK, user_id → auth.users ON DELETE CASCADE, at)` (join codes, `20261220100100`, applied 20 Dec 2026; docs/widgets/DESIGN.md §7.6) | a join code's SHA-256 (never the code), at most 15 minutes (CHECK) and never past its invite's expiry, deleted when redeemed; and one row per redemption attempt, kept an hour (the rate limit). They go with the invite and the account, and expired rows are swept by every create and redeem. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. Clients reach them only through §3.43–§3.44. | `20261220100100_join_codes` (applied 20 Dec 2026) |
 | `clearlist_watch_settings(id PK = true, standalone bool DEFAULT false, updated_at)` (join codes, `20261220100100`, applied 20 Dec 2026) | one row: the server's switch for standalone watches. **Off** until the owner decides on child accounts (DESIGN §13 question 1); while off, §3.43–§3.44 refuse with `0A000 join_codes_off`. Set by the owner with SQL, never by an app. | `20261220100100_join_codes` (applied 20 Dec 2026) |
+| `project_links(id PK, project_id → grocery_lists ON DELETE CASCADE, role, target_list_id → grocery_lists ON DELETE CASCADE, target_recipe_id → recipes ON DELETE CASCADE, created_by → auth.users ON DELETE SET NULL, created_at)` (projects, `20261223100000`, NOT applied) | what a project points to; exactly one target, one row per project, target and role. Read and written only through §14's RPCs, because a row carries a target's id | §14 |
 | `clearlist_notification_prefs(user_id PK, items_given, items_collected, updated_at)` | a missing row means both on | `20261018120000:25-30` |
 | `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor; `kind` in `collected`, `given`, `shopping`, `noted`, `bill` (and `pending`, `reviewed` since `20261219100100`, `progress` since `20261220100000`; applied 19 and 20 Dec 2026) | `20261018120000:34-40`, `20261107160000` (`bill`) |
 | `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview`, the Apple services and `fx` (endpoint `link-preview`, `places`, `eta`, `weather`, `weather-history`, `fx`, and the AI trip planner's `trip-ai` (its Apple calls) and `trip-ai-generation` (one per generation attempt, §2.16); one row per Apple call, or one for a cache hit; one per `fx` request; no URL, query, position or trip content). No CHECK on `endpoint`. | `public-schema.sql:583-594`, `20261107170000` (`fx`) |
@@ -3002,7 +3005,7 @@ Status: the RPC is written and tested (`supabase/tests/gdpr-account-export.test.
   - `bills` (created by the user), `bill_lines` and `bill_participants` (of those bills, and the user's own participant rows elsewhere), `bill_claims` (of either), `settlements` (paid, received, recorded or confirmed by the user), `recurring_bills` (created by, paid by or shared with the user); none with `last_modified_by`;
   - `recipes` (authored), `recipe_ingredients` (of those), `recipe_imports` (the user's);
   - `trip_ai_runs` (no `snapshot_hash`), `trip_ai_suggestions` (of the user's runs, the user's private ones, those the user decided), `trip_ai_votes`, `trip_ai_consents`;
-  - `api_usage`, `ai_tasks`, `ai_spend` (the usage and AI ledger rows about the user), `list_notifications` (the user's own send times).
+  - `api_usage`, `ai_tasks`, `ai_spend`, `ai_consents` (the usage, AI ledger and AI consent rows about the user), `list_notifications` (the user's own send times).
   - A section with no rows on a page is absent from that page. An unknown section name must be kept, not dropped: later servers may add sections.
 - **Never in it:** tokens, token hashes, keyed hashes, capture-key hashes, push keys, and other people's rows. Other people's names and ids appear only where the user already sees them on their own rows (who ticked their item, the other side of a settlement).
 - **Refusals:** `42501` `account_unavailable` (no session, or a deletion in progress); `22023` `invalid_request` (a bad cursor or limit). A server without the migration answers `404 PGRST202`: say the export isn't available yet.
@@ -3040,3 +3043,78 @@ The server contract is `docs/groups/DESIGN.md` §3 and §4; this section is what
 - **list-notify:** `collected` from a non-admin on an approval list is turned into `pending` by the server; Android adds no new kind. The "reviewed" alert to the ticker (lead decision P6) is a server kind the Android push path has not been given yet.
 
 **Groups, rules and history (list groups and List Rules, `20261219100000` / `20261219100100`, applied 19 Dec 2026; docs/groups/DESIGN.md §4).** The `items` section also covers rows the person removed, ticked or has pending, on lists they are still on. Lists include the rule columns and `group_id`. A new last section `tick_reviews` holds the reviews of their pending ticks and those they made (server-only table `clearlist_tick_reviews`, kept a day for the `reviewed` alert). Sections keep their order, so a cursor stays valid.
+
+## 14. Projects (ClearList V2; migration `20261223100000`, NOT applied to any database)
+
+Design: `docs/clearlist-v2/ARCHITECTURE.md` A5. Tests: `supabase/tests/projects-links.test.mjs`, `projects-lifecycle.test.mjs`. No released app calls or sends any of this.
+
+A project is a `grocery_lists` row with `layout = 'project'`; its items are its tasks. Every list rule in this document applies to it unchanged: sharing, groups (`group_id`), the item writes, List Rules, history, bills, ownership, deletion. `parent_list_id` stays null.
+
+### 14.1 Columns
+
+- **`layout = 'project'`** goes in the owner-only structure group (§5.4, §13.1). A list keeps its members and its admins when it becomes a project, or stops being one. A change to or from `itinerary` still removes delegated admins.
+- **`project_type`**: null reads as `general`; so does a value the app doesn't know, which it keeps. Always send it when making a project: a row with a `project_type` and another layout is a project that an older app turned into something else, and the app may suggest turning it back.
+- **`project_budget_minor` and `project_budget_currency`**: one group, sent whole, `null` for both when cleared. Minor units of the currency (ISO 4217 exponent, as for bills). Don't read or write the list's `budget` for a project: it has no currency.
+- **The date** is `event_at` / `event_end_at`, and the place `event_place` / `place_*`, as on any list.
+- **Who writes them:** the owner and editors, with the metadata PATCH (§5.4). On a server without the migration that PATCH answers `PGRST204`, so apply the migration first.
+- Refused values answer `23514` (`grocery_lists_project_type_check`, `_project_budget_range`, `_project_budget_currency_format`, `_project_budget_pair`).
+
+### 14.2 `clearlist_project_links(p_project uuid) → json`
+
+Anyone on the project. Links in the order they were made:
+
+```json
+{"projectId": "<uuid>", "canEdit": true, "links": [
+  {"id": "<uuid>", "role": "shopping", "state": "open", "kind": "list", "targetId": "<uuid>", "name": "Groceries", "emoji": "🛒", "archived": false},
+  {"id": "<uuid>", "role": "menu", "state": "private", "kind": null, "targetId": null, "name": null, "emoji": null, "archived": null}]}
+```
+
+| `state` | Meaning | Set |
+|---|---|---|
+| `open` | the caller can open the target | everything; `kind` is `list`, `trip` (a trip or one of its stops) or `recipe` |
+| `gone` | the caller could open it, and it was deleted | `kind`, `targetId` |
+| `private` | anything else: not the caller's to open, whether it exists or was deleted | only `id`, `role`, `state` |
+
+- The answer is per reader and current: a rename, an unshare or a move into the group shows at the next read. Don't store names or ids from it where another account could read them.
+- `role` is one of `menu`, `shopping`, `preparation`, `responsibilities`, `expenses`, `itinerary`, `other`; read an unknown one as `other`. Read an unknown `state` as `private`.
+- A target deleted for good takes its links with it.
+
+### 14.3 `clearlist_project_add_link(p_project uuid, p_role text, p_list uuid DEFAULT NULL, p_recipe uuid DEFAULT NULL) → json`
+
+The owner and editors of the project, for a target they can open (viewing it is enough). Exactly one of `p_list` (a list, a trip or a stop) and `p_recipe`. Replies `{"projectId", "linkId", "added"}`; `added` is `false` when that target already had that role, so a retry is safe. The same target may be linked in several roles.
+
+### 14.4 `clearlist_project_remove_link(p_project uuid, p_link uuid) → json`
+
+The owner and editors, for any link of the project, a private one included. Replies `{"projectId", "linkId", "removed"}`; `removed` is `false` when it was already gone. The target is untouched. It still works after the project stopped being one.
+
+To change a role, add the new link, then remove the old one.
+
+### 14.5 Refusals
+
+| Code | `hint` | When |
+|---|---|---|
+| `42501` | `account_unavailable` | no session, or an account being deleted |
+| `42501` | `forbidden` | not on the project, or it is deleted or doesn't exist (one answer) |
+| `42501` | `read_only` | a viewer adds or removes |
+| `42501` | `target_unavailable` | the target is deleted, not the caller's to open, or doesn't exist (one answer) |
+| `22023` | `invalid_request` | a missing id, an unknown role, no target or two |
+| `23514` | `not_a_project` | adding to a list whose layout isn't `project` (message prefix `clearlist_project: `) |
+| `23514` | `not_linkable` | the target is a group or a project |
+| `23514` | `too_many` | the project has 50 links |
+
+Anon answers `42501` without a hint. A server without the migration answers `404 PGRST202`: hide links.
+
+### 14.6 Sync
+
+- **Realtime:** `project_links` isn't published. A link made or removed updates the project's `grocery_lists` row (`updated_at`, `last_modified_by`) in the same transaction, which arrives on the list's channel and on its group's (§4.7). On an UPDATE of a project's row, fetch its links again, **your own echo included** (the echo filter of §4.3 is for the row's columns).
+- **A target's own changes** (renamed, unshared, deleted) don't touch the project. Fetch links again when the project opens and at foreground.
+- **Online only.** Don't queue adds or removals; the server checks both sides at the moment of the write.
+- **Personal lists.** The server needs a row for both sides. A personal project keeps its links on the device; when it is shared, upload it, then add each link. Upload a personal target first as a sole-writer row, as before moving one into a shared group.
+
+### 14.7 Export and deletion
+
+The account export (§12) gains a last section, `project_links`: links the user made, whole; links others made on projects the user owns, with only `id`, `project_id`, `role` and `created_at`. Account deletion hands a shared project over with its links, removes links to anything that goes with the account, and clears `created_by`.
+
+### 14.8 The project summary (computed on the device)
+
+Next step, progress, who has what, and the budget are pure functions of what the device already holds: `ios/Clearlist/UtilitiesProjectSummary.swift`, checked by `ios/ClearlistTests/ProjectVectors.json`. Android ports the code and runs the same file. The rules are in the Swift file's header.

@@ -81,8 +81,8 @@ export async function groupsFixture({ skip = [] } = {}) {
       if (depth) await f.db.exec("RELEASE SAVEPOINT group_try");
       return { ok: true, rows };
     } catch (e) {
-      await f.admin();
       if (depth) await f.db.exec("ROLLBACK TO SAVEPOINT group_try");
+      await f.admin();
       return { ok: false, code: e.code, message: e.message, hint: e.hint ?? null };
     }
   };

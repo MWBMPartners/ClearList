@@ -24,6 +24,15 @@ class UntrustedDisplayTextTest {
     }
 
     @Test
+    fun `ZWJ is kept in emoji joined to a symbol and stripped after a digit`() {
+        val heartOnFire = "\u2764\uFE0F\u200D\uD83D\uDD25"
+        val doctor = "\uD83D\uDC69\uD83C\uDFFD\u200D\u2695\uFE0F"
+        assertEquals(heartOnFire, UntrustedDisplayText.sanitize(heartOnFire, 40))
+        assertEquals(doctor, UntrustedDisplayText.sanitize(doctor, 40))
+        assertEquals("12", UntrustedDisplayText.sanitize("1\u200D2", 40))
+    }
+
+    @Test
     fun `text longer than 40 graphemes ends with an ellipsis`() {
         val sanitized = checkNotNull(UntrustedDisplayText.sanitize("a".repeat(80), 40))
         assertTrue(sanitized.endsWith("…"))

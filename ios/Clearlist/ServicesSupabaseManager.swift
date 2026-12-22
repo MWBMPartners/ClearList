@@ -879,6 +879,7 @@ final class SupabaseManager: ObservableObject {
         PendingInvitePolicy.clearOnLeaving(scope: accountScope)
         try AppGroupService.deactivateAccountScope()
         Self.forgetOpenRequests(in: .standard)
+        HomeFeedStore.shared.forget()
         WidgetCenter.shared.reloadAllTimelines()
         ShoppingActivityService.shared.endAll()
         WatchConnectivityService.shared.sendListsToWatch()

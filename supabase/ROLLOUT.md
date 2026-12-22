@@ -62,6 +62,12 @@
 > import uses depends on what it is, not on whether it came first, behind a new inbox flag `lanes:task` (seeded off).
 > Apply it first, then deploy `inbox-worker`, then turn the flag on; see "Smart Inbox task-based lanes" below.
 >
+> **`20261223100000_projects` is NOT applied to any database.** ClearList V2 phase 2 (branch `v2/projects`, 22 December
+> 2026): a project is a list with layout `project`; its type, its budget and its links. See "Projects" below.
+>
+> **`20261224100000_ai_gateway_ledger` is NOT applied to any database.** ClearList V2 phase 3 (branch `v2/gateway`, 22 December
+> 2026): the AI ledger takes a second feature, `assistant`, off and with limits of 0. See "AI gateway ledger" below.
+>
 > **List groups were applied to production on 19 December 2026 at 03:25 UTC** (owner: "do all that you can"; PR #28 merged at `caab4695`).
 > - Migrations: `20261219100000_list_groups` and `20261219100100_item_rules_history`. They were pushed from a staged copy of `main` (the files are byte-identical) without the drop file, after the day's 03:22 UTC backup completed. The history now matches all 75 versions.
 > - Before the push:
@@ -305,8 +311,9 @@ The thirty-first, `20261217120000_membership_succession`, was applied on 17 Dece
 `20261219100000_list_groups` and `20261219100100_item_rules_history`, are not applied (see "List groups, item rules
 and the history"), nor are the fifty-fourth and fifty-fifth, `20261220100000_live_activities` and
 `20261220100100_join_codes` (see "Live Activities and join codes"), nor the fifty-sixth,
-`20261221100000_inbox_smart_lanes` (see "Smart Inbox task-based lanes").
-Step B, the one destructive file, waits for the legacy-table export. Forty-seven step A files sort after the drop
+`20261221100000_inbox_smart_lanes` (see "Smart Inbox task-based lanes"), the fifty-seventh,
+`20261223100000_projects` (see "Projects"), and the fifty-eighth, `20261224100000_ai_gateway_ledger` (see "AI gateway ledger").
+Step B, the one destructive file, waits for the legacy-table export. Forty-nine step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
 `20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`,
@@ -317,7 +324,7 @@ Step B, the one destructive file, waits for the legacy-table export. Forty-seven
 `20261218110300`, `20261218110400`, `20261218120000`, `20261218120100`,
 `20261218120200`, `20261218120300`, `20261218130100`, `20261218140000`, `20261218150000`,
 `20261218150100`, `20261218150200`, `20261218150300`, `20261218160000`, `20261219100000`,
-`20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
+`20261219100100`, `20261220100000`, `20261220100100`, `20261221100000`, `20261223100000`, `20261224100000`), so production applies them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
 file is missing from the step A list below (in version order), or if a file
@@ -345,8 +352,9 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 20 December 2026 every file but the last is live, so the
-# dry run lists only 20261221100000_inbox_smart_lanes (NOT applied; see "Smart Inbox task-based lanes").
+# Expected: these files in this order. Since 20 December 2026 every file but the last three is live, so the
+# dry run lists only 20261221100000_inbox_smart_lanes, 20261223100000_projects and 20261224100000_ai_gateway_ledger
+# (NOT applied; see "Smart Inbox task-based lanes", "Projects" and "AI gateway ledger").
 # Earlier: all but the last twenty-two were live (membership_succession
 # since 17 December 2026), so the dry run now lists only the list groups files
 # 20261219100000_list_groups and 20261219100100_item_rules_history (applied on 19 Dec 2026,
@@ -419,6 +427,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261220100000_live_activities
 #   20261220100100_join_codes
 #   20261221100000_inbox_smart_lanes
+#   20261223100000_projects
+#   20261224100000_ai_gateway_ledger
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2613,3 +2623,59 @@ it: drop `inbox_reserve_for_job(uuid, uuid, text)`, recreate the two-argument on
 `clearlist_inbox_resume_holds` from `20261218120000` and `clearlist_inbox_event_detail` from `20261218150100`, and
 redeploy the previous `inbox-worker`. Evidence: `supabase/tests/inbox-smart-lanes.test.mjs` (the rules, the SQL, the
 worker), and the updated surface lists in `inbox-fixture.mjs` and `inbox-redteam.test.mjs`.
+
+## Projects (`20261223100000_projects`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 2 (branch `v2/projects`;
+`docs/clearlist-v2/ARCHITECTURE.md` A5, `android/docs/API_CONTRACT.md` §14). It needs `20261219100000_list_groups` and
+`20261220100000_live_activities`, both live. Step A: non-destructive and re-runnable; no row changes.
+
+What applying it does:
+
+- Adds three nullable columns to `grocery_lists` (`project_type`, `project_budget_minor`, `project_budget_currency`) with
+  CHECKs. The table is scanned once for them under a short exclusive lock.
+- Creates `project_links`, closed to clients, and its three RPCs. Nothing joins the realtime publication.
+- Replaces `grocery_lists_release_trip_admins`: a list made a project, or back, keeps its admins.
+- Adds a last section, `project_links`, to `clearlist_account_export`, editing the function where it stands, so another
+  migration's section is kept. It stops with an error if the function no longer has the text it looks for.
+
+Pre-check: `select count(*) from grocery_lists where layout = 'project';` answers 0 (no released app writes it).
+
+Order: the migration first, then any app build that writes the `project_*` columns (`PGRST204` otherwise). No Edge
+function changes. Released apps call none of it and send none of the columns.
+
+After apply: `select to_regprocedure('public.clearlist_project_links(uuid)');` answers the function;
+`select has_table_privilege('authenticated', 'public.project_links', 'select');` answers false; anon calls to the three
+RPCs answer 401 `42501`.
+
+Rollback, before any app writes projects: drop the three RPCs, `project_links` and `project_links_touch()`, restore
+`grocery_lists_release_trip_admins` from `20261219100000` and `clearlist_account_export` from `20261220100000`, and leave
+the columns. Evidence: `supabase/tests/projects-links.test.mjs`, `projects-lifecycle.test.mjs` and the GDPR erasure and
+export tests.
+
+## AI gateway ledger (`20261224100000_ai_gateway_ledger`)
+
+**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 3 (branch `v2/gateway`;
+`docs/clearlist-v2/ARCHITECTURE.md` A7). It needs `20261218100100_inbox_queue_ledger` and
+`20261220100000_live_activities`, both live. Step A: it removes no row and no column.
+
+What applying it does:
+
+- `clearlist_ai_tasks.feature` may also be `assistant`; `clearlist_ai_spend` gets a `feature` column (`inbox` for every
+  existing row). Both tables are scanned once under a short exclusive lock.
+- Adds `clearlist_ai_feature_limits` (one row, `assistant`, every limit 0) and `clearlist_ai_consents`, both service role
+  only, and `clearlist_ai_set_consent(uuid, text, integer)`.
+- Replaces `clearlist_ai_usage`, `clearlist_ai_reserve` and `clearlist_ai_call_begin`. The inbox's path, numbers and
+  answers are the same (`supabase/tests/ai-ledger.test.mjs` compares them with and without the file).
+- Edits `clearlist_account_export` in place to add the section `ai_consents`. It stops if it doesn't find the `ai_spend`
+  section's line. **A later migration that writes that whole function out again must include the section.**
+
+It turns nothing on. No Edge function calls the new feature yet, and no function needs redeploying for it.
+
+Order with the code: either way round. The `inbox-worker` of the same branch works on both schemas.
+
+After apply: `select feature, monthly_tasks, daily_cap_pence from clearlist_ai_feature_limits;` answers `assistant, 0, 0`;
+`select count(*) from clearlist_ai_spend where feature <> 'inbox';` answers 0.
+
+Rollback, before the assistant is used: restore the three ledger functions from `20261218100100` and
+`clearlist_account_export` from the file before this one, and leave the tables and the column.

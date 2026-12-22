@@ -12,13 +12,14 @@ import SwiftUI
 
 // MARK: - Bottom tab bar
 
-/// The Lists and Analytics tabs for Ledger, Tint, Soft and Compact, with New
-/// list where the design puts it (on the Lists tab only).
+/// The app's tabs for Ledger, Tint, Soft and Compact, with New list where the
+/// design puts it (on the Lists tab only).
 struct StyleTabBar: View {
-    @Binding var selection: Int
+    @Binding var selection: ShellTab
+    /// V1's two unless the V2 shell passes its own.
+    var tabs: [ShellTab] = ShellTab.v1
     var onNewList: (() -> Void)?
 
-    private static let tabs: [(title: String, icon: String)] = [("Lists", "list.bullet"), ("Analytics", "chart.bar")]
     /// As wide as a phone at most, so a wide screen (Analytics on an iPad or an
     /// unfolded Duo, a phone on its side) doesn't stretch it edge to edge.
     private static let maxWidth: CGFloat = 480
@@ -62,10 +63,10 @@ struct StyleTabBar: View {
     private func ledger(_ theme: Theme) -> some View {
         HStack {
             HStack(spacing: 24) {
-                ForEach(0..<2, id: \.self) { index in
-                    let selected = selection == index
-                    tab(index) {
-                        Text(Self.tabs[index].title)
+                ForEach(tabs) { item in
+                    let selected = selection == item
+                    tab(item) {
+                        Text(item.title)
                             .font(.app(size: 15, weight: selected ? .medium : .regular))
                             .foregroundStyle(selected ? theme.text : theme.textSecondary)
                             .padding(.vertical, 12)
@@ -118,10 +119,10 @@ struct StyleTabBar: View {
                 }
             }
             HStack(spacing: 32) {
-                ForEach(0..<2, id: \.self) { index in
-                    let selected = selection == index
-                    tab(index) {
-                        Label(Self.tabs[index].title, systemImage: Self.tabs[index].icon)
+                ForEach(tabs) { item in
+                    let selected = selection == item
+                    tab(item) {
+                        Label(item.title, systemImage: item.icon)
                             .font(.app(size: 14, weight: selected ? .semibold : .medium))
                             .foregroundStyle(selected ? theme.text : theme.textSecondary)
                             .frame(height: 40)
@@ -137,10 +138,10 @@ struct StyleTabBar: View {
     private func soft(_ theme: Theme) -> some View {
         HStack(spacing: 12) {
             HStack(spacing: 0) {
-                ForEach(0..<2, id: \.self) { index in
-                    let selected = selection == index
-                    tab(index) {
-                        Text(Self.tabs[index].title)
+                ForEach(tabs) { item in
+                    let selected = selection == item
+                    tab(item) {
+                        Text(item.title)
                             .font(.app(size: 15, weight: selected ? .semibold : .regular))
                             .foregroundStyle(selected ? theme.onSelection : theme.textSecondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -169,10 +170,10 @@ struct StyleTabBar: View {
     /// A segmented track of icon-and-label tabs.
     private func compact(_ theme: Theme) -> some View {
         HStack(spacing: 0) {
-            ForEach(0..<2, id: \.self) { index in
-                let selected = selection == index
-                tab(index) {
-                    Label(Self.tabs[index].title, systemImage: Self.tabs[index].icon)
+            ForEach(tabs) { item in
+                let selected = selection == item
+                tab(item) {
+                    Label(item.title, systemImage: item.icon)
                         .font(.app(size: 14, weight: .semibold))
                         .foregroundStyle(selected ? theme.onSelection : theme.textTertiary)
                         .frame(maxWidth: .infinity)
@@ -193,19 +194,19 @@ struct StyleTabBar: View {
         .padding(.vertical, 6)
     }
 
-    private func tab(_ index: Int, @ViewBuilder label: () -> some View) -> some View {
+    private func tab(_ item: ShellTab, @ViewBuilder label: () -> some View) -> some View {
         Button {
-            guard selection != index else { return }
+            guard selection != item else { return }
             #if canImport(UIKit)
             HapticFeedback.impact(.light)
             #endif
-            selection = index
+            selection = item
         } label: {
             label().contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Self.tabs[index].title)
-        .accessibilityAddTraits(selection == index ? .isSelected : [])
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(selection == item ? .isSelected : [])
     }
 
     private func newListButton(_ action: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {

@@ -29,7 +29,11 @@ struct ContentView: View {
     private let producingLease = SupabaseManager.shared.accountLease
     private var accountScope: String { producingLease.scope }
     private var isCurrentAccount: Bool { producingLease == supabase.accountLease }
-    @State private var selectedTab = 0
+    @State private var selectedTab = ShellTab.lists
+    /// ClearList V2's tabs (docs/clearlist-v2/ARCHITECTURE.md A2); V1's two when off.
+    @AppStorage(V2Flags.shellKey) private var v2Stored = false
+    private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }
+    @State private var showInsights = false
 
     /// Written here, observed by HomeView to trigger list navigation from widgets.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
@@ -71,21 +75,33 @@ struct ContentView: View {
         // Native keeps the system tab bar; the other styles draw their own on
         // each tab's first screen (StyleTabBar, see styleTabBarVisibility).
         TabView(selection: $selectedTab) {
-            HomeView(selectedTab: $selectedTab)
-                .tabItem { Label("Lists",     systemImage: "list.bullet") }
-                .tag(0)
-            NavigationStack {
-                AnalyticsView()
-                    // Its rail's tab switch, where the bars stand down the side.
-                    .environment(\.styleRailTabs, StyleRailTabs(selection: $selectedTab))
-                    .styleTabBarVisibility()
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        if !Theme.current.usesSystemTabBar { StyleTabBar(selection: $selectedTab) }
-                    }
+            if isV2 {
+                DashboardView(selectedTab: $selectedTab, tabs: ShellTab.v2)
+                    .tabItem { tabLabel(.home) }
+                    .tag(ShellTab.home)
             }
-                .tabItem { Label("Analytics", systemImage: "chart.bar.fill") }
-                .tag(1)
+            HomeView(selectedTab: $selectedTab, tabs: ShellTab.shown(v2: isV2))
+                .tabItem { tabLabel(.lists) }
+                .tag(ShellTab.lists)
+            if isV2 {
+                GroupsHomeView(selectedTab: $selectedTab, tabs: ShellTab.v2)
+                    .tabItem { tabLabel(.groups) }
+                    .tag(ShellTab.groups)
+            } else {
+                NavigationStack {
+                    AnalyticsView()
+                        // Its rail's tab switch, where the bars stand down the side.
+                        .environment(\.styleRailTabs, StyleRailTabs(selection: $selectedTab))
+                        .styleTabBarVisibility()
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            if !Theme.current.usesSystemTabBar { StyleTabBar(selection: $selectedTab) }
+                        }
+                }
+                    .tabItem { tabLabel(.analytics) }
+                    .tag(ShellTab.analytics)
+            }
         }
+        .modifier(V2ShellModifier(isV2: isV2, selectedTab: $selectedTab, showInsights: $showInsights))
         .safeAreaInset(edge: .top, spacing: 0) {
             if storeIsTemporary { TemporaryStoreBanner() }
         }
@@ -112,7 +128,7 @@ struct ContentView: View {
             #if DEBUG
             StyleGallery.seedIfNeeded(in: modelContext)
             UITestTripSeed.seedIfRequested(in: modelContext)
-            if StyleGallery.screen == "analytics" { selectedTab = 1 }
+            if StyleGallery.screen == "analytics" { select(.analytics) }
             #endif
             activateAccountData(reportingFailure: true)
             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
@@ -245,7 +261,7 @@ struct ContentView: View {
         }
         .onChange(of: openListID, initial: true) {
             // Widgets, Siri, deep links, joins and notifications open lists on the Lists tab.
-            if !openListID.isEmpty { selectedTab = 0 }
+            if !openListID.isEmpty { selectedTab = .lists }
         }
         .onOpenURL { url in
             handleDeepLink(url)
@@ -290,6 +306,18 @@ struct ContentView: View {
         } message: { action in
             LinkConfirmationMessage(summary: action.summary)
         }
+    }
+
+    // MARK: - Tabs
+
+    private func tabLabel(_ tab: ShellTab) -> some View { Label(tab.title, systemImage: tab.systemBarIcon) }
+
+    /// Any request for a tab goes through here, so one for a tab this shell doesn't show still lands (V2 opens Insights
+    /// for Analytics).
+    private func select(_ tab: ShellTab) {
+        let landing = ShellRouting.landing(for: tab, current: selectedTab, v2: isV2)
+        selectedTab = landing.tab
+        if landing.opensInsights { showInsights = true }
     }
 
     // MARK: - First Launch
@@ -704,12 +732,12 @@ struct ContentView: View {
         case .shop(let list): openList(list, then: .shop)
         case .review(let list): openList(list, then: .review)
         case .scan:
-            selectedTab = 0
+            selectedTab = .lists
             openReceiptScanner = true
         case .inbox:
             // The inbox is a Smart Filing surface: with filing off the link lands on Home.
             guard InboxSmartFiling.isEnabled else { return }
-            selectedTab = 0
+            selectedTab = .lists
             UserDefaults.standard.set(true, forKey: InboxNotifyRoute.openKey)
         case .group(let id):
             let groups = Self.visibleGroups(in: (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? [], accountScope: accountScope)
@@ -885,6 +913,38 @@ struct ContentView: View {
         let category = AisleCategory(rawValue: ingredient.groceryCategory)
             ?? EmojiMatchingService.bestMatch(for: ingredient.normalizedName)?.category ?? .other
         return (emoji, category)
+    }
+}
+
+/// What V2's tabs need around them: the start screen, Insights, and the Lists tab brought forward for the requests its
+/// screen answers (a scan, the inbox, Settings), as it may not have been built yet when the app opened on Home.
+private struct V2ShellModifier: ViewModifier {
+    let isV2: Bool
+    @Binding var selectedTab: ShellTab
+    @Binding var showInsights: Bool
+
+    @AppStorage("clearlist.openListID") private var openListID = ""
+    @AppStorage("clearlist.openSettingsRequest") private var openSettingsRequest = false
+    @AppStorage(InboxNotifyRoute.openKey) private var openInboxRequest = false
+    @AppStorage(ListOpenAction.scannerKey) private var openReceiptScanner = false
+    @AppStorage(InboxIntentRequest.captureKey) private var captureRequest = ""
+    @State private var hasStarted = false
+
+    private var hasOpenRequest: Bool {
+        !openListID.isEmpty || openSettingsRequest || openInboxRequest || openReceiptScanner || !captureRequest.isEmpty
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard !hasStarted else { return }
+                hasStarted = true
+                if isV2 { selectedTab = ShellRouting.initial(v2: true, start: .stored(), hasOpenRequest: hasOpenRequest) }
+            }
+            .onChange(of: hasOpenRequest) { if isV2 && hasOpenRequest { selectedTab = .lists } }
+            // The switch was turned on or off: a tab that is gone gives way to one that is there.
+            .onChange(of: isV2) { selectedTab = ShellRouting.landing(for: selectedTab, current: .lists, v2: isV2).tab }
+            .sheet(isPresented: $showInsights) { InsightsSheet() }
     }
 }
 

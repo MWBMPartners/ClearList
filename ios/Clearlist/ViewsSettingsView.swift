@@ -19,6 +19,8 @@ struct SettingsView: View {
 
     // ── Appearance ────────────────────────────────────────────────────────
     @AppStorage("clearlist.colorScheme")      private var colorSchemeRaw   = "system"
+    @AppStorage(V2Flags.shellKey) private var v2Shell = false
+    @AppStorage(StartScreen.key) private var startScreen = StartScreen.lists.rawValue
     @AppStorage("clearlist.defaultAccentHex") private var defaultAccentHex = ""
     @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults)
     private var currencyCode = CurrencyFormat.currencyCode
@@ -129,6 +131,7 @@ struct SettingsView: View {
                     if supabase.isAuthenticated { ListAlertsSection() }
                     if supabase.isAuthenticated { PaymentLinksSection() }
                     if supabase.isAuthenticated { InboxSettingsSection() }
+                    if V2Flags.isOffered { v2Section }
                     appearanceSection
                     listsSection
                     shoppingSection
@@ -420,6 +423,26 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: – ClearList V2
+
+    /// The V2 switch and its start screen. Not in release builds until the owner approves it (`V2Flags.isOffered`).
+    private var v2Section: some View {
+        Section {
+            Toggle("New Home and Groups", isOn: $v2Shell)
+                .accessibilityIdentifier("v2-shell")
+            if v2Shell {
+                Picker("Open ClearList on", selection: $startScreen) {
+                    ForEach(StartScreen.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .accessibilityIdentifier("v2-start")
+            }
+        } header: {
+            Text("ClearList V2 Preview")
+        } footer: {
+            Text("Adds Home and Groups tabs. Analytics moves to Insights, in Settings and on grocery lists. Your lists don't change, and you can turn this off at any time.")
+        }
+    }
+
     // MARK: – Appearance
 
     private var appearanceSection: some View {
@@ -607,6 +630,15 @@ struct SettingsView: View {
 
     private var featuresSection: some View {
         Section("Features") {
+            if V2Flags.isShellOn(stored: v2Shell) {
+                NavigationLink {
+                    AnalyticsView(title: "Insights")
+                } label: {
+                    Label("Insights", systemImage: "chart.bar.fill")
+                }
+                .accessibilityIdentifier("settings-insights")
+            }
+
             NavigationLink {
                 LoyaltyCardsView()
             } label: {

@@ -183,10 +183,13 @@ struct HomeView: View {
     // MARK: Body
 
     /// The tab the style's own bottom bar switches (all styles but Native).
-    private let selectedTab: Binding<Int>
+    private let selectedTab: Binding<ShellTab>
+    /// The tabs that bar shows: V1's two, or V2's three.
+    private let tabs: [ShellTab]
 
-    init(selectedTab: Binding<Int> = .constant(0)) {
+    init(selectedTab: Binding<ShellTab> = .constant(.lists), tabs: [ShellTab] = ShellTab.v1) {
         self.selectedTab = selectedTab
+        self.tabs = tabs
     }
 
     /// Lists and the open list side by side: a regular-width scene (an unfolded
@@ -217,7 +220,7 @@ struct HomeView: View {
     /// The tab switch and New list for a rail (Compact keeps New list among
     /// its header buttons and at the foot of its lists).
     private func railTabs(hasLists: Bool) -> StyleRailTabs {
-        StyleRailTabs(selection: selectedTab,
+        StyleRailTabs(selection: selectedTab, tabs: tabs,
                       onNewList: hasLists && Theme.current.style != .compact ? { showNewListSheet = true } : nil)
     }
 
@@ -244,6 +247,7 @@ struct HomeView: View {
         // on a narrow screen too; closing one returns to Lists.
         .onChange(of: selectedList?.id) { _, id in
             compactColumn = id == nil ? .sidebar : .detail
+            if let id { HomeFeedStore.shared.recordOpen(id) }
         }
         // Back to Lists on a narrow screen closes the list, as it always has, so
         // widening afterwards shows no list rather than one the person left.
@@ -268,16 +272,7 @@ struct HomeView: View {
         if let list = selectedList {
             // A new identity per list, so opening another list over this one
             // (template start, widget) never inherits its state.
-            if list.isTripNode {
-                TripRootView(rootID: list.treeRootID)
-                    .id(list.treeRootID)
-            } else if list.isGroup {
-                GroupPage(group: list) { selectedList = $0 }
-                    .id(list.id)
-            } else {
-                ListDetailView(list: list)
-                    .id(list.id)
-            }
+            ListDestination(list: list) { selectedList = $0 }
         } else {
             ListsEmptyDetail(hasLists: hasAnyLists) { showNewListSheet = true }
                 .styleRail(tabs: tabsInDetailRail ? railTabs(hasLists: hasAnyLists) : nil) { EmptyView() }
@@ -619,7 +614,7 @@ struct HomeView: View {
                 .background(theme.canvas)
             }
         } else if !tabsInDetailRail {
-            StyleTabBar(selection: selectedTab,
+            StyleTabBar(selection: selectedTab, tabs: tabs,
                         onNewList: hasLists && theme.style != .compact ? { showNewListSheet = true } : nil)
         }
     }
@@ -1895,10 +1890,12 @@ private struct HomeRowChrome: ViewModifier {
 
 /// Compact's field at the top of Lists: type an item and it goes on the chosen
 /// list (the primary grocery list unless another is picked).
-private struct CompactQuickAdd: View {
+/// V2's Home shows it in every style.
+struct CompactQuickAdd: View {
     let lists: [ClearList]
     @Binding var targetID: UUID?
     let fallback: ClearList?
+    var prompt: LocalizedStringKey = "Quick add…"
     /// Adds `name` to the list; false when nothing was added (the text stays).
     let onAdd: (String, ClearList) -> Bool
 
@@ -1916,7 +1913,7 @@ private struct CompactQuickAdd: View {
                 .appFont(size: 15, weight: .bold)
                 .foregroundStyle(theme.accent)
                 .accessibilityHidden(true)
-            TextField("Quick add…", text: $text)
+            TextField(prompt, text: $text)
                 .appFont(size: 15)
                 .focused($focused)
                 .submitLabel(.done)
