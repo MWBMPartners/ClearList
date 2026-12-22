@@ -42,7 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
- * Ask ClearList in Native and Soft, light, dark, at twice the text size and right to left
+ * Ask ClearList in all five styles, light, dark, at twice the text size and right to left
  * (src/test/screenshots/ask/<screen>-<style>-<mode>.png). Made-up words.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -148,11 +148,60 @@ class AskScreenshotTest(
         }
     }
 
+    /** A change to an item names its list, and a booking's move says what the trip's others will see. */
+    @Test
+    fun booking() {
+        val tick =
+            AskProposal(
+                Json.parseToJsonElement(
+                    """{"action":"item.mark","target":{"type":"item","id":"i","revision":"d","shared":true},""" +
+                        """"params":{"state":"done"},"needsApproval":true}""",
+                ).jsonObject,
+            )
+        val words = AskProposalText.make(tick) { AskProposalText.Subject("Plum jam", list = "Groceries") }
+        val goes =
+            listOf(AskWord.BOOKING_REFERENCE, AskWord.BOOKING_NOTE, AskWord.BOOKING_PRICE, AskWord.BOOKING_TIMES, AskWord.BOOKING_PLACE)
+                .map { AskText(it) }
+        shoot("booking") {
+            Column(Modifier.padding(16.dp)) {
+                AskCommandCardView(
+                    AskCommandCard(
+                        AskText.of(AskWord.BOOKING_TITLE, "Lisbon"),
+                        rows =
+                            listOf(
+                                AskCommandCard.Row(AskText.of(AskWord.BOOKING_NOW_ON, "Hotel Alfama", "To Do")),
+                                AskCommandCard.Row(AskText.of(AskWord.BOOKING_OTHERS_SEE_WITH, "Lisbon", goes)),
+                            ),
+                        buttons =
+                            listOf(
+                                AskCommandCard.Button(
+                                    AskText(AskWord.BOOKING_MOVE),
+                                    AskCommandCard.Press.MoveBooking(UUID(0, 2).toString(), UUID(0, 3).toString()),
+                                    prominent = true,
+                                ),
+                            ),
+                        undo = null,
+                    ),
+                ) {}
+            }
+            AskSheetContent(
+                "Tick off the plum jam",
+                AskSessionState(
+                    AskStage.Answered(
+                        AskReply.Proposals(AskResult("r", "action_proposals", ""), emptyList()),
+                        listOf(AskCardState(AskProposalCard(0, tick, "token", AskProposalState.Ready), words, UUID(0, 1), false)),
+                    ),
+                ),
+                AskSheetActions(),
+            )
+        }
+    }
+
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} {1}")
         fun variants(): List<Array<Any>> =
-            listOf(ClearlistStyle.NATIVE, ClearlistStyle.SOFT).flatMap { style ->
+            ClearlistStyle.entries.flatMap { style ->
                 listOf("light", "dark", "large", "rtl").map { arrayOf(style, it) }
             }
     }
