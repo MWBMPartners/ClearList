@@ -3568,6 +3568,14 @@ Sorted keys, no spaces, empty lists left out. Codec: iOS and Android `StayDraft`
  "dayMinutes":480,"id":"<uuid>","legs":[{"from":"<id>","minutes":25,"to":"<id>"}],"stays":[{"base":"b1","from":"2027-05-01","nights":3}],"v":1}
 ```
 
+Added before any release, so still version 1; all optional, keys in the same sorted order:
+
+- on an activity: `opens`, `closes` ("HH:MM", the same every day);
+- on a base: `checkIn`, `checkOut` ("HH:MM"), `minNights` (1 to 30);
+- on the draft: `mode` (`walk`, `drive` or `transit`), `longest` (1 to 1440 minutes, the longest comfortable walk or journey).
+
+A typed leg holds both ways unless the other way was typed too. Anything not typed is reported as not checked, never assumed.
+
 - `lat6` and `lng6` are millionths of a degree. `price` is what the person typed for a night, in minor units. `legs` are travel times the person typed: **never store an estimate, and show a missing one as unknown.**
 - A higher `v`: show nothing of it and don't write. Anything else that can't be read may be replaced.
 - Everyone on a shared trip can read it. The last editor's wins whole.
