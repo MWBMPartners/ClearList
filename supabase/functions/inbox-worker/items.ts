@@ -43,6 +43,10 @@ export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore): 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const NOTE = { ...matchRecord({ outcome: "none", matches: [], excluded: [], conflicts: [] }), field_flags: [], show_both: true, possible_amendment: false, review_only_fields: [], suggestion_only: false };
 
+/** Whether a proposal can carry `held` as what a part replaces. On a shared item anybody who can edit it may have written it. */
+const usable = (item: string) => (part: string, held: { id: string }) =>
+  validateActionPayload("item.set_details", { new_ids: {}, target: { item, checked: true }, parts: [{ part, new: { id: held.id }, old: held }] }).ok;
+
 /** The proposals for what was understood, or for a capture nobody could name (`u` null, or no subjects): always for review. A
  *  rerun gives the same ids. Empty when a payload doesn't pass the contract. */
 export function itemActions(u: Understanding | null, g: General, loaded: Loaded, reasons: string[], newUuid: () => string): ActionRow[] {
@@ -54,7 +58,7 @@ export function itemActions(u: Understanding | null, g: General, loaded: Loaded,
       const facts: ItemFacts = u?.subjects[i]?.facts ?? { v: 1 }, checked = g.item.state === "ok";
       // Ids of new entries start with the capture's, so two captures for one item never give the same one.
       kind = "item.set_details";
-      payload = { new_ids: {}, target: { item: g.item.id, checked }, parts: detailParts(facts, checked ? g.item.facts : undefined, `${importId.slice(0, 8)}-${i}`) };
+      payload = { new_ids: {}, target: { item: g.item.id, checked }, parts: detailParts(facts, checked ? g.item.facts : undefined, `${importId.slice(0, 8)}-${i}`, usable(g.item.id)) };
     } else {
       const prior = loaded.actions.find((a) => a.ordinal === i && a.kind === "item.save")?.payload.new_ids;
       const id = isObject(prior) && typeof prior.item === "string" ? prior.item : newUuid();

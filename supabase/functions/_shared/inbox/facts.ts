@@ -41,21 +41,24 @@ const detailKey = (part: (typeof LISTS)[number], e: Entry): string | null => {
   if (part === "links") return String(e.url);
   return e.role === "unknown" ? null : String(e.role);
 };
-/** The value itself: neither how it is known nor how it was said. */
+/** The value itself: neither how it is known nor how it was said, and whatever order its keys come in (the database keeps its own). */
 const valueOf = ({ id: _id, basis: _basis, said: _said, from: _from, label: _label, ...value }: Entry) =>
-  JSON.stringify(Object.entries(value).map(([k, v]) => [k, typeof v === "string" ? norm(v) : v]).sort(([a], [b]) => (a as string) < (b as string) ? -1 : 1));
+  JSON.stringify(value, (_key, v) => typeof v === "string" ? norm(v)
+    : v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
 
 /**
  * What `found` would add to an item. `held`: the item's details as the server sees them (null for none), or undefined when
  * it can't see the item: every part is then offered with no `old`, and the device matches them. What the item already says
- * the same way is left out. An entry that replaces another keeps its id; a new one's id starts with `prefix`, so it can't
+ * the same way is left out. `usable`: whether an entry it holds can be carried as an `old`; others are left alone, as is a
+ * second one with the same id. An entry that replaces another keeps its id; a new one's id starts with `prefix`, so it can't
  * meet one the item has.
  */
-export function detailParts(found: ItemFacts, held: Record<string, unknown> | null | undefined, prefix: string): DetailPart[] {
+export function detailParts(found: ItemFacts, held: Record<string, unknown> | null | undefined, prefix: string,
+  usable: (part: (typeof LISTS)[number], held: { id: string }) => boolean = () => true): DetailPart[] {
   const parts: DetailPart[] = [];
   const seen = held !== undefined, has = held ?? {};
   for (const part of LISTS) {
-    const theirs = Array.isArray(has[part]) ? (has[part] as unknown[]).filter(isEntry) : [];
+    const theirs = Array.isArray(has[part]) ? (has[part] as unknown[]).filter(isEntry).filter((e, i, all) => all.findIndex((o) => o.id === e.id) === i && usable(part, e)) : [];
     const used = new Set<Entry>();
     for (const entry of found[part] ?? []) {
       const e = entry as unknown as Entry, key = detailKey(part, e);
