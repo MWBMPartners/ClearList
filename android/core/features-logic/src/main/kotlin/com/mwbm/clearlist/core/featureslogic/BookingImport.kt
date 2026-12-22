@@ -1174,8 +1174,8 @@ public object TripStay {
     /** 15:00 and 11:00: the usual check-in and check-out, shown on the plans and two taps to change. */
     public const val CHECK_IN_MINUTE: Int = 15 * 60
     public const val CHECK_OUT_MINUTE: Int = 11 * 60
-    private const val CHECK_IN_PREFIX = "Check in: "
-    private const val CHECK_OUT_PREFIX = "Check out: "
+    private const val CHECK_IN_PREFIX = StayPlanNames.CHECK_IN
+    private const val CHECK_OUT_PREFIX = StayPlanNames.CHECK_OUT
 
     public fun checkInName(hotel: String): String = CHECK_IN_PREFIX + hotel
 

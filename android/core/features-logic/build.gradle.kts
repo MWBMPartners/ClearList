@@ -31,7 +31,7 @@ tasks.withType<Test>().configureEach {
 }
 
 // StayVectorsTest, BookingShapeVectorsTest and DestinationVectorsTest read the iOS tree's vectors: an edit there reruns them.
-listOf("StayVectors", "BookingShapeVectors", "DestinationVectors").forEach { name ->
+listOf("StayVectors", "StayDraftVectors", "BookingShapeVectors", "DestinationVectors").forEach { name ->
     val vectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/$name.json")
     tasks.withType<Test>().configureEach {
         inputs.file(vectors).withPropertyName(name).withPathSensitivity(PathSensitivity.RELATIVE)
@@ -58,12 +58,13 @@ tasks.withType<Test>().configureEach {
     inputs.files(recipeDocumentVectors).withPropertyName("recipeDocumentVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
-// TripToolsVectorsTest runs iOS's trip copy, trip hub and booking change vectors: an edit there reruns it.
+// TripToolsVectorsTest runs iOS's trip copy, trip hub, booking change and booking plan vectors: an edit there reruns it.
 val tripToolsVectors =
     rootProject.layout.projectDirectory.files(
         "../ios/ClearlistTests/TripCopyVectors.json",
         "../ios/ClearlistTests/TripHubVectors.json",
         "../ios/ClearlistTests/BookingChangeVectors.json",
+        "../ios/ClearlistTests/BookingPlanVectors.json",
     )
 tasks.withType<Test>().configureEach {
     inputs.files(tripToolsVectors).withPropertyName("tripToolsVectors").withPathSensitivity(PathSensitivity.RELATIVE)

@@ -17,8 +17,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * ios/ClearlistTests/TripCopyVectors.json, TripHubVectors.json and BookingChangeVectors.json through [TripCopy],
- * [TripHub] and [BookingChange]. A test of the build: the iOS tree is not on a device.
+ * ios/ClearlistTests/TripCopyVectors.json, TripHubVectors.json, BookingChangeVectors.json and BookingPlanVectors.json
+ * through [TripCopy], [TripHub], [BookingChange] and [BookingPlan]. A test of the build: the iOS tree is not on a device.
  */
 class TripToolsVectorsTest {
     private fun check(
@@ -39,7 +39,10 @@ class TripToolsVectorsTest {
     fun `every trip copy vector`() =
         check("TripCopyVectors.json", 18) { input ->
             var next = 0
-            encode(TripCopy.plan(copyInput(input)) { "new${++next}" })
+            val trip = copyInput(input)
+            val result = TripCopy.plan(trip) { "new${++next}" }
+            val names = TripCopy.namesWithReferences(trip, result).map { json("id" to it.id, "sourceID" to it.sourceID, "name" to it.name) }
+            JsonObject(encode(result) + json("namesWithReferences" to names))
         }
 
     @Test
@@ -47,6 +50,31 @@ class TripToolsVectorsTest {
 
     @Test
     fun `every booking change vector`() = check("BookingChangeVectors.json", 27) { encode(BookingChange.compare(changeInput(it))) }
+
+    @Test
+    fun `every booking plan vector`() =
+        check("BookingPlanVectors.json", 25) { case ->
+            val input = planInput(case.obj("compare")!!)
+            val comparison = BookingPlan.compare(input)
+            val accept = case["accept"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+            val later = case.obj("edited")?.let { input.copy(plan = bookedPlan(it)) } ?: input
+            json(
+                "compare" to json("result" to encode(comparison.result), "unplacedNumber" to comparison.unplacedNumber),
+                "edit" to encode(BookingPlan.accept(comparison.result.changes.filter { it.field in accept }, later)),
+                "stored" to StoredCancelBy.parse(case.text("stored"))?.text,
+            )
+        }
+
+    @Test
+    fun `what a confirmation said is read back as it was written`() {
+        val said =
+            VectorCases.read("BookingPlanVectors.json").mapNotNull { case ->
+                case.obj("input")!!.obj("compare")!!.obj("said")?.let { BookingSaid(facts(it), 1_800_000_000) }
+            }
+        assertTrue(said.isNotEmpty())
+        said.forEach { assertEquals(it, BookingSaid.parse(it.text)) }
+        listOf(null, "", "{}", "[1]", "{\"facts\":1}").forEach { assertEquals(null, BookingSaid.parse(it)) }
+    }
 
     private fun JsonObject.int(key: String) = this[key]?.jsonPrimitive?.intOrNull
 
@@ -312,5 +340,59 @@ class TripToolsVectorsTest {
             "reasons" to r.reasons,
             "changes" to r.changes.map { json("field" to it.field, "old" to it.old, "new" to it.new, "byHand" to it.byHand) },
             "ask" to r.ask,
+        )
+
+    // Booking plan.
+
+    private fun bookedPlan(o: JsonObject) =
+        BookedPlan(
+            name = o.text("name")!!,
+            day = o.text("day"),
+            start = o.long("start"),
+            end = o.long("end"),
+            endDay = o.text("endDay"),
+            endIsOwnPlan = o.flag("endIsOwnPlan") ?: false,
+            hasNotes = o.flag("hasNotes") ?: false,
+            place = o.text("place"),
+            bookingRef = o.text("bookingRef"),
+            costMinor = o.long("costMinor"),
+            currency = o.text("currency"),
+            cancelBy = o.text("cancelBy"),
+        )
+
+    private fun planInput(o: JsonObject) =
+        BookingPlanInput(
+            plan = bookedPlan(o.obj("plan")!!),
+            zone = o.text("zone")!!,
+            captured = facts(o.obj("captured")!!),
+            said = o.obj("said")?.let(::facts),
+            saidAt = o.long("saidAt"),
+            capturedAt = o.long("capturedAt"),
+            cancelled = o.flag("cancelled") ?: false,
+            cancels = o.flag("cancels") ?: false,
+            zoneAssumed = o.flag("zoneAssumed") ?: false,
+        )
+
+    private fun encode(e: BookingEdit) =
+        json(
+            "plan" to
+                json(
+                    "name" to e.plan.name,
+                    "day" to e.plan.day,
+                    "start" to e.plan.start,
+                    "end" to e.plan.end,
+                    "endDay" to e.plan.endDay,
+                    "endIsOwnPlan" to e.plan.endIsOwnPlan,
+                    "hasNotes" to e.plan.hasNotes,
+                    "place" to e.plan.place,
+                    "bookingRef" to e.plan.bookingRef,
+                    "costMinor" to e.plan.costMinor,
+                    "currency" to e.plan.currency,
+                    "cancelBy" to e.plan.cancelBy,
+                ),
+            "applied" to e.applied,
+            "already" to e.already,
+            "kept" to e.kept,
+            "cleared" to e.cleared,
         )
 }

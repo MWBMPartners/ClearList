@@ -5,7 +5,9 @@ import com.mwbm.clearlist.core.featureslogic.VectorCases.obj
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
 import com.mwbm.clearlist.core.featureslogic.VectorCases.text
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -16,7 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** ios/ClearlistTests/StayVectors.json through [StayPlanner]. A test of the build: the iOS tree is not on a device. */
+/** ios/ClearlistTests/StayVectors.json and StayDraftVectors.json through [StayPlanner] and [StayDraft]. A test of the build: the iOS tree is not on a device. */
 class StayVectorsTest {
     @Test
     fun `every stay vector`() {
@@ -29,6 +31,126 @@ class StayVectorsTest {
             }
         assertEquals(emptyList(), differences)
     }
+
+    @Test
+    fun `every stay draft vector`() {
+        val cases = VectorCases.read("StayDraftVectors.json")
+        assertTrue(cases.size >= 30)
+        val differences =
+            cases.flatMap { VectorCases.differences(it.getValue("expected"), draftAnswer(it.obj("input")!!), it.text("name")!!) }
+        assertEquals(emptyList(), differences)
+    }
+
+    private fun draftAnswer(o: JsonObject): JsonObject {
+        val read =
+            when (val reading = StayDraft.read(o.text("text"))) {
+                StayDraft.Reading.None -> return json("reading" to "none")
+                StayDraft.Reading.Newer -> return json("reading" to "newer")
+                StayDraft.Reading.Damaged -> return json("reading" to "damaged")
+                is StayDraft.Reading.Draft -> reading.draft
+            }
+        val trip = o.obj("trip")?.let(::trip) ?: return json("reading" to "draft", "text" to read.text)
+        val setup = read.setup(trip, o.objects("estimates").map(::leg))
+        val choice = o["choose"]?.jsonPrimitive?.intOrNull
+        val option = StayPlanner.plan(setup.input).options?.firstOrNull { it.stays == choice }?.plan
+        val draft = option?.let { read.choosing(it, trip) } ?: read
+        val days = o.obj("days")?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
+        return json(
+            "reading" to "draft",
+            "text" to draft.text,
+            "booked" to
+                StayDraft.booked(trip).map {
+                    json(
+                        "id" to it.id,
+                        "hotel" to it.hotel,
+                        "checkIn" to it.checkIn,
+                        "checkOut" to it.checkOut,
+                        "lat" to it.lat,
+                        "lng" to it.lng,
+                    )
+                },
+            "setup" to
+                json(
+                    "input" to encode(setup.input),
+                    "assumedMinutes" to setup.assumedMinutes,
+                    "gone" to setup.gone,
+                    "unplaced" to setup.unplaced,
+                ),
+            "acceptance" to encode(draft.accept(trip, days)),
+        )
+    }
+
+    private fun trip(o: JsonObject) =
+        StayTrip(
+            days = o.getValue("days").jsonArray.map { it.jsonPrimitive.content },
+            nodes =
+                o.objects("nodes").map { node ->
+                    StayTripNode(
+                        node.text("id")!!,
+                        node.getValue("days").jsonArray.map { it.jsonPrimitive.content },
+                        node["hasStops"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    )
+                },
+            plans =
+                o.objects("plans").map {
+                    StayTripPlan(
+                        id = it.text("id")!!,
+                        node = it.text("node")!!,
+                        name = it.text("name")!!,
+                        day = it.text("day"),
+                        minutes = it["minutes"]?.jsonPrimitive?.intOrNull,
+                        lat = it["lat"]?.jsonPrimitive?.doubleOrNull,
+                        lng = it["lng"]?.jsonPrimitive?.doubleOrNull,
+                        cancelled = it["cancelled"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    )
+                },
+        )
+
+    private fun encode(i: StayInput) =
+        json(
+            "days" to i.days,
+            "places" to
+                i.places.map {
+                    json(
+                        "id" to it.id,
+                        "lat" to it.lat,
+                        "lng" to it.lng,
+                        "visitMinutes" to it.visitMinutes,
+                        "priority" to it.priority,
+                        "fixedDay" to it.fixedDay,
+                    )
+                },
+            "bases" to i.bases.map { json("id" to it.id, "lat" to it.lat, "lng" to it.lng, "price" to it.price?.let(::encode)) },
+            "travel" to i.travel.map { json("from" to it.from, "to" to it.to, "minutes" to it.minutes, "kind" to it.kind) },
+            "bookings" to
+                i.bookings.map {
+                    json("id" to it.id, "lat" to it.lat, "lng" to it.lng, "checkIn" to it.checkIn, "checkOut" to it.checkOut)
+                },
+            "dayVisitMinutes" to i.dayVisitMinutes,
+        )
+
+    private fun encode(p: StayPrice) = json("minor" to p.minor, "currency" to p.currency)
+
+    private fun encode(a: StayAcceptance) =
+        json(
+            "status" to a.status,
+            "refusal" to a.refusal,
+            "stays" to
+                a.stays.map {
+                    json(
+                        "checkInID" to it.checkInID,
+                        "checkOutID" to it.checkOutID,
+                        "base" to it.base,
+                        "node" to it.node,
+                        "checkIn" to it.checkIn,
+                        "checkOut" to it.checkOut,
+                    )
+                },
+            "days" to a.days.map { json("item" to it.item, "day" to it.day) },
+            "leftAlone" to a.leftAlone,
+        )
+
+    private fun leg(o: JsonObject) = StayLeg(o.text("from")!!, o.text("to")!!, o["minutes"]?.jsonPrimitive?.intOrNull, o.text("kind")!!)
 
     private fun JsonObject.number(key: String) = getValue(key).jsonPrimitive
 
@@ -52,10 +174,7 @@ class StayVectorsTest {
                 o.objects("bases").map {
                     StayBase(it.text("id")!!, it.number("lat").double, it.number("lng").double, price(it.obj("price")))
                 },
-            travel =
-                o.objects("travel").map {
-                    StayLeg(it.text("from")!!, it.text("to")!!, it["minutes"]?.jsonPrimitive?.intOrNull, it.text("kind")!!)
-                },
+            travel = o.objects("travel").map(::leg),
             bookings =
                 o.objects("bookings").map {
                     StayBooking(
