@@ -317,6 +317,41 @@ final class TreeDevice {
 
     deinit { TreeDevice.removeDefaults(scope: scope) }
 
+    /// Security review 2, F1: a backed-up list's server rows keep quoted words. Moved into a shared trip, its items are cut
+    /// before its row moves, and while they don't land nothing moves, a patch of the list included.
+    @Test func aBackedUpListMovedIntoASharedTripHasItsItemsCutBeforeItsRowMoves() async throws {
+        let root = device.trip()
+        let madrid = device.stop("Madrid", under: root)
+        let hotel = device.plan("Hotel", in: madrid)
+        hotel.factsJSON = #"{"v":1,"fields":[{"id":"f1","label":"Code","kind":"text","text":"4","said":"made-up door code"}]}"#
+        device.server.put(root.id, name: "Italy", parent: nil, root: nil)
+        device.server.put(madrid.id, name: "Madrid", parent: nil, root: nil)
+        try await device.start()
+        var itemsFail = true
+        device.server.intercept = { request in
+            guard itemsFail, request.httpMethod == "POST", request.url?.path == "/rest/v1/list_items" else { return nil }
+            return (Data(), HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!)
+        }
+        UniversalColumns.seen()   // the server has the details column
+        device.engine.treeListAdded(madrid)
+        await device.engine.settle()
+        madrid.name = "Madrid weekend"
+        try device.context.save()
+        try await Task.sleep(for: .milliseconds(600))
+        await device.engine.settle()
+        #expect(device.server.count("POST /rest/v1/grocery_lists") == 0)
+        #expect(device.server.count("PATCH /rest/v1/grocery_lists") == 0)
+
+        itemsFail = false
+        device.server.clearLog()
+        await device.engine.reconcileUnit(root.id)
+        await device.engine.settle()
+        let order = device.server.writes.map(\.path).filter { $0 == "/rest/v1/list_items" || $0 == "/rest/v1/grocery_lists" }
+        #expect(Array(order.prefix(2)) == ["/rest/v1/list_items", "/rest/v1/grocery_lists"])
+        let sent = device.server.writes.filter { $0.path == "/rest/v1/list_items" }.map { "\($0.body)" }.joined()
+        #expect(!sent.isEmpty && !sent.contains("made-up door code"))
+    }
+
     // MARK: S1: the pull's generation (`since: started`)
 
     /// The upload's reply confirms a stop after a tree pull's fetch began; the pull's older snapshot lacks it.
