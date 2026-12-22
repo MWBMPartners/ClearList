@@ -9,11 +9,16 @@ import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.LocalProjectLink
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.ProjectRole
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.model.RecurringInterval
 import com.mwbm.clearlist.core.model.ShareRole
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -92,13 +97,20 @@ public data class ClearListEntity(
     val rulesFollowGroup: Boolean = true,
     val rulesRev: Int = 0,
     /**
-     * The trip hub (iOS `travellers`, `stayDraftJSON`, `projectBudgetMinor`, `projectBudgetCurrency`; ClearList V2 A11);
-     * version 12 (`ClearlistMigrations.MIGRATION_11_12`). Null for every existing list.
+     * A project's type, budget and on-device links (iOS `projectType`, `projectBudgetMinor`, `projectBudgetCurrency`,
+     * `projectLinksData`; ClearList V2 A5); version 11 (`ClearlistMigrations.MIGRATION_10_11`). Null for every other list.
+     */
+    val projectType: String? = null,
+    val projectBudgetMinor: Long? = null,
+    val projectBudgetCurrency: String? = null,
+    /** [LocalProjectLink]s as JSON (ids only, no names); read and written with [ProjectLinkCodec]. */
+    val projectLinks: String? = null,
+    /**
+     * The trip hub (iOS `travellers`, `stayDraftJSON`; ClearList V2 A11); version 13 (`ClearlistMigrations.MIGRATION_12_13`).
+     * A trip's budget is the two columns above. Null for every other list.
      */
     val travellers: Int? = null,
     val stayDraftJSON: String? = null,
-    val projectBudgetMinor: Long? = null,
-    val projectBudgetCurrency: String? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     val isSharedRemotely: Boolean = false,
@@ -125,6 +137,42 @@ public data class ClearListEntity(
     public companion object {
         /** The scope of a personal list: no account, so never a user id or "guest". */
         public const val PERSONAL_SCOPE: String = ""
+    }
+}
+
+/** The `projectLinks` column: iOS's `[LocalProjectLink]` JSON. What can't be read is left out, never a crash. */
+public object ProjectLinkCodec {
+    public fun encode(links: List<LocalProjectLink>): String? {
+        if (links.isEmpty()) return null
+        return JsonArray(
+            links.map { link ->
+                buildJsonObject {
+                    put("id", link.id.toString())
+                    put("role", link.role.raw)
+                    put("kind", link.kind.raw)
+                    put("target", link.target.toString())
+                }
+            },
+        ).toString()
+    }
+
+    public fun decode(stored: String?): List<LocalProjectLink> {
+        if (stored == null) return emptyList()
+        val rows = runCatching { Json.parseToJsonElement(stored) }.getOrNull() as? JsonArray ?: return emptyList()
+        return rows.mapNotNull { row ->
+            val fields = row as? JsonObject ?: return@mapNotNull null
+
+            fun text(key: String) = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+            fun id(key: String) = text(key)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            val kind = LocalProjectLink.Kind.entries.firstOrNull { it.raw == text("kind") } ?: return@mapNotNull null
+            LocalProjectLink(
+                id("id") ?: return@mapNotNull null,
+                ProjectRole.fromWire(text("role")),
+                kind,
+                id("target") ?: return@mapNotNull null,
+            )
+        }
     }
 }
 
@@ -189,7 +237,7 @@ public data class ListItemEntity(
     /** V2's meals (iOS `ListItem.mealJSON`, `mealShoppingJSON`); version 11 (`ClearlistMigrations.MIGRATION_10_11`). */
     val mealJSON: String? = null,
     val mealShoppingJSON: String? = null,
-    /** A booking's cancel-by date and what its confirmation said (iOS the same names); version 12. */
+    /** A booking's cancel-by date and what its confirmation said (iOS the same names); version 13. */
     val cancelByText: String? = null,
     val bookingSaidJSON: String? = null,
     /**
@@ -276,10 +324,12 @@ public fun ClearListEntity.toDomain(): ClearList =
         rules = ListRules(ruleMembersAdd, ruleMembersTick, ruleTickApproval, ruleMembersClear, ruleMembersDeleteOwn),
         rulesFollowGroup = rulesFollowGroup,
         rulesRev = rulesRev,
-        travellers = travellers,
-        stayDraftJson = stayDraftJSON,
+        projectType = projectType,
         projectBudgetMinor = projectBudgetMinor,
         projectBudgetCurrency = projectBudgetCurrency,
+        projectLinks = ProjectLinkCodec.decode(projectLinks),
+        travellers = travellers,
+        stayDraftJson = stayDraftJSON,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -345,10 +395,12 @@ public fun ClearList.toEntity(): ClearListEntity =
         ruleMembersDeleteOwn = rules.membersDeleteOwn,
         rulesFollowGroup = rulesFollowGroup,
         rulesRev = rulesRev,
-        travellers = travellers,
-        stayDraftJSON = stayDraftJson,
+        projectType = projectType,
         projectBudgetMinor = projectBudgetMinor,
         projectBudgetCurrency = projectBudgetCurrency,
+        projectLinks = ProjectLinkCodec.encode(projectLinks),
+        travellers = travellers,
+        stayDraftJSON = stayDraftJson,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,

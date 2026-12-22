@@ -57,6 +57,8 @@ public class RoomListStore(
             rows.groupBy({ it.listKey }, { it.toDomain() })
         }
 
+    override fun recipes(scope: String): Flow<List<Recipe>> = recipeDao.observeAll(scope).map { rows -> rows.map { it.toDomain() } }
+
     override fun observeTree(
         rootId: UUID,
         scope: String,

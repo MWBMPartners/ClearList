@@ -15,7 +15,7 @@ const block = name => {
 };
 const TRIP_HUB = "20261228100000";
 // Recipes and meals, and cooking, need the projects file.
-const MEALS = ["20261226100000", "20261226110000"];
+const MEALS = "20261226100000", COOKING = "20261226110000";
 const COLUMNS = "('project_type','project_budget_minor','project_budget_currency')";
 /** Every function with its text and grants, table, column, constraint, index, trigger and policy in public; [without] the columns an undo leaves. */
 const shape = async (db, without = false) => (await db.query(`
@@ -38,7 +38,7 @@ const refuses = (f, name, message) => assert.rejects(f.db.exec(block(name)), mes
 
 /** The world before both files, taken through steps 1 and 2. */
 async function applied() {
-  const f = await projectsFixture({ skip: [PROJECTS, AI_GATEWAY_VERSION, ...MEALS] });
+  const f = await projectsFixture({ skip: [PROJECTS, AI_GATEWAY_VERSION, MEALS, COOKING] });
   await f.db.exec("UPDATE grocery_lists SET layout = NULL WHERE layout = 'project'");
   const before = await shape(f.db);
   await f.db.exec(block("save: projects"));
@@ -124,6 +124,18 @@ test("the trip hub's undo gives the scrub back, alone or with the others applied
     await apply(f, TRIP_HUB);
     assert.deepEqual(await shape(f.db), applied);
   } finally { await f.db.close(); }
+});
+
+test("neither undo runs while recipes or cooking are applied, so nobody's export loses them", async () => {
+  for (const version of [MEALS, COOKING]) {
+    const { f } = await applied();
+    try {
+      await apply(f, version);
+      const after = await shape(f.db);
+      for (const name of ["undo: gateway", "undo: projects"]) await refuses(f, name, /Undo recipes and cooking first/);
+      assert.deepEqual(await shape(f.db), after);
+    } finally { await f.db.close(); }
+  }
 });
 
 test("the saved functions are closed to the apps", async () => {

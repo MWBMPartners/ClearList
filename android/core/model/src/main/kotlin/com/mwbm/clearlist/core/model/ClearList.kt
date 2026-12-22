@@ -53,17 +53,21 @@ public data class ClearList(
     val rulesFollowGroup: Boolean = true,
     /** Counts every change to the rules. */
     val rulesRev: Int = 0,
+    /** [ProjectType] raw value. Set on anything that is or was a project. */
+    val projectType: String? = null,
+    /** The budget of a project or a trip in minor units, with its ISO 4217 currency: both or neither (0: see [travellers]). */
+    val projectBudgetMinor: Long? = null,
+    val projectBudgetCurrency: String? = null,
+    /** A project's links while they can't be on the server (ids only, no names). */
+    val projectLinks: List<LocalProjectLink> = emptyList(),
     /**
      * The trip hub (ClearList V2, docs/clearlist-v2/ARCHITECTURE.md A11), on a trip (its top list) only: how many people go,
-     * not the members. For this and the two below, 0 and "" read as null: there was one and it was taken away, which a
-     * personal list's next backup clears on the server.
+     * not the members. For this, the draft and the budget, 0 and "" read as null: there was one and it was taken away, which
+     * a personal list's next backup clears on the server.
      */
     val travellers: Int? = null,
     /** The choice of where to stay while it is worked out (`StayDraft.text`, `grocery_lists.stay_draft`). */
     val stayDraftJson: String? = null,
-    /** The budget in minor units with its ISO 4217 currency (`project_budget_*`, 20261223100000): both or neither. */
-    val projectBudgetMinor: Long? = null,
-    val projectBudgetCurrency: String? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     /** Lives in Supabase as a shared list; this is the local working copy. */
@@ -102,6 +106,18 @@ public data class ClearList(
     public fun isVisible(scope: String): Boolean = !isSharedRemotely || (scope != GUEST_SCOPE && sharedAccountScope == scope)
 
     public fun isEligibleForBackup(scope: String): Boolean = scope != GUEST_SCOPE && !isSharedRemotely && backupAccountScope == scope
+
+    // Projects (ClearList V2 A5; iOS ModelsProject.swift)
+
+    val isProject: Boolean get() = layout == ProjectLayout.PROJECT && parentListId == null
+
+    /** It has a project type and another layout: an older app turned it into something else. */
+    val wasProject: Boolean get() = layout != ProjectLayout.PROJECT && projectType != null
+
+    val projectKind: ProjectType get() = ProjectType.fromRaw(projectType)
+
+    /** What a project can point to: a list or a trip, not a group, a project or a template. */
+    val canBeProjectTarget: Boolean get() = !isProject && !isGroup && !isTemplate && !isArchived && parentListId == null
 
     // Trips (holiday plan M5; iOS ModelsTrip.swift:32-64)
 

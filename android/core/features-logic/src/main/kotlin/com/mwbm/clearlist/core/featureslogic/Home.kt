@@ -112,7 +112,7 @@ public data class HomeContent(
                 // Stops are filed in the archive by convention but never counted there (ViewsHomeView.swift:102-110).
                 archivedCount = archived.count { it.isArchived && it.parentListId == null && isShown(it) },
                 primaryWritableList =
-                    writable.filter { !it.isGroup }.let { open ->
+                    writable.filter { !it.isGroup && !it.isProject }.let { open ->
                         open.firstOrNull { it.listType == ListType.GROCERY } ?: open.firstOrNull()
                     },
                 groups = groups,

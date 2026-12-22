@@ -299,7 +299,7 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A has sixty files and no table
+Pending migrations go out in two pushes. Step A has sixty-three files and no table
 drops. Thirty-one are live: fifteen since 18 October 2026, `20261027120000`,
 twelve since 16 November, `20261128180000`, `20261216150000_trip_ai` (17 December) and
 `20261217120000_membership_succession` (17 December).
@@ -2963,7 +2963,9 @@ SELECT '20261228100000', f, pg_get_functiondef(f::regprocedure) FROM unnest(ARRA
 
 Each save can run only once: a second run stops on the primary key, so it can't replace a saved copy with a new function.
 
-**3. To undo, start with the gateway.** Always in this order: the projects file's saved export has no `ai_consents` section,
+**3. To undo, start with the gateway.** If `20261226100000_recipes_and_meals` or `20261226110000_cooking_sessions` is applied,
+undo those first ("Recipes, meals and cooking"): they edit `clearlist_account_export` too, and restoring an older one would
+leave recipes and cooking out of people's exports. Both blocks stop while either is there. Then always in this order: the projects file's saved export has no `ai_consents` section,
 so restoring it while the gateway is applied would leave consents out of people's exports. Each block is one transaction, and
 stops if there is anything to lose.
 
@@ -2974,6 +2976,9 @@ DECLARE r record;
 BEGIN
   IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20261224100000') <> 4 THEN
     RAISE EXCEPTION 'No saved functions for the gateway ledger';
+  END IF;
+  IF to_regclass('public.recipe_documents') IS NOT NULL OR to_regclass('public.cooking_sessions') IS NOT NULL THEN
+    RAISE EXCEPTION 'Undo recipes and cooking first';
   END IF;
   IF EXISTS (SELECT 1 FROM public.clearlist_ai_consents) OR EXISTS (SELECT 1 FROM public.clearlist_ai_tasks WHERE feature <> 'inbox')
      OR EXISTS (SELECT 1 FROM public.clearlist_ai_spend WHERE feature <> 'inbox') THEN
@@ -3007,6 +3012,9 @@ DECLARE r record;
 BEGIN
   IF (SELECT count(*) FROM clearlist_rollout.saved WHERE migration = '20261223100000') <> 2 THEN
     RAISE EXCEPTION 'No saved functions for projects';
+  END IF;
+  IF to_regclass('public.recipe_documents') IS NOT NULL OR to_regclass('public.cooking_sessions') IS NOT NULL THEN
+    RAISE EXCEPTION 'Undo recipes and cooking first';
   END IF;
   IF to_regclass('public.clearlist_ai_consents') IS NOT NULL THEN
     RAISE EXCEPTION 'Undo the gateway ledger first';

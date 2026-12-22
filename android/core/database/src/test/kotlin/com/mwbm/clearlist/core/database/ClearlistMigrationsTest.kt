@@ -17,7 +17,10 @@ import com.mwbm.clearlist.core.featureslogic.BillSettlementStatus
 import com.mwbm.clearlist.core.featureslogic.SettlementPlan
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListRules
+import com.mwbm.clearlist.core.model.LocalProjectLink
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.model.ProjectLayout
+import com.mwbm.clearlist.core.model.ProjectRole
 import com.mwbm.clearlist.core.model.TripLayout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -709,14 +712,60 @@ class ClearlistMigrationsTest {
         }
 
     /**
-     * ClearList V2 Phase 7 (docs/clearlist-v2/ARCHITECTURE.md A11): version 12 adds a trip's travellers, stay draft and budget to
+     * ClearList V2 projects (iOS `ProjectStorageTests`): version 12 adds a project's type, budget and on-device links to
+     * `lists`. A list that was there is no project; the new columns then hold one, read back whole.
+     */
+    @Test
+    fun `a version 11 database migrates to version 12 with no project`() =
+        runTest {
+            helper.createDatabase(11).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
+                        "reminderEnabled, reminderHour, reminderMinute, ruleMembersAdd, ruleMembersTick, ruleTickApproval, " +
+                        "ruleMembersClear, ruleMembersDeleteOwn, rulesFollowGroup, rulesRev) VALUES ('${id(1)}', '', 'Groceries', '🛒', " +
+                        "'grocery', '#34C759', 0, 0, 0, 0, '2026-12-22T09:15:30.000000000Z', '2026-12-22T09:15:30.000000000Z', 0, 0, " +
+                        "20, 0, 0, 17, 0, 1, 1, 0, 1, 1, 1, 0)",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(12, listOf(ClearlistMigrations.MIGRATION_11_12)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val list = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain()
+                assertEquals("Groceries", list.name)
+                assertNull(list.projectType)
+                assertNull(list.projectBudgetMinor)
+                assertNull(list.projectBudgetCurrency)
+                assertTrue(list.projectLinks.isEmpty())
+                assertFalse(list.isProject)
+                val project =
+                    list.copy(
+                        layout = ProjectLayout.PROJECT,
+                        projectType = "dinner_party",
+                        projectBudgetMinor = 500,
+                        projectBudgetCurrency = "GBP",
+                        projectLinks =
+                            listOf(LocalProjectLink(role = ProjectRole.SHOPPING, kind = LocalProjectLink.Kind.LIST, target = id(2))),
+                    )
+                db.clearListDao().upsert(project.toEntity())
+                assertEquals(project, db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain())
+            } finally {
+                db.close()
+            }
+        }
+
+    /**
+     * ClearList V2 Phase 7 (docs/clearlist-v2/ARCHITECTURE.md A11): version 13 adds a trip's travellers and stay draft to
      * `lists`, and a booking's cancel-by date and last confirmation to `list_items`. Every row that was there reads as having
      * none.
      */
     @Test
-    fun `a version 11 database migrates to version 12 with nothing in the trip hub`() =
+    fun `a version 12 database migrates to version 13 with nothing in the trip hub`() =
         runTest {
-            helper.createDatabase(11).apply {
+            helper.createDatabase(12).apply {
                 execSQL(
                     "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
                         "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
@@ -734,7 +783,7 @@ class ClearlistMigrationsTest {
                 close()
             }
 
-            helper.runMigrationsAndValidate(12, listOf(ClearlistMigrations.MIGRATION_11_12)).close()
+            helper.runMigrationsAndValidate(13, listOf(ClearlistMigrations.MIGRATION_12_13)).close()
 
             val db = ClearlistDatabase.open(context)
             try {

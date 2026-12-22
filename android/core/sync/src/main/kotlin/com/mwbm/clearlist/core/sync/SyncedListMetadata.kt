@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.sync
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ProjectLayout
 import com.mwbm.clearlist.core.model.TripLayout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -11,6 +12,34 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
+
+/** The `project_*` columns (API_CONTRACT §14.1; iOS `SyncedProject`). */
+@Serializable
+public data class SyncedProject(
+    val type: String? = null,
+    /** The budget pair: both or neither ([of] makes them so). */
+    val budgetMinor: Long? = null,
+    val budgetCurrency: String? = null,
+) {
+    public fun hasSameBudget(other: SyncedProject?): Boolean = other?.budgetMinor == budgetMinor && other?.budgetCurrency == budgetCurrency
+
+    public companion object {
+        /** With a budget the server's CHECKs take, else none. */
+        public fun of(
+            type: String?,
+            budgetMinor: Long?,
+            budgetCurrency: String?,
+        ): SyncedProject {
+            val valid =
+                budgetMinor != null &&
+                    budgetMinor in 1..1_000_000_000L &&
+                    budgetCurrency != null &&
+                    budgetCurrency.length == 3 &&
+                    budgetCurrency.all { it in 'A'..'Z' }
+            return SyncedProject(type, budgetMinor.takeIf { valid }, budgetCurrency.takeIf { valid })
+        }
+    }
+}
 
 /**
  * What the trip hub keeps on a trip's row (API_CONTRACT §18.1; iOS `SyncedTrip`). Only an itinerary has any, so no other
@@ -143,6 +172,11 @@ public data class SyncedListMetadata(
      * the other four once any is set. Journals written before groups decode it as null.
      */
     val groupId: String? = null,
+    /**
+     * Null for a list that is no project, and for a server that doesn't say (before 20261223100000): never a reason to
+     * clear what the device holds. Journals written before projects decode it as null.
+     */
+    val project: SyncedProject? = null,
     /** Empty for a list that is no trip. Journals written before the trip hub decode it as empty. */
     val trip: SyncedTrip = SyncedTrip(),
 ) {
@@ -267,7 +301,9 @@ public data class SyncedListMetadata(
         local: SyncedListMetadata,
         baseline: SyncedListMetadata?,
     ): SyncedListMetadata {
-        baseline ?: return this
+        // A server that says nothing about the project leaves the device's.
+        val project = mergedProject(local, baseline)
+        baseline ?: return copy(project = project)
         // Any local change to a group keeps all of its local fields, so a concurrent text edit and place pick (or start
         // and end) can't mix into a mismatched pair.
         val datesEdited = local.eventAt != baseline.eventAt || local.eventEndAt != baseline.eventEndAt
@@ -281,6 +317,7 @@ public data class SyncedListMetadata(
             eventEndAt = if (datesEdited) local.eventEndAt else eventEndAt,
             eventPlace = if (placeEdited) local.eventPlace else eventPlace,
             place = if (placeEdited) local.place else place,
+            project = project,
             trip = trip.merging(local.trip, baseline.trip),
         ).let {
             // The structure group as a whole (M5 §4.8; ServicesListMetadataJournal.swift:183-185): only the owner's copy
@@ -288,6 +325,43 @@ public data class SyncedListMetadata(
             if (!local.hasSameStructure(baseline)) it.adoptingStructure(local) else it.adoptingStructure(this)
         }
     }
+
+    /** The type on its own, the budget pair as a whole (iOS `merging`). */
+    private fun mergedProject(
+        local: SyncedListMetadata,
+        baseline: SyncedListMetadata?,
+    ): SyncedProject? {
+        val theirs = project ?: return local.project
+        val mine = local.project
+        if (baseline == null || mine == null) return theirs
+        val keepType = mine.type != baseline.project?.type
+        val keepBudget = !mine.hasSameBudget(baseline.project)
+        return SyncedProject(
+            type = if (keepType) mine.type else theirs.type,
+            budgetMinor = if (keepBudget) mine.budgetMinor else theirs.budgetMinor,
+            budgetCurrency = if (keepBudget) mine.budgetCurrency else theirs.budgetCurrency,
+        )
+    }
+
+    /** The project columns for a full row: only what is set. */
+    public fun projectFields(): Map<String, JsonElement> =
+        buildMap {
+            project?.type?.let { put("project_type", JsonPrimitive(it)) }
+            val minor = project?.budgetMinor
+            val currency = project?.budgetCurrency
+            if (minor != null && currency != null) {
+                put("project_budget_minor", JsonPrimitive(minor))
+                put("project_budget_currency", JsonPrimitive(currency))
+            }
+        }
+
+    /** [projectFields] with a cleared budget as nulls, for a row only its owner writes. */
+    public fun soleWriterProjectFields(): Map<String, JsonElement> =
+        if (project == null) {
+            emptyMap()
+        } else {
+            mapOf<String, JsonElement>("project_budget_minor" to JsonNull, "project_budget_currency" to JsonNull) + projectFields()
+        }
 
     /**
      * The PATCH body without structure columns (ServicesListMetadataJournal.swift:200-232); any other field as
@@ -311,6 +385,14 @@ public data class SyncedListMetadata(
                 if (since?.eventPlace != eventPlace || since?.place != place) {
                     if (since != null || eventPlace != null) put("event_place", eventPlace?.let(::JsonPrimitive) ?: JsonNull)
                     if (since?.place != null || place != null) putAll(place?.columns() ?: SyncedPlace.CLEARED_COLUMNS)
+                }
+                if (project != null) {
+                    // The type is never cleared: an older app's other layout plus a type is how a project is known again.
+                    if (project.type != null && project.type != since?.project?.type) put("project_type", JsonPrimitive(project.type))
+                    if (!project.hasSameBudget(since?.project) && (since?.project != null || project.budgetMinor != null)) {
+                        put("project_budget_minor", project.budgetMinor?.let(::JsonPrimitive) ?: JsonNull)
+                        put("project_budget_currency", project.budgetCurrency?.let(::JsonPrimitive) ?: JsonNull)
+                    }
                 }
                 putAll(trip.changes(since?.trip ?: SyncedTrip()))
             },
@@ -344,6 +426,9 @@ public data class SyncedListMetadata(
                     },
                 eventPlace = eventPlace,
                 place = place?.toPlace(),
+                projectType = if (project != null) project.type else list.projectType,
+                projectBudgetMinor = if (project != null) project.budgetMinor else list.projectBudgetMinor,
+                projectBudgetCurrency = if (project != null) project.budgetCurrency else list.projectBudgetCurrency,
             ).let(::applyStructure)
             .let { if (layout == TripLayout.ITINERARY) trip.applyTo(it) else it }
 
@@ -371,6 +456,13 @@ public data class SyncedListMetadata(
                 rootListId = list.rootListId?.toString()?.lowercase(),
                 sortOrderInParent = ServerBounds.sortOrderInParent(list.sortOrderInParent),
                 groupId = list.groupId?.toString()?.lowercase(),
+                // Only a list that is or was a project has the columns, so no other list's writes change.
+                project =
+                    if (list.layout == ProjectLayout.PROJECT || list.projectType != null) {
+                        SyncedProject.of(list.projectType, list.projectBudgetMinor, list.projectBudgetCurrency)
+                    } else {
+                        null
+                    },
                 trip = if (list.layout == TripLayout.ITINERARY) SyncedTrip.of(list) else SyncedTrip(),
             )
         }
@@ -400,6 +492,12 @@ public data class SyncedListMetadata(
                 rootListId = remote.rootListId?.lowercase(),
                 sortOrderInParent = ServerBounds.sortOrderInParent(remote.sortOrderInParent),
                 groupId = remote.groupId?.lowercase(),
+                project =
+                    if (remote.sendsProjectColumns && (remote.layout == ProjectLayout.PROJECT || remote.projectType != null)) {
+                        SyncedProject.of(remote.projectType, remote.projectBudgetMinor, remote.projectBudgetCurrency)
+                    } else {
+                        null
+                    },
                 trip =
                     when {
                         remote.layout != TripLayout.ITINERARY -> SyncedTrip()

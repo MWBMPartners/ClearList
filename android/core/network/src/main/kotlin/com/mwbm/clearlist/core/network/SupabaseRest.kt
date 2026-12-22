@@ -371,6 +371,25 @@ public class SupabaseRest(
     }
 
     /**
+     * The personal backup's list rows. A server without the projects migration takes them without the project columns:
+     * the device keeps those, and every other list still backs up (iOS `upsertBackupListRows`).
+     */
+    public suspend fun upsertBackupListRows(rows: List<JsonObject>) {
+        try {
+            upsertListRows(rows)
+        } catch (e: SupabaseError.Http) {
+            if (!e.isMissingProjectColumns) throw e
+            upsertListRows(rows.map { row -> JsonObject(row.filterKeys { !it.startsWith("project_") }) })
+        }
+    }
+
+    /** One of the project link RPCs ([ProjectWire]): any status comes back, so the caller reads the hint. */
+    public suspend fun projectCall(
+        path: String,
+        body: JsonObject,
+    ): HttpResponse = billRequest(path, "POST", body)
+
+    /**
      * [upsertListRows] for a tree's uploads (M5 §4.6; iOS `upsertTreeListRows`, ServicesSupabaseManager.swift:1728-1743),
      * returning the stored rows (`return=representation`, `select=*`): an upsert that meets a tombstone "succeeds"
      * (merge-duplicates keeps `deleted_at`), and only the reply shows it.

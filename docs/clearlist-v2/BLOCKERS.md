@@ -14,7 +14,7 @@ None of these stops Phases 1 to 3. Unblocked work continues around them.
 | B8 | Apple's terms for showing Apple Maps places on Android's OpenStreetMap map | A trip-wide map on Android | The existing day map only |
 | B9 | Legal review: privacy notice, impact assessment, processor terms | Release of AI, calendar and dietary features | Controls are built; compliance is not claimed |
 | B10 | The Part 2 email brief and the six design images | Phase 9; visual comparison | Email stays off. The design follows the app's styles and the brief's words |
-| B11 | How tests run at each deployment, since GitHub's checks aren't used | The brief's "on every deployment" gate | One local release command, planned in Phase 8 |
+| B11 | How tests run at each deployment, since GitHub's checks aren't used | The brief's "on every deployment" gate | One local command, `scripts/release-check.sh`. The owner decides whether it must pass before every deployment |
 | B12 | V1's outstanding items: deploy the lane change, website billing, CodeQL default setup | V1 only | Not part of V2 |
 | B13 | Should ClearList ask for full calendar access, so it can undo an added event and warn about clashes? | An in-app Undo for calendar entries | The system's own editor, with no permission and no Undo |
 | B14 | Should the live inbox also remove cards, phones and email addresses written in the rarer ways the assistant's check now catches (Arabic or Hindi digits, `4111/1111/…`, `%40`, a number right after "Shop")? V1 sends these today | Nothing. It changes what the inbox sends, so it needs a yes and a run of the recorded requests | The inbox keeps V1's reading; the assistant uses the stricter one |

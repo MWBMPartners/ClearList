@@ -77,4 +77,6 @@ Turning `purpose:assistant` off stops new assistant calls at once. The inbox car
 Turning `destinations` off stops new choices at once. Items already chosen can still be finished, so leave its migration in place.
 
 ## Local checks
-The commands are in the repository's CLAUDE.md. Build output goes outside the repository.
+`bash scripts/release-check.sh <output dir>` runs every check a release needs, on this Mac, and ends with "All of the above passed" or "NOT READY". It needs a clean checkout, and `CODEQL_SCAN` set to the CodeQL script. A step that can't run counts as failed. `ONLY="backend web"` runs some of them and says that the result is partial. It deploys nothing and calls no live service.
+
+The single commands are in the repository's CLAUDE.md. Build output goes outside the repository.

@@ -55,11 +55,12 @@ struct ListSummary: Codable, Identifiable {
     let emoji: String
     let accentColorHex: String
     var accountScope: String? = nil
+    var isProject: Bool? = nil
 
     /// The share sheet's preselected list: the app's primary grocery list when it is
     /// listed, else the first list; "" when there are none.
     static func defaultDestinationID(in lists: [ListSummary], groceryID: String?) -> String {
-        lists.first { $0.id == groceryID }?.id ?? lists.first?.id ?? ""
+        lists.first { $0.id == groceryID }?.id ?? lists.first { $0.isProject != true }?.id ?? ""
     }
 }
 
@@ -504,6 +505,8 @@ nonisolated struct WidgetListSnapshot: Codable, Equatable {
     var isAdmin: Bool? = nil
     /// A shared list whose rules hold ticks for approval.
     var needsApproval: Bool? = nil
+    /// A project; written only when true. Widgets, Siri and the Watch never choose one by themselves.
+    var isProject: Bool? = nil
     /// Old snapshots carry no permissions; wait for a fresh phone snapshot.
     var allowsChanges: Bool { isReadOnly == false }
 
@@ -537,7 +540,8 @@ nonisolated struct WidgetListSnapshot: Codable, Equatable {
     /// can't change, so a write never targets a view-only list.
     static func primary(in snapshots: [WidgetListSnapshot], groceryID: String?, writable: Bool = false) -> WidgetListSnapshot? {
         let candidates = writable ? snapshots.filter(\.allowsChanges) : snapshots
-        return candidates.first { $0.id == groceryID } ?? candidates.first { $0.isPinned } ?? candidates.first
+        let others = candidates.filter { $0.isProject != true }
+        return candidates.first { $0.id == groceryID } ?? others.first { $0.isPinned } ?? others.first
     }
 
     /// `snapshots` with one item checked or unchecked; nil when no listed item changes.
@@ -574,6 +578,7 @@ nonisolated struct WidgetListSnapshot: Codable, Equatable {
         try container.encodeIfPresent(canAdd, forKey: .canAdd)
         try container.encodeIfPresent(isAdmin, forKey: .isAdmin)
         try container.encodeIfPresent(needsApproval, forKey: .needsApproval)
+        try container.encodeIfPresent(isProject, forKey: .isProject)
     }
 }
 

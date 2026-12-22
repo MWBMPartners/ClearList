@@ -95,13 +95,14 @@ public object RecipeImport {
     /**
      * Where a shared recipe's ingredients go (iOS `CompanionInboxApplier.primaryWritableList`): this device's own Groceries
      * ([preferredId], `clearlist.nativeGroceryListID`) while it is writable, else the first writable grocery list,
-     * else the first writable list, of [lists] in Home's order; null when there is none.
+     * else the first writable list, of [lists] in Home's order; null when there is none. A project is never picked:
+     * things go into one only when the person chooses it.
      */
     public fun primaryWritableList(
         lists: List<ClearList>,
         preferredId: String,
     ): ClearList? {
-        val writable = lists.filter { !it.isSharedViewer }
+        val writable = lists.filter { !it.isSharedViewer && !it.isProject }
         val groceries = writable.filter { it.listType == ListType.GROCERY }
         return groceries.firstOrNull { it.id.toString().equals(preferredId, ignoreCase = true) } ?: groceries.firstOrNull()
             ?: writable.firstOrNull()

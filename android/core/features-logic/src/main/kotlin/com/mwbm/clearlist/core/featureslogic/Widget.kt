@@ -83,6 +83,8 @@ public data class WidgetListSnapshot(
     val isAdmin: Boolean? = null,
     /** Shared, with "Members' ticks need approval" on. */
     val needsApproval: Boolean? = null,
+    /** A project; set only when true. Widgets, shortcuts and the watch never choose one by themselves. */
+    val isProject: Boolean? = null,
 ) {
     /** A list whose items can be ticked from the widget; a snapshot that doesn't say can't (iOS `allowsChanges`). */
     val allowsChanges: Boolean get() = isReadOnly == false
@@ -111,9 +113,10 @@ public data class WidgetListSnapshot(
             writable: Boolean = false,
         ): WidgetListSnapshot? {
             val candidates = if (writable) snapshots.filter { it.allowsChanges } else snapshots
+            val others = candidates.filter { it.isProject != true }
             return candidates.firstOrNull { groceryId != null && it.id.equals(groceryId, ignoreCase = true) }
-                ?: candidates.firstOrNull { it.isPinned }
-                ?: candidates.firstOrNull()
+                ?: others.firstOrNull { it.isPinned }
+                ?: others.firstOrNull()
         }
 
         /**
@@ -316,6 +319,7 @@ public object WidgetSnapshots {
                     canAdd = ItemRules.canAdd(who, rules),
                     isAdmin = isAdmin,
                     needsApproval = list.isSharedRemotely && rules.tickApproval,
+                    isProject = if (list.isProject) true else null,
                 )
             }
         // The grocery list Siri, the widget and the Watch use: the primary writable list when it's a grocery list.

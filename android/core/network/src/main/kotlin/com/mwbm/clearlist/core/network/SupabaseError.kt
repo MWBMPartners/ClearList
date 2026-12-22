@@ -38,7 +38,10 @@ public sealed class SupabaseError(
             } else {
                 "Supabase error $status: $serverMessage"
             },
-        )
+        ) {
+        /** The server has no `project_*` columns yet. */
+        public val isMissingProjectColumns: Boolean get() = status == 400 && serverMessage == PROJECTS_UNAVAILABLE_MESSAGE
+    }
 
     /**
      * The server refused a tree shape (M5 design §4.9; iOS `isTreeRefusal`, ServicesSupabaseManager.swift:730-747): HTTP 400
@@ -71,6 +74,13 @@ public sealed class SupabaseError(
         public const val ACCOUNT_UNAVAILABLE_MESSAGE: String =
             "Account deletion is in progress, so this account can't do that. Your personal data remains available."
 
+        /**
+         * A server without the projects migration refused a `project_*` column (400 `PGRST204`); [http] gives it this
+         * message (iOS `projectsUnavailableMessage`). OWNER REVIEW.
+         */
+        public const val PROJECTS_UNAVAILABLE_MESSAGE: String =
+            "Projects can't be shared or synced yet. Update ClearList and try again later."
+
         /** The message every tree refusal starts with (`grocery_lists_tree_guard`, 20261107150000). */
         public const val TREE_REFUSAL_PREFIX: String = "clearlist_tree:"
 
@@ -93,6 +103,7 @@ public sealed class SupabaseError(
             val message = messageIn(body) ?: "HTTP $status"
             treeRefusalHint(status, body)?.let { return TreeRefused(message, it) }
             val code = codeIn(body)
+            if (code == "PGRST204" && "'project_" in message) return Http(status, PROJECTS_UNAVAILABLE_MESSAGE, code)
             if (message.startsWith(TREE_REFUSAL_PREFIX)) return Http(status, "HTTP $status: $message", code)
             return Http(status, message, code)
         }

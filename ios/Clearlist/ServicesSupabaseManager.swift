@@ -617,9 +617,12 @@ nonisolated struct RemoteList: Decodable {
     var ruleMembersDeleteOwn: Bool? = nil
     var rulesFollowGroup:  Bool?   = nil
     var rulesRev:          Int?    = nil
-    /// The budget of a project or a trip (servers before 20261223100000 send neither).
+    /// A project's type (servers before 20261223100000 don't send it), and the budget of a project or a trip.
+    @ColumnPresence var projectType: String? = nil
     var projectBudgetMinor:     Int?    = nil
     var projectBudgetCurrency:  String? = nil
+    /// The row carries the project columns at all, null or not.
+    var sendsProjectColumns: Bool { _projectType.isSent }
     /// The trip hub's (servers before 20261228100000 send neither). Realtime also leaves a long draft out of a row whose
     /// other columns changed: not sent is never "taken away".
     @ColumnPresence var travellers: Int? = nil
@@ -629,6 +632,7 @@ nonisolated struct RemoteList: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, budget, layout, travellers
+        case projectType           = "project_type"
         case projectBudgetMinor    = "project_budget_minor"
         case projectBudgetCurrency = "project_budget_currency"
         case stayDraft         = "stay_draft"
@@ -729,6 +733,8 @@ enum SupabaseRows {
             for (column, value) in structure { row[column] = value }
         }
         for (column, value) in soleWriter ? metadata.soleWriterEventFields : metadata.eventFields { row[column] = value }
+        // Only a list that is or was a project: every other row is as it always was. A backup never nulls them.
+        for (column, value) in soleWriter && !backup ? metadata.soleWriterProjectFields : metadata.projectFields { row[column] = value }
         // Only what the trip has, or had and a sole writer clears: every other list's row is as it always was.
         for (column, value) in metadata.trip?.columns ?? [:] { row[column] = value }
         if soleWriter, metadata.trip != nil {
@@ -858,6 +864,15 @@ enum SupabaseError: LocalizedError {
         guard status == 400, let body = try? JSONDecoder().decode(SupabaseErrorBody.self, from: data),
               body.code == "23514", body.message?.hasPrefix(treeRefusalPrefix) == true else { return nil }
         return body.hint ?? ""
+    }
+
+    /// A server without the projects migration refused a `project_*` column (400 `PGRST204`); `sharingRequest`
+    /// gives it this message. OWNER REVIEW.
+    static let projectsUnavailableMessage = "Projects can't be shared or synced yet. Update ClearList and try again later."
+
+    var isMissingProjectColumns: Bool {
+        if case .httpError(400, let message) = self { return message == Self.projectsUnavailableMessage }
+        return false
     }
 
     /// PostgREST's answer to a call of a function (or argument list) this database doesn't have: 404 `PGRST202`.
@@ -2187,6 +2202,7 @@ final class SupabaseManager: ObservableObject {
         guard (200..<300).contains(http.statusCode) else {
             let body = try? decoder.decode(SupabaseErrorBody.self, from: data)
             var msg = body?.displayMessage ?? "HTTP \(http.statusCode)"
+            if body?.code == "PGRST204", msg.contains("'project_") { msg = SupabaseError.projectsUnavailableMessage }
             if let hint = SupabaseError.treeRefusalHint(status: http.statusCode, data: data) {
                 #if DEBUG
                 print("SupabaseManager: tree refusal (\(hint)) for \(method) \(path)")

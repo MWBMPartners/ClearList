@@ -32,12 +32,25 @@ public data class GroupsHomeRow(
     val people: Int?,
 )
 
+/** A project in no group, on the Groups tab (iOS `GroupsHomeView.projectRow`). */
+@Immutable
+public data class GroupsHomeProject(
+    val id: UUID,
+    val name: String,
+    val emoji: String,
+    val type: String,
+    val done: Int,
+    val total: Int,
+)
+
 /** The Groups tab; [eligible] are the lists a new group can take. */
 @Immutable
 public data class GroupsHomeState(
     val groups: List<GroupsHomeRow> = emptyList(),
     val eligible: List<AddListChoice> = emptyList(),
     val loaded: Boolean = false,
+    /** Projects on their own: one in a group shows on that group's page. */
+    val projects: List<GroupsHomeProject> = emptyList(),
 )
 
 /** V2's Groups tab (iOS `GroupsHomeView`, ViewsGroupsHomeView.swift): the account's groups, their lists and what is left. */
@@ -81,7 +94,20 @@ public class GroupsHomeViewModel
                     GroupLogic.eligibleToAdd(inOrder, groupIsShared = false).map {
                         AddListChoice(it.id, it.name, it.emoji, it.listType, it.accentColorHex)
                     }
-                GroupsHomeState(rows, eligible, loaded = true)
+                val grouped = rows.mapTo(HashSet()) { it.id }
+                val projects =
+                    inOrder.filter { it.isProject && it.groupId !in grouped }.map { project ->
+                        val stats = ListStats(items[project.key].orEmpty(), project.budget)
+                        GroupsHomeProject(
+                            project.id,
+                            project.name,
+                            project.emoji,
+                            project.projectKind.title,
+                            stats.checkedCount,
+                            stats.countedCount,
+                        )
+                    }
+                GroupsHomeState(rows, eligible, loaded = true, projects = projects)
             }.stateIn(viewModelScope, SharingStarted.Eagerly, GroupsHomeState())
 
         /** New Group: a personal group; [onCreated] opens it or offers lists for it. */

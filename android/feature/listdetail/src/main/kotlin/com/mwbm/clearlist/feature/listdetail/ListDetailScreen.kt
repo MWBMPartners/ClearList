@@ -1043,6 +1043,7 @@ internal fun ListDetailScreen(
         ClearCollectedAlert(
             count = content.collectedCount,
             isShared = content.list.isSharedRemotely,
+            isProject = content.list.isProject,
             onConfirm = {
                 haptics(ClearlistHaptic.SUCCESS)
                 actions.clearCollected()
@@ -1656,6 +1657,7 @@ private fun BudgetAlert(
 private fun ClearCollectedAlert(
     count: Int,
     isShared: Boolean,
+    isProject: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1663,7 +1665,11 @@ private fun ClearCollectedAlert(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.clear_collected_title)) },
-        text = { Text(stringResource(if (isShared) R.string.clear_collected_shared else R.string.clear_collected_personal)) },
+        text = {
+            val message = stringResource(if (isShared) R.string.clear_collected_shared else R.string.clear_collected_personal)
+            val project = stringResource(R.string.project_clear_collected)
+            Text(if (isProject) "$message $project" else message)
+        },
         confirmButton = {
             TextButton({
                 onConfirm()

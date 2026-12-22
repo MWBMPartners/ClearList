@@ -107,6 +107,9 @@ import com.mwbm.clearlist.feature.inbox.InboxOpeners
 import com.mwbm.clearlist.feature.inbox.InboxSheetHost
 import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
+import com.mwbm.clearlist.feature.listdetail.ProjectDestination
+import com.mwbm.clearlist.feature.listdetail.ProjectSheet
+import com.mwbm.clearlist.feature.listdetail.projectSheetViewModel
 import com.mwbm.clearlist.feature.newlist.NewListSheet
 import com.mwbm.clearlist.feature.newlist.NewListViewModel
 import com.mwbm.clearlist.feature.receipts.BuyAgainRequest
@@ -126,6 +129,7 @@ import com.mwbm.clearlist.feature.trip.BookingImportTarget
 import com.mwbm.clearlist.feature.trip.ListOrTrip
 import com.mwbm.clearlist.feature.trip.TripRoot
 import java.util.UUID
+import com.mwbm.clearlist.feature.listdetail.R as ListDetailR
 
 /**
  * The whole app (iOS `ClearlistApp`'s window): the chosen style and Light & Dark, then the sign-in screen or the
@@ -161,6 +165,11 @@ fun ClearlistAppShell(
                         // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
                         var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
                         val onNewList = { newListPresentation = UUID.randomUUID().toString() }
+                        // New Project while it shows: the group it goes into ("" for none) and the showing's key.
+                        var newProject by rememberSaveable { mutableStateOf<String?>(null) }
+                        val onNewProject = { group: UUID? -> newProject = "${group ?: ""}|${UUID.randomUUID()}" }
+                        // Why a new project stayed outside its group (iOS `GroupPage.errorText`).
+                        var projectNotice by rememberSaveable { mutableStateOf<String?>(null) }
                         // Settings while it shows (iOS `showSettings`, ViewsHomeView.swift:352-354), from Home's toolbar.
                         var settingsShown by rememberSaveable { mutableStateOf(false) }
                         // The Smart Inbox's sheet (iOS `showInbox`, ViewsHomeView.swift:51), opened from its toolbar icon, which shows
@@ -176,6 +185,7 @@ fun ClearlistAppShell(
                             }
                         val navController = rememberNavController()
                         val v2 by viewModel.v2.collectAsStateWithLifecycle()
+                        val context = LocalContext.current
                         // Decided once, and kept: the graph's start never moves under a running app.
                         val startHome = rememberSaveable { viewModel.launchTab() == ShellTab.HOME }
                         // The template whose screen asked to start a list from it (its banner's Start List).
@@ -213,6 +223,7 @@ fun ClearlistAppShell(
                             settingsShown = false
                             inboxShown = false
                             newListPresentation = null
+                            newProject = null
                             templateStartId = null
                             receiptScan = null
                             billScan = null
@@ -286,6 +297,11 @@ fun ClearlistAppShell(
                                     hiltViewModel<GroupsHomeViewModel>(),
                                     onOpenGroup = { openGroup(it, GroupsGroupRoute(it.toString())) },
                                     tabBar = tabBar,
+                                    onOpenProject = {
+                                        viewModel.opened(it)
+                                        navController.openList(it)
+                                    },
+                                    onNewProject = { onNewProject(null) },
                                 )
                             },
                             insights = { section, openReceipts, openBasketTracker, onBack ->
@@ -336,6 +352,7 @@ fun ClearlistAppShell(
                                         },
                                         onNewList = onNewList,
                                         onShare = { shareGroupId = it },
+                                        onNewProject = { onNewProject(groupId) }.takeIf { v2 },
                                     )
                                 }
                             },
@@ -344,65 +361,81 @@ fun ClearlistAppShell(
                                 RouteId(route, onBack) { listId ->
                                     // A trip or a stop opens the trip's screens on the trip's root (iOS `openListColumn`,
                                     // ViewsHomeView.swift:243-252); any other list its own.
-                                    ListOrTrip(
-                                        listId,
-                                        trip = { rootId ->
-                                            TripRoot(
-                                                rootId,
-                                                onBack = onBack,
-                                                // The bill screens of a trip's nodes (seams review S1); a stop's bills are its own list's.
-                                                billScanner = { id, shared, onSaved, onDismiss ->
-                                                    BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
-                                                },
-                                                billsSheet = { id, shared, lists, onDismiss ->
-                                                    BillsSheet(BillScope(id, shared), onDismiss, lists, tripRoot = rootId)
-                                                },
-                                                billSheet = { billId, id, shared, onDismiss ->
-                                                    BillClaimSheet(BillRef(billId, id, shared), onDismiss)
-                                                },
-                                                // Balances over the whole trip, Add Expense on its root, and a tapped payment's route (M8 §9.2, §9.10).
-                                                balancesSheet = { root, shared, focus, onDismiss ->
-                                                    TripBalancesSheet(root, shared, onDismiss, focus)
-                                                },
-                                                expenseSheet = { id, shared, onDismiss ->
-                                                    QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
-                                                },
-                                                settlementRoute = { ids, onOpen -> SettlementAlertEffect(ids, true, onOpen) },
-                                            )
-                                        },
-                                        list = {
-                                            ListDetailScreen(
-                                                hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
-                                                onBack = onBack,
-                                                onStartFromTemplate = { templateStartId = listId.toString() },
-                                                onViewInsights =
-                                                    { navController.navigate(InsightsRoute(AnalyticsSection.SPENDING.raw)) }
-                                                        .takeIf { v2 },
-                                                // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
-                                                callerPresenting = templateStartId == listId.toString(),
-                                                addToTripSheet = { id, onDismiss -> AddToTripSheet(id, onDismiss) },
-                                                billScanner = { id, shared, onSaved, onDismiss ->
-                                                    BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
-                                                },
-                                                billsSheet = { id, shared, onDismiss -> BillsSheet(BillScope(id, shared), onDismiss) },
-                                                balancesSheet = { id, shared, focus, onDismiss ->
-                                                    BalancesSheet(BalanceScope.list(id, shared), onDismiss, focus)
-                                                },
-                                                expenseSheet = { id, shared, onDismiss ->
-                                                    QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
-                                                },
-                                                settlementRoute = { id, onOpen -> SettlementAlertEffect(listOf(id), true, onOpen) },
-                                                billSheet = {
-                                                    billId,
-                                                    id,
-                                                    shared,
-                                                    onDismiss,
-                                                    ->
-                                                    BillClaimSheet(BillRef(billId, id, shared), onDismiss)
-                                                },
-                                            )
-                                        },
-                                    )
+                                    val listOrTrip: @Composable () -> Unit = {
+                                        ListOrTrip(
+                                            listId,
+                                            trip = { rootId ->
+                                                TripRoot(
+                                                    rootId,
+                                                    onBack = onBack,
+                                                    // The bill screens of a trip's nodes (seams review S1); a stop's bills are its own list's.
+                                                    billScanner = { id, shared, onSaved, onDismiss ->
+                                                        BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
+                                                    },
+                                                    billsSheet = { id, shared, lists, onDismiss ->
+                                                        BillsSheet(BillScope(id, shared), onDismiss, lists, tripRoot = rootId)
+                                                    },
+                                                    billSheet = { billId, id, shared, onDismiss ->
+                                                        BillClaimSheet(BillRef(billId, id, shared), onDismiss)
+                                                    },
+                                                    // Balances over the whole trip, Add Expense on its root, and a tapped payment's route (M8 §9.2, §9.10).
+                                                    balancesSheet = { root, shared, focus, onDismiss ->
+                                                        TripBalancesSheet(root, shared, onDismiss, focus)
+                                                    },
+                                                    expenseSheet = { id, shared, onDismiss ->
+                                                        QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
+                                                    },
+                                                    settlementRoute = { ids, onOpen -> SettlementAlertEffect(ids, true, onOpen) },
+                                                )
+                                            },
+                                            list = {
+                                                ListDetailScreen(
+                                                    hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
+                                                    onBack = onBack,
+                                                    onStartFromTemplate = { templateStartId = listId.toString() },
+                                                    onViewInsights =
+                                                        { navController.navigate(InsightsRoute(AnalyticsSection.SPENDING.raw)) }
+                                                            .takeIf { v2 },
+                                                    // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
+                                                    callerPresenting = templateStartId == listId.toString(),
+                                                    addToTripSheet = { id, onDismiss -> AddToTripSheet(id, onDismiss) },
+                                                    billScanner = { id, shared, onSaved, onDismiss ->
+                                                        BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
+                                                    },
+                                                    billsSheet = { id, shared, onDismiss -> BillsSheet(BillScope(id, shared), onDismiss) },
+                                                    balancesSheet = { id, shared, focus, onDismiss ->
+                                                        BalancesSheet(BalanceScope.list(id, shared), onDismiss, focus)
+                                                    },
+                                                    expenseSheet = { id, shared, onDismiss ->
+                                                        QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
+                                                    },
+                                                    settlementRoute = { id, onOpen -> SettlementAlertEffect(listOf(id), true, onOpen) },
+                                                    billSheet = {
+                                                        billId,
+                                                        id,
+                                                        shared,
+                                                        onDismiss,
+                                                        ->
+                                                        BillClaimSheet(BillRef(billId, id, shared), onDismiss)
+                                                    },
+                                                )
+                                            },
+                                        )
+                                    }
+                                    if (v2) {
+                                        ProjectDestination(
+                                            listId,
+                                            onBack = onBack,
+                                            onOpenList = {
+                                                viewModel.opened(it)
+                                                navController.pushList(it)
+                                            },
+                                            onShare = { shareGroupId = it },
+                                            content = listOrTrip,
+                                        )
+                                    } else {
+                                        listOrTrip()
+                                    }
                                 }
                             },
                             listsTab = { homeEntry, openList ->
@@ -548,6 +581,27 @@ fun ClearlistAppShell(
                         buyAgain?.let { request -> key(request) { BuyAgainSheet(request, onDismiss = { buyAgain = null }) } }
                         grocerySplit?.let { request -> key(request) { GrocerySplitSheet(request, onClosed = splitShowing::closed) } }
                         export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
+                        newProject?.let { showing ->
+                            val group = Ids.parse(showing.substringBefore('|'))
+                            key(showing) {
+                                ProjectSheet(
+                                    projectSheetViewModel(null, group, showing),
+                                    onDismiss = { newProject = null },
+                                    onCreated = { made ->
+                                        val problem = made.groupProblem
+                                        if (problem == null) {
+                                            viewModel.opened(made.id)
+                                            navController.openList(made.id)
+                                        } else {
+                                            projectNotice = context.getString(ListDetailR.string.project_outside_group, made.name, problem)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        projectNotice?.let {
+                            OkAlert(stringResource(ListDetailR.string.project_new_title), it, onDismiss = { projectNotice = null })
+                        }
                         notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
                         pendingLink?.let { pending ->
                             LinkConfirmationDialog(
@@ -651,6 +705,17 @@ fun NavHostController.openList(id: UUID) {
         ShellTab.HOME.contains(here) -> navigate(DashboardListRoute(list)) { popUpTo<DashboardRoute>() }
         ShellTab.GROUPS.contains(here) -> navigate(GroupsListRoute(list)) { popUpTo<GroupsRoute>() }
         else -> navigate(ListRoute(list)) { popUpTo<HomeRoute>() }
+    }
+}
+
+/** Pushes a list over the one on screen (a project's linked list), so Back returns to it. */
+private fun NavHostController.pushList(id: UUID) {
+    val here = currentDestination
+    val list = id.toString()
+    when {
+        ShellTab.HOME.contains(here) -> navigate(DashboardListRoute(list))
+        ShellTab.GROUPS.contains(here) -> navigate(GroupsListRoute(list))
+        else -> navigate(ListRoute(list))
     }
 }
 

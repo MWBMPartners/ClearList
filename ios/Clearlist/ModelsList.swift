@@ -168,17 +168,15 @@ final class ClearList {
 
     // MARK: The trip hub (ClearList V2, ARCHITECTURE.md A11; ServicesTripHub.swift)
     //
-    // On a trip (its top list) only. CloudKit: deploy `CD_travellers`, `CD_stayDraftJSON`, `CD_projectBudgetMinor` and
-    // `CD_projectBudgetCurrency` on `CD_ClearList` to Production before V2 is on. All optional, never in `init`. 0 and ""
-    // read as nil: there was one and it was taken away, which a personal list's next backup clears on the server.
+    // On a trip (its top list) only; its budget is `projectBudgetMinor` and `projectBudgetCurrency` below. CloudKit: deploy
+    // `CD_travellers` and `CD_stayDraftJSON` on `CD_ClearList` to Production before V2 is on. All optional, never in
+    // `init`. 0 and "" read as nil: there was one and it was taken away, which a personal list's next backup clears on the
+    // server.
 
     /// How many people go (`grocery_lists.travellers`): not the members.
     var travellers: Int? = nil
     /// The choice of where to stay while it is worked out (`StayDraft.text`, `grocery_lists.stay_draft`).
     var stayDraftJSON: String? = nil
-    /// The budget in minor units with its ISO 4217 currency (`project_budget_*`, 20261223100000): both or neither.
-    var projectBudgetMinor: Int? = nil
-    var projectBudgetCurrency: String? = nil
 
     // MARK: Groups and List Rules (docs/groups/DESIGN.md §5.1; ModelsGroups.swift)
     //
@@ -200,6 +198,19 @@ final class ClearList {
     var rulesFollowGroup: Bool? = nil
     /// The server's revision of the rules (+1 per change).
     var rulesRev: Int? = nil
+
+    // MARK: Projects (ClearList V2 A5; ModelsProject.swift)
+    //
+    // CloudKit: deploy `CD_projectType`, `CD_projectBudgetMinor`, `CD_projectBudgetCurrency` and `CD_projectLinksData`
+    // on `CD_ClearList` to Production before a build with them ships. All optional, never in `init`.
+
+    /// `ProjectType` raw value. Set on anything that is or was a project.
+    var projectType: String? = nil
+    /// The budget of a project or a trip in minor units, with its ISO 4217 currency: both or neither.
+    var projectBudgetMinor: Int? = nil
+    var projectBudgetCurrency: String? = nil
+    /// `[LocalProjectLink]` as JSON: a project's links while they can't be on the server (ids only, no names).
+    var projectLinksData: Data? = nil
 
     static let archiveReasons = ["Completed", "Seasonal", "On Hold", "Replaced"]
 
@@ -543,7 +554,8 @@ enum PermanentListCycle {
     /// them for every member); Finish and Clear Collected stay the explicit paths.
     @discardableResult
     static func archiveEndedTrip(_ list: ClearList, now: Date = Date(), in context: ModelContext) -> Int {
-        guard list.isPermanent, !list.isArchived, !list.isTemplate, !list.isSharedRemotely else { return 0 }
+        // A project's ticked tasks are its progress: never cleared by itself.
+        guard list.isPermanent, !list.isArchived, !list.isTemplate, !list.isSharedRemotely, !list.isProject else { return 0 }
         let checkOffs = list.collectedItems.map { $0.checkedAt ?? .distantPast }
         guard let lastCheckOff = checkOffs.max(), now.timeIntervalSince(lastCheckOff) > tripEndedAfter else { return 0 }
         return archiveTripAndClear(list, in: context, on: lastCheckOff == .distantPast ? now : lastCheckOff)

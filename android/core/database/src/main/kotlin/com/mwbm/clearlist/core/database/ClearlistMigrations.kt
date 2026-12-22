@@ -244,18 +244,35 @@ public object ClearlistMigrations {
         }
 
     /**
-     * Version 12 (ClearList V2 Phase 7, docs/clearlist-v2/ARCHITECTURE.md A11): on `lists` a trip's travellers, its draft of
-     * where to stay and its budget; on `list_items` a booking's cancel-by date and what its confirmation said. Six nullable
-     * columns, each statement copied from the exported `schemas/.../12.json`'s tables. Every row reads as having none.
+     * Version 12 (ClearList V2 projects, docs/clearlist-v2/ARCHITECTURE.md A5): on `lists` a project's type, budget (minor
+     * units and currency) and the links kept on this device. Each statement is copied from the exported `schemas/.../12.json`.
+     * Every existing list keeps every value and is no project.
      */
     public val MIGRATION_11_12: Migration =
         object : Migration(11, 12) {
             override suspend fun migrate(connection: SQLiteConnection) {
                 for (statement in listOf(
-                    "ALTER TABLE `lists` ADD COLUMN `travellers` INTEGER",
-                    "ALTER TABLE `lists` ADD COLUMN `stayDraftJSON` TEXT",
+                    "ALTER TABLE `lists` ADD COLUMN `projectType` TEXT",
                     "ALTER TABLE `lists` ADD COLUMN `projectBudgetMinor` INTEGER",
                     "ALTER TABLE `lists` ADD COLUMN `projectBudgetCurrency` TEXT",
+                    "ALTER TABLE `lists` ADD COLUMN `projectLinks` TEXT",
+                )) {
+                    connection.execSQL(statement)
+                }
+            }
+        }
+
+    /**
+     * Version 13 (ClearList V2 Phase 7, docs/clearlist-v2/ARCHITECTURE.md A11): on `lists` a trip's travellers and its draft of
+     * where to stay (its budget is version 12's); on `list_items` a booking's cancel-by date and what its confirmation said.
+     * Four nullable columns, each statement copied from the exported `schemas/.../13.json`. Every row reads as having none.
+     */
+    public val MIGRATION_12_13: Migration =
+        object : Migration(12, 13) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (statement in listOf(
+                    "ALTER TABLE `lists` ADD COLUMN `travellers` INTEGER",
+                    "ALTER TABLE `lists` ADD COLUMN `stayDraftJSON` TEXT",
                     "ALTER TABLE `list_items` ADD COLUMN `cancelByText` TEXT",
                     "ALTER TABLE `list_items` ADD COLUMN `bookingSaidJSON` TEXT",
                 )) {
@@ -277,5 +294,6 @@ public object ClearlistMigrations {
             MIGRATION_9_10,
             MIGRATION_10_11,
             MIGRATION_11_12,
+            MIGRATION_12_13,
         )
 }

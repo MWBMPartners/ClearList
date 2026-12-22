@@ -67,6 +67,8 @@ public object SupabaseRows {
                     )
                 }
                 putAll(if (soleWriter) metadata.soleWriterEventFields() else metadata.eventFields())
+                // Only a list that is or was a project: every other row is as it always was. A backup never nulls them.
+                putAll(if (soleWriter && !backup) metadata.soleWriterProjectFields() else metadata.projectFields())
                 // Only what the trip has, or had and a sole writer clears: every other list's row is as it always was.
                 putAll(metadata.trip.changes(SyncedTrip()))
                 if (soleWriter && metadata.layout == TripLayout.ITINERARY) {
