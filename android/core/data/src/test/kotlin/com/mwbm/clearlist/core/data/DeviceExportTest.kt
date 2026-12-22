@@ -81,6 +81,7 @@ class DeviceExportTest {
                     "stay_drafts",
                     "item_details",
                     "list_purposes",
+                    "item_places",
                 ),
                 document.keys,
             )

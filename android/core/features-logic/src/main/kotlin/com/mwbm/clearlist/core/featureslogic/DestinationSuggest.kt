@@ -17,6 +17,8 @@ public data class DestinationContainer(
     val shared: Boolean = false,
     /** Seconds since 1970. */
     val lastUsed: Long? = null,
+    /** A trip's last day, "YYYY-MM-DD". Once it is over, nothing is suggested for it. */
+    val lastDay: String? = null,
 )
 
 /** What a suggestion files to: the calendar, a container, or both. */
@@ -256,15 +258,25 @@ public object DestinationSuggest {
             offer("datesInTrip", Destination(calendar, "trip", joined), "related", choose = shape.reason == "daysAndPlace")
         }
 
-        val ranked = ListPurpose.rank(meaning, capture.profiles.filter { it.id in byId && inTime(it.id) })
+        val today = CivilDate.day(input.today)
+
+        /** A trip that is over takes only what was started in it or has a rule of its own. */
+        fun isOver(id: String): Boolean {
+            val last = byId[id]?.lastDay?.let(CivilDate::day)
+            return today != null && last != null && last < today
+        }
+
+        fun isOpen(id: String): Boolean = inTime(id) && !isOver(id)
+
+        val ranked = ListPurpose.rank(meaning, capture.profiles.filter { it.id in byId && isOpen(it.id) })
         val strong = ranked.filter { it.strong }
 
         /** What they usually do is only chosen when nothing else fits well. */
         fun agrees(target: Destination): Boolean = strong.all { it.id == target.id }
         val usual =
-            CivilDate.day(input.today)?.let { MeaningLearning.rules(capture.learned, capture.account, meaning, it) }.orEmpty()
+            today?.let { MeaningLearning.rules(capture.learned, capture.account, meaning, it) }.orEmpty()
         for (rule in usual) {
-            val target = usable(rule.choice)?.takeIf { it.id == null || inTime(it.id) } ?: continue
+            val target = usable(rule.choice)?.takeIf { it.id == null || isOpen(it.id) } ?: continue
             add(
                 DestinationSuggestion(target.calendar, target.kind, target.id, "learned", count = rule.count, by = rule.by),
                 "learned",
@@ -276,7 +288,7 @@ public object DestinationSuggest {
             add(it, "learned", it.by == "sender" && usual.isEmpty() && agrees(it.destination))
         }
 
-        val named = matches(input, type, containers).filter { it.tier != HINT && inTime(it.container.id) }
+        val named = matches(input, type, containers).filter { it.tier != HINT && it.isTelling && isOpen(it.container.id) }
         val whole = named.filter { it.tier == WHOLE }
 
         fun purpose(
@@ -300,18 +312,19 @@ public object DestinationSuggest {
         fun name(fit: Match) =
             add(DestinationSuggestion(calendar, fit.container.kind, fit.container.id, fit.reason, field = fit.field), "weak")
         if (calendar && shape?.decision == "newTrip") offer("newTrip", Destination(true, "newTrip"), "weak")
-        strong.firstOrNull()?.let { best ->
-            val rival = (strong.size > 1 && ListPurpose.isClose(best, strong[1])) || whole.any { it.container.id != best.id }
+        val lead = ranked.takeWhile { it.strong }.take(2)
+        lead.firstOrNull()?.let { best ->
+            val rival = (ranked.size > 1 && ListPurpose.isClose(best, ranked[1])) || whole.any { it.container.id != best.id }
             purpose(
                 best,
                 if (rival) "close" else "strong",
-                !rival && meaning.isClear && evidence != ItemFacts.Basis.GUESSED,
+                !rival && meaning.isClear && evidence.isFirm,
             )
-            strong.getOrNull(1)?.let { purpose(it, "strong") }
+            lead.getOrNull(1)?.let { purpose(it, "strong") }
         }
         whole.take(2).forEach(::name)
-        if (calendar) offer("dated", Destination(true), "weak", choose = type.isCalendarFirst && strong.isEmpty())
-        (strong.drop(2) + ranked.filter { !it.strong }).take(MAX_SUGGESTIONS).forEach { purpose(it, "weak") }
+        if (calendar) offer("dated", Destination(true), "weak", choose = type.isCalendarFirst && lead.isEmpty())
+        ranked.drop(lead.size).take(MAX_SUGGESTIONS).forEach { purpose(it, "weak") }
         named.filter { it.tier != WHOLE }.take(MAX_SUGGESTIONS).forEach(::name)
         trips.take(2).forEach { offer("tripNearby", Destination(calendar, "trip", it), "weak") }
         if (dated && !calendar && type.goesInCalendar) offer("dated", Destination(true), "weak")
@@ -434,7 +447,14 @@ public object DestinationSuggest {
         val rank: Int,
         val name: String,
         val field: String? = null,
+        /** [PART]: how many words the name has, and which are there. */
+        val length: Int = 0,
+        val shared: List<String> = emptyList(),
     ) {
+        /** The whole name, its group's, or at least half of it, without words people use of everything. */
+        val isTelling: Boolean
+            get() = tier != PART || (words * 2 >= length && !shared.all { it in ListPurpose.WIDE })
+
         val reason: String get() =
             if (tier == GROUP) {
                 "groupMatch"
@@ -494,7 +514,7 @@ public object DestinationSuggest {
                     }
                     val current = best
                     if (current == null || tier > current.tier || (tier == current.tier && count > current.words)) {
-                        best = Match(container, tier, count, field.rank, text, field.name)
+                        best = Match(container, tier, count, field.rank, text, field.name, name.size, name.filter(field.words::contains))
                     }
                 }
                 when {

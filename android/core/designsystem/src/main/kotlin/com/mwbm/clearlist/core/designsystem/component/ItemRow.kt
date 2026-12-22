@@ -64,6 +64,7 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
  * @param emoji `ItemEmoji.shown(…)`: null unless a person chose one.
  * @param quantityText "2 kg"; empty for one of something.
  * @param secondLine [ItemSecondLine.of].
+ * @param detail a further line under it, wrapped (iOS `detailLine`): where else the item shows.
  * @param compactMeta [ItemRowText.compactMeta]; drawn in Compact only.
  * @param isMine the item is assigned to the user and still to get.
  * @param isCrossedOut the item is crossed out (iOS `ItemRow`, ViewsComponentsItemRow.swift:35-38, :54-100): the name is
@@ -95,6 +96,7 @@ public fun ItemRow(
     link: ItemLinkChip? = null,
     isPending: Boolean = false,
     assignControl: @Composable RowScope.() -> Unit = {},
+    detail: String? = null,
 ) {
     val words = if (labelledByRow) Modifier.semantics { hideFromAccessibility() } else Modifier
     val tokens = ClearlistTheme.tokens
@@ -191,6 +193,7 @@ public fun ItemRow(
             }
             // The name carries the fade; "Crossed out by Sam" stays readable (faded, it was 1.7:1).
             secondLine?.let { Box(Modifier.alpha(if (it is ItemSecondLine.CrossedOutBy) 1f else fade)) { SecondLine(it, ink, words) } }
+            detail?.let { BasicText(it, Modifier.alpha(fade).then(words), style = appText(12f, colors.textSecondary, FontWeight.Medium)) }
         }
         // SwiftUI's Spacer(minLength: 6) between the text and what follows.
         Spacer(Modifier.width(6.dp))

@@ -1,5 +1,9 @@
 package com.mwbm.clearlist.feature.inbox
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import java.util.UUID
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
@@ -69,6 +73,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.DetailWords
 import com.mwbm.clearlist.core.designsystem.component.PillChip
+import com.mwbm.clearlist.core.designsystem.component.ReadingOffers
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.detailWords
@@ -247,6 +252,20 @@ private fun SaveProposal(
                     edited = facts.remove(words.part)
                     editing = null
                 },
+                offers = {
+                    ReadingOffers(
+                        facts,
+                        words.part,
+                        currency,
+                        locale,
+                        null,
+                        onReading = { other -> facts.choose(words.part, other)?.let { edited = it } },
+                        onCurrency = { price ->
+                            val id = words.part.substringAfter(':')
+                            facts.setField(words.label, price, id)?.let { edited = it }
+                        },
+                    )
+                },
                 onRetype = { text ->
                     retyped(facts, words.part, text, detailWriting(locale, currency, yes, no), locale)?.let { edited = it }
                     editing = null
@@ -282,9 +301,11 @@ private fun SaveProposal(
     Heading(stringResource(R.string.item_action_save_to))
     if (name.isBlank()) BasicText(stringResource(R.string.item_action_name_first), style = appText(13f, colors.textSecondary))
     val suggested = model?.suggestions.orEmpty()
-    for (suggestion in suggested) {
-        val place = places.firstOrNull { it.id == suggestion.id } ?: continue
-        PlaceRow(place.name, why(context, suggestion), InboxItemTags.place(place.id)) {
+    if (model?.close == true) BasicText(stringResource(R.string.item_action_close), style = appText(13f, colors.textSecondary))
+    suggested.forEachIndexed { index, suggestion ->
+        val place = places.firstOrNull { it.id == suggestion.id } ?: return@forEachIndexed
+        val marked = index == 0 && model?.preselect == true
+        PlaceRow(place.name, why(context, suggestion), InboxItemTags.place(place.id), marked) {
             choose(suggestion.destination, place.kind == "trip")
         }
     }
@@ -333,9 +354,12 @@ private fun PlaceRow(
     name: String,
     why: String?,
     tag: String,
+    marked: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
+    val radius = ClearlistTheme.tokens.metrics.fieldRadius
+    val outline = colors.textSecondary
     Row(
         Modifier
             .fillMaxWidth()
@@ -343,12 +367,23 @@ private fun PlaceRow(
             .testTag(tag)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
-            .padding(vertical = 6.dp),
+            // Dashed as every suggestion is, so it isn't told apart by grey alone.
+            .then(
+                if (!marked) {
+                    Modifier
+                } else {
+                    Modifier.drawBehind {
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+                        drawRoundRect(outline, cornerRadius = CornerRadius(radius.toPx()), style = Stroke(1.dp.toPx(), pathEffect = dash))
+                    }
+                },
+            ).padding(vertical = 6.dp, horizontal = if (marked) 8.dp else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol("plus", 15f, colors.accent)
         Column(Modifier.weight(1f)) {
+            if (marked) Mark(stringResource(R.string.item_action_suggested))
             BasicText(name, style = appText(16f, colors.text))
             why?.let { BasicText(it, style = appText(12f, colors.textSecondary)) }
         }
@@ -363,7 +398,7 @@ private fun why(
         "startedHere" -> context.getString(R.string.item_reason_started)
         "rule" -> context.getString(R.string.item_reason_rule)
         "related" -> context.getString(R.string.item_reason_related)
-        "purpose" -> context.getString(R.string.item_reason_purpose)
+        "purpose" -> context.getString(R.string.item_reason_purpose, suggestion.words.orEmpty().joinToString(", "))
         "learned" ->
             if (suggestion.by == "what" || suggestion.by == "concept") {
                 context.getString(R.string.item_reason_learned, (suggestion.count ?: DestinationLearning.THRESHOLD).toString())
@@ -381,10 +416,12 @@ private fun EditableDetail(
     onOpen: () -> Unit,
     onRemove: () -> Unit,
     onRetype: (String) -> Unit,
+    offers: @Composable () -> Unit,
 ) {
     val edit = stringResource(R.string.item_action_edit)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = edit, onClick = onOpen)) { Words(words) }
+        offers()
         if (open) {
             var text by remember(words.part) { mutableStateOf(words.value) }
             if (canRetype) TextBox(words.label, text, InboxItemTags.VALUE) { text = it }

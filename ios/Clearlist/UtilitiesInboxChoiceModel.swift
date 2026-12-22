@@ -99,8 +99,8 @@ struct InboxChoiceModel {
     }
 
     /// For `item.save`: what the thing means and where its capture was started decide, never a list's name alone.
-    static func makeItem(action: InboxActionRow, places: InboxPlaces, origin: InboxJSON?, learning: DestinationLearningState,
-                         memory: FilingMemory = FilingMemory(), now: Date = Date()) -> InboxChoiceModel {
+    static func makeItem(action: InboxActionRow, places: InboxPlaces, origin: InboxJSON?, belongs: [String]? = nil,
+                         learning: DestinationLearningState, memory: FilingMemory = FilingMemory(), now: Date = Date()) -> InboxChoiceModel {
         // "Kept for later" is offered by itself, never as a place among the lists.
         let kept = InboxKeptList.id(for: places.scope).uuidString.lowercased()
         var model = InboxChoiceModel(containers: places.containers.filter { $0.id != kept })
@@ -116,7 +116,7 @@ struct InboxChoiceModel {
         let result = DestinationSuggest.suggest(DestinationInput(
             type: DestinationItemType.notSure.rawValue, title: title, containers: model.containers, learning: learning,
             today: TripTime.localDate(now, zone: .autoupdatingCurrent),
-            capture: CaptureContext(meaning: CaptureMeaning(facts, title: title), startedIn: started,
+            capture: CaptureContext(meaning: CaptureMeaning(facts, title: title, belongs: belongs), startedIn: started,
                                     rules: memory.rules.map(\.rule), profiles: profiles, account: places.scope,
                                     learned: MeaningLearningState(account: places.scope, state: memory.meaning))))
         model.check = result.check
@@ -136,13 +136,15 @@ struct InboxChoiceModel {
                     return PurposeItem(title: item.name, type: details.type, concepts: details.concepts,
                                        chosen: chosen.contains(item.id.uuidString.lowercased()))
                 }
-            return ListPurpose.profile(id: id, name: list.name, purpose: list.purpose, items: items)
+            return ListPurpose.profile(id: id, name: list.name, purpose: list.purpose, kindWords: list.listType.everydayWords, items: items)
         }
     }
 
     static func make(action: InboxActionRow, store: InboxStore, details: InboxJSON?, now: Date = Date()) -> InboxChoiceModel {
         if action.kind == "item.save" {
-            return makeItem(action: action, places: store.places(), origin: store.importRow(action.importID)?.origin,
+            let row = store.importRow(action.importID)
+            return makeItem(action: action, places: store.places(), origin: row?.origin,
+                            belongs: row?.subject(of: action)?["belongs"]?.array?.compactMap(\.string),
                             learning: store.learning.state, memory: store.filingMemory.memory, now: now)
         }
         let type = store.itemType(of: action)

@@ -75,6 +75,11 @@ public data class ListItem(
      */
     val bookingSaidJson: String? = null,
     /**
+     * A plain row that shows another item in one more list (ClearList V2 A12, UNI-04; iOS `ListItem.sameItemID`): that
+     * item's id. On this device only, in its database (so Android's backup carries it): never sent to the server.
+     */
+    val sameItemId: UUID? = null,
+    /**
      * When the plan starts: an instant, shown in its stop's zone (`list_items.start_at`). This and the fields below are a
      * plan's (holiday plan M5; iOS ModelsListItem.swift:61-89; design §1.2): null on every plain list's items.
      */

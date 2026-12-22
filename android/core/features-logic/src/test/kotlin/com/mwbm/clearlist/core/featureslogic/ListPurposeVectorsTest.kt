@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.featureslogic.VectorCases.json
 import com.mwbm.clearlist.core.featureslogic.VectorCases.obj
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
 import com.mwbm.clearlist.core.featureslogic.VectorCases.text
+import com.mwbm.clearlist.core.model.ListType
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -34,11 +35,13 @@ class ListPurposeVectorsTest {
                     list.text("name").orEmpty(),
                     list.text("purpose"),
                     many(list) + list.objects("items").map(::item),
+                    ListType.fromRaw(list.text("type")).everydayWords,
                 )
             }
         val learned = o["learn"]?.let { learn(o.objects("learn")) }
         val meaning =
-            UniversalVectors.facts(o["facts"])?.let { CaptureMeaning.of(it, o.text("title")) } ?: o.obj("meaning")?.let(::meaning)
+            UniversalVectors.facts(o["facts"])?.let { CaptureMeaning.of(it, o.text("title"), strings(o["belongs"])) }
+                ?: o.obj("meaning")?.let(::meaning)
         val result = meaning?.let { DestinationSuggest.suggest(suggestInput(o, lists, it, profiles, learned)) }
         val kept =
             o["kept"]?.let {
@@ -55,6 +58,7 @@ class ListPurposeVectorsTest {
         return json(
             "profiles" to UniversalVectors.encode(profiles),
             "words" to strings(o["words"])?.map { UniversalVectors.encode(ListPurpose.words(it)) },
+            "forms" to strings(o["forms"])?.map(ListPurpose::form),
             "meaning" to meaning?.let { UniversalVectors.encode(it) },
             "clear" to meaning?.isClear,
             "rank" to meaning?.let { UniversalVectors.encode(ListPurpose.rank(it, profiles)) },
@@ -105,6 +109,7 @@ class ListPurposeVectorsTest {
             strings(o?.get("concepts")).orEmpty(),
             o?.text("evidence") ?: "printed",
             o?.flag("confirmed") ?: false,
+            strings(o?.get("belongs")),
         )
 
     private fun destination(o: JsonObject) = Destination(o.flag("calendar")!!, o.text("kind"), o.text("id"))

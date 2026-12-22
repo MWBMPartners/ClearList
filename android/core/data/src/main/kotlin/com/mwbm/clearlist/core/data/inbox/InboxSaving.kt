@@ -13,12 +13,14 @@ import com.mwbm.clearlist.core.featureslogic.DestinationInput
 import com.mwbm.clearlist.core.featureslogic.DestinationLearningState
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
+import com.mwbm.clearlist.core.featureslogic.FilingRule
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.MeaningLearningState
 import com.mwbm.clearlist.core.featureslogic.NamedId
 import com.mwbm.clearlist.core.featureslogic.PurposeItem
+import com.mwbm.clearlist.core.featureslogic.everydayWords
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.serialization.KSerializer
@@ -41,6 +43,12 @@ import java.util.UUID
 /** "Kept for later" (§19.7): the same list on every device of one person. */
 public fun keptListId(account: String): UUID = NamedId.uuid("clearlist:keep:v1:${account.lowercase()}")
 
+/** "Kept for later" is the person's own private place: never shared, grouped or offered as a place to put something. */
+public fun isKeptPrivate(
+    list: ClearList,
+    account: String,
+): Boolean = list.id == keptListId(account) || list.backupAccountScope?.let { list.id == keptListId(it) } == true
+
 /** What the review of one `item.save` offers. Nothing is chosen or saved by itself. */
 public data class InboxSaveModel(
     /** Every place that can take it. */
@@ -51,6 +59,10 @@ public data class InboxSaveModel(
     val missing: List<String> = emptyList(),
     /** Where the capture says two things that don't agree. */
     val contradictions: List<String> = emptyList(),
+    /** Whether the first suggestion may be marked as the suggested one. The person still taps. */
+    val preselect: Boolean = false,
+    /** Another place fits about as well, so the person is asked. */
+    val close: Boolean = false,
 )
 
 internal fun saveModel(
@@ -63,8 +75,15 @@ internal fun saveModel(
     today: String,
     learning: DestinationLearningState,
     learned: MeaningLearningState?,
+    belongs: List<String> = emptyList(),
+    rules: List<FilingRule> = emptyList(),
+    /** Items the person chose the list for themselves (lower-case ids). */
+    chosen: Set<String> = emptySet(),
 ): InboxSaveModel {
-    val places = DestinationSuggest.eligible(containers)
+    // "Kept for later" is offered by itself, never as a place among the lists.
+    val kept = keptListId(account).toString()
+    val everywhere = containers.filter { it.id != kept }
+    val places = DestinationSuggest.eligible(everywhere)
     val byId = places.associateBy { it.id }
     val facts = factsOf(JsonObject(save.facts - "source").toString()) ?: ItemFacts()
     val profiles =
@@ -75,8 +94,9 @@ internal fun saveModel(
                 list.purpose,
                 items(list).sortedByDescending { it.createdAt }.map { item ->
                     val own = factsOf(item.factsJson)
-                    PurposeItem(item.name, own?.type, own?.concepts.orEmpty())
+                    PurposeItem(item.name, own?.type, own?.concepts.orEmpty(), chosen = item.id.toString() in chosen)
                 },
+                list.listType.everydayWords,
             )
         }
     val from = origin as? JsonObject
@@ -89,21 +109,28 @@ internal fun saveModel(
             DestinationInput(
                 type = "notSure",
                 title = save.title,
-                containers = containers,
+                containers = everywhere,
                 learning = learning,
                 today = today,
                 capture =
                     CaptureContext(
-                        meaning = CaptureMeaning.of(facts, save.title),
+                        meaning = CaptureMeaning.of(facts, save.title, belongs),
                         startedIn = started,
                         profiles = profiles,
                         account = account,
                         learned = learned,
+                        rules = rules,
                     ),
             ),
         )
     // A new trip and the calendar aren't places an item can be kept (§19.5).
-    return InboxSaveModel(places, result.suggestions.filter { it.id != null }.map { it.copy(calendar = false) })
+    val suggestions = result.suggestions.filter { it.id != null }.map { it.copy(calendar = false) }
+    return InboxSaveModel(
+        places,
+        suggestions,
+        preselect = result.preselect && result.suggestions.firstOrNull()?.id == suggestions.firstOrNull()?.id,
+        close = result.check?.match == "close",
+    )
 }
 
 internal fun factsOf(stored: String?): ItemFacts? = (ItemFacts.read(stored) as? ItemFacts.Reading.Facts)?.facts
@@ -182,7 +209,7 @@ internal fun removeAccountNotes(
     prefs: PreferenceStore,
 ) {
     CaptureLocationStore.forget(prefs, account)
-    listOf("clearlist.inbox.missing.", "clearlist.inbox.meaning.", "clearlist.inbox.homes.", "clearlist.itemPlaces.")
+    listOf("clearlist.inbox.missing.", "clearlist.inbox.meaning.", "clearlist.inbox.homes.", "clearlist.filing.")
         .forEach { prefs.remove(it + account) }
 }
 

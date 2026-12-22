@@ -45,7 +45,7 @@ import {
 } from "../_shared/inbox/reconcile.ts";
 import { type ChangeDraft, SCHEMA_VERSION, SCHEMAS } from "../_shared/inbox/schemas.ts";
 import { type ChangeRoute, type Extraction, type RouteResult, routeChange, routeImport } from "../_shared/inbox/router.ts";
-import { ALL_ADAPTERS, proposeBareLink } from "../_shared/inbox/adapters/index.ts";
+import { ALL_ADAPTERS, proposeBareLink, proposeKeptLines } from "../_shared/inbox/adapters/index.ts";
 import { describedBefore, describedRow, type General, generalFor, itemActions } from "./items.ts";
 import { allocateSiblings, hasAdapter, proposeActions, siblingRows, typedProposals, writeTypedDrafts } from "./domains.ts";
 import { type InboxStorage, StorageUnavailable } from "../_shared/inbox/storage.ts";
@@ -493,6 +493,14 @@ function bareLink(route: RouteResult, input: ExtractionInput): { route: RouteRes
   return { route: { ...route, status: "extracted", reason: "deterministic", domain: "link", extraction, mustReview: true, flags: ["unverifiable_source"] }, action };
 }
 
+/** The lines a reading leaves when its own proposal can't be made (kept-lines.ts), so the person has something to put on a
+ *  list or dismiss; null when nothing was read, or it is sensitive. */
+function keptLines(route: RouteResult): ProposedAction | null {
+  const x = route.extraction;
+  if (route.status !== "extracted" || route.sensitive || !x?.draft || route.domain === "unknown") return null;
+  return proposeKeptLines(route.domain, x.draft, x.validation);
+}
+
 /** The extraction row a route stores (or reuses on a rerun). */
 function extractionRowOf(route: RouteResult, reused: boolean): ExtractionRow | { reuse: true } | null {
   if (!route.extraction) return null;
@@ -776,6 +784,9 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
     const scopes = scopesOf(action.kind, action.payload, loaded.import.url ?? sourceUrl);
     rule = decideRules(scopes, owned.rules, { automation: autoFile && loaded.flags.auto_file === true, now: deps.now() });
   }
+  // Read, but its own proposal can't be made: what was read is kept as lines for a list (reconciliation has seen no action).
+  let kept = false;
+  if (!action) { action = keptLines(route); kept = action !== null; }
   let decision = decide({
     ...fromRoute(route), domain: policyDomainOf(route.domain, draft), action, rule, duplicate: false, consent: loaded.consent, quota: "ok",
     autoFile, flagsOn, thresholdMet: deps.thresholdMet === true,
@@ -795,15 +806,28 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   let allocated: { kind: ProposedAction["kind"]; payload: unknown } | null = null;
   let allocatedMore: { kind: string; payload: unknown }[] = [];
   if (decision.action && (decision.status === "ready" || decision.status === "needs_review")) {
-    const queue = earlierIds(loaded, decision.action.kind);
     const shared: { bill?: string } = {};
-    const made = allocateIds(decision.action, () => queue.shift() ?? deps.newUuid(), decision.reuseTripId, shared);
+    const allocate = (a: ProposedAction) => {
+      const queue = earlierIds(loaded, a.kind);
+      return allocateIds(a, () => queue.shift() ?? deps.newUuid(), decision.reuseTripId, shared);
+    };
+    let made = allocate(decision.action);
+    if (!made.ok) {
+      reasons.push("invalid_payload");
+      decision = { ...decision, status: "needs_review", policy: "review" };
+      const lines = kept ? null : keptLines(route);
+      if (lines) {
+        kept = true;
+        siblings = [];
+        decision = { ...decision, question: null, rule: null, reviewOnlyFields: [] };
+        made = allocate(lines);
+      }
+    }
     if (made.ok) {
       allocated = made.value;
       const more = allocateSiblings(siblings, loaded, deps.newUuid, shared);
       if (more.ok) allocatedMore = more.actions; else reasons.push("invalid_payload");
     }
-    else { reasons.push("invalid_payload"); decision = { ...decision, status: "needs_review", policy: "review" }; }
   }
 
   trace(deps, "write");
@@ -831,7 +855,9 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
 
   // A new booking or receipt becomes an entity, with the server ids its action's apply will use (or the link a doubt keeps).
   if (post && !isHeld) {
-    const stale = await recordDecision(ctx, deps, post, { action: items.length ? null : written.actions[0]?.id ?? null, payload: (allocated?.payload ?? null) as InboxActionPayload | null },
+    // Kept lines are not the booking or the receipt itself, so they never become its record.
+    const own = kept ? null : allocated;
+    const stale = await recordDecision(ctx, deps, post, { action: own ? written.actions[0]?.id ?? null : null, payload: (own?.payload ?? null) as InboxActionPayload | null },
       written.version);
     if (stale) return stale;
   }

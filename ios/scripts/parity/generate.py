@@ -502,7 +502,7 @@ def change(r):
 
 # Things of any kind: details as they are stored, most of them right and some not.
 LABELS = ["Glaze", "glaze", "GLAZE", "Height", "Price", "Notes", "Straße", "الطول", "高さ", "★", "Place", "Link", "Date"]
-CONCEPTS = ["workshop", "Workshops", "ceramics", "glaze", "outdoor", "陶芸教室", "陶芸", "ورشة", "TV", "x", "2027", "the", "", "canal paddle", "paddle"]
+CONCEPTS = ["workshop", "Workshops", "ceramics", "glaze", "outdoor", "陶芸教室", "陶芸", "ورشة", "TV", "x", "2027", "the", "", "canal paddle", "paddle", "paddling", "Canals to paddle", "things to do", "Things to do outdoors", "work", "work shed", "home baking", "bake", "care", "陶芸 教室"]
 URLS = ["https://a.test", "https://a.test/x", "HTTP://B.test:80/?q=1", "https://u@a.test", "ftp://a.test", "a.test", "https://", "https://a.test/ x"]
 BASES = ["guessed", "seen", "printed", "checked", "you", "sure", None]
 
@@ -589,9 +589,11 @@ def list_purpose(r):
 
     def meaning():
         return {"title": maybe(r, lambda: text(r, 0.2)), "type": maybe(r, lambda: pick(r, CONCEPTS), 0.8), "concepts": [pick(r, CONCEPTS) for _ in range(r.randrange(5))],
-                "evidence": pick(r, [b for b in BASES if b]), "confirmed": r.random() < 0.4}
+                "evidence": pick(r, [b for b in BASES if b]), "confirmed": r.random() < 0.4,
+                "belongs": maybe(r, lambda: [pick(r, CONCEPTS) for _ in range(r.randrange(8))], 0.6)}
 
-    lists = [{"id": ident(r), "name": text(r, 0.2), "purpose": maybe(r, lambda: pick(r, CONCEPTS), 0.3), "items": [item() for _ in range(r.randrange(5))],
+    lists = [{"id": ident(r), "name": text(r, 0.2) if r.random() < 0.6 else pick(r, CONCEPTS), "purpose": maybe(r, lambda: " ".join(pick(r, CONCEPTS) for _ in range(r.randrange(1, 4))), 0.5),
+              "type": pick(r, ["grocery", "todo", "packing", "gift", "general", "odd", None]), "lastDay": maybe(r, lambda: day(r, "2027-06-15", 3, 3), 0.3), "items": [item() for _ in range(r.randrange(5))],
               "kind": pick(r, ["list", "list", "list", "group", "project", "trip", "odd"]), "groupId": maybe(r, lambda: ident(r), 0.2), "editable": r.random() < 0.9,
               "archived": r.random() < 0.1, "shared": maybe(r, lambda: r.random() < 0.5, 0.4), "lastUsed": maybe(r, lambda: pick(r, [1, 2, 3]), 0.5)} for _ in range(pick(r, [0, 1, 3, 8]))]
 
@@ -602,7 +604,7 @@ def list_purpose(r):
     today = day(r, "2027-06-15", 3, 0)
     main = meaning()
     dated = r.random() < 0.4
-    return {"lists": lists, "meaning": main, "words": [text(r)], "today": today, "type": pick(r, ["event", "travel", "receipt", "notSure", "odd"]),
+    return {"lists": lists, "meaning": main, "words": [text(r)], "forms": [pick(r, ["", "b", "ch", "tr", "é"]) + pick(r, ["a", "ea", "oo", "y", "i"]) + pick(r, ["", "k", "t", "nn", "ll", "x"]) + pick(r, ["", "e", "ing", "ed", "eed", "er"])], "today": today, "type": pick(r, ["event", "travel", "receipt", "notSure", "odd"]),
             "sender": maybe(r, lambda: text(r, 0.1), 0.3), "startDate": day(r, today) if dated else None, "startedIn": maybe(r, target, 0.15), "related": maybe(r, target, 0.2),
             "shape": maybe(r, lambda: {"decision": pick(r, ["joinTrip", "newTrip", "event", "ask"]), "reason": pick(r, ["daysAndPlace", "daysOnly"]), "tripId": maybe(r, lambda: ident(r)), "problems": [],
                                        "choices": maybe(r, lambda: [{"kind": pick(r, ["joinTrip", "newTrip"]), "tripId": maybe(r, lambda: ident(r))} for _ in range(3)], 0.5)}, 0.3),

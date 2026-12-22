@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ClearList V2 A12, U4. New words: OWNER REVIEW. -->
 <resources>
-    <!-- ViewsItemPlaces.swift -->
+    <!-- ViewsItemPlaces.swift:28 -->
     <string name="places_kept_in">Details are kept in %1$s</string>
-    <!-- ViewsItemPlaces.swift -->
+    <!-- ViewsItemPlaces.swift:31 -->
     <string name="places_also_in">Also in %1$s</string>
-    <!-- ViewsItemPlaces.swift -->
+    <!-- ViewsItemPlaces.swift:47 -->
     <string name="places_show_in">Show in Another List</string>
-    <!-- ViewsItemPlaces.swift -->
-    <string name="places_name_only">Only the name is added. Removing it there leaves this one.</string>
-    <!-- ViewsItemPlaces.swift -->
+    <!-- ViewsItemPlaces.swift:32 -->
+    <string name="places_removing">Removing it from one list leaves the others.</string>
+    <!-- ViewsItemPlaces.swift:64 -->
+    <string name="places_add">Add</string>
+    <!-- ViewsItemPlaces.swift:37 -->
     <string name="places_shared">%1$s (shared)</string>
 </resources>

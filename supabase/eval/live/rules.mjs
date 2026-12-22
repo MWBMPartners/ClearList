@@ -46,14 +46,18 @@ const KIND = { group: "group", project: "project", trip: "trip" };
 export function question(person, subject, { startedFrom = null, now, zone }) {
   const id = (key) => person.listIds.get(key);
   const lists = (person.lists ?? []).map((l) => ({
-    id: id(l.key), name: l.name, purpose: l.purpose, kind: KIND[l.kind] ?? "list", groupId: person.lists.find((x) => x.key === l.in)?.kind === "group" ? id(l.in) : undefined,
-    archived: l.archived === true, shared: l.by !== undefined || (l.shared ?? []).length > 0, editable: l.role !== "viewer", items: (l.items ?? []).map((i) => ({ title: typeof i === "string" ? i : i.name })),
+    id: id(l.key), name: l.name, purpose: l.purpose, type: l.type, lastDay: l.ends?.slice(0, 10), kind: KIND[l.kind] ?? "list", groupId: person.lists.find((x) => x.key === l.in)?.kind === "group" ? id(l.in) : undefined,
+    archived: l.archived === true, shared: l.by !== undefined || (l.shared ?? []).length > 0, editable: l.role !== "viewer", items: [
+      // What was filed there before is in it, with what it is, as the app keeps it.
+      ...(person.past ?? []).filter((p) => p.list === l.key).map((p) => ({ title: p.title, type: p.type, concepts: p.concepts, chosen: true })),
+      ...(l.items ?? []).map((i) => ({ title: typeof i === "string" ? i : i.name })),
+    ],
   }));
   const from = person.lists?.find((l) => l.key === startedFrom);
   const today = now.slice(0, 10);
   return {
     places: {
-      lists, facts: subject.facts, title: subject.title ?? undefined, today, account: person.id,
+      lists, facts: subject.facts, title: subject.title ?? undefined, belongs: subject.belongs, today, account: person.id,
       ...(from ? { startedIn: { calendar: false, kind: KIND[from.kind] ?? "list", id: id(from.key) } } : {}),
       ...(person.past?.length ? { learn: person.past.map((p) => ({ account: person.id, meaning: { title: p.title, type: p.type, concepts: p.concepts ?? [], confirmed: true },
         choice: { calendar: false, kind: KIND[person.lists.find((l) => l.key === p.list)?.kind] ?? "list", id: id(p.list) }, day: p.day ?? today, times: p.times ?? 1 })) } : {}),

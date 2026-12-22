@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
@@ -64,6 +65,78 @@ public class ListRepository(
     /** Run before a list is deleted: V2 takes its recipes off it first ([RecipeAdoption]). */
     private val beforeDelete: suspend () -> Unit = {},
 ) {
+    /** Whether [list] is "Kept for later", which is private. */
+    public fun isKept(list: ClearList): Boolean = isKeptPrivate(list, auth.accountScope)
+
+    /** Whether this account may add to [list] (the list's rules on a shared one). */
+    internal fun mayAdd(list: ClearList): Boolean = engine.canAddTo(list)
+
+    /**
+     * Call just before [doomed] really go from [from] (ARCHITECTURE A12, UNI-04; iOS `ItemPlaces.handOver`): one that plain
+     * rows show hands its details and photo to the first of the person's own rows, so removing it from one list never loses
+     * it from the others.
+     */
+    private suspend fun handOver(
+        from: ClearList,
+        doomed: List<ListItem>,
+    ): Unit = handingOverRows(doomed.map { from to it })()
+
+    /**
+     * The same for whole lists that are about to go (a list, or a trip with its stops): read now, while they are here, and
+     * run the result once they have gone, so a delete that fails leaves nothing twice.
+     */
+    public suspend fun handingOver(doomed: List<ClearList>): suspend () -> Unit =
+        handingOverRows(doomed.flatMap { list -> store.items(list.key).map { list to it } })
+
+    private suspend fun handingOverRows(doomed: List<Pair<ClearList, ListItem>>): suspend () -> Unit {
+        val originals = doomed.filter { it.second.sameItemId == null }
+        if (originals.isEmpty()) return {}
+        val rows = store.placeRows(auth.accountScope)
+        val gone = doomed.map { it.second.id }.toSet()
+        val heirs =
+            originals.mapNotNull { (from, item) ->
+                val others = rows.filter { it.second.sameItemId == item.id && it.second.id !in gone }.sortedBy { it.second.createdAt }
+                val heir = others.firstOrNull { !it.first.isSharedRemotely } ?: return@mapNotNull null
+                Handover(item, store.observePhoto(from.key, item.id).first(), heir, others - heir)
+            }
+        return { heirs.forEach { handOver(it) } }
+    }
+
+    private class Handover(
+        val item: ListItem,
+        val photo: ByteArray?,
+        val heir: Pair<ClearList, ListItem>,
+        val others: List<Pair<ClearList, ListItem>>,
+    )
+
+    private suspend fun handOver(handover: Handover) {
+        val item = handover.item
+        val (list, heir) = handover.heir
+        store.edit(list.key) { _ ->
+            val row = item(heir.id) ?: return@edit
+            saveItem(
+                row.copy(
+                    sameItemId = null,
+                    quantity = item.quantity,
+                    unit = item.unit,
+                    category = item.category,
+                    notes = item.notes,
+                    estimatedPrice = item.estimatedPrice,
+                    costMinor = item.costMinor,
+                    currency = item.currency,
+                    link = item.link,
+                    linkPrice = item.linkPrice,
+                    dueDate = item.dueDate,
+                    factsJson = item.factsJson,
+                ),
+            )
+            handover.photo?.let { savePhoto(row.id, it) }
+        }
+        for ((other, row) in handover.others) {
+            store.edit(other.key) { _ -> item(row.id)?.let { saveItem(it.copy(sameItemId = heir.id)) } }
+        }
+    }
+
     /** Personal, or this account's own shared copy. */
     private fun isMine(list: ClearList): Boolean = list.isVisible(auth.accountScope)
 
@@ -235,11 +308,13 @@ public class ListRepository(
         if (!isMine(list)) return
         val current = store.list(list.key)?.takeIf { !it.isPermanent } ?: return
         beforeDelete()
+        val handOn = handingOver(listOf(current))
         if (current.isSharedRemotely) {
             engine.deleteList(current.id)
         } else {
             store.edit(current.key) { stored -> if (!stored.isPermanent) deleteList() }
         }
+        handOn()
     }
 
     /**
@@ -253,6 +328,7 @@ public class ListRepository(
             // Clearing follows the rules on a shared list ("Members can clear ticked items"); the server judges it again (D20).
             val collected = store.items(current.key).filter { it.isChecked && engine.canRemove(it, current) }
             if (collected.isEmpty()) return@localEdit 0
+            handOver(current, collected)
             engine.itemsWillBeCleared(collected, current)
             val written =
                 store.edit(current.key) { stored ->
@@ -665,6 +741,7 @@ public class ListRepository(
             val item = store.items(current.key).firstOrNull { it.id == itemId } ?: return@localEdit false
             // Every removal follows the item rules (D20); the Undo window's end commits what the person was allowed to start.
             if (!evenIfViewOnly && !engine.canRemove(item, current)) return@localEdit false
+            handOver(current, listOf(item))
             engine.itemWillBeDeleted(item, current)
             val written =
                 store.edit(current.key) { stored ->

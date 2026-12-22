@@ -732,7 +732,8 @@ private struct Concert {
                                   "plans": [["kind": "hotel", "title": "Hotel Avenida", "start_date": "2027-03-12", "reference": "HTL-99"], flightPlan]]
         let details: InboxJSON = ["type": "travel", "facts": [
             ["plan": text(stay), "type": "hotel", "title": "Hotel Avenida", "startDate": "2027-03-12", "reference": "HTL-99"],
-            ["plan": text(flight), "type": "flight", "title": "BA 501", "number": "BA501", "startDate": "2027-03-11", "reference": .string(flightReference)],
+            ["plan": text(flight), "type": "flight", "title": "BA 501", "number": "BA501", "startDate": "2027-03-11", "reference": .string(flightReference),
+             "costMinor": 12_450, "currency": "EUR"],
         ]]
         let action = rig.server.add("trip.add_plans", payload, details: details)
         await rig.store.refresh()
@@ -755,6 +756,21 @@ private struct Concert {
         let sent = try #require(body["p_payload"] as? [String: Any])
         let plans = try #require(sent["plans"] as? [[String: Any]])
         #expect(plans.count == 1 && plans.first?["title"] as? String == flight["title"]?.string)
+    }
+
+    @Test func theBookingsPriceIsWrittenToTheNewPlanAndUndoTakesItBack() async throws {
+        let rig = try Rig()
+        rig.server.applies = true
+        let (id, _) = try await stayAndFlight(rig)
+        for part in try #require(rig.store.bookingReview(for: rig.action(id))).review.open {
+            rig.store.bookingAnswers().record(part, accepted: false, for: id)
+        }
+        _ = await rig.store.decide(rig.action(id), .confirm)
+        let added = try #require(rig.items.first { $0.name == "BA 501 to Lisbon" })
+        #expect(added.costMinor == 12_450 && added.currency == "EUR")
+        #expect(rig.items.first { $0.name == "Hotel Avenida" }?.costMinor == nil)
+        _ = await rig.store.undo(rig.action(id))
+        #expect(rig.items.map(\.name) == ["Hotel Avenida"])
     }
 
     @Test func dismissingAfterAnAcceptedPartClosesAsReviewed() async throws {

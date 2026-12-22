@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -116,6 +117,8 @@ public object PersonalBackup {
     public class Uploader(
         public val lists: suspend (List<JsonObject>) -> Unit,
         public val items: suspend (List<JsonObject>) -> Unit,
+        /** Finds out whether the server takes details and purposes, which otherwise wait here. */
+        public val probe: suspend () -> Unit = {},
     )
 
     /**
@@ -149,6 +152,13 @@ public object PersonalBackup {
             }.filter { seen.add(it.id) }
     }
 
+    private suspend fun hasUniversal(
+        lists: List<ClearList>,
+        store: SharedListStore,
+        scope: String,
+    ): Boolean =
+        lists.any { list -> !list.purpose.isNullOrEmpty() || store.items(list.id, scope).any { !it.factsJson.isNullOrEmpty() } }
+
     /** A group root the backup sends for its lists: personal and adopted by this account, archived or not (D16, §8). */
     private fun isGroupRootToBackUp(
         list: ClearList,
@@ -179,6 +189,8 @@ public object PersonalBackup {
             val all = store.allLists()
             val key = ledgerKey(lease.scope)
             val uploaded = readLedger(prefs.getString(key))
+            // A personal list's details or purpose wait until the server is known to take them.
+            if (!UniversalColumns.live && hasUniversal(backedUp(all, lease.scope), store, lease.scope)) uploader.probe()
             val snapshots =
                 backedUp(all, lease.scope)
                     .mapNotNull { list ->

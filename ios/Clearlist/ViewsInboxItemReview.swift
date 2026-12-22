@@ -105,8 +105,14 @@ enum InboxItemReview {
 
     private static func words(_ part: String, _ facts: ItemFacts) -> (String, String) {
         switch part {
-        case "fields": return facts.fields.first.map { ($0.label, ItemDetailText.value($0)) } ?? ("", "")
-        case "dates": return facts.dates.first.map { (ItemDetailText.role($0.role), ItemDetailText.date($0.when)) } ?? ("", "")
+        case "fields":
+            return facts.fields.first.map { field in
+                if case .date(let when)? = field.value { return (field.label, ItemDetailText.date(when, or: ItemFacts.other(field))) }
+                return (field.label, ItemDetailText.value(field))
+            } ?? ("", "")
+        case "dates":
+            return facts.dates.first.map { (ItemDetailText.role($0.role), ItemDetailText.date($0.when, or: ItemFacts.other($0))) }
+                ?? ("", "")
         case "places": return (String(localized: "Place"), facts.places.first.map(ItemDetailText.place) ?? "")
         case "links": return (String(localized: "Link"), facts.links.first.map { ItemFacts.host($0.url) ?? $0.url } ?? "")
         case "type": return (String(localized: "What it is"), facts.type ?? "")
@@ -136,12 +142,7 @@ struct InboxItemSaveCard<Extra: View>: View {
     private var id: String { action.id.uuidString.lowercased() }
     private var payload: InboxItemSave? { try? InboxPayloads.itemSave(action.applyPayload) }
 
-    private var understanding: InboxJSON? {
-        guard let payload else { return nil }
-        let subject = payload.facts["source"]?["subject"]?.int ?? 0
-        let subjects = store.importRow(action.importID)?.understanding?["subjects"]?.array ?? []
-        return subjects.indices.contains(subject) ? subjects[subject] : nil
-    }
+    private var understanding: InboxJSON? { store.importRow(action.importID)?.subject(of: action) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

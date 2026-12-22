@@ -1,5 +1,11 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import com.mwbm.clearlist.core.data.ListExtras
+import kotlinx.coroutines.flow.flowOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import android.icu.text.ListFormatter
 import androidx.compose.ui.platform.testTag
 import java.util.UUID
 import java.time.ZoneId
@@ -341,6 +347,13 @@ internal fun ItemsList(
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     val rowsContent = RowsContent.of(content, state, rowsBackground(content.list), locale, use24Hour)
     val minute = rememberMinute()
+    // "Kept for later" offers moving each thing out, under its row (V2 A12).
+    val smart = LocalListSmart.current
+    val kept = smart?.kept?.takeIf { !content.isReadOnly && smart.extras.isKept(content.list) }
+    // "Also in …" under a row whose item shows in another list too (V2 A12).
+    val places by remember(smart) { smart?.extras?.placeLines() ?: flowOf(emptyMap()) }.collectAsState(emptyMap())
+    val placeLines = places.mapValues { placeLine(it.value) }
+    CompositionLocalProvider(LocalPlaceLines provides placeLines) {
     LazyColumn(modifier.fillMaxSize(), state = listState) {
         for (entry in entries) {
             item(entry.key, contentType = entry::class) {
@@ -351,7 +364,14 @@ internal fun ItemsList(
                         TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
                     is ListEntry.Item -> {
                         val look = RowLook.of(entry.item, content, state, minute)
-                        ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse, animated)
+                        if (kept != null && !entry.item.isChecked) {
+                            Column(animated) {
+                                ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse)
+                                KeptMoveBar(content.list, entry.item, kept)
+                            }
+                        } else {
+                            ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse, animated)
+                        }
                     }
                     is ListEntry.Reorder -> {
                         val viewport = remember(listState, entry.key) { ReorderViewport(listState, entry.key) }
@@ -374,7 +394,16 @@ internal fun ItemsList(
             }
         }
     }
+    }
 }
+
+private val LocalPlaceLines = compositionLocalOf<Map<UUID, String>> { emptyMap() }
+
+/** iOS `ItemPlaces.Places.line`. */
+@Composable
+private fun placeLine(places: ListExtras.Places): String =
+    places.keptIn?.let { stringResource(R.string.places_kept_in, it) }
+        ?: stringResource(R.string.places_also_in, ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(places.alsoIn))
 
 /**
  * A section title row (iOS `DetailTitleChrome`): 16 above, 4 below (Ledger 0), centred in a row at least 52 tall.
@@ -743,6 +772,7 @@ internal fun ItemRowFor(
         labelledByRow = labelledByRow,
         link = if (link != null && host != null) ItemLinkChip(host, icon) { context.openLink(link) } else null,
         assignControl = trailing,
+        detail = LocalPlaceLines.current[item.id],
     )
 }
 

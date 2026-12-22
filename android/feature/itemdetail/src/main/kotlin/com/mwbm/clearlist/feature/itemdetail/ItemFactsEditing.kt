@@ -85,7 +85,7 @@ private fun dayOf(date: ItemFacts.When): String? = date.start.takeIf { it.length
 
 private const val DAY_LENGTH = 10
 
-private fun timeOf(date: ItemFacts.When): String? = date.start.drop(DAY_LENGTH).takeIf { it.startsWith("T") }?.drop(1)
+private fun timeOf(date: ItemFacts.When): String? = date.time ?: date.start.drop(DAY_LENGTH).takeIf { it.startsWith("T") }?.drop(1)
 
 /** The new date: the picked day and time, keeping the old one's zone, repeat and an end that still follows it. */
 private fun dated(
@@ -97,8 +97,9 @@ private fun dated(
     val clock = time ?: old?.let(::timeOf)
     val start = if (clock.isNullOrEmpty()) day else "${day}T$clock"
     if (old == null) return ItemFacts.When(start)
-    val moved = old.copy(start = start, end = old.end)
-    return if (moved.isValid) moved else old.copy(start = start, end = null)
+    // A day picked for a date with no year takes its time into `start`, as a dated one holds it.
+    val moved = old.copy(start = start, end = old.end, time = null, endTime = null)
+    return if (moved.isValid) moved else moved.copy(end = null)
 }
 
 /** [facts] with [draft] saved, as the person's own; null when the value doesn't read or there is no room. */
@@ -113,7 +114,8 @@ internal fun ItemFacts.saving(
         "status" -> setStatus(draft.status)
         "dates" -> {
             val old = dates.firstOrNull { it.id == id } ?: return null
-            val day = draft.day ?: return confirm(part)
+            val day = draft.day ?: return retimed(old.date, draft.time)?.let { setDate(draft.role ?: old.role ?: ItemFacts.DateRole.UNKNOWN, it, id) }
+                ?: confirm(part)
             setDate(draft.role ?: old.role ?: ItemFacts.DateRole.UNKNOWN, dated(day, old.date, draft.time), id)
         }
         "places" -> {
@@ -126,6 +128,15 @@ internal fun ItemFacts.saving(
         }
         else -> savingField(draft, id, locale)
     }
+}
+
+/** A date with no year whose time was changed; null when nothing was. */
+private fun retimed(
+    old: ItemFacts.When,
+    time: String?,
+): ItemFacts.When? {
+    if (!old.start.startsWith("--") || time == null || time == old.time.orEmpty()) return null
+    return old.copy(time = time.ifEmpty { null }, endTime = old.endTime.takeIf { time.isNotEmpty() }).takeIf { it.isValid }
 }
 
 private fun ItemFacts.savingField(
@@ -245,7 +256,7 @@ internal fun detailNames(
 }
 
 /** What the editor does besides saving a value. */
-internal enum class DetailChange { REMOVE, CONFIRM }
+internal enum class DetailChange { REMOVE, CONFIRM, OTHER_READING }
 
 /** [facts][ItemFacts] after [change] to [part]. */
 internal fun ItemFacts.changed(
@@ -255,6 +266,7 @@ internal fun ItemFacts.changed(
     when (change) {
         DetailChange.REMOVE -> remove(part)
         DetailChange.CONFIRM -> confirm(part)
+        DetailChange.OTHER_READING -> choose(part, other = true) ?: this
     }
 
 /** A new draft whose kind the person hasn't picked, read as what was typed looks like. */

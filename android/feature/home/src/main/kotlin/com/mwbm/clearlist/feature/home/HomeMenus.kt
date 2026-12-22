@@ -86,7 +86,7 @@ internal fun ListMenu(
         // Groups (docs/groups/DESIGN.md §5.3 4): a plain list can go into a group where the person is the owner or an admin, and a
         // grouped list can come out; a trip, a stop and a group never move.
         val inGroup = list.isGrouped
-        val canGroup = !list.isGroup && !list.isTripNode && !list.isTemplate && !list.isSharedViewer
+        val canGroup = !list.isGroup && !list.isTripNode && !list.isTemplate && !list.isSharedViewer && !actions.isKept(list)
         val groupEntry =
             when {
                 inGroup && actions.onRemoveFromGroup != null -> 1

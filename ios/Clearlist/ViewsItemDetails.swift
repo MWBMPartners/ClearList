@@ -119,6 +119,10 @@ private struct DetailRow: View {
         var isPlace = false
         var basis: ItemFacts.Basis?
         var editable = true
+        /// The two readings of an ambiguous date, to choose from.
+        var readings: [ItemFacts.When] = []
+        /// What a price of unsettled currency can be.
+        var currencies: [ItemFacts.Value] = []
     }
 
     private var content: Content? {
@@ -133,7 +137,11 @@ private struct DetailRow: View {
             case .flag(let flag): out.icon = flag ? "checkmark.circle.fill" : "xmark.circle"
             case .link(let url): out.link = LinkURL.openURL(url)
             case .place(let text): (out.link, out.isPlace) = (ItemDetailText.mapsURL(text), true)
-            case .date: out.notes = row.days.map { [ItemDetailText.distance($0, expires: false)] } ?? []
+            case .date(let when):
+                out.notes = row.days.map { [ItemDetailText.distance($0, expires: false)] } ?? []
+                if let other = ItemFacts.other(field) { out.readings = [when, other] }
+                if ItemFacts.isDoubtful(field) { (out.basis, out.notes) = (nil, out.notes + [ItemDetailText.checkWeekday]) }
+            case .text: out.currencies = ItemDetailText.currencyOffers(field, own: CurrencyFormat.currencyCode)
             default: break
             }
             return out
@@ -142,6 +150,8 @@ private struct DetailRow: View {
             var out = Content(label: ItemDetailText.role(date.role), value: ItemDetailText.date(date.when), basis: date.basis)
             out.notes = [row.days.map { ItemDetailText.distance($0, expires: date.role == .expires) },
                          ItemDetailText.meaning(date.role)].compactMap { $0 }
+            if let other = ItemFacts.other(date) { out.readings = [date.when, other] }
+            if ItemFacts.isDoubtful(date) { (out.basis, out.notes) = (nil, out.notes + [ItemDetailText.checkWeekday]) }
             return out
         }
         if let place = facts.places.first(where: { "places:\($0.id)" == part }) {
@@ -166,28 +176,95 @@ private struct DetailRow: View {
 
     var body: some View {
         if let content {
-            HStack(alignment: .center, spacing: 6) {
-                if readOnly || !content.editable {
-                    words(content)
-                } else {
-                    Button { model.editing = row.part } label: {
-                        words(content).contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 6) {
+                line(content)
+                if !readOnly { suggestions(content) }
+            }
+        }
+    }
+
+    /// The readings and currencies offered: one tap takes one, and Undo takes it back. Nothing acts on either before that.
+    @ViewBuilder
+    private func suggestions(_ content: Content) -> some View {
+        if !content.readings.isEmpty {
+            offer(String(localized: "Which date is it?")) {   // OWNER REVIEW
+                ForEach(Array(content.readings.enumerated()), id: \.offset) { index, when in
+                    chip(ItemDetailText.date(when), id: "detail-reading-\(index)") {
+                        model.change(item, String(localized: "Date chosen")) { item in   // OWNER REVIEW
+                            item.details.choose(row.part, other: index == 1).map(item.setDetails) ?? false
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Edit")
-                    .contextMenu { actions(content) }
-                    .accessibilityActions { actions(content) }
                 }
-                if let link = content.link {
-                    Button { open(link, content.isPlace) } label: {
-                        Image(systemName: content.isPlace ? "map" : "arrow.up.right.square")
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+            }
+        }
+        if !content.currencies.isEmpty {
+            offer(String(localized: "Which currency?")) {   // OWNER REVIEW
+                ForEach(content.currencies.compactMap(Price.init), id: \.code) { price in
+                    chip(price.code, label: ItemDetailText.value(price.value), id: "detail-currency-\(price.code)") {
+                        model.change(item, String(localized: "Currency chosen")) { item in   // OWNER REVIEW
+                            guard let field = item.details.fields.first(where: { "fields:\($0.id)" == row.part }) else { return false }
+                            return item.setDetail(id: field.id, label: field.label, value: price.value)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(accent)
-                    .accessibilityLabel(content.isPlace ? Text("Open \(content.value) in Maps") : Text("Open \(content.value)"))
                 }
+            }
+        }
+    }
+
+    private struct Price {
+        var code: String
+        var value: ItemFacts.Value
+        init?(_ value: ItemFacts.Value) {
+            guard case .money(_, let code, _) = value else { return nil }
+            (self.code, self.value) = (code, value)
+        }
+    }
+
+    private func offer(_ question: String, @ViewBuilder chips: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(question, systemImage: "sparkles")
+                .appFont(size: 12)
+                .foregroundStyle(Theme.current.textSecondary)
+            FlowLayout(spacing: 8) { chips() }
+        }
+    }
+
+    private func chip(_ text: String, label: String? = nil, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .appFont(size: 14, weight: .medium)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.bordered)
+        .tint(accent)
+        .accessibilityLabel(Text(label ?? text))
+        .accessibilityIdentifier(id)
+    }
+
+    private func line(_ content: Content) -> some View {
+        HStack(alignment: .center, spacing: 6) {
+            if readOnly || !content.editable {
+                words(content)
+            } else {
+                Button { model.editing = row.part } label: {
+                    words(content).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Edit")
+                .contextMenu { actions(content) }
+                .accessibilityActions { actions(content) }
+            }
+            if let link = content.link {
+                Button { open(link, content.isPlace) } label: {
+                    Image(systemName: content.isPlace ? "map" : "arrow.up.right.square")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(accent)
+                .accessibilityLabel(content.isPlace ? Text("Open \(content.value) in Maps") : Text("Open \(content.value)"))
             }
         }
     }
@@ -444,7 +521,11 @@ struct DetailEditorSheet: View {
         }
     }
 
-    private var typedDate: ItemFacts.When { ItemDetailText.when(date, time: hasTime) }
+    private var typedDate: ItemFacts.When {
+        let old = item.details.fields.first { "fields:\($0.id)" == part }?.value
+        if case .date(let when)? = old { return ItemDetailText.picked(date, time: hasTime, was: when) }
+        return ItemDetailText.when(date, time: hasTime)
+    }
 
     /// nil when what is typed isn't a value of the chosen kind.
     private var value: ItemFacts.Value? {
@@ -481,7 +562,7 @@ struct DetailEditorSheet: View {
             switch field.value {
             case .flag(let on): (flag, picked) = (on, "flag")
             case .date(let when):
-                if let due = ItemDetailText.due(when) { (date, hasTime) = (due, when.first?.minute != nil) }
+                if let due = ItemDetailText.pickerDate(when) { (date, hasTime) = (due, when.first?.minute != nil) }
                 picked = "date"
             case .money(let minor, let code, _):
                 (currency, picked) = (code, "money")
@@ -497,7 +578,7 @@ struct DetailEditorSheet: View {
         } else if let fact = facts.dates.first(where: { "dates:\($0.id)" == part }) {
             role = fact.role ?? .unknown
             if role == .past { role = .unknown }
-            if let due = ItemDetailText.due(fact.when) { (date, hasTime) = (due, fact.when.first?.minute != nil) }
+            if let due = ItemDetailText.pickerDate(fact.when) { (date, hasTime) = (due, fact.when.first?.minute != nil) }
         } else if let place = facts.places.first(where: { "places:\($0.id)" == part }) {
             (text, second) = (place.name ?? "", place.address ?? "")
         } else if let link = facts.links.first(where: { "links:\($0.id)" == part }) {
@@ -516,7 +597,7 @@ struct DetailEditorSheet: View {
             case .date:
                 guard let id = facts.dates.first(where: { "dates:\($0.id)" == part }) else { return false }
                 // A range, a zone or "every year" stays unless the date itself was changed.
-                let when = dateChanged ? typedDate : id.when
+                let when = dateChanged ? ItemDetailText.picked(date, time: hasTime, was: id.when) : id.when
                 return facts.setDate(id: id.id, role: role, when: when).map(item.setDetails) ?? false
             case .place:
                 guard var place = facts.places.first(where: { "places:\($0.id)" == part }) else { return false }
