@@ -73,6 +73,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxAppCapture
 import com.mwbm.clearlist.core.data.inbox.InboxAppResult
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
 import com.mwbm.clearlist.core.data.inbox.InboxOutbox
+import com.mwbm.clearlist.core.data.inbox.InboxReadsBlocks
 import com.mwbm.clearlist.core.data.inbox.InboxShareCapture
 import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
@@ -197,6 +198,7 @@ public class SmartCaptureViewModel
                 // Only a server that says `universal` takes an origin; any other refuses the whole envelope (§19.8).
                 origin = origin?.takeIf { store.state.value.universal }?.let { InboxEnvelope.Origin(it.kind, it.id) },
                 readCodes = true,
+                readBlocks = InboxReadsBlocks.isOn(settings),
                 captureId = id,
                 onRead = place?.let { { text -> lines.addAll(text.lines()) } },
             )

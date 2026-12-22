@@ -189,7 +189,7 @@ enum ListPurposeAnswer {
 
     private static func item(_ json: [String: Any]) -> PurposeItem {
         PurposeItem(title: json["title"] as? String ?? "", type: json["type"] as? String, concepts: json["concepts"] as? [String],
-                    chosen: json["chosen"] as? Bool)
+                    chosen: json["chosen"] as? Bool, belongs: json["belongs"] as? [String])
     }
 
     /// `many`: [{"count", …item}], for big lists. "#" in a title is the number.
@@ -275,6 +275,13 @@ enum ListPurposeSpeed {
 enum PlaceMatchAnswer {
     static func answer(_ input: [String: Any]) -> [String: Any] {
         encoded(PlaceMatch.match(decoded(input["sign"], PlaceMatch.Sign.self)!, decoded(input["results"], [PlaceMatch.Found].self)!)) as! [String: Any]
+    }
+}
+
+enum TextBlocksAnswer {
+    static func answer(_ input: [String: Any]) -> [String: Any] {
+        let pieces = (input["pieces"] as! [[Any]]).map { TextPiece(text: $0[0] as! String, corners: ($0[1] as! [NSNumber]).map(\.doubleValue)) }
+        return ["text": TextBlocks.text(pieces)]
     }
 }
 

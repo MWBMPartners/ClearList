@@ -238,7 +238,7 @@ final class InboxStore {
     /// next account's shares never upload until its own settings (`adopt`) or its own toggle turn it on (S2-18,
     /// P1-M2). `keepSwitch` is for an account that stays signed in (its data deleted, its settings kept).
     func forget(scope: String, keepSwitch: Bool = false) {
-        if !keepSwitch { InboxSmartFiling.setEnabled(false) }
+        if !keepSwitch { InboxSmartFiling.setEnabled(false); InboxOCR.inBlocks = false }
         // A send already in flight must not land after this (P1-L3): stop this account's tasks and their body files.
         let stop = cancelUploads
         Task { await stop(scope) }
@@ -285,7 +285,7 @@ final class InboxStore {
         suggestionsByAction = [:]
         lastError = nil
         canChoose = false
-        universal = false
+        heard(universal: false)
         levels = [:]
         filed = nil
         v2Missing = false
@@ -358,7 +358,7 @@ final class InboxStore {
         }
         if wantsChoosing {
             if let reply = try await api.stateV2(since: cursor, limit: pageSize) {
-                if scopeProvider() == account { canChoose = reply.destinations; universal = reply.universal }
+                if scopeProvider() == account { canChoose = reply.destinations; heard(universal: reply.universal) }
                 return reply
             }
             guard scopeProvider() == account else { throw InboxAPIError.cancelled }
@@ -367,8 +367,14 @@ final class InboxStore {
             cursor = nil
         }
         canChoose = false
-        universal = false
+        heard(universal: false)
         return try await api.state(since: cursor, limit: pageSize)
+    }
+
+    /// The capture code reads it too, in the share extension as well.
+    private func heard(universal on: Bool) {
+        universal = on
+        InboxOCR.inBlocks = on
     }
 
     /// The levels settings shows; nothing is asked for where choosing is off.
@@ -1034,7 +1040,7 @@ final class InboxStore {
               cache.version == 1 else { return }
         cursor = cache.cursor
         contract = cache.contract ?? 1
-        universal = cache.universal ?? false
+        heard(universal: cache.universal ?? false)
         serverUnresolved = cache.unresolved
         imports = Dictionary(cache.imports.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         for var row in cache.actions {

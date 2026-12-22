@@ -26,6 +26,13 @@ public fun interface InboxSidecarReader {
         timeoutMillis: Long,
     ): InboxSidecar
 
+    /** [read] with a picture's text in blocks ([com.mwbm.clearlist.core.featureslogic.TextBlocks], V2); [read]'s own by default. */
+    public fun readBlocks(
+        file: File,
+        mime: String,
+        timeoutMillis: Long,
+    ): InboxSidecar = read(file, mime, timeoutMillis)
+
     /** The payloads of the QR and bar codes in an image, read on the device; none for a reader that reads no codes. */
     public fun codes(file: File): List<String> = emptyList()
 }

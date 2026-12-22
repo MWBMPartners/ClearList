@@ -31,6 +31,13 @@ const only = (text, s, more) => kept(text, reply([subject({ type: "loan slip", .
 
 const SLIP = "KILN SHELF LOAN\nShelf size 450 x 450 mm\nDeposit £12.50 per shelf\nTemperature -4.5 °C to 1280 °C\nReturn by 14 March 2027 at 16:30\nOpen every 2 weeks\nMore at www.example.org/kiln-shelves";
 
+test("what stands apart on a picture stays apart for the general reading only, and a quote may still run across", () => {
+  const input = { ...base, title: "Photo", text: "\n\nOat milk  1.85\nPlums  0.96\n\n\n \nOpen daily\n" }, source = prepareSource(input, undefined, true), before = prepareSource(input);
+  assert.equal(source.text, "Title: Photo\n\nOat milk 1.85\nPlums 0.96\n\nOpen daily");
+  assert.equal(before.text, "Title: Photo\nOat milk 1.85\nPlums 0.96\nOpen daily");
+  assert.equal(source.evidence, before.evidence);
+});
+
 test("a printed value is kept with its words, typed and exact; ids are the server's", () => {
   const s = only(SLIP, {
     title: "Kiln shelf loan", look: "product", concepts: ["kiln", "Kiln", "shelf"], summary: "A kiln shelf to give back in March",
@@ -340,7 +347,7 @@ test("a kind of thing nobody listed: one call, one proposal to save it, charged 
       assert.deepEqual(await imp(e.import_id), { status: "needs_review", last_error: "unknown_domain", domain: "unknown" });
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
       const [u] = await understood();
-      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v3", "understand-schema-v2", "ai-policy-v4"]);
+      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v4", "understand-schema-v2", "ai-policy-v4"]);
       const state = await v2();
       assert.equal(state.universal, true);
       assert.deepEqual(state.imports[0].understanding.subjects[0].missing, ["Return date"]);

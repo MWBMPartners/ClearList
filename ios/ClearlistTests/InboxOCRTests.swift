@@ -3,6 +3,7 @@ import PDFKit
 import Testing
 import UIKit
 import UniformTypeIdentifiers
+import Vision
 @testable import Clearlist
 
 struct InboxOCRTests {
@@ -112,6 +113,42 @@ struct InboxOCRTests {
         let text = try #require(result.text)
         #expect(text.localizedCaseInsensitiveContains("ABC123XYZ"))
         #expect(text.localizedCaseInsensitiveContains("Madrid"))
+    }
+
+    /// Two cards side by side: V1's text is every line by its height, to the byte; read in blocks, one card and then the other.
+    @Test func blocksAreOnlyReadWhenAskedFor() async throws {
+        let size = CGSize(width: 1800, height: 700)
+        let cards = ["Pottery evening\nThe Old Kiln\nBring an apron", "Rowing taster\nWest Boathouse\nWear soft shoes"]
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            for (i, card) in cards.enumerated() {
+                (card as NSString).draw(in: CGRect(x: 60 + i * 950, y: 80, width: 800, height: 560), withAttributes: [
+                    .font: UIFont.systemFont(ofSize: 80, weight: .semibold), .foregroundColor: UIColor.black,
+                ])
+            }
+        }
+        let url = temp("png")
+        try #require(image.pngData()).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        request.automaticallyDetectsLanguage = true
+        try VNImageRequestHandler(url: url).perform([request])
+        let v1 = InboxTextSidecar.bounded(InboxOCR.lines(from: request.results ?? []))
+        #expect(await InboxOCR.read(url, mime: "image/png").text == v1)
+        #expect(InboxOCR.recognizeForExtension(imageAt: url) == v1)
+        #expect(await InboxOCR.read(url, mime: "image/png", blocks: true).text == cards.joined(separator: "\n\n"))
+    }
+
+    @Test func readingInBlocksIsOffUntilTheServerSaysSo() {
+        let was = InboxOCR.inBlocks
+        defer { InboxOCR.inBlocks = was }
+        UserDefaults(suiteName: AppGroup.identifier)?.removeObject(forKey: InboxOCR.blocksKey)
+        #expect(!InboxOCR.inBlocks)
+        InboxOCR.inBlocks = true
+        #expect(InboxOCR.inBlocks)
     }
 
     @Test func extractsTextFromAGeneratedPDF() async throws {

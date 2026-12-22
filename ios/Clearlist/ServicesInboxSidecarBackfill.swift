@@ -15,7 +15,7 @@ import Foundation
 nonisolated enum InboxSidecarBackfill {
     /// Reads every held file of `scope`, one at a time. `reader` is replaceable so tests need no Vision.
     static func run(outbox: InboxOutbox, scope: String,
-                    reader: @Sendable (URL, String) async -> InboxOCRResult = { await InboxOCR.read($0, mime: $1) }) async {
+                    reader: @Sendable (URL, String) async -> InboxOCRResult = { await InboxOCR.read($0, mime: $1, blocks: InboxOCR.inBlocks) }) async {
         guard let held = try? outbox.heldItems(scope: scope) else { return }
         for item in held {
             if Task.isCancelled { return }

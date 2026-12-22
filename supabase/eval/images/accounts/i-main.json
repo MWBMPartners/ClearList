@@ -2,6 +2,7 @@
  "id": "i-main",
  "name": "Main account",
  "locale": "en_GB",
+ "timeZone": "Europe/London",
  "people": [
   {
    "id": "p-priyanka",

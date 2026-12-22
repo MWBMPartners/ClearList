@@ -30,12 +30,14 @@ stories and the photographs exist only in the main bank.
 
 ```
 node reader/read.mjs [set directory]             # builds the reader from the app's own Swift files, then reads all
+node reader/read.mjs [set directory] --text read-blocks.jsonl   # only the text, into a file of its own beside read.jsonl
 python3 reader/report.py [set directory]         # words and details read by quality, and what personal data got through
 ```
 
 `reader/main.swift` compiles the app's `ServicesInboxOCR`, photo redaction logic, painter and Vision half for Mac
 Catalyst. The redaction plan and the text placeholders are the server's own TypeScript. Only two things are stood in:
-the call to our server, and the PDF reader (no picture reaches it).
+the call to our server, and the PDF reader (no picture reaches it). Each picture has its `text` in V1's order and its `blocks`,
+as V2 sends it (`ios/Clearlist/UtilitiesTextBlocks.swift`).
 
 ## Score
 

@@ -32,7 +32,7 @@
     { "key": "c4", "name": "Restaurants to try", "kind": "list", "type": "general", "items": ["Thai by the station"] },
     { "key": "c5", "name": "Recipes", "kind": "list", "type": "general", "items": ["Lasagne", "Pancakes"] } ],
    "home": { "recipe": "c5", "groceries": "c1", "restaurant": "c4", "festival": "c3", "visit": "c3" } },
-  { "key": "o-es", "name": "Amaia", "language": "es", "lists": [
+  { "key": "o-es", "name": "Amaia", "language": "es", "locale": "es_ES", "timeZone": "Europe/Madrid", "lists": [
     { "key": "d1", "name": "Compra", "kind": "list", "type": "grocery", "items": ["Leche", "Huevos", "Tomate frito", "Papel de cocina"] },
     { "key": "d2", "name": "Recetas para probar", "kind": "list", "type": "general", "items": ["Croquetas de la abuela", "Arroz al horno", "Tarta de queso"] },
     { "key": "d3", "name": "Planes", "kind": "list", "type": "general", "purpose": "Conciertos, cine, teatro y excursiones", "items": ["Concierto en la playa", "Exposición de fotografía"] },
