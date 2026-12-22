@@ -95,7 +95,7 @@
     <!-- Follows TalkBack's own "Double-tap to": iOS's hint "Changes the place" (ViewsListEventSheet.swift:406). -->
     <string name="event_place_hint">change the place</string>
 
-    <!-- Find a Place (ViewsPlaceSearchView.swift:25-81). -->
+    <!-- Find a Place (ViewsPlaceSearchView.swift:26-81). -->
     <string name="place_search_title">Find a Place</string>
     <string name="place_search_prompt">Search for a place</string>
     <string name="place_search_unavailable">Place search isn\'t available right now.</string>
