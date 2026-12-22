@@ -32,7 +32,9 @@ export type ModelReply = {
   /** The reply tried a tool call. No tools are offered, so such a reply is refused. */
   toolUse: boolean;
 };
-export type ModelErrorCode = "rate_limited" | "unavailable" | "timeout" | "bad_request" | "unauthorized" | "no_recording" | "invalid_reply" | "expired" | "canceled"
+export type ModelErrorCode = "rate_limited" | "unavailable" | "timeout" | "bad_request" | "unauthorized"
+  /** The provider refuses the account, not this request: no credit left, billing stopped. `unauthorized` is its key. */
+  | "account" | "no_recording" | "invalid_reply" | "expired" | "canceled"
   /** Refused before anything was sent: the egress check, or a provider that isn't implemented. */
   | "egress_refused" | "provider_not_implemented";
 export type ModelFailure = {
@@ -41,6 +43,10 @@ export type ModelFailure = {
   detail?: EgressReason;
 };
 export type ModelResult = { ok: true; reply: ModelReply } | ModelFailure;
+
+/** The provider turned the account away (its key, its permission, its credit). Nothing a capture, a question or a retry can
+ *  change: it is an outage until an operator acts, and never a reason to give an item up. */
+export const accountFault = (error: ModelErrorCode | string | null | undefined): boolean => error === "account" || error === "unauthorized";
 
 export const fail = (error: ModelErrorCode, retryable: boolean, retryAfterS: number | null = null): ModelFailure => ({ ok: false, error, retryable, retryAfterS });
 

@@ -24,6 +24,7 @@
  *  amendment guard stands in for it. */
 
 import { logCode } from "../_shared/log.ts";
+import { accountFault } from "../_shared/ai/provider.ts";
 import {
   type AdapterRegistry, type DomainDraft, type EvidenceMap, type ExtractionInput, inputFromItem, type ProposedAction, SLICE_DOMAINS,
   type SliceDomain, type StructuredData,
@@ -120,7 +121,7 @@ export class ReservationEnded extends Error {
   constructor(outcome: JobOutcome) { super("reservation_ended"); this.name = "ReservationEnded"; this.outcome = outcome; }
 }
 
-const HELD_DELAYS: Record<string, number> = { ai_disabled: 300, breaker_open: 300, global_daily_cap: 1800, global_monthly_cap: 3600, account_unavailable: 3600 };
+const HELD_DELAYS: Record<string, number> = { ai_disabled: 300, breaker_open: 300, provider_account: 900, global_daily_cap: 1800, global_monthly_cap: 3600, account_unavailable: 3600 };
 
 function heldFor(reason: string | null): Error {
   switch (reason) {
@@ -129,6 +130,14 @@ function heldFor(reason: string | null): Error {
     case "task_not_reserved": return new Unrunnable("task_not_reserved");
     default: return new AiHeld(reason ?? "ai_held", HELD_DELAYS[reason ?? ""] ?? 300);
   }
+}
+
+/** The provider turned the account away (its key, its credit): nothing about this item, and no later attempt can do better
+ *  until an operator acts. Every AI call stops (the breaker, which the operator's monitor shows with this reason) and the
+ *  item waits without using an attempt: nothing is lost, and nothing is asked again meanwhile. */
+export async function providerStopped(store: Pick<WorkerStore, "stopAi">): Promise<never> {
+  try { await store.stopAi("provider_account"); } catch { /* the item still waits; the next one tries the stop again */ }
+  throw new AiHeld("provider_account", HELD_DELAYS.provider_account);
 }
 
 // ---------------------------------------------------------------- the ledger around every model call
@@ -241,6 +250,7 @@ export class Meter implements ModelClient {
     const { usage, cost } = callUsage(r, "standard");
     if (!r.ok) this.lastFailure = r.detail ?? r.error;
     await this.store.end(begun.spend_id, usage, cost);
+    if (!r.ok && accountFault(r.error)) await providerStopped(this.store);
     return r;
   }
 
@@ -514,11 +524,16 @@ function extractionRowOf(route: RouteResult, reused: boolean): ExtractionRow | {
   };
 }
 
+const REFUSED_RETRY_S = 900;
+
 /** A model failure (or a router that can't run): back off and try again, or give up for good. */
 async function failed(job: Job, deps: WorkerDeps, meter: Meter, reason: string, retryableIn: boolean, retryAfterS: number | null): Promise<JobOutcome> {
   const code = reason === "invalid_config" ? "invalid_config" : `model_${meter.lastFailure ?? "error"}`;
-  const retryable = retryableIn && reason !== "invalid_config";
-  const r = await deps.store.fail(job, code, retryable, retryAfterS);
+  // A request the provider calls bad may be the item's own fault or ours (a field it stopped taking): it is tried again,
+  // well apart, and given up only when the job's attempts run out. It was never billed.
+  const refused = meter.lastFailure === "bad_request";
+  const retryable = (retryableIn || refused) && reason !== "invalid_config";
+  const r = await deps.store.fail(job, code, retryable, refused ? Math.max(retryAfterS ?? 0, REFUSED_RETRY_S) : retryAfterS);
   return r.state === "dead" ? { kind: "dead", error: code } : { kind: "retry", error: code };
 }
 

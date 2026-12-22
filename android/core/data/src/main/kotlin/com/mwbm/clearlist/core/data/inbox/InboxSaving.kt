@@ -145,6 +145,22 @@ internal fun missingLabels(
 ): List<String> = subjectWords(understanding, facts, "missing")
 
 /** A list of words the reading gave about the subject these [facts] are from. */
+/**
+ * What the reading called the capture: its first subject's title, else the first proposal's, and how many more there are. It
+ * names a row before the file's own name does ("IMG_2752.PNG" says nothing). iOS: `InboxStore.readTitle`.
+ */
+internal fun readTitle(
+    understanding: JsonElement?,
+    payloads: List<JsonElement>,
+): String? {
+    fun title(json: JsonElement?): String? =
+        ((json as? JsonObject)?.get("title") as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
+    val subjects = ((understanding as? JsonObject)?.get("subjects") as? JsonArray).orEmpty().mapNotNull(::title)
+    val titles = subjects.ifEmpty { payloads.mapNotNull(::title) }
+    val first = titles.firstOrNull() ?: return null
+    return if (titles.size == 1) first else "$first and ${titles.size - 1} more"
+}
+
 internal fun subjectWords(
     understanding: JsonElement?,
     facts: JsonObject?,

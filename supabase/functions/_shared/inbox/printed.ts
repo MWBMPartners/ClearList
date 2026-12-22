@@ -287,10 +287,11 @@ const signs = lazy(() => {
   for (const [c, own] of Object.entries(SYMBOLS)) for (const s of own) add(s, c);
   return out;
 });
-/** The one currency the whole world reads a sign as ("£", "€", "US$"), or null for a sign that several countries share. */
+/** The one currency the whole world reads a sign as ("£", "€", "US$"), or null for a sign that several countries share, and for a
+ *  single letter: beside a number that is as often a unit or a page ("12 p", "R 4"), so a code, a name or a country must say so. */
 const only = (sign: string): string | null => {
   const of = [...signs().get(sign) ?? []], world = of.filter((c) => currencyEvidenced(c, sign, "") && !of.some((o) => o !== c && currencyEvidenced(o, sign, "")));
-  return of.length === 1 ? of[0] : world[0] ?? null;
+  return of.length === 1 && !/^\p{L}$/u.test(sign) ? of[0] : world[0] ?? null;
 };
 
 /** The sign beside the number `value` in `quote`, and the two as printed; the sign is null when the number stands alone. */

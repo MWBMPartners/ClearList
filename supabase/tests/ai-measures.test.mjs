@@ -169,6 +169,8 @@ test("the gateway records the outcome and its own clock's time; a record that fa
     // The provider's own code, not just "unavailable".
     assert.equal((await run(ledgerOver(f.must), () => new Response("{}", { status: 401 }))).error, "unavailable");
     assert.equal((await measures())[1].outcome, "unauthorized");
+    // A refused key now stops every AI call until an operator starts them again (ai-account-outage.test.mjs): started here.
+    await f.must("inbox_set_breaker", { p_open: false, p_actor: "test", p_reason: null });
 
     for (const measure of [async () => { throw new Error("no such function"); }, () => { throw new Error("at once"); }]) {
       const got = await run({ ...ledgerOver(f.must), measure });

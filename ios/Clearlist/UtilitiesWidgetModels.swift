@@ -155,7 +155,14 @@ nonisolated struct TodayModel: Equatable {
     static func make(lists: [WidgetListSnapshot], nowNext: [NowNextEntry], groceryID: String?, now: Date,
                      calendar: Calendar = .current) -> TodayModel {
         let startOfTomorrow = WidgetTimelines.startOfTomorrow(now, calendar: calendar)
-        let unticked = lists.flatMap { list in list.items.filter { !$0.isChecked }.map { WidgetListedItem(list: list, item: $0) } }
+        // An item shown in two lists is named once: by its own row when that is here (V2 A12).
+        let rows = lists.flatMap { list in list.items.filter { !$0.isChecked }.map { WidgetListedItem(list: list, item: $0) } }
+        let own = Set(rows.map { $0.item.id })
+        var shown: Set<String> = []
+        let unticked = rows.filter { row in
+            guard let same = row.item.sameItemID else { return true }
+            return !own.contains(same) && shown.insert(same).inserted
+        }
         let dueEntries = unticked.enumerated().compactMap { index, entry -> (Int, Date, WidgetListedItem)? in
             guard let due = entry.item.dueAt, due < startOfTomorrow else { return nil }
             return (index, due, entry)

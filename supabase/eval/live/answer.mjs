@@ -34,6 +34,10 @@ function subjectOf(action) {
   };
 }
 
+/** What the app is told of a capture's bookings beside their plans, and shows with them: the price. As a reader's subject. */
+const paidOf = (imported) => (imported?.details?.facts ?? []).filter((f) => Number.isInteger(f?.costMinor) && f.currency)
+  .map((f) => ({ fields: [...["title", "reference"].filter((k) => f[k]).map((k) => ({ label: k, kind: "text", text: f[k] })), { label: "price", kind: "money", minor: f.costMinor, currency: f.currency }], dates: [] }));
+
 /** The described subjects of an import, each { title, facts }. Empty when the general reading didn't run or found nothing. */
 export const subjectsOf = (imported) => (imported?.understanding?.subjects ?? []).filter(isObject);
 
@@ -50,7 +54,7 @@ const joined = (s, readers) => ({
  *  first, the one the capture is mainly about. */
 function aboutWhich(reader, subjects) {
   const plain = (v) => JSON.stringify(v).normalize("NFKC").toLowerCase(), said = subjects.map(plain);
-  const values = [...new Set(reader.fields.map((f) => f.text).concat(reader.dates.map((d) => d.start)))].map((v) => plain(v).slice(1, -1)).filter((v) => v.length > 2);
+  const values = [...new Set(reader.fields.flatMap((f) => f.text ?? []).concat(reader.dates.map((d) => d.start)))].map((v) => plain(v).slice(1, -1)).filter((v) => v.length > 2);
   const shared = said.map((s) => values.filter((v) => s.includes(v)).length);
   return shared.indexOf(Math.max(...shared));
 }
@@ -62,11 +66,11 @@ function aboutWhich(reader, subjects) {
 export function answerOf(imported, actions, caseOf) {
   const described = subjectsOf(imported);
   const specialist = actions.filter((a) => !["item.save", "item.set_details"].includes(a.kind));
-  const readers = specialist.map(subjectOf);
+  const readers = specialist.map(subjectOf), paid = paidOf(imported);
   const subjects = described.length
     ? described.map(({ title, belongs, facts = {} }) => ({ title, belongs, type: facts.type ?? null, summary: facts.summary ?? null, concepts: facts.concepts ?? [], fields: (facts.fields ?? []).map(timed), dates: (facts.dates ?? []).map(timed), places: facts.places ?? [], links: facts.links ?? [], status: facts.status }))
-      .map((s, i, all) => joined(s, readers.filter((r) => aboutWhich(r, all) === i)))
-    : readers;
+      .map((s, i, all) => joined(s, [...readers, ...paid].filter((r) => aboutWhich(r, all) === i)))
+    : readers.map((s, i) => joined(s, paid.filter((r) => aboutWhich(r, readers) === i)));
   const suggested = described.flatMap((s) => s.actions ?? []).map((kind) => ({ kind: SUGGESTED[kind] ?? kind }));
   const raw = JSON.stringify({ outcome: subjects.length ? "understood" : "unknown", subjects, actions: [...actions.map((a) => ({ kind: ACTIONS[a.kind] ?? a.kind })), ...suggested] });
   const changed = actions.filter((a) => CHANGES.has(a.kind));

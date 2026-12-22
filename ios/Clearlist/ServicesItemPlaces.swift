@@ -59,6 +59,75 @@ enum ItemPlaces {
         }, uniquingKeysWith: { first, _ in first })
     }
 
+    // MARK: Counted, priced and done once (`SameItem`)
+
+    static func identity(_ item: ListItem) -> UUID { item.sameItemID ?? item.id }
+
+    /// Whether `item` shows another item or is shown by another row.
+    static func isLinked(_ item: ListItem, in context: ModelContext) -> Bool {
+        if item.sameItemID != nil { return true }
+        let id: UUID? = item.id
+        return ((try? context.fetchCount(FetchDescriptor<ListItem>(predicate: #Predicate { $0.sameItemID == id }))) ?? 0) > 0
+    }
+
+    private static func row(_ item: ListItem) -> SameItem.Row {
+        SameItem.Row(id: item.id.uuidString.lowercased(), same: item.sameItemID?.uuidString.lowercased(),
+                     shared: item.list?.isSharedRemotely == true, done: item.isChecked,
+                     records: item.list.map(ListDetailView.recordsPurchases) ?? false, amount: item.estimatedPrice)
+    }
+
+    /// Rows from several lists added together: each item once, done when its main row is.
+    static func combined(_ counted: [ListItem]) -> (total: Int, left: Int) {
+        guard counted.contains(where: { $0.sameItemID != nil }) else {
+            return (counted.count, counted.count { !$0.isChecked })
+        }
+        var all = counted
+        let present = Set(counted.map(\.id))
+        for id in Set(counted.compactMap(\.sameItemID)).subtracting(present) {
+            if let context = counted.first?.modelContext, let main = item(id, in: context) { all.append(main) }
+        }
+        let sum = SameItem.combined(all.map(row), counted: counted.map { $0.id.uuidString.lowercased() })
+        return (sum.total, sum.left)
+    }
+
+    /// Call after the person ticked or unticked `ticked`: the item's other rows on their own lists follow, and its
+    /// purchase is recorded or removed once.
+    static func ticked(_ ticked: [ListItem], in context: ModelContext) {
+        let rows = rows(in: context)
+        for (identity, items) in Dictionary(grouping: ticked, by: identity) {
+            let linked = rows.filter { $0.sameItemID == identity }
+            guard !linked.isEmpty || items.contains(where: { $0.sameItemID != nil }),
+                  let first = items.first(where: { $0.list?.isSharedRemotely != true }) ?? items.first else { continue }
+            var family: [UUID: ListItem] = [:]
+            for member in (item(identity, in: context).map { [$0] } ?? []) + linked + items { family[member.id] = member }
+            let done = first.isChecked
+            let given = Set(items.map(\.id))
+            // As they were before the tick.
+            let before = family.values.sorted { $0.createdAt < $1.createdAt }.map { member -> SameItem.Row in
+                var old = row(member)
+                if given.contains(member.id) { old.done = !done }
+                return old
+            }
+            let tick = SameItem.tick(before, id: first.id.uuidString.lowercased(), done: done)
+            let changed = Set(tick.changed)
+            for member in family.values where member.isChecked != done && changed.contains(member.id.uuidString.lowercased()) {
+                member.toggleChecked()
+                guard let list = member.list else { continue }
+                list.markAsUpdated()
+                SharedListSyncEngine.shared.itemToggled(member, in: list)
+                if list.reminderEnabled { NotificationService.shared.cancelReminderIfComplete(list) }
+            }
+            if let id = tick.purchaseRow, let bought = family.values.first(where: { $0.id.uuidString.lowercased() == id }),
+               let list = bought.list {
+                if tick.purchase == "record" {
+                    PurchaseHistoryService.write(bought, listName: list.name, in: context)
+                } else {
+                    PurchaseHistoryService.remove(bought, in: context)
+                }
+            }
+        }
+    }
+
     /// Whether this person may add an item to `list`.
     static func canAdd(to list: ClearList) -> Bool {
         !list.isSharedViewer && list.shareRole != "revoked"
@@ -85,6 +154,7 @@ enum ItemPlaces {
         let row = ListItem(name: item.name, emoji: item.emoji, sortOrder: target.nextSortOrder)
         row.sameItemID = item.id
         if target.isSharedRemotely { setShared(item.details.sharedCopy(keep: keep), on: row) }
+        if SameItem.startsDone(mainDone: item.isChecked, sharedTarget: target.isSharedRemotely) { row.toggleChecked() }
         add(row, to: target, context: context)
         return row
     }
@@ -103,19 +173,33 @@ enum ItemPlaces {
     /// Call just before `doomed` are really deleted. One that other rows show hands its details to the first of the
     /// person's own rows, so removing it from one list never loses it from the others.
     static func handOver(_ doomed: [ListItem], in context: ModelContext, reminders: DateReminderStore = DateReminderStore()) {
+        handingOver(doomed, in: context, reminders: reminders)()
+    }
+
+    /// The same for a delete that can fail: read now, while the items are here, and run the result once they have gone,
+    /// so a failed delete leaves nothing twice.
+    static func handingOver(_ doomed: [ListItem], in context: ModelContext, reminders: DateReminderStore = DateReminderStore()) -> () -> Void {
         var rows: [ListItem]?
         let gone = Set(doomed.map(\.id))
+        var handovers: [(id: UUID, details: ListItem, heir: ListItem, others: [ListItem])] = []
         for item in doomed where item.sameItemID == nil {
             let all = rows ?? self.rows(in: context)
             rows = all
             let others = all.filter { $0.sameItemID == item.id && !gone.contains($0.id) }
                 .sorted { $0.createdAt < $1.createdAt }
             guard let heir = others.first(where: { $0.list?.isSharedRemotely == false }) else { continue }
-            take(from: item, into: heir)
-            heir.sameItemID = nil
-            for other in others where other.id != heir.id { other.sameItemID = heir.id }
-            reminders.move(from: item.id, to: heir.id)
-            heir.list?.markAsUpdated()
+            let details = ListItem(name: item.name)   // never inserted: it only holds the values
+            take(from: item, into: details)
+            handovers.append((item.id, details, heir, others.filter { $0.id != heir.id }))
+        }
+        return {
+            for (id, details, heir, others) in handovers where !heir.isDeleted {
+                take(from: details, into: heir)
+                heir.sameItemID = nil
+                for other in others where !other.isDeleted { other.sameItemID = heir.id }
+                reminders.move(from: id, to: heir.id)
+                heir.list?.markAsUpdated()
+            }
         }
     }
 
@@ -131,12 +215,6 @@ enum ItemPlaces {
         let places = places(of: item, in: context)
         let names = places.keptIn.map { [$0] } ?? places.alsoIn
         return names.isEmpty ? nil : String(localized: "Still in \(names.formatted(.list(type: .and)))")
-    }
-
-    /// A tick on a row that shows an item whose own list records purchases is counted there, once.
-    static func countsElsewhere(_ item: ListItem, in context: ModelContext) -> Bool {
-        guard let target = item.sameItemID, let list = Self.item(target, in: context)?.list else { return false }
-        return ListDetailView.recordsPurchases(on: list)
     }
 
     // MARK: Moving out of "Kept for later"

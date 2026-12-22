@@ -186,6 +186,15 @@ final class ListItem {
 // MARK: - Computed Properties
 
 extension ListItem {
+    /// The row whose price this one shows and edits: a linked row of the person's own lists has none of its own (V2 A12,
+    /// `SameItem.amountRow`).
+    var priced: ListItem {
+        guard let same = sameItemID, list?.isSharedRemotely != true, let context = modelContext,
+              let main = (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == same })))?.first,
+              !main.isDeleted, main.list != nil else { return self }
+        return main
+    }
+
     /// Full display text for quantity and unit
     var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
     

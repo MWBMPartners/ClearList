@@ -83,12 +83,32 @@ export function readEnvelope(message: unknown, requested: string): ModelResult {
 const invalidRequest = (e: unknown): boolean =>
   isObject(e) && ((typeof e.type === "string" && e.type.startsWith("invalid_request")) || (isObject(e.error) && typeof e.error.type === "string" && e.error.type.startsWith("invalid_request")));
 
-export function failureForStatus(status: number, retryAfter: string | null): ModelFailure {
+/** What an error reply says of itself: the provider's own `error.type`, and whether its sentence is about the account's
+ *  money. Only these two leave the body, which can echo the request and is never logged or kept. */
+export type ProviderError = { type: string | null; billing: boolean };
+
+export function readProviderError(text: string): ProviderError {
+  let body: unknown = null;
+  try { body = JSON.parse(text); } catch { /* not JSON: nothing to go on */ }
+  const error = isObject(body) && isObject(body.error) ? body.error : null;
+  const type = error && typeof error.type === "string" && /^[a-z_]{1,60}$/.test(error.type) ? error.type : null;
+  const message = error && typeof error.message === "string" ? error.message.slice(0, 500) : "";
+  return { type, billing: /\b(credit|billing|balance|payment|quota)\b/i.test(message) };
+}
+
+/** The failure a refused request is. The account's own faults are told from a bad request by the status and the provider's
+ *  error type first (401, 402, 403; authentication, permission, billing). An exhausted balance arrives as a plain 400
+ *  `invalid_request_error`, the same as a malformed request, so there, and only there, the sentence decides. */
+export function failureForStatus(status: number, retryAfter: string | null, error: ProviderError | null = null): ModelFailure {
   const after = retryAfter && /^\d{1,5}$/.test(retryAfter) ? Number(retryAfter) : null;
+  const type = error?.type ?? null;
   if (status === 429) return fail("rate_limited", true, after);
   if (status === 408) return fail("timeout", true, after);
   if (status === 401 || status === 403) return fail("unauthorized", false);
+  if (type === "authentication_error" || type === "permission_error") return fail("unauthorized", false);
+  if (status === 402 || type === "billing_error") return fail("account", false);
   if (status >= 500) return fail("unavailable", true, after);
+  if (status === 400 && (type === null || type === "invalid_request_error") && error?.billing === true) return fail("account", false);
   return fail("bad_request", false);
 }
 
@@ -202,7 +222,11 @@ function liveClient(options: LiveOptions): ModelClient {
     let res: Response;
     try { res = await options.fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }); }
     catch (e) { return (e as Error)?.name === "TimeoutError" ? fail("timeout", true) : fail("unavailable", true); }
-    if (!res.ok) { await res.body?.cancel(); return failureForStatus(res.status, res.headers.get("retry-after")); }
+    if (!res.ok) {
+      let said: ProviderError | null = null;
+      try { const text = await res.text(); said = text.length <= 10_000 ? readProviderError(text) : null; } catch { /* the status alone */ }
+      return failureForStatus(res.status, res.headers.get("retry-after"), said);
+    }
     try {
       const text = await res.text();
       return text.length > maxChars ? fail("invalid_reply", false) : { ok: true, text };

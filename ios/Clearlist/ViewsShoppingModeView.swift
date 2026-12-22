@@ -380,6 +380,7 @@ struct ShoppingModeView: View {
             _ = justCheckedIDs.insert(itemID)
         }
         SharedListSyncEngine.shared.itemToggled(item, in: list)
+        ItemPlaces.ticked([item], in: modelContext)
         if list.listType == .grocery {
             PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
         }
@@ -407,6 +408,7 @@ struct ShoppingModeView: View {
             _ = justCheckedIDs.remove(item.id)
         }
         SharedListSyncEngine.shared.itemToggled(item, in: list)
+        ItemPlaces.ticked([item], in: modelContext)
         if list.listType == .grocery {
             PurchaseHistoryService.unrecord(item, in: modelContext)
         }

@@ -134,6 +134,7 @@ Speed, success, cost and corrections: `clearlist_ai_report`, under "AI measures"
 | --- | --- |
 | Ask gives harmful or wrong answers | Turn `purpose:assistant` off |
 | Items filed in the wrong place | Turn `destinations` off; for the inbox's own filing, `docs/universal-inbox/RUNBOOKS.md` §4 |
+| The breaker is open with reason `provider_account` (monitor code `breaker_open`) | Anthropic turned the account away: no credit, or a wrong or revoked key. The server stopped all AI calls by itself on the first refusal; captures wait unread and use no attempt, Ask says it is resting. Top up or fix `ANTHROPIC_API_KEY`, then `select inbox_set_breaker(false, '<you>', null)`: waiting captures are read within 15 minutes. Receipts and trip AI don't use the breaker; each attempt there fails with "temporarily unavailable" until the account works |
 | AI spending jumps, or private data may have been sent | Trip the breaker (`RUNBOOKS.md` §3). It stops the inbox and Ask. Receipts and trip AI need their own functions disabled (B19) |
 | Someone can read what they shouldn't | Revoke the function or table involved, or take the function down. Don't wait to understand it |
 | A secret may have leaked | Replace it at its provider first, then in Supabase; `ASSISTANT_APPROVAL_KEY` as above, the worker's as in `RUNBOOKS.md` §9 |

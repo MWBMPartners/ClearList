@@ -4,11 +4,11 @@
 
 import { type CallMode, estimateInputTokens } from "../inbox/cost.ts";
 import { isObject } from "../json.ts";
-import { batchParams, CUSTOM_ID, failureForStatus, guarded, type MessagesBody, type ModelClient, type ModelMode, readEnvelope } from "./anthropic.ts";
+import { batchParams, CUSTOM_ID, failureForStatus, guarded, readProviderError, type MessagesBody, type ModelClient, type ModelMode, readEnvelope } from "./anthropic.ts";
 import { fail, type ModelResult } from "./provider.ts";
 
 /** What a recording or a simulator answers: a Messages envelope, an HTTP failure, a timeout, or (batches) an expiry. */
-export type Canned = { message: unknown } | { status: number; retryAfterS?: number } | { timeout: true } | { expired: true };
+export type Canned = { message: unknown } | { status: number; retryAfterS?: number; error?: { type: string; message?: string } } | { timeout: true } | { expired: true };
 export type Recordings = ReadonlyMap<string, Canned>;
 export type Simulator = (body: MessagesBody, mode: CallMode) => Canned | Promise<Canned>;
 
@@ -62,7 +62,8 @@ function settle(canned: Canned, body: MessagesBody): ModelResult {
   if ("message" in canned) return readEnvelope(canned.message, body.model);
   if ("timeout" in canned) return fail("timeout", true);
   if ("expired" in canned) return fail("expired", true);
-  return failureForStatus(canned.status, canned.retryAfterS === undefined ? null : String(canned.retryAfterS));
+  const said = canned.error ? readProviderError(JSON.stringify({ type: "error", error: canned.error })) : null;
+  return failureForStatus(canned.status, canned.retryAfterS === undefined ? null : String(canned.retryAfterS), said);
 }
 
 function cannedClient(options: MockOptions): ModelClient {

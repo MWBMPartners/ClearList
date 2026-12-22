@@ -17,9 +17,9 @@ import { plain, unsafe } from "../../trip-ai/sanitize.ts";
 import { ASSISTANT_SCHEMA, ASSISTANT_SYSTEM, assistantInstruction, type ResultKind } from "./assistant.ts";
 import { type ContextItem, type IntelligenceResult, readRequest, SCHEMA_VERSION, type Scope, type SourcedField } from "./contract.ts";
 import { placeholderParts } from "./egress.ts";
-import type { CallUsage, Ledger } from "./ledger.ts";
+import { type CallUsage, type Ledger, PROVIDER_STOP } from "./ledger.ts";
 import { readProposals } from "./proposals.ts";
-import type { ModelCall, ModelFailure, ModelResult, ProviderAdapter, ProviderName } from "./provider.ts";
+import { accountFault, type ModelCall, type ModelFailure, type ModelResult, type ProviderAdapter, type ProviderName } from "./provider.ts";
 import { type ContentClass, POLICY_VERSION, type Purpose, purposeOf, type PurposePolicy } from "./purposes.ts";
 
 export type GatewayError =
@@ -59,7 +59,7 @@ const refusedBy = (reason: string | null): GatewayError => REFUSALS[reason ?? ""
 const ZERO: CallUsage = { tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheWrite: 0 };
 /** Failures that say the provider did no work. After any other (a timeout, a lost connection, an unreadable reply) it may
  *  still bill, so the call's maximum stays held. */
-const UNBILLED: ReadonlySet<ModelFailure["error"]> = new Set(["rate_limited", "bad_request", "unauthorized", "no_recording", "egress_refused", "provider_not_implemented"]);
+const UNBILLED: ReadonlySet<ModelFailure["error"]> = new Set(["rate_limited", "bad_request", "unauthorized", "account", "no_recording", "egress_refused", "provider_not_implemented"]);
 
 function costOf(r: ModelResult): { usage: CallUsage; cost: number | null } {
   if (!r.ok) return { usage: ZERO, cost: UNBILLED.has(r.error) ? 0 : null };
@@ -278,6 +278,8 @@ export async function ask(raw: unknown, scope: Scope, deps: GatewayDeps): Promis
           return r.reply.stopReason === "refusal" ? release("model_refused", no("model_refused")) : release("invalid_output", no("invalid_output"));
         }
         failure = r;
+        // The account was turned away: an outage for everyone. No further call is made until an operator has looked.
+        if (accountFault(r.error)) await deps.ledger.stop?.(PROVIDER_STOP.reason).catch(() => undefined);
         if (!r.retryable || r.error === "timeout") break;
         const wait = (r.retryAfterS ?? 1) * 1000;
         if (calls >= own || left() - wait < policy!.calls.timeoutMs) break;

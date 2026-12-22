@@ -112,24 +112,39 @@ final class CombinedShoppingSession: Identifiable {
 
     private static func mergeItems(from lists: [ClearList], participatingIDs: Set<UUID>) -> [CombinedItem] {
         var seen: [String: CombinedItem] = [:]
-        for list in lists {
-            // Each id once: CloudKit can briefly mirror a shared row twice. Crossed-out
-            // items are left out (decision D4): a merged row can't show a partial cross-out.
-            for item in ListViewSafety.uniqueByID(list.items)
-            where !item.isCrossedOut && (!item.isChecked || participatingIDs.contains(item.id)) {
-                let name = item.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-                // Length-prefixing keeps names/units containing separators distinct.
-                let key = "\(name.utf8.count):\(name)\(item.unit)"
-                if var existing = seen[key] {
-                    existing.quantity += item.quantity
+        // Each id once: CloudKit can briefly mirror a shared row twice. Crossed-out
+        // items are left out (decision D4): a merged row can't show a partial cross-out.
+        let rows = lists.flatMap { list in
+            ListViewSafety.uniqueByID(list.items)
+                .filter { !$0.isCrossedOut && (!$0.isChecked || participatingIDs.contains($0.id)) }
+                .map { (list: list, item: $0) }
+        }
+        // An item shown in two of these lists is one thing to get (V2 A12): its main row first, so it is the one shown.
+        var placed: [UUID: String] = [:]
+        for (list, item) in rows.filter({ $0.item.sameItemID == nil }) + rows.filter({ $0.item.sameItemID != nil }) {
+            let identity = ItemPlaces.identity(item)
+            if let key = placed[identity], var existing = seen[key] {
+                // A shared list's row stays as it is; the person's own rows are got together.
+                if !list.isSharedRemotely {
                     existing.sourceItems.append(item)
                     existing.sourceListNames.insert(list.name)
                     seen[key] = existing
-                } else {
-                    seen[key] = CombinedItem(id: key, name: item.name, emoji: item.emoji,
-                        quantity: item.quantity, unit: item.unit, category: item.category,
-                        sourceItems: [item], sourceListNames: [list.name])
                 }
+                continue
+            }
+            let name = item.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            // Length-prefixing keeps names/units containing separators distinct.
+            let key = "\(name.utf8.count):\(name)\(item.unit)"
+            placed[identity] = key
+            if var existing = seen[key] {
+                existing.quantity += item.quantity
+                existing.sourceItems.append(item)
+                existing.sourceListNames.insert(list.name)
+                seen[key] = existing
+            } else {
+                seen[key] = CombinedItem(id: key, name: item.name, emoji: item.emoji,
+                    quantity: item.quantity, unit: item.unit, category: item.category,
+                    sourceItems: [item], sourceListNames: [list.name])
             }
         }
         return Array(seen.values).sorted { a, b in

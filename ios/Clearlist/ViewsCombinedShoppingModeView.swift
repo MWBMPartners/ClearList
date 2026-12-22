@@ -214,6 +214,7 @@ struct CombinedShoppingModeView: View {
                 PurchaseHistoryService.record(sourceItem, listName: list.name, in: modelContext)
             }
         }
+        ItemPlaces.ticked(changedItems, in: modelContext)
         if checkOffSequence.last != item.category {
             checkOffSequence.append(item.category)
         }
@@ -240,6 +241,7 @@ struct CombinedShoppingModeView: View {
                 PurchaseHistoryService.unrecord(sourceItem, in: modelContext)
             }
         }
+        ItemPlaces.ticked(changedItems, in: modelContext)
     }
 
     /// (Re)starts the combined Live Activity and seeds it with the current aisle.

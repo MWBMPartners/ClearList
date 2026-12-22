@@ -29,7 +29,13 @@ export interface Ledger {
   settle(task: string): Promise<unknown>;
   release(task: string, reason: string): Promise<unknown>;
   measure(m: Measure): Promise<unknown>;
+  /** Stops every AI call, here and in the inbox, until an operator starts them again (the breaker): the provider turned the
+   *  account away, so each further call would only fail. The operator's monitor shows it with `reason`. */
+  stop?(reason: string): Promise<unknown>;
 }
+
+/** Who the operator's log says stopped the calls, and why. */
+export const PROVIDER_STOP = { actor: "ai-gateway", reason: "provider_account" } as const;
 
 /** The ledger over the service-role client's `rpc`, which resolves to the function's result or throws. */
 export function ledgerOver(rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown>): Ledger {
@@ -45,5 +51,6 @@ export function ledgerOver(rpc: (fn: string, args: Record<string, unknown>) => P
       p_purpose: m.purpose, p_model: m.model, p_event: m.event, p_outcome: m.outcome ?? null,
       p_ms: m.ms === undefined ? null : Math.round(m.ms), p_second: m.second ?? false, p_proposals: m.proposals ?? 0,
     }),
+    stop: (reason) => rpc("inbox_set_breaker", { p_open: true, p_actor: PROVIDER_STOP.actor, p_reason: reason }),
   };
 }
