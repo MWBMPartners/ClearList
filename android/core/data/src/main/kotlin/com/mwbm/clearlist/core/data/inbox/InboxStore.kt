@@ -173,6 +173,9 @@ public sealed interface InboxFiledNote {
     public data class Failed(
         val outcome: InboxDecisionOutcome,
     ) : InboxFiledNote
+
+    /** Accepted details that the item no longer held as they were shown. */
+    public data object ValuesChanged : InboxFiledNote
 }
 
 /** ClearList V2: something just filed, for "Added to … · Undo" on whichever screen the person is on. */
@@ -797,7 +800,10 @@ public class InboxStore(
                         refused(InboxChoiceProblem.AskedAgain(actions[id]?.handedBack?.reason ?: "failed")),
                     )
                 is InboxApplyOutcome.Failed -> return finishChoice(account, refused(problem(outcome.error)))
-                is InboxApplyOutcome.Applied -> if (outcome.created > 0) noteFiled(id)
+                is InboxApplyOutcome.Applied -> {
+                    if (outcome.created > 0) noteFiled(id)
+                    if (row.kind == ITEM_SET_DETAILS_KIND && outcome.duplicatesSkipped > 0) noteValuesChanged(id)
+                }
                 else -> Unit
             }
             if (row.kind.startsWith("item.")) {
@@ -1110,6 +1116,15 @@ public class InboxStore(
         }
     }
 
+    private fun noteValuesChanged(id: String) {
+        if (!destinations()) return
+        mutable.update {
+            val serial = (it.filed?.serial ?: 0) + 1
+            val place = InboxFiledPlace.Named("")
+            it.copy(filed = InboxFiledNotice(id, place, serial, canUndo = false, note = InboxFiledNote.ValuesChanged))
+        }
+    }
+
     public fun dismissFiled(): Unit = mutable.update { it.copy(filed = null) }
 
     /** The inbox sheet came over the app, or left it. */
@@ -1282,6 +1297,7 @@ public class InboxStore(
         val save = InboxItemPayloads.save(action.payload) ?: return null
         val places = applier.places(account)
         val items = applier.allItems(account)
+        val understanding = imports[action.importId]?.understanding
         return saveModel(
             save,
             imports[action.importId]?.origin,
@@ -1292,6 +1308,9 @@ public class InboxStore(
             TripTime.localDate(clock(), zone()),
             InboxLearningStore(applier.prefs, account).state,
             InboxMeaningStore(applier.prefs, account).state,
+        ).copy(
+            missing = missingLabels(understanding, save.facts),
+            contradictions = subjectWords(understanding, save.facts, "contradictions"),
         )
     }
 

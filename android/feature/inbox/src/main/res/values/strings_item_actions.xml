@@ -1,62 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Reviewing item.save and item.set_details (API_CONTRACT §19). The iPhone file is being written: ViewsInboxItemRows.swift. OWNER REVIEW. -->
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- Reviewing item.save and item.set_details (API_CONTRACT §19). The iPhone's words where it has them. OWNER REVIEW. -->
+    <!-- ViewsInboxItemReview.swift:150 -->
     <string name="item_action_not_sure">Not sure what this is</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- ViewsInboxItemReview.swift:156 -->
     <string name="item_action_name">Name</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- Android only: the heading over Android's ranked places. OWNER REVIEW. -->
     <string name="item_action_save_to">Save to</string>
-    <!-- ViewsInboxItemRows.swift -->
-    <string name="item_action_name_first">Give it a name first.</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- ViewsInboxItemReview.swift:152 -->
+    <string name="item_action_name_first">Give it a name and keep it, or dismiss it.</string>
+    <!-- Android only: Android's row that shows the other places. OWNER REVIEW. -->
     <string name="item_action_more">Show all</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- Android only: the button on Android's item card. OWNER REVIEW. -->
     <string name="item_action_dismiss">Dismiss</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- UtilitiesItemDetailText.swift:91 -->
     <string name="item_action_saved">Saved</string>
-    <!-- ViewsInboxItemRows.swift -->
-    <string name="item_action_unreadable">This can\'t be read by this version.</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- ViewsInboxItemReview.swift:185 -->
+    <string name="item_action_unreadable">This can\'t be shown by this version of ClearList.</string>
+    <!-- ViewsInboxItemReview.swift:261 -->
     <string name="item_action_details_for">Details for %1$s</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- ViewsInboxItemReview.swift:301 -->
     <string name="item_action_new">New: %1$s</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- ViewsInboxItemReview.swift:300 -->
     <string name="item_action_now">Now: %1$s</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- Android only: Android says why the line is not ticked. OWNER REVIEW. -->
     <string name="item_action_yours">You set this. It stays unless you tick the new one.</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- ViewsInboxItemReview.swift:265 -->
     <string name="item_action_nothing_new">Nothing new was found.</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- Android only: the iPhone's sentence names the iPhone. OWNER REVIEW. -->
     <string name="item_action_gone">That item is no longer here.</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- Android only: Android says it on the card; the iPhone answers it after the tap. OWNER REVIEW. -->
     <string name="item_action_view_only">You can view that item but not change it.</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- ViewsInboxItemReview.swift:271 -->
     <string name="item_action_add">Add to Item</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- ViewsInboxItemReview.swift:338 -->
     <string name="item_action_stale">The item has changed. Check the values again.</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- ViewsInboxItemReview.swift:160 -->
     <string name="item_action_note">Note</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- UtilitiesItemDetailText.swift:198 -->
     <string name="item_action_price">Price</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- UtilitiesInboxDestination.swift:237 -->
     <string name="item_action_kept">Kept for later</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- Android only: Android's second line on the Kept for later row. OWNER REVIEW. -->
     <string name="item_action_kept_why">A private list for things with no other home</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- Android only: Android edits a found detail in place. OWNER REVIEW. -->
     <string name="item_action_edit">Change</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- Android only: Android edits a found detail in place. OWNER REVIEW. -->
     <string name="item_action_keep_value">Keep</string>
-    <!-- ViewsInboxItemRows.swift -->
+    <!-- ViewsItemDetails.swift:229 -->
     <string name="item_action_remove">Remove</string>
-    <!-- ViewsInboxItemRows.swift -->
-    <string name="item_reason_started">You started here</string>
-    <!-- ViewsInboxItemRows.swift -->
-    <string name="item_reason_rule">Your rule</string>
-    <!-- ViewsInboxItemRows.swift -->
-    <string name="item_reason_related">It belongs with something here</string>
-    <!-- ViewsInboxItemRows.swift -->
-    <string name="item_reason_purpose">Fits: %1$s</string>
-    <!-- ViewsInboxItemRows.swift -->
-    <string name="item_reason_learned">Chosen for things like it, in a row: %1$s</string>
+    <!-- UtilitiesInboxDestination.swift:264 -->
+    <string name="item_reason_started">You started here.</string>
+    <!-- UtilitiesInboxDestination.swift:265 -->
+    <string name="item_reason_rule">Your rule.</string>
+    <!-- UtilitiesInboxDestination.swift:266 -->
+    <string name="item_reason_related">It belongs with something you saved here.</string>
+    <!-- UtilitiesInboxDestination.swift:267 -->
+    <string name="item_reason_purpose">It fits what this list is for.</string>
+    <!-- UtilitiesInboxDestination.swift:249 -->
+    <string name="item_reason_learned">You saved the last %1$s like this here.</string>
+    <!-- ServicesInboxStore.swift:584 -->
+    <string name="item_action_values_changed">Some values had changed, so they were left as they were.</string>
+    <!-- ViewsInboxItemReview.swift:203 -->
+    <string name="item_action_not_shown">Not shown: %1$s</string>
 </resources>

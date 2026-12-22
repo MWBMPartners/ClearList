@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.database.inbox
 
+import com.mwbm.clearlist.core.data.inbox.InboxHomes
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceJournal
@@ -1099,6 +1100,28 @@ class InboxDestinationTest {
             assertEquals("applied", row.state)
             rig.store.undo(rig.action(row.id))
             assertEquals(emptyList<ListItem>(), rig.itemsOf(list))
+        }
+
+    @Test
+    fun `a price on a thing to keep goes to the item's own price, so there is one copy`() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Ideas")
+            val item = UUID.randomUUID()
+            val row =
+                rig.server.add(
+                    "item.save",
+                    json(
+                        """{"new_ids":{"item":"$item"},"title":"Lamp",
+                        "facts":{"v":1,"fields":[{"id":"f1","label":"Price","kind":"money","minor":2450,"currency":"GBP","basis":"printed"}]}}""",
+                    ),
+                )
+            rig.store.refresh()
+            rig.store.setHomes(rig.action(row.id), InboxHomes("GBP", priceName = "Price"))
+            rig.store.choose(rig.action(row.id), Destination(false, "list", list.id.toString()))
+            val saved = rig.itemsOf(list).single()
+            assertEquals(24.5, saved.estimatedPrice)
+            assertNull(saved.factsJson)
         }
 
     @Test

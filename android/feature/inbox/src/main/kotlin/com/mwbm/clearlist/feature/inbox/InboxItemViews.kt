@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxHome
 import com.mwbm.clearlist.core.data.inbox.InboxHomes
 import com.mwbm.clearlist.core.data.inbox.InboxItemSave
 import com.mwbm.clearlist.core.data.inbox.InboxSaveModel
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.detailValue
 import com.mwbm.clearlist.core.designsystem.component.detailWriting
 import com.mwbm.clearlist.core.featureslogic.DestinationLearning
@@ -62,7 +63,6 @@ import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.handedBack
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
-import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.DetailWords
 import com.mwbm.clearlist.core.designsystem.component.PillChip
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -231,6 +231,7 @@ private fun SaveProposal(
     val yes = stringResource(DesignR.string.details_yes)
     val no = stringResource(DesignR.string.details_no)
     val currency = host.currency()
+    val priceName = stringResource(R.string.item_action_price)
     edited?.let { facts ->
         for (words in detailWords(facts, locale)) {
             EditableDetail(
@@ -261,12 +262,17 @@ private fun SaveProposal(
         if (!canChoose || ui.working || title.isEmpty()) return
         scope.launch {
             ui.working = true
-            host.setHomes(action, InboxHomes(currency, homesForNew(edited, currency, context, isPlan), keptName))
+            host.setHomes(action, InboxHomes(currency, emptyList(), keptName, priceName))
             val changed = edited.takeIf { it != proposed }
             finish(host.choose(action, destination, null, corrected(action.payload, save, title, note.trim(), changed)))
             ui.working = false
         }
     }
+
+    model?.missing?.takeIf { it.isNotEmpty() }?.let {
+        Note(stringResource(R.string.item_action_not_shown, it.joinToString(", ")))
+    }
+    model?.contradictions?.forEach { BasicText(it, style = appText(13f, WarningText.color())) }
 
     Heading(stringResource(R.string.item_action_save_to))
     if (name.isBlank()) BasicText(stringResource(R.string.item_action_name_first), style = appText(13f, colors.textSecondary))
@@ -352,7 +358,7 @@ private fun why(
         "startedHere" -> context.getString(R.string.item_reason_started)
         "rule" -> context.getString(R.string.item_reason_rule)
         "related" -> context.getString(R.string.item_reason_related)
-        "purpose" -> context.getString(R.string.item_reason_purpose, suggestion.words.orEmpty().joinToString(", "))
+        "purpose" -> context.getString(R.string.item_reason_purpose)
         "learned" ->
             if (suggestion.by == "what" || suggestion.by == "concept") {
                 context.getString(R.string.item_reason_learned, (suggestion.count ?: DestinationLearning.THRESHOLD).toString())
@@ -403,25 +409,6 @@ internal fun retyped(
             else -> ItemDetailsLayout.guessKind(text, writing)
         } ?: return null
     return facts.setField(field.label, value, field.id)
-}
-
-/** A new item's price and first link go in its own fields. */
-private fun homesForNew(
-    facts: ItemFacts?,
-    currency: String,
-    context: Context,
-    isPlan: Boolean,
-): List<InboxHome> {
-    if (facts == null) return emptyList()
-    val builtIns = ListItem().detailBuiltIns(builtInNames(context), currency, isPlan)
-    val fields =
-        facts.fields.mapNotNull { field ->
-            val placed = ItemDetailsLayout.place(field, builtIns)
-            val slot = placed.slot?.takeIf { placed.has == "nothing" && it != ItemDetailsLayout.Slot.NOTES } ?: return@mapNotNull null
-            InboxHome(field.id, "fields", slot.raw)
-        }
-    val link = facts.links.firstOrNull()?.let { InboxHome(it.id, "links", ItemDetailsLayout.Slot.LINK.raw) }
-    return (fields + listOfNotNull(link)).distinctBy { it.slot }
 }
 
 private fun builtInNames(context: Context) =
@@ -621,7 +608,8 @@ private fun ownPlaceOf(
         when (offer.part) {
             "fields" -> read.fields.firstOrNull()
             "links" ->
-                read.links.firstOrNull()?.let { link ->
+                // A code's address is only ever a detail, never taken for the item's own link.
+                read.links.firstOrNull()?.takeIf { it.from != ItemFacts.LinkOrigin.CODE }?.let { link ->
                     val label = builtIns.firstOrNull { it.slot == ItemDetailsLayout.Slot.LINK }?.label ?: return null
                     ItemFacts().setField(label, ItemFacts.Value.Link(link.url))?.fields?.firstOrNull()
                 }

@@ -881,8 +881,8 @@ internal fun ListDetailScreen(
                 initialMenuOpen = initialMenuOpen,
                 initialSortMenuOpen = initialSortMenuOpen,
             )
-            ListDetailHeader(content, actions.onShare)
             val smart = LocalListSmart.current
+            ListDetailHeader(content, actions.onShare?.takeIf { smart?.extras?.isKept(content.list) != true })
             if (smart != null && !content.isReadOnly && smart.extras.isKept(content.list)) {
                 ClusterCard(content.list, content.items, smart.extras)
             }

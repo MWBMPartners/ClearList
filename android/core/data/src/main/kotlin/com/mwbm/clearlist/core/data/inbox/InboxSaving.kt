@@ -46,6 +46,10 @@ public data class InboxSaveModel(
     val places: List<DestinationContainer>,
     /** Best first, each with why. */
     val suggestions: List<DestinationSuggestion>,
+    /** What the capture says is not shown on it. */
+    val missing: List<String> = emptyList(),
+    /** Where the capture says two things that don't agree. */
+    val contradictions: List<String> = emptyList(),
 )
 
 internal fun saveModel(
@@ -107,11 +111,18 @@ internal fun factsOf(stored: String?): ItemFacts? = (ItemFacts.read(stored) as? 
 internal fun missingLabels(
     understanding: JsonElement?,
     facts: JsonObject?,
+): List<String> = subjectWords(understanding, facts, "missing")
+
+/** A list of words the reading gave about the subject these [facts] are from. */
+internal fun subjectWords(
+    understanding: JsonElement?,
+    facts: JsonObject?,
+    key: String,
 ): List<String> {
     val subjects = ((understanding as? JsonObject)?.get("subjects") as? JsonArray).orEmpty()
     val index = ((facts?.get("source") as? JsonObject)?.get("subject") as? JsonPrimitive)?.intOrNull ?: 0
     val subject = subjects.getOrNull(index) as? JsonObject ?: return emptyList()
-    return (subject["missing"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.take(6)
+    return (subject[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.take(6)
 }
 
 private val LENIENT = Json { ignoreUnknownKeys = true }
@@ -194,6 +205,8 @@ public data class InboxHomes(
     val homes: List<InboxHome> = emptyList(),
     /** "Kept for later" in the person's language, for when it has to be made. */
     val keptName: String? = null,
+    /** The app's word for a price, which is how a price detail is told from other amounts. */
+    val priceName: String = "",
     val before: InboxItemValues? = null,
     val after: InboxItemValues? = null,
 )

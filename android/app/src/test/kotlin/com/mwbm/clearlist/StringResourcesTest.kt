@@ -25,16 +25,13 @@ class StringResourcesTest {
     private val ios = IosSources.inputDir()
 
     /**
-     * Words whose iPhone screens aren't in ios/ on this branch: each file is compared once its Swift file is. The capture
-     * button's are cited from v2/uni-ios. The Details section and its reviews have no iPhone screen yet (A12; OWNER REVIEW),
-     * so their words are Android's until the iPhone's are written and paired with them.
+     * Words whose iPhone screens aren't in ios/ on this branch: each file is compared once its Swift file is (what a list
+     * is for, and one thing in several lists, are being written on v2/uni-ios-lists; OWNER REVIEW).
      */
     private val awaited =
         listOf(
-            "strings_ask.xml" to "Clearlist/ViewsAskSheet.swift",
-            "strings_smart_capture.xml" to "Clearlist/ViewsSmartCapture.swift",
-            "strings_details.xml" to "Clearlist/ViewsItemDetailsSection.swift", "strings_item_actions.xml" to "Clearlist/ViewsInboxItemRows.swift",
-            "strings_list_smart.xml" to "Clearlist/ViewsListPurpose.swift", "strings_places.xml" to "Clearlist/ViewsItemPlaces.swift",
+            "strings_list_smart.xml" to "Clearlist/ViewsListPurpose.swift",
+            "strings_places.xml" to "Clearlist/ViewsItemPlaces.swift",
         )
 
     private val resources: List<StringResource> by lazy {
@@ -636,6 +633,31 @@ class StringResourcesTest {
          */
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
+                "details_mark_read" to "the iPhone shows no mark for a value read by AI",
+                "details_mark_code" to "the iPhone names only a code's link (ViewsItemDetails.swift:154)",
+                "details_role_past" to "the iPhone's role picker leaves the past out",
+                "details_per" to "the iPhone builds a rate in Swift",
+                "details_range" to "the iPhone builds a range in Swift",
+                "details_look" to "the label of the look in Android's list of found details",
+                "details_concepts" to "the label of the related words in Android's list of found details",
+                "details_section" to "the heading of Android's card on the item page",
+                "details_open_link" to "TalkBack's action; the iPhone's label carries the address",
+                "details_open_map" to "TalkBack's action; the iPhone's label carries the address",
+                "details_unit" to "Android's editor has the unit in its own box",
+                "details_choose_date" to "Android's date button before a date is chosen",
+                "details_invalid" to "the iPhone builds this from its storage error",
+                "details_undo" to "Android's card offers Undo in place; the iPhone announces each change",
+                "details_add_time" to "Android's time picker button; the iPhone has a Time switch",
+                "details_no_time" to "Android's time picker button; the iPhone has a Time switch",
+                "item_action_save_to" to "the heading over Android's ranked places",
+                "item_action_more" to "Android's row that shows the other places",
+                "item_action_dismiss" to "the button on Android's item card",
+                "item_action_yours" to "Android says why the line is not ticked",
+                "item_action_gone" to "the iPhone's sentence names the iPhone",
+                "item_action_view_only" to "Android says it on the card; the iPhone answers it after the tap",
+                "item_action_kept_why" to "Android's second line on the Kept for later row",
+                "item_action_edit" to "Android edits a found detail in place",
+                "item_action_keep_value" to "Android edits a found detail in place",
                 "ask_change_first_day" to ASK_ASSEMBLED_COPY,
                 "ask_change_last_day" to ASK_ASSEMBLED_COPY,
                 "ask_change_name" to ASK_ASSEMBLED_COPY,

@@ -1,5 +1,9 @@
 package com.mwbm.clearlist.core.data.inbox
 
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
+import com.mwbm.clearlist.core.data.holding
+import com.mwbm.clearlist.core.data.detailBuiltIns
+import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
@@ -219,12 +223,27 @@ public object InboxDetailRules {
     ): Stored? {
         var facts = held(stored) ?: return null
         for (part in parts) {
-            val current = now(facts, part)
-            val unchanged = current == part.old || (part.old == null && current is JsonArray && current.isEmpty())
-            if (unchanged) facts = put(facts, part, part.new)
+            if (unchanged(now(facts, part), part)) facts = put(facts, part, part.new)
         }
         return written(facts)
     }
+
+    /** How many accepted [parts] the item no longer holds as the person saw them, and doesn't already say. */
+    public fun changedSince(
+        parts: List<InboxDetailPart>,
+        stored: String?,
+    ): Int {
+        val facts = held(stored) ?: return 0
+        return parts.count { part ->
+            val current = now(facts, part)
+            !unchanged(current, part) && current != part.new
+        }
+    }
+
+    private fun unchanged(
+        current: JsonElement?,
+        part: InboxDetailPart,
+    ): Boolean = current == part.old || (part.old == null && current is JsonArray && current.isEmpty())
 
     /** Undo: `old` put back, or the entry taken out, only where the item still holds what was written. */
     public fun undo(
@@ -326,7 +345,7 @@ internal suspend fun InboxApplier.writeItemAction(
         val codes = codeLinks()
         val added =
             repository.addItems(into()) { list, existing ->
-                val item =
+                var item =
                     ListItem(
                         id = save.itemId,
                         name = ServerBounds.text(name, ServerBounds.NAME_LENGTH),
@@ -335,7 +354,8 @@ internal suspend fun InboxApplier.writeItemAction(
                         sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1,
                         createdAt = now(),
                     )
-                listOf(homes?.let { item.movingHome(it, list.isTripNode) } ?: item)
+                item = item.keepingFor(list, homes)
+                listOf(item)
             }
         for (item in added) {
             written.fingerprints[item.id.toString()] = savedFingerprint(item)
@@ -348,6 +368,9 @@ internal suspend fun InboxApplier.writeItemAction(
     if (!canAdd(list)) throw InboxChoiceRefusal("view_only")
     InboxDetailRules.apply(details.parts, item.factsJson) ?: throw InboxChoiceRefusal("failed")
     repository.editItem(list, item.id) { latest ->
+        // Looked at again just before writing: what somebody changed meanwhile is left, and said.
+        written.duplicates = InboxDetailRules.changedSince(details.parts, latest.factsJson)
+        written.created = if (written.duplicates < details.parts.size) 1 else 0
         val stored = InboxDetailRules.apply(details.parts, latest.factsJson) ?: return@editItem latest
         val added = latest.copy(factsJson = stored.text)
         if (homes == null || homes.homes.isEmpty()) return@editItem added
@@ -356,6 +379,30 @@ internal suspend fun InboxApplier.writeItemAction(
         moved
     }
     return written
+}
+
+/**
+ * A new item as [list] may hold it: a list others see gets only the parts a preview shows, and a price goes to the item's own
+ * place for it, so there is one copy (iOS `writeSavedItem`).
+ */
+private fun ListItem.keepingFor(
+    list: ClearList,
+    chosen: InboxHomes?,
+): ListItem {
+    var facts = (ItemFacts.read(factsJson) as? ItemFacts.Reading.Facts)?.facts ?: return this
+    if (list.isSharedRemotely) facts = facts.sharedCopy(keep = facts.shareableParts.toSet())
+    var item = this
+    if (chosen != null) {
+        val currency = chosen.currency
+        for (field in facts.fields) {
+            val home = ItemDetailsLayout.place(field, item.detailBuiltIns(BuiltInNames(price = chosen.priceName), currency, list.isTripNode))
+            if (home.slot != ItemDetailsLayout.Slot.PRICE || home.has != "nothing") continue
+            val value = field.value ?: continue
+            item = item.holding(ItemDetailsLayout.Slot.PRICE, value, currency, list.isTripNode) ?: continue
+            facts = facts.remove("fields:${field.id}")
+        }
+    }
+    return item.copy(factsJson = if (facts.isEmpty) null else facts.stored)
 }
 
 /** Undo of either, after the server said so; safe to run again, and on any device for details. */

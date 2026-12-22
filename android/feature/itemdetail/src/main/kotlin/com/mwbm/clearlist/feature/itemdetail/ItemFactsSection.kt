@@ -147,7 +147,7 @@ internal fun ItemFactsSection(
             if (rows.any { it.isFolded }) {
                 Divider()
                 Action(
-                    stringResource(if (showAll) R.string.details_show_fewer else R.string.details_show_all),
+                    if (showAll) stringResource(R.string.details_show_fewer) else stringResource(R.string.details_show_all, rows.size),
                     if (showAll) "chevron.up" else "chevron.down",
                     accent,
                     DetailTags.SHOW_ALL,
