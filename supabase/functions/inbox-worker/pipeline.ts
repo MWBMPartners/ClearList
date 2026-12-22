@@ -33,6 +33,9 @@ import { callCostMicroUsd, estimateInputTokens, type Lane, worstCaseMicroUsd } f
 import { type Candidate, factsOf, matchDraft, type MatchResult, matchRecord, tripFacts } from "../_shared/inbox/match.ts";
 import { type BatchPoll, type MessagesBody, MODEL_TIMEOUT_MS, type ModelClient, type ModelResult } from "../_shared/inbox/model.ts";
 import { preferredLane } from "../_shared/inbox/lane.ts";
+import { detailsOf } from "../_shared/inbox/details.ts";
+import { domainHint } from "../_shared/inbox/item-type.ts";
+import { knownProvider } from "../_shared/inbox/providers.ts";
 import { decideRules, scopesOf } from "../_shared/inbox/rules.ts";
 import { policyDomainOf } from "../_shared/inbox/adapter.ts";
 import { allocateIds, decide, type Decision, fromRoute, type PolicyInput } from "../_shared/inbox/policy.ts";
@@ -376,6 +379,7 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
     models: { classify: loaded.ops.model_classify, extract: loaded.ops.model_extract, escalate: loaded.ops.model_escalate },
     policy: { taskCeilingPence: Number(loaded.task?.ceiling_pence ?? loaded.ceiling_pence ?? 2.5), usdPerGbp: Number(loaded.ops.usd_per_gbp) },
     spentMicroUsd: Number(loaded.task?.cost_micro_usd ?? 0),
+    ...(loaded.flags.destinations ? { hint: domainHint(input, knownProvider(input)) } : {}),
   };
   // A refund line's id a rerun of this job already allocated is kept.
   const lineIds = earlierIds(loaded, "receipt.refund");
@@ -530,6 +534,24 @@ async function recordDecision(ctx: Context, deps: WorkerDeps, d: ReconcileDecisi
   }
 }
 
+/**
+ * What newer apps are told about the item (details.ts), stored beside its actions while the owner's flag 'destinations' is
+ * on. It only informs: when it can't be stored the item is filed or reviewed exactly as it would have been.
+ */
+async function noteDetails(ctx: Context, deps: WorkerDeps, route: Pick<RouteResult, "domain" | "sensitive" | "extraction"> | null,
+  more: { payload?: unknown; cancels?: boolean } = {}): Promise<void> {
+  if (!ctx.loaded.flags.destinations) return;
+  try {
+    const ids = isObject(more.payload) && isObject(more.payload.new_ids) ? more.payload.new_ids.plans : null;
+    const draft = route?.extraction?.draft ?? null;
+    const trips = route?.domain === "booking" && draft ? await deps.store.trips(ctx.job) : [];
+    await deps.store.details(ctx.job, detailsOf(ctx.input, { domain: route?.domain ?? "unknown", draft, sensitive: route?.sensitive ?? null },
+      { planIds: Array.isArray(ids) ? ids : [], trips, cancels: more.cancels }));
+  } catch (e) {
+    log(deps, { event: "details_unavailable", code: e instanceof StoreError ? logCode(e.hint ?? e.code) : e instanceof Error ? e.name : "unknown" });
+  }
+}
+
 /** What a reconciled outcome stores and how it is charged. */
 type Reading = {
   extraction: ExtractionRow | { reuse: true } | null;
@@ -542,6 +564,8 @@ type Reading = {
   match: MatchResult | null;
   /** The normal policy's verdict on the item as if it were new: its gates must allow an automatic filing too. */
   base: Decision | null;
+  /** The router's result, when the item's details were extracted. */
+  route?: RouteResult;
 };
 
 /**
@@ -578,6 +602,10 @@ async function commitReconciled(ctx: Context, deps: WorkerDeps, d: ReconcileDeci
   const written = await store.write(job, extraction, actions, reading.domain, d.outcome === "duplicate" ? d.duplicateOf : null);
   const stale = await recordDecision(ctx, deps, d, { action: written.actions[0]?.id ?? null, payload: d.action?.payload ?? null }, written.version);
   if (stale) return stale;
+  if (d.outcome !== "duplicate") {
+    await noteDetails(ctx, deps, reading.route ?? { domain: (reading.domain ?? "unknown") as RouteResult["domain"], sensitive: null, extraction: null },
+      { cancels: d.action?.kind === "trip.cancel_plans" });
+  }
 
   const status = d.outcome === "duplicate" ? "duplicate"
     : written.actions.length > 0 && written.actions.every((a) => a.state === "approved") ? "ready" : "needs_review";
@@ -708,7 +736,7 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
     });
     return commitReconciled(ctx, deps, post, {
       extraction: extractionRowOf(route, reused), domain: route.domain, charge: route.charge, calls: route.calls.length, reason: route.reason,
-      reused, match, base,
+      reused, match, base, route,
     });
   }
 
@@ -776,6 +804,8 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
       written.version);
     if (stale) return stale;
   }
+
+  if (!isHeld) await noteDetails(ctx, deps, route, { payload: allocated?.payload });
 
   // A rule that filed something by itself is noted as used, once the approved action is stored. Bookkeeping only.
   if (decision.rule?.rule_id && decision.rule.automated && decision.policy === "auto" && written.actions.some((a) => a.state === "approved")) {

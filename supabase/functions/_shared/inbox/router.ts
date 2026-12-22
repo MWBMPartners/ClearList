@@ -85,6 +85,9 @@ export type RouterDeps = {
   /** S2-09: read a text the rules couldn't settle (but saw domain words in) in one call, classifying and extracting
    *  together, when it fits the ceiling. On unless false. */
   onePass?: boolean;
+  /** V2: the domain to read a text with when its words name none (item-type.ts `domainHint`): one guided call, in which the
+   *  model still confirms the domain or names another, instead of a classification first. Absent: today's requests. */
+  hint?: ExtractDomain | null;
 };
 
 // ---------------------------------------------------------------- the run
@@ -338,7 +341,7 @@ async function classify(run: Run): Promise<Classified> {
   }
   if (!cls) {
     // S2-09: the rules couldn't settle it but guessed a domain: one call classifies it and, if the guess is right, extracts it.
-    const guess = run.deps.onePass !== false ? ruleGuess(run.source) : null;
+    const guess = run.deps.onePass !== false ? ruleGuess(run.source) ?? run.deps.hint ?? null : null;
     if (guess && content?.kind === "text" && hasExtractor(run, guess)) return { ok: true, task: guidedTask(guess), content, onePass: true };
     return classifyByModel(run, content);
   }
