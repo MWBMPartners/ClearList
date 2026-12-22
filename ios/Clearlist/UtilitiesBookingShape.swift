@@ -276,7 +276,7 @@ nonisolated enum BookingShape {
 
     /// The instant of a local time (both in seconds): the earlier one when the clocks repeat it, and one hour later on
     /// the clock when they skip it.
-    private static func instant(_ local: Int, _ zone: TimeZone) -> Int {
+    static func instant(_ local: Int, _ zone: TimeZone) -> Int {
         func offset(_ at: Int) -> Int { zone.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval(at))) }
         let before = offset(local - 86_400), after = offset(local + 86_400)
         let valid = [local - before, local - after].filter { offset($0) == local - $0 }
@@ -284,7 +284,7 @@ nonisolated enum BookingShape {
     }
 
     /// An IANA name the system knows ("Area/Place", or "UTC"): no offsets or abbreviations.
-    private static func isZone(_ text: String) -> Bool {
+    static func isZone(_ text: String) -> Bool {
         if text == "UTC" { return true }
         let parts = text.split(separator: "/", omittingEmptySubsequences: false)
         let shaped = parts.count > 1 && text.utf8.count <= 64 && parts.allSatisfy { part in
@@ -352,7 +352,7 @@ nonisolated enum BookingShape {
     }
 
     /// Lower case with no accents, runs of anything but letters and digits as one space.
-    private static func words(_ text: String) -> String {
+    static func words(_ text: String) -> String {
         var out = ""
         var gap = false
         for scalar in String(text.prefix(maxTitle)).decomposedStringWithCanonicalMapping.lowercased().unicodeScalars {
@@ -401,7 +401,7 @@ nonisolated enum BookingShape {
     }
 
     /// Text for a calendar field: no control or direction-override characters, single spaces, at most `maxTitle`.
-    private static func clean(_ text: String?) -> String? {
+    static func clean(_ text: String?) -> String? {
         guard let text else { return nil }
         var out = String.UnicodeScalarView()
         var gap = false
