@@ -37,12 +37,13 @@ nonisolated enum InboxOCR {
 
     /// The sidecar for the file at `url`, or an empty result. Never throws; honours cancellation.
     /// `codes` (V2): the QR and bar codes on an image are added to its text, as text: nothing is ever opened.
-    static func read(_ url: URL, mime: String, timeout: TimeInterval = InboxOCR.timeout, codes: Bool = false) async -> InboxOCRResult {
+    /// `blocks` (V2): what stands together on the page stays together (`TextBlocks`), instead of every line by its height.
+    static func read(_ url: URL, mime: String, timeout: TimeInterval = InboxOCR.timeout, codes: Bool = false, blocks: Bool = false) async -> InboxOCRResult {
         guard mime == "application/pdf" || mime.hasPrefix("image/") else { return InboxOCRResult() }
         return await withTaskGroup(of: InboxOCRResult?.self) { group in
             group.addTask {
-                if mime == "application/pdf" { return await Self.readPDFWithScanFallback(url) }
-                let text = await Self.recognize(imageAt: url)
+                if mime == "application/pdf" { return await Self.readPDFWithScanFallback(url, blocks: blocks) }
+                let text = await Self.recognize(imageAt: url, blocks: blocks)
                 return InboxOCRResult(text: codes ? Self.adding(codes: Self.codes(imageAt: url), to: text) : text)
             }
             group.addTask {
@@ -58,23 +59,23 @@ nonisolated enum InboxOCR {
     // MARK: PDF
 
     /// The text layer, else (a scan with no layer) the first pages read with Vision. Honours cancellation between pages.
-    static func readPDFWithScanFallback(_ url: URL) async -> InboxOCRResult {
+    static func readPDFWithScanFallback(_ url: URL, blocks: Bool = false) async -> InboxOCRResult {
         let layer = readPDF(url)
         guard layer.text == nil, layer.pages != nil, !Task.isCancelled else { return layer }
-        guard let scanned = await recognizeScannedPDF(url) else { return layer }
+        guard let scanned = await recognizeScannedPDF(url, blocks: blocks) else { return layer }
         return InboxOCRResult(text: scanned, pages: layer.pages)
     }
 
     /// Renders up to `maxScannedPDFPages` pages with PDFKit, one at a time, and reads each with Vision; the text of the
     /// pages in order, bounded as any sidecar, or nil when nothing useful was read (or the work was cancelled).
-    static func recognizeScannedPDF(_ url: URL) async -> String? {
+    static func recognizeScannedPDF(_ url: URL, blocks: Bool = false) async -> String? {
         guard let document = PDFDocument(url: url) else { return nil }
         var collected = ""
         var scalars = 0
         for index in 0..<min(document.pageCount, maxScannedPDFPages) {
             if Task.isCancelled { return nil }
             guard let image = renderedPage(document.page(at: index)) else { continue }
-            if let chunk = await recognize(cgImage: image), !chunk.isEmpty {
+            if let chunk = await recognize(cgImage: image, blocks: blocks), !chunk.isEmpty {
                 collected += chunk + "\n"
                 scalars += chunk.unicodeScalars.count
             }
@@ -140,7 +141,7 @@ nonisolated enum InboxOCR {
     /// For the share extension and App Intents (DV-03): one photo, read on the calling thread. A copy of at most
     /// `InboxReadPolicy.longestSide` px is made with ImageIO (the full image is never decoded), then Vision reads it, accurate.
     /// Nil when the copy can't be made, nothing is read, or `budget` runs out (the request is cancelled).
-    static func recognizeForExtension(imageAt url: URL, budget: TimeInterval = InboxReadPolicy.budget) -> String? {
+    static func recognizeForExtension(imageAt url: URL, budget: TimeInterval = InboxReadPolicy.budget, blocks: Bool = false) -> String? {
         let deadline = Date().addingTimeInterval(budget)
         return autoreleasepool { () -> String? in
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
@@ -167,21 +168,21 @@ nonisolated enum InboxOCR {
                 return nil
             }
             guard succeeded else { return nil }
-            return InboxTextSidecar.bounded(lines(from: request.results ?? []))
+            return InboxTextSidecar.bounded(text(from: request.results ?? [], size: blocks ? CGSize(width: image.width, height: image.height) : nil))
         }
     }
 
     /// Vision text recognition, accurate and language-corrected, from the image's own file (Vision reads it itself).
-    static func recognize(imageAt url: URL) async -> String? {
-        await recognize { VNImageRequestHandler(url: url, options: [:]) }
+    static func recognize(imageAt url: URL, blocks: Bool = false) async -> String? {
+        await recognize(size: blocks ? size(ofImageAt: url) : nil) { VNImageRequestHandler(url: url, options: [:]) }
     }
 
     /// The same request over a bitmap held in memory (a rendered page of a scanned PDF).
-    static func recognize(cgImage: CGImage) async -> String? {
-        await recognize { VNImageRequestHandler(cgImage: cgImage, options: [:]) }
+    static func recognize(cgImage: CGImage, blocks: Bool = false) async -> String? {
+        await recognize(size: blocks ? CGSize(width: cgImage.width, height: cgImage.height) : nil) { VNImageRequestHandler(cgImage: cgImage, options: [:]) }
     }
 
-    private static func recognize(_ makeHandler: () -> VNImageRequestHandler) async -> String? {
+    private static func recognize(size: CGSize?, _ makeHandler: () -> VNImageRequestHandler) async -> String? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -192,14 +193,37 @@ nonisolated enum InboxOCR {
                 let handler = makeHandler()
                 do { try handler.perform([request]) } catch { return nil }
                 if Task.isCancelled { return nil }
-                return InboxTextSidecar.bounded(lines(from: request.results ?? []))
+                return InboxTextSidecar.bounded(text(from: request.results ?? [], size: size))
             }()
         } onCancel: {
             request.cancel()
         }
     }
 
-    /// Reading order: top to bottom, then left to right for lines at the same height.
+    /// With the picture's `size` (V2) in blocks, else V1's order.
+    private static func text(from observations: [VNRecognizedTextObservation], size: CGSize?) -> String {
+        guard let size else { return lines(from: observations) }
+        return TextBlocks.text(pieces(from: observations, size: size))
+    }
+
+    /// Vision gives shares of the picture from its bottom left; `TextBlocks` takes pixels from the top left.
+    static func pieces(from observations: [VNRecognizedTextObservation], size: CGSize) -> [TextPiece] {
+        observations.compactMap { o in
+            guard let text = o.topCandidates(1).first?.string else { return nil }
+            return TextPiece(text: text, corners: [o.topLeft, o.topRight, o.bottomRight, o.bottomLeft].flatMap { [Double($0.x * size.width), Double((1 - $0.y) * size.height)] })
+        }
+    }
+
+    /// An image file's size as it is shown, from its header.
+    static func size(ofImageAt url: URL) -> CGSize? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let header = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = header[kCGImagePropertyPixelWidth] as? Double, let height = header[kCGImagePropertyPixelHeight] as? Double else { return nil }
+        let turned = (header[kCGImagePropertyOrientation] as? UInt32 ?? 1) > 4
+        return turned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+    }
+
+    /// V1's reading order: top to bottom, then left to right for lines at the same height.
     static func lines(from observations: [VNRecognizedTextObservation]) -> String {
         let sorted = observations.sorted { a, b in
             if abs(a.boundingBox.midY - b.boundingBox.midY) > 0.01 { return a.boundingBox.midY > b.boundingBox.midY }
