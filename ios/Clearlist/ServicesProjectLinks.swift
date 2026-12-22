@@ -206,23 +206,32 @@ final class ProjectLinkStore {
         try keep(.recipe, recipe, role: role, on: project)
     }
 
-    /// The plan's link to the person's own recipe, made if there is none: what a meal holds. On a shared plan the recipe
-    /// goes to the server first, and linking shares nothing. Without the server's functions the link stays here.
-    func link(recipe: Recipe, to project: ClearList) async throws -> UUID {
-        if let link = localLink(to: recipe.id, on: project) { return link }
-        guard isShared(project), !isUnavailable else { return try keep(.recipe, recipe.id, role: .menu, on: project) }
-        if let link = links[project.id]?.links.first(where: { $0.targetID == recipe.id }) { return link.id }
+    /// The project's link to the person's own recipe, made if there is none: what a meal holds. On a shared project the
+    /// recipe goes to the server first, and linking shares nothing. Without the server's functions the link stays here,
+    /// unless `serverOnly` asks for the refusal instead. `role` nil: any link to it will do, else one is made for the menu.
+    func link(recipe: Recipe, to project: ClearList, role: ProjectRole? = nil, serverOnly: Bool = false) async throws -> UUID {
+        if let link = project.localProjectLinks.first(where: { $0.target == recipe.id && (role == nil || $0.role == role) }) {
+            return link.id
+        }
+        let made = role ?? .menu
+        guard isShared(project), !isUnavailable else {
+            if serverOnly && isShared(project) { throw ProjectError(refusal: .unavailable) }
+            return try keep(.recipe, recipe.id, role: made, on: project)
+        }
+        if let link = links[project.id]?.links.first(where: { $0.targetID == recipe.id && (role == nil || $0.role == role) }) {
+            return link.id
+        }
         do {
             guard try await recipes.publish(recipe) else {
                 throw RecipeSharingError(refusal: .conflict)
             }
-            let id = try await supabase.addProjectLink(project: project.id, role: .menu, recipe: recipe.id)
+            let id = try await supabase.addProjectLink(project: project.id, role: made, recipe: recipe.id)
             await refresh(project.id)
             await recipes.refresh(project.id)
             guard let id else { throw ProjectError(refusal: .other(200)) }
             return id
-        } catch let error as RecipeSharingError where error.refusal == .unavailable {
-            return try keep(.recipe, recipe.id, role: .menu, on: project)
+        } catch let error as RecipeSharingError where error.refusal == .unavailable && !serverOnly {
+            return try keep(.recipe, recipe.id, role: made, on: project)
         }
     }
 

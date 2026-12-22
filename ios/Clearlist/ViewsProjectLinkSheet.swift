@@ -2,8 +2,8 @@
 //  ViewsProjectLinkSheet.swift
 //  Clearlist
 //
-//  Add a link to a project: a role, then a list, a trip or, on a personal project, a recipe saved on this device (a
-//  saved recipe has no row on the server to share). Words are OWNER REVIEW.
+//  Add a link to a project: a role, then a list, a trip or one of the person's recipes. On a shared project the recipe
+//  goes to the server first and stays private until its author says otherwise. Words are OWNER REVIEW.
 //
 //  Identifiers: `project-link-role`, `project-link-list-<name>`, `project-link-recipe-<name>`, `project-link-cancel`.
 //
@@ -22,6 +22,8 @@ struct ProjectLinkSheet: View {
     @State private var role = ProjectRole.shopping
     @State private var errorText: String?
     @State private var isAdding = false
+    /// A recipe just linked on a shared project, waiting for its author to say what members may read.
+    @State private var asking: (recipe: Recipe, link: UUID)?
 
     private var store: ProjectLinkStore { SharedListSyncEngine.shared.projectLinks }
 
@@ -63,11 +65,22 @@ struct ProjectLinkSheet: View {
                     StyleSectionTitle(title: "Lists and trips")
                 }
                 .styledRow()
-                if !store.isShared(project), !recipes.isEmpty {
+                if !recipes.isEmpty {
                     Section {
-                        ForEach(recipes, id: \.persistentModelID) { recipe in
-                            row("📖", recipe.name, "Recipe") { try store.add(recipe: recipe.id, role: role, to: project) }
+                        if store.isShared(project) && (store.isUnavailable || store.recipes.isUnavailable) {
+                            Text(RecipeWire.message(for: .unavailable)).appFont(size: 13).foregroundStyle(theme.textSecondary)
+                        } else {
+                            ForEach(recipes, id: \.persistentModelID) { recipe in
+                                row("📖", recipe.name, "Recipe") {
+                                    if store.isShared(project) {
+                                        let link = try await store.link(recipe: recipe, to: project, role: role, serverOnly: true)
+                                        asking = (recipe, link)
+                                    } else {
+                                        try store.add(recipe: recipe.id, role: role, to: project)
+                                    }
+                                }
                                 .accessibilityIdentifier("project-link-recipe-\(recipe.name)")
+                            }
                         }
                     } header: {
                         StyleSectionTitle(title: "Recipes")
@@ -76,6 +89,15 @@ struct ProjectLinkSheet: View {
                 }
             }
             .styledList()
+            .modifier(ShareRecipeQuestion(isOn: Binding(get: { asking != nil }, set: { if !$0 { asking = nil; dismiss() } })) { share in
+                guard let asking else { return }
+                Task {
+                    // A failure leaves it private, which the meal or the project can change later.
+                    if share != .none { try? await store.recipes.share(share, project: project.id, link: asking.link) }
+                    self.asking = nil
+                    dismiss()
+                }
+            })
             .navigationTitle("Add Link")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -101,7 +123,8 @@ struct ProjectLinkSheet: View {
                 do {
                     try await add()
                     try? modelContext.save()
-                    dismiss()
+                    // The question, when there is one, closes the sheet.
+                    if asking == nil { dismiss() }
                 } catch { errorText = error.localizedDescription }
             }
         } label: {
