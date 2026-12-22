@@ -419,6 +419,26 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // Ask ClearList and dinner words iOS builds from a table of labels, a ternary or two pieces (UtilitiesAskCards.swift:287-292,
+                // ServicesAskBooking.swift:40-83, ViewsDinnerReview.swift:205-246). "ClearList" is what Android's settings call the app.
+                "ask_dinner_on" to "On \\(AskDays.day(day, locale: locale))",
+                "ask_dinner_on_at" to " at \\(AskDays.time(",
+                // iOS writes the bullet in the same literal (ViewsAskSheet.swift:196); Android puts ask_bullet round it.
+                "ask_earlier" to "• Your earlier question: “\\(earlier)”",
+                "ask_dinner_menu" to "(\"Menu\", \"menu\")",
+                "ask_dinner_shopping" to "(\"Shopping\", \"shopping\")",
+                "ask_dinner_preparation" to "(\"Preparation\", \"preparation\")",
+                "ask_booking_others_see" to "\"Others on \\(to.name) will see it\"",
+                "ask_booking_others_see_with" to "\", with its \\(",
+                "ask_booking_to" to "\", to \\(trip.name)\"",
+                "ask_booking_shared" to "\" (shared)\"",
+                "ask_booking_moved_no_day" to "\". Its date isn't one of the trip's days, so it has no day there\"",
+                // Android needs one permission to dictate where iOS needs two.
+                "ask_dictate_denied" to "\"To dictate, allow Microphone and Speech Recognition for ClearList in Settings.\"",
+                "dinner_unpriced" to "\"item has\" : \"items have\"",
+                "dinner_remove_dish" to "\"Remove this \\(what)\"",
+                "dinner_remove_item" to "\"Remove this \\(what)\"",
+                "dinner_remove_step" to "\"Remove this \\(what)\"",
                 // The watch puts "Cooking · " before the phone's "Step 3 of 8" (WatchHomeView.swift:119), and "this iPhone"
                 // is "this phone" (AppIntentsShowTodayIntent.swift:42).
                 "watch_cooking" to "Cooking · \\(cooking.position)",

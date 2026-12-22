@@ -235,6 +235,10 @@ class IosSettingsSourcesTest {
             // (and the flag that survives a restart), not a broadcast.
             "clearlist.inboxCaptureKeyRejected" to "notification name",
             "clearlist.uiTestSeedInbox" to "iOS UI-test launch flag",
+            // ViewsAskEntry.swift:88 (G4): the Siri intent's words, left for the app to put in the Ask field. Android's launcher
+            // shortcut opens `clearlist://ask`, so its request never leaves the process.
+            "clearlist.ask.open" to "clearlist://ask (ShellViewModel request)",
+            "clearlist.ask.draft" to "clearlist://ask (ShellViewModel request)",
             // Notification names (NotificationCenter), not stored values.
             "clearlist.nowNextRefreshRequested" to "notification name",
             "clearlist.appGroupQueueFailure" to "notification name",

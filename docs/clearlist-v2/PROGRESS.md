@@ -18,7 +18,7 @@
 
 **Screenshot tour (22 Dec, 12:20):** `V2StyleTourUITests` takes one sheet a page: five styles in light and dark, the largest text and right to left; about 35 minutes for all 43 pages. Three pages run and looked at: Home, project, Travellers and Budget. They match their styles; two faults found and fixed (small print drawn as body text on 31 V2 footers, Home's cards cutting the largest text). The other 40 wait for the final run.
 
-**New estimate, given at 12:00:** ready to test about 3am on 23 December, range midnight to 10am. It was 9pm before the addendum.
+**New estimate, given at 12:48 on 22 December:** ready to test about 1am on 23 December, range 10pm to 8am. The shared rules and the server reading (U1, U2) were mostly written by 12:46. Left: iPhone U3 to U6 (about 5 hours), Android UA behind it (2 more), the live AI test alongside, then the full tests, style screenshots and fixes (3 to 5). The 12:00 estimate was 3am, range midnight to 10am.
 
 The merged iPhone app with the Ask, recipe and where-to-stay extras (G3 to G6, G9) builds, and 173 unit tests in 25 suites passed (12:00). With G1 and G8 added: 723 unit tests in 68 suites passed (12:09). G7 and G12 are merged and building.
 
