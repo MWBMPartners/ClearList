@@ -39,12 +39,24 @@ struct SmartCaptureButton: View {
     /// Words beside the icon, for a row in a page.
     var titled = false
 
+    @AppStorage(CaptureLocationStore.settingKey) private var notesPlace = false
+
     var body: some View {
         let theme = Theme.current
         Menu {
             #if canImport(UIKit)
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 button("Take Photo", "camera", "capture-camera") { model.wantsCamera = true }
+                // OWNER REVIEW: location at capture, off until turned on here.
+                Toggle(isOn: Binding(get: { notesPlace }, set: { on in
+                    notesPlace = on
+                    guard on else { return }
+                    if LocationService.shared.isDenied { model.locationRefused = true }
+                    else { LocationService.shared.requestCapturePermission() }
+                })) {
+                    Label("Note Where Photos Are Taken", systemImage: "location")
+                }
+                .accessibilityIdentifier("capture-location")
             }
             #endif
             button("Choose Photos", "photo", "capture-library") { model.showPhotos = true }
@@ -102,9 +114,12 @@ extension InboxCaptureModel {
         }
     }
 
-    /// One picture from the camera or the clipboard, written to a temporary file the save streams.
-    func savePhoto(_ image: UIImage) {
+    /// One picture from the camera or the clipboard, written to a temporary file the save streams. Only the camera's
+    /// has a place: the position is read once, now, and only if the person turned that on.
+    func savePhoto(_ image: UIImage, fromCamera: Bool = false, defaults: UserDefaults = .standard) {
         guard beginLoading() else { return }
+        let place: CapturedPlace? = fromCamera && defaults.bool(forKey: CaptureLocationStore.settingKey)
+            && LocationService.shared.isAuthorized ? .init(takenAt: .now, fix: Task { await Self.oneFix() }) : nil
         Task {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-photo-\(UUID().uuidString).jpg")
             guard let data = await image.receiptUploadJPEG(maxDimension: 2600, maxBytes: Int(InboxOutbox.maxFileBytes)),
@@ -112,7 +127,18 @@ extension InboxCaptureModel {
                 save([], failed: 1)
                 return
             }
-            save([.file(url, name: "Photo.jpg", type: .jpeg)], cleanup: [url])
+            save([.file(url, name: "Photo.jpg", type: .jpeg)], cleanup: [url], place: place)
+        }
+    }
+
+    private static func oneFix() async -> PlaceMatch.Fix? {
+        await withCheckedContinuation { continuation in
+            LocationService.shared.requestCurrentLocation { location in
+                continuation.resume(returning: location.map {
+                    PlaceMatch.Fix(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude, accuracy: $0.horizontalAccuracy,
+                                   at: Int($0.timestamp.timeIntervalSince1970))
+                })
+            }
         }
     }
 }
@@ -139,7 +165,7 @@ private struct SmartCaptureScreen: ViewModifier {
             .fullScreenCover(isPresented: $showCamera) {
                 ImagePickerView(sourceType: .camera) { image in
                     showCamera = false
-                    if let image { model.savePhoto(image) }
+                    if let image { model.savePhoto(image, fromCamera: true) }
                 }
                 .ignoresSafeArea()
             }
@@ -161,6 +187,12 @@ private struct SmartCaptureScreen: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("You can still choose a photo or a file.")
+            }
+            .alert("Location access is off", isPresented: $model.locationRefused) {
+                Button("Open Settings") { if let url = URL(string: "app-settings:") { openURL(url) } }
+                Button("Not Now", role: .cancel) {}
+            } message: {
+                Text("Photos are added without a place until you allow ClearList to use your location in Settings.")
             }
             .alert("Turn on Smart filing to add from a photo or file", isPresented: $model.refused) {
                 Button("Open Settings") { showSettings = true }
@@ -241,6 +273,9 @@ enum FileByHand {
         if let link = ServerBounds.link(item.url) { added.link = link }
         if !words.isEmpty { added.notes = ServerBounds.text(words, limit: ServerBounds.notesLength) }
         added.photoData = photo
+        if let record = CaptureLocationStore(scope: item.accountScope).record(capture: item.captureID) {
+            added.setDetails(CapturePlace.adding(record.fix, to: added.details))
+        }
         do { try context.save() } catch { return nil }
         _ = try? outbox.remove(id: item.id, scope: item.accountScope)
         return added
