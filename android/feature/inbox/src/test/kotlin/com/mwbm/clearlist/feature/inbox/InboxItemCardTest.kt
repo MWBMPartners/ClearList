@@ -86,11 +86,11 @@ class InboxItemCardTest {
     fun `something nobody could name says so, and is saved only once named and placed`() {
         show("item.save", """{"new_ids":{"item":"$item"},"facts":{"v":1}}""")
         compose.onNodeWithText("Not sure what this is").assertIsDisplayed()
-        compose.onNodeWithTag(InboxItemTags.place(list)).performClick()
+        compose.onNodeWithTag(InboxItemTags.placeTag(list)).performClick()
         compose.waitForIdle()
         assertEquals(0, chosen.size)
         compose.onNodeWithTag(InboxItemTags.NAME).performTextInput("Blue bowl")
-        compose.onNodeWithTag(InboxItemTags.place(list)).performClick()
+        compose.onNodeWithTag(InboxItemTags.placeTag(list)).performClick()
         compose.waitForIdle()
         val (destination, payload) = chosen.single()
         assertEquals(Destination(false, "list", list), destination)

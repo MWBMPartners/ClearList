@@ -401,7 +401,7 @@ private fun ListItem.keepingFor(
         val currency = chosen.currency
         for (field in facts.fields) {
             val home =
-                ItemDetailsLayout.place(
+                ItemDetailsLayout.placedAs(
                     field,
                     item.detailBuiltIns(BuiltInNames(price = chosen.priceName), currency, list.isTripNode),
                 )
