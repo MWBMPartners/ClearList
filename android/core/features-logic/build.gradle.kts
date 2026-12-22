@@ -58,3 +58,9 @@ val tripToolsVectors =
 tasks.withType<Test>().configureEach {
     inputs.files(tripToolsVectors).withPropertyName("tripToolsVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// HomeFeedVectorsTest runs iOS's Home feed, likely-low and tab routing vectors (ClearList V2 Phase 1): an edit there reruns it.
+val homeFeedVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/HomeFeedVectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(homeFeedVectors).withPropertyName("homeFeedVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}
