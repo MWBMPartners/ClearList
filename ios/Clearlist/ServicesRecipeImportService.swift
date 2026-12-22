@@ -43,8 +43,18 @@ enum RecipeImportError: LocalizedError {
 // MARK: - SSRF Redirect Guard
 
 /// Cancels any redirect to a non-https or private/internal host, so a recipe URL
-/// can't be used to bounce the device into an SSRF request.
-final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+/// can't be used to bounce the device into an SSRF request. It also reads the page as it
+/// arrives and stops at `limit`: a reply that names no length, or never ends, is cut off.
+/// One per request.
+final class RecipeRedirectGuard: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let limit: Int
+    // Touched only on the session's delegate queue, which is serial.
+    nonisolated(unsafe) private var body = Data()
+    nonisolated(unsafe) private var tooBig = false
+    nonisolated(unsafe) private var done: CheckedContinuation<Data, Error>?
+
+    init(limit: Int = RecipeImportService.maxResponseBytes) { self.limit = limit }
+
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
                                 willPerformHTTPRedirection response: HTTPURLResponse,
                                 newRequest request: URLRequest,
@@ -55,6 +65,47 @@ final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Se
             return
         }
         completionHandler(request)
+    }
+
+    nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                                didReceive response: URLResponse,
+                                completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        tooBig = response.expectedContentLength > Int64(limit)
+        completionHandler(tooBig ? .cancel : .allow)
+    }
+
+    nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard !tooBig else { return }
+        body.append(data)
+        if body.count > limit {
+            tooBig = true
+            body = Data()
+            dataTask.cancel()
+        }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if tooBig {
+            done?.resume(throwing: RecipeImportError.parsingFailed)
+        } else if let error {
+            done?.resume(throwing: error)
+        } else {
+            done?.resume(returning: body)
+        }
+        done = nil
+    }
+
+    /// The body of `request`. The session must have this as its delegate.
+    func read(_ request: URLRequest, in session: URLSession) async throws -> Data {
+        let task = session.dataTask(with: request)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                done = continuation
+                task.resume()
+            }
+        } onCancel: {
+            task.cancel()
+        }
     }
 }
 
@@ -97,7 +148,7 @@ struct RecipeImportService {
 
     /// Largest page we'll buffer/parse — bounds memory and parse time on a
     /// hostile or runaway page.
-    private static let maxResponseBytes = 5 * 1024 * 1024
+    nonisolated static let maxResponseBytes = 5 * 1024 * 1024
 
     /// Fetch a URL and extract Schema.org Recipe JSON-LD data.
     static func importRecipe(from urlString: String) async throws -> ParsedRecipe {
@@ -130,22 +181,13 @@ struct RecipeImportService {
 
         // Ephemeral session (no page caching) with a delegate that re-validates
         // every redirect target against the same SSRF rules.
-        let session = URLSession(configuration: configuration, delegate: RecipeRedirectGuard(), delegateQueue: nil)
-        // Cancels what is still arriving when the cap stops the read.
+        let reader = RecipeRedirectGuard()
+        let session = URLSession(configuration: configuration, delegate: reader, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
 
         let data: Data
         do {
-            // Read as it arrives: a reply that names no length, or never ends, is stopped at the cap.
-            let (bytes, response) = try await session.bytes(for: request)
-            guard response.expectedContentLength <= Int64(maxResponseBytes) else { throw RecipeImportError.parsingFailed }
-            var body = Data()
-            if response.expectedContentLength > 0 { body.reserveCapacity(Int(response.expectedContentLength)) }
-            for try await byte in bytes {
-                body.append(byte)
-                guard body.count <= maxResponseBytes else { throw RecipeImportError.parsingFailed }
-            }
-            data = body
+            data = try await reader.read(request, in: session)
         } catch let error as RecipeImportError {
             throw error
         } catch {
