@@ -88,4 +88,6 @@ seeding a debug build) and `eval` (the scorer's shape, archived lists left out).
 - The planted instructions are a dozen phrasings. Passing them is not proof against injection.
 - The planner is given no account name or e-mail; the real server knows the caller's and hides those too.
 - The reader is Vision on macOS, not on an iPhone.
-- The same seed remakes the same bytes on the same machine; a Chrome, font or Pillow update can change them.
+- The same seed remakes the same content, but not always the same bytes: Chrome shades a few pictures slightly
+  differently from run to run (3 of 11 in one check, by eye no different). `manifest.json` pins the files the readings
+  came from, so after a full rebuild run the reader again. A Chrome, font or Pillow update changes more.
