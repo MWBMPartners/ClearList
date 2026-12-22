@@ -19,6 +19,8 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     @Published var groceryListID: String = ""
     /// The next plans, at most 4 (context v2); empty from an older phone.
     @Published var nowNext: [NowNextEntry] = []
+    /// The cooking step in hand on the phone; nil when nothing is cooking, or from an older phone.
+    @Published var cooking: CookingGlance?
     /// The phone's app style (`AppStyle` raw value); nil from an older phone, which reads as Native.
     @Published var appStyleRaw: String?
     @Published private(set) var isReadyForChanges = false
@@ -48,6 +50,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         lists = AppGroupService.readWidgetData()
         groceryListID = AppGroupService.readGroceryListID() ?? ""
         nowNext = AppGroupService.readNowNext()
+        cooking = AppGroupService.readCookingGlance()
         appStyleRaw = AppGroupService.readWidgetStyleRaw()
         refreshWaiting()
     }
@@ -112,7 +115,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     /// Sign Out on a standalone Watch: nothing of the account stays on screen.
     func clearForSignOut() {
         try? AppGroupService.deactivateAccountScope()
-        lists = []; groceryListID = ""; nowNext = []; isReadyForChanges = false; waitingCount = 0
+        lists = []; groceryListID = ""; nowNext = []; cooking = nil; isReadyForChanges = false; waitingCount = 0
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -214,6 +217,8 @@ nonisolated struct PhoneListsContext: Sendable {
     let style: String?
     /// An encoded `[NowNextEntry]`; nil from an older phone.
     let nowNext: Data?
+    /// An encoded `CookingGlance`; nil when nothing is cooking.
+    let cooking: Data?
 
     init?(_ context: [String: Any]) {
         guard let scope = context["accountScope"] as? String else { return nil }
@@ -223,6 +228,11 @@ nonisolated struct PhoneListsContext: Sendable {
         version = context["v"] as? Int ?? 1
         style = (context["style"] as? String).flatMap { AppStyle(rawValue: $0) != nil ? $0 : nil }
         nowNext = context["nowNext"] as? Data
+        cooking = context["cooking"] as? Data
+    }
+
+    func cookingGlance() -> CookingGlance? {
+        cooking.flatMap { try? JSONDecoder().decode(CookingGlance.self, from: $0) }
     }
 
     /// The most next-plan entries a context is allowed to carry; more are cut.
@@ -303,7 +313,7 @@ extension WatchConnectivityManager: WCSessionDelegate {
         do {
             if scope.isEmpty {
                 try AppGroupService.deactivateAccountScope()
-                lists = []; groceryListID = ""; nowNext = []; isReadyForChanges = false; waitingCount = 0
+                lists = []; groceryListID = ""; nowNext = []; cooking = nil; isReadyForChanges = false; waitingCount = 0
                 WidgetCenter.shared.reloadAllTimelines()
                 return
             }
@@ -336,6 +346,8 @@ extension WatchConnectivityManager: WCSessionDelegate {
             if context.version >= 2 {
                 nowNext = context.nowNextEntries()
                 changed = AppGroupService.writeNowNext(nowNext, accountScope: scope) || changed
+                cooking = context.cookingGlance()
+                AppGroupService.writeCookingGlance(cooking, accountScope: scope)
             }
             if changed { WidgetCenter.shared.reloadAllTimelines() }
             isReadyForChanges = session.activationState == .activated

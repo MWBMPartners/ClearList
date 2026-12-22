@@ -36,7 +36,7 @@ final class HomeFeedStore {
 
     /// Puts Home back as it came. Which lists are used most is kept, as it isn't a choice.
     func reset() {
-        change { $0 = HomeFeedPrefs(opens: $0.opens) }
+        change { $0 = HomeFeedPrefs(opens: $0.opens, cooked: $0.cooked) }
     }
 
     /// An account change or deletion: the ids and names belong to the account that left.
@@ -69,6 +69,7 @@ enum HomeFactsCollector {
         facts.stock = smartSuggestions && grocery != nil ? stock(in: context, now: now) : []
         let plans = active.filter { $0.isProject && $0.projectKind == .mealPlan }
         facts.meals = meals(on: plans)
+        facts.recipes = cookedRecipes(on: plans, in: context, log: HomeFeedStore.shared.prefs.cooked ?? [:], now: now)
         facts.mealShopping = mealShopping(for: plans, in: all.filter { $0.isVisible(in: accountScope) && !$0.isTemplate && !$0.isArchived },
                                           links: engine.projectLinks.links)
         return facts
@@ -83,6 +84,21 @@ enum HomeFactsCollector {
                 }
             }
         }
+    }
+
+    /// The saved recipes cooked before: by this device's own log, or a ticked meal of the same name on a past day.
+    static func cookedRecipes(on plans: [ClearList], in context: ModelContext, log: [String: Date], now: Date) -> [HomeRecipeFact] {
+        var last = log
+        let today = MealWeek.day(now)
+        for meal in meals(on: plans) where meal.isDone == true && meal.date <= today {
+            guard let date = MealWeek.date(meal.date) else { continue }
+            let key = StockEstimate.key(meal.name)
+            last[key] = max(last[key] ?? date, date)
+        }
+        guard !last.isEmpty else { return [] }
+        return ((try? context.fetch(FetchDescriptor<Recipe>())) ?? []).filter(\.isVisibleToCurrentAccount).compactMap { recipe in
+            last[StockEstimate.key(recipe.name)].map { HomeRecipeFact(id: recipe.id.uuidString.lowercased(), name: recipe.name, lastCooked: $0) }
+        }.sorted { $0.id < $1.id }
     }
 
     /// Unticked items each plan put on a list this account can see, told by the plan's link on them

@@ -39,6 +39,9 @@ struct RecipePage: View {
     @State private var showPlan = false
     @State private var confirmDelete = false
     @State private var cooking: CookingRequest?
+    @State private var estimate: Kitchen.Estimate?
+    @State private var reuse: [Kitchen.Reuse] = []
+    @State private var reused: Recipe?
 
     private var store: RecipeShareStore { engine.projectLinks.recipes }
 
@@ -79,6 +82,18 @@ struct RecipePage: View {
         .toolbar { toolbar(theme) }
         .cookingCover($cooking)
         .task { await load() }
+        .task(id: document) { readKitchen() }
+        .navigationDestination(item: $reused) { RecipePage(subject: .mine($0)) }
+    }
+
+    private func readKitchen() {
+        guard let document else { return }
+        let facts = KitchenFacts(context: modelContext)
+        let names = document.ingredients.filter { !$0.optional }.map(\.name)
+        estimate = facts.estimate(names)
+        let candidates = KitchenFacts.savedDishes(in: modelContext, planned: KitchenFacts.plannedRecipes(in: modelContext))
+        reuse = facts.reuse(document.ingredients.map(\.name), candidates: candidates,
+                            excluding: recipe.map { [$0.id.uuidString.lowercased()] } ?? [])
     }
 
     private func load() async {
@@ -133,6 +148,10 @@ struct RecipePage: View {
             cookingSection(document)
             ingredientSection(document, servings, theme)
             stepSection(document, theme)
+            KitchenEstimateSection(estimate: estimate)
+            KitchenReuseSection(reuse: reuse) { id in
+                reused = UUID(uuidString: id).flatMap { Recipe.find($0, in: modelContext) }
+            }
             if let recipe, !recipe.tags.isEmpty || !(recipe.notes ?? "").isEmpty {
                 Section {
                     if !recipe.tags.isEmpty { Text(recipe.tags.joined(separator: " · ")).appFont(size: 15) }

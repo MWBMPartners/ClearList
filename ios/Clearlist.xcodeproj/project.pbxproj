@@ -238,7 +238,9 @@
 			membershipExceptions = (
 				AppIntentsApproveTicksIntent.swift,
 				AppIntentsControlIntents.swift,
+				AppIntentsCookControlIntent.swift,
 				AppIntentsToggleItemIntent.swift,
+				ModelsCookingActivity.swift,
 				ModelsItemRules.swift,
 				ModelsShoppingActivity.swift,
 				UtilitiesAppGroup.swift,

@@ -62,6 +62,13 @@ nonisolated struct HomeMealFact: Codable, Equatable, Sendable {
     var isDone: Bool?
 }
 
+/// A saved recipe that has been cooked.
+nonisolated struct HomeRecipeFact: Codable, Equatable, Sendable {
+    var id: String
+    var name: String
+    var lastCooked: Date
+}
+
 /// Something ticked off before, with every time it was.
 nonisolated struct HomeStockFact: Codable, Equatable, Sendable {
     /// Lowercased and trimmed, as purchase history keeps it.
@@ -81,6 +88,7 @@ nonisolated struct HomeFeedFacts: Codable, Equatable {
     var meals: [HomeMealFact]?
     /// By meal plan id (lowercase): unticked items the plan put on its shopping lists.
     var mealShopping: [String: Int]?
+    var recipes: [HomeRecipeFact]?
 }
 
 // MARK: - Cards
@@ -105,7 +113,7 @@ nonisolated enum HomeCardKind: String, Codable, CaseIterable, Sendable {
     case nextPlan, eventToday, dueToday, mealToday, yours
     case pinned, recent
     case trip, event, project, mealPlan
-    case packing, mealPrep, lowStock
+    case packing, mealPrep, lowStock, cookAgain
 
     /// Pinned and recent lists are the person's own choice and use: they are unpinned or left alone, not dismissed.
     var isDismissible: Bool { self != .pinned && self != .recent }
@@ -451,7 +459,24 @@ nonisolated struct HomeFeed: Equatable {
             return HomeCard(id: "mealPrep:\(plan.id)", kind: .mealPrep, fingerprint: meal.date, listID: plan.id, name: plan.name,
                             emoji: plan.emoji, accentColorHex: plan.accentColorHex, count: left)
         }.sorted { $0.id < $1.id }
-        return packing + prep + runningLow(facts, now: now, calendar: calendar)
+        return packing + prep + runningLow(facts, now: now, calendar: calendar) + cookAgain(facts, now, calendar)
+    }
+
+    /// How long since a recipe was cooked before Home offers it again, and after which it stops.
+    static let cookAgainDays = 28...365
+
+    /// One recipe: the one cooked longest ago, unless it is planned today or later.
+    static func cookAgain(_ facts: HomeFeedFacts, _ now: Date, _ calendar: Calendar) -> [HomeCard] {
+        let today = HomeDays.text(now, calendar: gregorian(calendar))
+        let planned = Set((facts.meals ?? []).filter { $0.date >= today && $0.isDone != true }.map { StockEstimate.key($0.name) })
+        let due = (facts.recipes ?? []).compactMap { recipe -> (days: Int, card: HomeCard)? in
+            let cooked = HomeDays.text(recipe.lastCooked, calendar: gregorian(calendar))
+            guard let days = HomeDays.between(cooked, today), cookAgainDays.contains(days),
+                  !planned.contains(StockEstimate.key(recipe.name)) else { return nil }
+            return (days, HomeCard(id: "cookAgain:\(recipe.id)", kind: .cookAgain, fingerprint: cooked, itemID: recipe.id,
+                                   name: recipe.name, days: days))
+        }
+        return due.min { ($1.days, $0.card.id) < ($0.days, $1.card.id) }.map { [$0.card] } ?? []
     }
 
     /// What may be running low and could be added to the grocery list, the most overdue first. Home shows these, and so
@@ -607,6 +632,8 @@ nonisolated struct HomeFeedPrefs: Codable, Equatable {
     var dismissed: [String: Dismissal] = [:]
     var snoozed: [String: Date] = [:]
     var opens: [String: [Date]] = [:]
+    /// When each recipe was last cooked here, by its title lowercased and trimmed (`StockEstimate.key`).
+    var cooked: [String: Date]?
 
     func hides(_ card: HomeCard, now: Date) -> Bool {
         if mutedKinds.contains(card.kind) { return true }
@@ -639,6 +666,15 @@ nonisolated struct HomeFeedPrefs: Codable, Equatable {
 
     mutating func mute(_ kind: HomeCardKind) {
         if kind.isDismissible { mutedKinds.insert(kind) }
+    }
+
+    mutating func recordCooked(_ titles: [String], at date: Date) {
+        var held = cooked ?? [:]
+        for key in titles.map(StockEstimate.key) where !key.isEmpty { held[key] = max(held[key] ?? date, date) }
+        if held.count > Self.maxDismissed {
+            for old in held.sorted(by: { ($0.value, $0.key) < ($1.value, $1.key) }).prefix(held.count - Self.maxDismissed) { held[old.key] = nil }
+        }
+        cooked = held
     }
 
     mutating func recordOpen(_ listID: String, now: Date) {
