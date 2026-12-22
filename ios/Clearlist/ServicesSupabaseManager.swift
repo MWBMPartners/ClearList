@@ -495,6 +495,9 @@ struct RemoteListItem: Decodable {
     var mealShopping:      String? = nil
     /// A booking's cancel-by date (servers before 20261228100000 don't send it).
     var cancelBy:          String? = nil
+    /// An item's details (servers before 20270101100000 don't send it; realtime leaves out a long unchanged one).
+    @ColumnPresence var facts: InboxJSON? = nil
+    var sendsFacts: Bool { _facts.isSent }
     /// Who added it and who ticked it (account ids; servers before 20261219100100 send neither), and a tick that
     /// waits for an admin (all three or none; never with `is_checked`). Server-stamped: a client never writes them.
     var userId:            String? = nil
@@ -509,7 +512,7 @@ struct RemoteListItem: Decodable {
     var purgedAt:          String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name, emoji, quantity, unit, category, notes, price, link, currency, meal
+        case id, name, emoji, quantity, unit, category, notes, price, link, currency, meal, facts
         case mealShopping    = "meal_shopping"
         case cancelBy        = "cancel_by"
         case userId          = "user_id"
@@ -629,9 +632,12 @@ nonisolated struct RemoteList: Decodable {
     @ColumnPresence var stayDraft: String? = nil
     var sendsTripColumns: Bool { _travellers.isSent }
     var sendsStayDraft: Bool { _stayDraft.isSent }
+    /// What the list is for (servers before 20270101100000 don't send it).
+    @ColumnPresence var purpose: String? = nil
+    var sendsPurpose: Bool { _purpose.isSent }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, emoji, budget, layout, travellers
+        case id, name, emoji, budget, layout, travellers, purpose
         case projectType           = "project_type"
         case projectBudgetMinor    = "project_budget_minor"
         case projectBudgetCurrency = "project_budget_currency"
@@ -735,6 +741,9 @@ enum SupabaseRows {
         for (column, value) in soleWriter ? metadata.soleWriterEventFields : metadata.eventFields { row[column] = value }
         // Only a list that is or was a project: every other row is as it always was. A backup never nulls them.
         for (column, value) in soleWriter && !backup ? metadata.soleWriterProjectFields : metadata.projectFields { row[column] = value }
+        // Only a list that has a purpose names the column; one taken away is cleared by a sole writer.
+        if let purpose = metadata.purpose, !purpose.isEmpty { row["purpose"] = purpose }
+        if soleWriter, list.purpose == "" { row["purpose"] = NSNull() }
         // Only what the trip has, or had and a sole writer clears: every other list's row is as it always was.
         for (column, value) in metadata.trip?.columns ?? [:] { row[column] = value }
         if soleWriter, metadata.trip != nil {
@@ -764,6 +773,7 @@ enum SupabaseRows {
             if item.mealJSON == "" { row["meal"] = NSNull() }
             if item.mealShoppingJSON == "" { row["meal_shopping"] = NSNull() }
             if item.cancelByText == "" { row["cancel_by"] = NSNull() }
+            if item.factsJSON == "" { row["facts"] = NSNull() }
         }
         if let userID { row["user_id"] = userID }
         return row

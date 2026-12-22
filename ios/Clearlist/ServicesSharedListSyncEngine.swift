@@ -2091,7 +2091,9 @@ final class SharedListSyncEngine: ObservableObject {
         }
         ItemAttribution.receive(remote, into: item, isNew: existing == nil)
 
-        let incoming = SyncedItemFields(remote, fallback: item)
+        var incoming = SyncedItemFields(remote, fallback: item)
+        // A row without `facts` says nothing about them: the server still holds what it last sent.
+        if !remote.sendsFacts, let held = serverFields[itemID] { incoming.facts = held.facts }
         let isQueued = queuedUpsertItemIDs.contains(key)
         let hasUnsentEdits = isQueued || (serverFields[itemID].map { SyncedItemFields(item) != $0 } ?? false)
         let merged: SyncedItemFields
@@ -3181,6 +3183,7 @@ final class SharedListSyncEngine: ObservableObject {
         hasher.combine(ServerBounds.stored(item.mealJSON, limit: PlannedMeal.maxLength))
         hasher.combine(ServerBounds.stored(item.mealShoppingJSON, limit: MealShoppingRecord.maxLength))
         hasher.combine(ServerBounds.cancelBy(item.cancelByText))
+        hasher.combine(ItemFactsWire.shared(item.factsJSON))
         return hasher.finalize()
     }
 
