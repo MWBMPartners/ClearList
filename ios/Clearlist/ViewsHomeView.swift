@@ -1902,8 +1902,8 @@ struct CompactQuickAdd: View {
     var prompt: LocalizedStringKey = "Quick add…"
     /// What VoiceOver calls the field, when it does more than add.
     var fieldLabel: String? = nil
-    /// Ask ClearList with what is typed; nil hides the button.
-    var onAsk: ((String) -> Void)? = nil
+    /// Ask ClearList with what is typed (false: it couldn't open, so the text stays); nil hides the button.
+    var onAsk: ((String) -> Bool)? = nil
     /// Adds `name` to the list; false when nothing was added (the text stays).
     let onAdd: (String, ClearList) -> Bool
 
@@ -1936,8 +1936,8 @@ struct CompactQuickAdd: View {
             HStack(spacing: 8) {
                 if let onAsk, !text.trimmingCharacters(in: .whitespaces).isEmpty {
                     Button {
+                        guard onAsk(text) else { return }
                         focused = false
-                        onAsk(text)
                         text = ""
                     } label: {
                         // OWNER REVIEW.

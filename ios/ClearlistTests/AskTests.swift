@@ -597,3 +597,38 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
         defaults.removePersistentDomain(forName: name)
     }
 }
+
+// MARK: - Home, when the account changes
+
+@MainActor
+@Suite(.serialized) struct AskHomeTests {
+    private func ready(_ stub: StubAsk) async -> AskHome {
+        stub.on("status", ["available": true, "consent": true, "consent_version": 1])
+        let home = AskHome()
+        home.makeClient = { AskClient(transport: stub) }
+        home.accountChanged(to: "a")
+        await home.refresh()
+        return home
+    }
+
+    @Test func theStatusAndCardGoWhenTheAccountChanges() async throws {
+        let fixture = try Fixture()
+        let home = await ready(StubAsk())
+        #expect(home.submit("add eggs", to: fixture.list, actions: fixture.actions))
+        #expect(home.ask("What is on my groceries?", actions: fixture.actions))
+        home.card = AskCommandCard(title: "Added")
+        home.accountChanged(to: "a")
+        #expect(home.available && home.card != nil && home.session != nil)
+        home.accountChanged(to: "b")
+        #expect(home.status == nil && !home.available && home.card == nil && home.session == nil)
+    }
+
+    @Test func theWordsStayWhenAskCannotOpen() async throws {
+        let fixture = try Fixture()
+        let home = await ready(StubAsk())
+        home.makeClient = { nil }
+        #expect(!home.ask("What is on my groceries?", actions: fixture.actions))
+        #expect(!home.submit("what should I cook tonight?", to: fixture.list, actions: fixture.actions))
+        #expect(home.session == nil && fixture.names == ["Milk"])
+    }
+}

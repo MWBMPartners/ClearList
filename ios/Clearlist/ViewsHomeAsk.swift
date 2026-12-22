@@ -20,6 +20,10 @@ final class AskHome {
     var card: AskCommandCard?
     var session: AskSession?
     private var openRequest: UUID?
+    /// The account that the status, the card and the sheet belong to.
+    private var scope: String?
+    /// Tests stand in their own.
+    var makeClient: @MainActor () -> AskClient? = { AskHome.client() }
 
     var available: Bool { AskConsentText.offersAsk(status) }
 
@@ -32,9 +36,22 @@ final class AskHome {
         return AskClient(transport: SupabaseAskTransport(supabase: .shared))
     }
 
+    /// One account's status, card and sheet are never shown, or undone, under another.
+    func accountChanged(to scope: String) {
+        if let old = self.scope, old != scope {
+            status = nil
+            card = nil
+            session = nil
+            openRequest = nil
+        }
+        self.scope = scope
+    }
+
     func refresh() async {
-        guard let client = Self.client() else { status = nil; return }
-        status = try? await client.status()
+        guard let client = makeClient() else { status = nil; return }
+        let asked = scope
+        let answer = try? await client.status()
+        if scope == asked { status = answer }
     }
 
     // MARK: The box
@@ -47,7 +64,7 @@ final class AskHome {
         case .add:
             return addPlain(text, to: list, actions: actions)
         case .ask:
-            ask(text, actions: actions)
+            return ask(text, actions: actions)
         case .command(let outcome):
             run(outcome, boxListID: list.id, actions: actions, chosen: false)
             offerAsItem(text, outcome)
@@ -65,11 +82,17 @@ final class AskHome {
         return true
     }
 
-    func ask(_ text: String, actions: AskActions) {
-        guard let status, available, let client = Self.client() else { return }
+    /// False when Ask can't open: the words stay in the box.
+    @discardableResult
+    func ask(_ text: String, actions: AskActions) -> Bool {
+        guard let status, available, let client = makeClient() else { return false }
         card = nil
+        let asked = scope
         session = AskSession(question: text, status: status, client: client, actions: actions,
-                             ledger: AskAppliedLedger(scope: SupabaseManager.shared.accountScope)) { [weak self] in self?.status = $0 }
+                             ledger: AskAppliedLedger(scope: SupabaseManager.shared.accountScope)) { [weak self] in
+            if self?.scope == asked { self?.status = $0 }
+        }
+        return true
     }
 
     /// Words that were read as something else can still be an item. Adding commands already are.

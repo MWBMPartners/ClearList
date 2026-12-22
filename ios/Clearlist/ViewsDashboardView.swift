@@ -40,6 +40,8 @@ struct DashboardView: View {
     @State private var refreshTask: Task<Void, Never>?
     @State private var quickAddListID: UUID?
     @State private var ask = AskHome()
+    /// Observed so the screen hears of a sign-out or another account.
+    @ObservedObject private var supabase = SupabaseManager.shared
     /// The list a refused command opens Share or Balances for.
     @State private var shareList: ClearList?
     @State private var balancesList: ClearList?
@@ -92,7 +94,10 @@ struct DashboardView: View {
         }
         .sheet(item: $shareList) { ShareListSheet(list: $0) }
         .sheet(item: $balancesList) { BalancesView(scope: .list($0)) }
-        .task { await ask.refresh() }
+        .task(id: supabase.accountScope) {
+            ask.accountChanged(to: supabase.accountScope)
+            await ask.refresh()
+        }
         .onChange(of: scenePhase) { if scenePhase == .active { Task { await ask.refresh() } } }
         .onAppear { isOnScreen = true; refresh() }
         .onDisappear { isOnScreen = false }
