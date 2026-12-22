@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.data.ask.AskAppliedLedger
 import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyFlag
 import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
@@ -42,6 +43,8 @@ class IosSettingsSourcesTest {
     /** Keys and key prefixes another Android type keeps, with that type's own constant where it has one. */
     private val keptElsewhere: Map<String, String> =
         mapOf(
+            // AskAppliedLedger, one entry per account: the proposals already applied. (UtilitiesAskCards.swift)
+            "clearlist.ask.applied." to "AskAppliedLedger",
             // SharedListSyncEngine queues and journals, one DataStore file per account (SYNC_SPEC §2.1).
             "clearlist.coopQueue." to "SharedListSyncEngine queues (DataStorePreferenceStore.SCOPED_PREFIXES)",
             // ServicesAIScanNotice.swift (DEV-01): the accounts past the one-time AI notice; Android keeps them in SharedPrefsAiScanNoticeStore.
@@ -229,11 +232,15 @@ class IosSettingsSourcesTest {
     private val projectKeys: Set<String>
         get() = setOf(AppSetting.V2_PROJECT_SUGGESTIONS_HIDDEN.key, AppSetting.V2_PROJECT_RESTORE_DISMISSED.key)
 
+    /** Ask ClearList's key, in `ios/` once v2/ask-ios is merged. */
+    private val askKeys: Set<String>
+        get() = setOf(AskAppliedLedger.KEY_PREFIX)
+
     /**
      * Settings Android keeps that iOS has no key for: iOS opens a group by writing the group's id to `clearlist.openListID`, where
      * Android's group page is its own route (docs/widgets/DESIGN.md W21), so `clearlist://group` leaves its request here; the inbox's push-tap request is ShellViewModel's, so `clearlist://inbox` leaves its own flag.
      */
-    private val androidOnly: Set<String> = setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys
+    private val androidOnly: Set<String> = setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + askKeys
 
     /** Every `"clearlist.…` literal: a whole key, or the fixed start of one built with `\(…)`. */
     private val iosKeys: Set<String> by lazy {

@@ -75,6 +75,9 @@ public interface ListStore {
     /** The recipes saved on this device that [scope] can see, by name. */
     public fun recipes(scope: String): Flow<List<Recipe>> = flowOf(emptyList())
 
+    /** The list each of those recipes is kept with, by recipe id; a recipe with no list isn't named. */
+    public fun recipeListIds(scope: String): Flow<Map<UUID, UUID>> = flowOf(emptyMap())
+
     /**
      * The copy of list [id] that [scope] sees (iOS `isVisible(in:)`): the personal list, or that account's shared copy,
      * null while there is none. A list shared in place keeps its id and moves into the account's scope, so a screen
