@@ -25,6 +25,7 @@ const VALID = {
   "recipe.propose": { title: "Soup", ingredients: ["2 leeks"], steps: ["Chop the leeks."] },
   "meal_plan.propose": { title: "Soup", day: "2027-01-10", meal: "dinner", recipe: "R1" },
   "assignment.propose": { target: "I1", assignee: "P1" },
+  "dinner.propose": { title: "Saturday dinner", day: "2027-01-09", time: "19:00", guests: "8", budget: "100", menu: ["Roast chicken"], shopping: ["2 chickens"], preparation: ["17:00 Heat the oven"] },
   "filing.propose": { target: "C1", destination: "J1" },
 };
 const make = (action, over = {}) => ({ action, ...VALID[action], sources: ["E1"], ...over });
@@ -42,7 +43,7 @@ test("every action in the allowlist reads, and conforms to the schema the model 
     assert.equal(r.value[0].needsApproval, action !== "summary.read", action);
   }
   assert.deepEqual(risks, { "summary.read": "read", "list.create": "private", "project.create": "private", "item.add": "private", "item.mark": "shared", "reminder.propose": "private",
-    "trip.change": "shared", "recipe.propose": "private", "meal_plan.propose": "private", "assignment.propose": "shared", "filing.propose": "private" });
+    "trip.change": "shared", "recipe.propose": "private", "meal_plan.propose": "private", "assignment.propose": "shared", "dinner.propose": "private", "filing.propose": "private" });
   assert.equal(read(make("item.add", { target: "L2" })).value[0].risk, "shared", "the same action on a shared list");
   assert.deepEqual(read(make("assignment.propose")).value[0], { action: "assignment.propose", target: { type: "item", id: "item-1", revision: "2", shared: true },
     params: { assignee: { type: "person", id: "person-1", revision: "1", shared: true } }, risk: "shared", needsApproval: true, sources: ["E1"] });
@@ -85,6 +86,17 @@ test("every value is bounded and plain: length, count, day, time, choice, links,
   // An optional value left empty is nothing.
   assert.deepEqual([read(make("reminder.propose", { time: "" })).value[0].params.time, read(make("list.create", { items: [] })).value[0].params.items, read(make("meal_plan.propose", { recipe: "" })).value[0].params.recipe], [null, [], null]);
   assert.equal(read(make("item.add", { items: ["  Oat\u202e  milk\n"] })).value[0].params.items[0], "Oat milk");
+});
+
+test("a dinner party: only the menu has to be there, and its values are bounded", () => {
+  const bare = read(make("dinner.propose", { day: "", time: "", guests: "", budget: "", shopping: [], preparation: [] }));
+  assert.equal(bare.ok, true, bare.issue);
+  const { day, time, guests, budget, shopping, preparation } = bare.value[0].params;
+  assert.deepEqual([day, time, guests, budget, shopping, preparation], [null, null, null, null, [], []]);
+  for (const over of [{ menu: [] }, { menu: Array(13).fill("Soup") }, { day: "Saturday" }, { time: "7pm" }, { budget: "x".repeat(21) }, { preparation: Array(31).fill("Stir") }]) {
+    assert.equal(issue(make("dinner.propose", over)), "bad_value", JSON.stringify(over));
+  }
+  assert.equal(issue(make("dinner.propose", { who: ["Sam"] })), "unknown_field");
 });
 
 test("one bad proposal rejects them all, and there is a most", () => {

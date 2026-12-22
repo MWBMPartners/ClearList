@@ -81,7 +81,7 @@ test("a request is answered: one bounded call, its cost recorded, one task charg
   assert.deepEqual([c.state, c.model, c.mode, c.cost, c.tokens_in, c.tokens_out], ["done", "claude-haiku-5-5", "standard", 150, 1000, 100]);
   assert.ok(c.max > c.cost);
   assert.deepEqual(await tasks(), [{ user_id: owner, state: "settled", release_reason: null, cost: 150 }]);
-  assert.deepEqual(w.logs, [{ event: "ai_request", purpose: "assistant.command", policy: "ai-policy-v2", outcome: "action_proposals", calls: 1, ms: 0 }]);
+  assert.deepEqual(w.logs, [{ event: "ai_request", purpose: "assistant.command", policy: "ai-policy-v3", outcome: "action_proposals", calls: 1, ms: 0 }]);
 });
 
 test("a malformed or over-long request, an unknown purpose, or a claim about who is asking is refused before anything happens", async () => {

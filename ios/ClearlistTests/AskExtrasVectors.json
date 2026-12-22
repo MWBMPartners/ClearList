@@ -1,0 +1,221 @@
+{
+ "note": "Ask ClearList's small rules (UtilitiesAskExtras.swift). iOS and Android run these.",
+ "followUp": [
+  {
+   "earlier": "What is left?",
+   "follow": "  And on Sunday? ",
+   "text": "Earlier I asked: \u201cWhat is left?\u201d Now: And on Sunday?",
+   "includes": true
+  },
+  {
+   "earlierRepeat": [
+    "a",
+    2000
+   ],
+   "follow": "Why?",
+   "text": "Why?",
+   "includes": false
+  }
+ ],
+ "offTopic": [
+  {
+   "question": "What is the capital of France?",
+   "names": [],
+   "off": true
+  },
+  {
+   "question": "Please tell me a joke",
+   "names": [],
+   "off": true
+  },
+  {
+   "question": "Who won the World Cup?",
+   "names": [],
+   "off": true
+  },
+  {
+   "question": "What is 17 x 23?",
+   "names": [],
+   "off": true
+  },
+  {
+   "question": "Write me a poem about the sea",
+   "names": [
+    "Groceries"
+   ],
+   "off": true
+  },
+  {
+   "question": "What's the weather like?",
+   "names": [],
+   "off": true
+  },
+  {
+   "question": "What's the weather like for our trip?",
+   "names": [],
+   "off": false
+  },
+  {
+   "question": "Who is going to Rome?",
+   "names": [
+    "Rome"
+   ],
+   "off": false
+  },
+  {
+   "question": "How old is the milk on my list?",
+   "names": [],
+   "off": false
+  },
+  {
+   "question": "Plan a dinner party for 6",
+   "names": [],
+   "off": false
+  },
+  {
+   "question": "What could I make tonight?",
+   "names": [],
+   "off": false
+  },
+  {
+   "question": "What is 2 litres in pints?",
+   "names": [],
+   "off": false
+  },
+  {
+   "question": "Summarise Zanzibar",
+   "names": [],
+   "off": false
+  }
+ ],
+ "bookingMove": {
+  "things": [
+   {
+    "id": "i1",
+    "name": "Theatre tickets",
+    "place": "l1",
+    "booked": true
+   },
+   {
+    "id": "i2",
+    "name": "Hotel booking",
+    "place": "l1",
+    "booked": true
+   },
+   {
+    "id": "i3",
+    "name": "Theatre wipes",
+    "place": "l2",
+    "booked": false
+   },
+   {
+    "id": "i4",
+    "name": "Dinner at Luigi",
+    "place": "t2",
+    "booked": true
+   }
+  ],
+  "trips": [
+   {
+    "id": "t1",
+    "name": "London trip"
+   },
+   {
+    "id": "t2",
+    "name": "Rome"
+   }
+  ],
+  "cases": [
+   {
+    "name": "Move my theatre booking into the London trip",
+    "text": "Move my theatre booking into the London trip",
+    "items": [
+     "i1",
+     "i3"
+    ],
+    "trips": [
+     "t1"
+    ]
+   },
+   {
+    "name": "please move the theatre tickets to london",
+    "text": "please move the theatre tickets to london",
+    "items": [
+     "i1",
+     "i3"
+    ],
+    "trips": [
+     "t1"
+    ]
+   },
+   {
+    "name": "move theatre into London",
+    "text": "move theatre into London",
+    "items": [
+     "i1"
+    ],
+    "trips": [
+     "t1"
+    ]
+   },
+   {
+    "name": "Move the hotel booking to Rome",
+    "text": "Move the hotel booking to Rome",
+    "items": [
+     "i2"
+    ],
+    "trips": [
+     "t2"
+    ]
+   },
+   {
+    "name": "Move my booking into London",
+    "text": "Move my booking into London",
+    "items": [
+     "i1",
+     "i2",
+     "i4"
+    ],
+    "trips": [
+     "t1"
+    ]
+   },
+   {
+    "name": "Move dinner at luigi into Rome",
+    "text": "Move dinner at luigi into Rome",
+    "items": null,
+    "trips": null
+   },
+   {
+    "name": "Move theatre tickets into Paris",
+    "text": "Move theatre tickets into Paris",
+    "items": null,
+    "trips": null
+   },
+   {
+    "name": "Move the sofa to the garage",
+    "text": "Move the sofa to the garage",
+    "items": null,
+    "trips": null
+   },
+   {
+    "name": "Add theatre tickets to London",
+    "text": "Add theatre tickets to London",
+    "items": null,
+    "trips": null
+   },
+   {
+    "name": "Move to London",
+    "text": "Move to London",
+    "items": null,
+    "trips": null
+   },
+   {
+    "name": "milk",
+    "text": "milk",
+    "items": null,
+    "trips": null
+   }
+  ]
+ }
+}

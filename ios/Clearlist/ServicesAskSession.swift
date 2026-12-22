@@ -18,6 +18,10 @@ import SwiftData
 final class AskSession: Identifiable {
     enum Stage: Equatable {
         case starting
+        /// The field, before anything is prepared.
+        case composing
+        /// Carried out on this device (a booking into a trip): no model.
+        case local(Int)
         case consent(version: Int)
         case choosing(AskContext.Ask, [Option])
         /// What will be sent. Nothing has gone.
@@ -41,8 +45,31 @@ final class AskSession: Identifiable {
         case device(@MainActor () -> String)
     }
 
+    /// What an answer's card opens for review. Nothing is saved until the person saves it there.
+    struct Review: Identifiable {
+        enum Kind {
+            case recipe(RecipeDocument)
+            case meal(MealProposal)
+            case dinner(DinnerDraft, projectID: UUID?)
+        }
+        let index: Int
+        /// The approval's key, recorded when it is saved.
+        let key: String
+        let kind: Kind
+        var id: Int { index }
+    }
+
+    struct MealProposal: Equatable {
+        var title: String
+        var day: String
+        var slot: String
+        var recipeID: UUID?
+    }
+
     let id = UUID()
-    let question: String
+    private(set) var question: String
+    /// What is in the field.
+    var draft = ""
     private(set) var stage = Stage.starting
     private(set) var isWorking = false
     private var status: AskStatus
@@ -61,10 +88,30 @@ final class AskSession: Identifiable {
     private var requestID = ""
     private var undos: [Int: Undo] = [:]
     private var sending: Task<Void, Never>?
+    private var composes: Bool
+    /// The question a follow-up follows.
+    private(set) var earlier: String?
+    private(set) var followedUp = false
+    /// What is sent and shown: the question, with the one before it for a follow-up.
+    private(set) var command = ""
+    /// The question doesn't look like anything ClearList can help with. It can still be sent.
+    private(set) var isOffTopic = false
+    /// A booking's card, and its result.
+    private(set) var local: AskCommandCard?
+    private var localStep = 0
+    var review: Review?
+    /// Where a saved review went, for the card's Open.
+    private var savedLists: [Int: UUID] = [:]
+
+    func savedListID(_ index: Int) -> UUID? { savedLists[index] }
 
     init(question: String, status: AskStatus, client: AskClient, actions: AskActions, ledger: AskAppliedLedger,
-         timeZone: TimeZone = .current, locale: Locale = .current, onStatus: @escaping (AskStatus?) -> Void = { _ in }) {
+         timeZone: TimeZone = .current, locale: Locale = .current, pickedIDs: [String] = [], composes: Bool = false,
+         onStatus: @escaping (AskStatus?) -> Void = { _ in }) {
         self.question = question
+        self.pickedIDs = pickedIDs
+        self.composes = composes
+        self.draft = composes ? question : ""
         self.status = status
         self.client = client
         self.actions = actions
@@ -78,6 +125,80 @@ final class AskSession: Identifiable {
 
     func start() {
         guard stage == .starting else { return }
+        if status.consent { begin() } else { stage = .consent(version: status.consentVersion) }
+    }
+
+    private func begin() {
+        if composes { stage = .composing } else { prepare() }
+    }
+
+    // MARK: The field
+
+    /// The record this was opened on, to show and to drop.
+    var scopeName: String? {
+        guard earlier == nil else { return nil }
+        return pickedIDs.first.flatMap { actions.list($0)?.name }
+    }
+
+    func dropScope() {
+        guard stage == .composing else { return }
+        pickedIDs = []
+    }
+
+    var suggestions: [String] {
+        guard let list = pickedIDs.first.flatMap({ actions.list($0) }) else { return AskSuggestions.forScreen(.home) }
+        let screen: AskSuggestions.Screen = !list.isProject ? (list.listType == .grocery ? .groceryList : .list)
+            : list.projectKind == .dinnerParty ? .dinnerParty : list.projectKind == .mealPlan ? .mealPlan : .project
+        return AskSuggestions.forScreen(screen)
+    }
+
+    /// The field's words. Nothing is sent: what would go is shown next.
+    func submit() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard stage == .composing, !text.isEmpty else { return }
+        question = text
+        composes = false
+        if let card = actions.bookingMove(text) { show(card) } else { prepare() }
+    }
+
+    private func show(_ card: AskCommandCard) {
+        local = card
+        localStep += 1
+        stage = .local(localStep)
+    }
+
+    /// A tap on a booking's card.
+    func press(_ press: AskCommandCard.Press) {
+        switch press {
+        case .moveBooking(let itemID, let tripID):
+            if case .card(let card) = AskCommands(actions: actions).applied(actions.moveBooking(itemID: itemID, tripID: tripID)) { show(card) }
+        case .undo:
+            if let undo = local?.undo { show(AskCommandCard(title: undo())) }
+        default:
+            break
+        }
+    }
+
+    // MARK: Follow-up
+
+    /// One follow-up on an answer. A proposal's card keeps its Undo, so it has none.
+    var canFollowUp: Bool {
+        guard !followedUp, case .answered(let reply) = stage else { return false }
+        if case .proposals = reply { return false }
+        return true
+    }
+
+    /// The same records stay chosen, and what goes is shown again before it goes.
+    func followUp() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canFollowUp, !text.isEmpty, let sent else { return }
+        followedUp = true
+        earlier = question
+        question = text
+        draft = ""
+        commandID = UUID()
+        let places: Set<String> = ["list", "group", "project", "trip", "recipe"]
+        pickedIDs = sent.records.filter { places.contains($0.type) }.map(\.id)
         if status.consent { prepare() } else { stage = .consent(version: status.consentVersion) }
     }
 
@@ -88,7 +209,7 @@ final class AskSession: Identifiable {
         do {
             status = try await client.consent(version: version)
             onStatus(status)
-            if status.consent { prepare() } else { stage = .consent(version: status.consentVersion) }
+            if status.consent { begin() } else { stage = .consent(version: status.consentVersion) }
         } catch {
             fail(error)
         }
@@ -96,7 +217,11 @@ final class AskSession: Identifiable {
 
     /// Chooses the records again, from the app as it is now.
     func prepare() {
-        let input = actions.contextInput(question, pickedIDs: pickedIDs)
+        let both = earlier.map { AskFollowUp.command(earlier: $0, follow: question) }
+        command = both?.text ?? question.trimmingCharacters(in: .whitespacesAndNewlines)
+        if both?.includesEarlier == false { earlier = nil }
+        let input = actions.contextInput(command, pickedIDs: pickedIDs)
+        isOffTopic = earlier == nil && AskTopic.isClearlyOff(question, names: input.places.flatMap { [$0.name] + $0.items.map(\.name) })
         switch AskContext.pick(input) {
         case .send(let plan): stage = .preview(plan)
         case .which(let why, let ids):
@@ -120,7 +245,7 @@ final class AskSession: Identifiable {
     private func request(_ plan: AskContext.Plan) -> [String: Any] {
         let language = locale.language.languageCode?.identifier ?? "en"
         return AskClient.request(requestID: UUID(), commandID: commandID,
-                                 command: question.trimmingCharacters(in: .whitespacesAndNewlines), records: plan.records,
+                                 command: command, records: plan.records,
                                  day: TripTime.localDate(actions.now(), zone: timeZone), timeZone: timeZone.identifier,
                                  locale: locale.region.map { "\(language)-\($0.identifier)" } ?? language)
     }
@@ -287,6 +412,12 @@ final class AskSession: Identifiable {
             guard let now = after.now else { return close(index, AskStep.from(state: "not_found").closedMessage) }
             return await showAgain(index, proposal.with(targetRevision: now), note: Self.changedNote)
         }
+        if let kind = reviewKind(proposal) {
+            // Nothing is saved yet: the card stays until the person saves it in the screen that opens.
+            update(index) { $0.state = .ready; $0.note = nil }
+            review = Review(index: index, key: key, kind: kind)
+            return
+        }
         switch actions.apply(proposal) {
         case .closed(let message):
             close(index, message)
@@ -299,6 +430,39 @@ final class AskSession: Identifiable {
             }
             update(index) { $0.state = .done(message); $0.note = nil }
         }
+    }
+
+    private func reviewKind(_ proposal: AskProposal) -> Review.Kind? {
+        switch proposal.action {
+        case "recipe.propose":
+            let title = proposal.text("title") ?? ""
+            let plain = RecipeDocument.Plain(title: title, sourceURL: nil, imageURL: nil, servings: nil, prepTime: nil, cookTime: nil,
+                                             ingredients: proposal.lines("ingredients"), instructions: proposal.lines("steps"))
+            return RecipeDocument.from(plain).map { .recipe($0) }
+        case "meal_plan.propose":
+            return .meal(MealProposal(title: proposal.text("title") ?? "", day: proposal.text("day") ?? "",
+                                      slot: proposal.text("meal") ?? "dinner",
+                                      recipeID: proposal.ref("recipe").flatMap { UUID(uuidString: $0.id) }))
+        case "dinner.propose":
+            // Opened on a dinner party, the suggestion goes into that one.
+            let project = pickedIDs.compactMap { actions.list($0) }.first { $0.isProject && $0.projectKind == .dinnerParty }
+            let currency = project?.projectBudget?.currency ?? CurrencyFormat.currencyCode
+            let budget = proposal.text("budget").flatMap { ProjectEdits.budgetMinor($0, currency: currency, locale: Locale(identifier: "en_US_POSIX")) }
+            return .dinner(DinnerPlan.read(title: proposal.text("title") ?? "", day: proposal.text("day"), time: proposal.text("time"),
+                                           guests: proposal.text("guests"), budgetMinor: budget, currency: currency,
+                                           menu: proposal.lines("menu"), shopping: proposal.lines("shopping"),
+                                           preparation: proposal.lines("preparation")),
+                           projectID: project?.id)
+        default:
+            return nil
+        }
+    }
+
+    /// The person saved what a card opened.
+    func reviewSaved(_ review: Review, message: String, listID: UUID?) {
+        ledger.record(review.key)
+        savedLists[review.index] = listID
+        update(review.index) { $0.state = .done(message); $0.note = nil }
     }
 
     func undo(_ index: Int) async {
