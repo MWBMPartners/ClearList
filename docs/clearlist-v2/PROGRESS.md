@@ -12,6 +12,8 @@
 | U2 Shared rules | Running: `v2/uni-rules` |
 | U3 to U6 iPhone, UA Android, U8 review | After U1 and U2 |
 
+**The owner, 22 Dec, 12:15:** an item's page must adapt and make room for whatever a screenshot holds, clearly laid out; details exist only where they are needed and can be added by hand or by the Smart Inbox. Decided in A12 ("The item's page makes room"), built in U1 to U3 and UA.
+
 **New estimate, given at 12:00:** ready to test about 3am on 23 December, range midnight to 10am. It was 9pm before the addendum.
 
 The merged iPhone app with the Ask, recipe and where-to-stay extras (G3 to G6, G9) builds, and 173 unit tests in 25 suites passed (12:00). G1 and G8 on iPhone are merged and building.
