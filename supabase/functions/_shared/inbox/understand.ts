@@ -404,7 +404,12 @@ export function readUnderstanding(raw: unknown, given: Omit<ReadContext, "settin
   const ctx: ReadContext = { ...given, setting: { text: given.haystack ?? restore(said(), given.map), country: countryOf(reply.country, given.haystack, given.map), locale: given.locale } };
   const subjects: Subject[] = [];
   for (const s of reply.subjects) { if (subjects.length === BOUNDS.subjects) break; const kept = readSubject(s, ctx); if (kept) subjects.push(kept); }
-  return { sensitive: null, understanding: { helper: EXTRACT_DOMAINS.find((d) => d === reply.helper) ?? null, subjects } };
+  // A thing the reply names in words of its own and says nothing about, beside one it describes, is what stands behind or
+  // around that one (the room, the page's own headings): not an item. Alone, it is what the capture is of; and a name the
+  // content prints is a thing's own.
+  const r = new Reader(ctx), told = (s: Subject) => (s.facts.fields?.length ?? 0) + (s.facts.dates?.length ?? 0) + (s.facts.places?.length ?? 0) > 0 || (s.title !== null && r.printed(s.title));
+  const things = subjects.some(told) ? subjects.filter(told) : subjects;
+  return { sensitive: null, understanding: { helper: EXTRACT_DOMAINS.find((d) => d === reply.helper) ?? null, subjects: things } };
 }
 
 /** A stored understanding, or null when it isn't one (an older row, or emptied with the capture's text). */

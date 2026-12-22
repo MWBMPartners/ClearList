@@ -224,6 +224,20 @@ test("a name for what couldn't be read is nothing recognised: the reply says it 
   assert.equal(count(null, { title: "Garden fork", type: "garden tool" }, { title: "Blurred label", type: "label", actions: ["ask"] }), 1);
 });
 
+test("what is only named, in the reply's own words, beside a thing that is described is its surroundings", () => {
+  const titles = (text, ...subjects) => kept(text, reply(subjects.map(subject))).understanding.subjects.map((s) => s.title);
+  const seen = (label, value) => field(label, value, "", { basis: "seen" });
+  const kettle = { title: "Copper kettle", type: "kettle", fields: [seen("Colour", "copper")] }, shelf = { title: "Kitchen shelf", type: "shelf" }, jug = { title: "Enamel jug", type: "jug", fields: [seen("Colour", "white")] };
+  assert.deepEqual(titles(null, kettle, shelf), ["Copper kettle"]);
+  assert.deepEqual(titles(null, shelf, kettle, jug), ["Copper kettle", "Enamel jug"]);
+  // Nothing is described: what is named is what the picture is of.
+  assert.deepEqual(titles(null, shelf), ["Kitchen shelf"]);
+  assert.deepEqual(titles(null, shelf, { title: "Tiled wall", type: "wall" }), ["Kitchen shelf", "Tiled wall"]);
+  // Words can be checked: a bare name that is printed stays a thing of its own, and one put together for a page's headings goes.
+  const PAGE = "Hob & Hearth\nSale  Stores  Account\n\nCopper kettle, 2 litres\n\nEnamel jug", litres = { ...kettle, fields: [field("Holds", "2 litres", "2 litres")] };
+  assert.deepEqual(titles(PAGE, litres, { title: "Enamel jug", type: "jug" }, { title: "Hob & Hearth - Stores", type: "web page" }), ["Copper kettle", "Enamel jug"]);
+});
+
 test("belongs: a few words to choose a list by, asked for in the phone's language, and never one of the item's details", () => {
   const s = only("Loft ladder", { title: "Loft ladder", belongs: ["home", "Home", "do-it-yourself", "write to pat@example.org", "loft", "storage", "repairs", "tools", "garage"] });
   assert.deepEqual(s.belongs, ["home", "do-it-yourself", "loft", "storage", "repairs", "tools"]);
