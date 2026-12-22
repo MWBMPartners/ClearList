@@ -419,6 +419,32 @@ private struct Concert {
         #expect(Set(rig.items.map(\.id)) == [item, milk] && rig.items.allSatisfy { $0.list?.id == list.id })
     }
 
+    // MARK: Dates
+
+    @Test func aPrintedDateReadsAsAPersonWouldAndNeverMoves() {
+        let british = Locale(identifier: "en_GB")
+        func shown(_ raw: String) -> String { InboxSheetModel.readableWhen(raw, locale: british) }
+        // The printed time, whatever the offset beside it and wherever the phone is.
+        for raw in ["2027-03-12T19:30", "2027-03-12 19:30", "2027-03-12T19:30:00+05:00", "2027-03-12T19:30:00Z"] {
+            #expect(shown(raw).contains("12 Mar 2027") && shown(raw).contains("19:30") && shown(raw).hasPrefix("Fri"), "\(shown(raw))")
+        }
+        #expect(shown("2027-03-12").contains("12 Mar 2027") && !shown("2027-03-12").contains(":"))
+        #expect(InboxSheetModel.readableWhen("2027-03-12T19:30", locale: Locale(identifier: "en_US")).contains("7:30"))
+        for raw in ["Friday evening", "2027-02-31", "2027-03-12T25:00", "12/03/2027"] { #expect(shown(raw) == raw) }
+    }
+
+    @Test func onlyTheChoosingRowRewordsTheDate() async throws {
+        let rig = try Rig()
+        let id = Concert().add(to: rig.server)
+        await rig.store.refresh()
+        func when(readable: Bool) -> String? {
+            InboxSheetModel.fields(rig.action(id), readable: readable, locale: Locale(identifier: "en_GB"))
+                .first { $0.id == "plans.0.when" }?.value
+        }
+        #expect(when(readable: false) == "2027-03-12 19:30", "V1's words")
+        #expect(when(readable: true)?.contains("12 Mar 2027") == true)
+    }
+
     // MARK: Refusals
 
     @Test func aPlaceThatCannotTakeItSaysWhy() throws {

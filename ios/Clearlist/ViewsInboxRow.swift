@@ -338,7 +338,7 @@ struct InboxRowView: View {
         // With the place being chosen, the trip the server proposed isn't the answer.
         let choosing = store.canChoose && action.takesDestination && action.state == "proposed"
         let elsewhere = action.chosen.map { $0.kind != "newTrip" } ?? false
-        let fields = InboxSheetModel.fields(action).filter { field in
+        let fields = InboxSheetModel.fields(action, readable: choosing || action.chosen != nil).filter { field in
             !((choosing || elsewhere) && (field.id.hasPrefix("new_trip.") || field.id == "list_hint"))
         }
         ForEach(fields) { field in
