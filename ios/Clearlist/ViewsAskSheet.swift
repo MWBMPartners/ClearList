@@ -12,7 +12,7 @@
 import SwiftUI
 
 struct AskSheet: View {
-    let session: AskSession
+    @Bindable var session: AskSession
     let onOpen: (UUID) -> Void
     let onAddAsItem: (String) -> Void
 
@@ -28,7 +28,7 @@ struct AskSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    card { body(session.question, weight: .semibold) }
+                    if session.stage != .composing && !session.question.isEmpty { card { body(session.question, weight: .semibold) } }
                     stage
                 }
                 .padding(16)
@@ -47,7 +47,9 @@ struct AskSheet: View {
         }
         .appStyled()
         .onAppear { session.start() }
+        // Only when the whole sheet goes: a review opened over it isn't leaving.
         .onDisappear { session.cancel() }
+        .sheet(item: $session.review) { review in AskReviewSheet(review: review, session: session) }
         .sheet(item: $editing) { editing in
             AskEditSheet(fields: editing.fields) { fields in Task { await session.revise(editing.id, fields) } }
         }
@@ -58,6 +60,18 @@ struct AskSheet: View {
         switch session.stage {
         case .starting:
             ProgressView().frame(maxWidth: .infinity)
+        case .composing:
+            composing
+        case .local:
+            if let local = session.local {
+                AskCommandCardView(card: local) { press in
+                    switch press {
+                    case .open(let id): onOpen(id); dismiss()
+                    case .dismiss: dismiss()
+                    default: session.press(press)
+                    }
+                }
+            }
         case .consent(let version):
             consent(version)
         case .choosing(let why, let options):
@@ -87,12 +101,53 @@ struct AskSheet: View {
         }
     }
 
+    @ViewBuilder
     private var addAsItem: some View {
-        AskButton("Add as Item Instead") {
-            onAddAsItem(session.question)
-            dismiss()
+        if !session.question.isEmpty && session.earlier == nil {
+            AskButton("Add as Item Instead") {
+                onAddAsItem(session.question)
+                dismiss()
+            }
+            .accessibilityIdentifier("ask-add-as-item")
         }
-        .accessibilityIdentifier("ask-add-as-item")
+    }
+
+    private var composing: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            card {
+                if let name = session.scopeName {
+                    note("About \(name)")
+                    AskButton("Not About This") { session.dropScope() }.accessibilityIdentifier("ask-drop-scope")
+                }
+                AskField(text: $session.draft, prompt: "What would you like to ask?") { session.submit() }
+                AskFlow {
+                    AskButton("Continue", prominent: true) { session.submit() }
+                        .disabled(session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("ask-compose-continue")
+                }
+                note("Nothing is sent yet. You see what would go first.")
+            }
+            if session.draft.isEmpty {
+                card {
+                    heading("Try")
+                    ForEach(Array(session.suggestions.enumerated()), id: \.offset) { index, words in
+                        AskButton(words) { session.draft = words }.accessibilityIdentifier("ask-suggestion-\(index)")
+                    }
+                }
+            }
+        }
+    }
+
+    private var followUp: some View {
+        card {
+            heading("Ask a follow-up")
+            AskField(text: $session.draft, prompt: "One more question") { session.followUp() }
+            AskFlow {
+                AskButton("Continue") { session.followUp() }
+                    .disabled(session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("ask-follow-up")
+            }
+        }
     }
 
     private func consent(_ version: Int) -> some View {
@@ -129,9 +184,16 @@ struct AskSheet: View {
 
     private func preview(_ plan: AskContext.Plan) -> some View {
         VStack(alignment: .leading, spacing: 16) {
+            if session.isOffTopic {
+                card {
+                    body("This doesn't look like something ClearList can help with. It answers about your lists, plans, recipes and documents. You can still send it.")
+                }
+                .accessibilityIdentifier("ask-off-topic")
+            }
             card {
                 heading("What will be sent")
                 ForEach(Array(plan.shows.enumerated()), id: \.offset) { _, line in body("• \(line)") }
+                if let earlier = session.earlier { body("• Your earlier question: \u{201C}\(earlier)\u{201D}") }
                 if plan.records.isEmpty { note("Nothing from your lists goes with it.") }
                 ForEach(plan.records, id: \.ref) { record in
                     VStack(alignment: .leading, spacing: 2) {
@@ -146,7 +208,7 @@ struct AskSheet: View {
             }
             .accessibilityIdentifier("ask-preview")
             AskFlow {
-                AskButton("Send", prominent: true) { session.send() }
+                AskButton(session.isOffTopic ? "Send Anyway" : "Send", prominent: true) { session.send() }
                     .accessibilityIdentifier("ask-send")
                 addAsItem
             }
@@ -161,6 +223,18 @@ struct AskSheet: View {
 
     @ViewBuilder
     private func answered(_ reply: AskReply) -> some View {
+        if session.canFollowUp {
+            VStack(alignment: .leading, spacing: 16) {
+                replyCards(reply)
+                followUp
+            }
+        } else {
+            replyCards(reply)
+        }
+    }
+
+    @ViewBuilder
+    private func replyCards(_ reply: AskReply) -> some View {
         switch reply {
         case .answer(let result):
             card {
@@ -184,7 +258,7 @@ struct AskSheet: View {
             card {
                 heading("One question")
                 body(result.text)
-                note("Ask again from Home with that added.")
+                if !session.canFollowUp { note("Ask again with that added.") }
             }
         case .notEnough(let result):
             card {
@@ -209,7 +283,7 @@ struct AskSheet: View {
 
     private func proposal(_ item: AskProposalCard) -> some View {
         let words = session.text(for: item.proposal)
-        let listID = session.listID(of: item.proposal)
+        let listID = session.savedListID(item.index) ?? session.listID(of: item.proposal)
         let index = item.index
         return card {
             heading(words.title)

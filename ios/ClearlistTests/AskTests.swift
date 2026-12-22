@@ -220,7 +220,7 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
             .object(["title": .string("Buy"), "day": .string("2027-01-02"), "time": .null])]))
         #expect(AskProposalText.edited(reminder, AskProposalText.fields(reminder)).raw == reminder.raw)
 
-        for action in ["recipe.propose", "meal_plan.propose", "filing.propose", "who.knows"] {
+        for action in ["filing.propose", "who.knows"] {
             let other = AskProposal(raw: .object(["action": .string(action)]))
             #expect(AskProposalText.make(other) { _ in nil }.unsupported != nil, "\(action)")
         }

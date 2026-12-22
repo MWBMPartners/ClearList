@@ -3448,6 +3448,10 @@ No message holds any of the content. Anon answers `42501` without a hint. A serv
 
 A proposal: `{ action, target, params, risk, needsApproval, sources }`. `target` and any reference in `params` are `{ type, id, revision, shared }`. `risk` is `read`, `private` or `shared`, set by the server. The actions are in `proposals.ts` `KINDS`. None deletes, shares, invites, pays or sends a message.
 
+**`dinner.propose`** (no target, risk `private`, always `device` when approved). `params`: `title`; `day` and `time` or `null`; `guests` and `budget`, the person's own digits as text or `null`; `menu` (1 to 12 dishes), `shopping` (up to 50, the amount first) and `preparation` (up to 30, each optionally starting `HH:MM `). The app opens Review Project with it and saves nothing until the person taps Save there. An app that doesn't know it shows it as an action to update for. `recipe.propose` and `meal_plan.propose` likewise open the recipe editor and a meal to check, and are saved only there; the app records `key` when the person saves.
+
+A follow-up is an ordinary `ask` with a new `commandId`: its `command` holds the question before it and the new one, both shown before sending. No answer is sent back.
+
 ### 17.4 Approve
 
 Show the proposal; send it back unchanged with its token, its `requestId` and its `index` (its place in `proposals`). A token lasts 10 minutes and covers that person, request, place, target, revision and every field. After an edit, call `revise` first and show what it returns: it carries the target's revision as it is now.
