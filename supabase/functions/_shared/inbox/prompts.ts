@@ -8,7 +8,7 @@
 import { INBOX_LIMITS } from "./contract.ts";
 import type { ExtractDomain, ExtractionInput } from "./adapter.ts";
 import { plain, withHosts } from "../../trip-ai/sanitize.ts";
-import { tokenise, type Tokenised } from "../pii/tokenise.ts";
+import { blankLeft, certain, placeholderAll, tokenise, type Tokenised } from "../pii/tokenise.ts";
 
 /** v3 (S2-09): receipt adjustments and kind, place categories, shopping lists and invoices, and one-pass reading of text.
  *  v4 (G-D1): personal values reach the model as placeholders, which it copies where their values belong. */
@@ -247,14 +247,21 @@ export function prepareSource(input: ExtractionInput, maxChars: number = INBOX_L
  *  The map stays with the caller, in memory, for this request only. Deterministic, so the overnight lane rebuilds the
  *  same map from the stored item. */
 export function placeholdered(source: PreparedSource, knownNames?: readonly string[]): Tokenised {
-  return tokenise(source.text, { knownNames });
+  const { texts, map } = placeholderAll([source.text], { knownNames }, certain);
+  return { text: texts[0], map };
 }
+/** The same after one pass only, as it was sent before ClearList V2: for a batch submitted then and read now. The two
+ *  differ only where one pass left a card, an e-mail address or an IBAN in the text. */
+export const placeholderedOnce = (source: PreparedSource, knownNames?: readonly string[]): Tokenised => tokenise(source.text, { knownNames });
+
+/** Part of a placeholdered text, safe to send: leaving lines out or cutting can't uncover a value the egress check refuses. */
+export const sendable = (text: string): string => blankLeft(text, {}, certain);
 
 /** The classifier's excerpt: the placeholdered source (`pii`, else built here) without its suspect lines, its links
  *  kept as scheme, host and path (queries are already placeholders), at most 2,000 characters. Ids, contact details and every other personal value are already
  *  placeholders; dates beside a phone stay whole. The rule-based sensitive scan reads the whole text locally. */
 export function minimalText(source: PreparedSource, pii: Tokenised = placeholdered(source)): string {
-  return withHosts(pii.text.split("\n").filter((l) => !suspectLine(l)).join("\n"), 2000);
+  return sendable(withHosts(pii.text.split("\n").filter((l) => !suspectLine(l)).join("\n"), 2000));
 }
 
 // ---------------------------------------------------------------- the user turn

@@ -22,8 +22,11 @@ export type Span = { start: number; end: number; kind: PiiKind; value: string };
  *  and e-mail, trip and list members. Each is found however it is spaced, cased or accented, and in Latin letters when
  *  it is written in Greek or Cyrillic. `strict`: a sensitive document (a clinic's letter, a pharmacy's message, an
  *  identity check) the person chose to send anyway: every name-like run of capitalised words and every number that is
- *  not a date, a time, a price, a flight or train number or a venue's room or gate is a placeholder too (R-03). */
-export type PiiContext = { knownNames?: readonly string[]; strict?: boolean };
+ *  not a date, a time, a price, a flight or train number or a venue's room or gate is a placeholder too (R-03).
+ *  `wide`: also reads digits of any script, percent and HTML escapes, and card, phone and IBAN groups split by other
+ *  marks (`widen`). Only the AI boundary's strict purposes set it (`_shared/ai`): without it nothing here differs, so
+ *  what the inbox, the receipt scans and trip AI send doesn't move. */
+export type PiiContext = { knownNames?: readonly string[]; strict?: boolean; wide?: boolean };
 
 type Found = { start: number; end: number; kind: PiiKind | "keep"; priority: number };
 
@@ -152,6 +155,47 @@ function normalise(text: string): { text: string; start: Int32Array; end: Int32A
   }
   return { text: parts.join(""), start: Int32Array.from(from), end: Int32Array.from(to) };
 }
+/** A character written as a percent escape (escaped again up to three times) or an HTML entity. */
+const ESCAPE = /%(?:25){0,3}([2-7][0-9a-f])|&(?:#0{0,5}(\d{2,3})|#x0{0,5}([2-7][0-9a-f])|(commat));/iy;
+const DECIMAL = /\p{Nd}/u, IGNORABLE = /\p{Default_Ignorable_Code_Point}/u, MARK = /\p{M}/u, DASH = /[\p{Pd}\u2212]/u;
+/** The value of a decimal digit of any script: Unicode keeps each script's ten together, in order from 0. */
+function digitOf(code: number): string {
+  let n = 0;
+  while (DECIMAL.test(String.fromCodePoint(code - n - 1))) n++;
+  return String(n % 10);
+}
+/** The `wide` reading, over [folded] (or [text], when nothing was folded): digits of any script as 0 to 9 with their
+ *  decimal and thousands marks, any dash as "-", escaped characters as themselves, and what draws nothing or sits on a
+ *  digit (variation selectors, joiners, tags, a keycap's frame) left out. The ranges still lead to the original text. */
+function widen(text: string, folded: ReturnType<typeof normalise>): ReturnType<typeof normalise> {
+  const src = folded?.text ?? text;
+  const startOf = (i: number) => folded ? folded.start[i] : i, endOf = (i: number) => folded ? folded.end[i] : i + 1;
+  let out = "";
+  const from: number[] = [], to: number[] = [];
+  const put = (s: string, a: number, b: number) => { for (let k = 0; k < s.length; k++) { from.push(startOf(a)); to.push(endOf(b - 1)); } out += s; };
+  for (let i = 0; i < src.length;) {
+    const code = src.codePointAt(i)!;
+    if (code === 0x25 || code === 0x26) {
+      const m = at(ESCAPE, src, i);
+      const ch = !m ? "" : m[4] ? "@" : String.fromCharCode(m[2] ? Number(m[2]) : parseInt(m[1] ?? m[3], 16));
+      // Only what a value is written with. A percent-escaped space is read as "_", so a link still ends where it ends.
+      const read = ch === " " ? (m![1] ? "_" : " ") : /[A-Za-z0-9@._+()\/-]/.test(ch) ? ch : "";
+      if (read) { put(read, i, i + m![0].length); i += m![0].length; continue; }
+    }
+    const width = code > 0xffff ? 2 : 1;
+    const ch = src.slice(i, i + width);
+    if (code < 0x80) put(ch, i, i + 1);
+    else if (DECIMAL.test(ch)) put(digitOf(code), i, i + width);
+    else if (code === 0x066b || code === 0x066c) put(code === 0x066b ? "." : ",", i, i + 1);
+    else if (DASH.test(ch)) put("-", i, i + width);
+    else if (!IGNORABLE.test(ch) && !(MARK.test(ch) && /[0-9@.]$/.test(out.slice(-1)))) {
+      for (let k = 0; k < width; k++) { from.push(startOf(i)); to.push(endOf(i + width - 1)); }
+      out += ch;
+    }
+    i += width;
+  }
+  return { text: out, start: Int32Array.from(from), end: Int32Array.from(to) };
+}
 /** Folded words, so a word in another script (Greek, Turkish, Arabic) printed thousands of times is normalised once. */
 const FOLDED = new Map<string, string>();
 const fold = (s: string) => {
@@ -196,9 +240,12 @@ const PROTECTED = [
   /(?<![\d.,])\d{1,7}(?:[.,]\d{3}){0,3}[.,]\d{2}(?![\d])/g,
 ];
 
-function protectedMask(text: string): Uint8Array {
+/** A date written year first with slashes: read only when slashes can join a number (`wide`). */
+const SLASHED_DATE = /(?<!\d)(?:19|20)\d{2}\/(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01])(?!\d)/g;
+
+function protectedMask(text: string, wide = false): Uint8Array {
   const mask = new Uint8Array(text.length);
-  for (const re of PROTECTED) for (const m of matches(re, text)) mask.fill(1, m.index, m.index + m[0].length);
+  for (const re of wide ? [...PROTECTED, SLASHED_DATE] : PROTECTED) for (const m of matches(re, text)) mask.fill(1, m.index, m.index + m[0].length);
   return mask;
 }
 
@@ -271,10 +318,12 @@ function queries(c: Ctx) {
 }
 
 const IBAN = /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]){11,30}/g;
+/** `wide`: its groups split by other marks too. The check digits decide. */
+const IBAN_WIDE = /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?:[ ._\/-]?[A-Za-z0-9]){11,30}/g;
 function ibans(c: Ctx) {
-  for (const m of matches(IBAN, c.text)) {
+  for (const m of matches(c.context.wide ? IBAN_WIDE : IBAN, c.text)) {
     const raw = m[0];
-    const alnum = raw.replace(/ /g, "").toUpperCase();
+    const alnum = raw.replace(/[ ._/-]/g, "").toUpperCase();
     const want = IBAN_LENGTHS[alnum.slice(0, 2)];
     // The check moves the first four characters to the end: the body's remainder grows one character at a time, and
     // the four are appended for each length, so every length is checked in one pass.
@@ -289,7 +338,7 @@ function ibans(c: Ctx) {
     }
     for (const n of valid.reverse()) {
       let seen = 0, end = 0;
-      for (; end < raw.length && seen < n; end++) if (raw[end] !== " ") seen++;
+      for (; end < raw.length && seen < n; end++) if (!" ._/-".includes(raw[end])) seen++;
       push(c, m.index, m.index + end, "iban", 85);
       break;
     }
@@ -361,8 +410,20 @@ function cards(c: Ctx, groups: Group[]) {
   }
 }
 
+// `wide`: a card's own grouping (4-4-4-4, 4-6-5, 4-6-4) with any of these marks between the groups. The grouping, the
+// first digit and the check digit are all asked for, so fractions, dates and references with slashes stay.
+const GROUP_MARK = "[ \\t]{0,2}[-./_|\\\\·•∙*~]?[ \\t]{0,2}";
+const CARD_WIDE = rx(`(?<!\\d)(?:[2-6]\\d{3}(?:${GROUP_MARK}\\d{4}){3}|3[47]\\d{2}${GROUP_MARK}\\d{6}${GROUP_MARK}\\d{5}|3[0689]\\d{2}${GROUP_MARK}\\d{6}${GROUP_MARK}\\d{4})(?!\\d)`);
+function wideCards(c: Ctx) {
+  for (const m of matches(CARD_WIDE, c.text)) if (luhn(m[0].replace(/\D/g, ""))) push(c, m.index, m.index + m[0].length, "card", 84);
+}
+
 const PHONE_SEP = /^(?:[ \t]{1,2}|[ \t]?[-.–][ \t]?|[ \t]?\([ \t]?|[ \t]?\)[ \t]?(?:[-.][ \t]?)?)$/;
 const PHONE_WRAP = /^[ \t]{0,2}\r?\n[ \t]{0,2}$/;
+/** `wide`: a slash, an underscore or a bar between two groups, one of them of three digits or more ("0171/1234567"), so
+ *  fractions and short dates don't join. French numbers have only pairs: five of them, from 01 to 09. */
+const PHONE_MARK = /^[ \t]?[/_|][ \t]?$/;
+const PHONE_PAIRS = /(?<![\d/_|])0[1-9](?:[/_|]\d{2}){4}(?![\d/_|])/g;
 const PHONE_LABEL = rx(`${B0}(?:${ci(L.PHONE_LABELS)})${B1}[^\\n\\d+]{0,16}$`, "u");
 const BUSINESS_PHONE = rx(`${B0}${ci(L.BUSINESS_PHONE)}[ \\t]{0,2}(?:${ci(L.PHONE_LABELS)})?\\.?[ \\t]{0,2}[:：]?[ \\t]{0,3}$`, "u");
 
@@ -374,7 +435,10 @@ function phones(c: Ctx, groups: Group[]) {
     if (BUSINESS_PHONE.test(before)) return "business";
     return PHONE_LABEL.test(before) ? "label" : null;
   };
-  for (const run of runs(c, groups, (s) => s.length <= 6 && (PHONE_SEP.test(s) || PHONE_WRAP.test(s)))) {
+  const wide = c.context.wide === true;
+  if (wide) for (const m of matches(PHONE_PAIRS, c.text)) push(c, m.index, m.index + m[0].length, "phone", 65);
+  const marked = (s: string, a: Group, b: Group) => wide && PHONE_MARK.test(s) && Math.max(a.digits.length, b.digits.length) >= 3;
+  for (const run of runs(c, groups, (s, a, b) => s.length <= 6 && (PHONE_SEP.test(s) || PHONE_WRAP.test(s) || marked(s, a, b)))) {
     let i = 0;
     while (i < run.length) {
       const first = run[i];
@@ -408,7 +472,9 @@ function phones(c: Ctx, groups: Group[]) {
       if (best >= 0) {
         const start = intl && /\+[ \t(]{0,2}$/.test(lead) ? first.start - lead.length + lead.lastIndexOf("+")
           : c.text[first.start - 1] === "(" ? first.start - 1 : first.start;
-        push(c, start, run[best].end, label === "business" ? "keep" : "phone", label === "business" ? 99 : 65);
+        // `wide`: "Shop" may be the name of somebody's own list, and a placeholder comes back, so this one isn't kept.
+        const keep = label === "business" && !wide;
+        push(c, start, run[best].end, keep ? "keep" : "phone", keep ? 99 : 65);
         i = best + 1;
       } else i++;
     }
@@ -1884,14 +1950,14 @@ export function detect(original: string, context: PiiContext = {}, timings?: Rec
   if (typeof original !== "string" || original.length === 0) return [];
   const t0 = timings ? clock() : 0;
   // Fullwidth digits, zero-width characters and the like are folded first; spans map back to the original's indices.
-  const folded = normalise(original);
+  const folded = context.wide ? widen(original, normalise(original)) : normalise(original);
   const text = folded ? folded.text : original;
-  const c: Ctx = { text, lines: new Lines(text), mask: protectedMask(text), out: [], names: [], context };
+  const c: Ctx = { text, lines: new Lines(text), mask: protectedMask(text, context.wide), out: [], names: [], context };
   let groups: Group[] = [];
   const stages: [string, () => void][] = [
     ["ids", () => { for (const m of matches(UUID, text)) push(c, m.index, m.index + m[0].length, "id", 100); }],
     ["queries", () => queries(c)], ["emails", () => emails(c)], ["ibans", () => ibans(c)], ["groups", () => { groups = groupsOf(c); }],
-    ["cards", () => cards(c, groups)], ["phones", () => phones(c, groups)], ["nationalIds", () => nationalIds(c)],
+    ["cards", () => { cards(c, groups); if (context.wide) wideCards(c); }], ["phones", () => phones(c, groups)], ["nationalIds", () => nationalIds(c)],
     ["wallets", () => wallets(c)], ["handles", () => handles(c)], ["access", () => secrets(c)],
     ["refs", () => refs(c)], ["documents", () => ids(c)], ["dobs", () => dobs(c)], ["banks", () => banks(c)],
     ["plates", () => plates(c)], ["ips", () => ips(c)], ["health", () => health(c)], ["names", () => names(c)],
@@ -1907,6 +1973,12 @@ export function detect(original: string, context: PiiContext = {}, timings?: Rec
   for (const n of c.names) c.out.push(n);
   const tr = timings ? clock() : 0;
 
+  // `wide`: nothing is kept as a business detail where a card, an IBAN or an e-mail address was read.
+  if (context.wide) {
+    const sure = new Uint8Array(text.length);
+    for (const f of c.out) if (f.kind === "card" || f.kind === "iban" || f.kind === "email") sure.fill(1, f.start, f.end);
+    c.out = c.out.filter((f) => f.kind !== "keep" || !sure.subarray(f.start, f.end).includes(1));
+  }
   // The strongest claim wins an overlap: priority, then length, then position.
   const sorted = c.out.sort((a, b) => b.priority - a.priority || (b.end - b.start) - (a.end - a.start) || a.start - b.start);
   const claimed = new Uint8Array(text.length);

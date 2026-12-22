@@ -57,6 +57,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const only = (v: unknown, keys: readonly string[]): v is Record<string, unknown> => isObject(v) && Object.keys(v).length === keys.length && keys.every((k) => Object.hasOwn(v, k));
 const text = (v: unknown, min: number, max: number): v is string => typeof v === "string" && v.length <= max && v.trim().length >= min;
 
+/** Whether [name] is a real time zone: it is written into the instruction, so it can't be a word of the caller's. */
+function zone(name: string): boolean {
+  try { return new Intl.DateTimeFormat("en-GB", { timeZone: name }) !== null; } catch { return false; }
+}
+
 function contextItem(v: unknown): ContextItem | null {
   if (!only(v, ["ref", "type", "id", "revision", "shared", "title", "lines"])) return null;
   if (typeof v.ref !== "string" || !/^[A-DF-Z][1-9]\d?$/.test(v.ref) || !TARGET_TYPES.includes(v.type as TargetType)) return null;
@@ -75,7 +80,7 @@ export function readRequest(raw: unknown): (Omit<IntelligenceRequest, "purpose">
   if (raw.schemaVersion !== SCHEMA_VERSION || typeof raw.purpose !== "string") return null;
   if (typeof raw.requestId !== "string" || !UUID.test(raw.requestId) || typeof raw.commandId !== "string" || !UUID.test(raw.commandId)) return null;
   if (!text(raw.command, 1, REQUEST_LIMITS.command) || epochDay(raw.day, 2000) === null) return null;
-  if (typeof raw.timeZone !== "string" || !/^[A-Za-z][A-Za-z0-9_+/-]{0,63}$/.test(raw.timeZone)) return null;
+  if (typeof raw.timeZone !== "string" || !/^[A-Za-z][A-Za-z0-9_+/-]{0,63}$/.test(raw.timeZone) || !zone(raw.timeZone)) return null;
   if (typeof raw.locale !== "string" || !/^[A-Za-z]{2,3}(?:[_-][A-Za-z0-9]{2,8}){0,3}$/.test(raw.locale)) return null;
   if (!Array.isArray(raw.context) || raw.context.length > REQUEST_LIMITS.context || !Array.isArray(raw.evidence) || raw.evidence.length > REQUEST_LIMITS.evidence) return null;
   const context = raw.context.map(contextItem), evidence = raw.evidence.map(evidenceItem);

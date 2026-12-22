@@ -5,7 +5,7 @@
 // reply needs one. The map lives in memory for one request: it can't be logged, serialised or stored.
 // Pure TypeScript: no network, no logs.
 
-import { detect, type PiiContext, type PiiKind, type Span } from "./detect.ts";
+import { detect, IBAN_LENGTHS, type PiiContext, type PiiKind, type Span } from "./detect.ts";
 
 export type { PiiContext, PiiKind, Span };
 
@@ -96,6 +96,64 @@ export function placeholders(text: string, ctx: PiiContext = {}): Tokenised & { 
 export function tokenise(text: string, ctx: PiiContext = {}): Tokenised {
   const { text: out, map } = placeholders(text, ctx);
   return { text: out, map };
+}
+
+/** A span that can't be a false reading: the detector checked a card's or an IBAN's digits (and the country is one it
+ *  knows), and an e-mail address has its "@". The inbox's egress check refuses these (`_shared/ai/egress.ts`). */
+export const certain = (s: Span): boolean =>
+  s.kind === "card" || (s.kind === "email" && s.value.includes("@")) || (s.kind === "iban" && Object.hasOwn(IBAN_LENGTHS, s.value.slice(0, 2).toUpperCase()));
+
+const swap = (text: string, spans: readonly Span[], by: (s: Span) => string): string => {
+  let out = "", at = 0;
+  for (const s of spans) { out += text.slice(at, s.start) + by(s); at = s.end; }
+  return out + text.slice(at);
+};
+const PASSES = 4;
+
+/** [texts] with every personal value a placeholder, numbered across all of them, and the one map that restores a reply.
+ *  Taking a value out can leave the text beside it reading as another ("a@b.org4111 1111 1111 1111"), so each text is
+ *  read again, as the egress check will read it, until it holds nothing [again] picks. What a few passes can't clear is
+ *  an ellipsis, for good. The first pass is `tokenise`: a text it leaves clean is the very text `tokenise` gives. */
+export function placeholderAll(texts: readonly string[], ctx: PiiContext, again: (s: Span) => boolean): { texts: string[]; map: PiiMap } {
+  const map = new PiiMap(), seen = new Map<string, string>(), counts = new Map<string, number>();
+  const place = (s: Span): string => {
+    if (s.kind === "card") return maskCard(s.value);
+    const key = keyOf(s.kind, s.value);
+    let placeholder = seen.get(key);
+    if (!placeholder) {
+      const label = LABELS[s.kind], n = (counts.get(label) ?? 0) + 1;
+      counts.set(label, n);
+      placeholder = `⟦${label}_${n}⟧`;
+      seen.set(key, placeholder);
+      // A later pass can take in an earlier placeholder: its own value is put back first. A secret is never restored.
+      if (s.kind !== "secret") map.set(placeholder, restore(s.value, map));
+    }
+    return placeholder;
+  };
+  return {
+    texts: texts.map((raw) => {
+      const safe = neutralise(raw);
+      let text = swap(safe, detect(safe, ctx), place);
+      for (let i = 1; i < PASSES; i++) {
+        const left = detect(text, { wide: ctx.wide }).filter(again);
+        if (left.length === 0) return text;
+        text = swap(text, left, place);
+      }
+      return blankLeft(text, ctx, again);
+    }),
+    map,
+  };
+}
+
+/** [text] with whatever [again] still picks as an ellipsis: for a text cut out of a placeholdered one, where a cut can
+ *  make a value of what wasn't. Unchanged when there is nothing. */
+export function blankLeft(text: string, ctx: PiiContext, again: (s: Span) => boolean): string {
+  for (let i = 0; i < PASSES; i++) {
+    const left = detect(text, { wide: ctx.wide }).filter(again);
+    if (left.length === 0) break;
+    text = swap(text, left, () => "…");
+  }
+  return text;
 }
 
 /** [text] with every personal value replaced by [mark] ("…"): for text no reply needs to restore (trip-ai). */
