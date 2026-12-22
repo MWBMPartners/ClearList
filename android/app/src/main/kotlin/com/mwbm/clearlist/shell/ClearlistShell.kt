@@ -1,31 +1,29 @@
 package com.mwbm.clearlist.shell
 
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.background
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.view.MotionEvent
 import android.widget.Toast
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -45,6 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -815,7 +815,11 @@ fun MainShell(
     val insightsScreen by rememberUpdatedState(insights)
     val isV2 by rememberUpdatedState(v2)
     // A wide window has V2's tabs in a rail, beside the open list too, and holds its screens to a readable width.
-    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val windowWidth =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.width
+                .toDp()
+        }
     val wide = v2 && windowWidth >= RAIL_MIN_WIDTH
     val rail by rememberUpdatedState(wide)
     val opened by rememberUpdatedState(onOpened)
@@ -840,20 +844,20 @@ fun MainShell(
     val reselect = { tab: ShellTab -> tab.popToRoot(navController) }
 
     Row(modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
-    if (railShown) ShellRail(selected, onSelect = select, onReselect = reselect, tabs = tabs)
+        if (railShown) ShellRail(selected, onSelect = select, onReselect = reselect, tabs = tabs)
         Scaffold(
             modifier =
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                // The rail stands where the system's side insets are.
-                .then(
-                    if (railShown) {
-                        Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
-                    } else {
-                        Modifier
-                    },
-                ),
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    // The rail stands where the system's side insets are.
+                    .then(
+                        if (railShown) {
+                            Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                        } else {
+                            Modifier
+                        },
+                    ),
             containerColor = ClearlistTheme.colors.canvas,
             contentWindowInsets = WindowInsets(0),
             bottomBar = {

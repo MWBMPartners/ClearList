@@ -1,8 +1,8 @@
 package com.mwbm.clearlist.screens
 
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.di.ClockModule

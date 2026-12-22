@@ -152,7 +152,14 @@ class DashboardFitTest(
                 DashboardActions(),
                 quickAdd = { QuickAddState(lists.quickAddLists, lists.quickAddTarget, {}) { _, _ -> true } },
                 tabBar = {},
-                added = AddedNote("Semi-skimmed milk", "Groceries", lists.content.lists.first().id),
+                added =
+                    AddedNote(
+                        "Semi-skimmed milk",
+                        "Groceries",
+                        lists.content.lists
+                            .first()
+                            .id,
+                    ),
                 initialSection = section,
                 zone = ZoneId.of("Europe/London"),
             )
@@ -162,7 +169,11 @@ class DashboardFitTest(
     private fun assertFits() {
         assertEquals(emptyList<String>(), TextFit.problems(compose, compose.density))
         // A list's name may end in "…" (iOS keeps it to a line); nothing Home writes itself may.
-        val names = HomeSamples.state().content.lists.map { it.name }
+        val names =
+            HomeSamples
+                .state()
+                .content.lists
+                .map { it.name }
         val cut =
             compose
                 .onAllNodes(isRoot(), useUnmergedTree = true)
