@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ask ClearList (V2 P5-1). OWNER REVIEW: every string, as iOS marks them. The lines are v2/ask-ios's. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- ViewsHomeAsk.swift:278 -->
+    <string name="ask_settings_title">Ask ClearList</string>
+    <!-- ViewsHomeAsk.swift:273 -->
+    <string name="ask_settings_withdraw">Withdraw Agreement</string>
+    <!-- ViewsHomeAsk.swift:280 -->
+    <string name="ask_settings_agreed">You agreed that questions, and what is shown before you send them, may be shared with Anthropic.</string>
+    <!-- ViewsHomeAsk.swift:258 -->
+    <string name="ask_settings_withdrawn">Withdrawn. Ask ClearList will ask you again before anything is sent.</string>
+    <!-- ViewsHomeAsk.swift:260 -->
+    <string name="ask_settings_failed">ClearList couldn\'t withdraw it. Check your connection and try again.</string>
+</resources>

@@ -3,7 +3,9 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.ParsedRecipe
+import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.RecipeImport
+import com.mwbm.clearlist.core.featureslogic.RecipeReading
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ItemUnit
 import com.mwbm.clearlist.core.model.ListItem
@@ -43,6 +45,17 @@ public sealed interface RecipeFetch {
     ) : RecipeFetch
 }
 
+/** What V2's link import read. */
+public sealed interface RecipeDocumentFetch {
+    public data class Found(
+        val document: RecipeDocument,
+    ) : RecipeDocumentFetch
+
+    public data class Failed(
+        val message: String,
+    ) : RecipeDocumentFetch
+}
+
 /**
  * Import Recipe from a web page (iOS `RecipeImportSheet` over `RecipeImportService`): the page fetched safely
  * ([pages], the app's [RecipePageFetcher]) and its Schema.org JSON-LD read; then the ingredients chosen go into the
@@ -77,6 +90,46 @@ public class RecipeImports(
                 withContext(parsing) { RecipeImport.parsePage(page.html, url) }?.let { RecipeFetch.Found(it) }
                     ?: RecipeFetch.Failed(RecipeImport.NO_RECIPE_FOUND)
         }
+    }
+
+    /**
+     * V2's import: the same fetch, guards and errors, read into the structured recipe (sections, author and stated diets
+     * too). What the richer reader can't take falls back to V1's reading (iOS `importDocument(from:)`). Nothing is saved.
+     */
+    public suspend fun fetchDocument(typed: String): RecipeDocumentFetch {
+        val url = RecipeImport.fetchUrl(typed)
+        return when (val page = pages(url)) {
+            RecipePage.InvalidUrl -> RecipeDocumentFetch.Failed(RecipeImport.NOT_VALID_URL)
+            is RecipePage.FetchFailed -> {
+                ErrorText.log("Recipe page not fetched: ${page.message}")
+                RecipeDocumentFetch.Failed(RecipeImport.fetchFailed(ErrorText.CONNECTION))
+            }
+            RecipePage.TooLarge -> RecipeDocumentFetch.Failed(RecipeImport.PARSING_FAILED)
+            is RecipePage.Html ->
+                withContext(parsing) { readDocument(page.html, url) }?.let { RecipeDocumentFetch.Found(it) }
+                    ?: RecipeDocumentFetch.Failed(RecipeImport.NO_RECIPE_FOUND)
+        }
+    }
+
+    private fun readDocument(
+        html: String,
+        url: String,
+    ): RecipeDocument? {
+        val blocks = RecipeImport.extractJsonLd(html)
+        RecipeReading.document(blocks, url)?.let { return it }
+        val parsed = blocks.firstNotNullOfOrNull { RecipeImport.parseRecipeFromJsonLd(it, url) } ?: return null
+        return RecipeDocument.from(
+            RecipeDocument.Plain(
+                title = parsed.name,
+                sourceUrl = parsed.sourceUrl,
+                imageUrl = parsed.imageUrl,
+                servings = parsed.servings,
+                prepTime = parsed.prepTime,
+                cookTime = parsed.cookTime,
+                ingredients = parsed.ingredients,
+                instructions = parsed.instructions,
+            ),
+        )
     }
 
     /**

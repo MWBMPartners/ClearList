@@ -281,6 +281,24 @@ public object ClearlistMigrations {
             }
         }
 
+    /**
+     * Version 14 (ClearList V2 Phase 6, the recipe library): on `recipes` a favourite, the person's tags and their notes, each
+     * statement copied from the exported `schemas/.../14.json`. They stay on this device. Every recipe reads as no favourite
+     * with neither.
+     */
+    public val MIGRATION_13_14: Migration =
+        object : Migration(13, 14) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (statement in listOf(
+                    "ALTER TABLE `recipes` ADD COLUMN `isFavourite` INTEGER NOT NULL DEFAULT 0",
+                    "ALTER TABLE `recipes` ADD COLUMN `tagsJSON` TEXT",
+                    "ALTER TABLE `recipes` ADD COLUMN `notes` TEXT",
+                )) {
+                    connection.execSQL(statement)
+                }
+            }
+        }
+
     public val all: List<Migration> =
         listOf(
             MIGRATION_1_2,
@@ -295,5 +313,6 @@ public object ClearlistMigrations {
             MIGRATION_10_11,
             MIGRATION_11_12,
             MIGRATION_12_13,
+            MIGRATION_13_14,
         )
 }

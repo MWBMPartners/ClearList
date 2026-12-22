@@ -41,7 +41,7 @@ public class RoomRecipeStore(
 
     override suspend fun recipe(id: UUID): Recipe? = dao.recipe(id)?.toDomain()
 
-    override suspend fun adopt(): Int = dao.adoptAll()
+    override suspend fun adopt(accountScope: String): Int = dao.adoptAll(accountScope)
 
     override suspend fun save(recipe: Recipe) {
         dao.upsert(recipe.toEntity())

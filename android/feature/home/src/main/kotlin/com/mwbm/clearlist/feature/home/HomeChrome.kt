@@ -94,6 +94,7 @@ public const val NEW_LIST_TAG: String = "new-list"
 /** iOS's identifiers (ViewsHomeView.swift `inboxButton`, ViewsInboxSheet.swift `InboxBadge`): the Smart Inbox's toolbar icon and its count. */
 public const val INBOX_BUTTON_TAG: String = "inbox-button"
 public const val INBOX_BADGE_TAG: String = "inbox-badge"
+public const val RECIPES_BUTTON_TAG: String = "recipes-button"
 
 /**
  * What Home's toolbar shows of the Smart Inbox (iOS `inboxButton`). Nothing, as today's toolbar, unless [shown]: smart filing is on, or
@@ -183,6 +184,7 @@ internal fun HomeTopBar(
     onShowArchive: () -> Unit,
     onShowSettings: () -> Unit,
     inbox: HomeInbox = HomeInbox.Hidden,
+    onShowRecipes: (() -> Unit)? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val style = tokens.style
@@ -209,13 +211,18 @@ internal fun HomeTopBar(
         }
         Spacer(Modifier.weight(1f))
         if (style == ClearlistStyle.NATIVE) {
-            NativeToolbarGroup(archivedCount, archiveLabel, settingsLabel, onShowArchive, onShowSettings, inbox)
+            NativeToolbarGroup(archivedCount, archiveLabel, settingsLabel, onShowArchive, onShowSettings, inbox, onShowRecipes)
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(TOOLBAR_SPACING), verticalAlignment = Alignment.CenterVertically) {
+            // With V2's Recipes button there can be five: closer together, so they and the title fit a 320 dp screen.
+            val spacing = if (onShowRecipes == null) TOOLBAR_SPACING else TIGHT_TOOLBAR_SPACING
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.CenterVertically) {
                 if (style == ClearlistStyle.COMPACT) {
                     StyleIconButton("plus", stringResource(R.string.new_list_label), onNewList, Modifier.testTag(NEW_LIST_TAG))
                 }
                 if (inbox.shown) InboxToolbarButton(inbox, native = false)
+                onShowRecipes?.let {
+                    StyleIconButton("book", stringResource(R.string.home_recipes), it, Modifier.testTag(RECIPES_BUTTON_TAG))
+                }
                 if (archivedCount > 0) {
                     StyleIconButton("archivebox", archiveLabel, onShowArchive, badge = style == ClearlistStyle.COMPACT)
                 }
@@ -234,6 +241,7 @@ private fun NativeToolbarGroup(
     onShowArchive: () -> Unit,
     onShowSettings: () -> Unit,
     inbox: HomeInbox,
+    onShowRecipes: (() -> Unit)?,
 ) {
     val colors = ClearlistTheme.colors
     val shape: Shape = StyleMetrics.Capsule
@@ -242,11 +250,14 @@ private fun NativeToolbarGroup(
             .height(TOOLBAR_HEIGHT)
             .dropShadow(shape, Shadow(radius = 10.dp, color = Color.Black.copy(alpha = 0.08f), offset = DpOffset(0.dp, 2.dp)))
             .background(colors.surface, shape)
-            .padding(horizontal = if (archivedCount > 0 || inbox.shown) 4.dp else 0.dp),
+            .padding(horizontal = if (archivedCount > 0 || inbox.shown || onShowRecipes != null) 4.dp else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (inbox.shown) InboxToolbarButton(inbox, native = true)
+        onShowRecipes?.let {
+            Box(Modifier.testTag(RECIPES_BUTTON_TAG)) { NativeToolbarButton("book", stringResource(R.string.home_recipes), it) }
+        }
         if (archivedCount > 0) NativeToolbarButton("archivebox", archiveLabel, onShowArchive)
         NativeToolbarButton("slider.horizontal.3", settingsLabel, onShowSettings)
     }
@@ -515,6 +526,7 @@ internal val UNDO_BAR_PADDING: Dp = 12.dp
 
 private val TOOLBAR_HEIGHT = 44.dp
 private val TOOLBAR_SPACING = 20.dp
+private val TIGHT_TOOLBAR_SPACING = 4.dp
 private val SEARCH_HEIGHT = 44.dp
 
 /** Space between the toolbar and the search field in the inline styles. */

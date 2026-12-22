@@ -102,6 +102,12 @@ public data class MealShoppingRecord private constructor(
         link: String,
     ) : this(key, name, amount, unit, pack, link.lowercase(), emptyMap())
 
+    /** The same record under another link id, or for the name the item was given; a field this version doesn't know is kept. */
+    public fun changed(
+        name: String = this.name,
+        link: String = this.link,
+    ): MealShoppingRecord = copy(name = name, link = link.lowercase())
+
     /** For [MealShopping.propose]. */
     public fun added(itemId: String): MealShopping.Added = MealShopping.Added(itemId, key, name, amount, unit, pack)
 

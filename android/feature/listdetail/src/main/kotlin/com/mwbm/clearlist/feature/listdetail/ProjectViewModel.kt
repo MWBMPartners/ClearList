@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListOpenAction
+import com.mwbm.clearlist.core.common.DeviceZone
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
@@ -67,6 +68,8 @@ internal data class ProjectLinkRow(
     val isDeviceOnly: Boolean = false,
     /** The list a tap opens; null when there is nothing this person can open. */
     val listId: UUID? = null,
+    /** The person's own recipe a tap opens, with V2's library. */
+    val recipeId: UUID? = null,
     /** The page words these itself: the target is gone, or the server sent no name. */
     val missing: Missing = Missing.NONE,
 ) {
@@ -123,6 +126,7 @@ public class ProjectViewModel
         private val recorder: PurchaseHistoryRecorder,
         private val billsSource: ListBillsSource,
         private val clock: Clock,
+        private val deviceZone: DeviceZone,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -255,12 +259,13 @@ public class ProjectViewModel
             val server = if (shared) linkState.server[list.id] else null
             val rows = linkRows(list, shared, server, read.lists, linkState.recipes)
             val now = clock.instant()
+            val zone = deviceZone.current()
             val tomorrow =
                 now
-                    .atZone(clock.zone)
+                    .atZone(zone)
                     .toLocalDate()
                     .plusDays(1)
-                    .atStartOfDay(clock.zone)
+                    .atStartOfDay(zone)
                     .toInstant()
             val costed = listOf(list to tasks) + linked.lists
             val summary =
@@ -324,6 +329,7 @@ public class ProjectViewModel
                                     else -> ProjectLinkRow.Kind.NONE
                                 },
                                 listId = link.targetId?.takeIf { id -> link.kind != "recipe" && lists.any { it.id == id } },
+                                recipeId = link.targetId?.takeIf { id -> link.kind == "recipe" && recipes.any { it.id == id } },
                                 missing = if (link.name == null) ProjectLinkRow.Missing.UNNAMED else ProjectLinkRow.Missing.NONE,
                             )
                     }
@@ -344,6 +350,7 @@ public class ProjectViewModel
                                     "📖",
                                     ProjectLinkRow.Kind.RECIPE,
                                     shared,
+                                    recipeId = recipe.id,
                                 )
                             }
                     } ?: deleted(link.id, link.role)

@@ -53,6 +53,8 @@ internal data class HomeActions(
     val onShowSettings: () -> Unit = {},
     /** The Smart Inbox's icon (hidden unless smart filing is on or the inbox holds something). */
     val inbox: HomeInbox = HomeInbox.Hidden,
+    /** ClearList V2's recipes; null hides the button (iOS `recipes-button`). */
+    val onShowRecipes: (() -> Unit)? = null,
     val onTogglePin: (ClearList) -> Unit = {},
     val onTogglePermanent: (ClearList) -> Unit = {},
     val onArchive: (ClearList, String?) -> Unit = { _, _ -> },
@@ -115,6 +117,7 @@ public fun HomeScreen(
     inbox: HomeInbox = HomeInbox.Hidden,
     onOpenGroup: (ClearList) -> Unit = {},
     onShareGroup: (ClearList) -> Unit = {},
+    onShowRecipes: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // iOS's calendar scan each time Home shows (a list opened over it and closed again included).
@@ -122,7 +125,18 @@ public fun HomeScreen(
     // iOS `showArchive`; kept across Activity recreation.
     var archiveShown by rememberSaveable { mutableStateOf(false) }
     val actions =
-        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain, onOpenArchivedTrip, inbox, onOpenGroup, onShareGroup) {
+        remember(
+            viewModel,
+            onOpenList,
+            onNewList,
+            onShowSettings,
+            onBuyAgain,
+            onOpenArchivedTrip,
+            inbox,
+            onOpenGroup,
+            onShareGroup,
+            onShowRecipes,
+        ) {
             HomeActions(
                 onSearch = viewModel::search,
                 onOpenList = onOpenList,
@@ -130,6 +144,7 @@ public fun HomeScreen(
                 onShowArchive = { archiveShown = true },
                 onShowSettings = onShowSettings,
                 inbox = inbox,
+                onShowRecipes = onShowRecipes,
                 onTogglePin = viewModel::togglePin,
                 onTogglePermanent = viewModel::togglePermanent,
                 onArchive = viewModel::archive,
@@ -337,7 +352,14 @@ internal fun HomeScreen(
         Column(Modifier.fillMaxSize().background(tokens.colors.canvas)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.fillMaxSize()) {
-                    HomeTopBar(content.archivedCount, actions.onNewList, actions.onShowArchive, actions.onShowSettings, actions.inbox)
+                    HomeTopBar(
+                        content.archivedCount,
+                        actions.onNewList,
+                        actions.onShowArchive,
+                        actions.onShowSettings,
+                        actions.inbox,
+                        actions.onShowRecipes,
+                    )
                     if (style == ClearlistStyle.NATIVE) NativeLargeTitle() else Spacer(Modifier.height(SEARCH_TOP_GAP))
                     HomeSearchField(state.query, actions.onSearch)
                     TopCards(

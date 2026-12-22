@@ -28,6 +28,8 @@ import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.TemperatureUnit
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
+import com.mwbm.clearlist.core.network.AskClients
+import com.mwbm.clearlist.core.network.AskFailure
 import com.mwbm.clearlist.core.network.DisplayNames
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -63,6 +66,21 @@ public data class V2Rows(
 )
 
 /**
+ * Settings ▸ Ask ClearList (iOS `AskSettingsSection`): there once there's an agreement to withdraw. Withdrawing works
+ * while Ask is off.
+ */
+@Immutable
+public data class AskRows(
+    val agreed: Boolean = false,
+    val message: Message? = null,
+    val isWithdrawing: Boolean = false,
+) {
+    public enum class Message { WITHDRAWN, FAILED }
+
+    val isShown: Boolean get() = agreed || message != null
+}
+
+/**
  * What Settings shows (iOS `SettingsView`'s `@AppStorage` values and account state, ViewsSettingsView.swift:15-113):
  * every setting it binds, as [AppSettings] holds it now, and the account section.
  */
@@ -70,6 +88,7 @@ public data class V2Rows(
 public data class SettingsState(
     val style: AppStyle = AppSetting.APP_STYLE.default,
     val v2: V2Rows = V2Rows(),
+    val ask: AskRows = AskRows(),
     val colorScheme: AppColorScheme = AppSetting.COLOR_SCHEME.default,
     /** "" is Auto: a new list takes its kind's colour. */
     val defaultAccentHex: String = AppSetting.DEFAULT_ACCENT_HEX.default,
@@ -218,6 +237,7 @@ public class SettingsViewModel
         private val unassignedLists: UnassignedListsBackup,
         private val travel: TravelDetectionService,
         private val v2Switch: V2Switch = V2Switch(settings, isOffered = false),
+        private val asks: AskClients = AskClients { null },
     ) : ViewModel() {
         public companion object {
             /** Every switch Settings shows, in its order (Shopping, Features, AI & Automation, Travel, Lists). */
@@ -261,6 +281,13 @@ public class SettingsViewModel
                 merge(*bound.map { settings.flow(it) }.toTypedArray()).collect { mutableState.update { it.withSettings() } }
             }
             // Receipt AI: the allowance as reported, asked again as Settings opens; the saved key into the field.
+            viewModelScope.launch {
+                settings
+                    .flow(AppSetting.V2_SHELL)
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect { loadAsk() }
+            }
             viewModelScope.launch { receiptAi.balance.collect { balance -> updateReceiptAi { it.copy(balance = balance) } } }
             receiptAi.refreshAllowance()
             updateReceiptAi { it.copy(aiChoiceRemembered = receiptAi.isAiChoiceRemembered()) }
@@ -297,7 +324,8 @@ public class SettingsViewModel
                                 ),
                         )
                     }
-                    mutableState.update { it.copy(alerts = AlertRows(isShown = signedIn)) }
+                    mutableState.update { it.copy(alerts = AlertRows(isShown = signedIn), ask = AskRows()) }
+                    if (signedIn) viewModelScope.launch { loadAsk() }
                     if (signedIn) viewModelScope.launch { loadAlerts() }
                     // iOS `.task`: the profile's name, into the field unless something was typed meanwhile.
                     if (signedIn) {
@@ -330,6 +358,33 @@ public class SettingsViewModel
                 switches = SWITCHES.associateWith { settings[it] },
                 v2 = V2Rows(v2Switch.isOffered, v2Switch.isOn, settings[AppSetting.V2_START_SCREEN]),
             )
+
+        private suspend fun loadAsk() {
+            if (!v2Switch.isOn) return
+            val client = asks.current() ?: return
+            try {
+                val status = client.status()
+                mutableState.update { it.copy(ask = it.ask.copy(agreed = status.consent)) }
+            } catch (_: AskFailure) {
+                // Nothing to show without an answer; it's asked again next time Settings opens.
+            }
+        }
+
+        /** Ask ClearList ▸ Withdraw Agreement. */
+        public fun withdrawAsk() {
+            val client = asks.current() ?: return
+            if (state.value.ask.isWithdrawing) return
+            mutableState.update { it.copy(ask = it.ask.copy(isWithdrawing = true)) }
+            viewModelScope.launch {
+                val rows =
+                    try {
+                        AskRows(agreed = client.consent(version = null).consent, message = AskRows.Message.WITHDRAWN)
+                    } catch (_: AskFailure) {
+                        state.value.ask.copy(message = AskRows.Message.FAILED, isWithdrawing = false)
+                    }
+                mutableState.update { it.copy(ask = rows) }
+            }
+        }
 
         /** ClearList V2 Preview ▸ New Home and Groups. */
         public fun setV2Shell(on: Boolean): Unit = write(AppSetting.V2_SHELL, on)
