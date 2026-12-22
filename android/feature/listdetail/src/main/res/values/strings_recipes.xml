@@ -402,5 +402,6 @@
     <string name="recipe_fewer">Fewer servings</string>
     <!-- Android only: iOS's Stepper names its own buttons. OWNER REVIEW -->
     <string name="recipe_more_servings">More servings</string>
-    <string name="import_link_placeholder" translatable="false">https://example.com/recipe</string>
+    <!-- ViewsRecipeImport.swift:93 -->
+    <string name="import_link_placeholder">https://example.com/recipe</string>
 </resources>

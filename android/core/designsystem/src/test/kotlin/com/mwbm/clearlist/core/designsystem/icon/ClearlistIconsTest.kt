@@ -70,9 +70,10 @@ class ClearlistIconsTest {
         // 278 with the AI trip itineraries' exclamationmark.circle, 280 with the Smart Inbox capture menu's folder and
         // doc.viewfinder (S2-07), 285 with the list groups' five (arrow.uturn.backward.circle, clock.badge.checkmark,
         // folder.badge.plus, rectangle.badge.minus, rectangle.badge.plus), 292 with V2 Home's seven (house.fill, eye.slash,
-        // clock.badge.exclamationmark, checkmark.seal, moon.zzz, questionmark.circle, slider.horizontal.below.rectangle), 295
-        // with V2 recipes' three (heart.fill, minus, chevron.backward).
-        assertEquals(295, ClearlistIcons.symbols.size)
+        // clock.badge.exclamationmark, checkmark.seal, moon.zzz, questionmark.circle, slider.horizontal.below.rectangle), 300
+        // with V2 recipes' (heart.fill, minus, chevron.backward, book.closed) and four the iOS screens name that weren't
+        // drawn yet (applewatch, checkmark.square.fill, link.badge.plus, square).
+        assertEquals(300, ClearlistIcons.symbols.size)
     }
 
     @Test
