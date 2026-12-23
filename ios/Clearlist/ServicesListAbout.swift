@@ -29,7 +29,7 @@ nonisolated struct ListToRead: Equatable, Sendable {
     static let maxItems = 12
 
     var json: [String: Any] {
-        ["id": id, "own": own.map { ["name": MenuList.cut(name), "kind": $0.kind, "items": $0.items.map(Self.cut)] as [String: Any] } ?? NSNull()]
+        ["id": id, "own": own.map { ["name": MenuList.cut(name), "kind": $0.kind, "items": $0.items.map(MenuList.cut)] as [String: Any] } ?? NSNull()]
     }
 }
 

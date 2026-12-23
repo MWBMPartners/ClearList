@@ -559,7 +559,7 @@ nonisolated enum Habit {
         /// How far this is the same kind of thing as `other`: 0 to `cap`.
         func kind(_ other: Thing) -> Int {
             let isSame = !type.isEmpty && type == other.type
-            var points = isSame ? 4 : type.isDisjoint(with: other.type) ? 0 : 2
+            var points = isSame ? 4 : 0
             let same = concepts.intersection(other.concepts)
             points += min(same.count, 3) * 2
             let counted = same.reduce(into: isSame ? type : []) { $0.formUnion($1) }
@@ -574,8 +574,8 @@ nonisolated enum Habit {
         }
     }
 
-    /// The lists where things like this were put, best first. `corrected`: the list they last moved such a thing to (`MeaningLearning.corrected`).
-    static func votes(_ meaning: CaptureMeaning, _ profiles: [ListProfile], corrected: String? = nil) -> [Vote] {
+    /// The lists where things like this were put, best first.
+    static func votes(_ meaning: CaptureMeaning, _ profiles: [ListProfile]) -> [Vote] {
         /// How many lists hold something with each of those words: one that most of them have says nothing.
         var spread: [String: Int] = [:]
         let used = profiles.filter { !($0.placed ?? []).isEmpty }
@@ -614,11 +614,8 @@ nonisolated enum Habit {
             let later = found[..<index].filter { $0.points * 3 >= one.points }.count
             var weight = 1000 * one.points
             for _ in 0..<min(later, 24) { weight = weight * 70 / 100 }
-            if index == 0 {
-                // Moving a thing to a list says more than putting it there; and one that goes where the two before it didn't may be an odd one.
-                if one.id == corrected { weight *= 3 }
-                else if run == 1, found.count > 2, found[1].id == found[2].id { weight = weight * 80 / 100 }
-            }
+            // One that goes where the two before it didn't may be an odd one.
+            if index == 0, run == 1, found.count > 2, found[1].id == found[2].id { weight = weight * 80 / 100 }
             out[one.id, default: Vote(id: one.id, score: 0, alike: 0, like: 0, words: [], run: 0)].score += weight / 100
             out[one.id]!.like += 1
             if one.points >= 32 { out[one.id]!.alike += 1 }
@@ -661,7 +658,7 @@ nonisolated enum Habit {
         }
         for index in out.indices {
             let id = out[index].id
-            out[index].score = (said[id]?.score ?? 0) * 80 / top + (did[id]?.score ?? 0) + chosen(id)
+            out[index].score = (said[id]?.score ?? 0) * 100 / top + (did[id]?.score ?? 0) + chosen(id)
         }
         return out.sorted { $0.score != $1.score ? $0.score > $1.score : $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
     }
@@ -722,18 +719,6 @@ nonisolated enum MeaningLearning {
             if same.count >= 2 || rule.by == "what" { out.append(rule) }
         }
         return out
-    }
-
-    /// Where the person's last choice about such a thing went, if it came after they took one back or moved it from elsewhere.
-    static func corrected(_ state: MeaningLearningState?, account: String?, _ meaning: CaptureMeaning, today: Int) -> String? {
-        guard let account else { return nil }
-        let own = own(state, account)
-        for key in keys(meaning) {
-            guard let events = own.entries.first(where: { $0.key == key })?.events.suffix(2), events.count == 2, events.first!.choice == nil,
-                  let last = events.last, last.day >= today - DestinationLearning.windowDays, let id = last.choice?.id else { continue }
-            return id
-        }
-        return nil
     }
 
     private static func own(_ state: MeaningLearningState?, _ account: String) -> DestinationLearningState {

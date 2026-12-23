@@ -243,8 +243,7 @@ nonisolated enum DestinationSuggest {
         var ranked = ListPurpose.rank(meaning, profiles)
         // Where they put things like this themselves, newest first, goes before what the reading chose, and that before what the lists
         // are called and hold.
-        let corrected = today.flatMap { MeaningLearning.corrected(capture.learned, account: capture.account, meaning, today: $0) }
-        let votes = Habit.votes(meaning, profiles, corrected: corrected), habit = Habit.lead(votes, ranked, meaning, profiles)
+        let votes = Habit.votes(meaning, profiles), habit = Habit.lead(votes, ranked, meaning, profiles)
         let open = Set(profiles.map(\.id))
         /// Only lists that were in the menu and are still there. `isShared`: those other people see, which the reading alone never puts
         /// before the person's own.

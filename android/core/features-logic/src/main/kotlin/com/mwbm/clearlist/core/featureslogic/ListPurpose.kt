@@ -852,7 +852,7 @@ public object Habit {
             val isSame = type.isNotEmpty() && type == other.type
             val same = concepts intersect other.concepts
             val counted = same.flatten().toSet() + if (isSame) type else emptySet()
-            val byType = if (isSame) 4 else if (type.any { it in other.type }) 2 else 0
+            val byType = if (isSame) 4 else 0
             val rest = all.count { it in other.all && it !in counted }
             return minOf(byType + minOf(same.size, 3) * 2 + minOf(rest, 3), 5)
         }
@@ -872,11 +872,10 @@ public object Habit {
         var points: Int,
     )
 
-    /** The lists where things like this were put, best first. [corrected]: the list they last moved such a thing to. */
+    /** The lists where things like this were put, best first. */
     internal fun votes(
         meaning: CaptureMeaning,
         profiles: List<ListProfile>,
-        corrected: String? = null,
     ): List<Vote> {
         val used = profiles.filter { !it.placed.isNullOrEmpty() }
 
@@ -929,15 +928,8 @@ public object Habit {
             val later = (0 until index).count { found[it].points * 3 >= one.points }
             var weight = 1000 * one.points
             repeat(minOf(later, 24)) { weight = weight * 70 / 100 }
-            if (index == 0) {
-                // Moving a thing to a list says more than putting it there; and one that goes where the two before it didn't may be
-                // an odd one.
-                if (one.id == corrected) {
-                    weight *= 3
-                } else if (run == 1 && found.size > 2 && found[1].id == found[2].id) {
-                    weight = weight * 80 / 100
-                }
-            }
+            // One that goes where the two before it didn't may be an odd one.
+            if (index == 0 && run == 1 && found.size > 2 && found[1].id == found[2].id) weight = weight * 80 / 100
             scores[one.id] = (scores[one.id] ?: 0) + weight / 100
         }
         val byId = profiles.associateBy { it.id }
@@ -1008,7 +1000,7 @@ public object Habit {
                 (listOfNotNull(choice?.list) + choice?.also.orEmpty()).map { ListPurpose.Match(it, false, 0, FITS, 0, emptyList()) }
         return brought
             .distinctBy { it.id }
-            .map { it.copy(score = (said[it.id] ?: 0) * 80 / top + (did[it.id] ?: 0) + chosen(it.id)) }
+            .map { it.copy(score = (said[it.id] ?: 0) * 100 / top + (did[it.id] ?: 0) + chosen(it.id)) }
             .sortedWith(compareByDescending<ListPurpose.Match> { it.score }.thenBy(codePointOrder) { it.id })
     }
 
@@ -1085,22 +1077,6 @@ public object MeaningLearning {
         return found
             .distinctBy { it.choice }
             .filter { rule -> rule.by == "what" || found.count { it.choice == rule.choice } >= 2 }
-    }
-
-    /** Where the person's last choice about such a thing went, if it came after they took one back or moved it from elsewhere. */
-    internal fun corrected(
-        state: MeaningLearningState?,
-        account: String?,
-        meaning: CaptureMeaning,
-        today: Int,
-    ): String? {
-        if (account == null) return null
-        val entries = own(state, account).entries.associateBy { it.key }
-        return keys(meaning).firstNotNullOfOrNull { key ->
-            val events = entries[key]?.events.orEmpty().takeLast(2)
-            val last = events.lastOrNull()?.takeIf { events.size == 2 && events[0].choice == null }
-            last?.takeIf { it.day >= today - DestinationLearning.WINDOW_DAYS }?.choice?.id
-        }
     }
 
     private fun own(

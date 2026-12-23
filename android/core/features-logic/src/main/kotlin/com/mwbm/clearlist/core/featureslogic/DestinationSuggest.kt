@@ -272,8 +272,7 @@ public object DestinationSuggest {
         val plain = ListPurpose.rank(meaning, profiles)
         // Where they put things like this themselves, newest first, goes before what the reading chose, and that before what the lists
         // are called and hold.
-        val corrected = today?.let { MeaningLearning.corrected(capture.learned, capture.account, meaning, it) }
-        val votes = Habit.votes(meaning, profiles, corrected)
+        val votes = Habit.votes(meaning, profiles)
         val habit = Habit.lead(votes, plain, meaning, profiles)
         val open = profiles.map { it.id }.toSet()
 
