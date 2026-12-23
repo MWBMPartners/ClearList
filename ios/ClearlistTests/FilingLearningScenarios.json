@@ -20,11 +20,11 @@
   "wrongMarks": 3,
   "exact": [
    "right list first, % of probes, after 0, 5, 10, 20, 50 filings",
-   "t-ada    |  92  92  96  96  92 | offered  96 | unused lists  83 ->  83 | marked  38 wrong  0",
+   "t-ada    |  92  92  96  96  96 | offered  96 | unused lists  83 ->  83 | marked  38 wrong  0",
    "t-bo     |  11  67  74  78  78 | offered  78 | unused lists   0 ->   0 | marked  20 wrong  0",
    "t-cy     |  67  93  96  96  96 | offered  96 | unused lists  83 ->  83 | marked  12 wrong  0",
    "t-es     |  40  80  80  80  80 | offered  80 | unused lists   0 ->   0 | marked  32 wrong  0",
-   "TUNING   |  53  83  87  88  87 | offered  88 | unused lists  48 ->  48 | marked 102 wrong  0",
+   "TUNING   |  53  83  87  88  88 | offered  88 | unused lists  48 ->  48 | marked 102 wrong  0",
    "a-dee    |  96  96 100 100 100 | offered 100 | unused lists 100 -> 100 | marked  32 wrong  0",
    "a-eli    |  15  59  81  81  81 | offered  81 | unused lists  17 ->  17 | marked  20 wrong  0",
    "a-fay    |  88  88  88  88  83 | offered  88 | unused lists  50 ->  50 | marked  27 wrong  0",

@@ -615,7 +615,7 @@ nonisolated enum Habit {
             var weight = 1000 * one.points
             for _ in 0..<min(later, 24) { weight = weight * 70 / 100 }
             // One that goes where the two before it didn't may be an odd one.
-            if index == 0, run == 1, found.count > 2, found[1].id == found[2].id { weight = weight * 80 / 100 }
+            if index == 0, run == 1, found.count > 2, found[1].id == found[2].id { weight = weight * 50 / 100 }
             out[one.id, default: Vote(id: one.id, score: 0, alike: 0, like: 0, words: [], run: 0)].score += weight / 100
             out[one.id]!.like += 1
             if one.points >= 32 { out[one.id]!.alike += 1 }
