@@ -2172,6 +2172,8 @@ function evenGroups(value: string, head: string): boolean {
   return groups.length >= 2 && size >= 3 && groups.every((g) => g.length === size && !YEAR.test(g)) && head.split(/[ -]/).pop()!.length % size !== 0;
 }
 
+/** "12 January", "3rd of May": the line begins with a day. */
+const DAY_AND_MONTH = sticky(`\\d{1,2}(?:st|nd|rd|th|º|er)?\\.?[ \\t]{1,2}(?:(?:${ci("of|de")})[ \\t]{1,2})?(?:${MONTH})(?![\\p{L}\\p{N}])`);
 const SORT_WORD = rx(`(?:${ci(L.SORT_CODE_LABELS)})`, "u");
 /** Where a number or a code read across a join ends, or 0 when the join is only two things under each other. */
 function codeEnd(c: Ctx, breaks: Breaks, view: View, v: Ctx, ends: ReadonlyMap<number, number>) {
@@ -2248,7 +2250,7 @@ function codeEnd(c: Ctx, breaks: Breaks, view: View, v: Ctx, ends: ReadonlyMap<n
       if (!/\d/.test(v.text.slice(second, end)) && !(word && (f.kind === "plate" || inside.hyphen || c.lines.line(n + 1).trim() === word))) return 0;
     }
     if (alone() || (/^[\d -]+$/.test(value) && evenGroups(value, head))) return f.end;
-    if (isProtected(v, second, end) || YEAR.test(word)) return 0;
+    if (isProtected(v, second, end) || YEAR.test(word) || at(DAY_AND_MONTH, v.text, second)) return 0;
     // Half a reference has a digit or is all capitals; a plain word at a line's end is only the sentence's last word.
     if (f.kind === "ref" && !/\d|^[A-Z]{2,}[-/]?$/.test(head) && !(tight && /^[A-Z]$/.test(head))) return 0;
     if (f.kind === "keep") return 0;
@@ -2261,7 +2263,8 @@ function codeEnd(c: Ctx, breaks: Breaks, view: View, v: Ctx, ends: ReadonlyMap<n
     if (whole === undefined && f.kind !== "ref") return end;
     const more = /\d{2}|(?=.*\d).*[A-Z]/.test(v.text.slice(second, end)) || (f.kind === "plate" && /^[A-Z]{1,3}$/.test(word))
       || (f.kind !== "ref" && /^\d$/.test(c.lines.line(n + 1).trim()));
-    return more && (whole ?? 0) < 8 && edge() ? end : 0;
+    // Six is the length of most booking references: "QX7RTZ" over "BA0117 to Porto" is one of those, and a flight.
+    return more && (whole ?? 0) < (f.kind === "ref" ? 6 : 8) && edge() ? end : 0;
   };
 }
 

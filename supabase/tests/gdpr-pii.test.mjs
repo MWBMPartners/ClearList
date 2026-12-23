@@ -741,6 +741,20 @@ test("a value whole on its line stays whole, or at least hidden, whatever begins
   }
 });
 
+test("a whole reference leaves the first number of the line under it alone", () => {
+  // Six characters is what most bookings go by: what is under them is a date, a flight, a seat or somebody's number.
+  for (const label of ["Booking reference: ", "PNR: ", "Confirmation code: "]) for (const next of ["12 January 2027", "3rd of May 2027", "2 adults, 1 child", "BA0117 London to Porto", "24A window seat", "12 Mill Row", "19:30 Tuesday"]) {
+    const text = `Weir House\n${label}QV7RTZ\n${next}\nSee you soon`;
+    for (const context of [{}, { wide: true }]) {
+      assert.deepEqual(detect(text, context).filter((s) => s.kind === "ref").map((s) => s.value), ["QV7RTZ"], JSON.stringify([text, context]));
+    }
+    if (/20\d\d|adults|:/.test(next)) assert.ok(tokenise(text).text.includes(next), JSON.stringify(tokenise(text).text));
+  }
+  assert.deepEqual(detect("Booking reference: QV7RTZ\n07700 900 461").map((s) => [s.kind, s.value]), [["ref", "QV7RTZ"], ["phone", "07700 900 461"]]);
+  // The line begins with a day, however long the reference over it is.
+  assert.deepEqual(detect("Booking reference: QV77\n12 January 2027").map((s) => s.value), ["QV77"]);
+});
+
 test("a birth date is found with the spaces a picture's reader leaves at its marks", () => {
   for (const value of ["14/03 / 1988", "14 / 03 / 1988", "14 -03- 1988", "1988. 03 .14"]) {
     assert.deepEqual(detect(`Date of birth: ${value}\nWard 6`).map((s) => [s.kind, s.value]), [["dob", value]], value);
