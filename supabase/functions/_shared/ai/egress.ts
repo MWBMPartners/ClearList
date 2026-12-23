@@ -70,10 +70,11 @@ export function checkEgress(purpose: unknown, out: Outgoing | null): EgressReaso
     u.chars += part.data.length;
     used.set(c, u);
     if (u.parts > limit.parts || u.chars > limit.chars) return "egress_size";
-    const lines = (CONTENT[c] as { lines?: RegExp }).lines;
-    if (lines && !part.data.split("\n").every((l) => lines.test(l))) return "egress_content";
+    if (limit.lines && !part.data.split("\n").every((l) => limit.lines!.test(l))) return "egress_content";
     if (part.kind !== "text" && !/^[A-Za-z0-9+/]*={0,2}$/.test(part.data)) return "egress_content";
   }
+  // A prompt that speaks of a document held to a shape is only for a request that has it.
+  for (const [c, limit] of Object.entries(policy.content)) if (limit.lines && !used.has(c as ContentClass)) return "egress_content";
   for (const part of out.parts) if (part.kind === "text" && residual(part.data, policy.residual)) return "egress_identifier";
   return null;
 }

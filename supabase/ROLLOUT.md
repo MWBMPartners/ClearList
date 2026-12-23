@@ -2832,7 +2832,7 @@ notice. `lists_consent` accepts version 2 only from then on; an agreement to ver
 1. Apply the file, after the ones it needs.
 2. **Only then** deploy `assistant` and `inbox-worker` of the same commit: the new `assistant` calls the new functions, so
    without the file its `lists` ops fail.
-3. Turn it on as `docs/clearlist-v2/OPERATIONS.md` says ("The menu of lists"), once the notice is approved and the wording measured.
+3. Turn it on as `docs/clearlist-v2/OPERATIONS.md` says ("The menu of lists"), once the notice is approved and the wording has passed its test.
 
 Turn it off: `select public.inbox_set_flag('lists_menu', 'off', 'operator', 'menu_off');`. The next reading has no menu; the locks stay.
 Undo, only while nobody has used it (`supabase/tests/v2-rollback.test.mjs` runs it as written; no save is needed). Deploy the

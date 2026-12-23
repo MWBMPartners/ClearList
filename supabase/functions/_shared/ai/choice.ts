@@ -8,33 +8,34 @@ import { withoutCoordinates } from "../inbox/understand.ts";
 import { PLACEHOLDER } from "../pii/tokenise.ts";
 import { plain } from "../../trip-ai/sanitize.ts";
 import { placeholderParts } from "./egress.ts";
-import { LIST_KINDS, MENU_CONTEXT, MENU_SCHEMA, MENU_SYSTEM, MENU_TITLE } from "./menu.ts";
+import { LIST_KINDS, MENU_SCHEMA, MENU_SYSTEM } from "./menu.ts";
+import { CONTENT } from "./purposes.ts";
 
-/** `lists` and `words` are what a phone may send (API_CONTRACT §20.4). `chars`: the most of a menu one reading carries; the
- *  lists after that, the least likely, are left out. */
-export const MENU_LIMITS = { lists: 60, words: 6, word: 40, name: 60, chars: 6_000 } as const;
+/** `lists`, `words` and `word` are what a phone may send (API_CONTRACT §20.4), and every list sent goes to the model. `name` and
+ *  `sentWord`: how much of each goes. `chars` holds 60 lists with all their words. */
+export const MENU_LIMITS = { lists: 60, words: 6, word: 40, name: 60, sentWord: 24, chars: 15_000 } as const;
 export type MenuList = { id: string; name: string; kind: string; words: readonly string[] };
 /** The document's text, and the list behind each code in order. */
 export type ListMenu = { text: string; ids: string[] };
 
 /** A name or a word as it may be sent: one plain line, "…" for each personal value in it. A placeholder would be mistaken for
- *  one of the content's. Null when nothing is left. */
-function tidy(raw: string, max: number, knownNames?: readonly string[]): string | null {
-  const line = plain(raw, max);
-  if (line === null) return null;
-  const text = placeholderParts([withoutCoordinates(line)], { knownNames }).texts[0].replace(PLACEHOLDER, "…").trim();
-  return /[\p{L}\p{N}\p{S}]/u.test(text) ? text : null;
+ *  one of the content's. Empty when nothing is left. */
+function tidy(raw: string, max: number, knownNames?: readonly string[]): string {
+  const line = plain(raw, 120);
+  if (line === null) return "";
+  const text = placeholderParts([withoutCoordinates(line)], { knownNames }).texts[0].replace(PLACEHOLDER, "…").replace(/\s+/gu, " ").trim();
+  return Array.from(text).slice(0, max).join("");
 }
 
 /** The menu of `lists`, the likeliest first, or null when there is none to send. One that reads like an instruction is left out. */
 export function menuOf(lists: readonly MenuList[], knownNames?: readonly string[]): ListMenu | null {
   const ids: string[] = [], lines: string[] = [];
   let chars = 0;
-  for (const l of lists) {
-    if (ids.length === MENU_LIMITS.lists) break;
+  for (const l of lists.slice(0, MENU_LIMITS.lists)) {
     const name = tidy(l.name, MENU_LIMITS.name, knownNames);
-    if (name === null || !(LIST_KINDS as readonly string[]).includes(l.kind) || [l.name, name, ...l.words].some(suspectLine)) continue;
-    const words = [...new Set(l.words.map((w) => tidy(w, MENU_LIMITS.word, knownNames)).filter((w) => w !== null))].slice(0, MENU_LIMITS.words);
+    if (!name || !(LIST_KINDS as readonly string[]).includes(l.kind) || [l.name, name, ...l.words].some(suspectLine)) continue;
+    const words = [...new Set(l.words.map((w) => tidy(w, MENU_LIMITS.sentWord, knownNames)).filter((w) => w && w !== "…"))].slice(0, MENU_LIMITS.words);
+    // The name in quotes, so that a colon or a code inside it isn't taken for ours.
     const line = `L${ids.length + 1} (${l.kind}) ${JSON.stringify(name)}${words.length ? `: ${words.join(", ")}` : ""}`;
     if ((chars += line.length + 1) > MENU_LIMITS.chars) break;
     ids.push(l.id);
@@ -43,12 +44,12 @@ export function menuOf(lists: readonly MenuList[], knownNames?: readonly string[
   return ids.length ? { text: lines.join("\n"), ids } : null;
 }
 
-/** `body`, a request of the general reading, with `menu` before its content. */
+/** `body`, a request of the general reading, with `menu` after the capture. */
 export function withMenu(body: MessagesBody, menu: ListMenu): MessagesBody {
-  const [turn] = body.messages;
-  const block = { type: "document", source: { type: "text", media_type: "text/plain", data: menu.text }, title: MENU_TITLE, context: MENU_CONTEXT };
+  const [turn] = body.messages, { title, context } = CONTENT.own_lists;
+  const block = { type: "document", source: { type: "text", media_type: "text/plain", data: menu.text }, title, context };
   return {
     ...body, system: MENU_SYSTEM, output_config: { ...body.output_config, format: { type: "json_schema", schema: MENU_SCHEMA } },
-    messages: [{ ...turn, content: [block, ...turn.content] }],
+    messages: [{ ...turn, content: [...turn.content.slice(0, -1), block, turn.content.at(-1)!] }],
   };
 }

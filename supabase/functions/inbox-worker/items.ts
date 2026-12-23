@@ -3,7 +3,7 @@
  *  `item.set_details` for a capture that was started from an item. The same for every kind of thing. Nothing here logs. */
 
 import { menuOf } from "../_shared/ai/choice.ts";
-import { MENU_VERSION } from "../_shared/ai/menu.ts";
+import { MENU_KEY } from "../_shared/ai/menu.ts";
 import { POLICY_VERSION } from "../_shared/ai/purposes.ts";
 import type { InboxActionPayload } from "../_shared/inbox/contract.ts";
 import { validateActionPayload } from "../_shared/inbox/contract.ts";
@@ -38,7 +38,7 @@ export function keptOf(carry: Carry | Kept | null): Kept | null {
 export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore, knownNames: readonly string[] = []): Promise<General | null> {
   if (!generalOn(loaded)) return null;
   const plainKey: UnderstandKey = { model: loaded.ops.model_extract, prompt: UNDERSTAND_PROMPT_VERSION, schema: UNDERSTAND_SCHEMA_VERSION, policy: POLICY_VERSION };
-  const keyOf = (menu: boolean): UnderstandKey => menu ? { ...plainKey, prompt: `${plainKey.prompt}-${MENU_VERSION}`, schema: `${plainKey.schema}-${MENU_VERSION}` } : plainKey;
+  const keyOf = (menu: boolean): UnderstandKey => menu ? { ...plainKey, prompt: `${plainKey.prompt}-${MENU_KEY}`, schema: `${plainKey.schema}-${MENU_KEY}` } : plainKey;
   const found = await store.originItem(job);
   // An item the person can't change, or with details from a newer version, gets no proposal: the capture is saved as its own.
   const item = found && (found.state === "unknown" || (found.state === "ok" && (found.facts === null || found.facts.v === 1))) ? found : null;

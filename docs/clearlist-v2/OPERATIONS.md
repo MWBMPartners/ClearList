@@ -80,13 +80,13 @@ SELECT public.inbox_set_flag('purpose:lists', 'beta', 'operator', 'lists_beta');
 ## The menu of lists
 Migration `20270108100000_ai_lists.sql`, the `assistant` function and `inbox-worker`; how to apply and undo it: `supabase/ROLLOUT.md`, "Lists the AI may see". For somebody who agreed to version 2 of the notice, the one general reading also gets a short menu of the lists they left open, and says which one fits. No extra call is made.
 
-**Before turning it on:** the wording in `supabase/functions/_shared/ai/menu.ts` is a placeholder nobody has measured. Put the measured one in, change `MENU_VERSION`, record the wire again if it moved, and have the notice and the privacy paragraph approved. `purpose:lists` must be on, with its limits set (above).
+**Before turning it on:** the wording (`understand-menu-v1`, in `supabase/functions/_shared/ai/menu.ts`) has to have passed its paid test (`supabase/eval/thousand/MENU.md`), and the notice and the privacy paragraph have to be approved. A change of wording needs a new `MENU_VERSION` and a new test. `purpose:lists` must be on, with its limits set (above).
 
 ```sql
 SELECT public.inbox_set_flag('lists_menu', 'beta', 'operator', 'menu_beta');
 ```
 
-**What it costs:** a menu is at most 60 lists and 6,000 characters, so about 1,500 more input tokens at the most, and a few more of output, on a reading already being paid for. It counts in that reading's task, ceiling and caps. When the menu doesn't fit the ceiling the reading is made without it; the capture's own text is never cut for it.
+**What it costs:** all the lists of a menu go, at most 60. By estimate (3.5 characters a token, not measured), 60 ordinary lists with their words are about 1,200 input tokens, 0.012 US cents at Haiku's $0.10 a million; the most a menu can be, 15,000 characters, is about 4,300 tokens, 0.043 US cents. The longer prompt adds about 600 tokens, and the answer a few dozen for each subject. The test measured menus of up to 40 lists; more than 40 is not measured. It counts in that reading's task, ceiling and caps. When the menu doesn't fit the ceiling the reading is made without it; the capture's own text is never cut for it.
 
 **Turn it off** with `'off'`: the next reading has no menu and is the same request as before. Menus stay stored until the person turns their switch off, or 90 days after they were last sent (`clearlist-ai-list-menu-purge`, daily). To delete them all at once: `DELETE FROM public.clearlist_ai_list_menu;`. Never delete `clearlist_ai_list_locks`: those are what people asked to keep private.
 

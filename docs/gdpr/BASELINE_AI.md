@@ -16,7 +16,7 @@ The ratchet lists are `KNOWN_LEAKS` (472 entries) and `KNOWN_LOSSES` (2 entries)
 | parse-receipt booking | hidden characters removed | The booking text goes unchanged |
 | trip-ai generate | `outgoing()` on trip, stop, place and plan names | Phones, e-mails and links blanked; names and addresses typed in a plan name go |
 
-**Added since (V2, all off, not deployed):** the inbox's general reading may carry a second document, the person's menu of lists: for each open list a code, a kind, its name and up to 6 general words, never an id or an item. Only with an agreement to version 2 of the `lists` notice. Purpose `inbox.understand_menu`, content class `list_menu`. Details: `docs/clearlist-v2/SECURITY_PRIVACY.md`, "The lists the AI may see".
+**Added since (V2, all off, not deployed):** the inbox's general reading may carry a second document, the person's menu of lists: for each open list a code, a kind, its name and up to 6 general words, never an id or an item. Only with an agreement to version 2 of the `lists` notice. purpose `inbox.understand_menu`, content class `own_lists`. Details: `docs/clearlist-v2/SECURITY_PRIVACY.md`, "The lists the AI may see".
 
 Clean on every request (asserted by the test "every request"): headers hold only `x-api-key`, `anthropic-version`, `anthropic-beta`, `content-type`; no `metadata` or `user` field; the system prompt is always a fixed constant and holds no canary; the batch `custom_id` is a random UUID; no persona user id, device id or the harness user id appears anywhere. Trip members, notes, place addresses, run and trip ids and the actor id never reach the trip-ai request.
 

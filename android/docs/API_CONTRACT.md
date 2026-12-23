@@ -3940,10 +3940,10 @@ An older server answers without `agreed`, `menu` and `private` and with `consent
 | `id` | the list |
 | `name` | at most 120 UTF-16 units |
 | `kind` | `grocery`, `todo`, `packing`, `gift` or `general` |
-| `words` | 0 to 6, each 1 to 40 characters (code points). The general words for what the list is for: read, corrected or learned. Never an item's name |
+| `words` | 0 to 6, each 1 to 40 characters (code points); the first 24 of each are used. The general words for what the list is for: read, corrected or learned. Never an item's name |
 | `shared` | whether anybody else can reach the list |
 
-Send **the whole menu every time**, the list most likely to be wanted first; it replaces the one the server has. `lists: []` clears it. Leave out: private lists, lists kept only on the phone, "Kept for later", archived lists, templates, groups and a trip's stops. Send it after agreeing, after the lists, their names, words, sharing or locks change (wait a few seconds, so that several changes are one call), and once every 30 days: **a menu not sent for 90 days is deleted.** Two phones: the last one to send wins.
+Send **the whole menu every time**, the list most likely to be wanted first; it replaces the one the server has. **60 is the one limit**: every list kept goes with a reading, none is dropped for length. Somebody with more sends the 60 last saved to or changed. `lists: []` clears it. Leave out: private lists, lists kept only on the phone, "Kept for later", archived lists, templates, groups and a trip's stops. Send it after agreeing, after the lists, their names, words, sharing or locks change (wait a few seconds, so that several changes are one call), and once every 30 days: **a menu not sent for 90 days is deleted.** Two phones: the last one to send wins.
 
 ```json
 { "v": 1, "kept": 12, "left_out": [{ "id": "<uuid>", "why": "sensitive" }] }
@@ -3953,7 +3953,7 @@ Send **the whole menu every time**, the list most likely to be wanted first; it 
 |---|---|
 | `private` | locked by the person |
 | `shared` | others can reach it, by the phone's word or the server's own records, and the person hasn't opened it |
-| `sensitive` | its name or words are of a health, identity, bank or legal matter, and the person hasn't opened it |
+| `sensitive` | its name or words, read together, say it is of a health, identity, money or legal matter, and the person hasn't opened it. Stricter than the check of a capture: one sign is enough (`supabase/tests/list-matter-vectors.json` has the cases a phone's own check has to agree with). It is a check of words and misses some: never say it finds every one |
 | `not_found` | the server has no such live list for this person: never backed up, not theirs, deleted or archived |
 | `empty` | the name says nothing |
 
