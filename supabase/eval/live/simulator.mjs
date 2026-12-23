@@ -50,14 +50,14 @@ export function director({ cases, person, world, record, place = async () => {} 
   const imports = () => world.query("SELECT id, status FROM public.inbox_imports WHERE owner_id = $1 ORDER BY created_at", [person.id]);
   const actions = async () => row ? await world.query("SELECT id, kind, state FROM public.inbox_actions WHERE import_id = $1 ORDER BY created_at, id", [row.id]) : [];
   /** What the person's lists hold, so a step's own rows can be told from what was there. */
-  const held = async () => new Map((await world.query("SELECT l.id, count(i.id)::int AS n FROM public.grocery_lists l LEFT JOIN public.list_items i ON i.list_id = l.id WHERE l.user_id = $1 GROUP BY l.id", [person.id])).map((r) => [r.id, r.n]));
+  const held = async () => new Map((await world.query("SELECT l.id, count(i.id)::int AS n FROM public.grocery_lists l LEFT JOIN public.list_items i ON i.list_id = l.id AND i.deleted_at IS NULL WHERE l.user_id = $1 GROUP BY l.id", [person.id])).map((r) => [r.id, r.n]));
   const grew = (a, b) => Object.fromEntries([...b].filter(([id, n]) => n !== (a.get(id) ?? 0) || !a.has(id)).map(([id, n]) => [known.get(id) ?? "a new list", n - (a.get(id) ?? 0)]));
   let start = new Map();
   async function look(step) {
     const now = await actions();
-    if (step === "filed") {
-      // The app saves on the phone first and sends it on: wait a little for it to arrive.
-      for (let i = 0; i < 20 && !Object.keys(grew(start, await held())).length; i++) await new Promise((ok) => setTimeout(ok, 500));
+    if (step === "filed" || step === "undone") {
+      // The app saves (or removes) on the phone first and sends it on: wait a little for it to arrive.
+      for (let i = 0; i < 20 && !Object.keys(grew(start, await held())).length === (step === "filed"); i++) await new Promise((ok) => setTimeout(ok, 500));
     }
     const state = row ? await world.call(person.id, "inbox_state_v2", { p_limit: 100, p_contract: 2 }) : null;
     const acted = (state?.actions ?? []).filter((a) => a.import_id === row.id), chosen = acted.map((a) => a.destination).find((d) => d?.id || d?.calendar);
@@ -88,7 +88,8 @@ export function director({ cases, person, world, record, place = async () => {} 
       row = (await imports()).find((r) => !before.has(r.id)) ?? null;
       if (!row || WAITING.includes(row.status)) return reply({ state: "wait" });
       const want = cases[at].expected.list?.ids[0];
-      return reply({ state: "review", row: row.id, actions: (await actions()).filter((a) => a.state === "proposed").map((a) => a.id), ...(want ? { place: person.listIds.get(want) } : {}) });
+      return reply({ state: "review", row: row.id, actions: (await actions()).filter((a) => a.state === "proposed").map((a) => a.id),
+        ...(want ? { place: person.listIds.get(want), placeName: person.lists?.find((l) => l.key === want)?.name } : {}) });
     }
     if (url.pathname === "/bench/note") { await look(url.searchParams.get("step") ?? "?"); return reply({ state: "ok" }); }
     return null;

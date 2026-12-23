@@ -13,6 +13,8 @@ final class InboxLiveUITests: XCTestCase {
         let actions: [String]?
         /// The list to choose when the app suggests none, or another.
         let place: String?
+        /// Its name, for a row the app doesn't identify by its list.
+        let placeName: String?
     }
 
     private var server = ""
@@ -31,9 +33,9 @@ final class InboxLiveUITests: XCTestCase {
                                "-ClearlistStyle", "native", "-clearlist.v2.shell", "YES", "-clearlist.v2.startScreen", "home"]
         app.launch()
         let inbox = element(app, "inbox-button")
-        XCTAssertTrue(inbox.waitForExistence(timeout: 60))
-        inbox.tap()
-        XCTAssertTrue(element(app, "inbox-add").waitForExistence(timeout: 30))
+        turnOnSmartInbox(app)
+        XCTAssertTrue(inbox.waitForExistence(timeout: 30))
+        XCTAssertTrue(openInbox(app))
 
         var number = 0
         while true {
@@ -45,7 +47,7 @@ final class InboxLiveUITests: XCTestCase {
                 keep(app, "\(name)-not-added")
                 _ = try await ask("note?step=not-added")
                 app.launch()
-                if inbox.waitForExistence(timeout: 60) { inbox.tap() }
+                _ = openInbox(app)
                 continue
             }
             keep(app, "\(name)-1-added")
@@ -63,7 +65,7 @@ final class InboxLiveUITests: XCTestCase {
             let shown = refresh(app, until: element(app, "inbox-row-\(row)"))
             keep(app, "\(name)-2-review")
             _ = try await ask("note?step=\(shown ? "shown" : "not-shown")")
-            guard shown, let action = fileAway(read, app) else {
+            guard shown, let action = fileAway(read, number, app) else {
                 keep(app, "\(name)-3-nothing-to-file")
                 _ = try await ask("note?step=asked")
                 continue
@@ -102,6 +104,21 @@ final class InboxLiveUITests: XCTestCase {
         add(shot)
     }
 
+    /// The made-up person turned the Smart Inbox on, and agreed to its notice, on another phone. This one, freshly
+    /// installed, follows when they open Settings › Smart Inbox, as theirs would.
+    @MainActor
+    private func turnOnSmartInbox(_ app: XCUIApplication) {
+        let settings = element(app, "home-settings")
+        XCTAssertTrue(settings.waitForExistence(timeout: 60))
+        settings.tap()
+        let filing = app.switches["inbox-smart-filing"].firstMatch
+        app.reveal(filing)
+        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: filing)
+        XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 30), .completed, "Settings shows the server's Smart Filing")
+        keep(app, "00-settings")
+        app.buttons["Done"].firstMatch.tap()
+    }
+
     /// Add › Files › On My iPhone › the file. By name, because the photo picker's pictures have none a test can read.
     @MainActor
     private func addFile(_ name: String, _ app: XCUIApplication) -> Bool {
@@ -129,43 +146,101 @@ final class InboxLiveUITests: XCTestCase {
         return status.waitForExistence(timeout: 60)
     }
 
-    /// Pulls the sheet down until `target` is there.
+    /// The inbox, its sheet pulled up to full height: at half height the rows are below its foot.
+    @MainActor
+    private func openInbox(_ app: XCUIApplication) -> Bool {
+        let inbox = element(app, "inbox-button")
+        guard inbox.waitForExistence(timeout: 60) else { return false }
+        inbox.tapWhenStill()
+        guard element(app, "inbox-add").waitForExistence(timeout: 30) else { return false }
+        let bar = app.navigationBars["Inbox"].firstMatch
+        if bar.waitForExistence(timeout: 5) {
+            bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
+        }
+        return true
+    }
+
+    /// Looks for the capture's row, and closes and reopens the inbox until it is there: opening it reads it again (the
+    /// bench has no live updates). A pull to refresh isn't used: over an empty inbox it closes the sheet.
     @MainActor
     private func refresh(_ app: XCUIApplication, until target: XCUIElement) -> Bool {
-        for _ in 0..<6 {
+        for _ in 0..<5 {
             if target.waitForExistence(timeout: 4) { return true }
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
+            for _ in 0..<3 where !target.exists { app.swipeUp() }
+            if target.exists { return true }
+            let done = element(app, "inbox-done")
+            if done.exists { done.tapWhenStill() }
+            guard openInbox(app) else { return false }
         }
         return target.exists
     }
 
-    /// Files the capture's first proposal as a person who knows where it belongs would: the suggestion when there is one (the
-    /// script checks where it went), the expected list when the app asks. The action it filed, or nil.
+    /// Files the capture's first proposal as a person who knows where it belongs would: the app's suggestion when it marks
+    /// one (the script checks where it went), the expected list when the app asks. The action it filed, or nil.
     @MainActor
-    private func fileAway(_ read: Step, _ app: XCUIApplication) -> String? {
+    private func fileAway(_ read: Step, _ number: Int, _ app: XCUIApplication) -> String? {
         for action in read.actions ?? [] {
-            let save = element(app, "inbox-save-to-\(action)"), change = element(app, "inbox-change-\(action)"), confirm = element(app, "inbox-confirm-\(action)")
-            if save.exists {
-                app.reveal(save)
-                save.tap()
+            let save = element(app, "inbox-save-to-\(action)"), change = element(app, "inbox-change-\(action)")
+            let confirm = element(app, "inbox-confirm-\(action)"), accept = element(app, "inbox-accept-\(action)")
+            let name = element(app, "inbox-item-name-\(action)"), keepIt = element(app, "inbox-keep-\(action)")
+            if name.exists || keepIt.exists {
+                guard saveThing(action, read, number, app) else { continue }
+            } else if save.exists {
+                press(save, app)
             } else if change.exists, let place = read.place {
-                app.reveal(change)
-                change.tap()
+                press(change, app)
                 let row = element(app, "inbox-picker-place-\(place)")
                 guard element(app, "inbox-picker-save").waitForExistence(timeout: 20) else { return nil }
                 for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
                 guard row.exists, row.isHittable else { element(app, "inbox-picker-cancel").tap(); return nil }
-                row.tap()
-                element(app, "inbox-picker-save").tap()
-            } else if confirm.exists {
-                app.reveal(confirm)
-                confirm.tap()
+                row.tapWhenStill()
+                element(app, "inbox-picker-save").tapWhenStill()
+            } else if confirm.exists, confirm.isEnabled {
+                press(confirm, app)
+            } else if accept.exists, accept.isEnabled {
+                press(accept, app)
             } else { continue }
             finishCalendar(app)
             return action
         }
         return nil
+    }
+
+    /// The card for a thing of any kind: name it if ClearList couldn't, then one tap on a place, or Keep for Later.
+    @MainActor
+    private func saveThing(_ action: String, _ read: Step, _ number: Int, _ app: XCUIApplication) -> Bool {
+        let name = element(app, "inbox-item-name-\(action)")
+        // An empty field reads as its placeholder.
+        if name.exists, ["", "Name"].contains(name.value as? String ?? "") {
+            app.reveal(name)
+            name.tapWhenStill()
+            name.typeText("Thing to keep \(number)")
+        }
+        let first = element(app, "inbox-save-to-\(action)")
+        if element(app, "inbox-suggestion-\(action)").exists {
+            press(first, app)
+            return true
+        }
+        if let place = read.place {
+            let row = element(app, "inbox-place-\(action)-\(place)")
+            // The first place offered has no list in its identifier.
+            let firstIsIt = read.placeName.map { first.exists && first.label.contains($0) } ?? false
+            if firstIsIt { press(first, app); return true }
+            let all = element(app, "inbox-change-\(action)")
+            if !row.exists, all.exists { press(all, app) }
+            if row.waitForExistence(timeout: 3) { press(row, app); return true }
+        }
+        let keep = element(app, "inbox-keep-\(action)")
+        guard keep.exists || first.exists else { return false }
+        press(first.exists ? first : keep, app)
+        return true
+    }
+
+    @MainActor
+    private func press(_ target: XCUIElement, _ app: XCUIApplication) {
+        app.reveal(target)
+        target.tapWhenStill()
     }
 
     /// A choice that includes the phone's calendar opens the system's own editor: the event is added, as the person asked.
