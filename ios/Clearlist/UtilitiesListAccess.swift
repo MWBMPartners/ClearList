@@ -52,6 +52,10 @@ nonisolated struct AIListState: Codable, Equatable, Sendable {
     var saved: [String: String] = [:]
     /// The person's taps the server hasn't taken yet.
     var pending: [String: String] = [:]
+    /// The person has agreed and hasn't yet closed Private Lists with Done: no menu is sent and no list is read.
+    var needsReview: Bool?
+    /// The notice they agreed to said item names are sent. It didn't where the phone's own model describes lists.
+    var toldItems: Bool?
     /// The menu the server holds, as it was sent. Nil: none.
     var sent: String?
     /// The day it was sent: the server drops one not sent for 90 days.
