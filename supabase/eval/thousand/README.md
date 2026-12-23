@@ -13,6 +13,7 @@ One scenario is one made-up person, what they have filed so far, one picture the
 | `Filing.swift`, `score.mjs` | Earlier filings through the apps' learning code and storage, then where the capture would go; the tables |
 | `AppFiling.swift`, `real.mjs` | The same, but as the app would really file it: a booking, a link or shopping by the app's booking code, a receipt nowhere |
 | `curve.mjs`, `Curve.swift` | The learning curve: the right list first after 0, 1, 2, 3 and 5 filings, from readings already paid for |
+| `combined.mjs` | The reading's own choice of a list put through the phone's rules with what the person taught it (MENU.md) |
 | `topics2.mjs`, `second.mjs`, `../images/pages.mjs` | The second set: its own topics, people, wording and page layouts |
 
 The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right. `scenarios.jsonl` has the SHA-256 `c8ba76605c77f27791087f451f33b7509fd5f795930e90228e51cc013bcbcceb`.

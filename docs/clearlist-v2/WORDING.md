@@ -884,6 +884,8 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 - [ ] "It belongs with something you saved here." [UtilitiesInboxDestination.swift:266]
 - [ ] "It fits what ClearList learned this list is for." [UtilitiesInboxDestination.swift:268]
 - [ ] "It fits what this list is for." [UtilitiesInboxDestination.swift:268]
+- [ ] "The reading says it fits this list." / "The reading says it may fit this list." [UtilitiesInboxDestination.swift:269]
+- [ ] "It may fit: this list is about something like it." [UtilitiesInboxDestination.swift:270]
 - [ ] "An earlier part of this booking is on this trip." [UtilitiesInboxDestination.swift:269]
 - [ ] "Suggested from the item." [UtilitiesInboxDestination.swift:270]
 
