@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
+import { baseDb, patch, pendingPatches, catalogByName as catalog } from "./schema-fixture.mjs";
 import { BILLS } from "./bills-fixture.mjs";
 
 // The schema just before this file: later files (20261107160100) replace its functions.
@@ -14,31 +14,6 @@ const TABLES = ["bills", "bill_lines", "bill_participants", "bill_claims", "bill
 const FUNCTIONS = ["clearlist_bill_list_role(uuid,uuid)", "clearlist_bill_manager(uuid,uuid)", "clearlist_bill_role(uuid)", "clearlist_manages_bill(uuid)",
   "clearlist_edits_bill(uuid)", "clearlist_can_join_bill(uuid)", "clearlist_can_claim(uuid)", "clearlist_prepare_bill_notification(uuid,uuid,uuid)",
   "clearlist_release_bills(uuid)", ...TABLES.map(t => `${t}_guard()`)];
-
-// Every public relation, function, index, constraint, policy (with its
-// expressions), trigger, publication member, and every privilege anon,
-// authenticated and service_role hold on them.
-async function catalog(db) {
-  return new Set((await db.query(`
-    SELECT 'rel:' || c.relkind::text || ':' || c.relname AS k FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-    UNION ALL SELECT 'fn:' || p.oid::regprocedure::text || ':' || p.prosecdef::text || ':' || COALESCE(array_to_string(p.proconfig, ','), '')
-      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'
-    UNION ALL SELECT 'idx:' || tablename || ':' || indexname || ':' || indexdef FROM pg_indexes WHERE schemaname = 'public'
-    UNION ALL SELECT 'con:' || conrelid::regclass::text || ':' || conname || ':' || pg_get_constraintdef(oid) FROM pg_constraint
-      WHERE connamespace = 'public'::regnamespace AND conrelid <> 0
-    UNION ALL SELECT 'pol:' || tablename || ':' || policyname || ':' || permissive || ':' || roles::text || ':' || cmd || ':' || COALESCE(qual, '') || ':' || COALESCE(with_check, '')
-      FROM pg_policies WHERE schemaname IN ('public', 'storage')
-    UNION ALL SELECT 'trg:' || tgrelid::regclass::text || ':' || tgname || ':' || pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal
-    UNION ALL SELECT 'pub:' || pubname || ':' || tablename FROM pg_publication_tables
-    UNION ALL SELECT 'grant:' || c.relname || ':' || r.role || ':' || p.priv FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      CROSS JOIN (VALUES ('anon'), ('authenticated'), ('service_role')) r(role)
-      CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) p(priv)
-      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm') AND has_table_privilege(r.role, c.oid, p.priv)
-    UNION ALL SELECT 'exec:' || p.oid::regprocedure::text || ':' || r.role FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-      CROSS JOIN (VALUES ('anon'), ('authenticated'), ('service_role')) r(role)
-      WHERE n.nspname = 'public' AND has_function_privilege(r.role, p.oid, 'EXECUTE')`)).rows.map(r => r.k));
-}
 
 test("the file adds only its five tables, their functions, triggers, policies and grants, and widens the notification kinds", async () => {
   const { db } = await baseDb({ skip: BEFORE_BILLS });

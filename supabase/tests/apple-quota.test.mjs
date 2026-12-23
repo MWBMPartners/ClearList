@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { alice, bob, carol, id, pending, sharedList } from "./scan-fixture.mjs";
-import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
+import { baseDb, patch, pendingPatches, bodies, catalogByColumn as catalog } from "./schema-fixture.mjs";
 
 // The Apple services' store (20261107140000, with 20261107140100's budget and
 // cache changes) against the recovered live schema and every pending migration:
@@ -511,27 +511,6 @@ test("deleting a user removes their usage rows", async () => {
     assert.deepEqual(Object.keys(await f.get(["weather:v1:forecast:41.39,2.17:Europe/Madrid"])), ["weather:v1:forecast:41.39,2.17:Europe/Madrid"]);
   } finally { await f.db.close(); }
 });
-
-/** Columns, checks, functions (with their security and grants), triggers, policies, table grants, indexes and publications. */
-async function catalog(db) {
-  return new Set((await db.query(`
-    SELECT 'col:' || table_name || ':' || column_name || ':' || data_type AS k FROM information_schema.columns WHERE table_schema = 'public'
-    UNION ALL SELECT 'con:' || conrelid::regclass::text || ':' || conname || ':' || pg_get_constraintdef(oid) FROM pg_constraint
-      WHERE connamespace = 'public'::regnamespace AND conrelid <> 0
-    UNION ALL SELECT 'fn:' || p.oid::regprocedure::text || ':' || p.prosecdef || ':' || COALESCE(p.proconfig::text, '') || ':' || COALESCE(p.proacl::text, '')
-      FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
-    UNION ALL SELECT 'trg:' || tgrelid::regclass::text || ':' || pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal
-    UNION ALL SELECT 'pol:' || tablename || ':' || policyname || ':' || permissive || ':' || roles::text || ':' || cmd || ':'
-      || COALESCE(qual, '') || ':' || COALESCE(with_check, '') FROM pg_policies WHERE schemaname = 'public'
-    UNION ALL SELECT 'grant:' || table_name || ':' || grantee || ':' || privilege_type FROM information_schema.role_table_grants
-      WHERE table_schema = 'public'
-    UNION ALL SELECT 'idx:' || tablename || ':' || indexdef FROM pg_indexes WHERE schemaname = 'public'
-    UNION ALL SELECT 'rls:' || relname || ':' || relrowsecurity || ':' || relforcerowsecurity FROM pg_class
-      WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
-    UNION ALL SELECT 'pub:' || pubname || ':' || tablename FROM pg_publication_tables`)).rows.map(r => r.k));
-}
-const bodies = async db => Object.fromEntries((await db.query(
-  "SELECT p.oid::regprocedure::text AS fn, md5(p.prosrc) AS h FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace")).rows.map(r => [r.fn, r.h]));
 
 test("the budget migration adds the budget table and two date CHECKs, replaces the reservation, and changes only the cache and event bodies", async () => {
   // The schema as it stood just before this file, then this file alone.

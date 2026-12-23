@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
+import { baseDb, patch, pendingPatches, catalogByName as catalog } from "./schema-fixture.mjs";
 
 // What 20261107190000_plan_votes adds to the schema, and nothing else: one
 // table with its constraints, indexes, two policies and grants, one RPC, two
@@ -10,31 +10,6 @@ import { baseDb, patch, pendingPatches } from "./schema-fixture.mjs";
 const VOTES = "20261107190000";
 // The schema just before this file (as bills-schema.test.mjs), then this file.
 const BEFORE_VOTES = pendingPatches.filter(p => p.version >= VOTES).map(p => p.version);
-
-// Every public relation, function, index, constraint, policy (with its
-// expressions), trigger, publication member, and every privilege anon,
-// authenticated and service_role hold on them (as bills-schema.test.mjs).
-async function catalog(db) {
-  return new Set((await db.query(`
-    SELECT 'rel:' || c.relkind::text || ':' || c.relname AS k FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-    UNION ALL SELECT 'fn:' || p.oid::regprocedure::text || ':' || p.prosecdef::text || ':' || COALESCE(array_to_string(p.proconfig, ','), '')
-      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'
-    UNION ALL SELECT 'idx:' || tablename || ':' || indexname || ':' || indexdef FROM pg_indexes WHERE schemaname = 'public'
-    UNION ALL SELECT 'con:' || conrelid::regclass::text || ':' || conname || ':' || pg_get_constraintdef(oid) FROM pg_constraint
-      WHERE connamespace = 'public'::regnamespace AND conrelid <> 0
-    UNION ALL SELECT 'pol:' || tablename || ':' || policyname || ':' || permissive || ':' || roles::text || ':' || cmd || ':' || COALESCE(qual, '') || ':' || COALESCE(with_check, '')
-      FROM pg_policies WHERE schemaname IN ('public', 'storage')
-    UNION ALL SELECT 'trg:' || tgrelid::regclass::text || ':' || tgname || ':' || pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal
-    UNION ALL SELECT 'pub:' || pubname || ':' || tablename FROM pg_publication_tables
-    UNION ALL SELECT 'grant:' || c.relname || ':' || r.role || ':' || p.priv FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      CROSS JOIN (VALUES ('anon'), ('authenticated'), ('service_role')) r(role)
-      CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) p(priv)
-      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm') AND has_table_privilege(r.role, c.oid, p.priv)
-    UNION ALL SELECT 'exec:' || p.oid::regprocedure::text || ':' || r.role FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-      CROSS JOIN (VALUES ('anon'), ('authenticated'), ('service_role')) r(role)
-      WHERE n.nspname = 'public' AND has_function_privilege(r.role, p.oid, 'EXECUTE')`)).rows.map(r => r.k));
-}
 
 test("the file adds only its table, RPC, triggers, policies and grants", async () => {
   const { db } = await baseDb({ skip: BEFORE_VOTES });
