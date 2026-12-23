@@ -2,6 +2,19 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 11:04: will V1 keep working? V1's own server tests run against V2's server
+
+- **Asked by the owner.** The 19 V2 migrations edit no older one; the 8 functions they replace keep their arguments and answers. The tests that play a released app
+  (`inbox-v1-wire`, `groups-old-app`, `v2-rollback`, the contracts): 100% (213).
+- **V1's versions (from `main`) of the 30 test files V2 edited, against V2's functions and schema: 94%** (571 of 606). All 35 failures read:
+  14 name Sonnet or its fallback (V1 has used Haiku since 22 December); 11 leave an old migration out to compare before and after, which
+  V2's later files need; 7 count or list things V2 adds; 3 are changes made on purpose: a waiting import can be dismissed (live since
+  22 December), a refused provider key no longer fails a capture (it waits), and a due invoice is offered as a line for a list, for review, where V1 got nothing.
+  V2's versions of the 23 files with a failure: 100% (511) on `b22bef331`.
+- **Not shown yet:** a real V1 app against V2's server, and the migrations on the live database. Added to [OWNER_CHECKLIST.md](OWNER_CHECKLIST.md), section 4.
+- The owner also decided: learned habits are to stay with the account (first update after V2), and the second pass of the screen tests stays. `v2/integrate` is on GitHub as `clearlist-v2` since 10:47.
+- An independent security review of everything since `1347e3c0e` is running (`v2/security-3`, `~/ClearList-uni-rules`).
+
 ## 23 December 2026, 10:40: the iPhone calendar merged; every iPhone screen test started; notices tied to their booking 41 → 55% on unseen ones, and why not more
 
 - **Merged:** `v2/calendar-ios` with my fixes (one event in two calendars is one clash and none with itself; the same letters count as on Android; 20

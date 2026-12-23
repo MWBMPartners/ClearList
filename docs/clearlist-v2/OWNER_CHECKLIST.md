@@ -40,6 +40,7 @@ Still open. If you don't answer one, the last column is what happens.
 
 ## 4. Put the server parts live
 Each of these needs your yes first. Do them at a quiet time, after checking that the day's backup finished.
+- [ ] First, V1's app from the store tried against a test copy of the new server. V1's own server tests pass against it (every difference explained in PROGRESS, 23 December 11:04), but the real app hasn't been run with it.
 - [ ] The database changes, in the order in `supabase/ROLLOUT.md`. They only add; V1 keeps working.
 - [ ] The server functions.
 - [ ] Check that the temporary AI test function is gone.
