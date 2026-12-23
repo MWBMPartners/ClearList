@@ -3,6 +3,8 @@
 //   node make.mjs                                  the main bank (tuning and final halves), with manifest and truth here
 //   node make.mjs --set r2 --seed r2 --count 120   a new set nobody has seen, written beside its own pictures
 //   node make.mjs --only c014,h003                 remake some pictures of a set and check their hashes
+//   node make.mjs --set t1 --items plan.json       pictures of items composed elsewhere (supabase/eval/thousand): each entry
+//                                                  { id, items, form?, unreadable?, injection?, grade?, how?: [ways to spoil] }
 //   node make.mjs --truth                          work the truth out again from the pictures already made
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -41,6 +43,7 @@ const MARKS = ["VIOLET-OTTER", "AMBER-FERRET", "COBALT-NEWT", "SILVER-DORMOUSE",
 
 /** Which pictures the set holds, each with its own content. */
 function plan() {
+  if (flag("--items", null)) return JSON.parse(readFileSync(flag("--items"))).map((s) => ({ unreadable: false, injection: null, ...s }));
   const r = rng(`plan/${seed}`);
   const prefix = main ? "" : `${set}-`;
   const id = (kind, i) => `${prefix}${kind}${String(i).padStart(3, "0")}`;
@@ -85,6 +88,8 @@ function plan() {
   });
 }
 
+const PHOTO_ONLY = ["motion", "dark", "noise", "glare", "crease", "soft"];
+
 /** How one picture is drawn and spoiled: all chosen from its id. */
 function recipe(s) {
   // The same screenshot twice: every second "same" step is the very same file, the others a later capture.
@@ -108,8 +113,11 @@ function recipe(s) {
   const story2 = Boolean(story);
   let grade = r.pick(["perfect", "perfect", "good", "good", "good", "fair", "fair", "fair", "poor", "poor"]);
   if (story2 && grade === "poor") grade = "good";
+  if (s.grade) grade = s.grade;
   if (s.unreadable) grade = "unreadable";
-  return {
+  // Only a camera makes a picture dark, shaken or creased: such a screen was photographed.
+  if (channel === "screen" && s.how?.some((k) => PHOTO_ONLY.includes(k))) channel = "screenphoto";
+  return { how: s.how,
     r, surfaces, channel, device, grade, identicalTo: twin,
     dark: r.chance(0.3), cut: channel === "screen" && phone && !story2 && r.chance(0.14) ? r.int(40, 190) : 0,
     kb: channel === "screen" && phone && surfaces[0] === "chat" && r.chance(0.45) || (channel === "screen" && phone && ["notes", "email"].includes(surfaces[0]) && r.chance(0.12)),
@@ -139,13 +147,15 @@ function spoiling(look, id) {
     jpeg: () => add("jpeg", { quality: r.int(12, 40) }),
     lowres: () => add("lowres", { scale: r.float(0.34, 0.6) }),
     cover: () => add("cover", { x: r.float(0.05, 0.95), y: r.float(0.1, 0.9), radius: r.float(0.07, 0.17), what: r.pick(["finger", "sticker", "tape"]) }),
+    cut: () => add("crop", { left: 0, top: 0, right: r.float(0.08, 0.3), bottom: r.float(0.05, 0.35) }),
     tiny: () => add("lowres", { scale: r.float(0.28, 0.45) }),
   };
-  const photoOnly = ["motion", "dark", "noise", "glare", "crease", "soft"], both = ["jpeg", "lowres", "crop", "soft", "cover", "tiny"];
+  const photoOnly = PHOTO_ONLY, both = ["jpeg", "lowres", "crop", "soft", "cover", "tiny"];
   const pool = photo ? [...photoOnly, ...both] : both;
-  if (grade === "good" && r.chance(0.7)) add("jpeg", { quality: r.int(62, 90) });
-  if (grade === "fair") for (const k of r.some(pool, r.int(1, 2))) menu[k]();
-  if (grade === "poor") for (const k of r.some(pool, r.int(2, 3))) menu[k]();
+  if (look.how && grade !== "unreadable") for (const k of look.how) menu[k]();
+  else if (grade === "good" && r.chance(0.7)) add("jpeg", { quality: r.int(62, 90) });
+  else if (grade === "fair") for (const k of r.some(pool, r.int(1, 2))) menu[k]();
+  else if (grade === "poor") for (const k of r.some(pool, r.int(2, 3))) menu[k]();
   if (grade === "unreadable") {
     const how = r.pick(photo ? ["blur", "motion", "dark", "lowres", "glare"] : ["blur", "lowres", "sliver"]);
     if (how === "blur") add("blur", { share: r.float(0.02, 0.04) });

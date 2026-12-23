@@ -1,0 +1,34 @@
+# A thousand made-up scenarios
+
+One scenario is one made-up person, what they have filed so far, one picture they keep, and the right answer. They test the whole Smart Inbox: the server's own code, the app's own filing rules and the app's own learning. What came of them is in `docs/clearlist-v2/THOUSAND_SCENARIOS.md`.
+
+| File | What it does |
+| --- | --- |
+| `topics.mjs`, `tongues.mjs` | What the scenarios are about: 48 topics in English, eight in each of eleven other languages. `check.mjs` looks for the ones called rare in every other test set and in the apps. |
+| `forms.mjs` | How a thing turns up (a poster, a bill, a chat…), and the truth of what it says |
+| `make.mjs` | The people, their lists, their habits and the right answers. The same seed gives the same thousand. |
+| `build.mjs` | Pictures, the app's own reader's text, and folders `live/run.mjs` takes |
+| `standin.mjs`, `rates.mjs` | The stand-in for Haiku in the free arm, and how its mistakes were measured |
+| `marking.mjs` | Answers found unfair after the freeze, put right for every scenario they touch when it is marked |
+| `Filing.swift`, `score.mjs` | Earlier filings through the apps' learning code and storage, then where the capture would go; the tables |
+| `AppFiling.swift`, `real.mjs` | The same, but as the app would really file it: a booking, a link or shopping by the app's booking code, a receipt nowhere |
+
+The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right. `scenarios.jsonl` has the SHA-256 `c8ba76605c77f27791087f451f33b7509fd5f795930e90228e51cc013bcbcceb`.
+
+```sh
+T=~/Library/Caches/ClearList-v2-builds/thousand           # nothing made here goes into git
+node supabase/eval/thousand/make.mjs --to $T
+node supabase/eval/thousand/build.mjs --from $T --batch 0   # 60 scenarios; batches 1 and 2 hold the rest, half each
+node supabase/eval/thousand/build.mjs --from $T --again 100 # a fair hundred of them, to be read again
+node supabase/eval/live/run.mjs --images $T/b0-in --out $T/mock-b0                 # free
+node supabase/eval/live/run.mjs --images $T/b0-in --out $T/real-b0 --way relay     # real Haiku: costs money
+node supabase/eval/thousand/score.mjs --from $T --runs $T/real-b0 --against $T/mock-b0
+```
+
+`--misses first` (or `asked`, `nowhere`, `dates`, `change`, `held`, `obeyed`, `filed`, `wrong`, `invented`) shows each one that went wrong instead of the tables. `--marking first` marks with the answers as first written, and `--same <run>,<run>` says how often readings of the same pictures agree. The live bench's own `report.mjs` knows nothing of what a person filed before, so its list figures don't count here.
+
+**Frozen marking.** `marking.mjs` and `score.mjs` are frozen at commit `5c1da1764`, before real Haiku had read any of batches 1 and 2. The marking rules were found by looking at batch 0's answers, so headline figures come from batches 1 and 2 only, and batch 0 is shown apart with its first and final marking. A rule found unfair later doesn't change a headline: the report says beside it what the figure would be.
+
+**Where it would really go.** `score.mjs` asks the plain item's rules about everything. `real.mjs --from $T --runs $T/real-b1,$T/real-b2` shows that figure beside plain items alone and what the app would do. The app's `InboxChoiceModel.make` can't be built outside the app (its lists are SwiftData models, which bring the whole app with them), so its few steps are repeated in `AppFiling.swift`; the booking shapes, the suggestions and the learning under them are the app's own files. It takes earlier things of the same kind to have come as bookings too when this one does, and also shows the figure if none had. Written before any real answer of batches 1 and 2 was opened.
+
+Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.
