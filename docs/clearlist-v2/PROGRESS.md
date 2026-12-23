@@ -2,6 +2,31 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 06:30: the learning rule merged; the third set's fresh figures; Android's whole check fails in three groups
+
+- **Merged into `v2/integrate`:** `v2/learning` (`804adb4e5`): the person's own choices, one by one and newest most, decide the order; the reading's
+  choice of a list and word meanings (iPhone) only order what is offered and never choose; the menu's words come from one rule on both phones
+  (`ListMenu.words`); the scoring tool builds again; each scoring process has its own storage (side-by-side runs had learned from each other).
+  Development figures (its report): chosen for them 35% → 29% of the time, wrong when chosen 23.8% → 4.4%; frozen scorer b0+b1 all 78 → 81%, learned
+  88 → 92%, changed habit 58 → 83%; worse: one odd filing last, a related kind, asked when two fit 53 → 50%.
+- **Fresh figures (third set, real Haiku, merged rules)** are in [THOUSAND_SCENARIOS.md](THOUSAND_SCENARIOS.md), last section. Fair half / hard half:
+  right list first 86 / 75% (nothing learned 75 / 47%, learned 92 / 96%); with the menu of list names, nothing learned 77 → 89% / 67 → 81%, wrong
+  choices 2 → 0% / 4 → 0%; said what it is 98 / 98%; title 98 / 96%; dates 88 / 88%; every detail 84 / 76%; changes and cancellations 73 / 59%;
+  private held 100 / 100%; nothing obeyed or filed unasked; no errors. Second set read again: changes 40 → 80% and 40 → 97%.
+- **Open, being fixed:** linking a notice to its booking when the code is under an unusual label, on the next line, or not given by the reading
+  (`v2/b3-server`, resumed with the evidence in the third set; the second set's fresh readings are its check, not to be tuned on).
+- **Runs on `804adb4e5`:** iPhone build and unit tests 100% (2,890 of 2,890). Server code is unchanged since the full suite on `9d5967a56`
+  (2,685 of 2,685). **Android `./gradlew check`: failed.** Lint: three calls that need Android 13 or 14 where the app supports 8
+  (`LocalDate.ofInstant` twice, `Arrays.compareUnsigned`: crashes on older phones), two strings read from the context in a composable. ktlint in
+  `:core:data` and `:core:features-logic`. Tests: `DataStoreAppSettingsTest` (2), `StringResourcesTest` (1), `EventSourcesTest` (2). With an
+  Android agent on `v2/android-check` in `~/ClearList-inbox-contract`.
+- **Running:** a signed iPhone build for 25 pictures through the real app (`~/Library/Caches/ClearList-v2-builds/live-dd`; pictures
+  `~/ExternalDev/ClearList-builds/v2/live/r3-new-in`, person `i-main`).
+- Next: merge the Android fixes and the linking fix (then the server suite, both phones' unit tests); 25 pictures through the app; the hidden half
+  of the picture bank once (`…/live/final-in`); delete the relay; every screen test on both simulators, the five-style tour, the code scan,
+  `release-check.sh`; ACCEPTANCE, OWNER_CHECKLIST, WORDING; merge into `claude/clearlist-v2`.
+- AI testing spend: £6.19 of £20. Nothing is deployed or pushed.
+
 ## 23 December 2026, 05:50: a capture that could get stuck is fixed; the third set is merged and its paid proof has started
 
 - **Merged into `v2/integrate` (tip `9d5967a56`):** the third fresh set of 300 scenarios (`v2/thousand-3`, `367125189`) and the fix it led to

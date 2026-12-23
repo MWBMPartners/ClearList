@@ -28,7 +28,7 @@ final class InboxLiveUITests: XCTestCase {
         server = "http://127.0.0.1:\(port)/bench"
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.liveTestPort", String(port), "-clearlist.liveTestPerson", person, "-clearlist.tipShownCount", "9",
-                               "-ClearlistStyle", "native", "-clearlist.v2.shell", "YES"]
+                               "-ClearlistStyle", "native", "-clearlist.v2.shell", "YES", "-clearlist.v2.startScreen", "home"]
         app.launch()
         let inbox = element(app, "inbox-button")
         XCTAssertTrue(inbox.waitForExistence(timeout: 60))
