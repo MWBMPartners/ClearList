@@ -679,6 +679,77 @@ test("blank: the same spans as an ellipsis, for text no reply restores", () => {
   assert.equal(blank("Prado Museum 10:00"), "Prado Museum 10:00");
 });
 
+// ---------------------------------------------------------------- values a line break splits
+
+test("a value a line break splits is one value: after its hyphen, between its groups, in the middle of a group, under a split label", () => {
+  const cases = [
+    // [text, kind, the value as it is printed]
+    ["Wages go to sort code 30-\n94-57 on Friday", "bank", "30-\n94-57"],
+    ["Wages go to sort code 30-94-\n57", "bank", "30-94-\n57"],
+    ["Wages go to sort code 30\n-94-57", "bank", "30\n-94-57"],
+    ["Wages go to sort code 30 94\n57", "bank", "30 94\n57"],
+    ["Wages go to sort code 3094\r\n  57", "bank", "3094\r\n  57"],
+    ["Please pay account 5577 1204, sort code\n30-94-57 before Friday", "bank", "30-94-57"],
+    ["Please pay account 5577 1204, sort\ncode 30-94-57 before Friday", "bank", "30-94-57"],
+    ["Transfer it to account 5577\n1204 by noon", "bank", "5577\n1204"],
+    ["Transfer it to account number\n55771204 by noon", "bank", "55771204"],
+    ["Transfer it to account 5577-\n1204 by noon", "bank", "5577-\n1204"],
+    ["Refund sent to GB33BUKB2020\n1555555555 today", "iban", "GB33BUKB2020\n1555555555"],
+    ["Refund sent to GB33 BUKB 2020 15\n55 5555 55 today", "iban", "GB33 BUKB 2020 15\n55 5555 55"],
+    ["Card 4111-1111-\n1111-1111 was charged", "card", "4111-1111-\n1111-1111"],
+    ["Card 4111 1111 11\n11 1111 was charged", "card", "4111 1111 11\n11 1111"],
+    ["Booking reference: QV-\n771803 for two", "ref", "QV-\n771803"],
+    ["Booking reference: QV/\n771803 for two", "ref", "QV/\n771803"],
+    ["Hello there\nYour booking reference: QV77\n1803\nSee you soon", "ref", "QV77\n1803"],
+    ["Passport number 5333\n80006 was checked", "id", "5333\n80006"],
+    ["Passport\nnumber 533380006 was checked", "id", "533380006"],
+    ["We checked your passport number 53338\n0006 at the desk\nThank you", "id", "53338\n0006"],
+    ["Driving licence MORGA753\n116SM9IJ was seen", "id", "MORGA753\n116SM9IJ"],
+    ["Passport number:\n533380006 was checked", "id", "533380006"],
+    ["Device 3f2b8c1e-77aa-4d10-\n9b1c-0f5e6a7d8c9b paired", "id", "3f2b8c1e-77aa-4d10-\n9b1c-0f5e6a7d8c9b"],
+    ["Send it to 0x52908400098527886E0F\n7030069857D2E4169EE7", "bank", "0x52908400098527886E0F\n7030069857D2E4169EE7"],
+    ["NHS number 943\n476 5919 on the letter", "id", "943\n476 5919"],
+    ["Social security 219-09-\n9999 on file", "id", "219-09-\n9999"],
+    ["NI number JG 10 37\n59 A on file", "id", "JG 10 37\n59 A"],
+    ["Date of birth 14 March\n1987, Leeds", "dob", "14 March\n1987"],
+    ["Ring me on 07700-\n900461 later", "phone", "07700-\n900461"],
+  ];
+  for (const [text, kind, value] of cases) finds(text, kind, value);
+  for (const [text, , value] of cases) {
+    const { text: sent, map } = tokenise(text);
+    // A card keeps its last four digits, as on one line.
+    if (!/^4111/.test(value)) for (const part of value.split(/\s+/)) if (part.replace(/\W/g, "").length > 2) assert.ok(!sent.includes(part), `${JSON.stringify(part)} left in ${JSON.stringify(sent)}`);
+    if (!/^4111/.test(value)) assert.equal(restore(sent, map), text);
+  }
+});
+
+test("numbers that only stand under each other stay", () => {
+  for (const [text, ...stay] of [
+    ["Eggs 12\nMilk 2\nFlour 1500", "12", "2", "1500"],
+    ["Quantity\n12\n30\n45", "12", "30", "45"],
+    ["Sort code 30-94-57\n12 people came", "12 people"],
+    ["Account 55771204\n20 items left", "20 items"],
+    ["Account 55771344\n20\n35", "20", "35"],
+    ["Booking reference: QV771803\n14 February 2027", "14 February 2027"],
+    ["Booking reference: QV771803\n2 adults\n2027", "2 adults", "2027"],
+    ["Order 4471\n1250\n1300", "1250", "1300"],
+    ["Ticket 12\n10115 Berlin", "10115 Berlin"],
+    ["Bring your passport\n45 minutes before we leave", "45 minutes"],
+    ["Bring your passport\n12345 people came", "12345"],
+    ["Open an account\n2026-12-24 is the last day", "2026-12-24"],
+    ["Order:\n1250g flour", "1250g"],
+    ["Order:\n2 x cola", "2 x cola"],
+    ["Reservation:\n2027 season", "2027"],
+    ["Your passport number 533380006\n2400 people came", "2400"],
+    ["Seats 12-\n14, row 5", "12-", "14"],
+    ["Open 09:00-\n17:30 daily", "09:00", "17:30"],
+    ["Season 2026-\n2027", "2026", "2027"],
+    ["555 120\n250\n118 340", "555 120", "250", "118 340"],
+    ["Total 1,240.00\n36.50\n12.99", "1,240.00", "36.50", "12.99"],
+    ["Sort code 30\n\n94 57 21", "94 57 21"],
+  ]) keeps(text, ...stay);
+});
+
 // ---------------------------------------------------------------- the ReDoS bound
 
 test("codes: a long number or code is read by its shape, whatever its label says, and only when asked for", () => {

@@ -42,7 +42,7 @@ const SENSITIVE_RULES: Record<SensitiveClass, Rule[]> = {
   bank: [
     { re: /\b(?:bank statement|statement period|opening balance|closing balance)\b/u, weight: 2 },
     { re: /\b(?:iban|bic|swift)\s*:?\s*[a-z]{2}\d{2}[a-z0-9 ]{10,30}/u, weight: 2 },
-    { re: /\bsort code\s*:?\s*\d{2}-\d{2}-\d{2}\b/u, weight: 2 },
+    { re: /\bsort code\s*:?\s*\d{2}(?: ?- ?\d{2}){2}\b/u, weight: 2 },
     { re: /\b(?:account number|overdraft|direct debits?|standing orders?)\b/u, weight: 1 },
   ],
   legal: [
