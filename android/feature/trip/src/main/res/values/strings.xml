@@ -282,17 +282,12 @@
     <string name="booking_reading_title">Reading your booking…</string>
     <string name="booking_reading_detail">Finding flights, trains, hotels and events</string>
     <string name="booking_finding_places">Finding places…</string>
-    <string name="booking_reading_announcement">Reading your booking</string>
     <string name="booking_error_title">Couldn\'t Read the Booking</string>
     <string name="booking_refunded">This didn\'t use one of your free AI scans.</string>
     <string name="booking_ok">OK</string>
     <string name="booking_cancel">Cancel</string>
     <string name="booking_photo_unreadable">Couldn\'t read that photo.</string>
     <string name="booking_pdf_too_large">That PDF is too large to read.</string>
-    <!-- The words the service says for a failure (ServicesBookingImportService.swift:25, :160): BookingImporter's constants are
-         the data; these are what the screen shows when it has no server message. -->
-    <string name="booking_unavailable">Booking import isn\'t available yet.</string>
-    <string name="booking_offline">Couldn\'t reach ClearList. Check your connection and try again.</string>
     <!-- Android only: iOS's system PasteButton labels itself; Android's button reads the clipboard. -->
     <string name="booking_paste">Paste</string>
 

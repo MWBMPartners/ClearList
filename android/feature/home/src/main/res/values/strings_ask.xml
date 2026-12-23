@@ -564,8 +564,6 @@
     <string name="ask_added_to">Added to %1$s</string>
     <!-- ViewsAskReview.swift:33 -->
     <string name="ask_saved">Saved %1$s</string>
-    <!-- ViewsListDetailView.swift:1307 -->
-    <string name="ask_menu">Ask ClearList…</string>
     <!-- ViewsAskSheet.swift:119 -->
     <string name="ask_about">About %1$s</string>
     <!-- ViewsAskSheet.swift:120 -->
