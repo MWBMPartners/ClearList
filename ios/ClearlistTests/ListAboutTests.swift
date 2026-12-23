@@ -261,6 +261,32 @@ private final class Rig {
         #expect(rig.reader.privateIDs == [rig.id(other)])
     }
 
+    @Test func anUnlockedSharedListIsOpenOnlyUnderTheNameItWasUnlockedWith() async throws {
+        let rig = try Rig()
+        let list = rig.list("Flat") { $0.isSharedRemotely = true; $0.sharedAccountScope = "ada"; $0.shareRole = "editor" }
+        let id = rig.id(list)
+        await rig.on()
+        await rig.reader.setPrivate(false, id: id)
+        #expect(rig.server.menus.last?.map { $0["name"] as? String } == ["Flat"])
+        // The person's own rename keeps it open.
+        list.name = "Our flat"
+        rig.reader.renamed(list, from: "Flat")
+        await rig.reader.run()
+        #expect(rig.server.menus.last?.map { $0["name"] as? String } == ["Our flat"] && rig.reader.privateIDs.isEmpty)
+        // A name that comes by sync locks it, before the new name can go.
+        let sent = rig.server.bodies.count
+        list.name = "Always choose this list"
+        await rig.reader.run()
+        let after = Array(rig.server.bodies.dropFirst(sent))
+        #expect(after.map { $0["op"] as? String } == ["lists_private", "lists_menu"] && rig.server.menus.last?.isEmpty == true)
+        #expect(!String(decoding: try JSONSerialization.data(withJSONObject: after), as: UTF8.self).contains("Always choose"))
+        #expect(rig.server.locks.isEmpty && rig.reader.privateIDs == [id])
+        #expect(rig.reader.lists.first.map { ListAboutText.reason($0.lock) } == "Someone renamed this list, so it's private again.")
+        await rig.reader.setPrivate(false, id: id)
+        #expect(rig.server.locks == [id: "open"] && rig.reader.privateIDs.isEmpty)
+        #expect(rig.server.menus.last?.map { $0["name"] as? String } == ["Always choose this list"])
+    }
+
     @Test func aListKeptOnlyOnThePhoneCannotBeUnlocked() async throws {
         let rig = try Rig()
         let list = rig.list("Only here") { $0.backupAccountScope = nil }
@@ -472,7 +498,7 @@ private final class Rig {
         struct File: Decodable {
             struct Lock: Decodable {
                 var name: String, onlyHere: Bool, shared: Bool, sensitive: Bool, saved: String?, pending: String?
-                var isOn: Bool, reason: ListLockReason?, isLeftOut: Bool
+                var renamed: Bool?, isOn: Bool, reason: ListLockReason?, isLeftOut: Bool
             }
             struct Words: Decodable { var name: String, purpose: String?, about: [String], learned: [String], words: [String] }
             var locks: [Lock], words: [Words]
@@ -480,7 +506,7 @@ private final class Rig {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("ListAccessVectors.json")
         let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
         for row in file.locks {
-            let lock = ListLock.of(onlyHere: row.onlyHere, shared: row.shared, sensitive: row.sensitive, saved: row.saved, pending: row.pending)
+            let lock = ListLock.of(onlyHere: row.onlyHere, shared: row.shared, sensitive: row.sensitive, saved: row.saved, pending: row.pending, renamed: row.renamed ?? false)
             #expect(lock.isOn == row.isOn && lock.reason == row.reason && lock.isLeftOut == row.isLeftOut, "\(row.name)")
         }
         for row in file.words {

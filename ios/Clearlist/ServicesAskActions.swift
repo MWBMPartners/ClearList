@@ -435,11 +435,13 @@ struct AskActions {
         case "title":
             let old = trip.name, new = ServerBounds.text(value, limit: ServerBounds.nameLength)
             trip.name = new
+            ListAboutReader.shared.renamed(trip, from: old)
             saveList(trip)
             return .done(AskChange(message: "Renamed to \(new)", listID: trip.id) {
                 guard let trip = self.list(id), trip.name == new else { return changed }
                 guard self.canEdit(trip) else { return Self.viewOnlyNow }
                 trip.name = old
+                ListAboutReader.shared.renamed(trip, from: new)
                 self.saveList(trip)
                 return "Undone."
             })

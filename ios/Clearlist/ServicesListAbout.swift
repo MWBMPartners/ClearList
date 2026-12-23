@@ -217,7 +217,8 @@ final class ListAboutReader {
     static func lock(_ list: ClearList, id: String, scope: String, access: AIListState) -> ListLock {
         let why = automatic(list, id: id, access: access)
         return ListLock.of(onlyHere: !list.isSharedRemotely && !list.isEligibleForBackup(in: scope), shared: why == .shared,
-                           sensitive: why == .sensitive, saved: access.saved[id], pending: access.pending[id])
+                           sensitive: why == .sensitive, saved: access.saved[id], pending: access.pending[id],
+                           renamed: access.isRenamed(id, name: list.name))
     }
 
     /// Why a list is private by itself: by this phone's look, or because the server left it out of the menu.
@@ -367,6 +368,31 @@ final class ListAboutReader {
 
     // MARK: Private lists
 
+    /// An unlocked shared list whose name is no longer the one it was unlocked under goes back to automatic, and the server is
+    /// told as of any other change. One unlocked on another device is taken under the name it has when first seen here.
+    private func checkNames(_ store: FilingMemoryStore) {
+        guard let access = store.memory.ai, access.isOn, store.scope != "guest" else { return }
+        var next = access
+        for (id, list) in Self.readable(places()) where (access.pending[id] ?? access.saved[id]) == "open" {
+            if list.isSharedRemotely, access.isRenamed(id, name: list.name) {
+                next.renamed = (next.renamed ?? []).union([id])
+                next.openedAs?[id] = nil
+                next.pending[id] = "auto"
+            } else if access.openedAs?[id] == nil, access.renamed?.contains(id) != true {
+                next.openedAs = (next.openedAs ?? [:]).merging([id: list.name]) { _, new in new }
+            }
+        }
+        if next != access { store.change { $0.ai = next } }
+    }
+
+    /// The person renamed a list on this phone: it stays unlocked under its new name.
+    func renamed(_ list: ClearList, from old: String) {
+        let store = store(), id = list.id.uuidString.lowercased()
+        guard store.memory.ai?.openedAs?[id] == old else { return }
+        let name = list.name
+        store.change { $0.ai?.openedAs?[id] = name }
+    }
+
     /// Whether nothing of this list goes by itself. Only while the switch is on.
     func isPrivate(_ list: ClearList) -> Bool {
         let store = store()
@@ -381,7 +407,13 @@ final class ListAboutReader {
               list.isSharedRemotely || list.isEligibleForBackup(in: store.scope) else { return }
         let why = Self.automatic(list, id: id, access: store.memory.ai ?? AIListState())
         let state = ListLock.state(locked: locked, shared: why == .shared, sensitive: why == .sensitive)
-        store.change { $0.ai?.pending[id] = state }
+        let name = list.name
+        store.change {
+            $0.ai?.pending[id] = state
+            $0.ai?.renamed?.remove(id)
+            if state == "open" { $0.ai?.openedAs = ($0.ai?.openedAs ?? [:]).merging([id: name]) { _, new in new } }
+            else { $0.ai?.openedAs?[id] = nil }
+        }
         refresh()
         await sync()
     }
@@ -394,6 +426,7 @@ final class ListAboutReader {
         repeat {
             syncsAgain = false
             let store = store()
+            checkNames(store)
             guard store.scope != "guest", let access = store.memory.ai, access.isOn, isAllowed() else { return }
             let round = round
             func isStillOn() -> Bool { self.round == round && self.store().scope == store.scope && store.memory.ai?.isOn == true }
@@ -583,7 +616,9 @@ final class ListAboutReader {
 
     /// What is on this device, again. Asks nothing of the server.
     func refresh() {
-        let store = store(), memory = store.memory
+        let store = store()
+        checkNames(store)
+        let memory = store.memory
         let read = memory.about?.lists.values.filter { !$0.words.isEmpty }.count ?? 0
         phone = describer.state(locale)
         onPhone = phone == .ready || phone == .preparing && (memory.about == nil || memory.about?.onPhone == true)
@@ -731,6 +766,7 @@ nonisolated enum ListAboutText {
         switch (lock.isOn, lock.reason) {
         case (true, .shared): return "Private because it is shared with other people." // OWNER REVIEW
         case (true, .sensitive): return "Private because it looks sensitive: health, identity, bank or legal matters." // OWNER REVIEW
+        case (true, .renamed): return "Someone renamed this list, so it's private again." // OWNER REVIEW
         case (true, .onlyHere): return "Private because it is kept only on this phone. It stays private." // OWNER REVIEW
         case (true, _): return "You made this private." // OWNER REVIEW
         case (false, nil): return "The AI can see this list's name and what it is for." // OWNER REVIEW

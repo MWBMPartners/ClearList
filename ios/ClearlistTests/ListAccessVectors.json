@@ -4,6 +4,7 @@
     { "name": "shared starts private", "onlyHere": false, "shared": true, "sensitive": false, "saved": null, "pending": null, "isOn": true, "reason": "shared", "isLeftOut": true },
     { "name": "sensitive starts private", "onlyHere": false, "shared": false, "sensitive": true, "saved": null, "pending": null, "isOn": true, "reason": "sensitive", "isLeftOut": true },
     { "name": "shared, unlocked", "onlyHere": false, "shared": true, "sensitive": false, "saved": "open", "pending": null, "isOn": false, "reason": "shared", "isLeftOut": false },
+    { "name": "shared, unlocked, then renamed by somebody", "onlyHere": false, "shared": true, "sensitive": false, "saved": "open", "pending": null, "renamed": true, "isOn": true, "reason": "renamed", "isLeftOut": true },
     { "name": "locked by the person", "onlyHere": false, "shared": false, "sensitive": false, "saved": "private", "pending": null, "isOn": true, "reason": "person", "isLeftOut": true },
     { "name": "lock not saved yet", "onlyHere": false, "shared": false, "sensitive": false, "saved": null, "pending": "private", "isOn": false, "reason": null, "isLeftOut": true },
     { "name": "unlock not saved yet", "onlyHere": false, "shared": false, "sensitive": false, "saved": "private", "pending": "auto", "isOn": true, "reason": "person", "isLeftOut": true },

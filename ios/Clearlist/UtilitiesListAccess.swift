@@ -11,7 +11,7 @@ import Foundation
 
 /// Why a list is private.
 nonisolated enum ListLockReason: String, Codable, Sendable {
-    case person, shared, sensitive, onlyHere
+    case person, shared, sensitive, onlyHere, renamed
 }
 
 /// A list's lock, as the person sees it.
@@ -29,11 +29,13 @@ nonisolated struct ListLock: Equatable, Sendable {
     var isFixed: Bool { reason == .onlyHere }
 
     /// `saved`: what the server has, "private" or "open"; nil: automatic. `pending`: what is still to be saved, "auto" too.
-    static func of(onlyHere: Bool, shared: Bool, sensitive: Bool, saved: String?, pending: String?) -> ListLock {
+    /// `renamed`: a shared list no longer has the name it was unlocked under, so "open" doesn't count.
+    static func of(onlyHere: Bool, shared: Bool, sensitive: Bool, saved: String?, pending: String?, renamed: Bool = false) -> ListLock {
         if onlyHere { return ListLock(isOn: true, reason: .onlyHere, isLeftOut: true) }
         let automatic: ListLockReason? = shared ? .shared : sensitive ? .sensitive : nil
-        let isOn = saved == "private" || saved != "open" && automatic != nil
-        return ListLock(isOn: isOn, reason: saved == "private" ? .person : automatic, isUnsaved: pending != nil,
+        let isRenamed = renamed && shared
+        let isOn = saved == "private" || (saved != "open" || isRenamed) && automatic != nil
+        return ListLock(isOn: isOn, reason: saved == "private" ? .person : isRenamed ? .renamed : automatic, isUnsaved: pending != nil,
                         isLeftOut: isOn || pending == "private")
     }
 
@@ -58,6 +60,14 @@ nonisolated struct AIListState: Codable, Equatable, Sendable {
     var hasMenu: Bool?
     /// Lists the server left out of the menu as shared or sensitive, by id: they read as private here too.
     var heldBack: [String: String]?
+    /// The name each list was unlocked under, by id. A shared list is open under that name only: somebody else can change it.
+    var openedAs: [String: String]?
+    /// Shared lists whose name changed under an unlock: private until the person unlocks them again.
+    var renamed: Set<String>?
+
+    func isRenamed(_ id: String, name: String) -> Bool {
+        renamed?.contains(id) == true || openedAs?[id].map { $0 != name } ?? false
+    }
     /// The one suggestion to turn it on: "due" to be shown, "done" never again. Nil: nothing has called for it.
     var offer: String?
 }
