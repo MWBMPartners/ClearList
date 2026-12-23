@@ -15,7 +15,9 @@ import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import com.mwbm.clearlist.core.sync.SharedPullCursor
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -395,5 +397,147 @@ class SharedListSyncEngineReconcileTest {
             engine.reconcile(list.id)
             assertEquals(AisleCategory.DAIRY, store.item(milk.id)?.category)
             assertEquals("🥛", store.item(milk.id)?.emoji)
+        }
+
+    // A pull asked for before something this device knows, and answered after it.
+
+    /** Asks for [list]'s items and holds the answer, runs [meanwhile], then lets the answer arrive. */
+    private suspend fun TestScope.latePull(
+        engine: SharedListSyncEngine,
+        meanwhile: suspend () -> Unit,
+    ) {
+        val gate = CompletableDeferred<Unit>()
+        backend.itemsGate = gate
+        val pull = backgroundScope.launch { engine.reconcile(list.id) }
+        runCurrent()
+        assertNull(backend.itemsGate)
+        meanwhile()
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(pull.isCompleted)
+    }
+
+    private fun send(
+        engine: SharedListSyncEngine,
+        item: ListItem,
+    ) {
+        store.put(list, item)
+        engine.pushItem(item, list)
+    }
+
+    @Test
+    fun `a pull asked for before an edit and answered after it was sent doesn't undo it, and the row comes with the next pull`() =
+        runTest {
+            val bread = ListItem(name = "Bread", sortOrder = 1)
+            val eggs = ListItem(name = "Eggs", sortOrder = 2)
+            store.put(list, milk, bread, eggs)
+            val engine = started()
+            cursor.advance(list.id, Instant.parse("2026-10-27T10:00:00Z"))
+            backend.remoteLists[list.id] = serverList()
+            backend.remoteItems[list.id] =
+                listOf(
+                    row(bread, "2026-10-27T12:00:01+00:00", name = "Rye bread"),
+                    row(milk, "2026-10-27T12:00:05+00:00"),
+                    row(eggs, "2026-10-27T12:00:07+00:00", name = "Six eggs"),
+                )
+            latePull(engine) {
+                send(engine, milk.copy(isChecked = true, quantity = 3.0))
+                runCurrent()
+                assertEquals(1, backend.patches.size)
+                assertTrue(engine.pendingUpserts.isEmpty())
+                backend.pullFails = true // the pull it asks for at once
+            }
+            assertEquals(true, store.item(milk.id)?.isChecked)
+            assertEquals(3.0, store.item(milk.id)?.quantity)
+            // The other rows are applied, and the cursor waits before the one passed over.
+            assertEquals("Rye bread", store.item(bread.id)?.name)
+            assertEquals("Six eggs", store.item(eggs.id)?.name)
+            assertEquals(Instant.parse("2026-10-27T12:00:01Z"), cursor.lastSync(list.id))
+
+            // Another member's change after ours still wins.
+            backend.pullFails = false
+            backend.remoteItems[list.id] = listOf(row(milk, "2026-10-27T12:00:09+00:00", name = "Oat milk", quantity = 3.0))
+            engine.reconcile(list.id)
+            runCurrent()
+            assertEquals("Oat milk", store.item(milk.id)?.name)
+            assertEquals(false, store.item(milk.id)?.isChecked)
+            assertEquals(Instant.parse("2026-10-27T12:00:09Z"), cursor.lastSync(list.id))
+            assertEquals(1, backend.patches.size) // nothing was sent back
+        }
+
+    @Test
+    fun `a pull that passed a row over asks again at once, so another member's change isn't left waiting`() =
+        runTest {
+            store.put(list, milk)
+            val engine = started()
+            cursor.advance(list.id, Instant.parse("2026-10-27T10:00:00Z"))
+            backend.remoteLists[list.id] = serverList()
+            backend.remoteItems[list.id] = listOf(row(milk, name = "Oat milk"))
+            latePull(engine) {
+                send(engine, milk.copy(isChecked = true))
+                runCurrent()
+                backend.remoteItems[list.id] =
+                    listOf(row(milk.copy(isChecked = true), "2026-10-27T12:00:09+00:00", name = "Oat milk"))
+            }
+            assertEquals("Oat milk", store.item(milk.id)?.name)
+            assertEquals(true, store.item(milk.id)?.isChecked)
+            assertEquals(2, backend.pulls.size)
+            assertEquals(Instant.parse("2026-10-27T12:00:09Z"), cursor.lastSync(list.id))
+        }
+
+    @Test
+    fun `a late pull neither brings back a deleted item, nor sends an added one twice, nor undoes a live row`() =
+        runTest {
+            val bread = ListItem(name = "Bread", sortOrder = 1)
+            val added = ListItem(name = "Added", sortOrder = 2)
+            store.put(list, milk, bread)
+            val engine = started()
+            backend.remoteLists[list.id] = serverList()
+            backend.remoteItems[list.id] = listOf(row(milk), row(bread))
+            latePull(engine) {
+                engine.itemWillBeDeleted(milk, list)
+                store.items.remove(milk.id)
+                send(engine, added)
+                engine.applyRemoteItem(row(bread, name = "Rye bread"), list, pulse = true)
+                runCurrent()
+                assertTrue("delete" in backend.calls)
+                assertEquals(1, backend.upserted.size)
+                backend.pullFails = true
+            }
+            assertNull(store.item(milk.id))
+            assertEquals("Rye bread", store.item(bread.id)?.name)
+            assertEquals(1, backend.upserted.size)
+            assertTrue(backend.patches.isEmpty())
+            assertNull(cursor.lastSync(list.id))
+        }
+
+    @Test
+    fun `a list's row read before a rename and answered after it was sent doesn't undo it`() =
+        runTest {
+            store.put(list)
+            val engine = started()
+            backend.remoteLists[list.id] = serverList()
+            val gate = CompletableDeferred<Unit>()
+            backend.listGate = gate
+            val pull = backgroundScope.launch { engine.reconcile(list.id) }
+            runCurrent()
+            val renamed = store.lists.getValue(list.id).copy(name = "Birthday")
+            store.put(renamed)
+            engine.pushListMetadata(renamed)
+            runCurrent()
+            assertEquals(1, backend.metadataPatches.size)
+            // What the server holds now: our name, and another member's budget since.
+            backend.remoteLists[list.id] = serverList(name = "Birthday", budget = 40.0)
+            gate.complete(Unit)
+            runCurrent()
+            assertTrue(pull.isCompleted)
+            assertEquals("Birthday", store.lists.getValue(list.id).name)
+            assertEquals(40.0, store.lists.getValue(list.id).budget)
+            // Another member's later name still arrives.
+            backend.remoteLists[list.id] = serverList(name = "Surprise", budget = 40.0)
+            engine.reconcile(list.id)
+            assertEquals("Surprise", store.lists.getValue(list.id).name)
+            assertEquals(1, backend.metadataPatches.size)
         }
 }
