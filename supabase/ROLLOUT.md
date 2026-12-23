@@ -511,6 +511,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20270106100000_inbox_worker_saved
 #   20270107100000_list_about
 #   20270108100000_ai_lists
+#   20270109100000_ai_feature_month_cap
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2882,6 +2883,42 @@ UPDATE public.clearlist_ai_feature_limits SET consent_version = 1 WHERE feature 
 Then `supabase migration repair --status reverted 20270108100000 --linked`. Evidence: `supabase/tests/ai-lists.test.mjs`,
 `v2-rollback.test.mjs` and the GDPR erasure and export tests.
 
+## A feature's cap for the month (`20270109100000_ai_feature_month_cap`)
+
+**Not applied to any database.** One column, `clearlist_ai_feature_limits.monthly_total_cap_pence`: what the whole feature may cost
+in a calendar month (UTC), for everybody together. NULL, which every row gets, is no cap of its own; the shared caps hold either
+way. `clearlist_ai_feature_refusal` is edited in place to check it, and answers `feature_monthly_cap`. It needs
+`20261224100000_ai_gateway_ledger` and changes nothing until a number is set.
+
+Order with the code: either way round. An `assistant` that doesn't know the new answer says Ask is unavailable instead of resting.
+Set it as `docs/clearlist-v2/OPERATIONS.md` says ("Ask ClearList", "Turn it on").
+
+Undo, once no cap is set (`supabase/tests/v2-rollback.test.mjs` runs it as written; no save is needed):
+
+```sql
+-- undo: month cap
+DO $undo$
+DECLARE
+  d text := pg_get_functiondef('public.clearlist_ai_feature_refusal(public.clearlist_ai_tasks, text, bigint)'::regprocedure);
+  a text := $a$  ELSIF (SELECT COALESCE(sum(CASE WHEN s.state = 'pending' THEN greatest(s.max_cost_micro_usd, s.cost_micro_usd) ELSE s.cost_micro_usd END), 0)
+         FROM public.clearlist_ai_spend s WHERE s.feature = p_task.feature AND s.at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
+        + p_max_cost_micro_usd > public.clearlist_ai_pence_micro_usd(v_limits.monthly_total_cap_pence) THEN
+    RETURN 'feature_monthly_cap';
+$a$;
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.clearlist_ai_feature_limits WHERE monthly_total_cap_pence IS NOT NULL) THEN
+    RAISE EXCEPTION 'A month''s cap is set: decide what replaces it, then set it to NULL';
+  END IF;
+  IF position(a IN d) = 0 THEN
+    RAISE EXCEPTION 'The function it edited has changed: undo it by hand';
+  END IF;
+  EXECUTE replace(d, a, '');
+END $undo$;
+ALTER TABLE public.clearlist_ai_feature_limits DROP COLUMN monthly_total_cap_pence;
+```
+
+Then `supabase migration repair --status reverted 20270109100000 --linked`.
+
 ## Smart Inbox task-based lanes (`20261221100000_inbox_smart_lanes`)
 
 **Status: NOT applied to any database.** Written on 20 December 2026 by Smart Inbox batch SL-1 (branch
@@ -2995,8 +3032,8 @@ model call.
 **Before the flag goes on, set the assistant's daily cap well below the shared one.** Its spending counts towards
 `clearlist_inbox_ops.global_daily_cap_pence` and `global_monthly_cap_pence`. When either is reached, the inbox stops
 reading too. With `clearlist_ai_feature_limits.daily_cap_pence` at a quarter of the shared daily cap, for example, a busy
-day for the assistant leaves the inbox three quarters. The feature has no monthly cap of its own for everyone, so also keep
-31 times its daily cap below the shared monthly cap.
+day for the assistant leaves the inbox three quarters. With `20270109100000_ai_feature_month_cap` the
+feature can also have a cap for the month; without it, keep 31 times its daily cap below the shared monthly cap.
 
 Order with the code: either way round. The `inbox-worker` of the same branch works on both schemas.
 

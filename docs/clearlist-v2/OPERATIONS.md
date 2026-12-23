@@ -21,7 +21,7 @@ Migration `20261224100000_ai_gateway_ledger.sql` adds a second feature, `assista
 
 **The assistant needs all of these to run:** the flag on, the person's consent to the current version, limits above 0 in `clearlist_ai_feature_limits`, room under the shared daily and monthly caps, and the breaker closed. The limits ship as 0. Their values are the owner's decision.
 
-**Shared with the inbox:** the global caps and the breaker. The inbox's `pause:*` flags don't affect the assistant; its own flag does. Assistant spending uses up the same caps, and when one is reached the inbox stops reading too. So set the assistant's own `daily_cap_pence` well below the shared daily cap before turning it on, for example at a quarter, and keep 31 times it below the shared monthly cap. The daily cost report counts every feature.
+**Shared with the inbox:** the global caps and the breaker. The inbox's `pause:*` flags don't affect the assistant; its own flag does. Assistant spending uses up the same caps, and when one is reached the inbox stops reading too. The assistant can have a day's cap (`daily_cap_pence`, which must be above 0) and a month's (`monthly_total_cap_pence`, migration `20270109100000_ai_feature_month_cap.sql`; empty means none) of its own, for everybody together. The daily cost report counts every feature.
 
 **A stuck request** ends by itself after 10 minutes. The person gets the use back. The money stays counted at its worst case, because the call may have been billed.
 
@@ -34,21 +34,26 @@ The Edge function `assistant` and migration `20261227100000_assistant_records.sq
 
 ### Order of release
 1. Settle B9 (privacy notice) and B15 (other members' words). Run the model evaluation (B1).
-2. Apply `20261224100000`, then `20261227100000`. Set the secrets and deploy the function: `supabase/ROLLOUT.md`, "Ask ClearList".
+2. Apply `20261224100000`, then `20261227100000` and `20270109100000`. Set the secrets and deploy the function: `supabase/ROLLOUT.md`, "Ask ClearList".
 3. Check that `status` answers `available: false`.
 4. Release the apps. They show Ask only while `status` says it is available.
 5. Turn it on for testers, then for everyone.
 
 ### Turn it on
-Run as the service role. The capitals stand for the owner's own numbers; this document recommends none. `MONTHLY` times `CEILING` may not exceed `SPEND`.
+Run as the service role. The owner's limits of 23 December 2026: 100 questions a person a month, £10 a month for everybody together, no limit a day.
+
+- `daily_cap_pence` has to be above 0, so it is the month's £10 and never stops anything first.
+- The shared caps on all AI still hold: £2 a day and £20 a month. A very busy day for Ask can therefore stop the inbox reading until the next day (UTC). If that happens, lower `daily_cap_pence`.
+- The ceiling of 5p is what one question may be priced at before it is sent, not what it costs. A question about a full list is priced at 0.2p to 0.5p, one with the longest documents at 0.4p to 0.7p, and at 4.6p in Chinese, where the estimate counts every character. 100 questions at 5p may not exceed the 500p a person.
+- Two calls a question leave room for one retry. Two questions at once and 5 a minute are our choice, against a stuck app.
 
 ```sql
-UPDATE public.clearlist_ai_feature_limits SET monthly_tasks = MONTHLY, task_ceiling_pence = CEILING, monthly_spend_cap_pence = SPEND,
-  daily_cap_pence = DAILY, max_concurrent = CONCURRENT, tasks_per_minute = PER_MINUTE, calls_per_task = CALLS WHERE feature = 'assistant';
+UPDATE public.clearlist_ai_feature_limits SET monthly_tasks = 100, task_ceiling_pence = 5, monthly_spend_cap_pence = 500,
+  daily_cap_pence = 1000, monthly_total_cap_pence = 1000, max_concurrent = 2, tasks_per_minute = 5, calls_per_task = 2 WHERE feature = 'assistant';
 SELECT public.inbox_set_flag('purpose:assistant', 'beta', 'operator', 'ask_beta');
 ```
 
-Haiku answers alone. To let Sonnet answer again when Haiku isn't sure enough, set the function secret `ASSISTANT_SECOND_READING=on` (remove it to stop); no deploy is needed. `CALLS` must then be at least 2, or 3 to leave room for one retry, and `CEILING` must hold both models' worst case: about 2.5p for a question about a list and 3.3p with a long document, at 1.25 dollars to the pound.
+Haiku answers alone. To let Sonnet answer again when Haiku isn't sure enough, set the function secret `ASSISTANT_SECOND_READING=on` (remove it to stop); no deploy is needed. `calls_per_task` must then be 3 to keep room for the retry. The ceiling holds both models' worst case: about 2.5p for a question about a list and 3.3p with a long document, at 1.25 dollars to the pound.
 
 `beta` means the accounts in `clearlist_inbox_beta_users`, the inbox's testers too. `on` means everyone. Each person still has to agree.
 

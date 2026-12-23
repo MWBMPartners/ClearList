@@ -804,6 +804,9 @@ export const AI_LISTS_SERVICE_RPCS = ["inbox_worker_list_menu(uuid,uuid)"];
 export const AI_LISTS_FLAG = "lists_menu";
 SERVICE_RPCS.push(...AI_LISTS_SERVICE_RPCS);
 FLAGS.push(AI_LISTS_FLAG);
+/** 20270109100000_ai_feature_month_cap: a feature's own cap for the month. It edits the gateway file's function, so a database
+ *  without that file leaves it out too. */
+export const MONTH_CAP_VERSION = "20270109100000";
 /** 20270105100000_inbox_paused_reason: edits inbox_defer_job, so a database without the queue's files leaves it out too. */
 export const PAUSED_REASON_VERSION = "20270105100000";
 TRIGGER_FUNCTIONS.push(...UNIVERSAL_TRIGGER_FUNCTIONS);

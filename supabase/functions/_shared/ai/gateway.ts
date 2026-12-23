@@ -51,7 +51,7 @@ const no = (error: GatewayError, retryAfterS: number | null = null): GatewayOutc
 
 const REFUSALS: Readonly<Record<string, GatewayError>> = {
   purpose_disabled: "disabled", consent_required: "consent_required", quota_exhausted: "limit_reached", spend_cap: "limit_reached",
-  task_ceiling: "limit_reached", call_limit: "limit_reached", feature_daily_cap: "paused", global_daily_cap: "paused", global_monthly_cap: "paused", breaker_open: "paused",
+  task_ceiling: "limit_reached", call_limit: "limit_reached", feature_daily_cap: "paused", feature_monthly_cap: "paused", global_daily_cap: "paused", global_monthly_cap: "paused", breaker_open: "paused",
   busy: "busy", rate_limited: "rate_limited", task_not_reserved: "in_progress",
 };
 export const refusedBy = (reason: string | null): GatewayError => REFUSALS[reason ?? ""] ?? "unavailable";

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, AI_LISTS_VERSION, other, owner, pending, PENNY, queueFixture, stranger } from "./inbox-fixture.mjs";
+import { AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, AI_LISTS_VERSION, MONTH_CAP_VERSION, other, owner, pending, PENNY, queueFixture, stranger } from "./inbox-fixture.mjs";
 
 const HAIKU = "claude-haiku-5-5";
 const LIMITS = { monthly_tasks: 20, task_ceiling_pence: 1, monthly_spend_cap_pence: 20, daily_cap_pence: 100, max_concurrent: 2, tasks_per_minute: 10, calls_per_task: 2 };
@@ -37,7 +37,7 @@ const taskOf = async p => { const r = await p; assert.equal(r.data?.reserved, tr
 test("as applied, the new feature refuses everything: no flag, no consent, limits of 0, and each is needed on its own", () => withFixture(async a => {
   await a.setOps({ global_daily_cap_pence: 1000, global_monthly_cap_pence: 1000 });
   assert.deepEqual((await a.db.query("SELECT * FROM clearlist_ai_feature_limits ORDER BY feature")).rows.map(({ updated_at, ...r }) => ({ ...r, task_ceiling_pence: Number(r.task_ceiling_pence), monthly_spend_cap_pence: Number(r.monthly_spend_cap_pence) })),
-    [["assistant", 1, null], ["lists", 2, 1]].map(([feature, consent_version, oldest_consent_version]) => ({ feature, monthly_tasks: 0, task_ceiling_pence: 0, monthly_spend_cap_pence: 0, daily_cap_pence: 0, max_concurrent: 0, tasks_per_minute: 0, calls_per_task: 0, consent_version, oldest_consent_version })));
+    [["assistant", 1, null], ["lists", 2, 1]].map(([feature, consent_version, oldest_consent_version]) => ({ feature, monthly_tasks: 0, task_ceiling_pence: 0, monthly_spend_cap_pence: 0, daily_cap_pence: 0, max_concurrent: 0, tasks_per_minute: 0, calls_per_task: 0, consent_version, oldest_consent_version, monthly_total_cap_pence: null })));
   assert.equal((await a.db.query("SELECT count(*)::int AS n FROM clearlist_inbox_flags WHERE key LIKE 'purpose:%'")).rows[0].n, 0);
 
   assert.equal(reason(await a.reserve(owner)), "purpose_disabled");
@@ -226,7 +226,7 @@ test("the inbox's ledger answers the same with and without the file", async () =
       return out;
     } finally { await f.db.close(); }
   };
-  const [without, withIt] = [await run(await queueFixture({ skip: [AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, AI_LISTS_VERSION] })), await run(await queueFixture())];
+  const [without, withIt] = [await run(await queueFixture({ skip: [AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, AI_LISTS_VERSION, MONTH_CAP_VERSION] })), await run(await queueFixture())];
   assert.deepEqual(withIt, without);
   const said = JSON.stringify(withIt);
   for (const r of ["quota_exhausted", "task_ceiling", "task_not_reserved", "consent_required", "global_daily_cap", "ai_disabled", "invalid_request", "account_unavailable"]) assert.ok(said.includes(r), `the script reaches ${r}`);
@@ -252,6 +252,33 @@ test("catalog: both tables are closed to clients, the new functions are pinned, 
   await taskOf(a.reserve(owner));
   assert.deepEqual([(await a.as(owner, "SELECT feature FROM clearlist_ai_tasks")).map(r => r.feature), await a.as(other, "SELECT feature FROM clearlist_ai_tasks")], [["assistant"], []]);
 }));
+
+test("a cap for the month holds for everybody together, from the first of the month, and leaves the day's and the shared caps as they were", () => withFixture(async a => {
+  const cap = pence => a.db.query("UPDATE clearlist_ai_feature_limits SET monthly_total_cap_pence = $1 WHERE feature = 'assistant'", [pence]);
+  const spent = async (feature, pence, at) => a.db.query(`INSERT INTO clearlist_ai_spend(feature, model, mode, state, max_cost_micro_usd, cost_micro_usd, at, ended_at)
+    VALUES ($1, $2, 'standard', 'done', $3, $3, ${at}, ${at})`, [feature, HAIKU, pence * PENNY]);
+  const month = "date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'";
+  // Last month's, and the inbox's of this month, don't count towards it.
+  await spent("assistant", 50, `${month} - interval '1 second'`);
+  await spent("inbox", 50, month);
+  await cap(10);
+  const mine = await taskOf(a.reserve(owner)), theirs = await taskOf(a.reserve(other));
+  assert.equal((await a.call(mine, 0.5 * PENNY)).data.allowed, true);
+  // The first second of this month does, and a call still running counts at its highest price: 9p + 0.5p held leaves 0.5p, whoever asks.
+  await spent("assistant", 9, month);
+  assert.equal(reason(await a.call(theirs, 0.6 * PENNY)), "feature_monthly_cap");
+  assert.equal((await a.call(theirs, 0.5 * PENNY)).data.allowed, true);
+  assert.equal(reason(await a.call(mine, 1)), "feature_monthly_cap");
+  // 0 is a cap; none is none.
+  await cap(0);
+  assert.equal(reason(await a.call(mine, 1)), "feature_monthly_cap");
+  await cap(null);
+  await a.setOps({ global_monthly_cap_pence: 20 });
+  assert.equal(reason(await a.call(mine, 1)), "global_monthly_cap", "the shared cap still holds");
+  await a.setOps({ global_monthly_cap_pence: 1000 });
+  assert.equal((await a.call(mine, 1)).data.allowed, true);
+  await assert.rejects(cap(-1), e => e.code === "23514");
+}, { limits: { calls_per_task: 5 } }));
 
 test("deleting the account deletes its consent and tasks; what its calls cost stays, without the person, and still counts", () => withFixture(async a => {
   const task = await taskOf(a.reserve(owner));
