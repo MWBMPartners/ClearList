@@ -330,9 +330,9 @@ private final class Rig {
     }
 
     @Test func theNoticeSaysItemNamesAreSentOnlyWhereTheyAre() async throws {
-        let server = ListAboutText.notice(phoneDescribes: false), phone = ListAboutText.notice(phoneDescribes: true)
+        let server = ListAboutText.notice(phoneDescribes: false), onPhone = ListAboutText.notice(phoneDescribes: true)
         let sentence = "To learn what a list is for, it also sends the list's name and up to 12 of its item names once, and again if you rename it. "
-        #expect(server.contains(sentence) && server.replacingOccurrences(of: sentence, with: "") == phone && !phone.contains("item names"))
+        #expect(server.contains(sentence) && server.replacingOccurrences(of: sentence, with: "") == onPhone && !onPhone.contains("item names"))
         #expect(!ListAboutText.unlockMessage(.shared, sendsItems: false).contains("item names"))
         // Agreed where the phone describes: no item name goes afterwards either, even if it no longer can.
         let rig = try phone()
