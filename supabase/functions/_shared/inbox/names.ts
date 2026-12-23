@@ -7,6 +7,9 @@ import { norm, suspectLine } from "./prompts.ts";
 
 type Described = { subjects: { title: string | null; facts: ItemFacts }[] };
 
+/** What a reading puts who a page is from under. Everything from them has that name in common. */
+export const SENDER = /^(?:from|by|sender|sent by|signed(?: by)?|business|company|firm|provider|organi[sz](?:er|ation)|council|school|airline|carrier|host|seller|shop|venue|entreprise|compagnie|firma|unternehmen|företag|empresa|compañía|azienda|compagnia|bedrijf|von|van|de|da|od|par)$/iu;
+
 /** The most names kept of one capture. */
 export const MOST_NAMES = 10;
 const wordsOf = (s: string | null | undefined): string[] => norm(s ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);

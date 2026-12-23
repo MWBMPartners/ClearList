@@ -8,7 +8,7 @@ import { POLICY_VERSION } from "../_shared/ai/purposes.ts";
 import type { InboxActionPayload } from "../_shared/inbox/contract.ts";
 import { validateActionPayload } from "../_shared/inbox/contract.ts";
 import { detailParts, type ItemFacts } from "../_shared/inbox/facts.ts";
-import { fold, mayBeCodes, tokensOf, unsayable } from "../_shared/inbox/codes.ts";
+import { fold, mayBeCodes, tokensOf, unsayable, withRead } from "../_shared/inbox/codes.ts";
 import { happened, toldReference, toldWeakly } from "../_shared/inbox/happened.ts";
 import { matchRecord } from "../_shared/inbox/match.ts";
 import { UNDERSTAND_PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
@@ -129,8 +129,8 @@ export function detailsForSaved(u: Understanding, g: General, loaded: Loaded, re
   const rows: ActionRow[] = [], taken = new Set<string>();
   if (g.item || !g.saved?.length) return rows;
   // Of several things, which one the page's number is for isn't said.
-  const its = (r: string) => !g.codes.own.includes(fold(r)), says = happened(u), source = isObject(loaded.import.source) ? loaded.import.source : {}, sent = { capturedAt: new Date(loaded.import.captured_at ?? loaded.import.created_at).toISOString(), timeZone: typeof source.time_zone === "string" ? source.time_zone : "UTC" };
-  const by = u.subjects.length === 1 ? { told: toldReference(u).filter(its), weak: toldWeakly(u).map(normalizeReference).filter(its), codes: g.codes.tokens, loose: g.codes.whole, words: g.words, page: g.page,
+  const codes = withRead(g.codes, u), its = (r: string) => !codes.own.includes(fold(r)), says = happened(u), source = isObject(loaded.import.source) ? loaded.import.source : {}, sent = { capturedAt: new Date(loaded.import.captured_at ?? loaded.import.created_at).toISOString(), timeZone: typeof source.time_zone === "string" ? source.time_zone : "UTC" };
+  const by = u.subjects.length === 1 ? { told: toldReference(u).filter(its), weak: toldWeakly(u).map(normalizeReference).filter(its), codes: codes.tokens, loose: codes.whole, words: g.words, page: g.page,
     ...(says.changed || says.cancelled ? { had: daysOf(u, sent, says.changed).had } : {}) } : {};
   u.subjects.forEach((subject, i) => {
     for (const fit of savedBefore(subject.title, subject.facts, g.saved, by)) {

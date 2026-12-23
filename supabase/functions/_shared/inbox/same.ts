@@ -5,7 +5,8 @@
 // network, no database, no logs.
 
 import type { FactField, ItemFacts } from "./facts.ts";
-import { fold, joined, mostOf, tokensOf } from "./codes.ts";
+import { fold, joined, mostOf, partOf, tokensOf, wholeOf } from "./codes.ts";
+import { SENDER } from "./names.ts";
 import { norm } from "./prompts.ts";
 
 export type SavedBefore = { import: string; state: string; item: string; title: string | null; facts: ItemFacts | null };
@@ -43,7 +44,7 @@ const yearDays = (f: ItemFacts | null, but: string[] = []) => (f?.dates ?? []).f
 
 /** Whether a detail of it, or its name, is or has in it the short or all-letter code `code`, as a word of its own. */
 const saysCode = (s: SavedBefore, code: string) => [s.title ?? "", ...(s.facts?.fields ?? []).flatMap((f) => f.kind === "text" ? [f.text] : f.kind === "number" ? [f.number] : [])]
-  .some((t) => t.normalize("NFKC").split(/[^\p{L}\p{N}/-]+/u).some((w) => w.replace(/[/-]/g, "") === code));
+  .some((t) => t.normalize("NFKC").split(/[^\p{L}\p{N}/-]+/u).some((w) => fold(w) === fold(code)));
 
 /** Its details that are nothing but a short code or one word in capitals. */
 const shortCodes = (f: ItemFacts | null) => (f?.fields ?? []).flatMap((x) => x.kind === "text" && /^(?:[A-Z]{5,12}|(?=.*\d)[A-Z0-9]{3,4})$/.test(x.text.trim()) ? [x.text.trim()] : []);
@@ -90,17 +91,21 @@ export function savedBefore(title: string | null, facts: ItemFacts, saved: Saved
     const theirs = places(s.facts);
     const their = references(s.title, s.facts), theirKind = words(s.facts?.type);
     // A page heads one thing several ways, and a reading keeps one as its name and the others among its details.
-    const named = mostOf(name, new Set(words(s.title))) || mostOf(words(s.title), new Set(name)) || (codes.length > 0 && mostOf(words(s.title), page)) || (name.length > 1 && (s.facts?.fields ?? []).some((f) => f.kind === "text" && sameSet(name, words(f.text))));
-    const alike = theirKind.length > 1 && [name, kind, [...page]].some((w) => theirKind.every((x) => w.includes(x)));
+    const named = mostOf(name, new Set(words(s.title))) || mostOf(words(s.title), new Set(name)) || (codes.length > 0 && mostOf(words(s.title), page)) || (name.length > 1 && (s.facts?.fields ?? []).some((f) => f.kind === "text" && !SENDER.test(f.label.trim()) && words(f.text).length > 1 && mostOf(words(f.text), new Set(name))));
+    const alike = (theirKind.length > 0 && (sameSet(name, theirKind) || sameSet(kind, theirKind))) || (theirKind.length > 1 && [name, kind, [...page]].some((w) => mostOf(theirKind, new Set(w))));
     const { tokens: runs, own } = runsOf(s), theirDays = yearDays(s.facts), onOne = !!had && meet(had, theirDays), other = !!had?.length && theirDays.length > 0 && !onOne;
-    const known = [...told, ...weak].map(fold), another = known.length > 0 && runs.length > 0 && !meet(known, runs) && !weak.some((c) => saysCode(s, c));
-    const numbered = meet(refs.filter((x) => !own.includes(fold(x))), their) || (meet(codes.map(fold), runs) && !another && !other && (named || alike || onOne || sameMoment(facts, s.facts))) || (weak.some((c) => saysCode(s, c)) && (named || alike || meet(on, days(s.facts))));
+    const known = [...told, ...weak].map(fold).flatMap((c) => wholeOf(c, codes.map(fold))), another = known.length > 0 && runs.length > 0 && !runs.some((r) => known.some((c) => c === r || partOf(c, r))) && !weak.some((c) => saysCode(s, c));
+    const strange = loose.filter((c) => !runs.some((r) => partOf(fold(c), r) || r === fold(c)) && !codes.some((x) => x !== c && partOf(fold(c), fold(x)) && runs.includes(fold(x))));
+    const detail = (facts.fields ?? []).some((f) => f.kind === "text" && !SENDER.test(f.label.trim()) && words(f.text).length > 1 && !/\d{3}/.test(f.text) && (s.facts?.fields ?? []).some((x) => x.kind === "text" && !SENDER.test(x.label.trim()) && sameSet(words(f.text), words(x.text))));
+    const numbered = meet(refs.filter((x) => !own.includes(fold(x))), their) || (!other && meet(told.map(fold), runs)) || (codes.map(fold).some((c) => runs.some((r) => r === c || (r.length > 5 && partOf(c, r)))) && !another && !other && (named || alike || onOne || detail || sameMoment(facts, s.facts))) || (weak.some((c) => saysCode(s, c)) && (named || alike || meet(on, days(s.facts))));
     if (where.length && theirs.length && !where.some((a) => theirs.some((b) => a.includes(b) || b.includes(a)))
       && !(numbered && (sameMoment(facts, s.facts) || saidIn(where, s.facts) || saidIn(theirs, facts)))) continue;
     if (numbered) { fits.push({ item: s.item, import: s.import, by: "reference" }); continue; }
-    if (onOne && named && !another && loose.length === 0 && short.every((c) => saysCode(s, c))) { fits.push({ item: s.item, import: s.import, by: "name" }); continue; }
+    if (onOne && named && !another && strange.length === 0 && short.every((c) => saysCode(s, c))) { fits.push({ item: s.item, import: s.import, by: "name" }); continue; }
+    // The same page in other words: one kind of thing at one minute, with a detail in common.
+    if (!had && alike && detail && !another && strange.length === 0 && sameMoment(facts, s.facts)) { fits.push({ item: s.item, import: s.import, by: "name" }); continue; }
     // Something happened to a thing of another day, or to one that goes by a code nothing says is this one's.
-    if (had && !onOne && (other || known.length + loose.length > 0)) continue;
+    if (had && !onOne && (other || known.length + strange.length > 0)) continue;
     // Each goes by a code, and not by the same one.
     if (refs.length + weak.length && their.length + shortCodes(s.facts).length) continue;
     // A name of one word is a heading as often as a name ("Rota"): then only where or when it is says it is the same one.
