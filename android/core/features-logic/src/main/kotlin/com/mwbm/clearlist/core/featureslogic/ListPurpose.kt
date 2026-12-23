@@ -508,7 +508,7 @@ public object ListPurpose {
     private const val FIRM = 1600
 
     /** The second fits about as well as the first: neither may be chosen for the person. */
-    private fun isClose(
+    internal fun isClose(
         first: Match,
         second: Match,
     ): Boolean = second.score * 2 > first.score
@@ -530,7 +530,7 @@ public object ListPurpose {
     private fun whole(text: String?): String = DestinationSuggest.words(text).joinToString(" ")
 
     /** Words that say nothing of what a list is for. English, the app's own language; in another the lists' own spread tells. */
-    private val VAGUE =
+    internal val VAGUE =
         setOf(
             "thing",
             "stuff",
@@ -804,6 +804,54 @@ public object MeaningLearning {
         return found
             .distinctBy { it.choice }
             .filter { rule -> rule.by == "what" || found.count { it.choice == rule.choice } >= 2 }
+    }
+
+    /**
+     * Where the person has put things like this lately, [DestinationLearning.THRESHOLD] days running and nowhere else since: what the
+     * lists are called and hold can't say that they changed their mind, or that this one kind of thing has a place of its own.
+     * [before]: where such things went before that.
+     */
+    internal data class Latest(
+        val id: String,
+        val before: Set<String>,
+    )
+
+    /**
+     * [alike]: things of the same type, or with the same concept; else those that share a word with it. Words people use of
+     * everything don't count.
+     */
+    internal fun latest(
+        state: MeaningLearningState?,
+        account: String?,
+        meaning: CaptureMeaning,
+        alike: Boolean,
+        today: Int,
+    ): Latest? {
+        if (account == null) return null
+
+        fun telling(key: String): Set<String> =
+            ListPurpose
+                .words(key.substringAfter(':'))
+                .filter { it !in ListPurpose.WIDE && it !in ListPurpose.VAGUE }
+                .map(ListPurpose::form)
+                .toSet()
+        val same = keys(meaning).toSet()
+        val words = same.flatMap(::telling).toSet()
+        val days = sortedMapOf<Int, MutableSet<Destination>>(reverseOrder())
+        for (entry in own(state, account).entries) {
+            val shares = telling(entry.key).any { it in words }
+            if (!shares || alike && entry.key !in same) continue
+            for (event in entry.events) {
+                val choice = event.choice ?: continue
+                if (event.day >= today - DestinationLearning.WINDOW_DAYS) days.getOrPut(event.day) { mutableSetOf() } += choice
+            }
+        }
+        val latest = days.values.toList()
+        val choice = latest.firstOrNull()?.first() ?: return null
+        val id = choice.id ?: return null
+        val run = latest.takeWhile { it == setOf(choice) }.size
+        if (run < DestinationLearning.THRESHOLD) return null
+        return Latest(id, latest.drop(run).flatMap { day -> day.mapNotNull { it.id } }.toSet() - id)
     }
 
     private fun own(
