@@ -2,6 +2,29 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 08:55: the owner's answers; calendar clashes and Undo being built; 25 pictures through the app; Ask's month's cap
+
+- **The owner answered (08:45):** the location wording is agreed; "Let the AI See My Lists" and its privacy paragraphs are agreed, before the
+  lawyer's check; Ask gets 100 questions a person a month and £10 a month for everybody, with no limit a day; V1 gets no update of its own, so
+  `fix/v1-bugs` is not pushed (all its fixes are in V2); full calendar access is agreed, to undo added events and to spot clashes. Recorded in
+  [OWNER_CHECKLIST.md](OWNER_CHECKLIST.md) and [BLOCKERS.md](BLOCKERS.md). None of it approves a deployment.
+- **Calendar (being built, ARCHITECTURE A9 rewritten):** `v2/calendar-ios` in `~/ClearList-inbox-ios` and `v2/calendar-android` in
+  `~/ClearList-inbox-contract`, one agent each. One rule on both phones, held together by `ios/ClearlistTests/CalendarClashVectors.json` (17 cases).
+- **Ask's month's cap (`1dac80f87`):** the ledger had a day's cap and a person's, but none for a month for everybody. Migration
+  `20270109100000_ai_feature_month_cap`, off until a number is set; the owner's numbers are in [OPERATIONS.md](OPERATIONS.md). 235 tests
+  around it pass (100%).
+- **25 made-up pictures through the iPhone app with real Haiku** (`v2/live-sim` merged, `2cdf40440`; it also fixed a fresh install that stayed off
+  after the account said on, `08dffd5f3`): added 96% (24 of 25; the file picker ignored one tap), read and shown 100% of those, in the right list 100% (of
+  the 9 whose right place is known), nothing personal sent. Undo took back 100% of the 19 filed to a list. **For four filed to a place of
+  their own (a trip, the calendar, two recipes) Undo was not pressed in time**, though the report said "yes": the script waited for a list to grow until the
+  notice had gone. Corrected with a test (`b3fd2216f`); those four, the missed one and one whose event page was closed
+  without adding run again on the merged code. It cost 2.4p, 0.1p a picture.
+- **Linking, second round (`v2/b3-server`):** my review found that a change under a code two bookings share, naming neither, was read without end;
+  fixed on the branch (`11bf560da`) with a test. The agent is still working. Then the kept half, once.
+- **Code scan:** stopped after 40 minutes without progress (the machine was out of memory). To be run on the final code, with nothing else building.
+- Next: review and merge the three branches; the kept half; the six pictures again; delete the relay (it stops itself at 17:13 UTC); then the final pass.
+- AI testing spend: £6.84 of £20. Nothing is deployed or pushed.
+
 ## 23 December 2026, 07:55: the linking fix fails its proof (49% on unseen notices); the hidden set read again; a bench fault corrected
 
 - **The fourth set (merged, `1f8549754`; real Haiku, 208 pictures, £0.27):** notices tied to their booking **49%** (of 70), against 93% and 90%
