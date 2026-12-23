@@ -736,12 +736,12 @@ public class ListAboutReader(
             memory: FilingMemory,
         ): ReadingChoice? {
             val known = Known(memory)
-            if (!known.access.isOn) return null
+            val told = (said as? JsonObject)?.takeIf { known.access.isOn } ?: return null
 
             fun text(json: JsonElement?) = (json as? JsonPrimitive)?.takeIf { it.isString }?.content?.lowercase()
-            val fit = text((said as? JsonObject)?.get("fit")) ?: return null
+            val fit = text(told["fit"]) ?: return null
             val open = readable(places).filterNot { (_, list) -> lockOf(list, places, items, known).isLeftOut }.map { it.first }
-            return ReadingChoice(text(said["list"]), (said["also"] as? JsonArray).orEmpty().mapNotNull(::text), fit, open)
+            return ReadingChoice(text(told["list"]), (told["also"] as? JsonArray).orEmpty().mapNotNull(::text), fit, open)
         }
 
         /** The menu: what the server is to hold of each list that isn't private. Never an item's name. */
