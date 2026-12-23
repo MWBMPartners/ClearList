@@ -12,9 +12,7 @@ import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.StoredTick
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
-import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.RemoteList
-import com.mwbm.clearlist.core.sync.RemoteListItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -39,117 +37,7 @@ import kotlin.test.assertTrue
  * retry storm). A real [SharedListSyncEngine] over the in-memory store and a scripted server. No network.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class GroupsClientRegressionTest {
-    /** [FakeBackend] with the answers a server under rules would give to a removal and a tick. */
-    private class RulesServer(
-        val fake: FakeBackend = FakeBackend(),
-    ) : SharedListBackend by fake {
-        var removal: ItemRemoval = ItemRemoval.REMOVED
-        var stored: StoredTick? = null
-        val removals = mutableListOf<UUID>()
-        var patches = 0
-
-        override suspend fun removeListItem(itemId: UUID): ItemRemoval {
-            fake.calls += "delete"
-            removals += itemId
-            return removal
-        }
-
-        override suspend fun patchListItemRowStored(
-            itemId: UUID,
-            fields: JsonObject,
-        ): StoredTick? {
-            if (fake.offline) throw java.io.IOException("offline")
-            patches++
-            return stored
-        }
-    }
-
-    private val me = "user-a"
-    private val prefs = InMemoryPreferenceStore()
-    private val store = InMemoryStore()
-    private val server = RulesServer()
-    private val at = Instant.parse("2026-12-18T09:30:00Z")
-
-    private fun TestScope.engine(): SharedListSyncEngine {
-        val auth =
-            AuthClient(
-                SupabaseConfig("https://example.invalid", "anon"),
-                HttpTransport { _, _ -> throw IllegalStateException("no network in this test") },
-                InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
-                backgroundScope,
-            )
-        return SharedListSyncEngine(auth, server, store, prefs, backgroundScope, clock = { at })
-    }
-
-    private fun row(
-        item: ListItem,
-        listId: UUID,
-        by: String = "someone-else",
-        checked: Boolean = item.isChecked,
-        pendingBy: String? = null,
-        deletedAt: String? = null,
-        removedKind: String? = null,
-    ) = RemoteListItem(
-        id = item.id.toString(),
-        listId = listId.toString(),
-        name = item.name,
-        quantity = 1.0,
-        unit = "each",
-        category = "other",
-        sortOrder = item.sortOrder,
-        isChecked = checked,
-        deletedAt = deletedAt,
-        updatedAt = "2026-12-18T09:00:00.000001+00:00",
-        userId = by,
-        tickPendingBy = pendingBy,
-        tickPendingAt = pendingBy?.let { "2026-12-18T09:20:00+00:00" },
-        tickPendingName = pendingBy?.let { "Me" },
-        removedKind = removedKind,
-        removedAt = deletedAt,
-    )
-
-    private data class Setup(
-        val list: ClearList,
-        val milk: ListItem,
-        val bread: ListItem,
-    )
-
-    private fun groceries(
-        role: ShareRole = ShareRole.EDITOR,
-        rules: ListRules = ListRules.EVERYDAY,
-    ): Setup {
-        val owner = if (role == ShareRole.OWNER) me else "owner-x"
-        val list =
-            ClearList(
-                name = "Chores",
-                isSharedRemotely = true,
-                sharedAccountScope = me,
-                shareRole = role,
-                shareOwnerId = owner,
-                rules = rules,
-            )
-        val milk = ListItem(name = "Milk", sortOrder = 0, addedByUserId = me)
-        val bread = ListItem(name = "Bread", sortOrder = 1, addedByUserId = "someone-else")
-        store.put(list, milk, bread)
-        server.fake.remoteLists[list.id] =
-            RemoteList(
-                id = list.id.toString(),
-                userId = owner,
-                name = "Chores",
-                emoji = list.emoji,
-                listType = list.listType.raw,
-                accentColorHex = list.accentColorHex,
-                updatedAt = "2026-12-18T09:00:00+00:00",
-                ruleTickApproval = rules.tickApproval,
-                ruleMembersClear = rules.membersClear,
-                ruleMembersDeleteOwn = rules.membersDeleteOwn,
-            )
-        server.fake.remoteItems[list.id] = listOf(row(milk, list.id, me), row(bread, list.id))
-        server.fake.members = listOf(ListShareMember("m-me", list.id.toString(), me, role.name.lowercase()))
-        return Setup(list, milk, bread)
-    }
-
+class GroupsClientRegressionTest : RulesEngineFixture() {
     private suspend fun TestScope.started(): SharedListSyncEngine {
         val engine = engine()
         engine.configure()

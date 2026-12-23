@@ -5,25 +5,14 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ShareRole
-import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ItemRemoval
-import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.StoredTick
-import com.mwbm.clearlist.core.network.SupabaseConfig
-import com.mwbm.clearlist.core.network.SupabaseSession
-import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
-import com.mwbm.clearlist.core.sync.RemoteList
-import com.mwbm.clearlist.core.sync.RemoteListItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
@@ -39,112 +28,7 @@ import kotlin.test.assertTrue
  * posts one feed row, and a "not added" tombstone tells the adder once.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ItemRulesEngineTest {
-    /** [FakeBackend] with the answers a server under rules would give to a removal and a tick. */
-    private class RulesServer(
-        val fake: FakeBackend = FakeBackend(),
-    ) : SharedListBackend by fake {
-        var removal: ItemRemoval = ItemRemoval.REMOVED
-        var stored: StoredTick? = null
-        val removals = mutableListOf<UUID>()
-
-        override suspend fun removeListItem(itemId: UUID): ItemRemoval {
-            fake.calls += "delete"
-            removals += itemId
-            return removal
-        }
-
-        override suspend fun patchListItemRowStored(
-            itemId: UUID,
-            fields: JsonObject,
-        ): StoredTick? = stored
-    }
-
-    private val me = "user-a"
-    private val prefs = InMemoryPreferenceStore()
-    private val store = InMemoryStore()
-    private val server = RulesServer()
-    private val at = Instant.parse("2026-12-18T09:30:00Z")
-
-    private fun TestScope.engine(): SharedListSyncEngine {
-        val auth =
-            AuthClient(
-                SupabaseConfig("https://example.invalid", "anon"),
-                HttpTransport { _, _ -> throw IllegalStateException("no network in this test") },
-                InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
-                backgroundScope,
-            )
-        return SharedListSyncEngine(auth, server, store, prefs, backgroundScope, clock = { at })
-    }
-
-    private fun row(
-        item: ListItem,
-        listId: UUID,
-        by: String = "someone-else",
-        checked: Boolean = item.isChecked,
-        pendingBy: String? = null,
-        deletedAt: String? = null,
-        removedKind: String? = null,
-    ) = RemoteListItem(
-        id = item.id.toString(),
-        listId = listId.toString(),
-        name = item.name,
-        quantity = 1.0,
-        unit = "each",
-        category = "other",
-        sortOrder = item.sortOrder,
-        isChecked = checked,
-        deletedAt = deletedAt,
-        updatedAt = "2026-12-18T09:00:00.000001+00:00",
-        userId = by,
-        tickPendingBy = pendingBy,
-        tickPendingAt = pendingBy?.let { "2026-12-18T09:20:00+00:00" },
-        tickPendingName = pendingBy?.let { "Me" },
-        removedKind = removedKind,
-        removedAt = deletedAt,
-    )
-
-    private data class Setup(
-        val list: ClearList,
-        val milk: ListItem,
-        val bread: ListItem,
-    )
-
-    private fun groceries(
-        role: ShareRole = ShareRole.EDITOR,
-        rules: ListRules = ListRules.EVERYDAY,
-    ): Setup {
-        val owner = if (role == ShareRole.OWNER) me else "owner-x"
-        val list =
-            ClearList(
-                name = "Chores",
-                isSharedRemotely = true,
-                sharedAccountScope = me,
-                shareRole = role,
-                shareOwnerId = owner,
-                rules = rules,
-            )
-        val milk = ListItem(name = "Milk", sortOrder = 0, addedByUserId = me)
-        val bread = ListItem(name = "Bread", sortOrder = 1, addedByUserId = "someone-else")
-        store.put(list, milk, bread)
-        server.fake.remoteLists[list.id] =
-            RemoteList(
-                id = list.id.toString(),
-                userId = owner,
-                name = "Chores",
-                emoji = list.emoji,
-                listType = list.listType.raw,
-                accentColorHex = list.accentColorHex,
-                updatedAt = "2026-12-18T09:00:00+00:00",
-                ruleTickApproval = rules.tickApproval,
-                ruleMembersClear = rules.membersClear,
-                ruleMembersDeleteOwn = rules.membersDeleteOwn,
-            )
-        server.fake.remoteItems[list.id] = listOf(row(milk, list.id, me), row(bread, list.id))
-        server.fake.members = listOf(ListShareMember("m-me", list.id.toString(), me, role.name.lowercase()))
-        return Setup(list, milk, bread)
-    }
-
+class ItemRulesEngineTest : RulesEngineFixture() {
     @Test
     fun `a removal the server accepted but did not apply brings the item back with nothing queued`() =
         runTest(UnconfinedTestDispatcher()) {
