@@ -758,7 +758,8 @@ fun ClearlistAppShell(
                                             viewModel.opened(made.id)
                                             navController.openList(made.id)
                                         } else {
-                                            projectNotice = resources.getString(ListDetailR.string.project_outside_group, made.name, problem)
+                                            projectNotice =
+                                                resources.getString(ListDetailR.string.project_outside_group, made.name, problem)
                                         }
                                     },
                                 )
