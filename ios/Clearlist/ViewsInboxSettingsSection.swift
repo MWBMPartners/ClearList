@@ -129,7 +129,7 @@ struct InboxSettingsSection: View {
             if V2Flags.shell() { await ListAboutReader.shared.load() }
         }
         .confirmationDialog(Self.consentTitle, isPresented: $askConsent, titleVisibility: .visible) {
-            Button("Agree and Turn On") { Task { await turnOn() } }
+            Button("Agree and Turn On") { Task { await model.agreeAndEnable() } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(Self.consentMessage)
@@ -151,7 +151,7 @@ struct InboxSettingsSection: View {
     private var smartFiling: Binding<Bool> {
         Binding(get: { model.settings.smartFiling }, set: { on in
             if !on { Task { await model.setSmartFiling(false) } }
-            else if model.settings.consentGiven { Task { await turnOn() } }
+            else if model.settings.consentGiven { Task { await model.agreeAndEnable() } }
             else { askConsent = true }
         })
     }
@@ -185,11 +185,5 @@ struct InboxSettingsSection: View {
 
     private var autoFile: Binding<Bool> {
         Binding(get: { model.settings.autoFile }, set: { value in Task { await model.setAutoFile(value) } })
-    }
-
-    /// Consent (once), the switch, then the first read of the inbox and the capture key.
-    private func turnOn() async {
-        await model.agreeAndEnable()
-        if model.settings.smartFiling { await InboxStore.shared.foreground(scope: nil) }
     }
 }

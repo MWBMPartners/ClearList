@@ -120,11 +120,24 @@ final class InboxSettingsModel {
     private(set) var message: String?
 
     @ObservationIgnored private let api: InboxSettingsAPI
-    @ObservationIgnored private let setDevice: (Bool) -> Void
+    @ObservationIgnored private let setDevice: @MainActor (Bool) -> Void
 
-    init(api: InboxSettingsAPI? = nil, setDevice: @escaping (Bool) -> Void = { InboxSmartFiling.setEnabled($0); Task { @MainActor in InboxStore.shared.publishWidgetSnapshot() } }) {
+    init(api: InboxSettingsAPI? = nil, setDevice: @escaping @MainActor (Bool) -> Void = { InboxSettingsModel.followOnDevice($0) }) {
         self.api = api ?? .live
         self.setDevice = setDevice
+    }
+
+    /// This phone's switch follows the server's. When that turns it on (by the toggle here, or because it was turned on
+    /// elsewhere), the inbox starts now: the capture key is registered, so what is added next is sent rather than left
+    /// waiting until the app is next brought to the front.
+    static func followOnDevice(_ on: Bool, defaults: UserDefaults? = UserDefaults(suiteName: AppGroup.identifier),
+                               start: @escaping @MainActor () async -> Void = { await InboxStore.shared.foreground() }) {
+        let turnedOn = on && !InboxSmartFiling.isEnabled(in: defaults)
+        InboxSmartFiling.setEnabled(on, in: defaults)
+        Task { @MainActor in
+            InboxStore.shared.publishWidgetSnapshot()
+            if turnedOn { await start() }
+        }
     }
 
     /// Reads the server's settings; the device flag follows `smart_filing`.

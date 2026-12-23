@@ -276,6 +276,19 @@ import Testing
         #expect(model.message == nil)
     }
 
+    /// A phone that only hears from the server that Smart Filing is on must start the inbox then (it registers the
+    /// capture key), or what is added waits for the next launch.
+    @Test func theInboxStartsWhenTheDeviceSwitchTurnsOnAndNotOtherwise() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "inbox-follow-\(UUID().uuidString)"))
+        var starts = 0
+        for on in [false, true, true, false, true] {
+            InboxSettingsModel.followOnDevice(on, defaults: defaults) { starts += 1 }
+            #expect(InboxSmartFiling.isEnabled(in: defaults) == on)
+        }
+        for _ in 0..<50 where starts < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(starts == 2)
+    }
+
     @Test func withdrawingConsentTurnsFilingOffHere() async {
         var server = (smart: true, consent: true)
         let api = InboxSettingsAPI { path, body in
