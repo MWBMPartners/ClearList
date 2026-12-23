@@ -61,6 +61,8 @@ public object AskContext {
         val shared: Boolean = false,
         /** The person keeps it from the AI (A13): it goes only when they pick it. */
         val isPrivate: Boolean = false,
+        /** The account's locks couldn't be read here: its name alone doesn't send it. */
+        val unread: Boolean = false,
         val parentId: String? = null,
         val start: String? = null,
         val end: String? = null,
@@ -184,9 +186,31 @@ public object AskContext {
             if (near.isNotEmpty()) return Outcome.Which(Ask.UNSURE, options(near))
             if (words.any { it in THEIRS }) return Outcome.Which(Ask.NONE, emptyList())
         }
-        val unpicked = chosen.filter { it.isPrivate && it.id !in input.pickedIds }
+        // What is held back goes only when the person picks it. A stop is held as its trip is, and goes with a picked trip.
+        fun waiting(held: (Place) -> Boolean) =
+            chosen.filter { place ->
+                place.id !in input.pickedIds && chain(place, input.places).any { held(it) && it.id !in input.pickedIds }
+            }
+        val unpicked = waiting { it.isPrivate }
         if (unpicked.isNotEmpty()) return Outcome.Which(Ask.PRIVATE_LIST, options(unpicked))
+        // Where the locks aren't known, nothing is taken for free: the person says it is the one meant.
+        val unknown = waiting { it.unread }
+        if (unknown.isNotEmpty()) return Outcome.Which(Ask.UNSURE, options(unknown))
         return Outcome.Send(plan(chosen, input, words))
+    }
+
+    /** The place, then what it is a stop of. */
+    private fun chain(
+        place: Place,
+        all: List<Place>,
+    ): List<Place> {
+        val out = mutableListOf(place)
+        while (true) {
+            val id = out.last().parentId ?: return out
+            val next = all.firstOrNull { it.id == id } ?: return out
+            if (out.any { it.id == id }) return out
+            out += next
+        }
     }
 
     private val KIND_WORDS = setOf("list", "lists", "group", "project", "trip", "recipe")

@@ -322,7 +322,7 @@ public class AskSession(
         val both = earlier?.let { AskFollowUp.command(it, question) }
         command = both?.text ?: question.trim()
         if (both?.includesEarlier == false) earlier = null
-        val input = actions.contextInput(actions.read(), command, pickedIds, actions.privateIds())
+        val input = actions.contextInput(actions.read(), command, pickedIds, actions.privateIds(), actions.locksKnown())
         val offTopic =
             earlier == null &&
                 AskTopic.isClearlyOff(question, input.places.flatMap { place -> listOf(place.name) + place.items.map { it.name } })

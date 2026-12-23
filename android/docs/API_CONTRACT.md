@@ -3906,7 +3906,7 @@ The design is `docs/clearlist-v2/AI_LISTS.md` (A13). Edge function `assistant`, 
 | `consent` | an agreement is live, of any version that still counts |
 | `agreed` | the version of that agreement, or null. **The new switch is on only when `agreed` is 2 or more.** `1` is somebody who turned on the older setting: `lists` works for them as in §17.9, no menu is kept or sent, and the new switch shows as off until they turn it on and see the notice |
 | `menu` | the server reads captures with the menu for this person when they have agreed. False: don't call `lists_menu`; everything else here works |
-| `private` | every list whose lock the person has set, on any device, in no order. A list that isn't in it is `auto` (20.3) |
+| `private` | every list whose lock the person has set, on any device, in no order. A list that isn't in it is `auto` (20.3). A phone keeps these with the switch off too, and Ask holds back the `private` ones |
 
 An older server answers without `agreed`, `menu` and `private` and with `consent_version` 1: treat it as `available: false` for this section.
 

@@ -14,6 +14,9 @@ import com.mwbm.clearlist.core.data.ask.AskHome
 import com.mwbm.clearlist.core.data.ask.AskReview
 import com.mwbm.clearlist.core.data.ask.AskSession
 import com.mwbm.clearlist.core.data.ask.AskStage
+import com.mwbm.clearlist.core.data.inbox.FilingMemory
+import com.mwbm.clearlist.core.data.inbox.InboxPlaces
+import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -22,6 +25,7 @@ import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.RoomUserCustomItemStore
 import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
+import com.mwbm.clearlist.core.featureslogic.AskContext
 import com.mwbm.clearlist.core.featureslogic.AskProposalState
 import com.mwbm.clearlist.core.featureslogic.AskText
 import com.mwbm.clearlist.core.featureslogic.AskWord
@@ -116,6 +120,7 @@ class AskFlowTest {
         var failure: Pair<Int, String>? = null
         var hold: CompletableDeferred<Unit>? = null
         var onAsk: () -> Unit = {}
+        var privateId: String? = null
 
         val ops get() = bodies.map { it.getValue("op").jsonPrimitive.content }
 
@@ -136,6 +141,9 @@ class AskFlowTest {
                         if (op == "consent") consent = body.getValue("version").toString() != "null"
                         """{"v":1,"available":$available,"consent":$consent,"consent_version":1}"""
                     }
+                    "lists_status" ->
+                        """{"v":1,"available":true,"consent":false,"consent_version":2,"private":[""" +
+                            privateId?.let { """{"id":"$it","state":"private"}""" }.orEmpty() + "]}"
                     "ask" ->
                         """{"v":1,"requestId":"r1","kind":"action_proposals","text":"Here","proposals":[${proposals.joinToString(
                             ",",
@@ -162,7 +170,7 @@ class AskFlowTest {
     @After
     fun tearDown() = opened.forEach { it.close() }
 
-    private suspend fun TestScope.harness(): Harness {
+    private suspend fun TestScope.harness(listAbout: () -> ListAboutReader? = { null }): Harness {
         val db = inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler)).also { opened += it }
         val store = RoomListStore(db)
         store.insertList(groceries, listOf(milk, private))
@@ -191,6 +199,7 @@ class AskFlowTest {
                 clock,
                 zone = { ZoneId.of("Europe/London") },
                 locale = { Locale.UK },
+                listAbout = listAbout,
             )
         val server = Server()
         val client = AskClient(server)
@@ -273,6 +282,40 @@ class AskFlowTest {
                     .getValue("context")
                     .jsonArray
             assertEquals(1, context.size)
+        }
+
+    @Test
+    fun `the account's private lists are held back with the switch off`() =
+        runTest {
+            var reader: ListAboutReader? = null
+            val h = harness { reader }
+            reader =
+                ListAboutReader(
+                    client = { null },
+                    scope = { h.auth.accountScope },
+                    places = { InboxPlaces(listOf(groceries), it, { true }) },
+                    items = { emptyMap() },
+                    memory = { FilingMemory(prefs, it) },
+                    isAllowed = { true },
+                    today = { 1 },
+                    locale = { "en-GB" },
+                    background = backgroundScope,
+                )
+
+            suspend fun asked(): AskContext.Ask {
+                h.home.refresh()
+                h.home.ask("What should I add to Groceries?")
+                val session = checkNotNull(h.home.session.value)
+                session.start()
+                return (session.state.value.stage as AskStage.Choosing).why
+            }
+
+            // The locks can't be read: found by its name, it is asked about first.
+            h.server.failure = 500 to "failed"
+            assertEquals(AskContext.Ask.UNSURE, asked())
+            h.server.failure = null
+            h.server.privateId = groceries.id.toString()
+            assertEquals(AskContext.Ask.PRIVATE_LIST, asked())
         }
 
     @Test
