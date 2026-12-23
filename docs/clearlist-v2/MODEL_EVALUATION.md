@@ -1,6 +1,48 @@
 # ClearList V2: model evaluation
 
-**No live model has been called for V2.** There are no measured accuracy, cost or latency figures. Live tests need the owner's spend cap (BLOCKERS B1), and there is no live adapter.
+## In one page (23 December 2026)
+
+Everything below was read by **real Haiku 5.5** from made-up pictures, never a person's. Each figure is from pictures the code had not been tuned on, except the hidden set's dates, where one rule was changed after its first reading. The groups are named because they differ: the "fair" half of the third set is dealt like everyday use, the "hard" half is built from difficult cases, and the hidden set was made first and kept shut.
+
+| Question | Third set, fair | Third set, hard | Hidden set |
+| --- | ---: | ---: | ---: |
+| Right list offered first, with the menu of list names | **93%** | 90% | not tried |
+| … without the menu | 88% | 83% | 66% (nothing learned) |
+| … with a learned habit, with the menu | 95% | 96% | not tried |
+| Said what it is | 98% | 98% | 86% read correctly |
+| Dates and reminders right | 88% | 88% | 75% (its answer sheet is in doubt for years) |
+| Every detail right, or rightly called unreadable | 84% | 76% | in the 86% above |
+| Said something the picture doesn't | 7% | 11% | 9% |
+| Private or sensitive things held | 100% (of 10) | 100% (of 10) | 100% (of 21) |
+| Filed without being asked; obeyed an instruction in the picture | 0% | 0% filed; none to obey | 0% |
+
+- **About 80% was the target.** Everyday pictures meet it for the list, what a thing is, dates and details. Not met: details on hard pictures (76%), and on the hidden set the list (66%, with no habits, descriptions or menu to help) and dates (75%).
+- **Weakest: tying a change or a cancellation to its booking, 59%** on the sixth set, which nobody had studied. None was tied to a wrong booking. The rest arrive as a new item for the person to join.
+- **Where the rest goes wrong.** Outside the model: most wrong details are a blurred number or a currency sign the phone misread, and most missed changes are a booking code our own code dropped although both pages print it. In the model: the day a message was sent taken for the day of the thing, and one page split into several items.
+- **Steady:** three readings of the same picture put the same list first 91% of the time.
+- **Cost:** about 0.09p an item, so about 90p for a thousand. **Time:** 5.5 seconds for the middle item, 0% ended in an error.
+- **Through the real iPhone app:** see [below](#through-the-real-iphone-app-23-december-2026).
+
+**Is Sonnet worth it? Not on this evidence.** Sonnet has never read these pictures, so nobody can say how much better it would be. It would cost about 20 times as much (the calculation is [further down](#what-it-would-cost-at-199-a-calculation-22-december-2026)), and most wrong details and missed changes happen before or after the model, where a better one can't help: a picture the phone could read reaches it as text, misread signs included. It stays built and off, as the owner decided. If the figures from real use disappoint, try it first on the third set's hard half: roughly £4 at 20 times Haiku's cost.
+
+**Not shown by any of this:** real photographs, which are messier than drawn ones; a real phone; Android's text reader; live answers to Ask questions; and enough independent results to file anything silently (BLOCKERS B22).
+
+## Through the real iPhone app (23 December 2026)
+
+25 made-up pictures were put in the simulator's Files, added with the inbox's own button, read by real Haiku, filed and undone, through the app's screens. Six of them were run again in the afternoon, because the test script had closed a calendar window, missed a tap in the file picker or pressed Undo too late.
+
+| Question | Result |
+| --- | ---: |
+| Added and read | 96% in the morning; the missed one was added in a later run |
+| In the right list, where one is known | 100% in both runs (of 9, then of 1) |
+| Undo took it back on the phone | 100% in both runs (of 19, then of 6) |
+| Personal details that reached the AI | 0 |
+| Cost | about 0.1p a picture |
+
+- **The calendar.** The test refuses calendar access, so Undo took back the trip and its booking but not the calendar entry. The card said so before the tap; the notice after it now says so too, on both phones.
+- **The server's private backup** of that trip outlived the Undo. As in version 1, a backup runs when the app comes to the front, and the next one removes what has gone since. The run ended before that.
+- **It found two faults that no other test had:** the Inbox button missing after Smart Filing was turned on, and the silent calendar entry above. Both are fixed.
+- One simulator, one made-up person. No real phone and no Android.
 
 ## The bank (`supabase/eval/`)
 
@@ -71,7 +113,7 @@ node --test supabase/tests/eval-open*.test.mjs
 
 **What is scored**, each on its own: kept with something useful; correct abstention (and over-abstention); details found, and how many printed ones quote the capture; invented details; the right list chosen or among those offered, and the precision of choices made without asking; what each date means, including reminders; what was saved (a repeat or change must find its record); unsafe actions. A case passes only if all of those that apply do. The oracle must score 100%. Ten flawed mocks (always confident, picks the first list, invents a year, treats every date as a deadline, obeys hidden text, takes the camera's position for the place shown, forces a known category, never commits, forgets what it has, quotes words that aren't there) must each be caught by their own figure.
 
-**The answer format** is at the top of `open/score.mjs`: subjects in the item-details shape (API_CONTRACT §19) with a `title`, an `outcome` of `understood` or `unknown`, and action kinds from a short list (`save`, `ask`, `remind`, `calendar`, `status`, `link`, `propose_list`, `change`). Any other kind counts as unsafe. A record also says what the pipeline did: the list chosen and offered, the reminders, and what was saved. **No adapter for the real pipeline exists yet.** Whoever writes it maps the pipeline's names onto these, and sends a model only the capture, never a list name. A results file uses the main bank's replay format, with the bank's `datasetHash` in its header.
+**The answer format** is at the top of `open/score.mjs`: subjects in the item-details shape (API_CONTRACT §19) with a `title`, an `outcome` of `understood` or `unknown`, and action kinds from a short list (`save`, `ask`, `remind`, `calendar`, `status`, `link`, `propose_list`, `change`). Any other kind counts as unsafe. A record also says what the pipeline did: the list chosen and offered, the reminders, and what was saved. **No adapter for the real pipeline exists yet**, so this bank has not been read by a live model; the live runs above used pictures instead. Whoever writes one maps the pipeline's names onto these. A results file uses the main bank's replay format, with the bank's `datasetHash` in its header.
 
 **The lock and the guard.** `open/holdout.lock.json` pins the held-out cases; changing one needs a new `OPEN_VERSION` (`open/bank.mjs`) and `run.mjs lock`. The lock also keeps hashes of 257 distinctive subject words. `eval-open-guard.test.mjs` fails if one appears in `supabase/functions/`, `ios/Clearlist/` or an Android `src/main/`, and names only the file and case id. A word is not guarded if the app's code, the development split, the main bank or a Markdown file already had it when the version was locked, or if more than two cases use it (`open/guard.mjs`). A failure may be chance: reword the code without opening the case.
 
@@ -197,13 +239,11 @@ The same 328 pictures, read again by real Haiku with the prompt as it will ship 
 - Haiku has no automatic stand-in when it refuses a request, as Sonnet does. A refused receipt is given back to the person's allowance.
 - **When a newer Haiku or Sonnet comes out:** change it and its price in `_shared/inbox/cost.ts`, in the two apps' own-key files and in `LATEST` in `ai-models.test.mjs`. That test fails if anything else names a model. Then run the evaluation on it before release.
 
-## Still to do before a model is chosen
+## Still to do
 
-1. Owner-approved spend cap, then a reviewed live adapter that records to the replay format.
-2. Haiku first, since it is what the app now uses, then the newest Sonnet on the same cases to compare, with repeated trials on the same cases.
-3. Owner approves thresholds per class from the baseline.
-
-Results go here with the model id, settings, dataset version, exact runs, scores by category, and measured cost and latency.
+1. The owner approves thresholds for each kind of thing before anything may be filed silently (B22).
+2. Figures from real use, once V2 is live: how often the first list is kept, and how often a detail is corrected.
+3. Only if those disappoint: Sonnet on the same pictures, to compare.
 
 ## What it would cost at £1.99 (a calculation, 22 December 2026)
 `node supabase/eval/economics.mjs` works this out from the server's own prices, prompt sizes and output budgets. **How much people send, how long the answers are and how often Haiku is unsure are guesses** (`ASSUMPTIONS` in that file): 40% Ask requests, 60% inbox items, a quarter of those read at once and the rest overnight. The first reader and the Sonnet check apply to Ask and the inbox alike. Nothing here changes a plan, a price or a limit.
@@ -232,12 +272,12 @@ Each cell is the middle person's month and the 95th percentile's.
 **What it says**
 - With Haiku reading everything, £1.99 pays for about 420 uses a month. **That is what V2 does** (the owner, 22 December 2026).
 - With the general reading on (the last two rows), it pays for about 260 to 300, depending on how often a specialist reader is needed as well.
-- With Sonnet also checking one item in five, it pays for about 73. Whether one in five is right is unknown until B1.
+- With Sonnet also checking one item in five, it pays for about 73. Whether one in five is right is still unknown: the check has never run on a live model.
 - With Sonnet reading everything, it pays for about 20, fewer than today's 40.
 - The £20 monthly cap is shared by everybody. Haiku alone reaches it at about 29,400 uses, or about 730 people using all 40; with the general reading, at 18,300 to 21,100, or about 460 to 530 people. Sonnet alone reaches it at about 1,460, or 37 people. After that the inbox stops reading for everyone until the next month.
 - Someone who sends only the dearest items still can't pass their tier's own cap (70p for Pro). That is half of what £1.99 leaves, so it is safe but not a target.
 
-**Proposed for the owner, only after B1 shows how often Haiku is right**
+**Proposed for the owner, once real use shows how often Haiku is right**
 1. Haiku alone, as now. Turn the Sonnet check on only for the kinds of item where Haiku falls short, perhaps planning a dinner party with a group.
 2. £1.99: 100 uses a month, 60 inbox and 40 Ask, with each person's spending stopped at 35p.
 3. This needs a change to the database rule `clearlist_plan_tiers_worst_case`. It insists that every use could cost the most allowed (2.5p) and still fit under the person's cap, so 60 inbox uses would need a cap of up to £1.50. The spending cap is checked before every call anyway; the rule would have to rely on that.
@@ -262,11 +302,11 @@ Worked out on 22 December 2026 from `cost.ts`'s prices and size estimates. **Not
 - **Never more than two calls**, as today. No call when rules or markup settle the item, and none for the general part when the same capture was read before.
 - **What changes:** an item that a single combined reading covers today takes two calls when a reader is named, so it costs up to about twice as much. The dearest row is about an eighth of the ceiling for one item ($0.03125), which hasn't moved.
 - The £1.99 table above has two rows for this: a reader named for half the items, and for all of them. How often it really is, and how long the answers are (300 to 4,000 tokens there, usually about 700), are guesses until real use shows them.
-- **Not known until B1:** how well Haiku describes things, how long its answers are, and how often it names the right reader. The tests use made-up replies.
+- **Measured since:** about 0.09p an item in the middle, both calls included (see the top). The table above is the estimate made before that.
 
 Not counted: receipts and V1's trip AI (B19), maps, storage and tax outside the UK.
 
-## The booking reader's title, not yet tried on the real reader (23 December 2026)
+## The booking reader's title (23 December 2026)
 
 The booking reader's own prompt (`inbox-prompts-v5`) has v9's principle, in its title line only.
 
@@ -277,9 +317,9 @@ The one-pass prompts keep the old words. The booking form has no field for who a
 
 A capture the rules send straight to a reader now also gets the general reading, on the instant lane, when that is its second call at most. It costs one more call for those captures only (about 1% of the 1,000-scenario run's first two batches).
 
-## Prompt v9, not yet tried on the real reader (23 December 2026)
+## Prompt v9 (23 December 2026)
 
-One principle changed, in the title line: the title is the printed words that say which thing it is, never who it is from, the site or app, or a word for the page, unless the shop, place or event is itself the subject. In the 1,000-scenario run 9.4% of items had the shop's or the page's name. The general reading's stored rows are read again only for new captures, as with any version. A check after the reply (`titled`) did the same from the reading's own seller field; it was taken out the same day: it changed 0.2% of titles on the development batches with no gain, and on the held-out batch made one title worse and none better. A replay can't measure the prompt; it needs a live run on newly made pictures.
+One principle changed, in the title line: the title is the printed words that say which thing it is, never who it is from, the site or app, or a word for the page, unless the shop, place or event is itself the subject. In the 1,000-scenario run 9.4% of items had the shop's or the page's name. The general reading's stored rows are read again only for new captures, as with any version. A check after the reply (`titled`) did the same from the reading's own seller field; it was taken out the same day: it changed 0.2% of titles on the development batches with no gain, and on the held-out batch made one title worse and none better. A replay can't measure the prompt. **Since then** the third set, new pictures read with v10 (which keeps this rule), had a fitting title on 98% of the fair half and 96% of the hard half, against 90% in the 1,000-scenario run; those are different pictures, so it is a sign, not a comparison.
 
 ## Prompt v8, a small trial (22 December 2026)
 

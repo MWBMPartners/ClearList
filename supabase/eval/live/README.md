@@ -128,3 +128,7 @@ each: puts the picture in the simulator's Files, adds it with the inbox's Add bu
 takes the app's suggestion when there is one, and chooses the expected list when the app asks. After each step it looks in the
 database. The run's folder gets `simulator.md`, `screenshots/` and `records.jsonl`. The app reads the photo itself here, so the
 `ocr` files aren't used, and "personal" shows what its own reader and filter let through.
+
+"Undo took it back" can say **no** for something the phone did take back. A new list reaches this database only through the
+app's private backup, which runs when the app comes to the front (a calendar window is enough) and drops what has gone since the
+next time it runs. Look in the app's own database on the simulator before calling it a fault.

@@ -2,6 +2,18 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 15:20: the last pictures through the app; Undo now says when a calendar entry stays
+
+- **The two pictures left over** (real Haiku, `sim-final2`): both added and read, one in the right list; Undo took both back on the phone. With this the 25 pictures are done.
+- **"No" for the calendar booking was the bench's reading, not the app's.** The phone's own database no longer held the trip or the booking. What the bench saw was the app's private
+  backup on the server, which drops what has gone the next time the app comes to the front, as in version 1.
+- **A real gap found on the way:** with calendar access refused, the notice said only "Undone" while the entry stayed in the calendar. Now it adds the sentence the card already showed
+  before the tap: "Undo can't remove a calendar entry. You can delete it in Calendar." On both phones. The inbox and calendar tests around it: 156 of 156 on Android,
+  99 of 99 on the iPhone (iOS 27.2).
+- **The AI results on one page:** the top of [MODEL_EVALUATION.md](MODEL_EVALUATION.md), which still said that no live model had been called.
+- **Ask has never been answered by the real AI.** The test relay accepts the inbox's prompts only. Letting it carry Ask's 17 made-up questions costs at most 2p and is the owner's call; asked today.
+- AI testing spend: £7.48 of £20.
+
 ## 23 December 2026, 15:05: the lag fix hid the Inbox button until the app was restarted
 
 - **Found by the picture run through the real app.** After Smart Filing was turned on in Settings, Home had no Inbox button until a restart. In the pushed branch from 13:39 to now.
