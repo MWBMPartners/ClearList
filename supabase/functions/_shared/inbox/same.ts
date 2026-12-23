@@ -39,6 +39,9 @@ export const printedNumbers = (u: { subjects: { title: string | null; facts: Ite
 const saysCode = (s: SavedBefore, code: string) => [s.title ?? "", ...(s.facts?.fields ?? []).flatMap((f) => f.kind === "text" ? [f.text] : f.kind === "number" ? [f.number] : [])]
   .some((t) => t.normalize("NFKC").split(/[^\p{L}\p{N}/-]+/u).some((w) => w.replace(/[/-]/g, "") === code));
 
+/** Its details that are nothing but a short code or one word in capitals. */
+const shortCodes = (f: ItemFacts | null) => (f?.fields ?? []).flatMap((x) => x.kind === "text" && /^(?:[A-Z]{5,12}|(?=.*\d)[A-Z0-9]{3,4})$/.test(x.text.trim()) ? [x.text.trim()] : []);
+
 const places = (f: ItemFacts | null) => (f?.places ?? []).map((p) => norm(p.name ?? "")).filter((n) => n.length > 2);
 const values = (f: ItemFacts | null) => (f?.fields ?? []).flatMap((x: FactField) => x.kind === "text" || x.kind === "place" || x.kind === "choice" ? [norm(x.text)] : []).filter((v) => v.length > 3);
 /** A detail both have under the same label that says something else: "Zone K" and "Zone F" are two things. */
@@ -84,7 +87,8 @@ export function savedBefore(title: string | null, facts: ItemFacts, saved: Saved
     if (where.length && theirs.length && !where.some((a) => theirs.some((b) => a.includes(b) || b.includes(a)))
       && !(numbered && (sameMoment(facts, s.facts) || saidIn(where, s.facts) || saidIn(theirs, facts)))) continue;
     if (numbered) { fits.push({ item: s.item, import: s.import, by: "reference" }); continue; }
-    if (refs.length && their.length) continue;
+    // Each goes by a code, and not by the same one.
+    if (refs.length + weak.length && their.length + shortCodes(s.facts).length) continue;
     // A name of one word is a heading as often as a name ("Rota"): then only where or when it is says it is the same one.
     const firm = meet(where, theirs) || meet(on, days(s.facts));
     const more = firm || (new Set(name).size > 1 && (meet(kind, theirKind) || meet(said, values(s.facts))));

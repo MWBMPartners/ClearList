@@ -49,14 +49,21 @@ export function pageCodes(text: string | null): string[] {
  *  that does is about what goes by that. */
 export const printsCode = (text: string | null): boolean => codesIn(text, true).length > 0;
 
+/** What the detector knows for something else: a phone number, an account, an address. */
+const notCodes = (page: string) => detect(page, { codes: true }).filter((s) => s.kind !== "ref" && s.kind !== "number" && s.kind !== "name");
+
 /** What on the page has the shape of a short code or one of only letters: any word in capitals, any four characters with a digit that
  *  aren't a year or a number with its unit. Most are neither, so these are only ever held against codes that an earlier capture called its reference. */
 export function mayBeCodes(text: string | null): string[] {
-  const out = new Set<string>();
-  for (const line of (text ?? "").split(/\r\n|\r|\n|\f/u)) {
+  const out = new Set<string>(), lines = (text ?? "").split(/\r\n|\r|\n|\f/u), taken = notCodes(lines.join("\n"));
+  let at = 0;
+  for (const line of lines) {
+    const from = at;
+    at += line.length + 1;
     if (suspectLine(line)) continue;
     for (const m of line.matchAll(/(?<![\p{L}\p{N}.,:/@#&=+\p{Sc}-]|\p{Sc} )(?:[A-Z]{5,12}|[A-Z0-9]{4})(?![\p{L}\p{N}@%\p{Sc}:/-]|[.,]\p{N}| \p{Sc})/gu)) {
       if ((m[0].length === 4 && (!/\d/.test(m[0]) || /^(?:19|20)\d\d$|^\d+[A-Z]+$/.test(m[0]))) || NOT_ITS_OWN.test(line.slice(0, m.index).slice(-40))) continue;
+      if (taken.some((s) => s.start < from + m.index + m[0].length && from + m.index < s.end)) continue;
       if (out.size < 12) out.add(m[0]);
     }
   }
@@ -66,7 +73,7 @@ export function mayBeCodes(text: string | null): string[] {
 function codesIn(text: string | null, any: boolean): string[] {
   if (!text) return [];
   const out = new Set<string>(), lines = joined(text).split(/\r\n|\r|\n|\f/u);
-  const page = lines.join("\n"), taken = detect(page, { codes: true }).filter((s) => s.kind !== "ref" && s.kind !== "number" && s.kind !== "name");
+  const taken = notCodes(lines.join("\n"));
   let at = 0;
   lines.forEach((line, i) => {
     const from = at;

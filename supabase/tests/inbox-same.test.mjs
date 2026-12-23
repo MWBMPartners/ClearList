@@ -535,6 +535,7 @@ test("with no code, the name and the day it was are enough, and nothing less is"
   assert.equal(await about("Attic studio, mornings", "It is off\n11 May 2027", off("It is off"), [day]), 0);
   const moved = await story(room("RT-552K"), called("Attic studio, mornings", "11 May 2027\nNow on 20 May 2027 at 09:00", { what: "changed", said: "Now on 20 May 2027 at 09:00" }, [{ ...day, role: "past" }, date("2027-05-20T09:00", "20 May 2027 at 09:00")]));
   assert.deepEqual([moved.about, moved.kinds, moved.open], [0, ["trip.update_plans"], true]);
+  assert.equal(await about("Attic studio, mornings", "It is off\n11 May 2027\nCall +44 1632 960 118", off("It is off"), [day]), 0, "a phone number is no code");
   assert.equal(await about("Attic studio, mornings", "It is off", off("It is off"), []), null, "no day");
   assert.equal(await about("Attic studio, mornings", "It is off\n18 May 2027", off("It is off"), [other]), null, "another day");
   assert.equal(await about("Attic studio, mornings", "It is off\n11 May 2028", off("It is off"), [date("2028-05-11", "11 May 2028")]), null, "another year");
@@ -597,6 +598,9 @@ test("an earlier item is found by a short or all-letter code only when it is the
     assert.deepEqual(by("Pond cleaning", { type: "repair" }, [code]), [], "nothing else");
   }
   assert.deepEqual(by("Hedge trimming", {}, ["447"]), [], "part of a code");
+  const named = saved("Hedge trimming", { type: "garden visit", fields: [text("Order", "QVXWKT")], dates: [on("2027-04-02T09:00")] }), again = facts({ type: "garden visit", dates: [on("2027-04-02T09:00")] });
+  assert.deepEqual(savedBefore("Hedge trimming", again, [named]).map((x) => x.by), ["name"]);
+  assert.deepEqual(savedBefore("Hedge trimming", again, [named], { weak: ["RWYXLV"] }), [], "the same name under another code");
   const locker = saved("Harbour lockers", { type: "locker", fields: [text("Code", "61 K 2208")] });
   assert.deepEqual(savedBefore("Your locker", facts({}), [locker], { told: ["61 K 2208"] }).map((x) => x.by), ["reference"], "a code in groups");
 });
