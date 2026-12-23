@@ -162,7 +162,7 @@ nonisolated enum InboxPayloads {
     private static let ownerKeys: Set<String> = ["owner", "ownerid", "ownerref", "userid", "user", "uid", "accountid", "account",
                                                  "createdby", "sub", "tenant", "tenantid"]
 
-    private static func hasOwnerField(_ json: InboxJSON, depth: Int = 0) -> Bool {
+    static func hasOwnerField(_ json: InboxJSON, depth: Int = 0) -> Bool {
         guard depth <= 8 else { return false }
         switch json {
         case .array(let items): return items.contains { hasOwnerField($0, depth: depth + 1) }
