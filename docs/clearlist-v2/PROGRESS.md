@@ -15,7 +15,7 @@
 - **Shown:** `BackFromInsideUITests`, 6 tests. Before: Back from the project's list, from the packing list and the many-times test (six rounds, twelve times into a stop and back) failed. After, on
   iOS 26.5: all 6, and the trip test that failed. The small app: every case on both iOS versions. `OpenListColumnTests` holds the rule and finds a page that opens another without saying so.
 - **Not known:** whether the lag fix made it more common. The app in the store has the same code, so it can do this too; it gets no update of its own (the owner, 23 December).
-- **Running:** every unit test, then every screen test on both iOS versions, on this code. The first pass on the older code (parts 1 to 6): 150 passed, 2 failed, both this fault.
+- **Every unit test on this code:** 2,939 of 2,939 on iOS 27.2 and on 26.5 (17:09). **Running:** every screen test on both. The first pass on the older code (parts 1 to 6): 150 passed, 2 failed, both this fault.
 
 ## 23 December 2026, 15:37: Apple's `rollback()` can stop the app on iOS 27; every page's stack measured again
 
