@@ -59,7 +59,7 @@ struct CancelByRow: View {
         item.cancelBy = value
         item.list?.markAsUpdated()
         do { try modelContext.save() } catch {
-            modelContext.rollback()
+            modelContext.undoUnsaved()
             return
         }
         AccessibilityNotification.Announcement(value == nil ? "Cancel-by date cleared" : "Cancel-by date saved").post()

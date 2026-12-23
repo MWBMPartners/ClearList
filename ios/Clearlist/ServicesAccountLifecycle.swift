@@ -157,7 +157,7 @@ enum AccountDataMigration {
             original.legacyRecoveryCompleted = true
         }
         do { try context.save() }
-        catch { context.rollback(); throw error }
+        catch { context.undoUnsaved(); throw error }
     }
 }
 

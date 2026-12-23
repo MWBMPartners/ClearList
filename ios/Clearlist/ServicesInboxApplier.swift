@@ -902,13 +902,13 @@ final class InboxApplier {
         do { written = try write(claimedKind, payload: claimed.action.payload, actionID: row.id, scope: account, in: context) }
         catch let error as InboxPayloadError { return done(.invalidPayload(error.reason), claimed) }
         catch let failure as WriteFailure {
-            context.rollback()
+            context.undoUnsaved()
             switch failure {
             case .ambiguous: return done(.failed(.refused(.invalidState, details: nil)), claimed)
             case .save: return done(.failed(.offline), claimed)
             case .alternative: return await dismissAlternative(row.id, version: claimed.action.version, done: done)
             }
-        } catch { context.rollback(); return done(.failed(.offline), claimed) }
+        } catch { context.undoUnsaved(); return done(.failed(.offline), claimed) }
 
         // Saved with the marker. Now say so.
         pending.set(written.fingerprints, for: row.id)
@@ -1315,7 +1315,7 @@ final class InboxApplier {
             let fingerprints = Dictionary(uniqueKeysWithValues: recorded.map { ($0.id.uuidString.lowercased(), $0.fingerprint) })
             report = InboxReconcileWriter.compensate(payload, report: reports.report(for: row.id), recorded: fingerprints, in: context)
             addMarker(undoID, scope: account, in: context)
-            do { try context.save() } catch { context.rollback(); return nil }
+            do { try context.save() } catch { context.undoUnsaved(); return nil }
             undoReports[row.id] = report
             return report
         }
@@ -1324,7 +1324,7 @@ final class InboxApplier {
         if kind == .itemSetDetails {
             guard takeBackDetails(row, scope: account, in: context) else { return nil }
             addMarker(undoID, scope: account, in: context)
-            do { try context.save() } catch { context.rollback(); return nil }
+            do { try context.save() } catch { context.undoUnsaved(); return nil }
             undoReports[row.id] = report
             return report
         }
@@ -1357,7 +1357,7 @@ final class InboxApplier {
             else { report.kept.append(id) }
         }
         addMarker(undoID, scope: account, in: context)
-        do { try context.save() } catch { context.rollback(); return nil }
+        do { try context.save() } catch { context.undoUnsaved(); return nil }
         undoReports[row.id] = report
         return report
     }

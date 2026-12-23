@@ -489,7 +489,7 @@ private struct TripFactsSheet: View {
             try modelContext.save()
             dismiss()
         } catch {
-            modelContext.rollback()
+            modelContext.undoUnsaved()
             errorText = "Couldn't save."
         }
     }

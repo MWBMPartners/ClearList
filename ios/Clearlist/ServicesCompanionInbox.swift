@@ -322,7 +322,7 @@ final class CompanionInboxApplier {
             try context.save()
             return true
         } catch {
-            context.rollback()
+            context.undoUnsaved()
             errorMessage = Self.notSavedMessage
             return false
         }

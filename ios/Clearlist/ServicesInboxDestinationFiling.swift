@@ -124,10 +124,10 @@ extension InboxApplier {
         if !hasMarker(row.id, scope: account) {
             do { written = try writeChoice(row, destination: destination, list: journal.entry(row.id)?.list, scope: account, in: context) }
             catch let refusal as InboxChoiceRefusal {
-                context.rollback()
+                context.undoUnsaved()
                 return await release(row, reason: refusal.reason)
             } catch {
-                context.rollback()
+                context.undoUnsaved()
                 return await release(row, reason: "failed")
             }
         }

@@ -262,7 +262,7 @@ struct DinnerPlanWriter {
         for edit in changes.edits {
             let owner = draft.shopping.contains { $0.id == edit.id } ? list : target
             guard let owner, let item = items(owner).first(where: { $0.id.uuidString.lowercased() == edit.id }) else {
-                context.rollback()
+                context.undoUnsaved()
                 throw DinnerSaveError(message: Self.nothingSaved)
             }
             if let new = edit.name { item.name = name(new) }
@@ -285,7 +285,7 @@ struct DinnerPlanWriter {
         }
 
         do { try commit(context) } catch {
-            context.rollback()
+            context.undoUnsaved()
             throw error
         }
         // Saved: now the others are told.

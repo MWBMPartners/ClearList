@@ -833,7 +833,7 @@ final class LocalBillStore: BillStore {
     }
 
     private func save() throws {
-        do { try context.save() } catch { context.rollback(); throw error }
+        do { try context.save() } catch { context.undoUnsaved(); throw error }
         revision += 1
     }
 }

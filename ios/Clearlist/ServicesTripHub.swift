@@ -164,7 +164,7 @@ enum TripPacking {
 
 @MainActor
 private func saveOrRollBack(_ context: ModelContext) throws {
-    do { try context.save() } catch { context.rollback(); throw error }
+    do { try context.save() } catch { context.undoUnsaved(); throw error }
 }
 
 // MARK: - Bookings
