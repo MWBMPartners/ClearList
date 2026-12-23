@@ -475,6 +475,16 @@ function duplicate(stage: ReconcileDecision["stage"], input: ReconcileInput, e: 
   });
 }
 
+const review = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => decision("extracted", outcome, { status: "needs_review", ...over });
+/** What a capture whose content was seen before comes to; null when it wasn't. */
+function repeated(input: ReconcileInput, found: EntityView[], keys: RefKey[]): ReconcileDecision | null {
+  const repeat = repeatOf(found);
+  if (!repeat) return null;
+  if (!repeat.dismissed) return duplicate("extracted", input, repeat.e, "content_repeat", keys, repeat.import);
+  return review("uncertain", { entity: entityRef(repeat.e), keepProposed: true, charge: false, reasons: ["origin_dismissed"],
+    record: uncertainLink(input, repeat.e, keys, ["origin_dismissed"]) });
+}
+
 /** An uncertain link to one entity, for the review to show (no version). */
 const uncertainLink = (input: ReconcileInput, e: EntityView, keys: RefKey[], reasons: ReconcileReason[]): ReconcileRecord => ({
   relation: "uncertain", entity: e.id, extraction_version: input.extractionVersion ?? null, action: null, refs: keys, snapshot: null,
@@ -969,7 +979,6 @@ async function describedAgain(input: ReconcileInput, deps: ReconcileDeps, route:
     const title = route.understanding?.subjects[0]?.title;
     if (!prints(new Set(wordsOf(title)), l.title) && !prints(new Set(wordsOf(l.title)), title)) return null;
   }
-  const review = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => decision("extracted", outcome, { status: "needs_review", ...over });
   if (known.length > 1) return review("uncertain", { reasons: ["several_entities"] });
   const e = known[0];
   const flag = (why: ReconcileReason[]) => review("uncertain", { entity: entityRef(e), reasons: why, record: uncertainLink(input, e, k.keys, why) });
@@ -1064,13 +1073,8 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
     relation: "origin", entity: null, entity_kind: "booking", extraction_version: input.extractionVersion ?? null, action: null,
     refs, snapshot: null, changed: [], reasons,
   });
-  const repeat = repeatOf(found);
-  const review = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => decision("extracted", outcome, { status: "needs_review", ...over });
-  if (repeat?.dismissed) {
-    return review("uncertain", { entity: entityRef(repeat.e), keepProposed: true, charge: false, reasons: ["origin_dismissed"],
-      record: uncertainLink(input, repeat.e, k.keys, ["origin_dismissed"]) });
-  }
-  if (repeat) return duplicate("extracted", input, repeat.e, "content_repeat", k.keys, repeat.import);
+  const before = repeated(input, found, k.keys);
+  if (before) return before;
   const known = byRef(found);
 
   if (known.length === 0) {
@@ -1195,13 +1199,8 @@ async function receipt(input: ReconcileInput, deps: ReconcileDeps, draft: Receip
     relation: "origin", entity: null, entity_kind: "receipt", extraction_version: input.extractionVersion ?? null, action: null,
     refs: k.keys, snapshot: null, changed: [], reasons,
   } : null;
-  const repeat = repeatOf(found);
-  const review = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => decision("extracted", outcome, { status: "needs_review", ...over });
-  if (repeat?.dismissed) {
-    return review("uncertain", { entity: entityRef(repeat.e), keepProposed: true, charge: false, reasons: ["origin_dismissed"],
-      record: uncertainLink(input, repeat.e, k.keys, ["origin_dismissed"]) });
-  }
-  if (repeat) return duplicate("extracted", input, repeat.e, "content_repeat", k.keys, repeat.import);
+  const before = repeated(input, found, k.keys);
+  if (before) return before;
   const known = byRef(found);
   if (known.length > 1) return review("uncertain", { keepProposed: true, reasons: ["several_entities"] });
   if (known.length === 1) {
