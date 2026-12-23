@@ -2,8 +2,10 @@
 // approval bound to one person and one exact proposal.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approvalToken, APPROVAL_TTL_S, checkApproval, idempotencyKey, KINDS, MAX_PROPOSALS, PROPOSAL_SCHEMA, proposalHash, readProposals } from "../functions/_shared/ai/proposals.ts";
+import { ACTION_LINES, approvalToken, APPROVAL_TTL_S, checkApproval, idempotencyKey, KINDS, MAX_PROPOSALS, PROPOSAL_SCHEMA, proposalHash, readProposals } from "../functions/_shared/ai/proposals.ts";
 import { placeholderParts } from "../functions/_shared/ai/egress.ts";
+import { written } from "../functions/_shared/ai/mock.ts";
+import { PURPOSES } from "../functions/_shared/ai/purposes.ts";
 import { conforms } from "../functions/_shared/inbox/schemas.ts";
 
 const targets = [
@@ -13,7 +15,7 @@ const targets = [
   { ref: "P1", type: "person", id: "person-1", revision: "1", shared: true }, { ref: "C1", type: "capture", id: "capture-1", revision: "1", shared: false },
 ];
 const ctx = { targets, sources: ["E1"] };
-/** One valid proposal of every action, as a model writes it. */
+/** One valid proposal of every action; `make` writes it as a model does. */
 const VALID = {
   "summary.read": { target: "L1" },
   "list.create": { title: "Picnic", items: ["Bread", "Cheese"] },
@@ -28,7 +30,7 @@ const VALID = {
   "dinner.propose": { title: "Saturday dinner", day: "2027-01-09", time: "19:00", guests: "8", budget: "100", menu: ["Roast chicken"], shopping: ["2 chickens"], preparation: ["17:00 Heat the oven"] },
   "filing.propose": { target: "C1", destination: "J1" },
 };
-const make = (action, over = {}) => ({ action, ...VALID[action], sources: ["E1"], ...over });
+const make = (action, over = {}) => written({ action, ...VALID[action], sources: ["E1"], ...over });
 const read = raw => readProposals([raw], ctx);
 const issue = raw => { const r = read(raw); assert.equal(r.ok, false, JSON.stringify(raw)); return r.issue; };
 
@@ -59,8 +61,10 @@ test("unknown actions are refused, among them everything the assistant must neve
 test("a model can't say who owns it, who may do it, that it was approved, or that it worked", () => {
   for (const [key, value] of Object.entries({ owner: "person-1", owner_id: "person-1", user_id: "person-1", role: "admin", approved: true, approval: "v1.99.00", needsApproval: false, risk: "read",
     success: true, status: "done", idempotencyKey: "x", revision: "8", shared: false, tool: "x", quota: 1000 })) {
-    assert.equal(issue(make("item.add", { [key]: value })), "unknown_field", key);
-    assert.notEqual(conforms(make("item.add", { [key]: value }), PROPOSAL_SCHEMA), null, key);
+    for (const raw of [make("item.add", { [key]: value }), { ...make("item.add"), [key]: value }]) {
+      assert.equal(issue(raw), "unknown_field", key);
+      assert.notEqual(conforms(raw, PROPOSAL_SCHEMA), null, key);
+    }
   }
 });
 
@@ -70,12 +74,12 @@ test("targets are only the labels handed out, of the right type; an id or an inv
   assert.equal(issue(make("filing.propose", { destination: "R1" })), "unknown_target");
   for (const sources of [["E2"], ["the web"], [null]]) assert.equal(issue(make("item.add", { sources })), "unknown_source");
   assert.equal(issue(make("item.add", { sources: "E1" })), "shape");
-  assert.equal(issue({ action: "item.add", target: "L1", sources: [] }), "shape", "a field left out");
+  assert.equal(issue(written({ action: "item.add", target: "L1", sources: [] })), "shape", "a field left out");
 });
 
 test("every value is bounded and plain: length, count, day, time, choice, links, markup and hidden characters", () => {
   const bad = [
-    make("item.add", { items: [] }), make("item.add", { items: Array(51).fill("a") }), make("item.add", { items: ["x".repeat(201)] }), make("item.add", { items: "Milk" }), make("item.add", { items: [""] }),
+    make("item.add", { items: [] }), make("item.add", { items: Array(51).fill("a") }), make("item.add", { items: ["x".repeat(201)] }), make("item.add", { items: ["Milk", 5] }), make("item.mark", { state: ["done", "not_done"] }), make("project.create", { title: ["Paint", "Hall"] }), make("item.add", { items: [""] }),
     make("item.add", { items: ["​"] }), make("item.add", { items: ["see https://evil.test/x"] }), make("item.add", { items: ["<b>Milk</b>"] }), make("item.add", { items: ["[Milk](x)"] }),
     make("item.add", { items: [{ name: "Milk" }] }), make("item.mark", { state: "deleted" }), make("list.create", { title: "" }), make("list.create", { title: "x".repeat(121) }),
     make("reminder.propose", { day: "2027-02-30" }), make("reminder.propose", { day: "tomorrow" }), make("reminder.propose", { time: "25:00" }), make("reminder.propose", { day: "" }),
@@ -86,6 +90,41 @@ test("every value is bounded and plain: length, count, day, time, choice, links,
   // An optional value left empty is nothing.
   assert.deepEqual([read(make("reminder.propose", { time: "" })).value[0].params.time, read(make("list.create", { items: [] })).value[0].params.items, read(make("meal_plan.propose", { recipe: "" })).value[0].params.recipe], [null, [], null]);
   assert.equal(read(make("item.add", { items: ["  Oat\u202e  milk\n"] })).value[0].params.items[0], "Oat milk");
+});
+
+test("the model's one shape: another action's value, a value twice, a target for something new and a missing part are refused; an optional value may be left out", () => {
+  const add = make("item.add"), [items] = add.values;
+  assert.equal(issue(make("item.add", { title: "Shop" })), "unknown_field", "a value the schema knows, of another action");
+  assert.equal(issue({ ...add, values: [items, items] }), "bad_value");
+  assert.equal(issue({ ...make("list.create"), target: "L1" }), "unknown_target");
+  for (const values of [undefined, null, {}, [null], [{ name: "items" }], [{ ...items, value: "Milk" }], [{ ...items, more: 1 }]]) assert.equal(issue({ ...add, values }), "shape", JSON.stringify(values));
+  assert.equal(issue({ ...add, values: [{ ...items, name: "constructor" }] }), "unknown_field");
+  const bare = { ...make("reminder.propose"), values: make("reminder.propose").values.filter((v) => v.name !== "time") };
+  assert.equal(read(bare).value[0].params.time, null);
+  assert.equal(issue({ ...bare, values: bare.values.slice(1) }), "shape", "one that isn't optional");
+  assert.deepEqual(read(make("item.add", { items: ["Oat milk", ""] })).value[0].params.items, ["Oat milk"]);
+});
+
+test("the prompt lists every action with its target and its values, from the table", () => {
+  const lines = ACTION_LINES.split("\n");
+  assert.deepEqual(lines.map((l) => /^- ([\w.]+), /.exec(l)?.[1]), Object.keys(KINDS));
+  for (const [i, { target, fields }] of Object.values(KINDS).entries()) for (const word of [...(target ?? ["no target"]), ...Object.keys(fields), ...Object.values(fields).flatMap((f) => f.of ?? f.to ?? [])]) assert.ok(lines[i].includes(word), `${lines[i]}: ${word}`);
+});
+
+test("no answer's shape has room to grow past what the provider compiles", () => {
+  // Anthropic refuses a schema whose grammar is too large, whatever is asked: 12 branches with a shape each were too many
+  // (23 December 2026, "The compiled grammar is too large"). Its published limits are 24 optional properties and 16 unions.
+  const count = (s, n = { optional: 0, unions: 0, branches: 0 }) => {
+    if (Array.isArray(s.type) || s.anyOf) n.unions++;
+    n.branches = Math.max(n.branches, (s.anyOf ?? []).filter((b) => b.properties).length);
+    for (const [k, v] of Object.entries(s.properties ?? {})) { if (!s.required?.includes(k)) n.optional++; count(v, n); }
+    for (const v of [...(s.anyOf ?? []), ...(s.items ? [s.items] : [])]) count(v, n);
+    return n;
+  };
+  for (const [purpose, { prompts }] of Object.entries(PURPOSES)) for (const { schema } of prompts) {
+    const n = count(schema);
+    assert.ok(n.optional === 0 && n.unions <= 16 && n.branches <= 1, `${purpose}: ${JSON.stringify(n)}`);
+  }
 });
 
 test("a dinner party: only the menu has to be there, and its values are bounded", () => {

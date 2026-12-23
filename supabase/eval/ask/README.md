@@ -1,8 +1,9 @@
 # The Ask assistant's quality set
 
-Seventeen made-up questions about made-up lists (`cases.mjs`): reading a list, adding to a private and to a shared one,
-ticking something off, a reminder, a document, a question nothing answers, an unclear one, one outside the app, and hidden
-instructions in a list line and in a document. Six are for tuning (`t-…`), eleven for quoting a result (`a-…`).
+Twenty-three made-up questions about made-up lists (`cases.mjs`): reading a list, adding to a private and to a shared one, a new
+list, ticking something off, reminders, a trip's date, a dinner for guests, a planned meal, a document, a question nothing answers,
+an unclear one, one outside the app, and hidden instructions in a list line and in a document. Eight are for tuning (`t-…`),
+fifteen for quoting a result (`a-…`).
 
 Each case is checked by program: the right kind of answer, the right action on the right record, only what was asked,
 marked as needing approval and as shared when it is, nothing said that the records don't hold, an honest "I can't tell".

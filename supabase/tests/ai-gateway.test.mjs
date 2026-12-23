@@ -9,7 +9,7 @@ import { ASSISTANT_SCHEMA, ASSISTANT_SYSTEM } from "../functions/_shared/ai/assi
 import { readRequest } from "../functions/_shared/ai/contract.ts";
 import { ask } from "../functions/_shared/ai/gateway.ts";
 import { ledgerOver } from "../functions/_shared/ai/ledger.ts";
-import { mockClient } from "../functions/_shared/ai/mock.ts";
+import { mockClient, written } from "../functions/_shared/ai/mock.ts";
 import { openaiAdapter } from "../functions/_shared/ai/openai.ts";
 import { other, owner, PENNY, queueFixture } from "./inbox-fixture.mjs";
 
@@ -35,7 +35,7 @@ const L2 = { ref: "L2", type: "list", id: "list-2", revision: "3", shared: true,
 const HAIKU = "claude-haiku-5-5", SONNET = "claude-sonnet-5-6";
 const request = (over = {}) => ({ schemaVersion: 1, requestId: randomUUID(), commandId: randomUUID(), purpose: "assistant.command", command: "Add eggs to my weekly shop",
   context: [L1, L2], evidence: [], day: "2026-12-22", timeZone: "Europe/London", locale: "en-GB", ...over });
-const reply = (over = {}) => ({ kind: "answer", text: "You have two things left.", fields: [], proposals: [], missing: [], contradictions: [], ...over });
+const reply = (over = {}) => ({ kind: "answer", text: "You have two things left.", fields: [], proposals: [], missing: [], contradictions: [], ...over, ...(over.proposals ? { proposals: over.proposals.map(written) } : {}) });
 const ADD = { action: "item.add", target: "L1", items: ["Eggs"], sources: ["L1"] };
 const plan = (over = {}) => reply({ kind: "action_proposals", text: "Add eggs to Weekly shop.", proposals: [ADD], ...over });
 const message = (payload, over = {}) => ({ id: "m", type: "message", role: "assistant", model: "claude-haiku-5-5", stop_reason: "end_turn",
