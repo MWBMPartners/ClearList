@@ -8,6 +8,8 @@ import { POLICY_VERSION } from "../_shared/ai/purposes.ts";
 import type { InboxActionPayload } from "../_shared/inbox/contract.ts";
 import { validateActionPayload } from "../_shared/inbox/contract.ts";
 import { detailParts, type ItemFacts } from "../_shared/inbox/facts.ts";
+import { pageCodes } from "../_shared/inbox/codes.ts";
+import { toldReference } from "../_shared/inbox/happened.ts";
 import { matchRecord } from "../_shared/inbox/match.ts";
 import { UNDERSTAND_PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
 import { bookedBefore } from "../_shared/inbox/reconcile.ts";
@@ -21,8 +23,8 @@ import { type ActionRow, type Carry, type ExtractionRow, type Job, type Kept, ty
  *  content, which the database checks). */
 export type UnderstandKey = { model: string; prompt: string; schema: string; policy: string };
 
-/** `saved`: what the person's other captures were saved as, for a capture that wasn't started from an item. */
-export type General = { reading: GeneralReading; key: UnderstandKey; item: OriginItem | null; saved: SavedBefore[] };
+/** `saved`: what the person's other captures were saved as, for a capture that wasn't started from an item. `codes`: codes.ts. */
+export type General = { reading: GeneralReading; key: UnderstandKey; item: OriginItem | null; saved: SavedBefore[]; codes: string[] };
 
 /** Whether this person's captures get the general reading: its own flag, and the one for choosing where an item goes. */
 export const generalOn = (l: Pick<Loaded, "flags">): boolean => l.flags.universal === true && l.flags.destinations === true;
@@ -35,7 +37,7 @@ export function keptOf(carry: Carry | Kept | null): Kept | null {
 
 /** The general reading for one job, or null when it is off (then nothing here is asked of the database). `knownNames`: as the
  *  detector reads them; one in a list's name is never sent. */
-export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore, knownNames: readonly string[] = []): Promise<General | null> {
+export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore, knownNames: readonly string[] = [], text: string | null = null): Promise<General | null> {
   if (!generalOn(loaded)) return null;
   const plainKey: UnderstandKey = { model: loaded.ops.model_extract, prompt: UNDERSTAND_PROMPT_VERSION, schema: UNDERSTAND_SCHEMA_VERSION, policy: POLICY_VERSION };
   const keyOf = (menu: boolean): UnderstandKey => menu ? { ...plainKey, prompt: `${plainKey.prompt}-${MENU_KEY}`, schema: `${plainKey.schema}-${MENU_KEY}` } : plainKey;
@@ -61,7 +63,7 @@ export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore, k
   const saved = item ? [] : await store.saved(job).then((rows) => Array.isArray(rows) ? rows : [],
     (e) => { if (e instanceof StoreError && (e.code === "PGRST202" || e.code === "42883")) return []; throw e; });
   const general: General = {
-    key: plainKey, item, saved,
+    key: plainKey, item, saved, codes: saved.length ? pageCodes(text) : [],
     reading: {
       before: keptOf(loaded.job.carry)?.general ?? null,
       // On `loaded` too: finishing the job clears it.
@@ -126,8 +128,10 @@ export function itemActions(u: Understanding | null, g: General, loaded: Loaded,
 export function detailsForSaved(u: Understanding, g: General, loaded: Loaded, reasons: string[], from: number, numbered = false): ActionRow[] {
   const rows: ActionRow[] = [], taken = new Set<string>();
   if (g.item) return rows;
+  // Of several things, which one the page's number is for isn't said.
+  const by = u.subjects.length === 1 ? { told: toldReference(u), codes: g.codes } : {};
   u.subjects.forEach((subject, i) => {
-    for (const fit of savedBefore(subject.title, subject.facts, g.saved ?? [])) {
+    for (const fit of savedBefore(subject.title, subject.facts, g.saved ?? [], by)) {
       if (taken.has(fit.item) || from + rows.length >= MAX_ROWS || (numbered && fit.by !== "reference")) continue;
       const parts = detailParts(subject.facts, undefined, `${loaded.import.id.slice(0, 8)}-${i}`);
       const valid = parts.length ? validateActionPayload("item.set_details", { new_ids: {}, target: { item: fit.item, checked: false }, parts }) : null;

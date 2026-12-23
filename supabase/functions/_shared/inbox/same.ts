@@ -5,6 +5,7 @@
 // network, no database, no logs.
 
 import type { FactField, ItemFacts } from "./facts.ts";
+import { joined, mostOf } from "./codes.ts";
 import { norm } from "./prompts.ts";
 
 export type SavedBefore = { import: string; state: string; item: string; title: string | null; facts: ItemFacts | null };
@@ -16,11 +17,11 @@ const meet = <T>(a: T[], b: T[]) => a.some((x) => b.includes(x));
 
 /** What a thing is numbered by: a run of letters and digits, hyphens and slashes with a digit in it and five or more
  *  characters without the marks, that isn't a day or a time. Upper case, marks removed. */
-function references(title: string | null, facts: ItemFacts | null): string[] {
-  const texts = [title ?? "", ...(facts?.fields ?? []).flatMap((f: FactField) => f.kind === "text" ? [f.text] : f.kind === "number" && !f.unit ? [f.number] : [])];
+function references(title: string | null, facts: ItemFacts | null, more: string[] = []): string[] {
+  const texts = [title ?? "", ...(facts?.fields ?? []).flatMap((f: FactField) => f.kind === "text" ? [f.text] : f.kind === "number" && !f.unit ? [f.number] : []), ...more];
   const out = new Set<string>();
   for (const t of texts) {
-    for (const run of t.normalize("NFKC").match(/[\p{L}\p{N}][\p{L}\p{N}\-/]{3,}/gu) ?? []) {
+    for (const run of joined(t.normalize("NFKC")).match(/[\p{L}\p{N}][\p{L}\p{N}\-/]{3,}/gu) ?? []) {
       if (/^\d{1,4}[-/]\d{1,2}([-/]\d{1,4})?$/.test(run)) continue;
       const plain = run.replace(/[-/]/g, "").toUpperCase();
       if (plain.length >= 5 && /\d/.test(plain) && (/\p{L}/u.test(plain) || plain.length >= 6)) out.add(plain);
@@ -58,15 +59,16 @@ const days = (f: ItemFacts | null) => (f?.dates ?? []).map((d) => d.start.slice(
  * that prints nothing enough (two photographs of a green umbrella are two umbrellas, for all it can tell). Never one that is
  * somewhere else: when both say where and neither place is within the other, they are two things. Unless they print the same
  * reference and either start at the same minute or one names the other's place among its details: then two readings took
- * another line of the page for the place.
+ * another line of the page for the place. `told`: the number the reading says the capture goes by, as good as one in its details.
+ * `codes`: what the page prints that only looks like one (codes.ts): it counts when most of the name or the start is the same too.
  */
-export function savedBefore(title: string | null, facts: ItemFacts, saved: SavedBefore[]): Fit[] {
-  const refs = references(title, facts), name = words(title), where = places(facts), kind = words(facts.type), said = values(facts), on = days(facts);
+export function savedBefore(title: string | null, facts: ItemFacts, saved: SavedBefore[], { told = [], codes = [] }: { told?: string[]; codes?: string[] } = {}): Fit[] {
+  const refs = references(title, facts, told), name = words(title), where = places(facts), kind = words(facts.type), said = values(facts), on = days(facts);
   const fits: Fit[] = [];
   for (const s of saved) {
     if (!s.item || fits.some((f) => f.item === s.item)) continue;
     const theirs = places(s.facts);
-    const their = references(s.title, s.facts), numbered = meet(refs, their);
+    const their = references(s.title, s.facts), seen = !meet(refs, their) && meet(codes, their) && (mostOf(name, new Set(words(s.title))) || mostOf(words(s.title), new Set(name)) || sameMoment(facts, s.facts)), numbered = seen || meet(refs, their);
     if (where.length && theirs.length && !where.some((a) => theirs.some((b) => a.includes(b) || b.includes(a)))
       && !(numbered && (sameMoment(facts, s.facts) || saidIn(where, s.facts) || saidIn(theirs, facts)))) continue;
     if (numbered) { fits.push({ item: s.item, import: s.import, by: "reference" }); continue; }
