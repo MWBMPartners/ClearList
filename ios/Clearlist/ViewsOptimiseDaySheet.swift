@@ -181,14 +181,14 @@ struct OptimiseDaySheet: View {
         layout {
             if worth {
                 Button { apply() } label: { Text(OptimiseText.apply).frame(maxWidth: stack ? .infinity : nil) }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .accessibilityIdentifier("optimise-apply")
                 Button { dismiss() } label: { Text(OptimiseText.keep).frame(maxWidth: stack ? .infinity : nil) }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("optimise-cancel")
             } else {
                 Button { dismiss() } label: { Text(OptimiseText.done).frame(maxWidth: stack ? .infinity : nil) }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .accessibilityIdentifier("optimise-done")
             }
         }

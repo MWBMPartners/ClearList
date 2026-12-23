@@ -36,7 +36,7 @@ struct DeleteAccountView: View {
                             }
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     Text("Deletion has started. This retries the saved request without signing in again. You can keep using personal data while the request is pending.")
                         .font(.app(.callout)).foregroundStyle(.secondary)
                 } else {

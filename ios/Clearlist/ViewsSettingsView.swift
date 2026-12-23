@@ -268,7 +268,7 @@ struct SettingsView: View {
                             ShareLink(item: queueRecoveryExport) {
                                 Label("Save a Recovery File", systemImage: "square.and.arrow.up")
                             }
-                            .buttonStyle(.borderedProminent)
+                            .prominentButton()
                         }
                         .padding()
                         .navigationTitle("Offline Recovery")

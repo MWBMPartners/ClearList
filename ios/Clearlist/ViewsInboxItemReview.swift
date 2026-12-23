@@ -265,7 +265,7 @@ struct InboxSetDetailsCard<Extra: View>: View {
                 ForEach(lines) { line in offer(line) }
                 if store.canChoose && !lines.isEmpty {
                     Button("Add to Item") { accept() }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                         .frame(minHeight: 44)
                         .disabled(working || chosen.isEmpty)
                         .accessibilityIdentifier("inbox-accept-\(id)")

@@ -395,7 +395,7 @@ struct ScannerCameraArea: View {
                             UIApplication.shared.open(url)
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                 }
             }
         }

@@ -150,7 +150,7 @@ struct BasketTrackerView: View {
             Button { showCreateSheet = true } label: {
                 Label("Create Basket…", systemImage: "plus")
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
         }
     }
 }

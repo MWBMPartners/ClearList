@@ -189,7 +189,7 @@ struct DayMapSheet: View {
             Button {
                 if let url = DayMap.appleMaps(to: pin.point, mode: pin.modeIn) { TravelOpener.openAppleMaps(url) }
             } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .contextMenu {
                     Button {
                         if let url = DayMap.googleMaps(to: pin.point, mode: pin.modeIn) { TravelOpener.openGoogleMaps(url) }

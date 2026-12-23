@@ -569,7 +569,7 @@ struct AnalyticsView: View {
             Button { showReceiptScanner = true } label: {
                 Label("Scan Receipt…", systemImage: "camera.fill")
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
         }
     }
 

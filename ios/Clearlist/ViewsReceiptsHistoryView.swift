@@ -242,7 +242,7 @@ struct ReceiptsHistoryView: View {
                 Button { showScanner = true } label: {
                     Label("Scan Receipt…", systemImage: "camera.fill")
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
             }
         }
     }

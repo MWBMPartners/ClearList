@@ -310,7 +310,7 @@ struct KeptForLaterSection: View {
     private func choices(_ cluster: RelatedCluster.Suggestion) -> some View {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         Button("Make List") { model.makeList(name: clean, items: members, context: modelContext) }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
             .frame(minHeight: 44)
             .disabled(clean.isEmpty)
             .accessibilityIdentifier("cluster-make")

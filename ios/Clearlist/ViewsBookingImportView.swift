@@ -209,7 +209,7 @@ struct BookingImportView: View {
                 Button { model.startReading(lists: lists) } label: {
                     Text("Read Booking").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .disabled(!model.canRead)
                 .accessibilityHint(model.canRead ? "" : (model.isSignedIn ? "Paste the whole confirmation email." : "Sign in first."))
                 .accessibilityIdentifier("booking-read")

@@ -92,6 +92,38 @@ import UIKit
         #expect(abs(RGB.black.contrast(with: .white) - 21) < 0.01)
     }
 
+    /// The main button's label reads on its fill in every style, light and dark.
+    @Test func theMainButtonsLabelReads() {
+        for theme in [Theme.native, .ledger, .tint, .soft, .compact] {
+            for scheme in [ColorScheme.light, .dark] {
+                var environment = EnvironmentValues()
+                environment.colorScheme = scheme
+                func luminance(_ color: Color) -> Double {
+                    let c = color.resolve(in: environment)
+                    return 0.2126 * Double(c.linearRed) + 0.7152 * Double(c.linearGreen) + 0.0722 * Double(c.linearBlue)
+                }
+                let fill = luminance(theme.accentFill), ink = luminance(theme.onAccentFill)
+                let contrast = (max(fill, ink) + 0.05) / (min(fill, ink) + 0.05)
+                #expect(contrast >= 4.5, "\(theme.style) \(scheme): \(contrast)")
+            }
+        }
+    }
+
+    /// Apple's prominent button writes white on any fill, so on a near-white dark accent it was a blank pill: every one is a
+    /// `prominentButton()`, or sets the ink for its own colour in the same run of modifiers.
+    @Test func noMainButtonLeavesItsInkToApple() throws {
+        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Clearlist")
+        let files = try FileManager.default.contentsOfDirectory(at: app, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+        #expect(files.count > 100)
+        for file in files where file.lastPathComponent != "UtilitiesStyle.swift" {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            for (index, line) in lines.enumerated() where line.contains(".borderedProminent") && !line.hasPrefix("//") {
+                let run = [line] + lines[(index + 1)...].prefix { $0.hasPrefix(".") }
+                #expect(run.contains { $0.contains(".foregroundStyle(") }, "\(file.lastPathComponent):\(index + 1): use prominentButton()")
+            }
+        }
+    }
+
     @Test func rowsInAGroupKnowTheirPlace() {
         #expect(RowPosition(index: 0, count: 1) == .only)
         #expect(RowPosition(index: 0, count: 3) == .first)

@@ -226,6 +226,13 @@ extension View {
         modifier(StyledRowModifier())
     }
 
+    /// The main button of a group: Apple's prominent shape filled with the style's accent, and the ink that reads on it.
+    /// Apple writes the label in white whatever the fill: on a dark-mode accent that was 1.1–2.9:1, a blank pill in Ledger
+    /// and Tint. So never `.buttonStyle(.borderedProminent)` without its own ink (`StyleTests` looks). Before `.disabled`.
+    func prominentButton() -> some View {
+        modifier(ProminentButtonModifier())
+    }
+
     /// A non-list screen on the style's canvas.
     func styledCanvas() -> some View {
         background(Theme.current.canvas.ignoresSafeArea())
@@ -258,6 +265,18 @@ private struct StyledCardModifier: ViewModifier {
             .overlay {
                 if theme.style != .native { shape.strokeBorder(theme.separator, lineWidth: 1) }
             }
+    }
+}
+
+private struct ProminentButtonModifier: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        let theme = Theme.current
+        content
+            .buttonStyle(.borderedProminent)
+            .tint(theme.accentFill)
+            .foregroundStyle(isEnabled ? theme.onAccentFill : theme.textSecondary)
     }
 }
 

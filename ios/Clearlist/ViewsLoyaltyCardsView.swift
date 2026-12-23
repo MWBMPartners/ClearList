@@ -143,7 +143,7 @@ struct LoyaltyCardsView: View {
             Button { showAddSheet = true } label: {
                 Label("Add Card…", systemImage: "plus")
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButton()
         }
     }
 }

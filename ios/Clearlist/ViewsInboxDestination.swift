@@ -187,12 +187,12 @@ struct InboxChooserView<Extra: View>: View {
             .accessibilityLabel("\(destination.kind == "newTrip" ? "Make new trip" : "Save") to \(model.title(destination))")
             .accessibilityIdentifier("inbox-save-to-\(id)")
             // Only a suggestion the engine would preselect is the standout button.
-            if picked != nil || model.preselect { accept.buttonStyle(.borderedProminent) }
+            if picked != nil || model.preselect { accept.prominentButton() }
             else { accept.buttonStyle(.bordered) }
             change
         } else {
             Button("Choose Where to Save") { showPicker = true }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("inbox-change-\(id)")
         }

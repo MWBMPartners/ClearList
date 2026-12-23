@@ -320,7 +320,7 @@ private struct TripAIConsentStep: View {
                 Button { Task { await model.allow(.once) } } label: {
                     Text(TripAIText.allowOnce).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .disabled(model.working)
                 .accessibilityIdentifier("trip-ai-allow-once")
                 Button { Task { await model.allow(.always) } } label: {
@@ -605,7 +605,7 @@ private struct TripAIDoneStep: View {
                 Button { Task { await model.retry() } } label: {
                     Text(TripAIText.tryAgainButton).frame(minWidth: 160, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .disabled(model.working)
                 .accessibilityIdentifier("trip-ai-try-again")
             }

@@ -55,10 +55,7 @@ struct LeavePromptCard: View {
         } label: {
             Text("Turn On").appFont(size: 15, weight: .semibold).frame(minWidth: 44, minHeight: 44)
         }
-        .buttonStyle(.borderedProminent)
-        // The style's filled accent and its ink: white on a dark-mode accent was 1.1–2.9:1.
-        .tint(Theme.current.accentFill)
-        .foregroundStyle(Theme.current.onAccentFill)
+        .prominentButton()
         .disabled(asking)
         .accessibilityIdentifier("leave-prompt-on")
         Button {

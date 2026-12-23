@@ -101,8 +101,8 @@ struct CookingEntry: View {
             } description: {
                 Text(notice)
             } actions: {
-                Button { close() } label: { Text("Close").foregroundStyle(Theme.current.onAccentFill) }
-                    .buttonStyle(.borderedProminent).tint(Theme.current.accentFill)
+                Button("Close") { close() }
+                    .prominentButton()
             }
             .navigationTitle("Cooking")
         } else if isJoining {

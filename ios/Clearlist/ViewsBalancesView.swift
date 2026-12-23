@@ -281,7 +281,7 @@ struct BalancesView: View {
         } actions: {
             if canAddExpense {
                 Button("Add Expense…") { showExpense = true }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .accessibilityIdentifier("balances-empty-add")
             }
         }
@@ -446,7 +446,7 @@ struct BalancesView: View {
                     HStack(spacing: 12) {
                         if row.canConfirm {
                             Button("Confirm") { run { toast(try actions.confirm(row)) } }
-                                .buttonStyle(.borderedProminent)
+                                .prominentButton()
                                 .accessibilityIdentifier("balances-pending-confirm-\(index)")
                             Button(row.declineLabel) { declining = row }
                                 .buttonStyle(.bordered)

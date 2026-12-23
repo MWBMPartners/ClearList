@@ -290,10 +290,10 @@ struct InboxRowView: View {
             }
             HStack {
                 Button(InboxSheetModel.justMeLabel) { Task { await decide(pair.expense, .confirm) } }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .accessibilityIdentifier("inbox-alternative-just-me-\(bill)")
                 Button(InboxSheetModel.splitItLabel) { Task { await decide(pair.split, .confirm) } }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .accessibilityIdentifier("inbox-alternative-split-\(bill)")
                 Button("Dismiss") {
                     Task {
@@ -346,7 +346,7 @@ struct InboxRowView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let request = booking.request {
                     Button("Review Booking Changes") { reviewing = ReviewedChange(action: action.id, request: request) }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                         .frame(minHeight: 44)
                         .disabled(working)
                         .accessibilityIdentifier("inbox-review-booking-\(id)")
@@ -486,7 +486,7 @@ struct InboxRowView: View {
         if editingAction == action.id {
             HStack {
                 Button("Save and Confirm") { Task { await saveCorrection(action) } }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .accessibilityIdentifier("inbox-save-\(id)")
                 Button("Cancel") { editingAction = nil; edits = [:] }
                     .buttonStyle(.bordered)
@@ -506,7 +506,7 @@ struct InboxRowView: View {
                 // A changed booking is accepted field by field, never all at once.
                 if !held && trips.isEmpty && lists == nil && !InboxReconcileReports.holdsForReview(action) {
                     Button("Confirm") { Task { await decide(action, .confirm) } }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                         .accessibilityIdentifier("inbox-confirm-\(id)")
                 }
                 if !held && InboxSheetModel.fields(action).contains(where: \.isEditable) {
