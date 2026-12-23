@@ -27,6 +27,7 @@ import type { RouteResult } from "./router.ts";
 import { type ChangeDraft, changeCues, type ChangeKind, dateInQuote, noticeLines, validateChange, type ValidationContext } from "./schemas.ts";
 import { looksLikeIcs, readIcs } from "../ics.ts";
 import { happened, toldReference } from "./happened.ts";
+import { mostOf, pageCodes } from "./codes.ts";
 import { printedNumbers } from "./same.ts";
 import { proposeBookings } from "./adapters/booking.ts";
 import { proposeReceipt } from "./adapters/receipt.ts";
@@ -720,10 +721,17 @@ function comingDay(monthDay: string, input: ExtractionInput): string | null {
   return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(coming) ? coming : null;
 }
 
+/** Whether `date`, or for a day that was given the coming year the same day a year before, is the capture's own or one of the 31 before. */
+function justGone(date: string, input: ExtractionInput): boolean {
+  const today = localDay(input.capturedAt, input.timeZone), days = (d: string) => (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86_400_000;
+  return !!today && [date, `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`].some((d) => days(d) >= 0 && days(d) <= 31);
+}
+
 /**
  * The one start the general reading found printed, as a booking reader would have given it; null when it found none or
  * several. A notice often prints the start `leg` had as well as the new one, so that one is left out when there is another.
- * A day printed with no year is the leg's own, or else the next one: a booking is moved to a day still to come.
+ * A day printed with no year is the leg's own, or else the next one: a booking is moved to a day still to come. A day in the month
+ * before the capture, with no time where the leg has one, is the day the message was sent.
  */
 function printedStart(route: RouteResult, input: ExtractionInput, leg: BookingLeg): Start | null {
   const had = leg.starts_at ?? leg.start_date ?? "", starts: Start[] = [];
@@ -734,6 +742,7 @@ function printedStart(route: RouteResult, input: ExtractionInput, leg: BookingLe
     const date = m ? m[1] : bare ? had.slice(5, 10) === bare[1] ? had.slice(0, 10) : comingDay(bare[1], input) : null;
     if (!date) return null;
     const time = (m ? m[2] : d.time) ?? null;
+    if (!time && leg.starts_at && date !== had.slice(0, 10) && justGone(date, input)) continue;
     if (!starts.some((s) => s.date === date && s.time === time)) starts.push({ date, time });
   }
   const moved = starts.length > 1 ? starts.filter((s) => !startsAt(leg, s, input)) : starts;
@@ -769,19 +778,34 @@ const NOT_A_BOOKING_LABEL = new RegExp(`(?<!\\p{L})(?:${NOT_A_BOOKING}|kunden?|m
 /** The numbers the general reading wrote down, whatever the page calls them, but for those it says are the person's own. */
 const describedNumbers = (route: RouteResult): string[] => printedNumbers({ subjects: (route.understanding?.subjects ?? []).map((s) =>
   ({ title: s.title, facts: { ...s.facts, fields: s.facts.fields?.filter((f) => !NOT_A_BOOKING_LABEL.test(f.label)) } })) });
+/** The codes the page prints, for a capture the general reading read as one thing: of several, whose each is isn't said. */
+const codesOf = (input: ReconcileInput, route: RouteResult): string[] => route.understanding?.subjects.length === 1 ? pageCodes(input.input.text) : [];
 
 /**
  * The bookings this capture prints the reference of: by a labelled one or the one the general reading says it goes by, or else by a number the general reading wrote down. How a
  * page labels its reference is its own affair, but a number with no label we know says less: it counts only when the capture has no
- * labelled one, and prints the booking's whole name or its place too, or says that something was changed or cancelled.
+ * labelled one, and prints the booking's whole name or its place too, or says that something was changed or cancelled. A code that only
+ * its shape tells (codes.ts) says least: it counts only for a capture said to be about a change or a cancellation, and only for a booking
+ * that it prints most of the name of, or the start.
  */
 async function bookingsOf(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult): Promise<{ k: Keys; found: EntityView[] }> {
   const drafted = route.extraction?.draft && "bookings" in route.extraction.draft ? route.extraction.draft.bookings.flatMap((b) => b.reference ?? []) : [];
   const k = await keysFor(input.owner, input.input.text, [...printedReferences(input.input.text), ...drafted, ...toldReference(route.understanding)]);
   if (k.refs.size > 0) return { k, found: byRef(await deps.lookup(k.keys)) };
-  const numbered = await keysFor(input.owner, input.input.text, describedNumbers(route)), page = pageOf(input, route), says = happened(route.understanding);
+  const page = pageOf(input, route), says = happened(route.understanding), told = says.changed || says.cancelled;
+  const written = new Set(describedNumbers(route)), seen = told ? codesOf(input, route).filter((c) => !written.has(c)) : [];
+  const numbered = await keysFor(input.owner, input.input.text, [...written, ...seen]);
   const found = numbered.refs.size ? byRef(await deps.lookup(numbered.keys)) : [];
-  return { k: numbered, found: found.filter((e) => e.snapshot?.kind === "booking" && (says.changed || says.cancelled || e.snapshot.legs.some((l) => prints(page, l.title) || prints(page, l.place)))) };
+  const starts = (route.understanding?.subjects ?? []).flatMap((s) => s.facts.dates ?? []).filter((d) => d.basis === "printed" && (d.role === "starts" || d.role === "past"));
+  const about = (l: BookingLeg) => mostOf(wordsOf(l.title), page) || starts.some((d) => {
+    const date = d.start.startsWith("--") ? (l.starts_at ?? l.start_date ?? "").slice(0, 10) : d.start.slice(0, 10), time = d.time ?? (d.start.length > 10 ? d.start.slice(11, 16) : null);
+    return !!time && !!l.starts_at && date.endsWith(d.start.replace(/^-/, "").slice(0, 10)) && startsAt(l, { date, time }, input.input);
+  });
+  return { k: numbered, found: found.filter((e) => {
+    if (e.snapshot?.kind !== "booking") return false;
+    const by = e.matches.flatMap((m) => m.kind === "ref" ? numbered.refs.get(m.hash) ?? [] : []);
+    return by.some((r) => written.has(r)) ? told || e.snapshot.legs.some((l) => prints(page, l.title) || prints(page, l.place)) : e.snapshot.legs.some(about);
+  }) };
 }
 
 /** A capture that the general reading says is about something cancelled, when it is a booking known by its reference and no other
@@ -806,6 +830,8 @@ async function cancelledAfter(input: ReconcileInput, deps: ReconcileDeps, route:
 async function describedAgain(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult, changes: boolean): Promise<ReconcileDecision | null> {
   const text = input.input.text ?? "";
   if (!changes && !route.understanding) return null;
+  // One that is off isn't moved: `cancelledAfter` found that it is about another day.
+  if (route.understanding?.change?.what === "cancelled") return null;
   const { k, found: known } = await bookingsOf(input, deps, route);
   if (known.length === 0) return null;
   if (!changes) {
@@ -879,10 +905,14 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   // A calendar's UIDs are read by rules from the file, so they are verified references: a later cancellation (or the same
   // entry sent again) is matched by them.
   for (const uid of icsUidsOf(input.input).map(normalizeReference)) if (uid.length >= MIN_REFERENCE) verified.add(uid);
-  const k = await keysFor(input.owner, input.input.text, [...verified, ...unverified, ...printedReferences(input.input.text), ...toldReference(route.understanding)]);
-  const found = await deps.lookup(k.keys);
+  let k = await keysFor(input.owner, input.input.text, [...verified, ...unverified, ...printedReferences(input.input.text), ...toldReference(route.understanding)]);
+  let found = await deps.lookup(k.keys);
+  if (k.refs.size === 0 && !repeatOf(found) && happened(route.understanding).changed) {
+    const by = await bookingsOf(input, deps, route);
+    if (by.found.length > 0) ({ k, found } = by);
+  }
   // Kept with the booking, for a later message that labels its reference another way.
-  const described = (await keysFor(input.owner, null, describedNumbers(route))).keys;
+  const described = (await keysFor(input.owner, null, [...describedNumbers(route), ...codesOf(input, route)])).keys;
   const provider = uniq(items.flatMap((b) => placeWords(b.title)));
   const origin: OriginFacts = {
     kind: "booking", numbers, provider,
