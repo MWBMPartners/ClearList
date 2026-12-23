@@ -313,8 +313,11 @@ private fun InboxChoiceModel.title(
 /** Buttons side by side, wrapping when the text is too large for that. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Buttons(content: @Composable () -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+internal fun Buttons(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
 /** The place, in a card whose outline is dashed while it is only a suggestion; the words say which it is too. */

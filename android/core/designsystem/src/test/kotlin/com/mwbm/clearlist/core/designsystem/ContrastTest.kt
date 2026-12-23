@@ -31,4 +31,34 @@ class ContrastTest {
             assertTrue("grey $grey: $ratio", ratio >= Contrast.AA_TEXT)
         }
     }
+
+    /** iOS `StyleTests.aSwitchThatIsOnShowsItsKnob`. */
+    @Test
+    fun `a switch that is on shows its white knob, and shows on its card`() {
+        for (style in ClearlistStyle.entries) {
+            for (dark in listOf(false, true)) {
+                val colors = ClearlistColors.of(style, dark)
+                val track = Contrast.underWhiteKnob(colors.accent)
+                val knob = Contrast.ratio(Color.White, track)
+                assertTrue("$style dark=$dark: the knob, $knob", knob >= 3)
+                val card = Contrast.ratio(colors.surface, track)
+                assertTrue("$style dark=$dark: the card, $card", card >= 3)
+            }
+        }
+        // Any colour, a list's too; one that shows it already is left alone.
+        for (grey in 0..255) assertTrue(Contrast.ratio(Color.White, Contrast.underWhiteKnob(Color(grey, grey, grey))) >= 3)
+        assertEquals(Color(0xFF5856D6), Contrast.underWhiteKnob(Color(0xFF5856D6)))
+    }
+
+    /** iOS `StyleTests.theMainButtonsLabelReads`. */
+    @Test
+    fun `the main button's label reads in every style`() {
+        for (style in ClearlistStyle.entries) {
+            for (dark in listOf(false, true)) {
+                val colors = ClearlistColors.of(style, dark)
+                val ratio = Contrast.ratio(colors.onAccentFill, colors.accentFill)
+                assertTrue("$style dark=$dark: $ratio", ratio >= Contrast.AA_TEXT)
+            }
+        }
+    }
 }

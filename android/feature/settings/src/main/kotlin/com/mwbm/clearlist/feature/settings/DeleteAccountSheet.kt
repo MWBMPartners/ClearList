@@ -26,8 +26,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -311,12 +309,7 @@ private fun Deleting() {
     }
 }
 
-/**
- * iOS 26's `.borderedProminent` button as the sheet draws it: an accent capsule, its label in the style's text colour
- * (the app's foreground style; settings-delete-pending-*: black on indigo in light, white in dark), 17 regular. Ledger's
- * and Tint's accent is their text colour, so iOS draws that label black on black (white on white in dark), unreadable;
- * where the two can't be told apart, Android draws it in the fill's own ink.
- */
+/** iOS's main button (`prominentButton()`) as the sheet draws it: an accent capsule, its label in the ink that reads on it, 17 regular. */
 @Composable
 private fun ProminentButton(
     text: String,
@@ -324,29 +317,16 @@ private fun ProminentButton(
 ) {
     val colors = ClearlistTheme.colors
     val shape = StyleMetrics.Capsule
-    val ink = if (contrast(colors.text, colors.accent) < MIN_LABEL_CONTRAST) colors.onAccentFill else colors.text
     Box(
         Modifier
             .heightIn(min = PROMINENT_HEIGHT)
             .clip(shape)
-            .background(colors.accent, shape)
+            .background(colors.accentFill, shape)
             .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
-    ) { BasicText(text, style = textStyle(AppTextStyle.BODY, ink), maxLines = 1) }
+    ) { BasicText(text, style = textStyle(AppTextStyle.BODY, colors.onAccentFill), maxLines = 1) }
 }
-
-/** WCAG's contrast ratio between two colours (1 for the same colour, 21 for black on white). */
-private fun contrast(
-    a: Color,
-    b: Color,
-): Float {
-    val (light, dark) = listOf(a.luminance(), b.luminance()).sortedDescending()
-    return (light + 0.05f) / (dark + 0.05f)
-}
-
-/** Below this the label can't be read on its capsule (iOS's Native, Soft and Compact labels are 2.8–4 against theirs). */
-private const val MIN_LABEL_CONTRAST = 1.5f
 
 /** Secondary text centred, as the sheet's `.multilineTextAlignment(.center)` sets it. */
 @Composable

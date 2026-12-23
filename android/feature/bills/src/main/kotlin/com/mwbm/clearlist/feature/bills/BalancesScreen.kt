@@ -6,6 +6,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -416,6 +418,7 @@ private fun pendingSection(
     return FormSection(stringResource(R.string.balances_pending_title), rows)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PendingRow(
     entry: PendingRowUi,
@@ -470,7 +473,8 @@ private fun PendingRow(
                 BasicText(payment.text, style = billText(AppTextStyle.BODY, colors.text, FontWeight.SemiBold))
                 entry.dateText?.let { BasicText(it, style = billText(AppTextStyle.SUBHEADLINE, colors.textSecondary)) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Wraps when the text is too large for the buttons to sit side by side.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (payment.canConfirm) {
                     PillButton(confirm, Modifier.testTag(BalanceTags.pendingConfirm(entry.index)), prominent = true) {
                         actions.confirm(payment)
@@ -731,8 +735,8 @@ internal fun PillButton(
 ) {
     val colors = ClearlistTheme.colors
     val shape = RoundedCornerShape(50)
-    val fill = if (prominent) colors.accent else colors.field
-    val ink = if (prominent) ClearlistTheme.tokens.onListColor else colors.accent
+    val fill = if (prominent) colors.accentFill else colors.field
+    val ink = if (prominent) colors.onAccentFill else colors.accent
     Box(
         modifier
             .defaultMinSize(minHeight = 48.dp)

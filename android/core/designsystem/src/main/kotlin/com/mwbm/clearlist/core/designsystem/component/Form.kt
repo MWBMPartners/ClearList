@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -302,8 +303,8 @@ public fun FormToggleRow(
 }
 
 /**
- * iOS 26's switch, drawn: a 63 × 28 capsule in the style's accent when on (iOS's `.tint(theme.accent)`) and grey when
- * off, with a 37 × 24 white thumb that slides across (measured on settings-1-*). It's only a picture: its row is the
+ * iOS 26's switch, drawn: a 63 × 28 capsule in the style's accent when on (iOS's `styledSwitches()`: deeper in the dark, where
+ * the thumb wouldn't show on it) and grey when off, with a 37 × 24 white thumb that slides across (measured on settings-1-*). It's only a picture: its row is the
  * control.
  */
 @Composable
@@ -312,7 +313,7 @@ public fun FormSwitch(checked: Boolean) {
     // Off, UIKit's grey whatever the style (settings-1-*: #C5C5C7 light, #5A5A5E dark); the thumb white in both.
     val track =
         if (checked) {
-            tokens.colors.accent
+            Contrast.underWhiteKnob(tokens.colors.accent)
         } else if (tokens.darkMode) {
             Color(0xFF5A5A5E)
         } else {

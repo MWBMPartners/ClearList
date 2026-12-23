@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.designsystem
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -53,5 +54,18 @@ public object Contrast {
             if (ratio(candidate) >= minimum) return candidate
         }
         return target
+    }
+
+    /**
+     * [color] as the track of a switch that is on: itself, or deeper where the white knob wouldn't show on it at 3:1, WCAG's
+     * bar for a control, as on every style's dark-mode accent and the paler list colours (iOS `Color.underWhiteKnob(in:)`).
+     */
+    public fun underWhiteKnob(color: Color): Color {
+        val most = 1.05 / 3.1 - 0.05
+        val luminance = luminance(color)
+        if (luminance <= most) return color
+        val share = (most / luminance).toFloat()
+        val own = color.convert(ColorSpaces.LinearSrgb)
+        return Color(own.red * share, own.green * share, own.blue * share, own.alpha, ColorSpaces.LinearSrgb).convert(ColorSpaces.Srgb)
     }
 }

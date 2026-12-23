@@ -1300,7 +1300,7 @@ private fun ProposalControls(
 ) {
     val question = InboxSheetModel.question(action)
     if (ui.editing == action.id) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+        Buttons(Modifier.heightIn(min = 44.dp)) {
             PillButton(
                 stringResource(R.string.inbox_save_confirm),
                 prominent = true,
@@ -1325,7 +1325,7 @@ private fun ProposalControls(
         QuestionControls(id, question, trips, ui, onAnswer)
     }
     if (lists != null) ListQuestionControls(id, lists, ui, onChooseList)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+    Buttons(Modifier.heightIn(min = 44.dp)) {
         if (trips.isEmpty() && lists == null && !holdsForReview && !held) {
             PillButton(
                 stringResource(R.string.inbox_confirm),
@@ -1468,7 +1468,7 @@ private fun AlternativeCard(
             FieldList(action, action.id.lowercase(), ui)
             FlagNotes(action, action.id.lowercase())
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+        Buttons(Modifier.heightIn(min = 44.dp)) {
             PillButton(
                 InboxSheetModel.JUST_ME_LABEL,
                 prominent = true,
@@ -1572,7 +1572,7 @@ private fun AppliedControls(
     if (kept > 0) {
         BasicText(InboxSheetModel.keptNote(kept), Modifier.testTag(inboxKeptTag(id)), style = appText(13f, colors.textSecondary))
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+    Buttons(Modifier.heightIn(min = 44.dp)) {
         when (destination) {
             is InboxApplier.Destination.ListOrTrip ->
                 PillButton(
