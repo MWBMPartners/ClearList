@@ -46,15 +46,19 @@ export function blocksOf(text: string): string[][] {
   return out.filter((b) => b.length);
 }
 
+/** The most places of one quote that are looked at. One printed over and over doesn't say where it was read, and each takes time. */
+const PLACES = 40;
 /** `quote`, and then the text round it that a value it stops short of can go on into: the rest of its own line, then the line
  *  after it where it ends its line, and the one before where it begins it. At most `max` characters each. */
 export function wider(blocks: readonly string[][], quote: string, max: number): string[] {
   const out = [quote], said = norm(quote), put = (t: string) => { if (Array.from(t).length <= max && !out.includes(t)) out.push(t); };
+  let places = 0;
   for (const lines of blocks) {
+    if (places === PLACES) break;
     const starts: number[] = [];
     let page = "";
     for (const line of lines) { if (page) page += " "; starts.push(page.length); page += norm(line); }
-    for (let from = 0; from < page.length;) {
+    for (let from = 0; from < page.length && places < PLACES; places++) {
       const at = standsAt(page.slice(from), said);
       if (!at) break;
       const [a, b] = [from + at[0], from + at[1]], line = (i: number) => starts.findLastIndex((s) => s <= i);
