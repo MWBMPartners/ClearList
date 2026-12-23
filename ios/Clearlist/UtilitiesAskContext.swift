@@ -53,6 +53,8 @@ nonisolated enum AskContext {
         var shared = false
         /// The person keeps it from the AI (A13): it goes only when they pick it.
         var isPrivate = false
+        /// The account's locks couldn't be read here: its name alone doesn't send it.
+        var unread = false
         /// A stop's trip.
         var parentID: String? = nil
         var start: String? = nil
@@ -152,9 +154,25 @@ nonisolated enum AskContext {
             if !near.isEmpty { return .which(.unsure, options: options(near)) }
             if !said.isDisjoint(with: theirs) { return .which(.none, options: []) }
         }
-        let unpicked = chosen.filter { $0.isPrivate && !input.pickedIDs.contains($0.id) }
+        // What is held back goes only when the person picks it. A stop is held as its trip is, and goes with a picked trip.
+        func waiting(_ held: (Place) -> Bool) -> [Place] {
+            chosen.filter { place in
+                !input.pickedIDs.contains(place.id) && chain(place, input.places).contains { held($0) && !input.pickedIDs.contains($0.id) }
+            }
+        }
+        let unpicked = waiting(\.isPrivate)
         if !unpicked.isEmpty { return .which(.privateList, options: options(unpicked)) }
+        // Where the locks aren't known, nothing is taken for free: the person says it is the one meant.
+        let unknown = waiting(\.unread)
+        if !unknown.isEmpty { return .which(.unsure, options: options(unknown)) }
         return .send(plan(chosen, input, words))
+    }
+
+    /// The place, then what it is a stop of.
+    private static func chain(_ place: Place, _ all: [Place]) -> [Place] {
+        var out = [place]
+        while let id = out.last?.parentID, let next = all.first(where: { $0.id == id }), !out.contains(where: { $0.id == id }) { out.append(next) }
+        return out
     }
 
     private static let kindWords: Set<String> = ["list", "lists", "group", "project", "trip", "recipe"]

@@ -288,6 +288,53 @@ class ListAboutReaderTest {
             assertEquals("🦉".repeat(60), name)
         }
 
+    private fun Rig.client() = AskClient { body, _ -> server.post(body) }
+
+    @Test
+    fun `a phone never asked to read lists still learns the locks for Ask`() =
+        runTest {
+            val rig = Rig()
+            val mine = rig.list("Narrowboat").id.toString()
+            val theirs = rig.list("Flat", change = shared(ShareRole.EDITOR)).id.toString()
+            assertTrue(!rig.reader.locksKnown() && rig.reader.leftOutIds().isEmpty())
+            rig.server.offline = true
+            rig.reader.readLocks(rig.client())
+            assertFalse(rig.reader.locksKnown())
+            rig.server.offline = false
+            rig.server.locks[mine] = "private"
+            rig.reader.readLocks(rig.client())
+            // Only what the person locked: the shared one is as before.
+            assertTrue(rig.reader.locksKnown() && !rig.state.isOn)
+            assertEquals(setOf(mine), rig.reader.leftOutIds())
+            // Having them is no reason to ask again each time the app comes forward.
+            rig.reader.comeForward()
+            assertEquals(listOf("lists_status", "lists_status"), rig.server.ops)
+            // Settings keeps them too.
+            rig.server.locks.clear()
+            rig.server.locks[theirs] = "private"
+            rig.reader.load()
+            assertEquals(setOf(theirs), rig.reader.leftOutIds())
+            // A guest has no account to keep any.
+            rig.scope = ClearList.GUEST_SCOPE
+            assertTrue(rig.reader.locksKnown())
+        }
+
+    @Test
+    fun `the locks the person set outlive the switch`() =
+        runTest {
+            val rig = Rig()
+            val mine = rig.list("Narrowboat").id.toString()
+            val other = rig.list("Loft").id.toString()
+            val theirs = rig.list("Flat", change = shared(ShareRole.EDITOR)).id.toString()
+            rig.on()
+            rig.reader.setPrivate(mine, true)
+            assertEquals(setOf(mine, theirs), rig.reader.leftOutIds())
+            rig.reader.turnOff()
+            assertTrue(rig.reader.locksKnown())
+            assertEquals(setOf(mine), rig.reader.leftOutIds())
+            assertFalse(other in rig.reader.leftOutIds())
+        }
+
     private fun menuIds(server: Server) =
         server.menus
             .last()

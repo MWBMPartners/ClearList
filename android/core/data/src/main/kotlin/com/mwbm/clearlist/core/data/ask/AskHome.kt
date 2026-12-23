@@ -68,6 +68,8 @@ public class AskHome(
             } catch (_: AskFailure) {
                 null
             }
+        // The account's private lists, before Ask can be opened.
+        if (actions.accountScope == account && AskConsent.offersAsk(status)) actions.readLocks(client)
         if (actions.accountScope == account) statusFlow.value = status
     }
 

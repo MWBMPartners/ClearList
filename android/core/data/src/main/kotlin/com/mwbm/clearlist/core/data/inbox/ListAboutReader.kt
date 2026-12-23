@@ -162,9 +162,10 @@ public class ListAboutReader(
                 if (scope() != account) return@quietly
                 val isAvailable = status.available && status.consentVersion == NOTICE_VERSION
                 mutable.update { it.copy(isAvailable = isAvailable, stopped = it.stopped.takeIf { why -> why != OFFLINE }) }
+                keepLocks(memory, status.locks)
                 if (memory.ai?.isOn != true) return@quietly
                 if ((status.agreed ?: 0) < NOTICE_VERSION) return@quietly endedElsewhere(account)
-                memory.changeAi { it.copy(hasMenu = status.menu, saved = status.locks ?: it.saved) }
+                memory.changeAi { it.copy(hasMenu = status.menu) }
             } catch (_: AskFailure.Unreachable) {
                 mutable.update { it.copy(stopped = OFFLINE) }
             } catch (_: AskFailure) {
@@ -172,6 +173,37 @@ public class ListAboutReader(
             }
         }
         refresh()
+    }
+
+    /** The account's locks, for Ask: read with the other calls it makes, and kept with the switch off too. */
+    public suspend fun readLocks(client: AskClient) {
+        val account = scope()
+        if (account == ClearList.GUEST_SCOPE) return
+        quietly {
+            try {
+                val status = client.listsStatus()
+                if (scope() != account) return@quietly
+                keepLocks(memory(account), status.locks)
+                refresh()
+            } catch (_: AskFailure) {
+                // What is kept here stands.
+            }
+        }
+    }
+
+    private fun keepLocks(
+        memory: FilingMemory,
+        locks: Map<String, String>?,
+    ) {
+        memory.changeAi { it.copy(saved = locks ?: it.saved, locksRead = true) }
+    }
+
+    /** Whether this phone knows which lists the account keeps private. A guest has no account to keep any. */
+    public fun locksKnown(): Boolean {
+        val account = scope()
+        if (account == ClearList.GUEST_SCOPE) return true
+        val access = memory(account).ai ?: return false
+        return access.isOn || access.locksRead || access.saved.isNotEmpty()
     }
 
     /** Words a reading made under the earlier agreement, which the switch replaces. */
@@ -185,7 +217,7 @@ public class ListAboutReader(
     /** The app came to the front. */
     public suspend fun comeForward() {
         val memory = memory(scope())
-        if (memory.ai == null && memory.about == null && !memory.withdrawsAbout) return refresh()
+        if (memory.ai?.offer == null && memory.about == null && !memory.withdrawsAbout) return refresh()
         load()
         run()
     }
@@ -211,6 +243,7 @@ public class ListAboutReader(
                             isReviewDue = true,
                             hasMenu = status.menu,
                             saved = status.locks ?: it.saved,
+                            locksRead = true,
                         )
                     }
                     memory.setAbout(on = true)
@@ -263,11 +296,14 @@ public class ListAboutReader(
 
     // Private lists
 
-    /** The lists nothing of which goes by itself (Ask ClearList). None while the switch is off. */
+    /** The lists nothing of which goes by itself (Ask ClearList). With the switch off, only those the person locked. */
     public suspend fun leftOutIds(): Set<String> {
         val account = scope()
         val known = Known(memory(account))
-        if (!known.access.isOn) return emptySet()
+        if (!known.access.isOn) {
+            val locks = known.access.saved.entries + known.access.pending.entries
+            return locks.filter { it.value == ListLock.PRIVATE }.mapTo(HashSet()) { it.key }
+        }
         val places = places(account)
         val items = items(account)
         return places.lists

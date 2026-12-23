@@ -39,6 +39,8 @@ public data class AiListState(
     val isOn: Boolean = false,
     /** The locks as the server has them, "private" or "open", by list id. */
     val saved: Map<String, String> = emptyMap(),
+    /** The server has said what they are, to this phone. */
+    val locksRead: Boolean = false,
     /** The person's taps the server hasn't taken yet. */
     val pending: Map<String, String> = emptyMap(),
     /** The menu the server holds, as it was sent; null: none. */

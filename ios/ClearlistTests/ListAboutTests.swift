@@ -568,7 +568,93 @@ private final class Rig {
         #expect(plan.records.map(\.id) == ["a"] && !plan.shows.isEmpty)
     }
 
+    // MARK: The account's locks, with the switch off
+
+    @Test func aPhoneNeverAskedToReadListsStillLearnsTheLocksForAsk() async throws {
+        let rig = try Rig()
+        let mine = rig.list("Narrowboat"), shared = rig.list("Flat") { $0.isSharedRemotely = true; $0.sharedAccountScope = "ada"; $0.shareRole = "editor" }
+        let client = AskClient(transport: rig.server)
+        #expect(!rig.reader.locksKnown && !rig.reader.isPrivate(mine))
+        rig.server.offline = true
+        await rig.reader.readLocks(with: client)
+        #expect(!rig.reader.locksKnown)
+        rig.server.offline = false
+        rig.server.locks = [rig.id(mine): "private"]
+        await rig.reader.readLocks(with: client)
+        // Only what the person locked: the shared one is as before.
+        #expect(rig.reader.locksKnown && rig.reader.isPrivate(mine) && !rig.reader.isPrivate(shared) && !rig.reader.isOn)
+        // Having them is no reason to ask again each time the app comes forward.
+        await rig.reader.comeForward()
+        #expect(rig.server.ops == ["lists_status", "lists_status"])
+        // Settings keeps them too.
+        rig.server.locks = [rig.id(shared): "private"]
+        await rig.reader.load()
+        #expect(!rig.reader.isPrivate(mine) && rig.reader.isPrivate(shared))
+        // A guest has no account to keep any.
+        rig.scope = "guest"
+        #expect(rig.reader.locksKnown)
+    }
+
+    @Test func theLocksThePersonSetOutliveTheSwitch() async throws {
+        let rig = try Rig()
+        let mine = rig.list("Narrowboat"), other = rig.list("Loft")
+        let shared = rig.list("Flat") { $0.isSharedRemotely = true; $0.sharedAccountScope = "ada"; $0.shareRole = "editor" }
+        await rig.on()
+        await rig.reader.setPrivate(true, id: rig.id(mine))
+        #expect(rig.reader.isPrivate(mine) && rig.reader.isPrivate(shared) && !rig.reader.isPrivate(other))
+        await rig.reader.turnOff()
+        #expect(rig.reader.locksKnown && rig.reader.isPrivate(mine) && !rig.reader.isPrivate(shared) && !rig.reader.isPrivate(other))
+    }
+
     // MARK: The phone's own model
+
+    @Test func thePhonesModelLeavesPrivateListsAloneAndForgetsWhatItWroteOfThem() async throws {
+        let rig = try phone()
+        let items = ["Perch", "Feeder", "Seed"]
+        let mine = rig.list("Mine", items) { $0.purpose = "Garden birds" }, other = rig.list("Other", items)
+        let shared = rig.list("Shared", items) { $0.isSharedRemotely = true; $0.sharedAccountScope = "ada"; $0.shareRole = "editor" }
+        let here = rig.list("Only here", items) { $0.backupAccountScope = nil }
+        func words(_ list: ClearList) -> [String]? { rig.about?.words(for: rig.id(list), named: list.name) }
+        await rig.reader.describe()
+        #expect(rig.model.seen.count == 4)
+        // With the switch on, the ones locked by themselves lose the model's words.
+        await rig.on()
+        #expect(words(shared) == nil && words(here) == nil && words(mine) != nil && words(other) != nil)
+        await rig.reader.setPrivate(true, id: rig.id(mine))
+        #expect(words(mine) == nil && mine.purpose == "Garden birds" && words(other) != nil)
+        // Grown, none of them is read again.
+        for list in [mine, shared, here] { rig.add((4...8).map { "Thing \($0)" }, to: list) }
+        await rig.reader.describe()
+        #expect(rig.model.seen.count == 4 && rig.reader.counts.waiting == 0)
+        // Off: only the lock the person set counts.
+        await rig.reader.turnOff()
+        await rig.reader.describe()
+        #expect(Set(rig.model.seen.dropFirst(4).map(\.name)) == ["Shared", "Only here"])
+    }
+
+    @Test func aLockReadFromTheAccountKeepsTheModelFromTheListWithTheSwitchOff() async throws {
+        let rig = try phone()
+        let list = rig.list("Blue tin", ["Perch", "Feeder", "Seed"])
+        await rig.reader.describe()
+        rig.server.locks = [rig.id(list): "private"]
+        await rig.reader.readLocks(with: AskClient(transport: rig.server))
+        #expect(rig.about?.words(for: rig.id(list), named: "Blue tin") == nil)
+        rig.add((4...8).map { "Thing \($0)" }, to: list)
+        await rig.reader.describe()
+        #expect(rig.model.seen.count == 1)
+    }
+
+    @Test func aListHeldForTheModelsOwnWordsStaysHeldWhenTheyGo() async throws {
+        let rig = try phone()
+        let list = rig.list("Blue tin", ["Perch", "Feeder", "Seed"])
+        await rig.reader.describe()
+        rig.store.change { $0.about?.lists[rig.id(list)]?.words = ["grief"] }
+        await rig.on()
+        #expect(rig.about?.words(for: rig.id(list), named: "Blue tin") == [] && rig.reader.isPrivate(list))
+        rig.add((4...8).map { "Thing \($0)" }, to: list)
+        await rig.reader.describe()
+        #expect(rig.model.seen.count == 1 && rig.reader.isPrivate(list))
+    }
 
     private func phone() throws -> Rig {
         let rig = try Rig()

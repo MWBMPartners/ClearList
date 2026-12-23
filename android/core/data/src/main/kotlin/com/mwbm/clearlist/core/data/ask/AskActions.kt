@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AskContext
 import com.mwbm.clearlist.core.featureslogic.AskDay
@@ -41,6 +42,7 @@ import com.mwbm.clearlist.core.model.ProjectType
 import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.network.AskBound
+import com.mwbm.clearlist.core.network.AskClient
 import com.mwbm.clearlist.core.network.AskProposal
 import com.mwbm.clearlist.core.network.AuthClient
 import kotlinx.coroutines.flow.first
@@ -112,10 +114,16 @@ public class AskActions(
     public val clock: Clock,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val locale: () -> Locale = Locale::getDefault,
-    /** The lists the person keeps from the AI (A13): Ask takes one only when they pick it. */
-    private val privateLists: suspend () -> Set<String> = { emptySet() },
+    /** The account's private lists (A13): Ask takes one only when the person picks it. */
+    private val listAbout: () -> ListAboutReader? = { null },
 ) {
-    public suspend fun privateIds(): Set<String> = privateLists()
+    public suspend fun privateIds(): Set<String> = listAbout()?.leftOutIds().orEmpty()
+
+    public fun locksKnown(): Boolean = listAbout()?.locksKnown() ?: true
+
+    public suspend fun readLocks(client: AskClient) {
+        listAbout()?.readLocks(client)
+    }
 
     public val accountScope: String get() = auth.accountScope
 
@@ -251,6 +259,7 @@ public class AskActions(
         question: String,
         pickedIds: List<String> = emptyList(),
         privateIds: Set<String> = emptySet(),
+        locksKnown: Boolean = true,
     ): AskContext.Input {
         val places =
             records.lists.map { list ->
@@ -271,6 +280,7 @@ public class AskActions(
                     revision = revision(list),
                     shared = list.isSharedRemotely,
                     isPrivate = id(list.id) in privateIds,
+                    unread = !locksKnown,
                     parentId = list.parentListId?.let(::id),
                     start = span.first,
                     end = span.second,
@@ -310,6 +320,7 @@ public class AskActions(
                         revision = revision(recipe),
                         shared = recipeShared(recipe, records),
                         isPrivate = records.recipeLists[recipe.id]?.let { id(it) in privateIds } == true,
+                        unread = !locksKnown && records.recipeLists[recipe.id] != null,
                         items = recipe.ingredients.mapIndexed { index, line -> AskContext.Item("${id(recipe.id)}:$index", line) },
                     )
                 }

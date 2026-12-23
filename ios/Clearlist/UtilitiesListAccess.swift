@@ -50,6 +50,8 @@ nonisolated struct AIListState: Codable, Equatable, Sendable {
     var isOn = false
     /// The locks as the server has them, by list id.
     var saved: [String: String] = [:]
+    /// The server has said what they are, to this phone.
+    var locksRead: Bool?
     /// The person's taps the server hasn't taken yet.
     var pending: [String: String] = [:]
     /// The person has agreed and hasn't yet closed Private Lists with Done: no menu is sent and no list is read.

@@ -103,9 +103,7 @@ object HomeModule {
         clock: Clock,
         lists: Lazy<ListAboutReader>,
     ): AskActions =
-        AskActions(store, repository, engine, auth, settings, rememberedEmoji, customItems, purchases, clock, privateLists = {
-            lists.get().leftOutIds()
-        })
+        AskActions(store, repository, engine, auth, settings, rememberedEmoji, customItems, purchases, clock, listAbout = lists::get)
 
     /** The assistant for whoever is signed in; none when nobody is. */
     @Provides

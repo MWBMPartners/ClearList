@@ -227,8 +227,35 @@ struct InboxCalendarKeeperTests {
         // Neither of these is exact: another name, another time.
         calendar.put("name", "Lanterns")
         calendar.put("time", start: 1_804_879_860)
-        #expect(await keeper.undo(action, scope: "alice") == [.removed])
+        // It may be the person's own, so nothing goes until they say.
+        let kept = keeper.kept(scope: "alice").events(action)[0]
+        #expect(await keeper.undo(action, scope: "alice") == [.changed(kept)])
+        #expect(calendar.removed.isEmpty && keeper.kept(scope: "alice").events(action) == [kept])
+        #expect(await keeper.remove(kept, evenIfChanged: true) == .removed)
         #expect(calendar.removed == ["synced"])
+    }
+
+    @Test func theOneThatWasThereBeforeIsNeverTakenForTheAddedOne() async {
+        calendar.put("mine")
+        calendar.put("e")
+        await add()
+        // The person deletes the new one in Calendar.
+        var saved = calendar.saved
+        saved["e"] = nil
+        calendar.saved = saved
+        #expect(await keeper.undo(action, scope: "alice") == [.gone])
+        #expect(calendar.removed.isEmpty && calendar.saved["mine"] != nil)
+    }
+
+    @Test func besideTheOneThatWasThereTheAddedOneIsStillFoundByItsCopy() async {
+        calendar.put("mine")
+        calendar.put("e")
+        await add()
+        reidentify("e", as: "synced")
+        let kept = keeper.kept(scope: "alice").events(action)[0]
+        #expect(await keeper.undo(action, scope: "alice") == [.changed(kept)])
+        #expect(await keeper.remove(kept, evenIfChanged: true) == .removed)
+        #expect(calendar.removed == ["synced"] && calendar.saved["mine"] != nil)
     }
 
     @Test func aNewIdentifierWithNoExactCopyIsGone() async {
